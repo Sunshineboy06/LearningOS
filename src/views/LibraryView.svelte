@@ -279,16 +279,24 @@
               onclick={() => onOpenArticle(article.id)}
             >
               <span class="article-title">{article.title}</span>
-              <span class="article-meta">
-                <span>{articleOriginLabel(article)}</span>
-                <span class="meta-sep" aria-hidden="true">/</span>
-                <span>{article.wordCount.toLocaleString()} 词</span>
-                <span class="meta-sep" aria-hidden="true">/</span>
-                <span class:is-active-progress={article.progress > 0 && article.progress < 0.99}>
-                  {progressLabel(article.progress)}
+              <span class="article-subhead">
+                <span class="article-origin">{articleOriginLabel(article)}</span>
+                <span class="article-time">{formatRelativeTime(article.updatedAt || article.createdAt)}</span>
+              </span>
+              <span class="article-stats">
+                <span class="article-words">{article.wordCount.toLocaleString()} 词</span>
+                <span
+                  class="progress-indicator"
+                  class:is-active-progress={article.progress > 0 && article.progress < 0.99}
+                >
+                  <span class="progress-track" aria-hidden="true">
+                    <span
+                      class="progress-fill"
+                      style="width: {Math.round(article.progress * 100)}%;"
+                    ></span>
+                  </span>
+                  <span>{progressLabel(article.progress)}</span>
                 </span>
-                <span class="meta-sep" aria-hidden="true">/</span>
-                <span>{formatRelativeTime(article.updatedAt || article.createdAt)}</span>
               </span>
             </button>
 
@@ -482,17 +490,50 @@
     color: var(--blue-pencil);
   }
 
-  .article-meta {
+  .article-subhead {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+    align-items: baseline;
+    gap: 4px 12px;
     font-size: 12.5px;
+  }
+
+  .article-origin {
+    color: var(--ink-2);
+  }
+
+  .article-time {
     color: var(--ink-3);
   }
 
-  .meta-sep {
-    opacity: 0.55;
+  .article-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .progress-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .progress-track {
+    width: 48px;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--rule);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--blue-pencil);
   }
 
   .is-active-progress {

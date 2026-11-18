@@ -335,6 +335,12 @@
     }
   }
 
+  function cycleRate() {
+    const idx = RATES.indexOf(ttsRate as (typeof RATES)[number]);
+    const next = RATES[(idx + 1) % RATES.length];
+    changeRate(next);
+  }
+
   async function handleArticleClick(e: MouseEvent) {
     if (!articleEl || !article) return;
 
@@ -432,18 +438,16 @@
     togglePlayPause();
   }
 
-  function originText(a: Article): string {
-    const parts: string[] = [];
-    if (a.siteName) parts.push(a.siteName);
-    else if (a.source) {
+  function articleSourceText(a: Article): string {
+    if (a.siteName) return a.siteName;
+    if (a.source) {
       try {
-        parts.push(new URL(a.source).hostname.replace(/^www\./, ''));
+        return new URL(a.source).hostname.replace(/^www\./, '');
       } catch {
-        parts.push(a.source);
+        return a.source;
       }
     }
-    if (a.byline) parts.push(a.byline);
-    return parts.join(' / ');
+    return '';
   }
 </script>
 
@@ -451,9 +455,9 @@
 
 <div class="reader-page">
   <header class="reader-topbar">
-    <button type="button" class="btn btn-sm btn-ghost back-btn" onclick={onBack}>
+    <button type="button" class="btn btn-sm btn-ghost back-btn" aria-label="返回书架" onclick={onBack}>
       <Icon name="back" size={16} />
-      <span>书架</span>
+      <span class="back-label">书架</span>
     </button>
 
     <div class="topbar-controls">
@@ -461,7 +465,7 @@
         <div class="tts-group" role="group" aria-label="朗读控制">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-sm tts-toggle-btn"
             class:btn-primary={ttsState === 'playing'}
             aria-label={ttsState === 'playing' ? '暂停朗读 (Space)' : '朗读文章 (Space)'}
             onclick={togglePlayPause}
@@ -494,13 +498,23 @@
               </button>
             {/each}
           </div>
+
+          <button
+            type="button"
+            class="rate-cycle-btn"
+            aria-label={`朗读语速 ${ttsRate} 倍，点击切换`}
+            title="切换朗读语速"
+            onclick={cycleRate}
+          >
+            {ttsRate}×
+          </button>
         </div>
       {/if}
 
       <div class="font-group" role="group" aria-label="字体大小调节">
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn font-btn"
           aria-label="减小字号"
           title="减小字号"
           disabled={fontSize <= MIN_FONT_SIZE}
@@ -511,7 +525,7 @@
         <span class="font-label" aria-hidden="true">字号</span>
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn font-btn"
           aria-label="增大字号"
           title="增大字号"
           disabled={fontSize >= MAX_FONT_SIZE}
@@ -537,11 +551,19 @@
       <button type="button" class="btn" onclick={onBack}>返回书架</button>
     </div>
   {:else}
+    {@const originSource = articleSourceText(article)}
     <div class="reader-column" style="--reader-font-size: {fontSize}px;">
       <div class="article-header">
         <h1 class="article-title">{article.title}</h1>
-        {#if originText(article)}
-          <p class="article-byline">{originText(article)}</p>
+        {#if originSource || article.byline}
+          <div class="article-meta-bar">
+            {#if originSource}
+              <span class="article-origin">{originSource}</span>
+            {/if}
+            {#if article.byline}
+              <span class="article-byline">{article.byline}</span>
+            {/if}
+          </div>
         {/if}
         {#if ttsState === 'playing'}
           <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
@@ -668,6 +690,10 @@
     font-weight: 600;
   }
 
+  .rate-cycle-btn {
+    display: none;
+  }
+
   .font-group {
     display: inline-flex;
     align-items: center;
@@ -725,9 +751,20 @@
     word-break: break-word;
   }
 
-  .article-byline {
-    margin: 10px 0 0;
+  .article-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    margin-top: 10px;
     font-size: 13.5px;
+  }
+
+  .article-origin {
+    color: var(--ink-2);
+  }
+
+  .article-byline {
     color: var(--ink-3);
   }
 
@@ -809,15 +846,83 @@
 
   @media (max-width: 719px) {
     .reader-topbar {
-      padding: 8px 12px;
+      padding: 4px 10px;
+      height: 50px;
+      flex-wrap: nowrap;
+      gap: 6px;
     }
 
-    .reader-column {
-      padding: 22px 16px 24px;
+    .back-btn {
+      min-width: 40px;
+      min-height: 40px;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .back-label {
+      display: none;
+    }
+
+    .topbar-controls {
+      flex-wrap: nowrap;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .tts-group {
+      gap: 4px;
+    }
+
+    .tts-toggle-btn {
+      min-height: 40px;
+      padding: 0 11px;
+    }
+
+    .stop-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .rate-switch {
+      display: none;
+    }
+
+    .rate-cycle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 40px;
+      padding: 0 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-2);
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: 6px;
+    }
+
+    .font-group {
+      padding: 0;
+      border: none;
+      background: transparent;
+      gap: 4px;
+    }
+
+    .font-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--rule);
+      background: var(--surface);
     }
 
     .font-label {
       display: none;
+    }
+
+    .reader-column {
+      padding: 22px 16px 24px;
     }
   }
 </style>
