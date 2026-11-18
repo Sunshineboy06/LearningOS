@@ -431,7 +431,7 @@
     font-family: var(--serif);
     font-style: italic;
     font-size: 14px;
-    color: var(--brass);
+    color: var(--brass-ink);
     min-width: 26px;
   }
 

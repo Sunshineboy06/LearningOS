@@ -492,7 +492,7 @@
   .word-sense em {
     font-family: var(--serif);
     font-style: italic;
-    color: var(--brass);
+    color: var(--brass-ink);
     margin-right: 7px;
   }
 
@@ -556,7 +556,7 @@
   .sense-pos {
     font-family: var(--serif);
     font-style: italic;
-    color: var(--brass);
+    color: var(--brass-ink);
     margin-right: 8px;
   }
 

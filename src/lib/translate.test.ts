@@ -104,8 +104,9 @@ describe('AI translation', () => {
     const browser = mockTranslator();
     const controller = new AbortController();
     fetchMock.mockImplementation(async (_url, init) => {
-      expect(init?.signal).toBe(controller.signal);
+      expect(init?.signal?.aborted).toBe(false);
       controller.abort();
+      expect(init?.signal?.aborted).toBe(true);
       throw new DOMException('Cancelled in flight', 'AbortError');
     });
 

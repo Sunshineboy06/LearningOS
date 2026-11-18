@@ -11,14 +11,25 @@ const fixture = {
     },
     f: { apple: 'admin' }
   },
-  b: { e: { big: ['', ['大的'], [], 0] }, f: {} },
-  d: { e: { dance: ['', ['跳舞'], [], 0], "don't": ['', ['不要'], [], 0] }, f: {} },
+  b: { e: { be: ['', ['是'], [], 0], big: ['', ['大的'], [], 0] }, f: {} },
+  d: {
+    e: {
+      dance: ['', ['跳舞'], [], 0],
+      'dance-base-missing': ['', ['dance-missing的过去式'], [], 0, ['dance-missing']],
+      danced: ['', ['跳舞（dance的过去式和过去分词）'], [], 0],
+      "don't": ['', ['不要'], [], 0]
+    },
+    f: { danced: 'dance' }
+  },
   f: { e: { fix: ['', ['修复'], [], 0] }, f: {} },
   g: { e: { go: ['ɡəʊ', [['vi.', '去'], '走'], ['zk'], 13, ['going', 'went', 'gone']] }, f: {} },
   r: { e: { run: ['', ['跑'], [], 0], realize: ['', ['意识到'], [], 0] }, f: {} },
   s: { e: { 'state-of-the-art': ['', ['前沿的'], [], 0], study: ['', ['学习'], [], 0] }, f: {} },
   u: { e: { USA: ['', ['美国'], [], 0] }, f: {} },
-  w: { e: {}, f: { went: 'go' } },
+  w: { e: {
+    was: ['', ['be的过去式'], [], 0, ['be']],
+    'was-example': ['', ['be的过去式', '独立释义'], [], 0, ['be']]
+  }, f: { went: 'go' } },
   x: { e: {}, f: {} }
 };
 
@@ -49,7 +60,7 @@ describe('dictionary lookup', () => {
     vi.unstubAllGlobals();
   });
 
-  it('looks up original case first, then falls back to lower case before inflection', async () => {
+  it('preserves exact and folded entries with independent glosses', async () => {
     expect(await lookup('Apple')).toMatchObject({ query: 'Apple', via: 'exact', entry: { word: 'Apple' } });
     expect(await lookup('APPLE')).toMatchObject({
       query: 'APPLE', via: 'lowercase', entry: { word: 'apple', oxford: true, collins: 1, forms: ['apple'] }
@@ -81,7 +92,7 @@ describe('dictionary lookup', () => {
     ['fixes', 'fix'],
     ['studies', 'study'],
     ['studied', 'study'],
-    ['danced', 'dance'],
+    ['dancing', 'dance'],
     ['running', 'run'],
     ['bigger', 'big'],
     ['biggest', 'big'],
@@ -121,6 +132,22 @@ describe('dictionary lookup', () => {
     expect(fetchMock.mock.calls.map(([url]) => url.pathname.split('/').at(-1))).toEqual(['w.json', 'g.json', 'g.json']);
   });
 
+  it('uses a lemma named by the gloss and present among the source forms without a forward index', async () => {
+    expect(await lookup('was')).toMatchObject({ query: 'was', via: 'inflection', entry: { word: 'be' } });
+    expect(await lookup('was-example')).toMatchObject({ via: 'exact', entry: { word: 'was-example' } });
+  });
+
+  it('accepts a forward index without a reverse form on the surface entry', async () => {
+    expect(await lookup('danced')).toMatchObject({ via: 'inflection', entry: { word: 'dance' } });
+  });
+
+  it('keeps the surface entry when the named lemma is missing or its shard request fails', async () => {
+    expect(await lookup('dance-base-missing')).toMatchObject({ via: 'exact', entry: { word: 'dance-base-missing' } });
+    fetchMock.mockImplementationOnce(fixtureFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await lookup('was')).toMatchObject({ via: 'exact', entry: { word: 'was' } });
+    expect(await lookup('was')).toMatchObject({ via: 'inflection', entry: { word: 'be' } });
+  });
+
   it('reads the real ECDICT artifacts through the same relative shard fetch path', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: URL) => {
       const file = url.pathname.split('/').at(-1);
@@ -132,5 +159,9 @@ describe('dictionary lookup', () => {
     expect(inflected.entry?.forms).toContain('consolidating');
     expect(await lookup('Consolidated')).toMatchObject({ via: 'lowercase', entry: { word: 'consolidated' } });
     expect(await lookup('went')).toMatchObject({ via: 'inflection', entry: { word: 'go' } });
+    expect(await lookup('studies')).toMatchObject({ via: 'inflection', entry: { word: 'study' } });
+    expect(await lookup('Studies')).toMatchObject({ via: 'inflection', entry: { word: 'study' } });
+    expect(await lookup('better')).toMatchObject({ via: 'exact', entry: { word: 'better' } });
+    expect(await lookup('data')).toMatchObject({ via: 'exact', entry: { word: 'data' } });
   });
 });

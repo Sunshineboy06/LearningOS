@@ -7,14 +7,15 @@
   --green-500: #3f7a5e;
   --green-wash: #e7efe9;
   --brass: #b8914a;
+  --brass-ink: #805e20;
   --brass-soft: #ecdcb6;
   --brass-wash: #f6edd8;
   --paper: #f5f1e8;
   --paper-2: #fbf9f4;
   --card: #fffdf9;
   --ink: #23271f;
-  --ink-2: #646a5d;
-  --ink-3: #8f9487;
+  --ink-2: #52584c;
+  --ink-3: #63685c;
   --rule: #e4dccb;
   --tex: rgba(120, 100, 60, 0.03);
   --ring-track: #ece4d2;
@@ -99,14 +100,15 @@
   --green-500: #5b74e0;
   --green-wash: #e8ecfb;
   --brass: #ff7a59;
+  --brass-ink: #b83c1e;
   --brass-soft: #ffd2c4;
   --brass-wash: #fff0ea;
   --paper: #f4f6fa;
   --paper-2: #fafbfd;
   --card: #ffffff;
   --ink: #1c2236;
-  --ink-2: #5d6580;
-  --ink-3: #8c93ab;
+  --ink-2: #4b536e;
+  --ink-3: #5a627d;
   --rule: #e2e6ef;
   --tex: rgba(60, 80, 140, 0.025);
   --ring-track: #e6eaf4;
@@ -134,14 +136,15 @@
   --green-500: #22a597;
   --green-wash: #e2f4f1;
   --brass: #f2a33a;
+  --brass-ink: #945600;
   --brass-soft: #fbdcae;
   --brass-wash: #fff4e3;
   --paper: #f3f8f7;
   --paper-2: #fafdfc;
   --card: #ffffff;
   --ink: #18292a;
-  --ink-2: #56696a;
-  --ink-3: #889a9a;
+  --ink-2: #445758;
+  --ink-3: #546869;
   --rule: #dfeceb;
   --tex: rgba(20, 110, 100, 0.025);
   --ring-track: #e0efed;
@@ -169,14 +172,15 @@
   --green-500: #8172f2;
   --green-wash: #eeecfd;
   --brass: #ff9d3c;
+  --brass-ink: #9e5100;
   --brass-soft: #ffdcb3;
   --brass-wash: #fff3e6;
   --paper: #f5f5fb;
   --paper-2: #fbfbfe;
   --card: #ffffff;
   --ink: #1d1b33;
-  --ink-2: #62607e;
-  --ink-3: #9391ad;
+  --ink-2: #4e4c6a;
+  --ink-3: #5f5d7a;
   --rule: #e6e5f2;
   --tex: rgba(80, 70, 160, 0.025);
   --ring-track: #ebe9f8;
@@ -205,6 +209,7 @@
     --green-500: #4c9674;
     --green-wash: #1d2f27;
     --brass: #dfaf5e;
+    --brass-ink: #dfaf5e;
     --brass-soft: #594626;
     --brass-wash: #2d2619;
     --paper: #141613;
@@ -212,7 +217,7 @@
     --card: #1d211c;
     --ink: #ecefe9;
     --ink-2: #b2b8ad;
-    --ink-3: #8c9387;
+    --ink-3: #99a094;
     --rule: #2c312a;
     --ring-track: #272c25;
     --h0: #232821;
@@ -246,6 +251,7 @@
     --green-500: #5b74e0;
     --green-wash: #1f2642;
     --brass: #ff8c6e;
+    --brass-ink: #ff8c6e;
     --brass-soft: #63342a;
     --brass-wash: #301f1f;
     --paper: #121520;
@@ -253,7 +259,7 @@
     --card: #1a1f30;
     --ink: #edf0fa;
     --ink-2: #b0b8d1;
-    --ink-3: #8891ad;
+    --ink-3: #98a1bd;
     --rule: #293047;
     --ring-track: #252b40;
     --h0: #21273b;
@@ -276,6 +282,7 @@
     --green-500: #22a597;
     --green-wash: #17302e;
     --brass: #f7b24d;
+    --brass-ink: #f7b24d;
     --brass-soft: #5c401b;
     --brass-wash: #2e2417;
     --paper: #111919;
@@ -283,7 +290,7 @@
     --card: #192525;
     --ink: #eaf4f3;
     --ink-2: #a9bdbc;
-    --ink-3: #839998;
+    --ink-3: #91a8a7;
     --rule: #263737;
     --ring-track: #223232;
     --h0: #1e2d2d;
@@ -295,8 +302,8 @@
     --nav-active-bg: #243434;
     --btn-bg: #138076;
     --btn-fg: #ffffff;
-    --card-tag-bg: #138076;
-    --card-tag-fg: #fbdcae;
+    --card-tag-bg: #0f6b63;
+    --card-tag-fg: #ffecd2;
     --page-frame: rgba(66, 191, 178, 0.18);
   }
 
@@ -306,6 +313,7 @@
     --green-500: #8172f2;
     --green-wash: #242044;
     --brass: #ffad57;
+    --brass-ink: #ffad57;
     --brass-soft: #5e3d1e;
     --brass-wash: #302318;
     --paper: #141321;
@@ -313,7 +321,7 @@
     --card: #1d1b30;
     --ink: #efedfa;
     --ink-2: #b5b2cf;
-    --ink-3: #8e8bad;
+    --ink-3: #9d9abc;
     --rule: #2d2a47;
     --ring-track: #282540;
     --h0: #232038;
@@ -325,8 +333,8 @@
     --nav-active-bg: #2a2744;
     --btn-bg: #5b4fe0;
     --btn-fg: #ffffff;
-    --card-tag-bg: #5b4fe0;
-    --card-tag-fg: #ffdcb3;
+    --card-tag-bg: #4b3fc4;
+    --card-tag-fg: #ffe8cc;
     --page-frame: rgba(156, 143, 255, 0.18);
   }
 }
@@ -431,6 +439,15 @@ a:hover {
   color: var(--ink);
 }
 
+::highlight(lo-kb-word) {
+  background-color: var(--green-wash);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--green-700);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
 /* Exam tag chip (final-home style) */
 .exam-chip {
   display: inline-flex;
@@ -439,7 +456,7 @@ a:hover {
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--green-700);
+  color: var(--green-800);
   background: var(--green-wash);
   border-radius: 99px;
   white-space: nowrap;

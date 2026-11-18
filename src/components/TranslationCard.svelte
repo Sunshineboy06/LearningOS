@@ -538,7 +538,7 @@
     margin: 0;
     font-size: 12px;
     font-weight: 600;
-    color: var(--brass);
+    color: var(--brass-ink);
     letter-spacing: 0.02em;
   }
 

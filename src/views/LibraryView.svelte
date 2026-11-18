@@ -735,7 +735,7 @@
         {/if}
         <span class="plus">+1</span>
         <div class="tally">
-          本周新词 <b>{(stats.weekNewWords || 36) + demoBonus}</b>
+          示例词本 <b>{(stats.weekNewWords || 36) + demoBonus}</b>
         </div>
       </div>
     </div>
@@ -804,6 +804,8 @@
             type="file"
             accept=".pdf,.txt,.md,.html,.htm"
             class="sr-only"
+            tabindex="-1"
+            aria-label="选择 PDF、TXT、MD 或 HTML 文件导入"
             onchange={onFileChange}
           />
           <button
@@ -857,7 +859,7 @@
   <!-- 2. Four Stats Tiles -->
   <section class="tiles" aria-label="学习数据概览">
     <div class="tile">
-      <h4>今日目标</h4>
+      <h2>今日目标</h2>
       <div class="ring">
         <svg viewBox="0 0 36 36" aria-hidden="true">
           <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4" />
@@ -883,7 +885,7 @@
     </div>
 
     <div class="tile">
-      <h4>连续阅读</h4>
+      <h2>连续阅读</h2>
       <div class="num tile-num-spaced">{stats.streakDays} 天</div>
       <div class="heat" aria-label="最近 14 天阅读热力">
         {#each stats.last14Days as dayWords}
@@ -893,7 +895,7 @@
     </div>
 
     <div class="tile">
-      <h4>待复习</h4>
+      <h2>待复习</h2>
       <div class="row">
         <div>
           <div class="num">{stats.dueCount}</div>
@@ -912,7 +914,7 @@
     </div>
 
     <div class="tile">
-      <h4>本周新词</h4>
+      <h2>本周新词</h2>
       <div class="num tile-num-spaced">{stats.weekNewWords}</div>
       <div class="tagline">
         <span>四级 <b>{stats.weekNewByTag.cet4 ?? 0}</b></span>
@@ -1105,6 +1107,8 @@
     z-index: 0;
     overflow: hidden;
     pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 94%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 94%);
   }
 
   .aurora {
@@ -1523,7 +1527,7 @@
     right: 30px;
     bottom: 44px;
     font-weight: 700;
-    color: var(--brass);
+    color: var(--brass-ink);
     opacity: 0;
   }
 
@@ -1543,7 +1547,7 @@
   }
 
   .side small {
-    color: var(--ink-3);
+    color: var(--ink-2);
     font-size: 13px;
   }
 
@@ -1692,7 +1696,7 @@
     box-shadow: var(--shadow);
   }
 
-  .tile h4 {
+  .tile h2 {
     font-size: 12.5px;
     color: var(--ink-3);
     font-weight: 600;
@@ -2105,8 +2109,8 @@
     position: absolute;
     top: -25px;
     left: -1px;
-    background: var(--green-800);
-    color: var(--brass-soft);
+    background: var(--card-tag-bg);
+    color: var(--card-tag-fg);
     font-size: 12px;
     padding: 4px 14px 7px;
     border-radius: 8px 8px 0 0;
@@ -2158,7 +2162,7 @@
 
   .entry-sense em {
     font-family: var(--serif);
-    color: var(--brass);
+    color: var(--brass-ink);
     margin-right: 8px;
   }
 
@@ -2173,7 +2177,7 @@
     padding: 3px 9px;
     border-radius: 99px;
     background: var(--green-wash);
-    color: var(--green-700);
+    color: var(--green-800);
   }
 
   .entry-btn {
@@ -2182,8 +2186,8 @@
     padding: 11px;
     border: 0;
     border-radius: 10px;
-    background: var(--green-800);
-    color: #fff;
+    background: var(--btn-bg);
+    color: var(--btn-fg);
     font-size: 14px;
     font-weight: 600;
     box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);

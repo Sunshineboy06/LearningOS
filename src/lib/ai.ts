@@ -1,6 +1,7 @@
 import { AiError, type AiPreset, type AiSettings, type ContextMeaning } from './types';
 
 const KEY = 'lo.ai';
+const REQUEST_TIMEOUT_MS = 30_000;
 const CONTEXT_PROMPT =
   '根据给定的英文句子解释目标词，只输出 JSON：{"meaning":"简体中文释义","pos":"词性","note":"简短的用法提示"}。释义只需一个短语，无用法提示时留空。';
 const BALANCE_ERROR =
@@ -67,29 +68,44 @@ export async function complete(
   if (!apiKey) throw new AiError('no-key', '还没有设置 API Key');
   abortIfNeeded(signal);
 
-  let response: Response;
-  try {
-    response = await fetch(`${settings.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: settings.model, messages, temperature: 0.2, max_tokens: maxTokens }),
-      signal
-    });
-  } catch (error) {
-    abortIfNeeded(signal, error);
-    if (error instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-      throw new AiError('cors', '浏览器无法访问 AI 服务，请检查服务地址和跨域设置');
-    }
-    throw new AiError('network', '无法连接 AI 服务，请检查网络后重试');
-  }
+  const controller = new AbortController();
+  const timeoutError = new AiError('network', 'AI 服务响应超时，请稍后再试或检查服务地址');
+  const cancel = () => controller.abort(signal?.reason);
+  const checkAborted = (error?: unknown) => {
+    if (controller.signal.reason === timeoutError) throw timeoutError;
+    abortIfNeeded(controller.signal, error);
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(() => controller.abort(timeoutError), REQUEST_TIMEOUT_MS);
 
+  let response: Response;
   let body = '';
   try {
-    body = await response.text();
-    abortIfNeeded(signal);
-  } catch (error) {
-    abortIfNeeded(signal, error);
-    if (response.ok) throw new AiError('parse', '无法读取 AI 服务的响应');
+    try {
+      response = await fetch(`${settings.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: settings.model, messages, temperature: 0.2, max_tokens: maxTokens }),
+        signal: controller.signal
+      });
+    } catch (error) {
+      checkAborted(error);
+      if (error instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        throw new AiError('cors', '浏览器无法访问 AI 服务，请检查服务地址和跨域设置');
+      }
+      throw new AiError('network', '无法连接 AI 服务，请检查网络后重试');
+    }
+
+    try {
+      body = await response.text();
+    } catch (error) {
+      checkAborted(error);
+      if (response.ok) throw new AiError('parse', '无法读取 AI 服务的响应');
+    }
+    checkAborted();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 
   let data: Record<string, unknown> | undefined;

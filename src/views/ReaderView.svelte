@@ -198,7 +198,7 @@
 
   // TTS read-aloud state
   const hasTts = ttsSupported();
-  let ttsController = $state<ReadAloudController | null>(null);
+  let ttsController: ReadAloudController | null = null;
   let ttsState = $state<'idle' | 'playing' | 'paused'>('idle');
   let ttsRate = $state<number>(1);
   let readingBlockIndex = $state<number | null>(null);
@@ -222,6 +222,7 @@
     CSS.highlights.delete('lo-saved');
     CSS.highlights.delete('lo-reading');
     CSS.highlights.delete('lo-reading-word');
+    CSS.highlights.delete('lo-kb-word');
   }
 
   function adjustFontSize(delta: number) {
@@ -252,6 +253,27 @@
     activeSaved = Boolean(found);
   }
 
+  interface WordToken {
+    start: number;
+    end: number;
+    word: string;
+  }
+
+  interface KbCursor {
+    blockIndex: number;
+    wordIndex: number;
+    token: WordToken;
+  }
+
+  const WORD_PATTERN = /[A-Za-z]+(?:['’\u2010\u2011-][A-Za-z]+)*/g;
+
+  let kbCursor: KbCursor | null = null;
+  let kbFocused = $state(false);
+  let kbAnnouncement = $state('');
+  let pointerPressedArticle = false;
+  let lastLookupViaKeyboard = false;
+  let skipAutoKbOnFocus = false;
+
   // First paragraph index for drop-cap styling
   let firstParagraphIndex = $derived.by(() => {
     if (!article) return -1;
@@ -266,10 +288,17 @@
     notFound = false;
     progressRestored = false;
     article = undefined;
-    closeCard(false);
-    closeToolbar();
-    closeTranslation();
-    stopReading();
+    untrack(() => {
+      kbCursor = null;
+      kbFocused = false;
+      kbAnnouncement = '';
+      lastLookupViaKeyboard = false;
+      skipAutoKbOnFocus = false;
+      closeCard(false);
+      closeToolbar();
+      closeTranslation();
+      stopReading();
+    });
 
     void getArticle(id).then(async (loaded) => {
       if (cancelled) return;
@@ -282,17 +311,30 @@
       loading = false;
       await tick();
       if (cancelled) return;
+      await (document.fonts?.ready ?? Promise.resolve());
+      if (cancelled) return;
       restoreProgress(loaded.progress);
+      if (loaded.progress > 0.001) {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => resolve());
+          });
+        });
+        if (cancelled) return;
+        restoreProgress(loaded.progress);
+      }
       progressRestored = true;
       await refreshSavedHighlights();
     });
 
     return () => {
       cancelled = true;
-      closeToolbar();
-      closeTranslation();
-      stopReading();
-      clearAllHighlights();
+      untrack(() => {
+        closeToolbar();
+        closeTranslation();
+        stopReading();
+        clearAllHighlights();
+      });
     };
   });
 
@@ -319,6 +361,20 @@
     // 1. Scroll restoration state (kept separate from reading statistics)
     let scrollTimer: ReturnType<typeof setTimeout> | null = null;
     let lastSavedScroll = current.progress;
+    let latestArticleScroll = current.progress;
+    let hasDirtyScroll = false;
+
+    function isCurrentArticleHash(): boolean {
+      const h = window.location.hash;
+      if (!h || h === '#') return true;
+      if (!h.startsWith('#/read/')) return false;
+      try {
+        const idPart = decodeURIComponent(h.slice('#/read/'.length)).split('/')[0];
+        return idPart === targetId;
+      } catch {
+        return false;
+      }
+    }
 
     function computeScrollProgress(): number {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
@@ -517,15 +573,24 @@
         }, 120);
       }
 
-      if (!scrollTimer) {
-        scrollTimer = setTimeout(() => {
-          scrollTimer = null;
-          const p = computeScrollProgress();
-          if (Math.abs(p - lastSavedScroll) >= 0.005) {
-            lastSavedScroll = p;
-            void updateProgress(targetId, p);
-          }
-        }, 350);
+      if (isCurrentArticleHash()) {
+        const liveProgress = computeScrollProgress();
+        latestArticleScroll = liveProgress;
+        hasDirtyScroll = Math.abs(liveProgress - lastSavedScroll) >= 0.005;
+
+        if (!scrollTimer) {
+          scrollTimer = setTimeout(() => {
+            scrollTimer = null;
+            if (!isCurrentArticleHash()) return;
+            const p = computeScrollProgress();
+            latestArticleScroll = p;
+            if (Math.abs(p - lastSavedScroll) >= 0.005) {
+              lastSavedScroll = p;
+              hasDirtyScroll = false;
+              void updateProgress(targetId, p);
+            }
+          }, 350);
+        }
       }
     }
 
@@ -549,15 +614,14 @@
       }
       activeDwells.clear();
 
-      const finalScrollProgress = computeScrollProgress();
-      if (Math.abs(finalScrollProgress - lastSavedScroll) >= 0.005) {
-        void updateProgress(targetId, finalScrollProgress);
+      if (hasDirtyScroll && Math.abs(latestArticleScroll - lastSavedScroll) >= 0.005) {
+        void updateProgress(targetId, latestArticleScroll);
       }
     };
   });
 
   function restoreProgress(progress: number) {
-    if (progress <= 0.01) return;
+    if (progress <= 0.001) return;
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     if (maxScroll > 0) {
       window.scrollTo({ top: Math.round(progress * maxScroll), behavior: 'instant' });
@@ -571,6 +635,9 @@
     activeRect = null;
     setHighlight('lo-active', []);
     if (returnFocus && articleEl) {
+      if (!lastLookupViaKeyboard) {
+        skipAutoKbOnFocus = true;
+      }
       untrack(() => {
         articleEl?.focus({ preventScroll: true });
       });
@@ -905,7 +972,240 @@
     changeRate(next);
   }
 
+  function blockWords(blockIndex: number): WordToken[] {
+    const node = findBlockTextNode(blockIndex);
+    if (!node) return [];
+    const tokens: WordToken[] = [];
+    for (const m of node.data.matchAll(WORD_PATTERN)) {
+      tokens.push({
+        start: m.index,
+        end: m.index + m[0].length,
+        word: m[0]
+      });
+    }
+    return tokens;
+  }
+
+  function applyKbHighlight(cursor: KbCursor | null, ensureVisible = true) {
+    kbCursor = cursor;
+    if (!cursor) {
+      setHighlight('lo-kb-word', []);
+      kbAnnouncement = '';
+      return;
+    }
+    const node = findBlockTextNode(cursor.blockIndex);
+    if (!node) return;
+    const safeStart = Math.max(0, Math.min(cursor.token.start, node.data.length));
+    const safeEnd = Math.max(safeStart, Math.min(cursor.token.end, node.data.length));
+    if (safeEnd <= safeStart) return;
+    const range = document.createRange();
+    range.setStart(node, safeStart);
+    range.setEnd(node, safeEnd);
+    setHighlight('lo-kb-word', [range]);
+    kbAnnouncement = `${cursor.token.word}，第 ${cursor.blockIndex + 1} 段第 ${cursor.wordIndex + 1} 词`;
+    if (ensureVisible && typeof range.getBoundingClientRect === 'function') {
+      const rect = range.getBoundingClientRect();
+      if (rect.height > 0) {
+        if (rect.top < 76) {
+          window.scrollBy({ top: rect.top - 96, behavior: 'instant' });
+        } else if (rect.bottom > window.innerHeight - 48) {
+          window.scrollBy({ top: rect.bottom - window.innerHeight + 68, behavior: 'instant' });
+        }
+      }
+    }
+  }
+
+  function findWordInBlocks(startBlock: number, direction: 1 | -1, atEnd = false): KbCursor | null {
+    if (!article) return null;
+    for (let i = startBlock; i >= 0 && i < article.blocks.length; i += direction) {
+      const tokens = blockWords(i);
+      if (tokens.length > 0) {
+        const wordIndex = atEnd ? tokens.length - 1 : 0;
+        return { blockIndex: i, wordIndex, token: tokens[wordIndex] };
+      }
+    }
+    return null;
+  }
+
+  function findFirstVisibleWord(): KbCursor | null {
+    if (!article || !articleEl) return null;
+    for (const el of articleEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
+      const idx = Number(el.dataset.blockIndex);
+      if (!Number.isInteger(idx)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 0 && rect.bottom > 76) {
+        const tokens = blockWords(idx);
+        if (tokens.length > 0) {
+          return { blockIndex: idx, wordIndex: 0, token: tokens[0] };
+        }
+      }
+    }
+    return findWordInBlocks(0, 1, false);
+  }
+
+  async function openWordLookup(
+    node: Text,
+    start: number,
+    end: number,
+    word: string,
+    viaKeyboard = false
+  ) {
+    if (!article) return;
+    lastLookupViaKeyboard = viaKeyboard;
+
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const rect = range.getBoundingClientRect();
+
+    activeRange = range;
+    activeRect = {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom
+    };
+    setHighlight('lo-active', [range]);
+
+    const blockEl = node.parentElement?.closest<HTMLElement>('[data-block-index]');
+    const blockIdx = blockEl ? Number(blockEl.dataset.blockIndex) : -1;
+    const blockText =
+      blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : node.data;
+
+    activeQuery = word;
+    activeSentence = sentenceAt(blockText, start);
+    activeResult = null;
+    activeSaved = false;
+    lookupLoading = true;
+    cardOpen = true;
+    void loadWordCard();
+
+    const seq = ++lookupSeq;
+    try {
+      const res = await lookup(word);
+      if (seq !== lookupSeq) return;
+      activeResult = res;
+      if (res.entry) {
+        const saved = await getSavedWord(res.entry.word);
+        if (seq !== lookupSeq) return;
+        activeSaved = Boolean(saved);
+      }
+    } finally {
+      if (seq === lookupSeq) {
+        lookupLoading = false;
+      }
+    }
+  }
+
+  function handleArticleFocus() {
+    if (pointerPressedArticle) {
+      pointerPressedArticle = false;
+      return;
+    }
+    if (skipAutoKbOnFocus) {
+      skipAutoKbOnFocus = false;
+      return;
+    }
+    kbFocused = true;
+    if (kbCursor) {
+      applyKbHighlight(kbCursor, false);
+    } else {
+      applyKbHighlight(findFirstVisibleWord(), false);
+    }
+  }
+
+  function handleArticleBlur() {
+    kbFocused = false;
+    setHighlight('lo-kb-word', []);
+  }
+
+  function handleArticleKeyDown(e: KeyboardEvent) {
+    if (!article || cardOpen || translationOpen || toolbarOpen) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      kbFocused = true;
+      if (!kbCursor) {
+        applyKbHighlight(findFirstVisibleWord(), true);
+        return;
+      }
+      const tokens = blockWords(kbCursor.blockIndex);
+      if (kbCursor.wordIndex + 1 < tokens.length) {
+        const nextIdx = kbCursor.wordIndex + 1;
+        applyKbHighlight(
+          { blockIndex: kbCursor.blockIndex, wordIndex: nextIdx, token: tokens[nextIdx] },
+          true
+        );
+      } else {
+        const next = findWordInBlocks(kbCursor.blockIndex + 1, 1, false);
+        if (next) applyKbHighlight(next, true);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      kbFocused = true;
+      if (!kbCursor) {
+        applyKbHighlight(findFirstVisibleWord(), true);
+        return;
+      }
+      if (kbCursor.wordIndex > 0) {
+        const tokens = blockWords(kbCursor.blockIndex);
+        const prevIdx = Math.min(kbCursor.wordIndex - 1, tokens.length - 1);
+        if (prevIdx >= 0 && tokens[prevIdx]) {
+          applyKbHighlight(
+            { blockIndex: kbCursor.blockIndex, wordIndex: prevIdx, token: tokens[prevIdx] },
+            true
+          );
+        }
+      } else {
+        const prev = findWordInBlocks(kbCursor.blockIndex - 1, -1, true);
+        if (prev) applyKbHighlight(prev, true);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      kbFocused = true;
+      if (!kbCursor) {
+        applyKbHighlight(findFirstVisibleWord(), true);
+        return;
+      }
+      const next = findWordInBlocks(kbCursor.blockIndex + 1, 1, false);
+      if (next) applyKbHighlight(next, true);
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      kbFocused = true;
+      if (!kbCursor) {
+        applyKbHighlight(findFirstVisibleWord(), true);
+        return;
+      }
+      const prev = findWordInBlocks(kbCursor.blockIndex - 1, -1, false);
+      if (prev) applyKbHighlight(prev, true);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      kbFocused = true;
+      const cursor = kbCursor ?? findFirstVisibleWord();
+      if (!cursor) return;
+      applyKbHighlight(cursor, true);
+      const node = findBlockTextNode(cursor.blockIndex);
+      if (node) {
+        void openWordLookup(node, cursor.token.start, cursor.token.end, cursor.token.word, true);
+      }
+    }
+  }
+
   async function handleArticleClick(e: MouseEvent) {
+    pointerPressedArticle = false;
     if (!articleEl || !article) return;
 
     const selection = window.getSelection()?.toString().trim();
@@ -933,48 +1233,10 @@
       return;
     }
 
-    const range = document.createRange();
-    range.setStart(hit.node, hit.start);
-    range.setEnd(hit.node, hit.end);
-    const rect = range.getBoundingClientRect();
-
-    activeRange = range;
-    activeRect = {
-      left: rect.left,
-      right: rect.right,
-      top: rect.top,
-      bottom: rect.bottom
-    };
-    setHighlight('lo-active', [range]);
-
-    const blockEl = hit.node.parentElement?.closest<HTMLElement>('[data-block-index]');
-    const blockIdx = blockEl ? Number(blockEl.dataset.blockIndex) : -1;
-    const blockText =
-      blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : hit.node.data;
-
-    activeQuery = hit.word;
-    activeSentence = sentenceAt(blockText, hit.start);
-    activeResult = null;
-    activeSaved = false;
-    lookupLoading = true;
-    cardOpen = true;
-    void loadWordCard();
-
-    const seq = ++lookupSeq;
-    try {
-      const res = await lookup(hit.word);
-      if (seq !== lookupSeq) return;
-      activeResult = res;
-      if (res.entry) {
-        const saved = await getSavedWord(res.entry.word);
-        if (seq !== lookupSeq) return;
-        activeSaved = Boolean(saved);
-      }
-    } finally {
-      if (seq === lookupSeq) {
-        lookupLoading = false;
-      }
-    }
+    kbFocused = false;
+    kbCursor = null;
+    setHighlight('lo-kb-word', []);
+    await openWordLookup(hit.node, hit.start, hit.end, hit.word, false);
   }
 
   function handleWindowPointerDown(e: PointerEvent) {
@@ -1016,7 +1278,7 @@
         closeToolbar();
         return;
       }
-      if (cardOpen && !LoadedWordCard) {
+      if (cardOpen) {
         e.preventDefault();
         closeCard(true);
         return;
@@ -1150,6 +1412,12 @@
     </div>
   {/if}
 
+  <span class="sr-only" aria-live="polite" aria-atomic="true">{kbAnnouncement}</span>
+
+  {#if kbFocused && !cardOpen && !translationOpen}
+    <p class="kb-hint" aria-hidden="true">键盘查词：← → 逐词 · ↑ ↓ 换段 · Enter 查词 · Esc 关闭</p>
+  {/if}
+
   {#if loading}
     <div class="reader-state">正在打开文章…</div>
   {:else if notFound || !article}
@@ -1178,14 +1446,24 @@
           {/if}
         </div>
 
+        <!-- Keep native <article> landmark semantics for headings/paragraphs while enabling keyboard word navigation -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <article
           bind:this={articleEl}
           class="reader-article"
-          role="presentation"
-          tabindex="-1"
+          class:is-kb-focused={kbFocused}
+          tabindex="0"
+          aria-label={article.title ? `正文：${article.title}` : '文章正文'}
           onpointerdown={() => {
+            pointerPressedArticle = true;
             pointerSelecting = true;
+            kbFocused = false;
+            kbCursor = null;
+            setHighlight('lo-kb-word', []);
           }}
+          onfocus={handleArticleFocus}
+          onblur={handleArticleBlur}
+          onkeydown={handleArticleKeyDown}
           onclick={handleArticleClick}
         >
           {#each article.blocks as block, idx}
@@ -1479,7 +1757,28 @@
   .reading-hint {
     margin: 10px 0 0;
     font-size: 12.5px;
-    color: var(--green-700);
+    color: var(--green-800);
+  }
+
+  .kb-hint {
+    position: fixed;
+    top: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    margin: 0;
+    padding: 5px 14px;
+    border-radius: 99px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow);
+    font-size: 12px;
+    color: var(--ink-2);
+    max-width: calc(100vw - 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
   }
 
   .reader-article {
@@ -1489,6 +1788,13 @@
     color: var(--ink);
     outline: none;
     cursor: text;
+    border-radius: 6px;
+  }
+
+  .reader-article:focus-visible,
+  .reader-article.is-kb-focused:focus {
+    outline: 2px solid var(--green-700);
+    outline-offset: 10px;
   }
 
   .reader-block {

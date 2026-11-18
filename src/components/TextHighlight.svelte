@@ -68,7 +68,7 @@
     display: inline-block;
     min-width: 4.5ch;
     text-align: center;
-    color: var(--green-700);
+    color: var(--green-800);
     font-weight: 600;
     letter-spacing: 0.04em;
     border-bottom: 1.5px dashed var(--brass);

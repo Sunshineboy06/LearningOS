@@ -92,7 +92,7 @@ async function dashboard(p) {
   return p.eval(() => {
     const out = {};
     for (const el of document.querySelectorAll('.tiles .tile')) {
-      out[el.querySelector('h4').innerText] = {
+      out[el.querySelector('h2').innerText] = {
         number: el.querySelector('.num').innerText,
         sub: el.querySelector('.sub')?.innerText.trim(),
         ring: el.querySelector('.val')?.getAttribute('stroke-dasharray')
@@ -111,7 +111,7 @@ add('A01', '全新配置打开首页，记录书架、数据卡和动画，再�
   const initial = await dashboard(p);
   const state = await p.eval(() => ({
     titles: [...document.querySelectorAll('.shelf h3')].map((el) => el.innerText),
-    reviewHint: [...document.querySelectorAll('.tiles .tile')].find((el) => el.querySelector('h4')?.innerText === '待复习')?.innerText,
+    reviewHint: [...document.querySelectorAll('.tiles .tile')].find((el) => el.querySelector('h2')?.innerText === '待复习')?.innerText,
     animations: document.getAnimations().filter((a) => a.playState === 'running').map((a) => a.animationName ?? 'Web Animation')
   }));
   check('示例文章', state.titles.length === 1 && state.titles[0] === sampleTitle, state.titles);
@@ -271,22 +271,45 @@ add('C02', '从继续阅读进入新读物，返回后尝试取消删除，再�
   check('确认删除并切换', !(await p.records('articleSummaries')).some((a) => a.title === 'Coastal progress'), { old, after });
 });
 
-add('D01', '滚动长文，离开并返回，再增加、减小字号并刷新。', '恢复相同位置，字号变化与刷新后设置一致。', async ({ page: p, check, evidence }) => {
-  const articleTitle = 'Coastal reading';
-  await importText(p, longText, articleTitle);
-  const y = await readUntilDwell(p, 5);
-  const storedProgress = async () => (await p.records('articleSummaries')).find((row) => row.title === articleTitle)?.progress;
-  const before = await p.eval(() => ({ maxScroll: document.documentElement.scrollHeight - innerHeight }));
-  const progressBefore = await storedProgress();
-  await p.shot(evidence('scroll-before'));
-  await p.app();
-  await p.wait('.shelf');
-  await read(p, articleTitle);
-  await p.eval(async () => { await document.fonts.ready; });
-  await sleep(350);
-  const after = await p.eval(() => ({ y: Math.round(scrollY), maxScroll: document.documentElement.scrollHeight - innerHeight }));
-  await p.shot(evidence('scroll-restored'));
-  check('阅读位置恢复', y > 100 && Math.abs(y - after.y) <= 22, { y, restored: after.y, before, after, progressBefore });
+add('D01', '在 1280 和 375 px 滚动长文，经书架按钮或浏览器后退离页并重开，再加减字号并刷新。', '恢复误差不超过 2 px，离页不清零进度，字号持久化。', async ({ page: p, check, evidence }) => {
+  for (const [width, motion, exit] of [
+    [1280, 'no-preference', 'button'], [1280, 'reduce', 'history'],
+    [375, 'no-preference', 'history'], [375, 'reduce', 'button']
+  ]) {
+    const name = width + '-' + exit;
+    const articleTitle = 'Coastal reading ' + name;
+    await p.viewport(width, width === 375 ? 812 : 900);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+    await importText(p, longText, articleTitle);
+    const y = await readUntilDwell(p, 5);
+    const storedProgress = async () => (await p.records('articleSummaries')).find((row) => row.title === articleTitle)?.progress;
+    const position = () => p.eval(() => ({
+      width: innerWidth, y: Math.round(scrollY), maxScroll: document.documentElement.scrollHeight - innerHeight
+    }));
+    const before = await position();
+    const progressBefore = await storedProgress();
+    await p.shot(evidence(name + '-scroll-before'));
+    if (exit === 'button') {
+      // This invokes the actual back handler without scrolling the hidden toolbar into view.
+      await p.eval(() => document.querySelector('[aria-label="返回书架"]').click());
+    } else {
+      const history = await p.send('Page.getNavigationHistory');
+      const previous = history.entries.slice(0, history.currentIndex)
+        .findLast(({ url }) => url === origin + '/#/' || url === origin + '/');
+      if (!previous) throw new Error('浏览器没有书架历史条目');
+      await p.send('Page.navigateToHistoryEntry', { entryId: previous.id });
+    }
+    await p.wait('.shelf');
+    const progressAfterLeaving = await storedProgress();
+    await read(p, articleTitle);
+    await p.eval(async () => { await document.fonts.ready; });
+    await sleep(350);
+    const after = await position();
+    await p.shot(evidence(name + '-scroll-restored'));
+    check('阅读位置恢复 ' + name, y > 100 && before.width === width && after.width === width &&
+      Math.abs(y - after.y) <= 2 && progressBefore > 0 && progressAfterLeaving === progressBefore,
+      { y, restored: after.y, before, after, progressBefore, progressAfterLeaving, motion, exit });
+  }
   const size = () => p.eval(() => document.querySelector('.reader-column').style.getPropertyValue('--reader-font-size'));
   const start = await size();
   await p.click('[aria-label="增大字号"]');
@@ -389,13 +412,15 @@ add('E08', '375px 视口点击单词，随后将词卡拖柄下拉 110px。', '�
 for (const [id, mode, summary] of [
   ['E09', 'success', '成功'],
   ['E10', '401', '密钥无效'],
-  ['E11', 'timeout', '超过 10 秒仍无响应'],
+  ['E11', 'timeout', '持续不响应，直到应用的 30 秒截止时间'],
   ['E12', 'non-json', '非 JSON'],
   ['E13', 'fenced', '代码块包装 JSON']
 ]) {
   add(id, '保存测试 AI 设置，点词后请求语境解释，假 AI 模式为' + summary + '。', /success|fenced/.test(mode)
     ? '显示固定解释、词性和用法提示。'
-    : '退出加载并显示可理解的中文错误。', async ({ page: p, ai, check, evidence }) => {
+    : mode === 'timeout'
+      ? '30 秒左右中止请求，显示中文超时提示，可再次请求并拿到释义。'
+      : '退出加载并显示可理解的中文错误。', async ({ page: p, ai, check, evidence }) => {
     await configureAi(p);
     await read(p);
     await p.word('memory');
@@ -405,11 +430,22 @@ for (const [id, mode, summary] of [
     await until(() => ai.requests.filter((r) => r.type === 'context').length > sentBefore, '收到语境 POST');
     if (mode === 'timeout') {
       const time = performance.now();
-      const error = await p.waitText(wordDialog + ' [role=alert]', '超时', 12000).catch(() => '');
+      const request = ai.requests.findLast((r) => r.type === 'context');
+      const error = await p.waitText(wordDialog + ' [role=alert]', '超时', 35_000).catch(() => '');
+      const elapsedMs = Math.round(performance.now() - time);
       const loading = await p.query(wordDialog + ' .ai-loading');
-      check('超过 10 秒后的错误反馈', !!error && !loading, { elapsedMs: Math.round(performance.now() - time), loading, error });
       await p.shot(evidence('timeout'));
-      await p.key('Escape');
+      const aborted = !!error && await until(() => request.aborted, '服务端收到超时取消', 2_000).catch(() => false);
+      check('超过 30 秒后的错误反馈', !!error && !loading && aborted && elapsedMs >= 28_000,
+        { elapsedMs, loading, error, aborted });
+      if (error && !loading) {
+        ai.mode = 'success';
+        await p.click(wordDialog + ' .ai-trigger');
+        const gloss = await p.waitText('.ai-meaning', explanation.meaning);
+        const posts = ai.requests.filter((r) => r.type === 'context').length - sentBefore;
+        check('超时后重试成功', !!gloss && posts === 2, { gloss, posts });
+        await p.shot(evidence('retry'));
+      }
     } else if (/success|fenced/.test(mode)) {
       await p.waitText('.ai-meaning', explanation.meaning);
       const output = await p.text('.ai-result');
@@ -766,7 +802,7 @@ async function tabTo(p, selector, attempts = 45) {
   return null;
 }
 
-add('M01', '只按 Tab 和 Enter 打开文章、在正文尝试键盘查词，按 Esc 关闭词卡并键盘返回、切到词本。', '书架及导航可键盘操作、可见焦点，正文有键盘查词路径，Esc 可关闭。', async ({ page: p, check, evidence }) => {
+add('M01', '用键盘打开文章、聚焦正文，逐词和换段，查词后关闭词卡，回到书架并切到词本。', '正文焦点可见，方向键移动词光标，Enter 打开选中词，Esc 关闭词卡并还原原词焦点。', async ({ page: p, check, evidence }) => {
   await home(p);
   const focus = await tabTo(p, '.shelf button:has(h3)');
   check('键盘聚焦书封并显示焦点', focus?.focusVisible && (focus.outline[0] !== 'none' || focus.shadow !== 'none'), focus);
@@ -775,19 +811,49 @@ add('M01', '只按 Tab 和 Enter 打开文章、在正文尝试键盘查词，�
   await p.key('Enter');
   await p.waitText('.article-title', sampleTitle);
   check('键盘打开文章', true, await p.text('.article-title'));
-  const prose = await tabTo(p, 'article[tabindex]', 22);
-  if (prose) {
-    await p.key('ArrowRight');
-    await p.key('Enter');
-    await sleep(240);
-  }
-  const lookup = await p.query(wordDialog);
-  const wordControls = await p.eval(() => document.querySelectorAll('article [data-block-index] button, article [data-block-index] [tabindex]').length);
-  check('仅键盘查词', lookup, { proseFocused: !!prose, wordControls, card: lookup });
-  if (!lookup) await p.word('memory');
+  const prose = await tabTo(p, 'article.reader-article', 22);
+  check('正文可聚焦且有可见焦点', prose?.focusVisible && prose.outline[0] !== 'none' && parseFloat(prose.outline[1]) > 0, prose);
+  if (!prose) throw new Error('Tab 未到达阅读正文');
+  const cursor = () => p.eval(() => {
+    const range = [...(CSS.highlights.get('lo-kb-word') ?? [])][0];
+    if (!range) return null;
+    return {
+      word: range.toString(),
+      block: Number(range.startContainer.parentElement.closest('[data-block-index]')?.dataset.blockIndex),
+      offset: range.startOffset,
+      focused: document.activeElement?.matches('article.reader-article') ?? false,
+      announcement: document.querySelector('.reader-page [aria-live="polite"][aria-atomic="true"]')?.textContent.trim()
+    };
+  });
+  const first = await cursor();
+  const hint = await p.text('.kb-hint');
+  check('初始词光标、播报区域与操作提示', first?.word && first.announcement?.includes(first.word) && hint.includes('Enter'), { first, hint });
+  await p.key('ArrowRight');
+  const right = await cursor();
+  await p.key('ArrowLeft');
+  const left = await cursor();
+  await p.key('ArrowDown');
+  const down = await cursor();
+  await p.key('ArrowUp');
+  const up = await cursor();
+  check('方向键逐词和换段', first && right?.block === first.block && right.offset > first.offset &&
+    left?.offset === first.offset && down?.block === first.block + 1 && down.offset === 0 &&
+    up?.block === first.block && up.offset === 0, { first, right, left, down, up });
+  await p.key('ArrowRight');
+  const selected = await cursor();
+  await p.key('Enter');
+  await p.wait('#word-card-headword');
+  const sense = await p.waitText(wordDialog + ' .senses', '读');
+  const headword = await p.text('#word-card-headword');
+  const card = await p.text(wordDialog);
+  check('仅键盘查词', selected?.word && (headword.toLowerCase() === selected.word.toLowerCase() ||
+    card.includes('由 ' + selected.word + ' 变形而来')), { selected, headword, sense });
+  await p.shot(evidence('keyboard-card'));
   await p.key('Escape');
   await until(async () => !await p.query(wordDialog), '键盘 Esc 关闭');
-  check('键盘关闭卡片', true, 'Esc 后词卡 DOM 移除');
+  const restored = await cursor();
+  check('Esc 后回到原词焦点', restored?.focused && restored.word === selected?.word && restored.offset === selected?.offset, restored);
+  await p.shot(evidence('keyboard-restored'));
   const back = await tabTo(p, '[aria-label="返回书架"]', 30);
   if (!back) throw new Error('Tab 未到达返回书架按钮');
   await p.key('Enter');
@@ -799,24 +865,210 @@ add('M01', '只按 Tab 和 Enter 打开文章、在正文尝试键盘查词，�
   check('键盘导航切页', true, { back, menu });
 }, { owner: '界面', severity: '中' });
 
-add('M02', '用 axe-core 扫描书架、词本、复习、设置和阅读页。', '未发现 serious 或 critical 级别的规则违规。', async ({ page: p, check, cache }) => {
-  const engine = await axeSource(cache);
-  for (const [hash, label] of [['', '书架'], ['words', '词本'], ['review', '复习'], ['settings', '设置'], ['read', '阅读']]) {
-    if (hash === 'read') await read(p);
-    else if (!hash) await home(p);
-    else await route(p, hash, label);
-    await sleep(310);
-    if (!await p.eval(() => !!self.axe?.run)) await p.js(engine + '\n;void 0;');
-    const result = await p.eval(async () => {
-      const data = await self.axe.run();
-      return { version: data.testEngine.version, passedRules: data.passes.length,
-        violations: data.violations.map((rule) => ({
-          id: rule.id, impact: rule.impact,
-          nodes: rule.nodes.map((node) => ({ target: node.target, summary: node.failureSummary }))
-        }))
-      };
+function themeContrast() {
+  const probe = document.createElement('span');
+  document.body.append(probe);
+  const color = (token) => {
+    probe.style.color = 'var(' + token + ')';
+    return getComputedStyle(probe).color;
+  };
+  const luminance = (rgb) => {
+    const channels = rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3).map((value) => {
+      const t = Number(value) / 255;
+      return t <= 0.04045 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4;
     });
-    check('axe ' + label, !result.violations.some((x) => ['critical', 'serious'].includes(x.impact)), result);
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  };
+  const pairs = [
+    ['--ink-2', '--paper'], ['--ink-3', '--card'], ['--ink-3', '--paper'], ['--ink-3', '--green-wash'],
+    ['--brass-ink', '--card'], ['--green-800', '--green-wash'], ['--green-700', '--paper-2'], ['--btn-fg', '--btn-bg']
+  ];
+  const ratios = pairs.map(([fg, bg]) => {
+    const foreground = color(fg);
+    const background = color(bg);
+    const a = luminance(foreground);
+    const b = luminance(background);
+    return { fg, bg, foreground, background, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+  });
+  probe.remove();
+  return {
+    theme: document.documentElement.dataset.theme,
+    mode: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    ratios
+  };
+}
+
+function rgbChannels(color) {
+  return color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/)?.slice(1).map(Number);
+}
+
+function contrastRatio(foreground, background) {
+  const luminance = (channels) => channels.reduce((sum, channel, index) => {
+    const value = channel / 255;
+    const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    return sum + linear * [0.2126, 0.7152, 0.0722][index];
+  }, 0);
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+async function controlContrast(p, selector) {
+  const sample = await p.eval(async (selector) => {
+    const el = document.querySelector(selector);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+    const style = getComputedStyle(el);
+    return { text: el.innerText, hovered: el.matches(':hover'), foreground: style.color, background: style.backgroundColor };
+  }, selector);
+  const fg = rgbChannels(sample.foreground);
+  const bg = rgbChannels(sample.background);
+  return { ...sample, ratio: fg && bg ? contrastRatio(fg, bg) : null };
+}
+
+async function shelfCountPixelContrast(p, selector) {
+  const probe = await p.eval((selector) => {
+    const el = document.querySelector(selector);
+    if (!el || !/^\d+\s*篇$/.test(el.innerText.trim())) return null;
+    const { color, textShadow, opacity } = getComputedStyle(el);
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const { top, right, bottom, left } = range.getBoundingClientRect();
+    if (textShadow !== 'none' || opacity !== '1' || top < 0 || left < 0 || right > innerWidth || bottom > innerHeight) return null;
+    const rect = { x: Math.ceil(left), y: Math.ceil(top), right: Math.floor(right), bottom: Math.floor(bottom) };
+    if (rect.x >= rect.right || rect.y >= rect.bottom) return null;
+    const originalColor = el.style.getPropertyValue('color');
+    const originalPriority = el.style.getPropertyPriority('color');
+    el.style.setProperty('color', 'transparent', 'important');
+    return { color, rect, originalColor, originalPriority, width: innerWidth, height: innerHeight };
+  }, selector);
+  if (!probe) return null;
+  const samples = [];
+  try {
+    const foreground = rgbChannels(probe.color);
+    if (!foreground) return null;
+    for (let frame = 0; frame < 3; frame++) {
+      const shot = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      const pixels = await p.eval(async (base64, bounds) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + base64;
+        await image.decode();
+        if (image.width !== bounds.width || image.height !== bounds.height) return [];
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { x, y, right, bottom } = bounds.rect;
+        const data = context.getImageData(x, y, right - x, bottom - y).data;
+        const palette = new Set();
+        for (let i = 0; i < data.length; i += 4) palette.add(data[i] * 65536 + data[i + 1] * 256 + data[i + 2]);
+        return [...palette];
+      }, shot.data, probe);
+      if (!pixels.length) return null;
+      const ratios = pixels.map((pixel) => contrastRatio(foreground, [pixel >> 16, (pixel >> 8) & 255, pixel & 255]));
+      samples.push(Math.min(...ratios));
+      if (frame < 2) await sleep(90);
+    }
+    return { foreground: probe.color, samples, minimum: Math.min(...samples) };
+  } finally {
+    await p.eval((selector, originalColor, originalPriority) => {
+      const el = document.querySelector(selector);
+      if (originalColor) el.style.setProperty('color', originalColor, originalPriority);
+      else el.style.removeProperty('color');
+    }, selector, probe.originalColor, probe.originalPriority);
+  }
+}
+
+async function reviewAxeFindings(p, violations) {
+  const disposition = [];
+  for (const { id, impact, nodes } of violations) {
+    if (!['critical', 'serious'].includes(impact)) continue;
+    for (const { target } of nodes) {
+      let evidence;
+      if (id === 'color-contrast' && target.length === 1 && target[0] === '.os') {
+        const logotype = await p.eval(() => {
+          const mark = document.querySelector('.os');
+          const link = mark?.closest('a.logo');
+          return mark?.innerText.trim() === 'OS' && link?.innerText.replace(/\s+/g, ' ').trim() === 'Learning OS' &&
+            link.getAttribute('href') === '#/';
+        });
+        if (logotype) evidence = { method: 'WCAG 2.2 SC 1.4.3 logotype exception' };
+      } else if (id === 'color-contrast' && target.length === 1 && target[0] === '.section-heading > small') {
+        const sampled = await shelfCountPixelContrast(p, target[0]);
+        if (sampled?.minimum >= 4.5) evidence = { method: 'rendered-background-pixels', ...sampled };
+      }
+      disposition.push({ id, impact, target, resolved: !!evidence, evidence });
+    }
+  }
+  return disposition;
+}
+
+add('M02', '在八种配色组合扫描五页，核对篇数标注和词条标签，测量收藏前后按钮的默认和悬停色值。', '适用的文字对比度至少 4.5∶1，页面无未解决的 serious 或 critical 级别违规。', async ({ page: p, check, cache, evidence }) => {
+  const engine = await axeSource(cache);
+  for (const mode of ['light', 'dark']) {
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] });
+    for (const [name, id] of [['晨雾', 'mist'], ['书房', ''], ['薄荷', 'mint'], ['晴紫', 'violet']]) {
+      await route(p, 'settings', '设置');
+      await p.click('.theme-btn', name);
+      const theme = await p.eval(themeContrast);
+      const combination = (id || 'study') + '-' + mode;
+      check('色对 ' + combination, theme.theme === id && theme.mode === mode && theme.ratios.every(({ ratio }) => ratio >= 4.5), theme);
+      for (const [hash, label] of [['settings', '设置'], ['', '书架'], ['words', '词本'], ['review', '复习'], ['read', '阅读']]) {
+        if (hash === 'read') await read(p);
+        else if (!hash) await home(p);
+        else if (hash !== 'settings') await route(p, hash, label);
+        await p.eval(async () => { await document.fonts.ready; });
+        await sleep(325);
+        if (!await p.eval(() => !!self.axe?.run)) await p.js(engine + '\n;void 0;');
+        const result = await p.eval(async () => {
+          const data = await self.axe.run();
+          const findings = (rule) => ({
+            id: rule.id, impact: rule.impact,
+            nodes: rule.nodes.map((node) => ({ target: node.target, summary: node.failureSummary }))
+          });
+          return {
+            version: data.testEngine.version, passedRules: data.passes.length,
+            violations: data.violations.map(findings),
+            incompleteContrast: data.incomplete.filter((rule) => rule.id === 'color-contrast').map(findings)
+          };
+        });
+        const disposition = await reviewAxeFindings(p, result.violations);
+        const passed = disposition.every(({ resolved }) => resolved);
+        check('axe ' + combination + ' ' + label, passed, { ...result, disposition });
+        if (!hash || !passed) await p.shot(evidence(combination + '-' + (hash || 'library')));
+      }
+      await home(p);
+      const unsavedButton = '.entry-btn:not(.is-saved)';
+      const savedButton = '.entry-btn.is-saved:not(:disabled)';
+      await p.wait(unsavedButton);
+      await p.eval(async () => { await document.fonts.ready; });
+      await sleep(325);
+      await p.pointer('mouseMoved', { x: 6, y: 6 });
+      await p.point(unsavedButton);
+      const uncollected = await controlContrast(p, unsavedButton);
+      const tag = await controlContrast(p, '.entry-tab');
+      await p.pointer('mouseMoved', await p.point(unsavedButton));
+      await p.wait(unsavedButton + ':hover');
+      const uncollectedHover = await controlContrast(p, unsavedButton);
+      if (uncollectedHover.ratio < 4.5) await p.shot(evidence(combination + '-entry-hover'));
+      await p.click(unsavedButton);
+      await p.wait(savedButton);
+      await p.pointer('mouseMoved', await p.point(savedButton));
+      await p.wait(savedButton + ':hover');
+      const collectedHover = await controlContrast(p, savedButton);
+      await p.pointer('mouseMoved', { x: 6, y: 6 });
+      const collected = await controlContrast(p, savedButton);
+      check('书架控件默认态 ' + combination, !uncollected.hovered && !collected.hovered &&
+        [uncollected, collected, tag].every(({ ratio }) => ratio >= 4.5),
+        { uncollected, collected, tag });
+      check('书架按钮悬停态 ' + combination, uncollectedHover.hovered && collectedHover.hovered &&
+        [uncollectedHover, collectedHover].every(({ ratio }) => ratio >= 4.5), { uncollectedHover, collectedHover });
+      await p.shot(evidence(combination + '-entry-saved'));
+      await route(p, 'words', '词本');
+      await p.click('button[aria-label^="从词本移除 "]');
+      await until(async () => (await p.records('words')).length === 0, '清理测试收藏');
+    }
   }
 }, { owner: '界面', severity: '中' });
 

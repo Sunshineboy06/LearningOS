@@ -85,24 +85,55 @@
     savedCount = stats.savedCount;
   }
 
+  interface ViewTransitionHandle {
+    ready?: Promise<void>;
+    updateCallbackDone?: Promise<void>;
+    finished?: Promise<void>;
+    skipTransition?: () => void;
+  }
+
+  let activeTransition: ViewTransitionHandle | null = null;
+
   function commitRoute(next: Route) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+      startViewTransition?: (cb: () => void) => ViewTransitionHandle;
+    };
+    const applyUpdate = () => {
+      flushSync(() => {
+        route = next;
+      });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     };
     if (!reduced && typeof doc.startViewTransition === 'function') {
-      doc.startViewTransition(() => {
-        flushSync(() => {
-          route = next;
-        });
-      });
+      if (activeTransition) {
+        try {
+          activeTransition.skipTransition?.();
+        } catch {
+          // ignore
+        }
+        activeTransition = null;
+      }
+      try {
+        const vt = doc.startViewTransition(applyUpdate);
+        activeTransition = vt;
+        vt.updateCallbackDone?.catch(() => {});
+        vt.ready?.catch(() => {});
+        vt.finished
+          ?.catch(() => {})
+          .finally(() => {
+            if (activeTransition === vt) {
+              activeTransition = null;
+            }
+          });
+      } catch {
+        activeTransition = null;
+        applyUpdate();
+      }
     } else {
-      route = next;
-    }
-    if (next.name !== 'read') {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyUpdate();
     }
   }
 
@@ -125,6 +156,9 @@
   }
 
   $effect(() => {
+    if ('scrollRestoration' in history) {
+      history.scrollRestoration = 'manual';
+    }
     if (route.name !== 'library') {
       void preloadView(route.name);
     }

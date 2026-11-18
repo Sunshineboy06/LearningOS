@@ -154,7 +154,7 @@
 .section-heading small {
   font-family: var(--sans);
   font-size: 12px;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-weight: 400;
   order: 2;
 }

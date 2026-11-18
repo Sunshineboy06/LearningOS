@@ -620,7 +620,7 @@
   .sense-line em {
     font-family: var(--serif);
     font-style: italic;
-    color: var(--brass);
+    color: var(--brass-ink);
     margin-right: 8px;
   }
 
@@ -636,7 +636,7 @@
     padding: 3px 9px;
     border-radius: 99px;
     background: var(--green-wash);
-    color: var(--green-700);
+    color: var(--green-800);
   }
 
   .sentence-box {
@@ -725,7 +725,7 @@
     gap: 4px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--green-700);
+    color: var(--green-800);
   }
 
   .ai-pos {

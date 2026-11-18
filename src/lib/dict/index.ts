@@ -18,6 +18,11 @@ interface Shard extends ShardPayload {
 
 const shards = new Map<string, Promise<Shard>>();
 const HEADWORD = /^[A-Za-z][A-Za-z'-]*$/;
+const INFLECTION_LABEL = '(?:名词复数|复数|第三人称单数|三单|过去式|过去分词|现在分词|比较级|最高级)';
+const INFLECTION_GLOSS = new RegExp(
+  String.raw`^([a-z][a-z'-]*)\s*(?:的\s*)?${INFLECTION_LABEL}(?:\s*(?:和|及|或|、)\s*${INFLECTION_LABEL})*(?:形式)?[。.]?$`,
+  'i'
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -74,6 +79,17 @@ function getFoldedEntry(shard: Shard, lower: string): DictEntry | undefined {
   return original === undefined ? undefined : getEntry(shard, original);
 }
 
+function glossLemma(entry: DictEntry): string | undefined {
+  let lemma: string | undefined;
+  for (const { meaning } of entry.senses) {
+    const note = meaning.match(/[（(]([^（）()]*)[）)]\s*[。.]?$/)?.[1] ?? meaning;
+    const base = note.trim().match(INFLECTION_GLOSS)?.[1]?.toLowerCase();
+    if (!base || (lemma && lemma !== base)) return undefined;
+    lemma = base;
+  }
+  return lemma;
+}
+
 function alternateSpelling(word: string): string {
   return word.replace(/i([sz])e$/, (_, consonant) => consonant === 's' ? 'ize' : 'ise');
 }
@@ -113,15 +129,28 @@ export async function lookup(word: string): Promise<LookupResult> {
     const lower = normalized.toLowerCase();
     const shard = await loadShard(lower);
     const exact = getEntry(shard, normalized);
-    if (exact) return { query: word, entry: exact, via: 'exact' };
-    const folded = getFoldedEntry(shard, lower);
-    if (folded) return { query: word, entry: folded, via: 'lowercase' };
-
-    if (Object.hasOwn(shard.f, lower)) {
-      const headword = shard.f[lower];
-      const entry = getEntry(await loadShard(headword), headword);
-      if (entry) return { query: word, entry, via: 'inflection' };
+    const surface = exact ?? getFoldedEntry(shard, lower);
+    const indexed = Object.hasOwn(shard.f, lower) ? shard.f[lower] : undefined;
+    let headword = indexed;
+    if (surface) {
+      // Only replace an existing entry when every gloss refers to the same lemma
+      // and the forward index or the source entry's exchange forms corroborate it.
+      const lemma = glossLemma(surface);
+      const matchesIndex = indexed?.toLowerCase() === lemma;
+      headword = lemma && lemma !== lower && (matchesIndex || surface.forms.includes(lemma))
+        ? (matchesIndex ? indexed : lemma) : undefined;
     }
+
+    if (headword) {
+      try {
+        const target = await loadShard(headword);
+        const entry = getEntry(target, headword) ?? getFoldedEntry(target, headword.toLowerCase());
+        if (entry) return { query: word, entry, via: 'inflection' };
+      } catch (error) {
+        if (!surface) throw error;
+      }
+    }
+    if (surface) return { query: word, entry: surface, via: exact ? 'exact' : 'lowercase' };
 
     // These suffix and spelling changes preserve the initial letter.
     for (const candidate of ruleCandidates(lower)) {

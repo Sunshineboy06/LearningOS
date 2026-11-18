@@ -230,7 +230,7 @@ async function createPage(client, id, options, errors, control, browserContextId
     else await key('Backspace');
   }
   async function key(key, modifiers = 0) {
-    const named = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, Backspace: 8, ArrowRight: 39 };
+    const named = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
     const codes = { ' ': 'Space' };
     const code = codes[key] ?? (key.length === 1 ? (/^[0-9]$/.test(key) ? 'Digit' : 'Key') + key.toUpperCase() : key);
     const params = { key, code, windowsVirtualKeyCode: named[key] ?? key.toUpperCase().charCodeAt(0), modifiers };
@@ -326,6 +326,6 @@ async function createPage(client, id, options, errors, control, browserContextId
     }), store);
   }
   return { id, send, close: client.close, eval: evalFn, js, query, text, wait, waitText, navigate, app,
-    records, click, clickAt, pointer, fill, key, file, word, drag, select, viewport, clock,
+    records, click, clickAt, point, pointer, fill, key, file, word, drag, select, viewport, clock,
     shot, permissions, documents, dialog };
 }

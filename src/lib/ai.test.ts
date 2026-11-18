@@ -4,9 +4,16 @@ import { AiError } from './types';
 
 const settings = { baseUrl: 'https://ai.example.test/v1///', apiKey: 'fixture-secret', model: 'fixture-model' };
 const fetchMock = vi.fn<typeof fetch>();
+const timeout = { code: 'network', message: 'AI 服务响应超时，请稍后再试或检查服务地址' };
 
 function completion(content: string): Response {
   return Response.json({ choices: [{ message: { content } }] });
+}
+
+function waitForAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
 }
 
 beforeEach(() => {
@@ -16,6 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
@@ -31,7 +39,10 @@ describe('AI completions', () => {
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://ai.example.test/v1/chat/completions');
-    expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer fixture-secret' }, signal });
+    expect(init).toMatchObject({
+      method: 'POST', headers: { Authorization: 'Bearer fixture-secret' }, signal: expect.any(AbortSignal)
+    });
+    expect(init?.signal).not.toBe(signal);
     expect(JSON.parse(String(init?.body))).toMatchObject({
       model: 'fixture-model', temperature: 0.2, max_tokens: 200,
       messages: [
@@ -115,5 +126,57 @@ describe('AI completions', () => {
 
     fetchMock.mockRejectedValue(new DOMException('Request stopped', 'AbortError'));
     await expect(testAiConnection(settings)).rejects.toMatchObject({ code: 'aborted' });
+  });
+
+  it('times out a service that never sends headers and retries with a fresh deadline', async () => {
+    vi.useFakeTimers();
+    const caller = new AbortController();
+    fetchMock.mockImplementationOnce((_url, init) => waitForAbort(init!.signal!))
+      .mockResolvedValueOnce(completion('OK'));
+
+    const request = testAiConnection(settings, caller.signal);
+    const rejection = expect(request).rejects.toMatchObject(timeout);
+    const firstSignal = fetchMock.mock.calls[0][1]?.signal;
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(firstSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
+    expect(firstSignal?.aborted).toBe(true);
+    expect(caller.signal.aborted).toBe(false);
+
+    await expect(testAiConnection(settings, caller.signal)).resolves.toBeUndefined();
+    const retrySignal = fetchMock.mock.calls[1][1]?.signal;
+    expect(retrySignal).not.toBe(firstSignal);
+    expect(vi.getTimerCount()).toBe(0);
+    caller.abort();
+    expect(retrySignal?.aborted).toBe(false);
+  });
+
+  it('uses the same deadline while waiting for the response body', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(async (_url, init) => {
+      const response = completion('OK');
+      vi.spyOn(response, 'text').mockImplementation(() => waitForAbort(init!.signal!));
+      return response;
+    });
+    const request = expect(testAiConnection(settings)).rejects.toMatchObject(timeout);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await request;
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  });
+
+  it.each(['cancel', 'timeout'])('preserves the first abort when %s wins on the same tick', async (first) => {
+    vi.useFakeTimers();
+    const caller = new AbortController();
+    const scheduleCancel = () => setTimeout(() => caller.abort(new DOMException('User clicked close', 'AbortError')), 30_000);
+    fetchMock.mockImplementation((_url, init) => waitForAbort(init!.signal!));
+    if (first === 'cancel') scheduleCancel();
+    const request = testAiConnection(settings, caller.signal);
+    if (first === 'timeout') scheduleCancel();
+    const result = expect(request).rejects.toMatchObject(first === 'cancel' ? { code: 'aborted' } : timeout);
+    vi.advanceTimersByTime(30_000);
+    await result;
+    expect(caller.signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
