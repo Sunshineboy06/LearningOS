@@ -18,6 +18,7 @@
     type VoiceInfo
   } from '../lib';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
+  import { downloadDictionary, offline, promptInstall, refreshDictionaryStatus } from '../components/offline.svelte';
   import Icon from '../components/Icon.svelte';
 
   interface Props {
@@ -28,6 +29,19 @@
   let { focusSection = null, onFocusHandled }: Props = $props();
 
   let aiSectionEl = $state<HTMLElement | null>(null);
+
+  // Offline & install
+  let installMessage = $state('');
+  let dictPct = $derived(Math.round((offline.dictCached / offline.dictTotal) * 100));
+  $effect(() => {
+    if (offline.ready) void refreshDictionaryStatus();
+  });
+
+  async function handleInstall() {
+    installMessage = '';
+    const accepted = await promptInstall();
+    installMessage = accepted ? '已安装，可以从桌面或开始菜单打开 Learning OS。' : '已取消安装，之后可以随时在这里再装。';
+  }
   let apiKeyInputEl = $state<HTMLInputElement | null>(null);
 
   $effect(() => {
@@ -301,6 +315,68 @@
       {/if}
     </section>
 
+    <!-- Offline & Install Section -->
+    <section class="tile-card settings-card" aria-labelledby="offline-heading">
+      <div class="section-head">
+        <h2 id="offline-heading" class="section-title">离线与安装</h2>
+        <p class="section-desc">
+          安装后可以像应用一样从桌面打开；断网时已导入的文章、查词、复习和统计都能照常使用，AI 释义、翻译和网页导入需要联网。
+        </p>
+      </div>
+
+      {#if !offline.supported}
+        <p class="offline-line">当前打开方式不支持离线（需要通过 https 或本机地址打开正式构建版本）。</p>
+      {:else}
+        <ul class="offline-status">
+          <li>
+            <span class="offline-dot" class:is-on={offline.ready}></span>
+            应用离线缓存：{offline.ready ? '已就绪' : '准备中…'}
+          </li>
+          <li>
+            <span class="offline-dot" class:is-on={offline.dictCached >= offline.dictTotal}></span>
+            离线词典：{offline.dictCached >= offline.dictTotal
+              ? '已全部下载（约 6.5 MB）'
+              : `${offline.dictCached} / ${offline.dictTotal} 部分（${dictPct}%）`}
+          </li>
+          <li>
+            <span class="offline-dot" class:is-on={offline.installed}></span>
+            {offline.installed ? '正在以已安装的应用运行' : '尚未安装到桌面'}
+          </li>
+        </ul>
+
+        {#if offline.dictCached < offline.dictTotal}
+          <div class="offline-progress" aria-hidden="true"><i style:width="{dictPct}%"></i></div>
+        {/if}
+
+        <div class="offline-actions">
+          {#if offline.dictCached < offline.dictTotal}
+            <button
+              type="button"
+              class="btn btn-primary"
+              disabled={offline.dictDownloading || !offline.online}
+              onclick={() => void downloadDictionary()}
+            >
+              {offline.dictDownloading ? '正在下载词典…' : '下载离线词典'}
+            </button>
+          {/if}
+          {#if offline.canInstall && !offline.installed}
+            <button type="button" class="btn btn-primary" onclick={handleInstall}>安装到桌面</button>
+          {:else if !offline.installed}
+            <p class="offline-line">
+              如果没有看到安装按钮：在浏览器地址栏右侧点「安装」图标，或在浏览器菜单里选「安装 Learning OS」。
+            </p>
+          {/if}
+        </div>
+
+        {#if offline.dictError}
+          <div class="alert alert-error" role="alert">{offline.dictError}</div>
+        {/if}
+        {#if installMessage}
+          <div class="alert alert-success" role="status">{installMessage}</div>
+        {/if}
+      {/if}
+    </section>
+
     <!-- AI Section -->
     <section
       id="ai-section"
@@ -535,6 +611,63 @@
   .section-desc {
     margin: 4px 0 0;
     font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .offline-status {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .offline-status li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .offline-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--rule-strong);
+  }
+
+  .offline-dot.is-on {
+    background: var(--accent);
+  }
+
+  .offline-progress {
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 12px;
+    background: var(--rule);
+  }
+
+  .offline-progress i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.3s ease;
+  }
+
+  .offline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .offline-line {
+    margin: 0;
+    font-size: 13px;
     color: var(--ink-2);
   }
 

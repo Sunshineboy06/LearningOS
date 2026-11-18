@@ -5,9 +5,11 @@ import './styles/tokens.css';
 import './styles/app.css';
 import { mount } from 'svelte';
 import { initTheme } from './components/theme';
+import { initOffline } from './components/offline.svelte';
 import App from './App.svelte';
 
 initTheme();
+initOffline();
 
 const app = mount(App, { target: document.getElementById('app')! });
 

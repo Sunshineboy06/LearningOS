@@ -7,6 +7,7 @@
     onWordsChanged
   } from './lib';
   import Icon, { type IconName } from './components/Icon.svelte';
+  import { applyUpdate, offline } from './components/offline.svelte';
   import LibraryView from './views/LibraryView.svelte';
 
   type Route =
@@ -227,9 +228,14 @@
   {#if route.name !== 'read'}
     <header class="topbar">
       <div class="topbar-in">
-        <a href="#/" class="logo" aria-label="Learning OS 首页">
-          Learning <span class="os">OS</span>
-        </a>
+        <div class="brand">
+          <a href="#/" class="logo" aria-label="Learning OS 首页">
+            Learning <span class="os">OS</span>
+          </a>
+          {#if !offline.online}
+            <span class="offline-badge" role="status" title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网">离线</span>
+          {/if}
+        </div>
 
         <nav class="pill-nav" aria-label="主导航">
           {#each NAV_ITEMS as item}
@@ -300,6 +306,16 @@
     {/if}
   </main>
 
+  {#if offline.updateReady}
+    <div class="update-toast" role="status" aria-live="polite">
+      <span>Learning OS 有新版本</span>
+      <button type="button" class="update-btn" onclick={applyUpdate}>刷新并更新</button>
+      <button type="button" class="update-later" aria-label="稍后更新" onclick={() => (offline.updateReady = false)}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
+
   <nav class="bottom-tabs" aria-label="主导航">
     {#each NAV_ITEMS as item}
       {@const active = isNavActive(item.id)}
@@ -365,6 +381,80 @@
 
   .logo:hover {
     text-decoration: none;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .offline-badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 99px;
+    background: var(--brass-wash);
+    color: var(--green-800);
+    box-shadow: inset 0 0 0 1px var(--brass-soft);
+    cursor: help;
+  }
+
+  .update-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 10px 10px 18px;
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    box-shadow: 0 18px 40px -18px rgba(20, 20, 40, 0.45);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .update-btn {
+    border: 0;
+    border-radius: 10px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 600;
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    cursor: pointer;
+  }
+
+  .update-btn:hover {
+    background: var(--btn-hover-bg);
+  }
+
+  .update-later {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .update-later:hover {
+    background: var(--surface-subtle, var(--paper));
+  }
+
+  @media (max-width: 719px) {
+    .update-toast {
+      bottom: calc(var(--tabbar-height, 58px) + 14px);
+    }
   }
 
   .logo .os {
