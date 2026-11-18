@@ -40,28 +40,25 @@
   viewBox="0 0 24 24"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.75"
+  stroke-width="1.8"
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"
 >
   {#if name === 'library'}
-    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    <path d="M4 5h5v14H4zM10 5h5v14h-5zM16 6l4 1-3 13-4-1z" />
   {:else if name === 'words'}
-    <path d="M12 6.5V19" />
-    <path d="M3 6.5h6a3 3 0 0 1 3 3v9.5a2 2 0 0 0-2-2H3z" />
-    <path d="M21 6.5h-6a3 3 0 0 0-3 3v9.5a2 2 0 0 1 2-2h7z" />
+    <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+    <path d="M5 17a3 3 0 0 1 3-3h11" />
   {:else if name === 'review'}
-    <rect x="3" y="5" width="14" height="14" rx="2" />
-    <path d="M7 12l3 3 4.5-5.5" />
-    <path d="M21 8v10a2 2 0 0 1-2 2H8" />
+    <path d="M20 12a8 8 0 1 1-3-6.2" />
+    <path d="M20 4v5h-5" />
   {:else if name === 'settings'}
     <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />
   {:else if name === 'volume'}
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    <path d="M4 9v6h4l5 4V5L8 9H4z" />
+    <path d="M16 9a4 4 0 0 1 0 6" />
   {:else if name === 'bookmark'}
     <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
   {:else if name === 'bookmark-filled'}

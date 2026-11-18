@@ -4,9 +4,11 @@
     AiError,
     bookmarkletSource,
     getAiSettings,
+    getDailyGoal,
     getVoiceId,
     listVoices,
     setAiSettings,
+    setDailyGoal,
     setVoiceId,
     speakWord,
     testAiConnection,
@@ -14,7 +16,52 @@
     type AiPreset,
     type VoiceInfo
   } from '../lib';
+  import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
   import Icon from '../components/Icon.svelte';
+
+  // Theme appearance state
+  let currentTheme = $state<ThemeId>(getTheme());
+
+  function selectTheme(id: ThemeId) {
+    currentTheme = id;
+    setTheme(id);
+  }
+
+  // Daily goal state
+  const GOAL_PRESETS = [500, 1000, 2000] as const;
+  const initialGoal = getDailyGoal();
+  let dailyGoal = $state(initialGoal);
+  let customMode = $state(!GOAL_PRESETS.includes(initialGoal as (typeof GOAL_PRESETS)[number]));
+  let customGoalInput = $state(String(initialGoal));
+  let goalNotice = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  function selectGoalPreset(val: number) {
+    customMode = false;
+    dailyGoal = val;
+    customGoalInput = String(val);
+    setDailyGoal(val);
+    goalNotice = { kind: 'success', text: `每日阅读目标已设为 ${val.toLocaleString()} 词。` };
+  }
+
+  function enableCustomGoal() {
+    customMode = true;
+    customGoalInput = String(dailyGoal);
+    goalNotice = null;
+  }
+
+  function applyCustomGoal(e: SubmitEvent) {
+    e.preventDefault();
+    const parsed = Math.round(Number(customGoalInput));
+    if (!Number.isFinite(parsed) || parsed < 100) {
+      goalNotice = { kind: 'error', text: '请输入不小于 100 的每日目标词数。' };
+      return;
+    }
+    dailyGoal = parsed;
+    customGoalInput = String(parsed);
+    setDailyGoal(parsed);
+    customMode = !GOAL_PRESETS.includes(parsed as (typeof GOAL_PRESETS)[number]);
+    goalNotice = { kind: 'success', text: `每日阅读目标已设为 ${parsed.toLocaleString()} 词。` };
+  }
 
   // AI settings form state
   const existingAi = getAiSettings();
@@ -134,12 +181,106 @@
 <div class="page">
   <header class="page-head">
     <h1 class="page-title">设置</h1>
-    <p class="page-subtitle">配置语境 AI、英语朗读发音，以及网页一键导入小书签。</p>
+    <p class="page-subtitle">选择界面配色与每日目标，配置语境 AI、朗读发音与网页导入小书签。</p>
   </header>
 
   <div class="sections">
+    <!-- Appearance / Theme Section -->
+    <section class="tile-card settings-card" aria-labelledby="theme-heading">
+      <div class="section-head">
+        <h2 id="theme-heading" class="section-title">外观配色</h2>
+        <p class="section-desc">四套纸面与墨水配色，切换后立即生效，深色环境自动适配。</p>
+      </div>
+
+      <div class="theme-grid" role="group" aria-label="选择外观配色">
+        {#each THEME_OPTIONS as opt (opt.id)}
+          {@const active = currentTheme === opt.id}
+          <button
+            type="button"
+            class="theme-btn"
+            class:is-active={active}
+            aria-pressed={active}
+            onclick={() => selectTheme(opt.id)}
+          >
+            <span class="theme-swatches" aria-hidden="true">
+              <span class="swatch-primary" style="background: {opt.swatch};"></span>
+              <span class="swatch-accent" style="background: {opt.accent};"></span>
+            </span>
+            <span class="theme-meta">
+              <span class="theme-name">{opt.label}</span>
+              <span class="theme-desc">{opt.desc}</span>
+            </span>
+            {#if active}
+              <span class="theme-check" aria-hidden="true">
+                <Icon name="check" size={15} />
+              </span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+    </section>
+
+    <!-- Daily Goal Section -->
+    <section class="tile-card settings-card" aria-labelledby="goal-heading">
+      <div class="section-head">
+        <h2 id="goal-heading" class="section-title">每日阅读目标</h2>
+        <p class="section-desc">
+          用于首页进度环与最近 14 天热力图着色，当前目标为 <b>{dailyGoal.toLocaleString()}</b> 词/天。
+        </p>
+      </div>
+
+      <div class="goal-chips" role="group" aria-label="每日目标词数">
+        {#each GOAL_PRESETS as preset}
+          <button
+            type="button"
+            class="preset-chip"
+            class:is-active={!customMode && dailyGoal === preset}
+            onclick={() => selectGoalPreset(preset)}
+          >
+            {preset.toLocaleString()} 词
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="preset-chip"
+          class:is-active={customMode}
+          onclick={enableCustomGoal}
+        >
+          自定义
+        </button>
+      </div>
+
+      {#if customMode}
+        <form class="custom-goal-form" onsubmit={applyCustomGoal}>
+          <label class="sr-only" for="custom-daily-goal">自定义每日词数目标</label>
+          <input
+            id="custom-daily-goal"
+            type="number"
+            min="100"
+            max="50000"
+            step="50"
+            class="field-input custom-goal-input"
+            placeholder="输入每日目标词数（≥ 100）"
+            bind:value={customGoalInput}
+          />
+          <button type="submit" class="btn btn-primary">应用</button>
+        </form>
+      {/if}
+
+      {#if goalNotice}
+        <div
+          class="alert"
+          class:alert-success={goalNotice.kind === 'success'}
+          class:alert-error={goalNotice.kind === 'error'}
+          role={goalNotice.kind === 'error' ? 'alert' : 'status'}
+        >
+          {goalNotice.text}
+        </div>
+      {/if}
+    </section>
+
     <!-- AI Section -->
-    <section class="settings-card" aria-labelledby="ai-heading">
+    <section class="tile-card settings-card" aria-labelledby="ai-heading">
       <div class="section-head">
         <h2 id="ai-heading" class="section-title">语境释义 AI</h2>
         <p class="section-desc">
@@ -231,7 +372,7 @@
     </section>
 
     <!-- Voice Section -->
-    <section class="settings-card" aria-labelledby="voice-heading">
+    <section class="tile-card settings-card" aria-labelledby="voice-heading">
       <div class="section-head">
         <h2 id="voice-heading" class="section-title">朗读语音</h2>
         <p class="section-desc">使用浏览器内置的英语语音引擎朗读单词和文章段落。</p>
@@ -260,7 +401,7 @@
           </div>
           <button
             type="button"
-            class="btn"
+            class="btn btn-accent"
             onclick={() => speakWord('Reading makes a full person.')}
           >
             <Icon name="volume" size={16} />
@@ -274,7 +415,7 @@
     </section>
 
     <!-- Bookmarklet Section -->
-    <section class="settings-card" aria-labelledby="bookmarklet-heading">
+    <section class="tile-card settings-card" aria-labelledby="bookmarklet-heading">
       <div class="section-head">
         <h2 id="bookmarklet-heading" class="section-title">网页一键导入小书签</h2>
         <p class="section-desc">
@@ -317,10 +458,10 @@
 
 <style>
   .page {
-    max-width: 720px;
+    max-width: 760px;
     width: 100%;
     margin: 0 auto;
-    padding: 32px 24px 64px;
+    padding: 28px 24px 72px;
   }
 
   .page-head {
@@ -329,13 +470,15 @@
 
   .page-title {
     margin: 0;
-    font-size: 24px;
+    font-family: var(--serif);
+    font-size: 28px;
     font-weight: 600;
     letter-spacing: -0.015em;
+    color: var(--ink);
   }
 
   .page-subtitle {
-    margin: 4px 0 0;
+    margin: 6px 0 0;
     font-size: 14px;
     color: var(--ink-2);
   }
@@ -347,10 +490,7 @@
   }
 
   .settings-card {
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    padding: 20px;
+    padding: 22px 24px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -358,7 +498,8 @@
 
   .section-title {
     margin: 0;
-    font-size: 16.5px;
+    font-family: var(--serif);
+    font-size: 18px;
     font-weight: 600;
     color: var(--ink);
   }
@@ -369,18 +510,116 @@
     color: var(--ink-2);
   }
 
+  .section-desc b {
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  /* Theme grid */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .theme-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    text-align: left;
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      transform var(--duration-fast) ease;
+  }
+
+  .theme-btn:hover {
+    border-color: var(--rule-strong);
+    transform: translateY(-1px);
+  }
+
+  .theme-btn.is-active {
+    background: var(--green-wash);
+    border-color: var(--green-700);
+  }
+
+  .theme-swatches {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+
+  .swatch-primary {
+    display: block;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--card);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
+
+  .swatch-accent {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--card);
+  }
+
+  .theme-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .theme-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .theme-btn.is-active .theme-name {
+    color: var(--green-800);
+  }
+
+  .theme-desc {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .theme-check {
+    color: var(--green-700);
+    flex-shrink: 0;
+    display: inline-flex;
+  }
+
+  /* Daily goal */
+  .goal-chips,
   .preset-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 7px;
   }
 
   .preset-chip {
-    padding: 4px 11px;
+    padding: 5px 13px;
     font-size: 13px;
-    border-radius: 5px;
-    border: 1px solid var(--rule-strong);
-    background: var(--paper);
+    font-weight: 500;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
     color: var(--ink-2);
     transition:
       border-color var(--duration-fast) ease,
@@ -389,14 +628,25 @@
   }
 
   .preset-chip:hover {
+    border-color: var(--rule-strong);
     color: var(--ink);
   }
 
   .preset-chip.is-active {
-    background: var(--blue-wash);
-    border-color: color-mix(in srgb, var(--blue-pencil) 40%, transparent);
-    color: var(--blue-pencil);
-    font-weight: 500;
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 40%, transparent);
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  .custom-goal-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .custom-goal-input {
+    max-width: 240px;
   }
 
   .form-grid {
@@ -479,19 +729,20 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 7px 14px;
+    padding: 7px 15px;
     border-radius: 99px;
-    background: var(--blue-wash);
-    border: 1px dashed var(--blue-pencil);
-    color: var(--blue-pencil);
+    background: var(--brass-wash);
+    border: 1px dashed var(--brass);
+    color: var(--green-800);
     font-size: 13.5px;
     font-weight: 600;
     cursor: grab;
     text-decoration: none;
+    transition: background-color var(--duration-fast) ease;
   }
 
   .bookmarklet-pill:hover {
-    background: var(--blue-wash-strong);
+    background: var(--brass-soft);
     text-decoration: none;
   }
 
@@ -509,15 +760,27 @@
   code {
     font-family: var(--font-mono);
     font-size: 12px;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--surface-subtle);
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--paper-2);
     border: 1px solid var(--rule);
   }
 
   @media (max-width: 719px) {
     .page {
-      padding: 20px 16px 32px;
+      padding: 18px 16px 36px;
+    }
+
+    .page-title {
+      font-size: 24px;
+    }
+
+    .settings-card {
+      padding: 18px 16px;
+    }
+
+    .theme-grid {
+      grid-template-columns: 1fr;
     }
 
     .voice-controls {

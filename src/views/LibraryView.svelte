@@ -1,68 +1,445 @@
 <script lang="ts">
   import {
     deleteArticle,
+    getArticle,
+    getHomeStats,
     importFile,
     importText,
     listArticles,
+    listSavedWords,
     onArticlesChanged,
-    type ArticleSummary
+    onStatsChanged,
+    onWordsChanged,
+    type Article,
+    type ArticleSummary,
+    type HomeStats
   } from '../lib';
-  import { formatRelativeTime } from '../components/format';
   import Icon from '../components/Icon.svelte';
 
   interface Props {
     onOpenArticle: (id: string) => void;
+    onGoReview: () => void;
     onGoSettings: () => void;
   }
 
-  let { onOpenArticle, onGoSettings }: Props = $props();
+  let { onOpenArticle, onGoReview, onGoSettings }: Props = $props();
+
+  const FALLBACK_WORDS = [
+    'glance',
+    'retrieval',
+    'consolidate',
+    'vivid',
+    'serendipity',
+    'encounter',
+    'curious',
+    'interval',
+    'anchor',
+    'resonate',
+    'linger',
+    'eloquent',
+    'nuance',
+    'detour',
+    'kindle'
+  ];
+
+  const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
   let articles = $state<ArticleSummary[]>([]);
   let loadingList = $state(true);
+  let stats = $state<HomeStats>({
+    todayWordsRead: 0,
+    dailyGoal: 1000,
+    streakDays: 0,
+    last14Days: Array(14).fill(0),
+    weekWordsRead: 0,
+    lastWeekWordsRead: 0,
+    dueCount: 0,
+    savedCount: 0,
+    weekNewWords: 0,
+    weekNewByTag: {}
+  });
+
+  // Continue reading article (most recently updated with 0 < progress < 0.99)
+  let continueArticle = $state<Article | null>(null);
 
   // Import state
+  let quickInput = $state('');
+  let pastedMultiline = $state('');
   let pasteTitle = $state('');
-  let pasteText = $state('');
-  let pasteExpanded = $state(false);
+  let showAdvancedImport = $state(false);
   let importing = $state(false);
   let importStatus = $state('');
   let importError = $state('');
   let dragDepth = $state(0);
   let fileInputEl = $state<HTMLInputElement | null>(null);
 
-  // Inline delete confirm state
+  // Delete confirmation state
   let confirmingId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
 
-  async function refresh() {
-    articles = await listArticles();
+  // Ambient & hero demo animation state
+  let wordsLayerEl = $state<HTMLElement | null>(null);
+  let demoEl = $state<HTMLElement | null>(null);
+  let demoWordEl = $state<HTMLElement | null>(null);
+  let demoPopEl = $state<HTMLElement | null>(null);
+  let demoSvEl = $state<HTMLElement | null>(null);
+  let demoCurEl = $state<SVGSVGElement | null>(null);
+
+  let demoState = $state('');
+  let demoPress = $state(false);
+  let demoBonus = $state(0);
+  let tabHidden = $state(typeof document !== 'undefined' ? document.hidden : false);
+  let reducedMotion = $state(
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  let floatingPool = $state<string[]>([...FALLBACK_WORDS]);
+
+  // Parallax & spotlight coordinates
+  let mx = $state(0);
+  let my = $state(0);
+  let px = $state('50%');
+  let py = $state('30%');
+
+  async function refreshAll() {
+    const [articleList, homeStats, savedList] = await Promise.all([
+      listArticles(),
+      getHomeStats(),
+      listSavedWords()
+    ]);
+    articles = articleList;
+    stats = homeStats;
     loadingList = false;
+
+    // Build floating words pool: user's saved words first, padded with fallback words if < 8
+    const userWords = savedList.map((w) => w.entry.word);
+    if (userWords.length >= 8) {
+      floatingPool = userWords;
+    } else {
+      const merged = new Set<string>(userWords);
+      for (const fw of FALLBACK_WORDS) {
+        merged.add(fw);
+        if (merged.size >= 15) break;
+      }
+      floatingPool = Array.from(merged);
+    }
+
+    // Find most recently updated in-progress article for "继续阅读"
+    const inProgress = [...articleList]
+      .filter((a) => a.progress > 0 && a.progress < 0.99)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+
+    if (inProgress) {
+      const full = await getArticle(inProgress.id);
+      continueArticle = full ?? null;
+    } else {
+      continueArticle = null;
+    }
   }
 
   $effect(() => {
-    void refresh();
-    const unsub = onArticlesChanged(() => {
-      void refresh();
-    });
-    return unsub;
+    void refreshAll();
+    const unsubArticles = onArticlesChanged(() => void refreshAll());
+    const unsubWords = onWordsChanged(() => void refreshAll());
+    const unsubStats = onStatsChanged(() => void refreshAll());
+    return () => {
+      unsubArticles();
+      unsubWords();
+      unsubStats();
+    };
   });
 
-  async function handlePasteImport(e: SubmitEvent) {
+  // Track visibility & prefers-reduced-motion
+  $effect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotion = mq.matches;
+    const onMqChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+    };
+    const onVisChange = () => {
+      tabHidden = document.hidden;
+    };
+    mq.addEventListener('change', onMqChange);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      mq.removeEventListener('change', onMqChange);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  });
+
+  // Pointer parallax & spotlight (rAF smoothed, only on fine pointer devices)
+  $effect(() => {
+    if (reducedMotion) return;
+    const finePointer = window.matchMedia('(pointer: fine)').matches;
+    if (!finePointer) return;
+
+    let tx = 0.5;
+    let ty = 0.3;
+    let cx = 0.5;
+    let cy = 0.3;
+    let raf = 0;
+
+    function step() {
+      cx += (tx - cx) * 0.12;
+      cy += (ty - cy) * 0.12;
+      mx = Number((cx - 0.5).toFixed(3));
+      my = Number((cy - 0.5).toFixed(3));
+      px = `${(cx * 100).toFixed(1)}%`;
+      py = `${(cy * 100).toFixed(1)}%`;
+      raf = Math.abs(tx - cx) + Math.abs(ty - cy) > 0.001 ? requestAnimationFrame(step) : 0;
+    }
+
+    function onPointerMove(e: PointerEvent) {
+      if (document.hidden) return;
+      tx = e.clientX / Math.max(1, window.innerWidth);
+      ty = e.clientY / Math.max(1, window.innerHeight);
+      if (!raf) raf = requestAnimationFrame(step);
+    }
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  });
+
+  // Floating words spawner
+  $effect(() => {
+    if (reducedMotion || tabHidden) return;
+    const layer = wordsLayerEl;
+    if (!layer) return;
+
+    function spawnWord() {
+      if (!layer || document.hidden || reducedMotion || layer.childElementCount >= 14) return;
+      const pool = floatingPool.length > 0 ? floatingPool : FALLBACK_WORDS;
+      const span = document.createElement('span');
+      const size = 14 + Math.random() * 22;
+      const dur = 18 + Math.random() * 14;
+      span.className = 'floating-word';
+      span.textContent = pool[(Math.random() * pool.length) | 0];
+      span.style.left = `${(4 + Math.random() * 88).toFixed(1)}%`;
+      span.style.fontSize = `${size.toFixed(1)}px`;
+      span.style.setProperty('--o', (0.08 + ((size - 14) / 22) * 0.14).toFixed(2));
+      span.style.setProperty('--sway', `${((Math.random() - 0.5) * 120).toFixed(0)}px`);
+      span.style.animationDuration = `${dur.toFixed(1)}s`;
+      span.addEventListener('animationend', () => span.remove(), { once: true });
+      layer.appendChild(span);
+    }
+
+    const timer = setInterval(spawnWord, 1600);
+    return () => {
+      clearInterval(timer);
+    };
+  });
+
+  // Hero product demo loop
+  $effect(() => {
+    if (reducedMotion) {
+      demoState = 's-saved';
+      demoPress = false;
+      demoBonus = 0;
+      return;
+    }
+    if (tabHidden) return;
+
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (ms: number, fn: () => void) => {
+      timers.push(setTimeout(fn, ms));
+    };
+
+    function playDemo() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      if (!demoEl || !demoWordEl || !demoPopEl || !demoSvEl || !demoCurEl) return;
+
+      demoState = '';
+      demoPress = false;
+      demoBonus = 0;
+
+      const st = demoEl.getBoundingClientRect();
+      const wr = demoWordEl.getBoundingClientRect();
+      const wx = wr.left - st.left + wr.width * 0.55;
+      const wy = wr.top - st.top + wr.height * 0.6;
+
+      demoCurEl.style.left = '78%';
+      demoCurEl.style.top = '86%';
+
+      at(400, () => {
+        if (!demoCurEl) return;
+        demoCurEl.style.left = `${wx}px`;
+        demoCurEl.style.top = `${wy}px`;
+      });
+      at(1500, () => {
+        demoPress = true;
+      });
+      at(1650, () => {
+        demoPress = false;
+        demoState = 's-hl';
+        if (demoPopEl) {
+          demoPopEl.style.left = `${Math.max(16, Math.min(st.width - 226, wr.left - st.left))}px`;
+          demoPopEl.style.top = `${wr.bottom - st.top + 8}px`;
+        }
+      });
+      at(1800, () => {
+        demoState = 's-hl s-card';
+      });
+      at(2700, () => {
+        if (!demoSvEl || !demoEl || !demoCurEl) return;
+        const curSt = demoEl.getBoundingClientRect();
+        const sv = demoSvEl.getBoundingClientRect();
+        demoCurEl.style.left = `${sv.left - curSt.left + sv.width * 0.5}px`;
+        demoCurEl.style.top = `${sv.top - curSt.top + sv.height * 0.5}px`;
+      });
+      at(3700, () => {
+        demoPress = true;
+        demoState = 's-hl s-card s-press';
+      });
+      at(3900, () => {
+        demoPress = false;
+      });
+      at(4200, () => {
+        demoState = 's-saved';
+      });
+      at(4700, () => {
+        demoState = 's-saved s-bump';
+        demoBonus = 1;
+        if (demoCurEl) {
+          demoCurEl.style.left = '82%';
+          demoCurEl.style.top = '40%';
+        }
+      });
+      at(7600, () => {
+        if (!document.hidden && !reducedMotion) playDemo();
+      });
+    }
+
+    const initial = setTimeout(playDemo, 300);
+    return () => {
+      clearTimeout(initial);
+      timers.forEach(clearTimeout);
+    };
+  });
+
+  // Greeting & date computations
+  let nowDate = new Date();
+  let todayDateText = $derived(
+    `${nowDate.getMonth() + 1} 月 ${nowDate.getDate()} 日 ${WEEKDAYS[nowDate.getDay()]}`
+  );
+  let greetingText = $derived.by(() => {
+    const h = nowDate.getHours();
+    if (h >= 5 && h < 12) return '早上好';
+    if (h >= 12 && h < 18) return '下午好';
+    return '晚上好';
+  });
+
+  let weekComparisonText = $derived.by(() => {
+    const cur = stats.weekWordsRead;
+    const prev = stats.lastWeekWordsRead;
+    if (prev > 0) {
+      const diffPct = Math.round(((cur - prev) / prev) * 100);
+      if (diffPct > 0) return `，比上周多 ${diffPct}%。`;
+      if (diffPct < 0) return `，上周读了 ${prev.toLocaleString()} 词。`;
+      return `，与上周持平。`;
+    }
+    if (cur > 0) return `，保持良好的阅读节奏。`;
+    return `，打开一篇文章开始今天的阅读吧。`;
+  });
+
+  // Goal ring calculations
+  const RING_CIRC = 94.25;
+  let goalPct = $derived(
+    Math.min(100, Math.round((stats.todayWordsRead / Math.max(1, stats.dailyGoal)) * 100))
+  );
+  let ringDash = $derived(`${((goalPct / 100) * RING_CIRC).toFixed(1)} ${RING_CIRC}`);
+
+  // Review estimate (20 seconds per word)
+  let reviewEstimateText = $derived.by(() => {
+    if (stats.dueCount <= 0) return '今日已完成';
+    const mins = Math.max(1, Math.ceil((stats.dueCount * 20) / 60));
+    return `约 ${mins} 分钟`;
+  });
+
+  function heatLevel(words: number): '' | 'a' | 'b' | 'c' {
+    if (words <= 0) return '';
+    const goal = Math.max(100, stats.dailyGoal);
+    if (words < goal * 0.4) return 'a';
+    if (words < goal * 0.85) return 'b';
+    return 'c';
+  }
+
+  function hashArticleId(id: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) {
+      h ^= id.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  }
+
+  function coverClasses(id: string): string {
+    const h = hashArticleId(id);
+    const colorIdx = (h % 4) + 1;
+    const patIdx = ((h >> 3) % 4) + 1;
+    return `cover c${colorIdx} pat${patIdx}`;
+  }
+
+  function articleOriginLabel(a: ArticleSummary): string {
+    if (a.kind === 'sample') return '示例文章';
+    if (a.kind === 'pdf') return a.siteName || 'PDF';
+    if (a.siteName) return a.siteName;
+    if (a.source) {
+      try {
+        const u = new URL(a.source);
+        return u.hostname.replace(/^www\./, '');
+      } catch {
+        return a.source;
+      }
+    }
+    return '粘贴文本';
+  }
+
+  function progressLabel(progress: number): string {
+    const pct = Math.round(progress * 100);
+    if (pct <= 0) return '未读';
+    if (pct >= 99) return '已读完';
+    return `读到 ${pct}%`;
+  }
+
+  function firstParagraphText(a: Article): string {
+    const pBlock = a.blocks.find((b) => b.type === 'p') ?? a.blocks[0];
+    return pBlock ? pBlock.text : '';
+  }
+
+  function handleQuickPaste(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (text.includes('\n')) {
+      pastedMultiline = text;
+    } else {
+      pastedMultiline = '';
+    }
+  }
+
+  async function handleImportSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (importing) return;
     importError = '';
-    const text = pasteText.trim();
-    if (!text) {
-      importError = '请先粘贴要阅读的英文内容。';
+
+    const rawText = (showAdvancedImport ? pastedMultiline : pastedMultiline || quickInput).trim();
+    if (!rawText) {
+      importError = '请先粘贴要阅读的英文正文，或选择文件导入。';
       return;
     }
+
     importing = true;
     importStatus = '正在导入文本…';
     try {
-      const article = await importText(text, pasteTitle.trim() || undefined);
-      pasteText = '';
+      const article = await importText(rawText, pasteTitle.trim() || undefined);
+      quickInput = '';
+      pastedMultiline = '';
       pasteTitle = '';
-      pasteExpanded = false;
+      showAdvancedImport = false;
       onOpenArticle(article.id);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文本导入失败，请重试。';
@@ -135,27 +512,6 @@
       deletingId = null;
     }
   }
-
-  function articleOriginLabel(a: ArticleSummary): string {
-    if (a.kind === 'sample') return '示例文章';
-    if (a.siteName) return a.siteName;
-    if (a.source) {
-      try {
-        const u = new URL(a.source);
-        return u.hostname.replace(/^www\./, '');
-      } catch {
-        return a.source;
-      }
-    }
-    return '粘贴文本';
-  }
-
-  function progressLabel(progress: number): string {
-    const pct = Math.round(progress * 100);
-    if (pct <= 0) return '未读';
-    if (pct >= 99) return '已读完';
-    return `已读 ${pct}%`;
-  }
 </script>
 
 <svelte:window
@@ -164,6 +520,49 @@
   ondragleave={onWindowDragLeave}
   ondrop={onWindowDrop}
 />
+
+<!-- Ambient background layers (only on Home/Library view) -->
+<div
+  class="ambient"
+  class:is-paused={tabHidden || reducedMotion}
+  style="--mx: {mx}; --my: {my}; --px: {px}; --py: {py};"
+  aria-hidden="true"
+>
+  <div class="spot"></div>
+  <div class="words" bind:this={wordsLayerEl}></div>
+</div>
+
+<div
+  class="sky-layer"
+  class:is-paused={tabHidden || reducedMotion}
+  style="--mx: {mx}; --my: {my};"
+  aria-hidden="true"
+>
+  <div class="aurora">
+    <i></i><i></i><i></i><i></i><i></i>
+  </div>
+  <div class="waves">
+    <svg class="w1" viewBox="0 0 2880 140" preserveAspectRatio="none">
+      <path
+        d="M0 70 C 240 20 480 120 720 70 S 1200 20 1440 70 S 1920 120 2160 70 S 2640 20 2880 70 V140 H0Z"
+        fill="var(--sky1)"
+      />
+    </svg>
+    <svg class="w2" viewBox="0 0 2880 140" preserveAspectRatio="none">
+      <path
+        d="M0 90 C 360 50 720 130 1080 90 S 1800 50 2160 90 S 2520 130 2880 90 V140 H0Z"
+        fill="color-mix(in srgb, var(--paper) 70%, var(--sky2))"
+      />
+    </svg>
+    <svg class="w3" viewBox="0 0 2880 140" preserveAspectRatio="none">
+      <path
+        d="M0 110 C 300 85 600 135 960 110 S 1560 85 1920 110 S 2580 135 2880 110 V140 H0Z"
+        fill="var(--paper)"
+      />
+    </svg>
+  </div>
+  <div class="grain"></div>
+</div>
 
 {#if dragDepth > 0}
   <div class="drop-overlay" aria-live="polite">
@@ -175,49 +574,102 @@
   </div>
 {/if}
 
-<div class="page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">书架</h1>
-      <p class="page-subtitle">导入英文文章或学术 PDF，在真实语境里阅读和积累词汇。</p>
-    </div>
-  </header>
-
-  <section class="import-panel" aria-label="导入文章">
-    <form class="import-form" onsubmit={handlePasteImport}>
-      {#if pasteExpanded || pasteText.length > 0}
-        <label class="sr-only" for="import-title">文章标题（可选）</label>
-        <input
-          id="import-title"
-          type="text"
-          class="field-input title-input"
-          placeholder="标题（留空则自动取首行）"
-          bind:value={pasteTitle}
-          disabled={importing}
-        />
-      {/if}
-
-      <label class="sr-only" for="import-text">粘贴英文正文</label>
-      <textarea
-        id="import-text"
-        class="field-textarea paste-area"
-        rows={pasteExpanded || pasteText.length > 0 ? 5 : 2}
-        placeholder="粘贴英文文章、新闻段落或论文摘要……"
-        bind:value={pasteText}
-        onfocus={() => (pasteExpanded = true)}
-        disabled={importing}
-      ></textarea>
-
-      <div class="import-actions">
-        <div class="import-left-actions">
-          <button
-            type="submit"
-            class="btn btn-primary"
-            disabled={importing || !pasteText.trim()}
+<div class="home-main">
+  <!-- 1. Hero Section: Left product demo, Right greeting & import -->
+  <section class="show" aria-label="欢迎与快速导入">
+    <div class="stage" aria-hidden="true">
+      <div class="demo {demoState}" bind:this={demoEl}>
+        <p class="pg">
+          You meet an unfamiliar word, you
+          <span class="w" bind:this={demoWordEl}>glance</span>
+          at its meaning, and you return to the sentence.
+        </p>
+        <div class="pop" bind:this={demoPopEl}>
+          <b>glance</b>
+          <div class="m">v. 扫视，匆匆一看 · 四级</div>
+          <div class="sv" bind:this={demoSvEl}>{demoState.includes('s-saved') ? '已收藏' : '收藏'}</div>
+        </div>
+        {#if !reducedMotion}
+          <svg
+            bind:this={demoCurEl}
+            class="cur"
+            class:press={demoPress}
+            viewBox="0 0 24 24"
           >
-            导入文本
-          </button>
+            <path
+              d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.5-7.5L4 19z"
+              fill="#fff"
+              stroke="#1c2236"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+          </svg>
+        {/if}
+        <span class="plus">+1</span>
+        <div class="tally">
+          本周新词 <b>{(stats.weekNewWords || 36) + demoBonus}</b>
+        </div>
+      </div>
+    </div>
 
+    <div class="side">
+      <small>{todayDateText}</small>
+      <h1>{greetingText}，今天读点什么？</h1>
+      <p>
+        本周已读 <b>{stats.weekWordsRead.toLocaleString()}</b> 个英文单词{weekComparisonText}
+      </p>
+
+      <form class="import-wrap" onsubmit={handleImportSubmit}>
+        {#if !showAdvancedImport}
+          <div class="import">
+            <label class="sr-only" for="quick-import-input">粘贴英文正文</label>
+            <input
+              id="quick-import-input"
+              type="text"
+              placeholder="粘贴英文正文，或拖入 PDF / 网页文件"
+              bind:value={quickInput}
+              oninput={() => {
+                pastedMultiline = '';
+              }}
+              onpaste={handleQuickPaste}
+              disabled={importing}
+            />
+            <button type="submit" disabled={importing}>导入</button>
+          </div>
+        {:else}
+          <div class="import-expanded">
+            <label class="sr-only" for="import-title">文章标题（可选）</label>
+            <input
+              id="import-title"
+              type="text"
+              class="field-input"
+              placeholder="文章标题（留空自动取首行）"
+              bind:value={pasteTitle}
+              disabled={importing}
+            />
+            <label class="sr-only" for="import-textarea">粘贴多段英文正文</label>
+            <textarea
+              id="import-textarea"
+              class="field-textarea"
+              rows="4"
+              placeholder="粘贴英文文章、新闻段落或论文摘要……"
+              bind:value={pastedMultiline}
+              disabled={importing}
+            ></textarea>
+            <div class="expanded-actions">
+              <button type="submit" class="btn btn-primary" disabled={importing}>导入文本</button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                onclick={() => (showAdvancedImport = false)}
+              >
+                收起
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        <div class="import-sub">
           <input
             bind:this={fileInputEl}
             id="import-file"
@@ -228,192 +680,779 @@
           />
           <button
             type="button"
-            class="btn"
+            class="sub-link"
             disabled={importing}
             onclick={() => fileInputEl?.click()}
           >
-            <Icon name="upload" size={15} />
-            <span>选择 PDF / 文件</span>
+            <Icon name="upload" size={13} />
+            <span>选择 PDF / TXT / MD / HTML</span>
           </button>
-          <span class="drag-hint">也可直接把文件拖到页面上</span>
+
+          {#if !showAdvancedImport}
+            <button
+              type="button"
+              class="sub-link"
+              onclick={() => {
+                if (quickInput && !pastedMultiline) pastedMultiline = quickInput;
+                showAdvancedImport = true;
+              }}
+            >
+              带标题 / 多段输入
+            </button>
+          {/if}
+
+          <button type="button" class="sub-link" onclick={onGoSettings}>
+            安装网页导入小书签
+          </button>
         </div>
 
-        <button type="button" class="bookmarklet-link" onclick={onGoSettings}>
-          在网页一键导入？安装小书签
-        </button>
-      </div>
-    </form>
+        {#if importStatus}
+          <div class="import-status" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>{importStatus}</span>
+          </div>
+        {/if}
 
-    {#if importStatus}
-      <div class="import-status" role="status">
-        <span class="spinner" aria-hidden="true"></span>
-        <span>{importStatus}</span>
-      </div>
-    {/if}
-
-    {#if importError}
-      <div class="alert alert-error" role="alert">{importError}</div>
-    {/if}
+        {#if importError}
+          <div class="alert alert-error" role="alert">{importError}</div>
+        {/if}
+      </form>
+    </div>
   </section>
 
-  <section class="library-section" aria-label="文章列表">
+  <!-- 2. Four Stats Tiles -->
+  <section class="tiles" aria-label="学习数据概览">
+    <div class="tile">
+      <h4>今日目标</h4>
+      <div class="ring">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4" />
+          <circle
+            class="val"
+            cx="18"
+            cy="18"
+            r="15"
+            fill="none"
+            stroke-width="4"
+            stroke-dasharray={ringDash}
+            stroke-linecap="round"
+            transform="rotate(-90 18 18)"
+          />
+        </svg>
+        <div>
+          <div class="num">{goalPct}%</div>
+          <div class="sub">
+            {stats.todayWordsRead.toLocaleString()} / {stats.dailyGoal.toLocaleString()} 词
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tile">
+      <h4>连续阅读</h4>
+      <div class="num tile-num-spaced">{stats.streakDays} 天</div>
+      <div class="heat" aria-label="最近 14 天阅读热力">
+        {#each stats.last14Days as dayWords}
+          <i class={heatLevel(dayWords)} title={`${dayWords} 词`}></i>
+        {/each}
+      </div>
+    </div>
+
+    <div class="tile">
+      <h4>待复习</h4>
+      <div class="row">
+        <div>
+          <div class="num">{stats.dueCount}</div>
+          <div class="sub">{reviewEstimateText}</div>
+        </div>
+        <button type="button" class="go" onclick={onGoReview}>开始复习</button>
+      </div>
+    </div>
+
+    <div class="tile">
+      <h4>本周新词</h4>
+      <div class="num tile-num-spaced">{stats.weekNewWords}</div>
+      <div class="tagline">
+        <span>四级 <b>{stats.weekNewByTag.cet4 ?? 0}</b></span>
+        <span>六级 <b>{stats.weekNewByTag.cet6 ?? 0}</b></span>
+        <span>考研 <b>{stats.weekNewByTag.ky ?? 0}</b></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Bookshelf Grid -->
+  <section aria-label="我的书架">
+    <h2 class="section-heading">
+      我的书架 <small>{articles.length} 篇</small>
+    </h2>
+
     {#if loadingList}
       <p class="empty-hint">正在读取书架…</p>
     {:else if articles.length === 0}
-      <div class="empty-state">
+      <div class="empty-state tile">
         <p class="empty-title">书架还是空的</p>
         <p class="empty-desc">
-          可以在上方粘贴英文段落、拖入一篇 PDF 或 HTML 文章，或者在设置页安装浏览器小书签从任意网页导入。
+          在上方粘贴英文段落、拖入 PDF 或网页文件，即可生成你的第一本英文读物。
         </p>
       </div>
     {:else}
-      <div class="list-header">
-        <span>共 {articles.length} 篇</span>
-      </div>
-      <ul class="article-list">
+      <div class="shelf">
         {#each articles as article (article.id)}
-          <li class="article-row">
-            <button
-              type="button"
-              class="article-main"
-              onclick={() => onOpenArticle(article.id)}
-            >
-              <span class="article-title">{article.title}</span>
-              <span class="article-subhead">
-                <span class="article-origin">{articleOriginLabel(article)}</span>
-                <span class="article-time">{formatRelativeTime(article.updatedAt || article.createdAt)}</span>
-              </span>
-              <span class="article-stats">
-                <span class="article-words">{article.wordCount.toLocaleString()} 词</span>
-                <span
-                  class="progress-indicator"
-                  class:is-active-progress={article.progress > 0 && article.progress < 0.99}
-                >
-                  <span class="progress-track" aria-hidden="true">
-                    <span
-                      class="progress-fill"
-                      style="width: {Math.round(article.progress * 100)}%;"
-                    ></span>
-                  </span>
-                  <span>{progressLabel(article.progress)}</span>
-                </span>
-              </span>
-            </button>
+          <div class="book">
+            <div class="cover-wrap">
+              <button
+                type="button"
+                class={coverClasses(article.id)}
+                onclick={() => onOpenArticle(article.id)}
+              >
+                <span class="src">{articleOriginLabel(article)}</span>
+                <h3>{article.title}</h3>
+              </button>
 
-            <div class="row-actions">
               {#if confirmingId === article.id}
-                <span class="confirm-inline">
-                  <span class="confirm-label">确认删除？</span>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-danger"
-                    disabled={deletingId === article.id}
-                    onclick={() => confirmDelete(article.id)}
-                  >
-                    删除
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-ghost"
-                    onclick={() => (confirmingId = null)}
-                  >
-                    取消
-                  </button>
-                </span>
+                <div class="book-confirm" role="group" aria-label="确认删除">
+                  <span>确认删除？</span>
+                  <div class="book-confirm-btns">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-danger"
+                      disabled={deletingId === article.id}
+                      onclick={() => confirmDelete(article.id)}
+                    >
+                      删除
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      onclick={() => (confirmingId = null)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
               {:else}
                 <button
                   type="button"
-                  class="icon-btn row-delete"
+                  class="book-del"
                   aria-label={`删除 ${article.title}`}
                   title="删除文章"
-                  onclick={() => (confirmingId = article.id)}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    confirmingId = article.id;
+                  }}
                 >
-                  <Icon name="trash" size={16} />
+                  <Icon name="trash" size={14} />
                 </button>
               {/if}
             </div>
-          </li>
+
+            <div class="meta">
+              <span>{article.wordCount.toLocaleString()} 词</span>
+              <span>{progressLabel(article.progress)}</span>
+            </div>
+            <div class="bar" aria-hidden="true">
+              <i style="width: {Math.round(article.progress * 100)}%"></i>
+            </div>
+          </div>
         {/each}
-      </ul>
+      </div>
     {/if}
   </section>
+
+  <!-- 4. Continue Reading (only shown when there is an in-progress article) -->
+  {#if continueArticle}
+    {@const targetId = continueArticle.id}
+    <section aria-label="继续阅读">
+      <h2 class="section-heading">继续阅读</h2>
+      <div class="continue-reader">
+        <div class="page continue-page">
+          <p class="dropcap-p">{firstParagraphText(continueArticle)}</p>
+        </div>
+        <div class="tile continue-card">
+          <span class="continue-badge">{articleOriginLabel(continueArticle)}</span>
+          <h3 class="continue-title">{continueArticle.title}</h3>
+          <p class="continue-meta">
+            共 {continueArticle.wordCount.toLocaleString()} 词 · 已读到 {Math.round(continueArticle.progress * 100)}%
+          </p>
+          <div class="bar continue-bar" aria-hidden="true">
+            <i style="width: {Math.round(continueArticle.progress * 100)}%"></i>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary continue-btn"
+            onclick={() => onOpenArticle(targetId)}
+          >
+            继续阅读
+          </button>
+        </div>
+      </div>
+    </section>
+  {/if}
 </div>
 
 <style>
-  .page {
-    max-width: 780px;
-    width: 100%;
+  /* Ambient & Aurora layers */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .sky-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 470px;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .aurora {
+    position: absolute;
+    inset: -20%;
+    filter: blur(80px) saturate(1.15);
+    transform: translate3d(calc(var(--mx, 0) * -30px), calc(var(--my, 0) * -20px), 0);
+    transition: transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .aurora i {
+    position: absolute;
+    border-radius: 45% 55% 60% 40% / 50% 40% 60% 50%;
+    will-change: transform;
+  }
+
+  .aurora i:nth-child(1) {
+    width: 52vw;
+    height: 46vw;
+    left: 50%;
+    top: 0;
+    background: var(--green-500);
+    opacity: 0.55;
+    animation:
+      au1 16s ease-in-out infinite alternate,
+      morph 11s ease-in-out infinite alternate;
+  }
+
+  .aurora i:nth-child(2) {
+    width: 44vw;
+    height: 44vw;
+    left: 8%;
+    top: 4%;
+    background: var(--brass);
+    opacity: 0.45;
+    animation:
+      au2 19s ease-in-out infinite alternate,
+      morph 13s ease-in-out infinite alternate-reverse;
+  }
+
+  .aurora i:nth-child(3) {
+    width: 46vw;
+    height: 40vw;
+    left: 30%;
+    top: 22%;
+    background: var(--sky1);
+    opacity: 0.9;
+    animation:
+      au3 22s ease-in-out infinite alternate,
+      morph 9s ease-in-out infinite alternate;
+  }
+
+  .aurora i:nth-child(4) {
+    width: 38vw;
+    height: 38vw;
+    left: 70%;
+    top: 40%;
+    background: var(--cv3);
+    opacity: 0.35;
+    animation: au4 25s ease-in-out infinite alternate;
+  }
+
+  .aurora i:nth-child(5) {
+    width: 40vw;
+    height: 34vw;
+    left: 0%;
+    top: 50%;
+    background: var(--sky2);
+    opacity: 0.8;
+    animation: au1 28s ease-in-out infinite alternate-reverse;
+  }
+
+  @keyframes au1 {
+    0% {
+      transform: translate(0, 0) rotate(0);
+    }
+    100% {
+      transform: translate(-22vw, 14vh) rotate(40deg);
+    }
+  }
+
+  @keyframes au2 {
+    0% {
+      transform: translate(0, 0) rotate(0);
+    }
+    100% {
+      transform: translate(26vw, 18vh) rotate(-30deg);
+    }
+  }
+
+  @keyframes au3 {
+    0% {
+      transform: translate(0, 0) scale(1);
+    }
+    100% {
+      transform: translate(-14vw, -12vh) scale(1.3);
+    }
+  }
+
+  @keyframes au4 {
+    0% {
+      transform: translate(0, 0) scale(1);
+    }
+    100% {
+      transform: translate(-30vw, -20vh) scale(0.8);
+    }
+  }
+
+  @keyframes morph {
+    0% {
+      border-radius: 45% 55% 60% 40% / 50% 40% 60% 50%;
+    }
+    100% {
+      border-radius: 60% 40% 35% 65% / 40% 60% 45% 55%;
+    }
+  }
+
+  .waves {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 150px;
+  }
+
+  .waves svg {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 200%;
+    height: 100%;
+  }
+
+  .waves .w1 {
+    animation: wave 18s linear infinite;
+    opacity: 0.55;
+  }
+
+  .waves .w2 {
+    animation: wave 26s linear infinite reverse;
+    opacity: 0.7;
+  }
+
+  .waves .w3 {
+    animation: wave 34s linear infinite;
+  }
+
+  @keyframes wave {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  .grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.5;
+    mix-blend-mode: soft-light;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+  }
+
+  .spot {
+    position: absolute;
+    inset: 0;
+    display: none;
+    background: radial-gradient(
+      420px circle at var(--px, 50%) var(--py, 30%),
+      color-mix(in srgb, var(--sky1) 85%, transparent),
+      transparent 62%
+    );
+  }
+
+  @media (pointer: fine) {
+    .spot {
+      display: block;
+    }
+  }
+
+  .words {
+    position: absolute;
+    inset: 0;
+  }
+
+  :global(.floating-word) {
+    position: absolute;
+    bottom: -40px;
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--green-700);
+    white-space: nowrap;
+    will-change: transform, opacity;
+    animation: rise linear forwards;
+  }
+
+  @keyframes rise {
+    0% {
+      transform: translate3d(0, 0, 0);
+      opacity: 0;
+    }
+    12% {
+      opacity: var(--o, 0.12);
+    }
+    85% {
+      opacity: var(--o, 0.12);
+    }
+    100% {
+      transform: translate3d(var(--sway, 0px), -110vh, 0);
+      opacity: 0;
+    }
+  }
+
+  .is-paused .aurora i,
+  .is-paused .waves svg,
+  .is-paused :global(.floating-word) {
+    animation-play-state: paused !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora i,
+    .waves svg,
+    :global(.floating-word) {
+      animation: none !important;
+    }
+    .aurora {
+      transition: none;
+      transform: none;
+    }
+    .words,
+    .spot {
+      display: none !important;
+    }
+  }
+
+  /* Main layout container */
+  .home-main {
+    position: relative;
+    z-index: 1;
+    padding: 34px 48px 56px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 32px 24px 64px;
+    width: 100%;
   }
 
-  .page-head {
-    margin-bottom: 22px;
+  /* Hero section */
+  .show {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 28px;
+    align-items: center;
   }
 
-  .page-title {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+  .stage {
+    position: relative;
+    height: 230px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .demo {
+    position: absolute;
+    inset: 0;
+  }
+
+  .demo .pg {
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    top: 34px;
+    font-family: var(--serif);
+    font-size: 19px;
+    line-height: 1.85;
     color: var(--ink);
   }
 
-  .page-subtitle {
-    margin: 4px 0 0;
-    font-size: 14px;
-    color: var(--ink-2);
+  .demo .w {
+    position: relative;
+    border-radius: 3px;
+    padding: 0 2px;
+    transition:
+      background 0.25s,
+      box-shadow 0.25s;
   }
 
-  .import-panel {
-    background: var(--surface);
+  .demo .w::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--brass);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+
+  .demo.s-hl .w {
+    background: var(--brass-wash);
+    box-shadow: 0 0 0 1px var(--brass-soft);
+  }
+
+  .demo.s-saved .w {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .demo.s-saved .w::after {
+    transform: scaleX(1);
+  }
+
+  .demo .cur {
+    position: absolute;
+    left: 70%;
+    top: 85%;
+    width: 18px;
+    height: 18px;
+    transition:
+      left 1s cubic-bezier(0.5, 0, 0.2, 1),
+      top 1s cubic-bezier(0.5, 0, 0.2, 1),
+      transform 0.15s;
+    z-index: 3;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+  }
+
+  .demo .cur.press {
+    transform: scale(0.82);
+  }
+
+  .demo .pop {
+    position: absolute;
+    width: 210px;
+    padding: 12px 14px;
+    background: var(--card);
     border: 1px solid var(--rule);
+    border-radius: 4px 12px 12px 12px;
+    box-shadow: 0 18px 36px -18px rgba(30, 20, 0, 0.5);
+    transform-origin: top left;
+    transform: scale(0.6);
+    opacity: 0;
+    transition:
+      transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+      opacity 0.18s;
+    z-index: 2;
+  }
+
+  .demo.s-card .pop {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  .demo .pop b {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 22px;
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  .demo .pop .m {
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-top: 2px;
+  }
+
+  .demo .pop .sv {
+    margin-top: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    padding: 6px;
     border-radius: 8px;
-    padding: 14px 16px;
-    margin-bottom: 28px;
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    transition:
+      transform 0.15s,
+      background 0.2s;
+  }
+
+  .demo.s-press .pop .sv {
+    transform: scale(0.94);
+    background: var(--brass);
+  }
+
+  .demo .tally {
+    position: absolute;
+    right: 22px;
+    bottom: 16px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .demo .tally b {
+    font-family: var(--serif);
+    font-size: 26px;
+    color: var(--green-800);
+    display: inline-block;
+    transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  }
+
+  .demo.s-bump .tally b {
+    transform: scale(1.25);
+  }
+
+  .demo .plus {
+    position: absolute;
+    right: 30px;
+    bottom: 44px;
+    font-weight: 700;
+    color: var(--brass);
+    opacity: 0;
+  }
+
+  .demo.s-bump .plus {
+    animation: floatup 1s ease-out forwards;
+  }
+
+  @keyframes floatup {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-22px);
+    }
+  }
+
+  .side small {
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+
+  .side h1 {
+    font-family: var(--serif);
+    font-size: 30px;
+    font-weight: 600;
+    margin-top: 4px;
+    line-height: 1.25;
+  }
+
+  .side p {
+    color: var(--ink-2);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+
+  .side p b {
+    color: var(--green-700);
+  }
+
+  .import-wrap {
+    margin-top: 18px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .import-form {
+  .import {
+    display: flex;
+    gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    padding: 7px;
+    border-radius: 14px;
+    width: 100%;
+    box-shadow: var(--shadow);
+  }
+
+  .import input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    font: inherit;
+    font-size: 14px;
+    padding: 0 10px;
+    background: transparent;
+    color: var(--ink);
+  }
+
+  .import input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .import button {
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-weight: 600;
+    color: var(--btn-fg);
+    background: var(--btn-bg);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    flex-shrink: 0;
+  }
+
+  .import button:hover:not(:disabled) {
+    background: var(--green-700);
+  }
+
+  .import-expanded {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: var(--shadow);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .title-input {
-    font-weight: 500;
-  }
-
-  .paste-area {
-    resize: vertical;
-    min-height: 62px;
-  }
-
-  .import-actions {
+  .expanded-actions {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .import-left-actions {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
 
-  .drag-hint {
-    font-size: 12.5px;
-    color: var(--ink-3);
+  .import-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 0 4px;
   }
 
-  .bookmarklet-link {
-    font-size: 13px;
-    color: var(--blue-pencil);
+  .sub-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .sub-link:hover {
+    color: var(--green-700);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -422,7 +1461,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--ink-2);
   }
 
@@ -430,7 +1469,7 @@
     width: 14px;
     height: 14px;
     border: 2px solid var(--rule-strong);
-    border-top-color: var(--blue-pencil);
+    border-top-color: var(--green-700);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
   }
@@ -441,151 +1480,403 @@
     }
   }
 
-  .list-header {
+  /* 4 Data Tiles */
+  .tiles {
+    margin-top: 26px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+
+  .tile {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .tile h4 {
     font-size: 12.5px;
     color: var(--ink-3);
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--rule);
+    font-weight: 600;
   }
 
-  .article-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .article-row {
+  .ring {
     display: flex;
     align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+  }
+
+  .ring svg {
+    width: 58px;
+    height: 58px;
+    flex: none;
+  }
+
+  .ring circle.track {
+    stroke: var(--ring-track);
+  }
+
+  .ring circle.val {
+    stroke: var(--green-700);
+    transition: stroke-dasharray 0.4s ease;
+  }
+
+  .num {
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--green-800);
+    line-height: 1.1;
+  }
+
+  .tile-num-spaced {
+    margin-top: 8px;
+  }
+
+  .sub {
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-top: 2px;
+  }
+
+  .heat {
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    gap: 3px;
+    margin-top: 10px;
+  }
+
+  .heat i {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: var(--h0);
+  }
+
+  .heat i.a {
+    background: var(--h1);
+  }
+
+  .heat i.b {
+    background: var(--h2);
+  }
+
+  .heat i.c {
+    background: var(--brass);
+  }
+
+  .row {
+    display: flex;
     justify-content: space-between;
-    gap: 12px;
-    border-bottom: 1px solid var(--rule);
-    transition: background-color var(--duration-fast) ease;
+    align-items: flex-end;
+    margin-top: 8px;
+    gap: 8px;
   }
 
-  .article-row:hover {
-    background: color-mix(in srgb, var(--surface) 65%, transparent);
+  .go {
+    border: 0;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--green-800);
+    background: var(--brass-wash);
+    border: 1px solid var(--brass-soft);
+    white-space: nowrap;
   }
 
-  .article-main {
-    flex: 1;
-    min-width: 0;
-    text-align: left;
-    padding: 14px 4px;
+  .go:hover {
+    background: var(--brass-soft);
+  }
+
+  .tagline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .tagline b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Bookshelf */
+  .shelf {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 22px;
+  }
+
+  .book {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    min-width: 0;
   }
 
-  .article-title {
-    font-family: var(--font-serif);
-    font-size: 17.5px;
-    font-weight: 500;
-    line-height: 1.35;
-    color: var(--ink);
+  .cover-wrap {
+    position: relative;
+  }
+
+  .cover {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    border-radius: 3px 10px 10px 3px;
+    position: relative;
+    overflow: hidden;
+    color: #fff;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    text-align: left;
+    box-shadow:
+      inset 6px 0 0 rgba(0, 0, 0, 0.18),
+      inset 7px 0 0 rgba(255, 255, 255, 0.12),
+      0 16px 26px -18px rgba(30, 20, 0, 0.7);
+    transition: transform 0.2s ease;
+  }
+
+  .book:hover .cover {
+    transform: translateY(-4px) rotate(-0.6deg);
+  }
+
+  .cover h3 {
+    font-family: var(--serif);
+    font-size: 15.5px;
+    line-height: 1.3;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
     word-break: break-word;
   }
 
-  .article-main:hover .article-title {
-    color: var(--blue-pencil);
+  .cover .src {
+    position: absolute;
+    top: 13px;
+    left: 16px;
+    right: 40px;
+    font-size: 11px;
+    opacity: 0.85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .article-subhead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
-    font-size: 12.5px;
+  /* 4 cover colors × 4 patterns */
+  .c1 {
+    --bk-a: var(--cv1);
+    --bk-b: var(--cv1b);
+  }
+  .c2 {
+    --bk-a: var(--cv2);
+    --bk-b: var(--cv2b);
+  }
+  .c3 {
+    --bk-a: var(--cv3);
+    --bk-b: var(--cv3b);
+  }
+  .c4 {
+    --bk-a: var(--cv4);
+    --bk-b: var(--cv4b);
   }
 
-  .article-origin {
-    color: var(--ink-2);
+  .pat1 {
+    background:
+      radial-gradient(circle at 75% 25%, var(--cv1d) 0 18%, transparent 19%),
+      linear-gradient(160deg, var(--bk-a), var(--bk-b));
   }
 
-  .article-time {
-    color: var(--ink-3);
+  .pat2 {
+    background:
+      repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0 10px, transparent 10px 20px),
+      linear-gradient(160deg, var(--bk-a), var(--bk-b));
   }
 
-  .article-stats {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    font-size: 12px;
-    color: var(--ink-3);
+  .pat3 {
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2) 0 22%, transparent 23%),
+      radial-gradient(circle at 70% 55%, rgba(255, 255, 255, 0.12) 0 30%, transparent 31%),
+      linear-gradient(160deg, var(--bk-a), var(--bk-b));
   }
 
-  .progress-indicator {
+  .pat4 {
+    background:
+      repeating-radial-gradient(circle at 50% 120%, rgba(255, 255, 255, 0.18) 0 2px, transparent 2px 14px),
+      linear-gradient(160deg, var(--bk-a), var(--bk-b));
+  }
+
+  .book-del {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.32);
+    color: rgba(255, 255, 255, 0.9);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
   }
 
-  .progress-track {
-    width: 48px;
-    height: 3px;
-    border-radius: 99px;
-    background: var(--rule);
-    overflow: hidden;
-  }
-
-  .progress-fill {
-    display: block;
-    height: 100%;
-    border-radius: 99px;
-    background: var(--blue-pencil);
-  }
-
-  .is-active-progress {
-    color: var(--blue-pencil);
-    font-weight: 500;
-  }
-
-  .row-actions {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-  }
-
-  .row-delete {
-    opacity: 0.6;
-  }
-
-  .article-row:hover .row-delete,
-  .row-delete:focus-visible {
+  .cover-wrap:hover .book-del,
+  .book-del:focus-visible {
     opacity: 1;
   }
 
-  .confirm-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+  .book-del:hover {
+    background: rgba(184, 50, 39, 0.88);
   }
 
-  .confirm-label {
+  .book-confirm {
+    position: absolute;
+    inset: 0;
+    border-radius: 3px 10px 10px 3px;
+    background: rgba(18, 21, 32, 0.88);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .book-confirm-btns {
+    display: flex;
+    gap: 6px;
+  }
+
+  .meta {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--ink-2);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .bar {
+    height: 3px;
+    background: var(--rule);
+    border-radius: 3px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--green-500);
+  }
+
+  /* Continue Reading section */
+  .continue-reader {
+    display: grid;
+    grid-template-columns: 1fr 330px;
+    gap: 28px;
+    align-items: start;
+  }
+
+  .page {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 34px 42px;
+    box-shadow: var(--page-shadow);
+    position: relative;
+  }
+
+  .page::before {
+    content: '';
+    position: absolute;
+    inset: 10px;
+    border: 1px solid var(--page-frame);
+    border-radius: 3px;
+    pointer-events: none;
+  }
+
+  .dropcap-p {
+    font-family: var(--serif);
+    font-size: 18px;
+    line-height: 1.8;
+    color: var(--ink);
+  }
+
+  .dropcap-p::first-letter {
+    float: left;
+    font-size: 54px;
+    line-height: 0.9;
+    padding: 6px 10px 0 0;
+    color: var(--green-700);
+    font-weight: 600;
+  }
+
+  .continue-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .continue-badge {
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-700);
+  }
+
+  .continue-title {
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  .continue-meta {
     font-size: 12.5px;
     color: var(--ink-2);
-    margin-right: 2px;
+  }
+
+  .continue-bar {
+    margin: 2px 0 6px;
+  }
+
+  .continue-btn {
+    width: 100%;
+    padding: 11px;
   }
 
   .empty-state {
-    padding: 40px 20px;
+    padding: 36px 20px;
     text-align: center;
-    border: 1px dashed var(--rule-strong);
-    border-radius: 8px;
   }
 
   .empty-title {
-    margin: 0 0 6px;
-    font-size: 16px;
-    font-weight: 500;
-    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 6px;
   }
 
   .empty-desc,
   .empty-hint {
-    margin: 0 auto;
-    max-width: 440px;
     font-size: 13.5px;
     color: var(--ink-2);
   }
@@ -603,12 +1894,12 @@
   }
 
   .drop-box {
-    background: var(--surface);
-    border: 2px dashed var(--blue-pencil);
-    border-radius: 12px;
+    background: var(--card);
+    border: 2px dashed var(--green-700);
+    border-radius: 16px;
     padding: 36px 48px;
     text-align: center;
-    color: var(--blue-pencil);
+    color: var(--green-700);
     box-shadow: var(--shadow-card);
   }
 
@@ -625,13 +1916,82 @@
     color: var(--ink-2);
   }
 
-  @media (max-width: 719px) {
-    .page {
-      padding: 20px 16px 32px;
+  @media (max-width: 960px) {
+    .home-main {
+      padding: 24px 24px 48px;
     }
 
-    .drag-hint {
-      display: none;
+    .show {
+      grid-template-columns: 1fr;
+    }
+
+    .tiles {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .shelf {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .continue-reader {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 719px) {
+    .home-main {
+      padding: 18px 16px 36px;
+    }
+
+    .stage {
+      height: 215px;
+    }
+
+    .demo .pg {
+      left: 18px;
+      right: 18px;
+      top: 24px;
+      font-size: 16.5px;
+      line-height: 1.75;
+    }
+
+    .side h1 {
+      font-size: 24px;
+    }
+
+    .tiles {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .tile {
+      padding: 14px;
+    }
+
+    .ring {
+      gap: 10px;
+    }
+
+    .ring svg {
+      width: 46px;
+      height: 46px;
+    }
+
+    .num {
+      font-size: 23px;
+    }
+
+    .shelf {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .book-del {
+      opacity: 1;
+    }
+
+    .page {
+      padding: 24px 22px;
     }
   }
 </style>

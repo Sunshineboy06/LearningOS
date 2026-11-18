@@ -42,7 +42,7 @@
 </script>
 
 <div class="page">
-  <div class="import-box">
+  <div class="tile-card import-box">
     {#if status === 'waiting'}
       <div class="waiting-row">
         <span class="spinner" aria-hidden="true"></span>
@@ -73,38 +73,37 @@
 
 <style>
   .page {
-    max-width: 560px;
+    max-width: 580px;
     width: 100%;
     margin: 0 auto;
-    padding: 56px 24px;
+    padding: 48px 24px 72px;
   }
 
   .import-box {
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    padding: 28px 24px;
+    padding: 30px 26px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
   }
 
   .waiting-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
   }
 
   .title {
     margin: 0;
-    font-size: 19px;
+    font-family: var(--serif);
+    font-size: 22px;
     font-weight: 600;
+    color: var(--ink);
   }
 
   .desc {
     margin: 0;
     font-size: 14px;
-    line-height: 1.65;
+    line-height: 1.68;
     color: var(--ink-2);
   }
 
@@ -119,7 +118,7 @@
     width: 18px;
     height: 18px;
     border: 2px solid var(--rule-strong);
-    border-top-color: var(--blue-pencil);
+    border-top-color: var(--green-700);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
@@ -128,6 +127,16 @@
   @keyframes spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  @media (max-width: 719px) {
+    .page {
+      padding: 28px 16px 40px;
+    }
+
+    .import-box {
+      padding: 24px 18px;
     }
   }
 </style>

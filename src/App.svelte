@@ -1,6 +1,11 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
-  import { dueCount, ensureSampleArticle, onWordsChanged } from './lib';
+  import {
+    ensureSampleArticle,
+    getHomeStats,
+    onStatsChanged,
+    onWordsChanged
+  } from './lib';
   import Icon, { type IconName } from './components/Icon.svelte';
   import ImportView from './views/ImportView.svelte';
   import LibraryView from './views/LibraryView.svelte';
@@ -33,9 +38,12 @@
 
   let route = $state<Route>(parseHash(typeof window !== 'undefined' ? window.location.hash : '#/'));
   let due = $state(0);
+  let savedCount = $state(0);
 
-  async function refreshDueCount() {
-    due = await dueCount();
+  async function refreshNavCounts() {
+    const stats = await getHomeStats();
+    due = stats.dueCount;
+    savedCount = stats.savedCount;
   }
 
   function applyRoute(next: Route) {
@@ -69,9 +77,12 @@
   }
 
   $effect(() => {
-    void ensureSampleArticle().then(() => refreshDueCount());
-    const unsub = onWordsChanged(() => {
-      void refreshDueCount();
+    void ensureSampleArticle().then(() => refreshNavCounts());
+    const unsubWords = onWordsChanged(() => {
+      void refreshNavCounts();
+    });
+    const unsubStats = onStatsChanged(() => {
+      void refreshNavCounts();
     });
 
     const onHashChange = () => {
@@ -79,7 +90,8 @@
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {
-      unsub();
+      unsubWords();
+      unsubStats();
       window.removeEventListener('hashchange', onHashChange);
     };
   });
@@ -95,40 +107,53 @@
     if (id === 'library') return route.name === 'library' || route.name === 'read';
     return route.name === id;
   }
+
+  function badgeValue(id: 'library' | 'words' | 'review' | 'settings'): string | null {
+    if (id === 'words' && savedCount > 0) {
+      return savedCount > 999 ? '999+' : String(savedCount);
+    }
+    if (id === 'review' && due > 0) {
+      return due > 99 ? '99+' : String(due);
+    }
+    return null;
+  }
 </script>
 
 <div class="app-shell">
-  <aside class="side-rail" aria-label="主导航">
-    <div class="brand">
-      <a href="#/" class="brand-link">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">Learning OS</span>
-      </a>
-    </div>
-
-    <nav class="rail-nav">
-      {#each NAV_ITEMS as item}
-        {@const active = isNavActive(item.id)}
-        <a
-          href={item.hash}
-          class="rail-item"
-          class:is-active={active}
-          aria-current={active ? 'page' : undefined}
-        >
-          <Icon name={item.icon} size={18} />
-          <span class="rail-label">{item.label}</span>
-          {#if item.id === 'review' && due > 0}
-            <span class="due-badge" aria-label={`待复习 ${due} 词`}>{due > 99 ? '99+' : due}</span>
-          {/if}
+  {#if route.name !== 'read'}
+    <header class="topbar">
+      <div class="topbar-in">
+        <a href="#/" class="logo" aria-label="Learning OS 首页">
+          Learning <span class="os">OS</span>
         </a>
-      {/each}
-    </nav>
-  </aside>
+
+        <nav class="pill-nav" aria-label="主导航">
+          {#each NAV_ITEMS as item}
+            {@const active = isNavActive(item.id)}
+            {@const count = badgeValue(item.id)}
+            <a
+              href={item.hash}
+              class="nav-link"
+              class:on={active}
+              aria-current={active ? 'page' : undefined}
+            >
+              <Icon name={item.icon} size={16} />
+              <span>{item.label}</span>
+              {#if count}
+                <span class="count">{count}</span>
+              {/if}
+            </a>
+          {/each}
+        </nav>
+      </div>
+    </header>
+  {/if}
 
   <main class="main-area">
     {#if route.name === 'library'}
       <LibraryView
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
+        onGoReview={() => navigate('/review')}
         onGoSettings={() => navigate('/settings')}
       />
     {:else if route.name === 'read'}
@@ -143,7 +168,7 @@
       <ReviewView
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
         onGoLibrary={() => navigate('/')}
-        onReviewed={() => void refreshDueCount()}
+        onReviewed={() => void refreshNavCounts()}
       />
     {:else if route.name === 'settings'}
       <SettingsView />
@@ -159,6 +184,7 @@
   <nav class="bottom-tabs" aria-label="主导航">
     {#each NAV_ITEMS as item}
       {@const active = isNavActive(item.id)}
+      {@const count = badgeValue(item.id)}
       <a
         href={item.hash}
         class="tab-item"
@@ -167,8 +193,8 @@
       >
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
-          {#if item.id === 'review' && due > 0}
-            <span class="tab-badge">{due > 99 ? '99+' : due}</span>
+          {#if count}
+            <span class="tab-badge" class:is-due={item.id === 'review'}>{count}</span>
           {/if}
         </span>
         <span class="tab-label">{item.label}</span>
@@ -179,130 +205,153 @@
 
 <style>
   .app-shell {
+    position: relative;
     display: flex;
+    flex-direction: column;
     min-height: 100dvh;
     width: 100%;
   }
 
-  .side-rail {
-    position: fixed;
+  .topbar {
+    position: sticky;
     top: 0;
-    left: 0;
-    bottom: 0;
-    width: var(--rail-width);
-    padding: 24px 12px;
-    border-right: 1px solid var(--rule);
-    background: var(--paper);
+    z-index: 10;
+  }
+
+  .topbar-in {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 12px 48px;
     display: flex;
-    flex-direction: column;
-    gap: 24px;
-    z-index: 30;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
   }
 
-  .brand {
-    padding: 0 10px;
-  }
-
-  .brand-link {
+  .logo {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    color: var(--ink);
-    text-decoration: none;
-  }
-
-  .brand-link:hover {
-    text-decoration: none;
-  }
-
-  .brand-mark {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-    background: var(--blue-pencil);
-    flex-shrink: 0;
-  }
-
-  .brand-name {
-    font-family: var(--font-serif);
-    font-size: 16.5px;
+    gap: 6px;
+    font-family: var(--serif);
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.01em;
-  }
-
-  .rail-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .rail-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--ink-2);
-    text-decoration: none;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .rail-item:hover {
-    background: var(--surface-subtle);
     color: var(--ink);
     text-decoration: none;
+    white-space: nowrap;
   }
 
-  .rail-item.is-active {
-    background: var(--blue-wash);
-    color: var(--blue-pencil);
+  .logo:hover {
+    text-decoration: none;
   }
 
-  .rail-label {
-    flex: 1;
+  .logo .os {
+    position: relative;
+    color: var(--green-700);
+    font-style: italic;
   }
 
-  .due-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 18px;
-    padding: 0 6px;
+  .logo .os::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -3px;
+    bottom: 1px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--brass);
+    transform: rotate(-2deg);
+  }
+
+  .pill-nav {
+    display: flex;
+    gap: 6px;
+    background: var(--nav-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--nav-border);
+    padding: 5px;
     border-radius: 99px;
-    font-size: 11.5px;
-    font-weight: 600;
-    background: var(--blue-pencil);
-    color: #ffffff;
+    box-shadow: 0 8px 24px -16px rgba(40, 40, 80, 0.35);
   }
 
-  @media (prefers-color-scheme: dark) {
-    .due-badge {
-      color: #0e111a;
-    }
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 18px;
+    border-radius: 99px;
+    color: var(--ink-2);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .nav-link:hover {
+    color: var(--ink);
+    background: var(--nav-hover);
+    text-decoration: none;
+  }
+
+  .nav-link.on {
+    background: var(--nav-active-bg);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: var(--nav-active-shadow);
+  }
+
+  .nav-link.on :global(svg) {
+    color: var(--green-700);
+  }
+
+  .count {
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--green-800);
+    background: var(--green-wash);
+    padding: 0 7px;
+    border-radius: 99px;
   }
 
   .main-area {
     flex: 1;
     min-width: 0;
-    margin-left: var(--rail-width);
   }
 
   .bottom-tabs {
     display: none;
   }
 
+  @media (max-width: 960px) {
+    .topbar-in {
+      padding: 12px 24px;
+    }
+
+    .nav-link {
+      padding: 7px 14px;
+    }
+  }
+
   @media (max-width: 719px) {
-    .side-rail {
+    .topbar {
+      position: static;
+    }
+
+    .topbar-in {
+      padding: 14px 16px 2px;
+    }
+
+    .pill-nav {
       display: none;
     }
 
     .main-area {
-      margin-left: 0;
       padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
     }
 
@@ -314,8 +363,9 @@
       z-index: 35;
       height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
       padding-bottom: env(safe-area-inset-bottom);
-      background: color-mix(in srgb, var(--surface) 94%, transparent);
-      backdrop-filter: blur(8px);
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid var(--rule);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -338,7 +388,8 @@
     }
 
     .tab-item.is-active {
-      color: var(--blue-pencil);
+      color: var(--green-700);
+      font-weight: 600;
     }
 
     .tab-icon-wrap {
@@ -349,23 +400,22 @@
     .tab-badge {
       position: absolute;
       top: -4px;
-      right: -10px;
+      right: -12px;
       min-width: 16px;
       height: 15px;
       padding: 0 4px;
       border-radius: 99px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 700;
       line-height: 15px;
       text-align: center;
-      background: var(--blue-pencil);
-      color: #ffffff;
+      background: var(--green-wash);
+      color: var(--green-800);
     }
 
-    @media (prefers-color-scheme: dark) {
-      .tab-badge {
-        color: #0e111a;
-      }
+    .tab-badge.is-due {
+      background: var(--btn-bg);
+      color: var(--btn-fg);
     }
   }
 </style>

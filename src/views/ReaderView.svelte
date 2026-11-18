@@ -4,6 +4,7 @@
     findFormRanges,
     getArticle,
     getSavedWord,
+    logReading,
     lookup,
     onWordsChanged,
     readAloud,
@@ -28,7 +29,7 @@
   let { articleId, onBack, onGoSettings }: Props = $props();
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
-  const DEFAULT_FONT_SIZE = 19.5;
+  const DEFAULT_FONT_SIZE = 19;
   const MIN_FONT_SIZE = 16;
   const MAX_FONT_SIZE = 25;
   const RATES = [0.8, 1, 1.2] as const;
@@ -108,7 +109,6 @@
     setHighlight('lo-saved', ranges);
   }
 
-  // Sync saved status of the currently open word card when word book changes
   async function syncActiveSavedState() {
     const headword = activeResult?.entry?.word;
     if (!headword) {
@@ -118,6 +118,12 @@
     const found = await getSavedWord(headword);
     activeSaved = Boolean(found);
   }
+
+  // First paragraph index for drop-cap styling
+  let firstParagraphIndex = $derived.by(() => {
+    if (!article) return -1;
+    return article.blocks.findIndex((b) => b.type === 'p');
+  });
 
   // Load article when articleId changes
   $effect(() => {
@@ -160,19 +166,31 @@
     return unsub;
   });
 
-  // Persist scroll progress (throttled) and update active card position on scroll
+  // Persist scroll progress (throttled), report reading increments via logReading, and update active card position
   $effect(() => {
     const current = article;
     if (!current) return;
 
     const targetId = current.id;
+    const totalWords = current.wordCount;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let lastSaved = current.progress;
+    let maxReported = current.progress >= 0.99 ? 1 : Math.max(0, current.progress);
 
     function computeScrollProgress(): number {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (maxScroll <= 0) return 0;
       return Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    }
+
+    function reportIncrement(progress: number) {
+      if (progress <= maxReported || maxReported >= 1 || totalWords <= 0) return;
+      const clamped = Math.min(1, progress);
+      const deltaWords = Math.round((clamped - maxReported) * totalWords);
+      if (deltaWords >= 1) {
+        maxReported = clamped;
+        void logReading(targetId, deltaWords);
+      }
     }
 
     function onScroll() {
@@ -198,6 +216,7 @@
           lastSaved = p;
           void updateProgress(targetId, p);
         }
+        reportIncrement(p);
       }, 350);
     }
 
@@ -209,6 +228,7 @@
       if (Math.abs(finalProgress - lastSaved) >= 0.005) {
         void updateProgress(targetId, finalProgress);
       }
+      reportIncrement(finalProgress);
     };
   });
 
@@ -344,11 +364,9 @@
   async function handleArticleClick(e: MouseEvent) {
     if (!articleEl || !article) return;
 
-    // Ignore text selections so dragging to copy never triggers lookup
     const selection = window.getSelection()?.toString().trim();
     if (selection) return;
 
-    // Clicking a paragraph while playing restarts read-aloud from that paragraph
     if (ttsState === 'playing') {
       const targetEl = e.target as HTMLElement | null;
       const blockEl = targetEl?.closest<HTMLElement>('[data-block-index]');
@@ -455,7 +473,12 @@
 
 <div class="reader-page">
   <header class="reader-topbar">
-    <button type="button" class="btn btn-sm btn-ghost back-btn" aria-label="返回书架" onclick={onBack}>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost back-btn"
+      aria-label="返回书架"
+      onclick={onBack}
+    >
       <Icon name="back" size={16} />
       <span class="back-label">书架</span>
     </button>
@@ -553,48 +576,55 @@
   {:else}
     {@const originSource = articleSourceText(article)}
     <div class="reader-column" style="--reader-font-size: {fontSize}px;">
-      <div class="article-header">
-        <h1 class="article-title">{article.title}</h1>
-        {#if originSource || article.byline}
-          <div class="article-meta-bar">
-            {#if originSource}
-              <span class="article-origin">{originSource}</span>
-            {/if}
-            {#if article.byline}
-              <span class="article-byline">{article.byline}</span>
-            {/if}
-          </div>
-        {/if}
-        {#if ttsState === 'playing'}
-          <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
-        {/if}
-      </div>
-
-      <article
-        bind:this={articleEl}
-        class="reader-article"
-        role="presentation"
-        tabindex="-1"
-        onclick={handleArticleClick}
-      >
-        {#each article.blocks as block, idx}
-          {#if block.type === 'h1'}
-            <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h1>
-          {:else if block.type === 'h2'}
-            <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h2>
-          {:else if block.type === 'h3'}
-            <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h3>
-          {:else if block.type === 'quote'}
-            <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</blockquote>
-          {:else if block.type === 'pre'}
-            <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</pre>
-          {:else if block.type === 'li'}
-            <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</li></ul>
-          {:else}
-            <p class="reader-block block-p" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</p>
+      <div class="reader-paper page">
+        <div class="article-header">
+          <h1 class="article-title">{article.title}</h1>
+          {#if originSource || article.byline}
+            <div class="article-meta-bar">
+              {#if originSource}
+                <span class="article-origin">{originSource}</span>
+              {/if}
+              {#if article.byline}
+                <span class="article-byline">{article.byline}</span>
+              {/if}
+            </div>
           {/if}
-        {/each}
-      </article>
+          {#if ttsState === 'playing'}
+            <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+          {/if}
+        </div>
+
+        <article
+          bind:this={articleEl}
+          class="reader-article"
+          role="presentation"
+          tabindex="-1"
+          onclick={handleArticleClick}
+        >
+          {#each article.blocks as block, idx}
+            {#if block.type === 'h1'}
+              <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h1>
+            {:else if block.type === 'h2'}
+              <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h2>
+            {:else if block.type === 'h3'}
+              <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h3>
+            {:else if block.type === 'quote'}
+              <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</blockquote>
+            {:else if block.type === 'pre'}
+              <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</pre>
+            {:else if block.type === 'li'}
+              <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</li></ul>
+            {:else}
+              <p
+                class="reader-block block-p"
+                class:is-dropcap={idx === firstParagraphIndex}
+                class:is-reading={readingBlockIndex === idx}
+                data-block-index={idx}
+              >{block.text}</p>
+            {/if}
+          {/each}
+        </article>
+      </div>
     </div>
   {/if}
 </div>
@@ -623,7 +653,8 @@
 
 <style>
   .reader-page {
-    min-height: 100%;
+    min-height: 100dvh;
+    background: var(--paper);
     padding-bottom: 84px;
   }
 
@@ -635,15 +666,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 10px 24px;
-    background: color-mix(in srgb, var(--paper) 90%, transparent);
-    backdrop-filter: blur(8px);
+    padding: 10px 32px;
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--rule);
   }
 
   .back-btn {
-    padding-left: 6px;
-    padding-right: 10px;
+    padding-left: 8px;
+    padding-right: 12px;
   }
 
   .topbar-controls {
@@ -661,20 +693,21 @@
   }
 
   .stop-btn {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
   }
 
   .rate-switch {
     display: inline-flex;
-    border: 1px solid var(--rule-strong);
-    border-radius: 6px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--card);
+    box-shadow: var(--shadow);
   }
 
   .rate-pill {
-    padding: 3px 7px;
+    padding: 4px 8px;
     font-size: 12px;
     color: var(--ink-2);
     border-right: 1px solid var(--rule);
@@ -685,8 +718,8 @@
   }
 
   .rate-pill.is-active {
-    background: var(--blue-wash);
-    color: var(--blue-pencil);
+    background: var(--green-wash);
+    color: var(--green-800);
     font-weight: 600;
   }
 
@@ -699,25 +732,26 @@
     align-items: center;
     gap: 2px;
     border: 1px solid var(--rule);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 1px 4px;
-    background: var(--surface);
+    background: var(--card);
+    box-shadow: var(--shadow);
   }
 
   .font-label {
     font-size: 12px;
     color: var(--ink-3);
-    padding: 0 3px;
+    padding: 0 4px;
   }
 
   .reader-alert {
-    max-width: var(--reader-measure);
+    max-width: 820px;
     margin: 16px auto 0;
     padding: 0 24px;
   }
 
   .reader-state {
-    max-width: var(--reader-measure);
+    max-width: 820px;
     margin: 48px auto;
     padding: 0 24px;
     color: var(--ink-2);
@@ -728,9 +762,27 @@
   }
 
   .reader-column {
-    max-width: calc(var(--reader-measure) + 48px);
+    max-width: 820px;
     margin: 0 auto;
-    padding: 36px 24px 24px;
+    padding: 32px 24px 24px;
+  }
+
+  .reader-paper {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 42px 54px;
+    box-shadow: var(--page-shadow);
+    position: relative;
+  }
+
+  .reader-paper::before {
+    content: '';
+    position: absolute;
+    inset: 10px;
+    border: 1px solid var(--page-frame);
+    border-radius: 4px;
+    pointer-events: none;
   }
 
   .article-header {
@@ -741,8 +793,8 @@
 
   .article-title {
     margin: 0;
-    font-family: var(--font-serif);
-    font-size: clamp(24px, 3.5vw, 31px);
+    font-family: var(--serif);
+    font-size: clamp(24px, 3.5vw, 32px);
     font-weight: 600;
     font-variation-settings: 'opsz' 36;
     line-height: 1.25;
@@ -762,6 +814,7 @@
 
   .article-origin {
     color: var(--ink-2);
+    font-weight: 500;
   }
 
   .article-byline {
@@ -771,11 +824,11 @@
   .reading-hint {
     margin: 10px 0 0;
     font-size: 12.5px;
-    color: var(--blue-pencil);
+    color: var(--green-700);
   }
 
   .reader-article {
-    font-family: var(--font-serif);
+    font-family: var(--serif);
     font-size: var(--reader-font-size);
     line-height: var(--reader-line-height);
     color: var(--ink);
@@ -784,11 +837,20 @@
   }
 
   .reader-block {
-    margin: 0 0 1.05em;
+    margin: 0 0 1.08em;
     padding: 2px 4px;
     margin-left: -4px;
     margin-right: -4px;
     overflow-wrap: anywhere;
+  }
+
+  .block-p.is-dropcap::first-letter {
+    float: left;
+    font-size: 3em;
+    line-height: 0.88;
+    padding: 4px 10px 0 0;
+    color: var(--green-700);
+    font-weight: 600;
   }
 
   .block-h1 {
@@ -816,7 +878,7 @@
   }
 
   .block-quote {
-    border-left: 2.5px solid var(--rule-strong);
+    border-left: 3px solid var(--brass);
     padding-left: 16px;
     margin-left: 0;
     color: var(--ink-2);
@@ -827,9 +889,9 @@
     font-family: var(--font-mono);
     font-size: 0.8em;
     line-height: 1.55;
-    background: var(--surface);
+    background: var(--paper-2);
     border: 1px solid var(--rule);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 12px 14px;
     overflow-x: auto;
     white-space: pre-wrap;
@@ -898,15 +960,16 @@
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--ink-2);
-      background: var(--surface);
-      border: 1px solid var(--rule-strong);
-      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
     }
 
     .font-group {
       padding: 0;
       border: none;
       background: transparent;
+      box-shadow: none;
       gap: 4px;
     }
 
@@ -914,7 +977,7 @@
       width: 40px;
       height: 40px;
       border: 1px solid var(--rule);
-      background: var(--surface);
+      background: var(--card);
     }
 
     .font-label {
@@ -922,7 +985,15 @@
     }
 
     .reader-column {
-      padding: 22px 16px 24px;
+      padding: 16px 12px 24px;
+    }
+
+    .reader-paper {
+      padding: 24px 20px;
+    }
+
+    .reader-paper::before {
+      inset: 6px;
     }
   }
 </style>

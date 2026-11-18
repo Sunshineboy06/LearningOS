@@ -75,7 +75,6 @@
   }
 
   async function handleRemove(w: SavedWord) {
-    // Snapshot plain data before deleting
     const snapshot: SavedWord = {
       ...w,
       entry: {
@@ -121,21 +120,15 @@
       }
     }
   }
-
-  function firstSenseText(w: SavedWord): string {
-    const first = w.entry.senses[0];
-    if (!first) return '暂无释义';
-    return first.pos ? `${first.pos} ${first.meaning}` : first.meaning;
-  }
 </script>
 
 <div class="page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">词本</h1>
+      <h1 class="page-title">词本 {#if words.length > 0}<small>{words.length} 词</small>{/if}</h1>
       <p class="page-subtitle">
         {#if words.length > 0}
-          已收藏 {words.length} 个单词，阅读所有文章时会自动标出蓝色下划线。
+          已收藏的单词在阅读所有文章时都会自动标出点缀色下划线。
         {:else}
           收藏的生词会带着出处原句留在这里，并在后续阅读中提醒你。
         {/if}
@@ -145,7 +138,7 @@
 
   {#if words.length > 0}
     <div class="toolbar">
-      <div class="search-wrap">
+      <div class="search-box">
         <span class="search-icon" aria-hidden="true">
           <Icon name="search" size={16} />
         </span>
@@ -153,8 +146,8 @@
         <input
           id="word-search"
           type="search"
-          class="field-input search-input"
-          placeholder="搜索词头、释义或例句…"
+          class="search-input"
+          placeholder="搜索词头、中文释义或原句例句…"
           bind:value={search}
         />
       </div>
@@ -187,14 +180,14 @@
   {#if loading}
     <p class="empty-hint">正在加载词本…</p>
   {:else if words.length === 0}
-    <div class="empty-state">
+    <div class="empty-state tile-card">
       <p class="empty-title">还没有收藏任何单词</p>
       <p class="empty-desc">
-        打开书架里的任意文章，点击不认识的英文单词，再点卡片右上角的「收藏」（或按键盘 S 键），单词和当前句子就会一起存到这里。
+        打开书架里的任意文章，点击不认识的英文单词，再点卡片上的「收入词本」（或按键盘 S 键），单词和当前句子就会一起存到这里。
       </p>
     </div>
   {:else if filteredWords.length === 0}
-    <div class="empty-state">
+    <div class="empty-state tile-card">
       <p class="empty-title">没有匹配的单词</p>
       <p class="empty-desc">试试清空搜索关键词或切换考试标签。</p>
     </div>
@@ -202,7 +195,8 @@
     <ul class="word-list">
       {#each filteredWords as item (item.word)}
         {@const isExpanded = expandedWords.has(item.word)}
-        <li class="word-row">
+        {@const firstSense = item.entry.senses[0]}
+        <li class="word-card tile-card">
           <div class="word-row-main">
             <div class="word-info">
               <div class="word-line">
@@ -228,7 +222,16 @@
                 {/if}
               </div>
 
-              <p class="word-sense">{firstSenseText(item)}</p>
+              <p class="word-sense">
+                {#if firstSense}
+                  {#if firstSense.pos}
+                    <em>{firstSense.pos}</em>
+                  {/if}
+                  <span>{firstSense.meaning}</span>
+                {:else}
+                  暂无释义
+                {/if}
+              </p>
 
               <div class="word-tags-row">
                 {#each item.entry.tags as tag}
@@ -267,7 +270,7 @@
                   {#each item.entry.senses as sense}
                     <li>
                       {#if sense.pos}
-                        <span class="sense-pos">{sense.pos}</span>
+                        <em class="sense-pos">{sense.pos}</em>
                       {/if}
                       <span>{sense.meaning}</span>
                     </li>
@@ -310,25 +313,37 @@
 
 <style>
   .page {
-    max-width: 780px;
+    max-width: 820px;
     width: 100%;
     margin: 0 auto;
-    padding: 32px 24px 64px;
+    padding: 28px 24px 72px;
   }
 
   .page-head {
-    margin-bottom: 20px;
+    margin-bottom: 22px;
   }
 
   .page-title {
     margin: 0;
-    font-size: 24px;
+    font-family: var(--serif);
+    font-size: 28px;
     font-weight: 600;
     letter-spacing: -0.015em;
+    color: var(--ink);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .page-title small {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
   }
 
   .page-subtitle {
-    margin: 4px 0 0;
+    margin: 6px 0 0;
     font-size: 14px;
     color: var(--ink-2);
   }
@@ -336,40 +351,60 @@
   .toolbar {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     margin-bottom: 20px;
   }
 
-  .search-wrap {
+  .search-box {
     position: relative;
+    display: flex;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    transition: border-color var(--duration-fast) ease;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--green-700);
   }
 
   .search-icon {
     position: absolute;
-    left: 11px;
-    top: 50%;
-    transform: translateY(-50%);
+    left: 14px;
     color: var(--ink-3);
     display: inline-flex;
     pointer-events: none;
   }
 
   .search-input {
-    padding-left: 34px;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    padding: 11px 14px 11px 40px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .search-input::placeholder {
+    color: var(--ink-3);
   }
 
   .filter-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 7px;
   }
 
   .filter-chip {
-    padding: 3px 10px;
+    padding: 5px 13px;
     font-size: 12.5px;
-    border-radius: 5px;
+    font-weight: 500;
+    border-radius: 99px;
     border: 1px solid var(--rule);
-    background: var(--surface);
+    background: var(--card);
     color: var(--ink-2);
     transition:
       background-color var(--duration-fast) ease,
@@ -383,29 +418,30 @@
   }
 
   .filter-chip.is-active {
-    background: var(--blue-wash);
-    border-color: color-mix(in srgb, var(--blue-pencil) 40%, transparent);
-    color: var(--blue-pencil);
-    font-weight: 500;
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, transparent);
+    color: var(--green-800);
+    font-weight: 600;
   }
 
   .word-list {
     list-style: none;
     margin: 0;
     padding: 0;
-    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
-  .word-row {
-    border-bottom: 1px solid var(--rule);
-    padding: 14px 2px;
+  .word-card {
+    padding: 16px 20px;
   }
 
   .word-row-main {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: 14px;
   }
 
   .word-info {
@@ -421,15 +457,17 @@
   }
 
   .word-headword {
-    font-family: var(--font-serif);
-    font-size: 20px;
-    font-weight: 500;
-    color: var(--ink);
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--green-800);
     text-align: left;
+    line-height: 1.2;
   }
 
   .word-headword:hover {
-    color: var(--blue-pencil);
+    color: var(--green-700);
   }
 
   .word-phonetic {
@@ -438,17 +476,24 @@
   }
 
   .speak-btn {
-    width: 24px;
-    height: 24px;
-    color: var(--blue-pencil);
+    width: 26px;
+    height: 26px;
+    color: var(--green-500);
     vertical-align: middle;
   }
 
   .word-sense {
-    margin: 4px 0 8px;
-    font-size: 14px;
+    margin: 6px 0 10px;
+    font-size: 14.5px;
     color: var(--ink-2);
-    line-height: 1.5;
+    line-height: 1.55;
+  }
+
+  .word-sense em {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--brass);
+    margin-right: 7px;
   }
 
   .word-tags-row {
@@ -461,6 +506,7 @@
   .context-count {
     font-size: 12px;
     color: var(--ink-3);
+    margin-left: 2px;
   }
 
   .word-actions {
@@ -474,38 +520,44 @@
     opacity: 0.65;
   }
 
-  .word-row:hover .remove-btn,
+  .word-card:hover .remove-btn,
   .remove-btn:focus-visible {
     opacity: 1;
   }
 
+  .remove-btn:hover {
+    color: var(--danger);
+    background: var(--danger-wash);
+  }
+
   .contexts-panel {
-    margin-top: 12px;
-    padding: 12px 14px;
-    background: var(--surface);
+    margin-top: 14px;
+    padding: 14px 16px;
+    background: var(--paper-2);
     border: 1px solid var(--rule);
-    border-radius: 6px;
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
   .full-senses {
     margin: 0;
-    padding: 0 0 8px;
+    padding: 0 0 10px;
     list-style: none;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px dashed var(--rule);
     display: flex;
     flex-direction: column;
     gap: 4px;
     font-size: 13.5px;
+    line-height: 1.6;
   }
 
   .sense-pos {
-    font-family: var(--font-serif);
+    font-family: var(--serif);
     font-style: italic;
-    color: var(--ink-3);
-    margin-right: 6px;
+    color: var(--brass);
+    margin-right: 8px;
   }
 
   .context-list {
@@ -520,36 +572,36 @@
   .context-item {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
 
   .context-sentence {
     margin: 0;
-    font-family: var(--font-serif);
+    font-family: var(--serif);
     font-size: 15px;
-    line-height: 1.6;
+    line-height: 1.65;
     color: var(--ink);
   }
 
   .context-source {
     align-self: flex-start;
     font-size: 12px;
-    color: var(--blue-pencil);
+    color: var(--green-700);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .empty-state {
-    padding: 40px 20px;
+    padding: 44px 24px;
     text-align: center;
-    border: 1px dashed var(--rule-strong);
-    border-radius: 8px;
   }
 
   .empty-title {
-    margin: 0 0 6px;
-    font-size: 16px;
-    font-weight: 500;
+    margin: 0 0 8px;
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
   }
 
   .empty-desc,
@@ -557,6 +609,7 @@
     margin: 0 auto;
     max-width: 460px;
     font-size: 13.5px;
+    line-height: 1.6;
     color: var(--ink-2);
   }
 
@@ -568,28 +621,40 @@
     display: inline-flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 15px;
+    padding: 11px 16px;
     background: var(--ink);
     color: var(--paper);
-    border-radius: 8px;
+    border-radius: 12px;
     font-size: 13.5px;
     box-shadow: var(--shadow-card);
   }
 
   .undo-btn {
-    color: var(--blue-wash-strong);
+    color: var(--brass-soft);
     font-weight: 600;
   }
 
   @media (prefers-color-scheme: dark) {
     .undo-btn {
-      color: var(--blue-pencil);
+      color: var(--brass);
     }
   }
 
   @media (max-width: 719px) {
     .page {
-      padding: 20px 16px 32px;
+      padding: 18px 16px 36px;
+    }
+
+    .page-title {
+      font-size: 24px;
+    }
+
+    .word-card {
+      padding: 14px 16px;
+    }
+
+    .remove-btn {
+      opacity: 1;
     }
 
     .undo-toast {

@@ -52,13 +52,14 @@
 
 <style>
   .word-mark {
-    background: var(--blue-wash);
+    background: var(--brass-wash);
+    box-shadow: 0 0 0 1px var(--brass-soft);
     color: var(--ink);
     font-weight: 600;
     padding: 0 3px;
     border-radius: 3px;
     text-decoration: underline;
-    text-decoration-color: var(--blue-pencil);
+    text-decoration-color: var(--brass);
     text-decoration-thickness: 1.5px;
     text-underline-offset: 2px;
   }
@@ -67,10 +68,10 @@
     display: inline-block;
     min-width: 4.5ch;
     text-align: center;
-    color: var(--blue-pencil);
+    color: var(--green-700);
     font-weight: 600;
     letter-spacing: 0.04em;
-    border-bottom: 1.5px dashed var(--blue-pencil);
+    border-bottom: 1.5px dashed var(--brass);
     padding: 0 4px;
   }
 </style>
