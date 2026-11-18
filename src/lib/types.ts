@@ -156,7 +156,24 @@ export interface ContextMeaning {
   note?: string;
 }
 
-export type AiErrorCode = 'no-key' | 'network' | 'cors' | 'http' | 'parse' | 'aborted';
+/** Translation of a selected sentence or passage (M3). */
+export interface TranslationResult {
+  /** Simplified Chinese translation. */
+  text: string;
+  /** 'ai' = the user's AI key; 'browser' = the browser's built-in on-device translator. */
+  engine: 'ai' | 'browser';
+  /** AI only: up to 3 short notes on hard phrases, e.g. "desirable difficulty：合意困难（心理学术语）". */
+  notes?: string[];
+  /** Served from the local cache, no tokens spent. */
+  cached?: boolean;
+}
+
+export interface TranslationEngines {
+  ai: boolean;
+  browser: boolean;
+}
+
+export type AiErrorCode ='no-key' | 'network' | 'cors' | 'http' | 'parse' | 'aborted';
 
 export class AiError extends Error {
   constructor(

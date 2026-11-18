@@ -70,6 +70,12 @@ export {
   testAiConnection // (s: AiSettings, signal?) => Promise<void>             throws AiError
 } from './ai';
 
+// Sentence / passage translation (M3).
+export {
+  translateText, // (text, context?, signal?) => Promise<TranslationResult>  AI key first, then browser translator; throws AiError('no-key') if neither
+  translationEngines // () => Promise<TranslationEngines>                   which engines are usable right now
+} from './translate';
+
 // Home stats (M2): the reader reports words read; the home page shows goal, streak, week totals.
 export {
   getHomeStats, // (now?) => Promise<HomeStats>

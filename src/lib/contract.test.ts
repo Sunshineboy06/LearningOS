@@ -12,7 +12,8 @@ const FUNCTIONS = [
   'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'readAloud',
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',
   'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges',
-  'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged'
+  'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged',
+  'translateText', 'translationEngines'
 ] as const;
 
 describe('public contract', () => {
