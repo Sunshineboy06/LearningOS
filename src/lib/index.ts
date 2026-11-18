@@ -1,0 +1,79 @@
+// The ONLY module the UI may import from the core layer.
+// Signatures here are the contract; implementations live in the files re-exported below.
+// The initial implementations are coordinator-written stubs (in-memory store, tiny fixture
+// dictionary) so the UI can be built immediately; Codex replaces their insides without
+// changing a single exported signature.
+
+export * from './types';
+
+// Articles: the library ("书架").
+export {
+  listArticles, // () => Promise<ArticleSummary[]>          newest first
+  getArticle, // (id) => Promise<Article | undefined>
+  createArticle, // (a: NewArticle) => Promise<Article>
+  updateProgress, // (id, progress 0..1) => Promise<void>
+  deleteArticle, // (id) => Promise<void>
+  ensureSampleArticle, // () => Promise<void>             seeds the sample on first run
+  onArticlesChanged // (cb) => unsubscribe
+} from './articles';
+
+// Importing.
+export {
+  importText, // (text, title?) => Promise<Article>
+  importHtml, // (html, url?) => Promise<Article>        Readability extraction
+  importFile, // (file: File) => Promise<Article>       .pdf .txt .md .html .htm
+  listenForBookmarklet, // (onArticle, onError?) => unsubscribe
+  bookmarkletSource, // (appUrl) => string                 the javascript: URL to drag to the bookmarks bar
+  ImportError // class ImportError extends Error { code: 'empty'|'unsupported'|'parse'|'too-large' }
+} from './import';
+
+// Dictionary.
+export {
+  lookup // (word) => Promise<LookupResult>
+} from './dict';
+
+// Word book ("词本").
+export {
+  saveWord, // (entry: DictEntry, ctx: Omit<WordContext,'addedAt'>) => Promise<SavedWord>  idempotent; adds context
+  unsaveWord, // (word) => Promise<void>
+  getSavedWord, // (word) => Promise<SavedWord | undefined>
+  listSavedWords, // () => Promise<SavedWord[]>               newest first
+  savedForms, // () => Promise<Set<string>>              every surface form of every saved word, lower case
+  onWordsChanged // (cb) => unsubscribe
+} from './words';
+
+// Review ("复习").
+export {
+  dueWords, // (now?) => Promise<SavedWord[]>
+  dueCount, // (now?) => Promise<number>
+  reviewWord, // (word, rating: Rating, now?) => Promise<SavedWord>
+  previewIntervals // (word: SavedWord, now?) => Record<Rating, string>   e.g. {1:'1 分钟',3:'2 天'}
+} from './review';
+
+// Reading aloud (browser speechSynthesis).
+export {
+  ttsSupported, // () => boolean
+  listVoices, // () => Promise<VoiceInfo[]>             English voices, natural first
+  getVoiceId, // () => string | null
+  setVoiceId, // (id | null) => void
+  speakWord, // (word) => void
+  readAloud // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
+} from './tts';
+
+// AI (user's own OpenAI-compatible key, called directly from the browser).
+export {
+  AI_PRESETS, // AiPreset[]
+  getAiSettings, // () => AiSettings | null
+  setAiSettings, // (s | null) => void
+  aiConfigured, // () => boolean
+  explainInContext, // (word, sentence, signal?) => Promise<ContextMeaning>   throws AiError
+  testAiConnection // (s: AiSettings, signal?) => Promise<void>             throws AiError
+} from './ai';
+
+// Text helpers for the reader DOM.
+export {
+  wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null
+  sentenceAt, // (text, index) => string
+  countWords, // (text) => number
+  findFormRanges // (root: HTMLElement, forms: Set<string>) => Range[]  for saved-word underlines
+} from './text';

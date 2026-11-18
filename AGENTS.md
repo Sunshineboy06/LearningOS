@@ -1,0 +1,46 @@
+# Learning OS (learningosNext) — rules for every agent
+
+Learning OS v1 is an **English reader for Chinese learners**: import web articles and academic
+PDFs, click any word for a Chinese definition card, save words to a word book, review them with
+spaced repetition, read articles aloud. It is a **pure static web app with no server** (Svelte 5
++ Vite + TypeScript). Product brief: `docs/BRIEF.md`.
+
+## Team and file ownership
+
+Three roles work in this folder at the same time. **Only touch files you own.**
+
+| Role | Owns |
+|---|---|
+| **Coordinator** (Claude) | `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`** |
+| **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**` |
+| **UI / "frontend"** (Antigravity) | `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**` |
+
+- The UI imports core functionality **only** from `src/lib/index.ts` (`import { lookup } from '../lib'`). Never deep-import `src/lib/dict/...` etc.
+- The contract is `src/lib/types.ts` + the exports of `src/lib/index.ts`. **Do not change it.** If you need a change, write it in `docs/requests/<your-role>.md` (what, why, proposed signature) and work around it until the coordinator decides.
+- **Do not install, remove or upgrade dependencies** and do not edit `package.json`. Ask in `docs/requests/` instead. Everything planned is already installed: svelte 5, vite 7, dexie, ts-fsrs, @mozilla/readability, pdfjs-dist 5, @fontsource-variable/literata, @fontsource-variable/instrument-sans, vitest 3, happy-dom, fake-indexeddb.
+- **Do not run `git commit`, `git add`, `git reset`, `git checkout`, `git stash`** or anything that changes git state. The coordinator reviews and commits after acceptance.
+- Do not delete or weaken `src/lib/contract.test.ts`.
+
+## Commands (all must pass before you report done)
+
+```
+npm run check    # svelte-check, zero errors AND zero warnings
+npm test         # vitest
+npm run build    # vite build
+```
+
+## Constraints that apply to everyone
+
+- No network calls at runtime except: the user's own AI endpoint (from settings) and the
+  page itself. No analytics, no CDN, no Google Fonts (blocked in mainland China): fonts come
+  from the installed `@fontsource-variable/*` packages.
+- Article content is untrusted. Never put imported text into `{@html}` / `innerHTML`. Blocks are
+  plain text and render as text nodes.
+- Keep the first-load bundle small: pdf.js and Readability must be lazy (`await import(...)`).
+- User-facing text is Simplified Chinese; article text is English.
+
+## When you finish
+
+Write `docs/reports/<your-role>-<milestone>.md` with: what you did, what you did **not** do and
+why, exact results of the three commands above, known issues, and any requests. Be factual —
+the coordinator verifies every claim.

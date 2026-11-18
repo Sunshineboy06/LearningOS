@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+# raw ECDICT download lives outside the repo; only generated shards in public/dict are committed
+scripts/.cache/
