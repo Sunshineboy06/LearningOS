@@ -21,6 +21,12 @@ Three roles work in this folder at the same time. **Only touch files you own.**
 - **Do not run `git commit`, `git add`, `git reset`, `git checkout`, `git stash`** or anything that changes git state. The coordinator reviews and commits after acceptance.
 - Do not delete or weaken `src/lib/contract.test.ts`.
 
+## Language
+
+The user watches your work live in a terminal. **Write all progress messages, explanations,
+questions and reports in Simplified Chinese (简体中文).** Code, identifiers, commit-style notes in
+code comments and file names stay in English.
+
 ## Commands (all must pass before you report done)
 
 ```

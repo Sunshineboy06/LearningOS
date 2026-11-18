@@ -9,7 +9,15 @@ const SOURCE_BLOB = '0e527e22e0e0d22f012b0ed251a8dddd5891773b';
 const DOWNLOAD_URL = `https://api.github.com/repos/skywind3000/ECDICT/git/blobs/${SOURCE_BLOB}`;
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 const HEADWORD = /^[A-Za-z][A-Za-z'-]*$/;
-const PART_OF_SPEECH = /^(n|v|vt|vi|adj|a|adv|prep|conj|pron|int|num|art|abbr)\./i;
+// Match a complete label so a compound label like vt.vi. stays intact in the gloss.
+const PART_OF_SPEECH = /^(?:n|v|vt|vi|adj|a|adv|ad|prep|conj|pron|int|num|art|abbr)\.(?![a-z]+\.)/i;
+const NORMALIZED_POS = { 'a.': 'adj.', 'ad.': 'adv.' };
+const IPA_SYMBOLS = { 'ә': 'ə', 'є': 'ɛ', 'ε': 'ɛ', g: 'ɡ', '^': 'ɡ', ':': 'ː' };
+// Keep explicit alternative delimiters, including compact forms like `,'...`, `,,...`
+// and `,di-`. In other contexts ECDICT uses the same comma for secondary stress.
+const PRONUNCIATION_SEPARATOR = /([;；，]\s*|\.\s+|(?<=[\]/]),\s*|(?<=[^\s,;；，]),(?:\s+|(?=[,'ˈˊ/\[-])|(?=[^,\s]*-(?:,|$))))/u;
+const CHINESE_END = /(?:\p{Script=Han}(?:\s*(?:\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]))?|\p{Script=Han}\s*[)）\]])[》”」.…]*$/u;
+const CHINESE_START = /^(?:(?:\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]|<[^<>]*>)\s*)*[《“「.…(（]*\p{Script=Han}/u;
 const TAGS = new Set(['zk', 'gk', 'cet4', 'cet6', 'ky', 'toefl', 'ielts', 'gre']);
 const MAX_RANK = 60_000;
 const TOTAL_LIMIT = 12_000_000;
@@ -55,17 +63,60 @@ function comparableMeaning(meaning) {
   return meaning.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '').replace(/\s+/g, ' ');
 }
 
+function normalizePronunciation(value) {
+  const pronunciation = value.trim()
+    .replace(/^(?:\(\?@\)|意大利语)\s*/u, '')
+    .replace(/^[\s/\[［]+|[\s/\]］]+$/gu, '')
+    .replaceAll('（', '(').replaceAll('）', ')')
+    .replace(/^\(([^()]*)\)$/u, '$1')
+    .trim()
+    // ECDICT has a trailing source marker and a stray quote after an abbreviated variant.
+    .replace(/=+$|(?<=-)'+$/gu, '')
+    // The legacy NURSE vowel is encoded as four backslashes before its length mark.
+    .replace(/\\{4}\s*(?=:)/g, 'ɜ')
+    .replace(/[әєεg^:]/g, (symbol) => IPA_SYMBOLS[symbol])
+    .replace(/['ˊ]+\s*(?=ˈ)/gu, '')
+    .replace(/['ˊ]+\s*(?=[\p{L}(-])/gu, 'ˈ')
+    .replace(/^\.+(?=\p{L})/u, 'ˌ')
+    .replace(/^,\s*(?=[\p{L}(])/u, 'ˌ');
+
+  return pronunciation.replace(/,(?=[\p{L}(])/gu, (comma, offset) => {
+    // Compact alternatives occur both with primary stress on each side and with
+    // neither side marked (for example, the three variants of Ile).
+    const leftHasPrimary = pronunciation.slice(0, offset).includes('ˈ');
+    const rightHasPrimary = pronunciation.slice(offset + 1).split(',', 1)[0].includes('ˈ');
+    return leftHasPrimary === rightHasPrimary ? comma : 'ˌ';
+  });
+}
+
+function normalizePhonetic(phonetic) {
+  const normalized = phonetic.trim().split(PRONUNCIATION_SEPARATOR)
+    .map((part, index) => index % 2 ? part : normalizePronunciation(part)).join('').trim();
+  // An embedded placeholder has no reliable IPA equivalent, and may affect abbreviated variants.
+  return /[?@='\p{Script=Han}]/u.test(normalized) ? '' : normalized;
+}
+
+function normalizeMeaning(meaning) {
+  return meaning.replace(/\s*([,;])\s*/g, (match, separator, offset) => {
+    const left = meaning.slice(0, offset);
+    const right = meaning.slice(offset + match.length);
+    if (!CHINESE_END.test(left) || !CHINESE_START.test(right)) return match;
+    return separator === ',' ? '，' : '；';
+  });
+}
+
 export function splitSenses(translation) {
   const lines = translation.split(/\\n|\r\n|\n|\r/).map((line) => line.trim()).filter(Boolean);
   const parsed = lines.map((line) => {
-    const pos = line.match(PART_OF_SPEECH)?.[0].toLowerCase() ?? '';
-    return { pos, meaning: line.slice(pos.length).trim() };
+    const label = line.match(PART_OF_SPEECH)?.[0].toLowerCase() ?? '';
+    return { pos: NORMALIZED_POS[label] ?? label, meaning: normalizeMeaning(line.slice(label.length).trim()) };
   }).filter(({ meaning }) => Boolean(meaning));
 
   const ordinaryMeanings = new Set(parsed.filter(({ meaning }) => !/^\[[^\]]+\]/.test(meaning))
     .map(({ meaning }) => comparableMeaning(meaning)));
   return parsed.filter(({ meaning }) => {
-    const annotation = meaning.match(/^\[[^\]]+\]\s*(.*)$/u);
+    // Domain labels carry context even when their gloss duplicates an ordinary sense.
+    const annotation = meaning.match(/^\[网络\]\s*(.*)$/u);
     return !annotation || !ordinaryMeanings.has(comparableMeaning(annotation[1]));
   });
 }
@@ -114,7 +165,7 @@ export function readEntries(csv) {
     if (!alwaysKeep && rank > MAX_RANK) continue;
     const senses = splitSenses(translation);
     if (!senses.length) continue;
-    const phonetic = (row[indexes.phonetic] ?? '').trim().replace(/^\/(.*)\/$/, '$1');
+    const phonetic = normalizePhonetic(row[indexes.phonetic] ?? '');
     const tags = [...new Set(sourceTags.filter((tag) => TAGS.has(tag)))];
     const { forms, inflections } = exchangeForms(row[indexes.exchange] ?? '', word.toLowerCase());
     entries.push({ word, rank, alwaysKeep, phonetic, senses, tags, collins, oxford, forms, inflections });
