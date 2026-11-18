@@ -33,6 +33,49 @@ describe('HTML and file import', () => {
       .rejects.toMatchObject({ name: 'ImportError', code: 'empty' });
   });
 
+  it('keeps the article lead before a separately scored guide body', async () => {
+    const intro = [
+      'A coastline changes as the tide carries sediment along the shore.',
+      'Our survey team measured the same beach four times during spring.',
+      'The measurements show how different storms shape the same area.',
+      'The guide explains how readers can repeat each field observation.'
+    ];
+    const article = await importHtml(
+      '<title>Monitoring the coast</title><main><div class="layout__header reference-layout__header">' +
+      '<h1>Monitoring the coast</h1><details><p>This account status notice is not part of the guide.</p></details>' +
+      intro.map((text) => '<p>' + text + '</p>').join('') +
+      '</div><aside><h2>Contents</h2><a href="#methods">Survey methods</a></aside>' +
+      '<div class="layout__body" id="article-body"><section><h2 id="methods">Survey methods</h2>' +
+      '<p>The observers walked the northern and southern beaches every morning. ' +
+      'They compared sand levels from stakes with known coordinates and recorded the visible changes.</p>' +
+      '<p>In the second week, the observers also counted stones and driftwood at each location. ' +
+      'They recorded the nearest tide height so field notes could be compared between days.</p></section></div></main>'
+    );
+    expect(article.blocks.filter((block) => block.type === 'p').slice(0, 4).map((block) => block.text)).toEqual(intro);
+    for (const text of intro) expect(article.blocks.filter((block) => block.text === text)).toHaveLength(1);
+    expect(article.blocks.map((block) => block.text).join(' ')).not.toContain('account status notice');
+  });
+
+  it('keeps a single spaced byline and excludes article controls and version history', async () => {
+    const article = await importHtml(
+      '<title>Field notes on bird migration</title><main><article><h1>Field notes on bird migration</h1>' +
+      '<div data-component="byline-block"><time>3 hours ago</time><button>Save</button>' +
+      '<span>Ada Chen</span><span>and</span><span>Noah Reed,</span><span>science reporter</span></div>' +
+      '<p>Share</p><p>分享</p><div><span>Share - WeChat</span></div><p>微信</p><a class="download-button" href="/papers/01">View PDF</a>' +
+      '<a download href="/papers/01.html">HTML (experimental)</a>' +
+      '<p>The migration route follows a broad valley with shallow stretches of water. ' +
+      'The investigators observed the same flock at dawn throughout the month.</p>' +
+      '<p>The original notes list each stop, describing where the flock chose to rest. ' +
+      'The log also records the wind direction and the times at which the birds departed.</p>' +
+      '<div class="revision-history"><h2>Revision history</h2><a href="#v1">[v1]</a><a href="#v2">[v2]</a></div>' +
+      '</article></main>'
+    );
+    expect(article.byline).toBe('Ada Chen and Noah Reed, science reporter');
+    const text = article.blocks.map((block) => block.text).join(' ');
+    expect(text).toContain('The migration route');
+    expect(text).not.toMatch(/Ada Chen|3 hours ago|Share|分享|微信|View PDF|HTML \(experimental\)|Revision history|\[v1\]/);
+  });
+
   it('imports text and local HTML with their filenames as the source', async () => {
     const text = await importFile(new File(['First line\ncontinues.\n\nSecond paragraph.'], 'Reading.MD'));
     expect(text).toMatchObject({

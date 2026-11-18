@@ -1,4 +1,5 @@
 import type { NewArticle } from '../types';
+import { lookup } from '../dict';
 import { ImportError } from './errors';
 import { reconstructPdf } from './pdf-layout';
 import type { PdfTextPage } from './pdf-layout';
@@ -33,8 +34,8 @@ export async function extractPdf(file: File): Promise<NewArticle> {
       page.cleanup();
     }
 
-    const { blocks, title } = reconstructPdf(pages);
-    if (!blocks.length) throw new ImportError('empty', 'PDF 没有可提取的文字。扫描版请先进行文字识别');
+    const { blocks, title } = await reconstructPdf(pages, async (word) => Boolean((await lookup(word)).entry));
+    if (!blocks.length && !title) throw new ImportError('empty', 'PDF 没有可提取的文字。扫描版请先进行文字识别');
     return {
       title: metadataTitle?.trim() || title || file.name,
       kind: 'pdf',

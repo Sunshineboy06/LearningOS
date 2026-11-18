@@ -11,11 +11,11 @@ function page(...items: PdfTextItem[]): PdfTextPage {
 }
 
 describe('PDF text reconstruction', () => {
-  it('sorts single-column items, restores words and marks the large-font title and references', () => {
-    expect(reconstructPdf([page(
+  it('sorts single-column items, restores words and separates the title and references', async () => {
+    expect(await reconstructPdf([page(
       line('A field study', 160, 90, 20),
       line('A state-of-the-art inter-', 50, 126),
-      line('national study.', 50, 138),
+      line('national study.', 50, 138, 10, 151),
       line('recorded twice.', 114, 150),
       line('A sample was', 50, 150),
       line('A new indented paragraph.', 64, 162),
@@ -23,10 +23,9 @@ describe('PDF text reconstruction', () => {
       line('References', 50, 230, 13),
       line('[1] A published journal article.', 50, 245),
       line('Continued citation text.', 61, 257)
-    )])).toEqual({
+    )], (word) => word === 'international')).toEqual({
       title: 'A field study',
       blocks: [
-        { type: 'h1', text: 'A field study' },
         { type: 'p', text: 'A state-of-the-art international study. A sample was recorded twice.' },
         { type: 'p', text: 'A new indented paragraph.' },
         { type: 'p', text: 'A final paragraph after a gap.' },
@@ -36,8 +35,8 @@ describe('PDF text reconstruction', () => {
     });
   });
 
-  it('reads a spanning heading and then all of the left column before the right', () => {
-    const { blocks } = reconstructPdf([page(
+  it('reads all of the left column before the right under the separate title', async () => {
+    const { blocks, title } = await reconstructPdf([page(
       line('A wide title across the two neighboring columns', 80, 104, 19, 445),
       line('Left column starts here.', 48, 142),
       line('Right column starts here.', 315, 142),
@@ -46,15 +45,15 @@ describe('PDF text reconstruction', () => {
       line('Left column ends here.', 48, 166),
       line('Right column ends here.', 315, 169)
     )]);
+    expect(title).toBe('A wide title across the two neighboring columns');
     expect(blocks).toEqual([
-      { type: 'h1', text: 'A wide title across the two neighboring columns' },
       { type: 'p', text: 'Left column starts here. Left column continues. Left column ends here.' },
       { type: 'p', text: 'Right column starts here. Right column continues. Right column ends here.' }
     ]);
   });
 
-  it('drops repeated running matter and changing page numbers at the margins', () => {
-    const { blocks } = reconstructPdf([
+  it('drops repeated running matter and changing page numbers at the margins', async () => {
+    const { blocks } = await reconstructPdf([
       page(
         line('The Coastal Review', 70, 35),
         line('The first page contains a numbered result.', 61, 100),
@@ -75,8 +74,8 @@ describe('PDF text reconstruction', () => {
     ]);
   });
 
-  it('keeps a large heading inside its column while the other column continues', () => {
-    const { blocks } = reconstructPdf([page(
+  it('keeps a large heading inside its column while the other column continues', async () => {
+    const { blocks } = await reconstructPdf([page(
       line('A methods introduction', 120, 90, 20, 375),
       line('The left column starts with background.', 50, 130),
       line('The right column starts here.', 318, 130),
@@ -86,26 +85,102 @@ describe('PDF text reconstruction', () => {
       line('The right column ends here.', 318, 169)
     )]);
     expect(blocks.map(({ text }) => text)).toEqual([
-      'A methods introduction',
       'The left column starts with background.',
-      'Methods The methods follow the background.',
+      'Methods',
+      'The methods follow the background.',
       'The right column starts here.',
       'The right column continues. The right column ends here.'
     ]);
   });
 
-  it('keeps a narrow ragged single column and joins word fragments without extra spaces', () => {
-    const { blocks, title } = reconstructPdf([page(
+  it('keeps a narrow ragged single column and joins word fragments without extra spaces', async () => {
+    const { blocks, title } = await reconstructPdf([page(
       line('Mem', 48, 112, 10, 20),
       line('ory', 68, 112, 10, 14),
-      line('retains earlier information.', 86, 112),
-      line('Some words may appear closer together.', 48, 124),
-      line('An existing hyphen stays in well-known phrases.', 48, 136)
+      line('retains earlier information.', 86, 112, 10, 165),
+      line('Some words may appear closer together.', 48, 124, 10, 204),
+      line('An existing hyphen stays in well-known phrases.', 48, 136, 10, 205)
     )]);
     expect(title).toBeUndefined();
     expect(blocks).toEqual([{
       type: 'p',
       text: 'Memory retains earlier information. Some words may appear closer together. An existing hyphen stays in well-known phrases.'
+    }]);
+  });
+
+  it('joins equal-sized title lines and separates a short paragraph ending from the next paragraph', async () => {
+    const { title, blocks } = await reconstructPdf([page(
+      line('A Measure of Coastal Change', 195, 100, 14.3, 210),
+      line('Across Three Seasons', 226, 116, 14.3, 148),
+      line('Abstract', 85, 210, 12),
+      line('The survey measured sediment movement through the entire spring.', 75, 230, 10, 300),
+      line('Very little moved.', 75, 242, 10, 84),
+      line('Later results showed that the southern beach recovered rapidly.', 75, 254, 10, 300),
+      line('This was consistent with our most recent field measurements.', 75, 266, 10, 292)
+    )]);
+    expect(title).toBe('A Measure of Coastal Change Across Three Seasons');
+    expect(blocks).toEqual([
+      { type: 'h2', text: 'Abstract' },
+      { type: 'p', text: 'The survey measured sediment movement through the entire spring. Very little moved.' },
+      { type: 'p', text: 'Later results showed that the southern beach recovered rapidly. This was consistent with our most recent field measurements.' }
+    ]);
+  });
+
+  it('keeps each bibliography column in order even when the heading shares a row with a citation', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('References', 40, 105, 12),
+      line('[8]', 310, 105, 9, 12),
+      line('A journal article on tidal erosion.', 333, 105, 9, 168),
+      line('Published by the science association.', 334, 118, 9, 169),
+      line('[1] A handbook of marine sediments.', 40, 125, 9, 172),
+      line('This edition includes new maps.', 63, 137, 9, 168),
+      line('[9] A guide to field surveys.', 310, 139, 9, 145),
+      line('Includes two practical examples.', 334, 150, 9, 155),
+      line('[2] A report on winter flooding.', 40, 156, 9, 173)
+    )]);
+    expect(blocks.map(({ type, text }) => [type, text.match(/^(?:References|\[\d+\])/)?.[0]])).toEqual([
+      ['h2', 'References'], ['p', '[1]'], ['p', '[2]'], ['p', '[8]'], ['p', '[9]']
+    ]);
+    expect(blocks[3].text).toContain('Published by the science association.');
+  });
+
+  it('puts the caption and spanning line in separate blocks and continues prose past a figure', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('Coastal Measurements', 188, 100, 19, 224),
+      line('Upper left prose has its own section.', 48, 140, 10, 202),
+      line('Upper right prose has its own section.', 315, 140, 10, 215),
+      line('A full-width section across the reading area', 50, 200, 13, 482),
+      line('30', 330, 260, 6, 10),
+      line('tide', 352, 285, 6, 16),
+      line('Axis scale', 334, 305, 6, 27),
+      line('Figure 1. The measured height of\u0001each wave.', 315, 332, 8, 200),
+      line('Lower left prose starts after the spanning line.', 48, 365, 10, 220),
+      line('remained visible throughout the survey.', 315, 379, 10, 210),
+      line('The waves carried sediment that', 48, 686, 10, 220),
+      line('Additional findings are recorded separately.', 315, 700, 10, 220)
+    )]);
+    const texts = blocks.map((block) => block.text);
+    expect(texts).toContain('A full-width section across the reading area');
+    expect(texts.indexOf('A full-width section across the reading area')).toBeGreaterThan(texts.indexOf('Upper right prose has its own section.'));
+    expect(texts).toContain('Figure 1. The measured height of each wave.');
+    expect(texts).toContain('The waves carried sediment that remained visible throughout the survey.');
+    expect(texts.join(' ')).not.toMatch(/Axis scale|\u0001/);
+  });
+
+  it('uses dictionary evidence before removing a line-end hyphen', async () => {
+    const words = new Set(['information', 'indoor', 'in-door']);
+    const { blocks } = await reconstructPdf([page(
+      line('We recorded infor-', 52, 150),
+      line('mation on a task-', 52, 162),
+      line('specific chart and fine-', 52, 174),
+      line('tuned an instrument with a position-', 52, 186),
+      line('wise scale and a high-', 52, 198),
+      line('level relay in the in-', 52, 210),
+      line('door chamber.', 52, 222)
+    )], (word) => words.has(word));
+    expect(blocks).toEqual([{
+      type: 'p',
+      text: 'We recorded information on a task-specific chart and fine-tuned an instrument with a position-wise scale and a high-level relay in the in-door chamber.'
     }]);
   });
 });
