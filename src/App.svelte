@@ -39,6 +39,7 @@
   let route = $state<Route>(parseHash(typeof window !== 'undefined' ? window.location.hash : '#/'));
   let due = $state(0);
   let savedCount = $state(0);
+  let settingsFocus = $state<'ai' | null>(null);
 
   async function refreshNavCounts() {
     const stats = await getHomeStats();
@@ -160,7 +161,10 @@
       <ReaderView
         articleId={route.id}
         onBack={() => navigate('/')}
-        onGoSettings={() => navigate('/settings')}
+        onGoSettings={(focus) => {
+          settingsFocus = focus ?? null;
+          navigate('/settings');
+        }}
       />
     {:else if route.name === 'words'}
       <WordsView onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)} />
@@ -171,7 +175,10 @@
         onReviewed={() => void refreshNavCounts()}
       />
     {:else if route.name === 'settings'}
-      <SettingsView />
+      <SettingsView
+        focusSection={settingsFocus}
+        onFocusHandled={() => (settingsFocus = null)}
+      />
     {:else if route.name === 'import'}
       <ImportView
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}

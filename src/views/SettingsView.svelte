@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
     AI_PRESETS,
     AiError,
@@ -18,6 +19,27 @@
   } from '../lib';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
   import Icon from '../components/Icon.svelte';
+
+  interface Props {
+    focusSection?: 'ai' | null;
+    onFocusHandled?: () => void;
+  }
+
+  let { focusSection = null, onFocusHandled }: Props = $props();
+
+  let aiSectionEl = $state<HTMLElement | null>(null);
+  let apiKeyInputEl = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    if (focusSection !== 'ai') return;
+    void tick().then(() => {
+      aiSectionEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!apiKey.trim()) {
+        apiKeyInputEl?.focus({ preventScroll: true });
+      }
+      onFocusHandled?.();
+    });
+  });
 
   // Theme appearance state
   let currentTheme = $state<ThemeId>(getTheme());
@@ -280,7 +302,12 @@
     </section>
 
     <!-- AI Section -->
-    <section class="tile-card settings-card" aria-labelledby="ai-heading">
+    <section
+      id="ai-section"
+      bind:this={aiSectionEl}
+      class="tile-card settings-card"
+      aria-labelledby="ai-heading"
+    >
       <div class="section-head">
         <h2 id="ai-heading" class="section-title">语境释义 AI</h2>
         <p class="section-desc">
@@ -317,6 +344,7 @@
           <label class="field-label" for="ai-api-key">API Key</label>
           <div class="password-wrap">
             <input
+              bind:this={apiKeyInputEl}
               id="ai-api-key"
               type={showKey ? 'text' : 'password'}
               class="field-input password-input"

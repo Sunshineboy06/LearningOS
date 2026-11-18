@@ -62,11 +62,39 @@ describe('AI completions', () => {
     await expect(testAiConnection(settings)).rejects.toMatchObject({ code });
   });
 
-  it('returns HTTP status and provider detail with any echoed key redacted', async () => {
-    fetchMock.mockResolvedValue(Response.json({ error: { message: 'Invalid key fixture-secret' } }, { status: 401 }));
+  it('keeps the HTTP status and localizes a 401 with the redacted provider detail limited to 120 characters', async () => {
+    const message = `Invalid key fixture-secret ${'x'.repeat(160)} fixture-secret`;
+    fetchMock.mockResolvedValue(Response.json({ error: { message } }, { status: 401 }));
     const request = testAiConnection(settings);
     await expect(request).rejects.toBeInstanceOf(AiError);
-    await expect(request).rejects.toMatchObject({ code: 'http', status: 401, message: 'Invalid key [已隐藏]' });
+    const detail = message.replaceAll(settings.apiKey, '[已隐藏]').slice(0, 120);
+    await expect(request).rejects.toMatchObject({
+      code: 'http', status: 401, message: `API 密钥无效或没有权限，请到设置里检查（${detail}）`
+    });
+  });
+
+  it.each([
+    [403, 'Forbidden', 'API 密钥无效或没有权限，请到设置里检查'],
+    [402, 'Payment required', '账户余额不足或额度已用完'],
+    [400, 'Insufficient Balance', '账户余额不足或额度已用完'],
+    [429, 'Rate limit reached', '请求太频繁或额度暂时用完，请稍后再试'],
+    [503, 'Unavailable', 'AI 服务暂时不可用，请稍后再试'],
+    [422, 'Unprocessable request', 'AI 服务返回错误（HTTP 422）'],
+    [500, '', 'AI 服务暂时不可用，请稍后再试']
+  ])('localizes HTTP %s and retains its provider detail', async (status, detail, hint) => {
+    fetchMock.mockResolvedValue(new Response(detail, { status }));
+    await expect(testAiConnection(settings)).rejects.toMatchObject({
+      code: 'http', status, message: detail ? `${hint}（${detail}）` : hint
+    });
+  });
+
+  it('recognizes a depleted quota separately from a 429 rate limit', async () => {
+    fetchMock.mockResolvedValue(Response.json({
+      error: { code: 'insufficient_quota', message: 'Check your plan.' }
+    }, { status: 429 }));
+    await expect(testAiConnection(settings)).rejects.toMatchObject({
+      code: 'http', status: 429, message: '账户余额不足或额度已用完（Check your plan.）'
+    });
   });
 
   it.each(['not json', '{"pos":"v."}', '{"meaning":" " }'])('rejects an invalid gloss %s', async (body) => {

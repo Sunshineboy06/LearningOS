@@ -3,6 +3,8 @@ import { AiError, type AiPreset, type AiSettings, type ContextMeaning } from './
 const KEY = 'lo.ai';
 const CONTEXT_PROMPT =
   '根据给定的英文句子解释目标词，只输出 JSON：{"meaning":"简体中文释义","pos":"词性","note":"简短的用法提示"}。释义只需一个短语，无用法提示时留空。';
+const BALANCE_ERROR =
+  /insufficient[\s_-]+(?:balance|funds|credits|quota)|billing[\s_-]+hard[\s_-]+limit|exhausted[\s_-]+(?:credits|quota)|(?:余额|额度)不足|额度已用完/i;
 type Message = { role: 'system' | 'user'; content: string };
 
 export const AI_PRESETS: AiPreset[] = [
@@ -32,13 +34,30 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' ? value as Record<string, unknown> : undefined;
 }
 
-function abortIfNeeded(signal?: AbortSignal, error?: unknown): void {
+export function abortIfNeeded(signal?: AbortSignal, error?: unknown): void {
   if (signal?.aborted || asRecord(error)?.name === 'AbortError') {
     throw new AiError('aborted', '请求已取消');
   }
 }
 
-async function complete(
+function httpErrorSummary(status: number, providerError: string): string {
+  if (status === 401 || status === 403) return 'API 密钥无效或没有权限，请到设置里检查';
+  if (status >= 500 && status < 600) return 'AI 服务暂时不可用，请稍后再试';
+  if (status === 402 || BALANCE_ERROR.test(providerError)) return '账户余额不足或额度已用完';
+  if (status === 429) return '请求太频繁或额度暂时用完，请稍后再试';
+  return `AI 服务返回错误（HTTP ${status}）`;
+}
+
+export function parseAiJson(content: string): Record<string, unknown> | undefined {
+  const json = content.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
+  try {
+    return asRecord(JSON.parse(json));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function complete(
   settings: AiSettings,
   messages: Message[],
   maxTokens: number,
@@ -80,11 +99,14 @@ async function complete(
     // Providers can also send plain text or HTML for an HTTP error.
   }
   if (!response.ok) {
-    const providerMessage = asRecord(data?.error)?.message ?? data?.message ?? data?.error ?? body;
-    const detail = typeof providerMessage === 'string'
-      ? providerMessage.replaceAll(apiKey, '[已隐藏]').trim().slice(0, 500)
-      : '';
-    throw new AiError('http', detail || `AI 服务返回 HTTP ${response.status}`, response.status);
+    const providerError = asRecord(data?.error);
+    const providerMessage = providerError?.message ?? data?.message ?? data?.error ?? body;
+    const redacted = typeof providerMessage === 'string' ? providerMessage.replaceAll(apiKey, '[已隐藏]').trim() : '';
+    const detail = Array.from(redacted).slice(0, 120).join('');
+    const errorFields = [providerError?.code, providerError?.type, data?.code, redacted]
+      .filter((field) => typeof field === 'string').join(' ');
+    const hint = httpErrorSummary(response.status, errorFields);
+    throw new AiError('http', detail ? `${hint}（${detail}）` : hint, response.status);
   }
 
   const first = Array.isArray(data?.choices) ? asRecord(data.choices[0]) : undefined;
@@ -102,13 +124,8 @@ export async function explainInContext(word: string, sentence: string, signal?: 
     { role: 'system', content: CONTEXT_PROMPT },
     { role: 'user', content: JSON.stringify({ word, sentence }) }
   ], 200, signal);
-  let result: Record<string, unknown> | undefined;
-  try {
-    const json = content.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
-    result = asRecord(JSON.parse(json));
-  } catch {
-    throw new AiError('parse', 'AI 没有返回有效的 JSON 释义');
-  }
+  const result = parseAiJson(content);
+  if (!result) throw new AiError('parse', 'AI 没有返回有效的 JSON 释义');
   if (typeof result?.meaning !== 'string' || !result.meaning.trim()) {
     throw new AiError('parse', 'AI 回复缺少有效的释义');
   }

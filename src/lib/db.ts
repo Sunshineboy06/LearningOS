@@ -1,8 +1,9 @@
 import Dexie, { type Table } from 'dexie';
-import type { Article, ArticleSummary, SavedWord } from './types';
+import type { Article, ArticleSummary, SavedWord, TranslationResult } from './types';
 
 type ReadingDay = { date: string; words: number };
 type ReadingRecord = ReadingDay & { articleId: string };
+type Translation = Omit<TranslationResult, 'cached'> & { source: string; lastUsed: number };
 
 const LEGACY_LOG_KEY = 'lo.readingLog';
 const LEGACY_LOG_MIGRATED = 'reading-log-migrated';
@@ -14,6 +15,7 @@ class LearningDatabase extends Dexie {
   metadata!: Table<{ key: string }, string>;
   readingRecords!: Table<ReadingRecord, [string, string]>;
   readingDays!: Table<ReadingDay, string>;
+  translations!: Table<Translation, [string, TranslationResult['engine']]>;
 
   constructor() {
     super('learningos');
@@ -26,6 +28,9 @@ class LearningDatabase extends Dexie {
     this.version(2).stores({
       readingRecords: '[date+articleId], articleId',
       readingDays: 'date'
+    });
+    this.version(3).stores({
+      translations: '[source+engine], lastUsed'
     });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }

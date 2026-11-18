@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import {
+    AiError,
     countWords,
     findFormRanges,
     getArticle,
@@ -11,21 +12,27 @@
     readAloud,
     savedForms,
     sentenceAt,
+    speakWord,
+    translateText,
     ttsSupported,
     updateProgress,
     wordAtPoint,
+    type AiErrorCode,
     type Article,
     type LookupResult,
-    type ReadAloudController
+    type ReadAloudController,
+    type TranslationResult
   } from '../lib';
   import Icon from '../components/Icon.svelte';
+  import SelectionToolbar from '../components/SelectionToolbar.svelte';
+  import TranslationCard from '../components/TranslationCard.svelte';
   import WordCard, { type AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
 
   interface Props {
     articleId: string;
     onBack: () => void;
-    onGoSettings: () => void;
+    onGoSettings: (focus?: 'ai') => void;
   }
 
   let { articleId, onBack, onGoSettings }: Props = $props();
@@ -95,6 +102,28 @@
   let activeRect = $state<AnchorRect | null>(null);
   let activeRange: Range | null = null;
   let lookupSeq = 0;
+
+  // Selection toolbar & sentence translation state (M3)
+  let toolbarOpen = $state(false);
+  let toolbarRect = $state<AnchorRect | null>(null);
+  let toolbarText = $state('');
+  let toolbarContext = $state('');
+  let toolbarCopied = $state(false);
+  let toolbarRange: Range | null = null;
+  let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  let translationOpen = $state(false);
+  let translationRect = $state<AnchorRect | null>(null);
+  let translationSource = $state('');
+  let translationContext = $state('');
+  let translationLoading = $state(false);
+  let translationResult = $state<TranslationResult | null>(null);
+  let translationError = $state('');
+  let translationErrorCode = $state<AiErrorCode | null>(null);
+  let translationRange: Range | null = null;
+  let translateAbort: AbortController | null = null;
+  let pointerSelecting = false;
+  let selectionDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   // TTS read-aloud state
   const hasTts = ttsSupported();
@@ -167,6 +196,8 @@
     progressRestored = false;
     article = undefined;
     closeCard(false);
+    closeToolbar();
+    closeTranslation();
     stopReading();
 
     void getArticle(id).then(async (loaded) => {
@@ -187,6 +218,8 @@
 
     return () => {
       cancelled = true;
+      closeToolbar();
+      closeTranslation();
       stopReading();
       clearAllHighlights();
     };
@@ -388,6 +421,24 @@
         }
       }
 
+      if (toolbarOpen) {
+        closeToolbar();
+      }
+
+      if (translationOpen && translationRange && window.innerWidth >= 720) {
+        const rect = translationRange.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          closeTranslation();
+        } else {
+          translationRect = {
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom
+          };
+        }
+      }
+
       if (!dwellCheckTimer) {
         dwellCheckTimer = setTimeout(() => {
           dwellCheckTimer = null;
@@ -454,6 +505,201 @@
       });
     }
   }
+
+  function closeToolbar() {
+    toolbarOpen = false;
+    toolbarRect = null;
+    toolbarRange = null;
+    toolbarCopied = false;
+    if (copyFeedbackTimer) {
+      clearTimeout(copyFeedbackTimer);
+      copyFeedbackTimer = null;
+    }
+  }
+
+  function closeTranslation() {
+    translateAbort?.abort();
+    translateAbort = null;
+    translationOpen = false;
+    translationLoading = false;
+    translationResult = null;
+    translationError = '';
+    translationErrorCode = null;
+    translationRange = null;
+    translationRect = null;
+  }
+
+  function getValidSelection(): {
+    text: string;
+    context: string;
+    range: Range;
+    rect: AnchorRect;
+  } | null {
+    if (!articleEl || !article) return null;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    if (range.collapsed) return null;
+
+    // Only allow selections wholly inside the article body
+    if (!articleEl.contains(range.startContainer) || !articleEl.contains(range.endContainer)) {
+      return null;
+    }
+
+    const text = sel.toString().trim();
+    // Ignore empty selections or single-word selections (single word uses click-to-lookup)
+    if (!text || countWords(text) <= 1) return null;
+
+    const r = range.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return null;
+
+    const startEl =
+      range.startContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.startContainer as HTMLElement)
+        : range.startContainer.parentElement;
+    const endEl =
+      range.endContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.endContainer as HTMLElement)
+        : range.endContainer.parentElement;
+    const startBlock = startEl?.closest<HTMLElement>('[data-block-index]');
+    const endBlock = endEl?.closest<HTMLElement>('[data-block-index]');
+    const idxA = startBlock ? Number(startBlock.dataset.blockIndex) : -1;
+    const idxB = endBlock ? Number(endBlock.dataset.blockIndex) : -1;
+
+    let context = text;
+    if (idxA >= 0 && idxB >= 0) {
+      const lo = Math.min(idxA, idxB);
+      const hi = Math.max(idxA, idxB);
+      context = article.blocks
+        .slice(lo, hi + 1)
+        .map((b) => b.text)
+        .join('\n\n');
+    } else if (idxA >= 0 && article.blocks[idxA]) {
+      context = article.blocks[idxA].text;
+    }
+
+    return {
+      text,
+      context,
+      range: range.cloneRange(),
+      rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+    };
+  }
+
+  function syncSelectionToolbar() {
+    const valid = getValidSelection();
+    if (!valid) {
+      if (toolbarOpen) closeToolbar();
+      return;
+    }
+    if (cardOpen) closeCard(false);
+    if (toolbarText !== valid.text) {
+      toolbarCopied = false;
+    }
+    toolbarText = valid.text;
+    toolbarContext = valid.context;
+    toolbarRange = valid.range;
+    toolbarRect = valid.rect;
+    toolbarOpen = true;
+  }
+
+  async function runTranslation(text: string, context: string) {
+    translateAbort?.abort();
+    const controller = new AbortController();
+    translateAbort = controller;
+    translationLoading = true;
+    translationResult = null;
+    translationError = '';
+    translationErrorCode = null;
+    try {
+      const res = await translateText(text, context, controller.signal);
+      if (translateAbort === controller) {
+        translationResult = res;
+      }
+    } catch (err) {
+      if (err instanceof AiError && err.code === 'aborted') return;
+      if (translateAbort === controller) {
+        translationErrorCode = err instanceof AiError ? err.code : null;
+        translationError = err instanceof Error ? err.message : '翻译失败，请重试。';
+      }
+    } finally {
+      if (translateAbort === controller) {
+        translationLoading = false;
+      }
+    }
+  }
+
+  function handleToolbarTranslate() {
+    if (!toolbarText) return;
+    const text = toolbarText;
+    const context = toolbarContext;
+    const rect = toolbarRect;
+    const range = toolbarRange;
+
+    closeToolbar();
+    closeCard(false);
+
+    translationSource = text;
+    translationContext = context;
+    translationRect = rect;
+    translationRange = range;
+    translationOpen = true;
+    void runTranslation(text, context);
+  }
+
+  function handleToolbarSpeak() {
+    if (!toolbarText) return;
+    speakWord(toolbarText);
+  }
+
+  async function handleToolbarCopy() {
+    if (!toolbarText) return;
+    try {
+      await navigator.clipboard.writeText(toolbarText);
+      toolbarCopied = true;
+      if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+      copyFeedbackTimer = setTimeout(() => {
+        toolbarCopied = false;
+        copyFeedbackTimer = null;
+      }, 1500);
+    } catch {
+      // Ignore clipboard failures
+    }
+  }
+
+  // Listen for text selection changes (supports mouse drag, keyboard selection, and mobile touch handles)
+  $effect(() => {
+    void article;
+
+    function onSelectionChange() {
+      if (pointerSelecting) return;
+      if (selectionDebounceTimer) clearTimeout(selectionDebounceTimer);
+      selectionDebounceTimer = setTimeout(() => {
+        selectionDebounceTimer = null;
+        syncSelectionToolbar();
+      }, 150);
+    }
+
+    function onWindowPointerUp() {
+      if (!pointerSelecting) return;
+      pointerSelecting = false;
+      requestAnimationFrame(() => syncSelectionToolbar());
+    }
+
+    document.addEventListener('selectionchange', onSelectionChange);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerUp);
+
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerUp);
+      if (selectionDebounceTimer) {
+        clearTimeout(selectionDebounceTimer);
+        selectionDebounceTimer = null;
+      }
+    };
+  });
 
   function findBlockTextNode(blockIndex: number): Text | null {
     if (!articleEl) return null;
@@ -569,6 +815,9 @@
     const selection = window.getSelection()?.toString().trim();
     if (selection) return;
 
+    if (toolbarOpen) closeToolbar();
+    if (translationOpen) closeTranslation();
+
     if (ttsState === 'playing') {
       const targetEl = e.target as HTMLElement | null;
       const blockEl = targetEl?.closest<HTMLElement>('[data-block-index]');
@@ -632,16 +881,42 @@
   }
 
   function handleWindowPointerDown(e: PointerEvent) {
-    if (!cardOpen || window.innerWidth < 720) return;
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    if (toolbarOpen && !target.closest('.selection-toolbar')) {
+      if (!articleEl?.contains(target)) {
+        closeToolbar();
+      }
+    }
+
+    if (translationOpen && window.innerWidth >= 720) {
+      if (!target.closest('.translation-card') && !target.closest('.selection-toolbar') && !articleEl?.contains(target)) {
+        closeTranslation();
+      }
+    }
+
+    if (!cardOpen || window.innerWidth < 720) return;
     if (target.closest('.word-card')) return;
     if (articleEl?.contains(target)) return;
     closeCard(false);
   }
 
   function handleWindowKeyDown(e: KeyboardEvent) {
-    if (!article || !hasTts || cardOpen) return;
+    if (e.key === 'Escape') {
+      if (translationOpen) {
+        e.preventDefault();
+        closeTranslation();
+        return;
+      }
+      if (toolbarOpen) {
+        e.preventDefault();
+        closeToolbar();
+        return;
+      }
+    }
+
+    if (!article || !hasTts || cardOpen || translationOpen) return;
     if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (
@@ -801,6 +1076,9 @@
           class="reader-article"
           role="presentation"
           tabindex="-1"
+          onpointerdown={() => {
+            pointerSelecting = true;
+          }}
           onclick={handleArticleClick}
         >
           {#each article.blocks as block, idx}
@@ -831,6 +1109,33 @@
   {/if}
 </div>
 
+{#if toolbarOpen && toolbarRect && article}
+  <SelectionToolbar
+    anchorRect={toolbarRect}
+    copied={toolbarCopied}
+    onTranslate={handleToolbarTranslate}
+    onSpeak={handleToolbarSpeak}
+    onCopy={handleToolbarCopy}
+  />
+{/if}
+
+{#if translationOpen && article}
+  <TranslationCard
+    sourceText={translationSource}
+    anchorRect={translationRect}
+    loading={translationLoading}
+    result={translationResult}
+    errorMessage={translationError}
+    errorCode={translationErrorCode}
+    onRetry={() => void runTranslation(translationSource, translationContext)}
+    onClose={closeTranslation}
+    onGoSettingsAi={() => {
+      closeTranslation();
+      onGoSettings('ai');
+    }}
+  />
+{/if}
+
 {#if cardOpen && article}
   <WordCard
     query={activeQuery}
@@ -848,7 +1153,7 @@
     onClose={() => closeCard(true)}
     onGoSettings={() => {
       closeCard(false);
-      onGoSettings();
+      onGoSettings('ai');
     }}
   />
 {/if}
