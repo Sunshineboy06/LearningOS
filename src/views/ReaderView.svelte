@@ -20,6 +20,7 @@
   } from '../lib';
   import Icon from '../components/Icon.svelte';
   import WordCard, { type AnchorRect } from '../components/WordCard.svelte';
+  import { setReadRatio } from '../components/format';
 
   interface Props {
     articleId: string;
@@ -228,6 +229,8 @@
       reportedWords += blockWordCounts[idx] ?? 0;
     }
     if (reportedWords > totalWords) reportedWords = totalWords;
+    const readBlockWords = () => [...readBlocks].reduce((n, i) => n + (blockWordCounts[i] ?? 0), 0);
+    if (computedTotal > 0) setReadRatio(targetId, readBlockWords() / computedTotal);
 
     const blockEls = new Map<number, HTMLElement>();
     for (const el of rootEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
@@ -260,6 +263,7 @@
       if (readBlocks.has(idx)) return;
       readBlocks.add(idx);
       persistReadBlocks(targetId, readBlocks);
+      if (computedTotal > 0) setReadRatio(targetId, readBlockWords() / computedTotal);
 
       if (totalWords <= 0 || reportedWords >= totalWords) return;
       const blockWords = blockWordCounts[idx] ?? 0;

@@ -7,14 +7,22 @@
     importText,
     listArticles,
     listSavedWords,
+    lookup,
     onArticlesChanged,
     onStatsChanged,
     onWordsChanged,
+    saveWord,
+    savedForms,
+    sentenceAt,
+    speakWord,
+    ttsSupported,
     type Article,
     type ArticleSummary,
+    type DictEntry,
     type HomeStats
   } from '../lib';
   import Icon from '../components/Icon.svelte';
+  import { EXAM_LABELS, readingProgress } from '../components/format';
 
   interface Props {
     onOpenArticle: (id: string) => void;
@@ -59,8 +67,20 @@
     weekNewByTag: {}
   });
 
-  // Continue reading article (most recently updated with 0 < progress < 0.99)
+  // "继续阅读": the article to pick up, an excerpt from it, and one word from that excerpt as a 词条 card.
+  type ContinueMode = 'continue' | 'start' | 'again';
   let continueArticle = $state<Article | null>(null);
+  let continueMode = $state<ContinueMode>('continue');
+  let continueProgress = $state(0);
+  let savedFormSet = $state<Set<string>>(new Set());
+  let featured = $state<{ entry: DictEntry; sentence: string; saved: boolean } | null>(null);
+  let featuredSaving = $state(false);
+  const canSpeak = ttsSupported();
+
+  // Function words and very common words never make an interesting 词条.
+  const COMMON = new Set(
+    'about after again against because before being between could during every first great might never other people should something still their there these thing think those through under where which while would years'.split(' ')
+  );
 
   // Import state
   let quickInput = $state('');
@@ -126,18 +146,121 @@
       floatingPool = Array.from(merged);
     }
 
-    // Find most recently updated in-progress article for "继续阅读"
-    const inProgress = [...articleList]
-      .filter((a) => a.progress > 0 && a.progress < 0.99)
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    savedFormSet = await savedForms();
+    await pickContinue(articleList);
+  }
 
-    if (inProgress) {
-      const full = await getArticle(inProgress.id);
-      continueArticle = full ?? null;
-    } else {
+  // Prefer a half-read article; otherwise the newest unread one; otherwise the last one opened.
+  async function pickContinue(list: ArticleSummary[]) {
+    const byRecent = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+    const progressOf = (a: ArticleSummary) => readingProgress(a);
+    let pick = byRecent.find((a) => progressOf(a) > 0 && progressOf(a) < 0.99);
+    let mode: ContinueMode = 'continue';
+    if (!pick) {
+      pick = [...list].sort((a, b) => b.createdAt - a.createdAt).find((a) => progressOf(a) === 0);
+      mode = 'start';
+    }
+    if (!pick) {
+      pick = byRecent[0];
+      mode = 'again';
+    }
+    if (!pick) {
       continueArticle = null;
+      featured = null;
+      return;
+    }
+
+    const full = continueArticle?.id === pick.id ? continueArticle : ((await getArticle(pick.id)) ?? null);
+    continueArticle = full;
+    continueMode = mode;
+    continueProgress = progressOf(pick);
+    if (full && featured?.sentence && excerptOf(full).includes(featured.sentence)) {
+      // Same excerpt: keep the word, just refresh whether it is saved.
+      featured = { ...featured, saved: isSaved(featured.entry) };
+    } else {
+      featured = full ? await pickFeaturedWord(full) : null;
     }
   }
+
+  function isSaved(entry: DictEntry): boolean {
+    return savedFormSet.has(entry.word.toLowerCase());
+  }
+
+  /** The first one or two body paragraphs, enough to fill the excerpt card. */
+  function excerptOf(a: Article): string {
+    const paras = a.blocks.filter((b) => b.type === 'p').map((b) => b.text);
+    const text = paras[0] ?? a.blocks[0]?.text ?? '';
+    return text.length < 160 && paras[1] ? `${text} ${paras[1]}` : text;
+  }
+
+  // An exam-tagged word from the excerpt that is not yet in the word book; longest words first.
+  async function pickFeaturedWord(a: Article) {
+    const text = excerptOf(a);
+    const seen = new Set<string>();
+    const candidates: { word: string; index: number }[] = [];
+    for (const m of text.matchAll(/[A-Za-z][A-Za-z'-]{5,}/g)) {
+      const lower = m[0].toLowerCase();
+      if (seen.has(lower) || COMMON.has(lower)) continue;
+      seen.add(lower);
+      candidates.push({ word: m[0], index: m.index ?? 0 });
+    }
+    candidates.sort((x, y) => y.word.length - x.word.length);
+
+    let fallback: { entry: DictEntry; sentence: string; saved: boolean } | null = null;
+    for (const c of candidates.slice(0, 12)) {
+      const { entry } = await lookup(c.word);
+      if (!entry || entry.senses.length === 0) continue;
+      const hit = { entry, sentence: sentenceAt(text, c.index), saved: isSaved(entry) };
+      if (!hit.saved && entry.tags.length > 0) return hit;
+      fallback ??= hit;
+    }
+    return fallback;
+  }
+
+  async function saveFeatured() {
+    if (!featured || !continueArticle || featured.saved || featuredSaving) return;
+    featuredSaving = true;
+    try {
+      await saveWord(featured.entry, {
+        articleId: continueArticle.id,
+        articleTitle: continueArticle.title,
+        sentence: featured.sentence
+      });
+      featured = { ...featured, saved: true };
+    } finally {
+      featuredSaving = false;
+    }
+  }
+
+  type Piece = { text: string; kind: '' | 'saved' | 'active' };
+  /** Split the excerpt so saved words get the underline and the featured word gets the highlight. */
+  let excerptPieces = $derived.by<Piece[]>(() => {
+    if (!continueArticle) return [];
+    const text = excerptOf(continueArticle);
+    const featuredForms = new Set((featured?.entry.forms ?? []).map((f) => f.toLowerCase()));
+    const out: Piece[] = [];
+    let last = 0;
+    let featuredShown = false;
+    for (const m of text.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)) {
+      const lower = m[0].toLowerCase();
+      const isFeatured = !featuredShown && featuredForms.has(lower);
+      const kind: Piece['kind'] = isFeatured ? 'active' : savedFormSet.has(lower) ? 'saved' : '';
+      if (!kind) continue;
+      if (isFeatured) featuredShown = true;
+      const i = m.index ?? 0;
+      if (i > last) out.push({ text: text.slice(last, i), kind: '' });
+      out.push({ text: m[0], kind });
+      last = i + m[0].length;
+    }
+    if (last < text.length) out.push({ text: text.slice(last), kind: '' });
+    return out;
+  });
+
+  const CONTINUE_COPY: Record<ContinueMode, { heading: string; button: string }> = {
+    continue: { heading: '继续阅读', button: '继续阅读' },
+    start: { heading: '开始阅读', button: '开始阅读' },
+    again: { heading: '再读一遍', button: '再读一遍' }
+  };
 
   $effect(() => {
     void refreshAll();
@@ -405,11 +528,6 @@
     if (pct <= 0) return '未读';
     if (pct >= 99) return '已读完';
     return `读到 ${pct}%`;
-  }
-
-  function firstParagraphText(a: Article): string {
-    const pBlock = a.blocks.find((b) => b.type === 'p') ?? a.blocks[0];
-    return pBlock ? pBlock.text : '';
   }
 
   function handleQuickPaste(e: ClipboardEvent) {
@@ -848,10 +966,10 @@
 
             <div class="meta">
               <span>{article.wordCount.toLocaleString()} 词</span>
-              <span>{progressLabel(article.progress)}</span>
+              <span>{progressLabel(readingProgress(article))}</span>
             </div>
             <div class="bar" aria-hidden="true">
-              <i style="width: {Math.round(article.progress * 100)}%"></i>
+              <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
             </div>
           </div>
         {/each}
@@ -859,32 +977,75 @@
     {/if}
   </section>
 
-  <!-- 4. Continue Reading (only shown when there is an in-progress article) -->
+  <!-- 4. Continue reading: an excerpt of the article to pick up, and a 词条 card for one word in it -->
   {#if continueArticle}
     {@const targetId = continueArticle.id}
-    <section aria-label="继续阅读">
-      <h2 class="section-heading">继续阅读</h2>
+    {@const copy = CONTINUE_COPY[continueMode]}
+    {@const pct = Math.round(continueProgress * 100)}
+    <section aria-labelledby="continue-heading">
+      <h2 class="section-heading" id="continue-heading">{copy.heading}</h2>
       <div class="continue-reader">
-        <div class="page continue-page">
-          <p class="dropcap-p">{firstParagraphText(continueArticle)}</p>
-        </div>
-        <div class="tile continue-card">
-          <span class="continue-badge">{articleOriginLabel(continueArticle)}</span>
-          <h3 class="continue-title">{continueArticle.title}</h3>
-          <p class="continue-meta">
-            共 {continueArticle.wordCount.toLocaleString()} 词 · 已读到 {Math.round(continueArticle.progress * 100)}%
+        <article class="page continue-page">
+          <p class="dropcap-p">
+            {#each excerptPieces as piece}
+              {#if piece.kind === 'active'}<span class="ex-active">{piece.text}</span>{:else if piece.kind === 'saved'}<span class="ex-saved">{piece.text}</span>{:else}{piece.text}{/if}
+            {/each}
           </p>
-          <div class="bar continue-bar" aria-hidden="true">
-            <i style="width: {Math.round(continueArticle.progress * 100)}%"></i>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary continue-btn"
-            onclick={() => onOpenArticle(targetId)}
-          >
-            继续阅读
-          </button>
-        </div>
+          <footer class="continue-foot">
+            <div class="continue-info">
+              <span class="continue-src">{articleOriginLabel(continueArticle)}</span>
+              <h3 class="continue-title">{continueArticle.title}</h3>
+              <div class="continue-progress">
+                <div class="bar continue-bar" aria-hidden="true"><i style="width: {pct}%"></i></div>
+                <span>
+                  {continueArticle.wordCount.toLocaleString()} 词{continueMode === 'continue' ? `，已读 ${pct}%` : continueMode === 'again' ? '，已读完' : ''}
+                </span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary continue-btn" onclick={() => onOpenArticle(targetId)}>
+              {copy.button}
+            </button>
+          </footer>
+        </article>
+
+        {#if featured}
+          {@const entry = featured.entry}
+          <aside class="entry-card" aria-label="词条：{entry.word}">
+            <span class="entry-tab">词条</span>
+            <div class="entry-hw">{entry.word}</div>
+            <div class="entry-ipa">
+              {#if entry.phonetic}<span>/{entry.phonetic}/</span>{/if}
+              {#if canSpeak}
+                <button type="button" class="entry-speak" aria-label="朗读 {entry.word}" onclick={() => speakWord(entry.word)}>
+                  <Icon name="volume" size={15} />
+                </button>
+              {/if}
+            </div>
+            <div class="entry-senses">
+              {#each entry.senses.slice(0, 3) as sense}
+                <div class="entry-sense">
+                  {#if sense.pos}<em>{sense.pos}</em>{/if}<span>{sense.meaning}</span>
+                </div>
+              {/each}
+            </div>
+            {#if entry.tags.length > 0}
+              <div class="entry-chips">
+                {#each entry.tags.filter((t) => t !== 'zk' && t !== 'gk').slice(0, 4) as tag}
+                  <span>{EXAM_LABELS[tag]}</span>
+                {/each}
+              </div>
+            {/if}
+            <button
+              type="button"
+              class="btn entry-btn"
+              class:is-saved={featured.saved}
+              disabled={featuredSaving}
+              onclick={featured.saved ? onGoReview : saveFeatured}
+            >
+              {featured.saved ? '已收入词本，去复习' : '收入词本'}
+            </button>
+          </aside>
+        {/if}
       </div>
     </section>
   {/if}
@@ -1786,7 +1947,8 @@
   /* Continue Reading section */
   .continue-reader {
     display: grid;
-    grid-template-columns: 1fr 330px;
+    /* minmax(0, …) lets the excerpt column shrink; a long one-line title must not widen it. */
+    grid-template-columns: minmax(0, 1fr) 330px;
     gap: 28px;
     align-items: start;
   }
@@ -1825,42 +1987,183 @@
     font-weight: 600;
   }
 
-  .continue-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  /* Excerpt: saved words keep their underline, the featured word is lifted like a looked-up word */
+  .ex-saved {
+    background-image: linear-gradient(var(--brass), var(--brass));
+    background-size: 100% 2px;
+    background-position: 0 92%;
+    background-repeat: no-repeat;
   }
 
-  .continue-badge {
-    align-self: flex-start;
-    font-size: 11px;
+  .ex-active {
+    background: var(--brass-wash);
+    box-shadow: 0 0 0 1px var(--brass-soft);
+    border-radius: 3px;
+    padding: 0 2px;
+  }
+
+  .continue-foot {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--rule);
+  }
+
+  .continue-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .continue-src {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .continue-title {
+    font-family: var(--serif);
+    font-size: 17px;
     font-weight: 600;
+    line-height: 1.35;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .continue-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .continue-bar {
+    width: 120px;
+    margin-top: 0;
+    flex: none;
+  }
+
+  .continue-btn {
+    flex: none;
+    padding: 10px 18px;
+  }
+
+  /* 词条 index card (mockup .card) */
+  .entry-card {
+    position: relative;
+    margin-top: 26px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 4px 14px 14px 14px;
+    padding: 20px 22px 18px;
+    box-shadow: 0 24px 48px -24px rgba(30, 20, 0, 0.45);
+  }
+
+  .entry-tab {
+    position: absolute;
+    top: -25px;
+    left: -1px;
+    background: var(--green-800);
+    color: var(--brass-soft);
+    font-size: 12px;
+    padding: 4px 14px 7px;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .entry-hw {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 32px;
+    line-height: 1.15;
+    color: var(--green-800);
+    overflow-wrap: anywhere;
+  }
+
+  .entry-ipa {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+
+  .entry-speak {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--green-500);
+    cursor: pointer;
+  }
+
+  .entry-speak:hover {
+    background: var(--green-wash);
+  }
+
+  .entry-senses {
+    margin: 14px 0;
+    padding: 12px 0;
+    border-top: 1px dashed var(--rule);
+    border-bottom: 1px dashed var(--rule);
+    font-size: 14px;
+    line-height: 1.9;
+    color: var(--ink);
+  }
+
+  .entry-sense em {
+    font-family: var(--serif);
+    color: var(--brass);
+    margin-right: 8px;
+  }
+
+  .entry-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .entry-chips span {
+    font-size: 11px;
     padding: 3px 9px;
     border-radius: 99px;
     background: var(--green-wash);
     color: var(--green-700);
   }
 
-  .continue-title {
-    font-family: var(--serif);
-    font-size: 19px;
-    font-weight: 600;
-    line-height: 1.35;
-    color: var(--ink);
-  }
-
-  .continue-meta {
-    font-size: 12.5px;
-    color: var(--ink-2);
-  }
-
-  .continue-bar {
-    margin: 2px 0 6px;
-  }
-
-  .continue-btn {
+  .entry-btn {
+    margin-top: 16px;
     width: 100%;
     padding: 11px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--green-800);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+
+  .entry-btn.is-saved {
+    background: var(--brass-wash);
+    color: var(--green-800);
+    box-shadow: inset 0 0 0 1px var(--brass-soft);
+  }
+
+  .entry-btn:disabled {
+    opacity: 0.7;
+    cursor: progress;
   }
 
   .empty-state {
@@ -1934,7 +2237,20 @@
     }
 
     .continue-reader {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .continue-page {
+      padding: 26px 22px;
+    }
+
+    .continue-foot {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .continue-btn {
+      width: 100%;
     }
   }
 

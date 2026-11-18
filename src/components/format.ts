@@ -11,6 +11,33 @@ export const EXAM_LABELS: Record<ExamTag, string> = {
   gre: 'GRE'
 };
 
+// Share of an article actually read (paragraphs that dwelt in view), written by the reader and
+// shown on the home page. Scroll progress is only for restoring the position: a short article
+// that fits on one screen never scrolls but can still be fully read.
+const READ_RATIO_KEY_PREFIX = 'lo.readRatio.';
+
+export function getReadRatio(articleId: string): number {
+  try {
+    const n = Number(localStorage.getItem(`${READ_RATIO_KEY_PREFIX}${articleId}`));
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setReadRatio(articleId: string, ratio: number): void {
+  try {
+    localStorage.setItem(`${READ_RATIO_KEY_PREFIX}${articleId}`, String(Math.min(1, Math.max(0, ratio))));
+  } catch {
+    // Storage can be unavailable (private mode); the home page then falls back to scroll progress.
+  }
+}
+
+/** Reading progress for display: whichever is further, paragraphs read or scroll position. */
+export function readingProgress(article: { id: string; progress: number }): number {
+  return Math.max(article.progress, getReadRatio(article.id));
+}
+
 export function formatRelativeTime(timestamp: number, now = Date.now()): string {
   const diff = Math.max(0, now - timestamp);
   const minute = 60_000;
