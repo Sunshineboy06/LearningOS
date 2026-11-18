@@ -28,9 +28,19 @@
     onOpenArticle: (id: string) => void;
     onGoReview: () => void;
     onGoSettings: () => void;
+    onPreloadReader?: () => void;
+    onPreloadReview?: () => void;
+    onPreloadSettings?: () => void;
   }
 
-  let { onOpenArticle, onGoReview, onGoSettings }: Props = $props();
+  let {
+    onOpenArticle,
+    onGoReview,
+    onGoSettings,
+    onPreloadReader,
+    onPreloadReview,
+    onPreloadSettings
+  }: Props = $props();
 
   const FALLBACK_WORDS = [
     'glance',
@@ -819,7 +829,13 @@
             </button>
           {/if}
 
-          <button type="button" class="sub-link" onclick={onGoSettings}>
+          <button
+            type="button"
+            class="sub-link"
+            onmouseenter={() => onPreloadSettings?.()}
+            onfocusin={() => onPreloadSettings?.()}
+            onclick={onGoSettings}
+          >
             安装网页导入小书签
           </button>
         </div>
@@ -883,7 +899,15 @@
           <div class="num">{stats.dueCount}</div>
           <div class="sub">{reviewEstimateText}</div>
         </div>
-        <button type="button" class="go" onclick={onGoReview}>开始复习</button>
+        <button
+          type="button"
+          class="go"
+          onmouseenter={() => onPreloadReview?.()}
+          onfocusin={() => onPreloadReview?.()}
+          onclick={onGoReview}
+        >
+          开始复习
+        </button>
       </div>
     </div>
 
@@ -921,6 +945,8 @@
               <button
                 type="button"
                 class={coverClasses(article.id)}
+                onmouseenter={() => onPreloadReader?.()}
+                onfocusin={() => onPreloadReader?.()}
                 onclick={() => onOpenArticle(article.id)}
               >
                 <span class="src">{articleOriginLabel(article)}</span>
@@ -1002,7 +1028,13 @@
                 </span>
               </div>
             </div>
-            <button type="button" class="btn btn-primary continue-btn" onclick={() => onOpenArticle(targetId)}>
+            <button
+              type="button"
+              class="btn btn-primary continue-btn"
+              onmouseenter={() => onPreloadReader?.()}
+              onfocusin={() => onPreloadReader?.()}
+              onclick={() => onOpenArticle(targetId)}
+            >
               {copy.button}
             </button>
           </footer>
@@ -1040,6 +1072,9 @@
               class="btn entry-btn"
               class:is-saved={featured.saved}
               disabled={featuredSaving}
+              onmouseenter={() => {
+                if (featured?.saved) onPreloadReview?.();
+              }}
               onclick={featured.saved ? onGoReview : saveFeatured}
             >
               {featured.saved ? '已收入词本，去复习' : '收入词本'}

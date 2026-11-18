@@ -24,9 +24,7 @@
     type TranslationResult
   } from '../lib';
   import Icon from '../components/Icon.svelte';
-  import SelectionToolbar from '../components/SelectionToolbar.svelte';
-  import TranslationCard from '../components/TranslationCard.svelte';
-  import WordCard, { type AnchorRect } from '../components/WordCard.svelte';
+  import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
 
   interface Props {
@@ -124,6 +122,79 @@
   let translateAbort: AbortController | null = null;
   let pointerSelecting = false;
   let selectionDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Lazy-loaded interaction components (M4)
+  let LoadedWordCard = $state<typeof import('../components/WordCard.svelte').default | null>(null);
+  let LoadedSelectionToolbar = $state<
+    typeof import('../components/SelectionToolbar.svelte').default | null
+  >(null);
+  let LoadedTranslationCard = $state<
+    typeof import('../components/TranslationCard.svelte').default | null
+  >(null);
+
+  let wordCardLoadingPromise: Promise<void> | null = null;
+  let toolbarLoadingPromise: Promise<void> | null = null;
+  let translationLoadingPromise: Promise<void> | null = null;
+
+  function loadWordCard(): Promise<void> {
+    if (LoadedWordCard) return Promise.resolve();
+    if (!wordCardLoadingPromise) {
+      wordCardLoadingPromise = import('../components/WordCard.svelte')
+        .then((m) => {
+          LoadedWordCard = m.default;
+        })
+        .finally(() => {
+          wordCardLoadingPromise = null;
+        });
+    }
+    return wordCardLoadingPromise;
+  }
+
+  function loadSelectionToolbar(): Promise<void> {
+    if (LoadedSelectionToolbar) return Promise.resolve();
+    if (!toolbarLoadingPromise) {
+      toolbarLoadingPromise = import('../components/SelectionToolbar.svelte')
+        .then((m) => {
+          LoadedSelectionToolbar = m.default;
+        })
+        .finally(() => {
+          toolbarLoadingPromise = null;
+        });
+    }
+    return toolbarLoadingPromise;
+  }
+
+  function loadTranslationCard(): Promise<void> {
+    if (LoadedTranslationCard) return Promise.resolve();
+    if (!translationLoadingPromise) {
+      translationLoadingPromise = import('../components/TranslationCard.svelte')
+        .then((m) => {
+          LoadedTranslationCard = m.default;
+        })
+        .finally(() => {
+          translationLoadingPromise = null;
+        });
+    }
+    return translationLoadingPromise;
+  }
+
+  function skeletonPopoverStyle(rect: AnchorRect | null, maxWidth: number): string {
+    if (typeof window === 'undefined' || window.innerWidth < 720 || !rect) return '';
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 14;
+    const tabHeight = 26;
+    const gap = 10;
+    const width = Math.min(maxWidth, vw - margin * 2);
+    const centerX = (rect.left + rect.right) / 2;
+    const left = Math.max(margin, Math.min(centerX - width / 2, vw - width - margin));
+    const spaceBelow = vh - rect.bottom - margin;
+    const placeAbove = spaceBelow < 240 && rect.top - margin - tabHeight > spaceBelow;
+    const top = placeAbove
+      ? Math.max(margin + tabHeight, rect.top - 220 - gap)
+      : Math.min(vh - margin - 220, rect.bottom + gap + tabHeight);
+    return `left: ${Math.round(left)}px; top: ${Math.round(top)}px; width: ${Math.round(width)}px;`;
+  }
 
   // TTS read-aloud state
   const hasTts = ttsSupported();
@@ -601,6 +672,9 @@
     toolbarRange = valid.range;
     toolbarRect = valid.rect;
     toolbarOpen = true;
+    void loadSelectionToolbar();
+    // Speculatively warm up translation card once user makes a valid selection
+    void loadTranslationCard();
   }
 
   async function runTranslation(text: string, context: string) {
@@ -644,6 +718,7 @@
     translationRect = rect;
     translationRange = range;
     translationOpen = true;
+    void loadTranslationCard();
     void runTranslation(text, context);
   }
 
@@ -690,6 +765,23 @@
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerUp);
 
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let idleId = 0;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const warmReaderChunks = () => {
+      void loadWordCard();
+      void loadSelectionToolbar();
+      void loadTranslationCard();
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(warmReaderChunks, { timeout: 1500 });
+    } else {
+      idleTimer = setTimeout(warmReaderChunks, 400);
+    }
+
     return () => {
       document.removeEventListener('selectionchange', onSelectionChange);
       window.removeEventListener('pointerup', onWindowPointerUp);
@@ -698,6 +790,10 @@
         clearTimeout(selectionDebounceTimer);
         selectionDebounceTimer = null;
       }
+      if (idleId && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (idleTimer !== null) clearTimeout(idleTimer);
     };
   });
 
@@ -862,6 +958,7 @@
     activeSaved = false;
     lookupLoading = true;
     cardOpen = true;
+    void loadWordCard();
 
     const seq = ++lookupSeq;
     try {
@@ -891,13 +988,18 @@
     }
 
     if (translationOpen && window.innerWidth >= 720) {
-      if (!target.closest('.translation-card') && !target.closest('.selection-toolbar') && !articleEl?.contains(target)) {
+      if (
+        !target.closest('.translation-card') &&
+        !target.closest('.card-skeleton') &&
+        !target.closest('.selection-toolbar') &&
+        !articleEl?.contains(target)
+      ) {
         closeTranslation();
       }
     }
 
     if (!cardOpen || window.innerWidth < 720) return;
-    if (target.closest('.word-card')) return;
+    if (target.closest('.word-card') || target.closest('.card-skeleton')) return;
     if (articleEl?.contains(target)) return;
     closeCard(false);
   }
@@ -912,6 +1014,11 @@
       if (toolbarOpen) {
         e.preventDefault();
         closeToolbar();
+        return;
+      }
+      if (cardOpen && !LoadedWordCard) {
+        e.preventDefault();
+        closeCard(true);
         return;
       }
     }
@@ -1109,8 +1216,8 @@
   {/if}
 </div>
 
-{#if toolbarOpen && toolbarRect && article}
-  <SelectionToolbar
+{#if toolbarOpen && toolbarRect && article && LoadedSelectionToolbar}
+  <LoadedSelectionToolbar
     anchorRect={toolbarRect}
     copied={toolbarCopied}
     onTranslate={handleToolbarTranslate}
@@ -1120,42 +1227,83 @@
 {/if}
 
 {#if translationOpen && article}
-  <TranslationCard
-    sourceText={translationSource}
-    anchorRect={translationRect}
-    loading={translationLoading}
-    result={translationResult}
-    errorMessage={translationError}
-    errorCode={translationErrorCode}
-    onRetry={() => void runTranslation(translationSource, translationContext)}
-    onClose={closeTranslation}
-    onGoSettingsAi={() => {
-      closeTranslation();
-      onGoSettings('ai');
-    }}
-  />
+  {#if LoadedTranslationCard}
+    <LoadedTranslationCard
+      sourceText={translationSource}
+      anchorRect={translationRect}
+      loading={translationLoading}
+      result={translationResult}
+      errorMessage={translationError}
+      errorCode={translationErrorCode}
+      onRetry={() => void runTranslation(translationSource, translationContext)}
+      onClose={closeTranslation}
+      onGoSettingsAi={() => {
+        closeTranslation();
+        onGoSettings('ai');
+      }}
+    />
+  {:else}
+    {@const mobileSheet = typeof window !== 'undefined' && window.innerWidth < 720}
+    <div
+      class="card-skeleton"
+      class:is-mobile={mobileSheet}
+      class:is-desktop={!mobileSheet}
+      data-tab="译文"
+      style={skeletonPopoverStyle(translationRect, 420)}
+      role="status"
+      aria-label="正在加载译文卡片"
+    >
+      <div class="skel-head">
+        {#if mobileSheet}<span class="skel-tag">译文</span>{/if}
+        <span class="skel-muted">正在加载…</span>
+      </div>
+      <span class="skel-line w-100"></span>
+      <span class="skel-line w-85"></span>
+      <span class="skel-line w-60"></span>
+    </div>
+  {/if}
 {/if}
 
 {#if cardOpen && article}
-  <WordCard
-    query={activeQuery}
-    result={activeResult}
-    loading={lookupLoading}
-    anchorRect={activeRect}
-    sentence={activeSentence}
-    articleId={article.id}
-    articleTitle={article.title}
-    saved={activeSaved}
-    onSavedChange={(val) => {
-      activeSaved = val;
-      void refreshSavedHighlights();
-    }}
-    onClose={() => closeCard(true)}
-    onGoSettings={() => {
-      closeCard(false);
-      onGoSettings('ai');
-    }}
-  />
+  {#if LoadedWordCard}
+    <LoadedWordCard
+      query={activeQuery}
+      result={activeResult}
+      loading={lookupLoading}
+      anchorRect={activeRect}
+      sentence={activeSentence}
+      articleId={article.id}
+      articleTitle={article.title}
+      saved={activeSaved}
+      onSavedChange={(val) => {
+        activeSaved = val;
+        void refreshSavedHighlights();
+      }}
+      onClose={() => closeCard(true)}
+      onGoSettings={() => {
+        closeCard(false);
+        onGoSettings('ai');
+      }}
+    />
+  {:else}
+    {@const mobileSheet = typeof window !== 'undefined' && window.innerWidth < 720}
+    <div
+      class="card-skeleton"
+      class:is-mobile={mobileSheet}
+      class:is-desktop={!mobileSheet}
+      data-tab="词条"
+      style={skeletonPopoverStyle(activeRect, 350)}
+      role="status"
+      aria-label="正在加载释义卡片"
+    >
+      <div class="skel-head">
+        {#if mobileSheet}<span class="skel-tag">词条</span>{/if}
+        <span class="skel-hw">{activeQuery}</span>
+      </div>
+      <span class="skel-line w-100"></span>
+      <span class="skel-line w-75"></span>
+    </div>
+  {/if}
 {/if}
 
 <style>
@@ -1502,5 +1650,97 @@
     .reader-paper::before {
       inset: 6px;
     }
+  }
+
+  .card-skeleton {
+    position: fixed;
+    z-index: 50;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card-skeleton.is-desktop {
+    border-radius: 4px 14px 14px 14px;
+    padding: 18px 20px 16px;
+  }
+
+  .card-skeleton.is-desktop::before {
+    content: attr(data-tab);
+    position: absolute;
+    top: -25px;
+    left: -1px;
+    background: var(--card-tag-bg);
+    color: var(--card-tag-fg);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 14px 7px;
+    border-radius: 8px 8px 0 0;
+    line-height: 1.2;
+  }
+
+  .card-skeleton.is-mobile {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding: 18px 20px calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .skel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .skel-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--card-tag-bg);
+    color: var(--card-tag-fg);
+  }
+
+  .skel-hw {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--green-800);
+    line-height: 1.15;
+  }
+
+  .skel-muted {
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .skel-line {
+    display: block;
+    height: 13px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--rule) 75%, var(--paper-2));
+  }
+
+  .w-100 {
+    width: 100%;
+  }
+
+  .w-85 {
+    width: 85%;
+  }
+
+  .w-75 {
+    width: 75%;
+  }
+
+  .w-60 {
+    width: 60%;
   }
 </style>

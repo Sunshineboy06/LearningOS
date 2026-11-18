@@ -7,12 +7,7 @@
     onWordsChanged
   } from './lib';
   import Icon, { type IconName } from './components/Icon.svelte';
-  import ImportView from './views/ImportView.svelte';
   import LibraryView from './views/LibraryView.svelte';
-  import ReaderView from './views/ReaderView.svelte';
-  import ReviewView from './views/ReviewView.svelte';
-  import SettingsView from './views/SettingsView.svelte';
-  import WordsView from './views/WordsView.svelte';
 
   type Route =
     | { name: 'library' }
@@ -21,6 +16,8 @@
     | { name: 'review' }
     | { name: 'settings' }
     | { name: 'import' };
+
+  type LazyRouteName = Exclude<Route['name'], 'library'>;
 
   function parseHash(hash: string): Route {
     const clean = hash.replace(/^#/, '') || '/';
@@ -41,13 +38,54 @@
   let savedCount = $state(0);
   let settingsFocus = $state<'ai' | null>(null);
 
+  let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
+  let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
+  let LoadedReview = $state<typeof import('./views/ReviewView.svelte').default | null>(null);
+  let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
+  let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
+
+  const inflightViews = new Map<LazyRouteName, Promise<void>>();
+  let routeSeq = 0;
+
+  function isViewLoaded(name: LazyRouteName): boolean {
+    if (name === 'read') return LoadedReader !== null;
+    if (name === 'words') return LoadedWords !== null;
+    if (name === 'review') return LoadedReview !== null;
+    if (name === 'settings') return LoadedSettings !== null;
+    return LoadedImport !== null;
+  }
+
+  function preloadView(name: LazyRouteName): Promise<void> {
+    if (isViewLoaded(name)) return Promise.resolve();
+    const existing = inflightViews.get(name);
+    if (existing) return existing;
+
+    const p = (async () => {
+      if (name === 'read') LoadedReader = (await import('./views/ReaderView.svelte')).default;
+      else if (name === 'words') LoadedWords = (await import('./views/WordsView.svelte')).default;
+      else if (name === 'review') LoadedReview = (await import('./views/ReviewView.svelte')).default;
+      else if (name === 'settings') LoadedSettings = (await import('./views/SettingsView.svelte')).default;
+      else LoadedImport = (await import('./views/ImportView.svelte')).default;
+    })().finally(() => {
+      inflightViews.delete(name);
+    });
+
+    inflightViews.set(name, p);
+    return p;
+  }
+
+  function preloadReaderBundle() {
+    void preloadView('read');
+    void import('./components/WordCard.svelte');
+  }
+
   async function refreshNavCounts() {
     const stats = await getHomeStats();
     due = stats.dueCount;
     savedCount = stats.savedCount;
   }
 
-  function applyRoute(next: Route) {
+  function commitRoute(next: Route) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,16 +106,29 @@
     }
   }
 
+  async function applyRoute(next: Route) {
+    const seq = ++routeSeq;
+    if (next.name !== 'library' && !isViewLoaded(next.name)) {
+      await preloadView(next.name);
+      if (seq !== routeSeq) return;
+    }
+    commitRoute(next);
+  }
+
   function navigate(hashPath: string) {
     const targetHash = hashPath.startsWith('#') ? hashPath : `#${hashPath}`;
     if (window.location.hash === targetHash) {
-      applyRoute(parseHash(targetHash));
+      void applyRoute(parseHash(targetHash));
     } else {
       window.location.hash = targetHash;
     }
   }
 
   $effect(() => {
+    if (route.name !== 'library') {
+      void preloadView(route.name);
+    }
+
     void ensureSampleArticle().then(() => refreshNavCounts());
     const unsubWords = onWordsChanged(() => {
       void refreshNavCounts();
@@ -87,13 +138,31 @@
     });
 
     const onHashChange = () => {
-      applyRoute(parseHash(window.location.hash));
+      void applyRoute(parseHash(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
+
+    // Preload reader and word card during browser idle time so first open/click feels instant
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let idleId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(() => preloadReaderBundle(), { timeout: 2000 });
+    } else {
+      timerId = setTimeout(() => preloadReaderBundle(), 900);
+    }
+
     return () => {
       unsubWords();
       unsubStats();
       window.removeEventListener('hashchange', onHashChange);
+      if (idleId && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) clearTimeout(timerId);
     };
   });
 
@@ -137,6 +206,12 @@
               class="nav-link"
               class:on={active}
               aria-current={active ? 'page' : undefined}
+              onmouseenter={() => {
+                if (item.id !== 'library') void preloadView(item.id);
+              }}
+              onfocusin={() => {
+                if (item.id !== 'library') void preloadView(item.id);
+              }}
             >
               <Icon name={item.icon} size={16} />
               <span>{item.label}</span>
@@ -156,9 +231,12 @@
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
         onGoReview={() => navigate('/review')}
         onGoSettings={() => navigate('/settings')}
+        onPreloadReader={preloadReaderBundle}
+        onPreloadReview={() => void preloadView('review')}
+        onPreloadSettings={() => void preloadView('settings')}
       />
-    {:else if route.name === 'read'}
-      <ReaderView
+    {:else if route.name === 'read' && LoadedReader}
+      <LoadedReader
         articleId={route.id}
         onBack={() => navigate('/')}
         onGoSettings={(focus) => {
@@ -166,21 +244,21 @@
           navigate('/settings');
         }}
       />
-    {:else if route.name === 'words'}
-      <WordsView onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)} />
-    {:else if route.name === 'review'}
-      <ReviewView
+    {:else if route.name === 'words' && LoadedWords}
+      <LoadedWords onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)} />
+    {:else if route.name === 'review' && LoadedReview}
+      <LoadedReview
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
         onGoLibrary={() => navigate('/')}
         onReviewed={() => void refreshNavCounts()}
       />
-    {:else if route.name === 'settings'}
-      <SettingsView
+    {:else if route.name === 'settings' && LoadedSettings}
+      <LoadedSettings
         focusSection={settingsFocus}
         onFocusHandled={() => (settingsFocus = null)}
       />
-    {:else if route.name === 'import'}
-      <ImportView
+    {:else if route.name === 'import' && LoadedImport}
+      <LoadedImport
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
         onGoLibrary={() => navigate('/')}
         onGoSettings={() => navigate('/settings')}
@@ -197,6 +275,9 @@
         class="tab-item"
         class:is-active={active}
         aria-current={active ? 'page' : undefined}
+        ontouchstart={() => {
+          if (item.id !== 'library') void preloadView(item.id);
+        }}
       >
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
