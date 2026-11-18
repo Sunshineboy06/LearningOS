@@ -1,0 +1,823 @@
+<script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import {
+    findFormRanges,
+    getArticle,
+    getSavedWord,
+    lookup,
+    onWordsChanged,
+    readAloud,
+    savedForms,
+    sentenceAt,
+    ttsSupported,
+    updateProgress,
+    wordAtPoint,
+    type Article,
+    type LookupResult,
+    type ReadAloudController
+  } from '../lib';
+  import Icon from '../components/Icon.svelte';
+  import WordCard, { type AnchorRect } from '../components/WordCard.svelte';
+
+  interface Props {
+    articleId: string;
+    onBack: () => void;
+    onGoSettings: () => void;
+  }
+
+  let { articleId, onBack, onGoSettings }: Props = $props();
+
+  const FONT_SIZE_KEY = 'lo.readerFontSize';
+  const DEFAULT_FONT_SIZE = 19.5;
+  const MIN_FONT_SIZE = 16;
+  const MAX_FONT_SIZE = 25;
+  const RATES = [0.8, 1, 1.2] as const;
+
+  function loadFontSize(): number {
+    try {
+      const raw = Number(localStorage.getItem(FONT_SIZE_KEY));
+      if (Number.isFinite(raw) && raw >= MIN_FONT_SIZE && raw <= MAX_FONT_SIZE) {
+        return raw;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_FONT_SIZE;
+  }
+
+  let article = $state<Article | undefined>(undefined);
+  let loading = $state(true);
+  let notFound = $state(false);
+  let fontSize = $state(loadFontSize());
+  let articleEl = $state<HTMLElement | null>(null);
+
+  // Word lookup card state
+  let cardOpen = $state(false);
+  let lookupLoading = $state(false);
+  let activeQuery = $state('');
+  let activeResult = $state<LookupResult | null>(null);
+  let activeSentence = $state('');
+  let activeSaved = $state(false);
+  let activeRect = $state<AnchorRect | null>(null);
+  let activeRange: Range | null = null;
+  let lookupSeq = 0;
+
+  // TTS read-aloud state
+  const hasTts = ttsSupported();
+  let ttsController = $state<ReadAloudController | null>(null);
+  let ttsState = $state<'idle' | 'playing' | 'paused'>('idle');
+  let ttsRate = $state<number>(1);
+  let readingBlockIndex = $state<number | null>(null);
+  let ttsError = $state('');
+
+  const supportsHighlight =
+    typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
+
+  function setHighlight(name: string, ranges: Range[]) {
+    if (!supportsHighlight) return;
+    if (ranges.length === 0) {
+      CSS.highlights.delete(name);
+    } else {
+      CSS.highlights.set(name, new Highlight(...ranges));
+    }
+  }
+
+  function clearAllHighlights() {
+    if (!supportsHighlight) return;
+    CSS.highlights.delete('lo-active');
+    CSS.highlights.delete('lo-saved');
+    CSS.highlights.delete('lo-reading');
+    CSS.highlights.delete('lo-reading-word');
+  }
+
+  function adjustFontSize(delta: number) {
+    const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize + delta));
+    fontSize = next;
+    try {
+      localStorage.setItem(FONT_SIZE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async function refreshSavedHighlights() {
+    if (!articleEl || !article) return;
+    const forms = await savedForms();
+    if (!articleEl) return;
+    const ranges = findFormRanges(articleEl, forms);
+    setHighlight('lo-saved', ranges);
+  }
+
+  // Sync saved status of the currently open word card when word book changes
+  async function syncActiveSavedState() {
+    const headword = activeResult?.entry?.word;
+    if (!headword) {
+      activeSaved = false;
+      return;
+    }
+    const found = await getSavedWord(headword);
+    activeSaved = Boolean(found);
+  }
+
+  // Load article when articleId changes
+  $effect(() => {
+    const id = articleId;
+    let cancelled = false;
+    loading = true;
+    notFound = false;
+    article = undefined;
+    closeCard(false);
+    stopReading();
+
+    void getArticle(id).then(async (loaded) => {
+      if (cancelled) return;
+      if (!loaded) {
+        notFound = true;
+        loading = false;
+        return;
+      }
+      article = loaded;
+      loading = false;
+      await tick();
+      if (cancelled) return;
+      restoreProgress(loaded.progress);
+      await refreshSavedHighlights();
+    });
+
+    return () => {
+      cancelled = true;
+      stopReading();
+      clearAllHighlights();
+    };
+  });
+
+  // Recompute saved underlines when words change
+  $effect(() => {
+    const unsub = onWordsChanged(() => {
+      void refreshSavedHighlights();
+      void syncActiveSavedState();
+    });
+    return unsub;
+  });
+
+  // Persist scroll progress (throttled) and update active card position on scroll
+  $effect(() => {
+    const current = article;
+    if (!current) return;
+
+    const targetId = current.id;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastSaved = current.progress;
+
+    function computeScrollProgress(): number {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll <= 0) return 0;
+      return Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    }
+
+    function onScroll() {
+      if (cardOpen && activeRange) {
+        const rect = activeRange.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          closeCard(false);
+        } else {
+          activeRect = {
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom
+          };
+        }
+      }
+
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const p = computeScrollProgress();
+        if (Math.abs(p - lastSaved) >= 0.005) {
+          lastSaved = p;
+          void updateProgress(targetId, p);
+        }
+      }, 350);
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (timer) clearTimeout(timer);
+      const finalProgress = computeScrollProgress();
+      if (Math.abs(finalProgress - lastSaved) >= 0.005) {
+        void updateProgress(targetId, finalProgress);
+      }
+    };
+  });
+
+  function restoreProgress(progress: number) {
+    if (progress <= 0.01) return;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    if (maxScroll > 0) {
+      window.scrollTo({ top: Math.round(progress * maxScroll), behavior: 'instant' });
+    }
+  }
+
+  function closeCard(returnFocus = true) {
+    cardOpen = false;
+    lookupLoading = false;
+    activeRange = null;
+    activeRect = null;
+    setHighlight('lo-active', []);
+    if (returnFocus && articleEl) {
+      untrack(() => {
+        articleEl?.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function findBlockTextNode(blockIndex: number): Text | null {
+    if (!articleEl) return null;
+    const blockEl = articleEl.querySelector<HTMLElement>(`[data-block-index="${blockIndex}"]`);
+    if (!blockEl) return null;
+    const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
+    return walker.nextNode() as Text | null;
+  }
+
+  function startReadAloud(startIndex: number) {
+    if (!article || !hasTts) return;
+    ttsError = '';
+    ttsController?.stop();
+    const blocks = article.blocks;
+    if (startIndex < 0 || startIndex >= blocks.length) return;
+
+    ttsState = 'playing';
+    readingBlockIndex = startIndex;
+
+    ttsController = readAloud(
+      blocks,
+      startIndex,
+      {
+        onBlock(index) {
+          readingBlockIndex = index;
+          const node = findBlockTextNode(index);
+          if (node) {
+            const range = document.createRange();
+            range.setStart(node, 0);
+            range.setEnd(node, node.data.length);
+            setHighlight('lo-reading', [range]);
+          } else {
+            setHighlight('lo-reading', []);
+          }
+          setHighlight('lo-reading-word', []);
+          const blockEl = articleEl?.querySelector<HTMLElement>(`[data-block-index="${index}"]`);
+          if (blockEl) {
+            const rect = blockEl.getBoundingClientRect();
+            if (rect.top < 72 || rect.bottom > window.innerHeight - 60) {
+              blockEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+          }
+        },
+        onWord(blockIndex, start, end) {
+          const node = findBlockTextNode(blockIndex);
+          if (!node) return;
+          const safeStart = Math.max(0, Math.min(start, node.data.length));
+          const safeEnd = Math.max(safeStart, Math.min(end, node.data.length));
+          if (safeEnd <= safeStart) return;
+          const range = document.createRange();
+          range.setStart(node, safeStart);
+          range.setEnd(node, safeEnd);
+          setHighlight('lo-reading-word', [range]);
+        },
+        onEnd() {
+          ttsState = 'idle';
+          readingBlockIndex = null;
+          ttsController = null;
+          setHighlight('lo-reading', []);
+          setHighlight('lo-reading-word', []);
+        },
+        onError(msg) {
+          ttsError = msg;
+          ttsState = 'idle';
+          readingBlockIndex = null;
+          ttsController = null;
+          setHighlight('lo-reading', []);
+          setHighlight('lo-reading-word', []);
+        }
+      },
+      ttsRate
+    );
+  }
+
+  function togglePlayPause() {
+    if (!article || !hasTts) return;
+    if (ttsState === 'idle') {
+      startReadAloud(0);
+    } else if (ttsState === 'playing') {
+      ttsController?.pause();
+      ttsState = 'paused';
+    } else {
+      ttsController?.resume();
+      ttsState = 'playing';
+    }
+  }
+
+  function stopReading() {
+    ttsController?.stop();
+    ttsController = null;
+    ttsState = 'idle';
+    readingBlockIndex = null;
+    setHighlight('lo-reading', []);
+    setHighlight('lo-reading-word', []);
+  }
+
+  function changeRate(rate: number) {
+    ttsRate = rate;
+    if (ttsState === 'playing' && readingBlockIndex !== null) {
+      startReadAloud(readingBlockIndex);
+    }
+  }
+
+  async function handleArticleClick(e: MouseEvent) {
+    if (!articleEl || !article) return;
+
+    // Ignore text selections so dragging to copy never triggers lookup
+    const selection = window.getSelection()?.toString().trim();
+    if (selection) return;
+
+    // Clicking a paragraph while playing restarts read-aloud from that paragraph
+    if (ttsState === 'playing') {
+      const targetEl = e.target as HTMLElement | null;
+      const blockEl = targetEl?.closest<HTMLElement>('[data-block-index]');
+      if (blockEl) {
+        const idx = Number(blockEl.dataset.blockIndex);
+        if (Number.isInteger(idx)) {
+          closeCard(false);
+          startReadAloud(idx);
+          return;
+        }
+      }
+    }
+
+    const hit = wordAtPoint(e.clientX, e.clientY, articleEl);
+    if (!hit) {
+      if (cardOpen) closeCard(false);
+      return;
+    }
+
+    const range = document.createRange();
+    range.setStart(hit.node, hit.start);
+    range.setEnd(hit.node, hit.end);
+    const rect = range.getBoundingClientRect();
+
+    activeRange = range;
+    activeRect = {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom
+    };
+    setHighlight('lo-active', [range]);
+
+    const blockEl = hit.node.parentElement?.closest<HTMLElement>('[data-block-index]');
+    const blockIdx = blockEl ? Number(blockEl.dataset.blockIndex) : -1;
+    const blockText =
+      blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : hit.node.data;
+
+    activeQuery = hit.word;
+    activeSentence = sentenceAt(blockText, hit.start);
+    activeResult = null;
+    activeSaved = false;
+    lookupLoading = true;
+    cardOpen = true;
+
+    const seq = ++lookupSeq;
+    try {
+      const res = await lookup(hit.word);
+      if (seq !== lookupSeq) return;
+      activeResult = res;
+      if (res.entry) {
+        const saved = await getSavedWord(res.entry.word);
+        if (seq !== lookupSeq) return;
+        activeSaved = Boolean(saved);
+      }
+    } finally {
+      if (seq === lookupSeq) {
+        lookupLoading = false;
+      }
+    }
+  }
+
+  function handleWindowPointerDown(e: PointerEvent) {
+    if (!cardOpen || window.innerWidth < 720) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('.word-card')) return;
+    if (articleEl?.contains(target)) return;
+    closeCard(false);
+  }
+
+  function handleWindowKeyDown(e: KeyboardEvent) {
+    if (!article || !hasTts || cardOpen) return;
+    if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.tagName === 'BUTTON' ||
+        target.tagName === 'A')
+    ) {
+      return;
+    }
+    e.preventDefault();
+    togglePlayPause();
+  }
+
+  function originText(a: Article): string {
+    const parts: string[] = [];
+    if (a.siteName) parts.push(a.siteName);
+    else if (a.source) {
+      try {
+        parts.push(new URL(a.source).hostname.replace(/^www\./, ''));
+      } catch {
+        parts.push(a.source);
+      }
+    }
+    if (a.byline) parts.push(a.byline);
+    return parts.join(' / ');
+  }
+</script>
+
+<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+
+<div class="reader-page">
+  <header class="reader-topbar">
+    <button type="button" class="btn btn-sm btn-ghost back-btn" onclick={onBack}>
+      <Icon name="back" size={16} />
+      <span>书架</span>
+    </button>
+
+    <div class="topbar-controls">
+      {#if hasTts && article}
+        <div class="tts-group" role="group" aria-label="朗读控制">
+          <button
+            type="button"
+            class="btn btn-sm"
+            class:btn-primary={ttsState === 'playing'}
+            aria-label={ttsState === 'playing' ? '暂停朗读 (Space)' : '朗读文章 (Space)'}
+            onclick={togglePlayPause}
+          >
+            <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={14} />
+            <span>{ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}</span>
+          </button>
+
+          {#if ttsState !== 'idle'}
+            <button
+              type="button"
+              class="icon-btn stop-btn"
+              aria-label="停止朗读"
+              title="停止朗读"
+              onclick={stopReading}
+            >
+              <Icon name="stop" size={14} />
+            </button>
+          {/if}
+
+          <div class="rate-switch" role="group" aria-label="朗读语速">
+            {#each RATES as r}
+              <button
+                type="button"
+                class="rate-pill"
+                class:is-active={ttsRate === r}
+                onclick={() => changeRate(r)}
+              >
+                {r}×
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <div class="font-group" role="group" aria-label="字体大小调节">
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="减小字号"
+          title="减小字号"
+          disabled={fontSize <= MIN_FONT_SIZE}
+          onclick={() => adjustFontSize(-1.5)}
+        >
+          <Icon name="minus" size={15} />
+        </button>
+        <span class="font-label" aria-hidden="true">字号</span>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="增大字号"
+          title="增大字号"
+          disabled={fontSize >= MAX_FONT_SIZE}
+          onclick={() => adjustFontSize(1.5)}
+        >
+          <Icon name="plus" size={15} />
+        </button>
+      </div>
+    </div>
+  </header>
+
+  {#if ttsError}
+    <div class="reader-alert">
+      <p class="alert alert-error" role="alert">{ttsError}</p>
+    </div>
+  {/if}
+
+  {#if loading}
+    <div class="reader-state">正在打开文章…</div>
+  {:else if notFound || !article}
+    <div class="reader-state">
+      <p>找不到这篇文章，可能已被删除。</p>
+      <button type="button" class="btn" onclick={onBack}>返回书架</button>
+    </div>
+  {:else}
+    <div class="reader-column" style="--reader-font-size: {fontSize}px;">
+      <div class="article-header">
+        <h1 class="article-title">{article.title}</h1>
+        {#if originText(article)}
+          <p class="article-byline">{originText(article)}</p>
+        {/if}
+        {#if ttsState === 'playing'}
+          <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+        {/if}
+      </div>
+
+      <article
+        bind:this={articleEl}
+        class="reader-article"
+        role="presentation"
+        tabindex="-1"
+        onclick={handleArticleClick}
+      >
+        {#each article.blocks as block, idx}
+          {#if block.type === 'h1'}
+            <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h1>
+          {:else if block.type === 'h2'}
+            <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h2>
+          {:else if block.type === 'h3'}
+            <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h3>
+          {:else if block.type === 'quote'}
+            <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</blockquote>
+          {:else if block.type === 'pre'}
+            <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</pre>
+          {:else if block.type === 'li'}
+            <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</li></ul>
+          {:else}
+            <p class="reader-block block-p" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</p>
+          {/if}
+        {/each}
+      </article>
+    </div>
+  {/if}
+</div>
+
+{#if cardOpen && article}
+  <WordCard
+    query={activeQuery}
+    result={activeResult}
+    loading={lookupLoading}
+    anchorRect={activeRect}
+    sentence={activeSentence}
+    articleId={article.id}
+    articleTitle={article.title}
+    saved={activeSaved}
+    onSavedChange={(val) => {
+      activeSaved = val;
+      void refreshSavedHighlights();
+    }}
+    onClose={() => closeCard(true)}
+    onGoSettings={() => {
+      closeCard(false);
+      onGoSettings();
+    }}
+  />
+{/if}
+
+<style>
+  .reader-page {
+    min-height: 100%;
+    padding-bottom: 84px;
+  }
+
+  .reader-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 24px;
+    background: color-mix(in srgb, var(--paper) 90%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .back-btn {
+    padding-left: 6px;
+    padding-right: 10px;
+  }
+
+  .topbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .tts-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stop-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .rate-switch {
+    display: inline-flex;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .rate-pill {
+    padding: 3px 7px;
+    font-size: 12px;
+    color: var(--ink-2);
+    border-right: 1px solid var(--rule);
+  }
+
+  .rate-pill:last-child {
+    border-right: none;
+  }
+
+  .rate-pill.is-active {
+    background: var(--blue-wash);
+    color: var(--blue-pencil);
+    font-weight: 600;
+  }
+
+  .font-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1px 4px;
+    background: var(--surface);
+  }
+
+  .font-label {
+    font-size: 12px;
+    color: var(--ink-3);
+    padding: 0 3px;
+  }
+
+  .reader-alert {
+    max-width: var(--reader-measure);
+    margin: 16px auto 0;
+    padding: 0 24px;
+  }
+
+  .reader-state {
+    max-width: var(--reader-measure);
+    margin: 48px auto;
+    padding: 0 24px;
+    color: var(--ink-2);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .reader-column {
+    max-width: calc(var(--reader-measure) + 48px);
+    margin: 0 auto;
+    padding: 36px 24px 24px;
+  }
+
+  .article-header {
+    margin-bottom: 28px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .article-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3.5vw, 31px);
+    font-weight: 600;
+    font-variation-settings: 'opsz' 36;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .article-byline {
+    margin: 10px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+
+  .reading-hint {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    color: var(--blue-pencil);
+  }
+
+  .reader-article {
+    font-family: var(--font-serif);
+    font-size: var(--reader-font-size);
+    line-height: var(--reader-line-height);
+    color: var(--ink);
+    outline: none;
+    cursor: text;
+  }
+
+  .reader-block {
+    margin: 0 0 1.05em;
+    padding: 2px 4px;
+    margin-left: -4px;
+    margin-right: -4px;
+    overflow-wrap: anywhere;
+  }
+
+  .block-h1 {
+    font-size: 1.38em;
+    font-weight: 600;
+    line-height: 1.32;
+    margin-top: 1.5em;
+    margin-bottom: 0.6em;
+  }
+
+  .block-h2 {
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.35;
+    margin-top: 1.4em;
+    margin-bottom: 0.55em;
+  }
+
+  .block-h3 {
+    font-size: 1.08em;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-top: 1.2em;
+    margin-bottom: 0.5em;
+  }
+
+  .block-quote {
+    border-left: 2.5px solid var(--rule-strong);
+    padding-left: 16px;
+    margin-left: 0;
+    color: var(--ink-2);
+    font-style: italic;
+  }
+
+  .block-pre {
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+    line-height: 1.55;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }
+
+  .block-list {
+    margin: 0 0 0.7em;
+    padding-left: 1.35em;
+  }
+
+  .block-li {
+    margin-bottom: 0.35em;
+  }
+
+  @media (max-width: 719px) {
+    .reader-topbar {
+      padding: 8px 12px;
+    }
+
+    .reader-column {
+      padding: 22px 16px 24px;
+    }
+
+    .font-label {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,195 @@
+:root {
+  color-scheme: light dark;
+
+  /* Palette — Light (porcelain paper with a faint cool-green cast & blue pencil) */
+  --paper: #f5f6f3;
+  --surface: #ffffff;
+  --surface-subtle: #ebede8;
+  --surface-hover: #e4e7e0;
+  --ink: #1d2026;
+  --ink-2: #4b505c;
+  --ink-3: #7a7f8c;
+  --rule: #e1e3de;
+  --rule-strong: #c7cac2;
+  --blue-pencil: #2c46d9;
+  --blue-pencil-hover: #2137b8;
+  --blue-wash: #e9edff;
+  --blue-wash-strong: #d5ddff;
+  --reading-wash: rgba(44, 70, 217, 0.06);
+  --danger: #b83227;
+  --danger-wash: #fcebe9;
+  --success: #1f6f43;
+  --success-wash: #e6f4ec;
+  --shadow-card: 0 12px 32px -4px rgba(20, 24, 33, 0.14), 0 2px 6px -1px rgba(20, 24, 33, 0.07);
+  --backdrop: rgba(20, 22, 26, 0.36);
+
+  /* Typography */
+  --font-serif: 'Literata Variable', Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
+  --font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  /* Reader defaults */
+  --reader-font-size: 19.5px;
+  --reader-line-height: 1.72;
+  --reader-measure: 65ch;
+
+  /* Layout */
+  --rail-width: 196px;
+  --tabbar-height: 58px;
+
+  /* Motion */
+  --ease-out-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-card: 180ms;
+  --duration-fast: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14161a;
+    --surface: #1b1e23;
+    --surface-subtle: #22262d;
+    --surface-hover: #2a2f38;
+    --ink: #e7e9ee;
+    --ink-2: #a9aebb;
+    --ink-3: #7d8290;
+    --rule: #2a2e35;
+    --rule-strong: #3b404a;
+    --blue-pencil: #8fa0ff;
+    --blue-pencil-hover: #a6b4ff;
+    --blue-wash: #1e2440;
+    --blue-wash-strong: #283159;
+    --reading-wash: rgba(143, 160, 255, 0.07);
+    --danger: #f06a5e;
+    --danger-wash: #331c1a;
+    --success: #5cc98a;
+    --success-wash: #162e22;
+    --shadow-card: 0 14px 36px -4px rgba(0, 0, 0, 0.55), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
+    --backdrop: rgba(8, 10, 14, 0.62);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-card: 0ms;
+    --duration-fast: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+#app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+a {
+  color: var(--blue-pencil);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue-pencil);
+  outline-offset: 2px;
+}
+
+/* CSS Custom Highlight API rules for the reader */
+::highlight(lo-active) {
+  background-color: var(--blue-wash-strong);
+  color: var(--ink);
+}
+
+::highlight(lo-saved) {
+  text-decoration: underline;
+  text-decoration-color: var(--blue-pencil);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+::highlight(lo-reading) {
+  background-color: var(--reading-wash);
+}
+
+::highlight(lo-reading-word) {
+  background-color: var(--blue-wash);
+  color: var(--ink);
+}
+
+/* Exam tag neutral chip */
+.exam-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* Visually hidden helper for screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
