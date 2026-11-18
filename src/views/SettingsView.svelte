@@ -138,10 +138,30 @@
     };
   });
 
+  const DEEPSEEK = AI_PRESETS[0];
+  let isCustom = $derived(baseUrl.trim() !== DEEPSEEK.baseUrl);
+  // What was typed under 「第三方」, kept while the user flips to DeepSeek and back.
+  let customDraft = { baseUrl: isCustomUrl(existingAi?.baseUrl) ? existingAi!.baseUrl : '', model: isCustomUrl(existingAi?.baseUrl) ? existingAi!.model : '' };
+  let baseUrlInputEl = $state<HTMLInputElement | null>(null);
+
+  function isCustomUrl(url?: string) {
+    return Boolean(url?.trim()) && url!.trim() !== DEEPSEEK.baseUrl;
+  }
+
   function applyPreset(preset: AiPreset) {
+    if (isCustom) customDraft = { baseUrl, model };
     baseUrl = preset.baseUrl;
     model = preset.model;
     aiNotice = null;
+  }
+
+  function useCustom() {
+    aiNotice = null;
+    if (!isCustom) {
+      baseUrl = customDraft.baseUrl;
+      model = customDraft.model;
+    }
+    baseUrlInputEl?.focus();
   }
 
   function saveAi(e: SubmitEvent) {
@@ -391,27 +411,28 @@
         </p>
       </div>
 
-      <div class="preset-row" role="group" aria-label="常用服务商预设">
-        {#each AI_PRESETS as preset}
-          <button
-            type="button"
-            class="preset-chip"
-            class:is-active={baseUrl.trim() === preset.baseUrl && model.trim() === preset.model}
-            onclick={() => applyPreset(preset)}
-          >
-            {preset.label}
-          </button>
-        {/each}
+      <div class="preset-row" role="group" aria-label="选择服务商">
+        <button type="button" class="preset-chip" class:is-active={!isCustom} onclick={() => applyPreset(DEEPSEEK)}>
+          {DEEPSEEK.label}
+        </button>
+        <button type="button" class="preset-chip" class:is-active={isCustom} onclick={useCustom}>第三方</button>
       </div>
+
+      {#if isCustom}
+        <p class="custom-hint">
+          支持任何兼容 OpenAI 接口的服务，例如中转站、自建网关或其他厂商。接口地址填服务商给的 Base URL，一般以 /v1 结尾；模型名按服务商后台显示的填写。如果测试提示无法访问，多半是该服务不允许浏览器直接调用（跨域）。
+        </p>
+      {/if}
 
       <form class="form-grid" onsubmit={saveAi}>
         <div class="field-group">
           <label class="field-label" for="ai-base-url">Base URL</label>
           <input
+            bind:this={baseUrlInputEl}
             id="ai-base-url"
             type="url"
             class="field-input"
-            placeholder="https://api.deepseek.com/v1"
+            placeholder={isCustom ? 'https://你的服务商地址/v1' : DEEPSEEK.baseUrl}
             bind:value={baseUrl}
           />
         </div>
@@ -445,7 +466,7 @@
             id="ai-model"
             type="text"
             class="field-input"
-            placeholder="deepseek-chat"
+            placeholder={isCustom ? '按服务商提供的模型名填写' : DEEPSEEK.model}
             bind:value={model}
           />
         </div>
@@ -772,6 +793,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 7px;
+  }
+
+  .custom-hint {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-2);
   }
 
   .preset-chip {

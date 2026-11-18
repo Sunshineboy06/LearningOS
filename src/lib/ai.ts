@@ -9,11 +9,10 @@ const BALANCE_ERROR =
 type Message = { role: 'system' | 'user'; content: string };
 
 export const AI_PRESETS: AiPreset[] = [
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { id: 'qwen', label: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  { id: 'kimi', label: 'Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
-  { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' }
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }
 ];
+// Any other OpenAI-compatible service (relays, gateways, other vendors) is entered by hand
+// under 「第三方」 in Settings.
 
 export function getAiSettings(): AiSettings | null {
   try {
@@ -91,7 +90,7 @@ export async function complete(
     } catch (error) {
       checkAborted(error);
       if (error instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        throw new AiError('cors', '浏览器无法访问 AI 服务，请检查服务地址和跨域设置');
+        throw new AiError('cors', '浏览器无法访问 AI 服务：请检查接口地址；第三方服务还需要允许浏览器跨域访问（CORS）');
       }
       throw new AiError('network', '无法连接 AI 服务，请检查网络后重试');
     }
