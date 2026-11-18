@@ -11,7 +11,7 @@ Three roles work in this folder at the same time. **Only touch files you own.**
 
 | Role | Owns |
 |---|---|
-| **Coordinator** (Claude) | `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`** |
+| **Coordinator** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`** |
 | **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**` |
 | **UI / "frontend"** (Antigravity) | `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**` |
 
