@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import {
+    countWords,
     findFormRanges,
     getArticle,
     getSavedWord,
@@ -29,10 +30,40 @@
   let { articleId, onBack, onGoSettings }: Props = $props();
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
+  const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.';
+  const DWELL_MS = 1500;
   const DEFAULT_FONT_SIZE = 19;
   const MIN_FONT_SIZE = 16;
   const MAX_FONT_SIZE = 25;
   const RATES = [0.8, 1, 1.2] as const;
+
+  function loadReadBlocks(id: string, blockCount: number, legacyProgress: number): Set<number> {
+    try {
+      const raw = localStorage.getItem(`${READ_BLOCKS_KEY_PREFIX}${id}`);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(
+            parsed.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < blockCount)
+          );
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (legacyProgress >= 0.99) {
+      return new Set(Array.from({ length: blockCount }, (_, i) => i));
+    }
+    return new Set();
+  }
+
+  function persistReadBlocks(id: string, indices: Set<number>) {
+    try {
+      localStorage.setItem(`${READ_BLOCKS_KEY_PREFIX}${id}`, JSON.stringify(Array.from(indices)));
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   function loadFontSize(): number {
     try {
@@ -49,6 +80,7 @@
   let article = $state<Article | undefined>(undefined);
   let loading = $state(true);
   let notFound = $state(false);
+  let progressRestored = $state(false);
   let fontSize = $state(loadFontSize());
   let articleEl = $state<HTMLElement | null>(null);
 
@@ -131,6 +163,7 @@
     let cancelled = false;
     loading = true;
     notFound = false;
+    progressRestored = false;
     article = undefined;
     closeCard(false);
     stopReading();
@@ -147,6 +180,7 @@
       await tick();
       if (cancelled) return;
       restoreProgress(loaded.progress);
+      progressRestored = true;
       await refreshSavedHighlights();
     });
 
@@ -166,16 +200,20 @@
     return unsub;
   });
 
-  // Persist scroll progress (throttled), report reading increments via logReading, and update active card position
+  // Persist scroll progress (for scroll restoration) and track viewport-based reading progress via IntersectionObserver
   $effect(() => {
     const current = article;
-    if (!current) return;
+    const rootEl = articleEl;
+    if (!current || !rootEl || !progressRestored) return;
 
     const targetId = current.id;
-    const totalWords = current.wordCount;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let lastSaved = current.progress;
-    let maxReported = current.progress >= 0.99 ? 1 : Math.max(0, current.progress);
+    const blockWordCounts = current.blocks.map((b) => countWords(b.text));
+    const computedTotal = blockWordCounts.reduce((sum, w) => sum + w, 0);
+    const totalWords = current.wordCount > 0 ? current.wordCount : computedTotal;
+
+    // 1. Scroll restoration state (kept separate from reading statistics)
+    let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastSavedScroll = current.progress;
 
     function computeScrollProgress(): number {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
@@ -183,13 +221,151 @@
       return Math.min(1, Math.max(0, window.scrollY / maxScroll));
     }
 
-    function reportIncrement(progress: number) {
-      if (progress <= maxReported || maxReported >= 1 || totalWords <= 0) return;
-      const clamped = Math.min(1, progress);
-      const deltaWords = Math.round((clamped - maxReported) * totalWords);
+    // 2. Viewport dwell reading tracker (1.5s dwell with block bottom in viewport)
+    const readBlocks = loadReadBlocks(targetId, current.blocks.length, current.progress);
+    let reportedWords = 0;
+    for (const idx of readBlocks) {
+      reportedWords += blockWordCounts[idx] ?? 0;
+    }
+    if (reportedWords > totalWords) reportedWords = totalWords;
+
+    const blockEls = new Map<number, HTMLElement>();
+    for (const el of rootEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
+      const idx = Number(el.dataset.blockIndex);
+      if (Number.isInteger(idx) && idx >= 0 && idx < current.blocks.length) {
+        blockEls.set(idx, el);
+      }
+    }
+
+    interface DwellEntry {
+      timer: ReturnType<typeof setTimeout> | null;
+      startedAt: number | null;
+      remainingMs: number;
+    }
+    const activeDwells = new Map<number, DwellEntry>();
+    const intersectingBlocks = new Set<number>();
+    let dwellCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function isBlockBottomInViewport(el: HTMLElement): boolean {
+      const rect = el.getBoundingClientRect();
+      if (rect.height === 0 && rect.width === 0) return false;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const topbar = document.querySelector('.reader-topbar');
+      const minY = topbar ? Math.max(0, topbar.getBoundingClientRect().bottom - 4) : 0;
+      return rect.bottom > minY && rect.bottom <= vh + 2 && rect.top < vh;
+    }
+
+    function markBlockRead(idx: number) {
+      activeDwells.delete(idx);
+      if (readBlocks.has(idx)) return;
+      readBlocks.add(idx);
+      persistReadBlocks(targetId, readBlocks);
+
+      if (totalWords <= 0 || reportedWords >= totalWords) return;
+      const blockWords = blockWordCounts[idx] ?? 0;
+      const deltaWords = Math.min(blockWords, totalWords - reportedWords);
       if (deltaWords >= 1) {
-        maxReported = clamped;
+        reportedWords += deltaWords;
         void logReading(targetId, deltaWords);
+      }
+    }
+
+    function clearBlockDwell(idx: number) {
+      const entry = activeDwells.get(idx);
+      if (!entry) return;
+      if (entry.timer) clearTimeout(entry.timer);
+      activeDwells.delete(idx);
+    }
+
+    function pauseAllDwells() {
+      const now = Date.now();
+      for (const entry of activeDwells.values()) {
+        if (entry.timer) {
+          clearTimeout(entry.timer);
+          entry.timer = null;
+        }
+        if (entry.startedAt !== null) {
+          entry.remainingMs = Math.max(0, entry.remainingMs - (now - entry.startedAt));
+          entry.startedAt = null;
+        }
+      }
+    }
+
+    function startOrResumeDwell(idx: number, el: HTMLElement) {
+      if (document.hidden || readBlocks.has(idx)) return;
+      let entry = activeDwells.get(idx);
+      if (!entry) {
+        entry = { timer: null, startedAt: null, remainingMs: DWELL_MS };
+        activeDwells.set(idx, entry);
+      }
+      if (entry.timer !== null) return;
+
+      const waitMs = Math.max(0, entry.remainingMs);
+      entry.startedAt = Date.now();
+      entry.timer = setTimeout(() => {
+        const cur = activeDwells.get(idx);
+        if (!cur) return;
+        cur.timer = null;
+        cur.startedAt = null;
+        if (document.hidden || !isBlockBottomInViewport(el)) return;
+        markBlockRead(idx);
+      }, waitMs);
+    }
+
+    function evaluateBlocks(candidateIndices: Iterable<number>) {
+      if (document.hidden) return;
+      for (const idx of candidateIndices) {
+        if (readBlocks.has(idx)) {
+          clearBlockDwell(idx);
+          continue;
+        }
+        const el = blockEls.get(idx);
+        if (!el) continue;
+        if (isBlockBottomInViewport(el)) {
+          startOrResumeDwell(idx, el);
+        } else {
+          clearBlockDwell(idx);
+        }
+      }
+    }
+
+    function evaluateAllIntersecting() {
+      evaluateBlocks(
+        intersectingBlocks.size > 0 ? intersectingBlocks : blockEls.keys()
+      );
+    }
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const changed: number[] = [];
+          for (const ioEntry of entries) {
+            const idx = Number((ioEntry.target as HTMLElement).dataset.blockIndex);
+            if (!Number.isInteger(idx)) continue;
+            if (ioEntry.isIntersecting) {
+              intersectingBlocks.add(idx);
+            } else {
+              intersectingBlocks.delete(idx);
+            }
+            changed.push(idx);
+          }
+          if (changed.length > 0) evaluateBlocks(changed);
+        },
+        { threshold: [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1] }
+      );
+      for (const el of blockEls.values()) {
+        observer.observe(el);
+      }
+    } else {
+      evaluateBlocks(blockEls.keys());
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        pauseAllDwells();
+      } else {
+        evaluateAllIntersecting();
       }
     }
 
@@ -208,27 +384,49 @@
         }
       }
 
-      if (timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        const p = computeScrollProgress();
-        if (Math.abs(p - lastSaved) >= 0.005) {
-          lastSaved = p;
-          void updateProgress(targetId, p);
-        }
-        reportIncrement(p);
-      }, 350);
+      if (!dwellCheckTimer) {
+        dwellCheckTimer = setTimeout(() => {
+          dwellCheckTimer = null;
+          evaluateAllIntersecting();
+        }, 120);
+      }
+
+      if (!scrollTimer) {
+        scrollTimer = setTimeout(() => {
+          scrollTimer = null;
+          const p = computeScrollProgress();
+          if (Math.abs(p - lastSavedScroll) >= 0.005) {
+            lastSavedScroll = p;
+            void updateProgress(targetId, p);
+          }
+        }, 350);
+      }
+    }
+
+    function onResize() {
+      evaluateAllIntersecting();
     }
 
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
+      observer?.disconnect();
       window.removeEventListener('scroll', onScroll);
-      if (timer) clearTimeout(timer);
-      const finalProgress = computeScrollProgress();
-      if (Math.abs(finalProgress - lastSaved) >= 0.005) {
-        void updateProgress(targetId, finalProgress);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (scrollTimer) clearTimeout(scrollTimer);
+      if (dwellCheckTimer) clearTimeout(dwellCheckTimer);
+      for (const entry of activeDwells.values()) {
+        if (entry.timer) clearTimeout(entry.timer);
       }
-      reportIncrement(finalProgress);
+      activeDwells.clear();
+
+      const finalScrollProgress = computeScrollProgress();
+      if (Math.abs(finalScrollProgress - lastSavedScroll) >= 0.005) {
+        void updateProgress(targetId, finalScrollProgress);
+      }
     };
   });
 
