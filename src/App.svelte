@@ -16,6 +16,7 @@
     | { name: 'words' }
     | { name: 'review' }
     | { name: 'settings' }
+    | { name: 'sites' }
     | { name: 'import' };
 
   type LazyRouteName = Exclude<Route['name'], 'library'>;
@@ -27,6 +28,7 @@
     if (clean === '/review') return { name: 'review' };
     if (clean === '/settings') return { name: 'settings' };
     if (clean === '/import') return { name: 'import' };
+    if (clean === '/sites') return { name: 'sites' };
     if (clean.startsWith('/read/')) {
       const id = decodeURIComponent(clean.slice('/read/'.length)).split('/')[0];
       if (id) return { name: 'read', id };
@@ -44,6 +46,7 @@
   let LoadedReview = $state<typeof import('./views/ReviewView.svelte').default | null>(null);
   let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
   let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
+  let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
 
   const inflightViews = new Map<LazyRouteName, Promise<void>>();
   let routeSeq = 0;
@@ -53,6 +56,7 @@
     if (name === 'words') return LoadedWords !== null;
     if (name === 'review') return LoadedReview !== null;
     if (name === 'settings') return LoadedSettings !== null;
+    if (name === 'sites') return LoadedSites !== null;
     return LoadedImport !== null;
   }
 
@@ -66,6 +70,7 @@
       else if (name === 'words') LoadedWords = (await import('./views/WordsView.svelte')).default;
       else if (name === 'review') LoadedReview = (await import('./views/ReviewView.svelte')).default;
       else if (name === 'settings') LoadedSettings = (await import('./views/SettingsView.svelte')).default;
+      else if (name === 'sites') LoadedSites = (await import('./views/SitesView.svelte')).default;
       else LoadedImport = (await import('./views/ImportView.svelte')).default;
     })().finally(() => {
       inflightViews.delete(name);
@@ -201,8 +206,11 @@
     };
   });
 
-  const NAV_ITEMS: { id: 'library' | 'words' | 'review' | 'settings'; label: string; hash: string; icon: IconName }[] = [
+  type NavId = 'library' | 'sites' | 'words' | 'review' | 'settings';
+
+  const NAV_ITEMS: { id: NavId; label: string; hash: string; icon: IconName }[] = [
     { id: 'library', label: '书架', hash: '#/', icon: 'library' },
+    { id: 'sites', label: '发现', hash: '#/sites', icon: 'compass' },
     { id: 'words', label: '词本', hash: '#/words', icon: 'words' },
     { id: 'review', label: '复习', hash: '#/review', icon: 'review' },
     { id: 'settings', label: '设置', hash: '#/settings', icon: 'settings' }
@@ -213,7 +221,7 @@
     return route.name === id;
   }
 
-  function badgeValue(id: 'library' | 'words' | 'review' | 'settings'): string | null {
+  function badgeValue(id: NavId): string | null {
     if (id === 'words' && savedCount > 0) {
       return savedCount > 999 ? '999+' : String(savedCount);
     }
@@ -297,6 +305,8 @@
         focusSection={settingsFocus}
         onFocusHandled={() => (settingsFocus = null)}
       />
+    {:else if route.name === 'sites' && LoadedSites}
+      <LoadedSites />
     {:else if route.name === 'import' && LoadedImport}
       <LoadedImport
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
@@ -580,7 +590,7 @@
       -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid var(--rule);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
     }
 
     .tab-item {

@@ -25,7 +25,8 @@
     | 'copy'
     | 'check'
     | 'external'
-    | 'translate';
+    | 'translate'
+    | 'compass';
 
   interface Props {
     name: IconName;
@@ -54,6 +55,9 @@
   {:else if name === 'review'}
     <path d="M20 12a8 8 0 1 1-3-6.2" />
     <path d="M20 4v5h-5" />
+  {:else if name === 'compass'}
+    <circle cx="12" cy="12" r="9" />
+    <path d="m15.5 8.5-2 5-5 2 2-5z" />
   {:else if name === 'settings'}
     <circle cx="12" cy="12" r="3" />
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />
