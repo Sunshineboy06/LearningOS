@@ -45,8 +45,12 @@ describe('public contract', () => {
   });
 
   it('home stats reflect logged reading and saved words', async () => {
-    await lib.logReading('a', 120);
-    await lib.logReading('a', 30);
+    // Reading is capped per article by its wordCount, so log against a real stored article.
+    const text = Array.from({ length: 200 }, (_, i) => `word${i}`).join(' ') + '.';
+    const article = await lib.importText(text, 'Stats fixture');
+    expect(article.wordCount).toBeGreaterThanOrEqual(150);
+    await lib.logReading(article.id, 120);
+    await lib.logReading(article.id, 30);
     const s = await lib.getHomeStats();
     expect(s.todayWordsRead).toBe(150);
     expect(s.last14Days).toHaveLength(14);
