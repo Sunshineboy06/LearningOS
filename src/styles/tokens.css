@@ -43,6 +43,7 @@
   --nav-active-bg: #ffffff;
   --nav-active-shadow: 0 4px 12px -6px rgba(40, 40, 120, 0.35);
   --btn-bg: var(--green-800);
+  --btn-hover-bg: var(--green-700);
   --btn-fg: #ffffff;
   --card-tag-bg: var(--green-800);
   --card-tag-fg: var(--brass-soft);
@@ -210,7 +211,7 @@
     --green-wash: #1d2f27;
     --brass: #dfaf5e;
     --brass-ink: #dfaf5e;
-    --brass-soft: #594626;
+    --brass-soft: #48381f;
     --brass-wash: #2d2619;
     --paper: #141613;
     --paper-2: #191c18;
@@ -234,6 +235,7 @@
     --nav-active-bg: #2a3028;
     --nav-active-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.6);
     --btn-bg: #2a5340;
+    --btn-hover-bg: #224535;
     --btn-fg: #f5f7f5;
     --card-tag-bg: #2a5340;
     --card-tag-fg: #ecdcb6;
@@ -252,7 +254,7 @@
     --green-wash: #1f2642;
     --brass: #ff8c6e;
     --brass-ink: #ff8c6e;
-    --brass-soft: #63342a;
+    --brass-soft: #522b23;
     --brass-wash: #301f1f;
     --paper: #121520;
     --paper-2: #171b29;
@@ -270,6 +272,7 @@
     --nav-bg: rgba(26, 31, 48, 0.72);
     --nav-active-bg: #262d45;
     --btn-bg: #3b4fb3;
+    --btn-hover-bg: #31439e;
     --btn-fg: #ffffff;
     --card-tag-bg: #3b4fb3;
     --card-tag-fg: #ffd2c4;
@@ -283,7 +286,7 @@
     --green-wash: #17302e;
     --brass: #f7b24d;
     --brass-ink: #f7b24d;
-    --brass-soft: #5c401b;
+    --brass-soft: #4a3416;
     --brass-wash: #2e2417;
     --paper: #111919;
     --paper-2: #162020;
@@ -301,6 +304,7 @@
     --nav-bg: rgba(25, 37, 37, 0.72);
     --nav-active-bg: #243434;
     --btn-bg: #138076;
+    --btn-hover-bg: #0f6b63;
     --btn-fg: #ffffff;
     --card-tag-bg: #0f6b63;
     --card-tag-fg: #ffecd2;
@@ -314,7 +318,7 @@
     --green-wash: #242044;
     --brass: #ffad57;
     --brass-ink: #ffad57;
-    --brass-soft: #5e3d1e;
+    --brass-soft: #4c3118;
     --brass-wash: #302318;
     --paper: #141321;
     --paper-2: #191829;
@@ -332,6 +336,7 @@
     --nav-bg: rgba(29, 27, 48, 0.72);
     --nav-active-bg: #2a2744;
     --btn-bg: #5b4fe0;
+    --btn-hover-bg: #4b3fc4;
     --btn-fg: #ffffff;
     --card-tag-bg: #4b3fc4;
     --card-tag-fg: #ffe8cc;

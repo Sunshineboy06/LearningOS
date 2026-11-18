@@ -36,7 +36,7 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--green-700);
+  background: var(--btn-hover-bg);
   border-color: transparent;
 }
 

@@ -1072,6 +1072,7 @@
             <button
               type="button"
               class="btn entry-btn"
+              class:btn-primary={!featured.saved}
               class:is-saved={featured.saved}
               disabled={featuredSaving}
               onmouseenter={() => {
@@ -1615,7 +1616,7 @@
   }
 
   .import button:hover:not(:disabled) {
-    background: var(--green-700);
+    background: var(--btn-hover-bg);
   }
 
   .import-expanded {
@@ -2194,10 +2195,22 @@
     cursor: pointer;
   }
 
+  .entry-btn:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    border-color: transparent;
+    color: var(--btn-fg);
+  }
+
   .entry-btn.is-saved {
     background: var(--brass-wash);
     color: var(--green-800);
     box-shadow: inset 0 0 0 1px var(--brass-soft);
+  }
+
+  .entry-btn.is-saved:hover:not(:disabled) {
+    background: var(--brass-soft);
+    border-color: transparent;
+    color: var(--green-800);
   }
 
   .entry-btn:disabled {

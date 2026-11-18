@@ -130,12 +130,12 @@
   }
 
   .tool-btn.is-primary:hover {
-    background: var(--green-700);
+    background: var(--btn-hover-bg);
     color: var(--btn-fg);
   }
 
   .tool-btn.is-copied {
-    color: var(--green-700);
+    color: var(--green-800);
     background: var(--green-wash);
     font-weight: 600;
   }

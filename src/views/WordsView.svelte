@@ -636,7 +636,7 @@
 
   @media (prefers-color-scheme: dark) {
     .undo-btn {
-      color: var(--brass);
+      color: var(--btn-hover-bg);
     }
   }
 

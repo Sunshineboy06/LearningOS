@@ -780,7 +780,7 @@
   }
 
   .card-save-btn:hover:not(:disabled) {
-    background: var(--green-700);
+    background: var(--btn-hover-bg);
   }
 
   .card-save-btn.is-saved {
@@ -788,6 +788,11 @@
     color: var(--green-800);
     border: 1px solid var(--brass-soft);
     box-shadow: none;
+  }
+
+  .card-save-btn.is-saved:hover:not(:disabled) {
+    background: var(--brass-soft);
+    color: var(--green-800);
   }
 
   .card-save-btn.is-pulsing {

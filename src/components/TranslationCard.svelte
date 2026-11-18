@@ -606,7 +606,7 @@
   }
 
   .btn-main:hover {
-    background: var(--green-700);
+    background: var(--btn-hover-bg);
   }
 
   .btn-main.is-copied {
@@ -614,5 +614,10 @@
     color: var(--green-800);
     border: 1px solid var(--brass-soft);
     box-shadow: none;
+  }
+
+  .btn-main.is-copied:hover {
+    background: var(--brass-soft);
+    color: var(--green-800);
   }
 </style>
