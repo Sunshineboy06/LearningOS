@@ -61,6 +61,7 @@ export {
 } from './tts';
 
 // AI (user's own OpenAI-compatible key, called directly from the browser).
+export { FREE_AI } from './ai-hosts'; // free signup option shown under the AI settings
 export {
   AI_PRESETS, // AiPreset[]
   getAiSettings, // () => AiSettings | null

@@ -1,3 +1,4 @@
+import { CORS_PROXY_HOSTS } from './ai-hosts';
 import { AiError, type AiPreset, type AiSettings, type ContextMeaning } from './types';
 
 const KEY = 'lo.ai';
@@ -72,6 +73,10 @@ export function chatEndpoint(baseUrl: string): string {
   try {
     const target = new URL(clean);
     const here = new URL(location.href);
+    if (target.protocol === 'https:' && CORS_PROXY_HOSTS.includes(target.hostname) && isLoopback(here.hostname)) {
+      const path = target.pathname.replace(/\/+$/, '');
+      return new URL(`ai-proxy/${target.hostname}${path}/chat/completions`, document.baseURI).href;
+    }
     if (
       target.protocol === 'http:' &&
       isLoopback(target.hostname) &&
@@ -146,7 +151,7 @@ export async function complete(
   }
   if (!response.ok) {
     const providerError = asRecord(data?.error);
-    const providerMessage = providerError?.message ?? data?.message ?? data?.error ?? body;
+    const providerMessage = providerError?.message ?? data?.message ?? data?.msg ?? data?.error ?? body;
     const redacted = typeof providerMessage === 'string' ? providerMessage.replaceAll(apiKey, '[已隐藏]').trim() : '';
     const detail = Array.from(redacted).slice(0, 120).join('');
     const errorFields = [providerError?.code, providerError?.type, data?.code, redacted]

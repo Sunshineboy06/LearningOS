@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
 import { request, type IncomingMessage, type ServerResponse } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { CORS_PROXY_HOSTS } from './src/lib/ai-hosts';
 import { join, relative } from 'node:path';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -40,19 +42,25 @@ function precacheManifest(): Plugin {
 // preview server, `<app>/local-ai/<port>/v1/...` is forwarded to `http://127.0.0.1:<port>/v1/...`:
 // same-origin for the browser, so no CORS is involved. Only loopback targets are reachable, and
 // no CORS headers are added, so other websites cannot use the forwarder.
+// The same goes for a short allow-list of remote services that reject CORS (CORS_PROXY_HOSTS):
+// `<app>/ai-proxy/<host>/...` is forwarded to `https://<host>/...`.
 const LOCAL_AI = /^\/local-ai\/(\d{2,5})(\/.*)?$/;
+const REMOTE_AI = /^\/ai-proxy\/([a-z0-9.-]+)(\/.*)?$/;
 
 function localAiForwarder(): Plugin {
-  const handle: Connect.NextHandleFunction = (req: IncomingMessage, res: ServerResponse, next) => {
-    const match = LOCAL_AI.exec(req.url ?? '');
-    if (!match) return next();
-    const port = Number(match[1]);
-    if (port < 1 || port > 65535) return next();
-    const headers = { ...req.headers, host: `127.0.0.1:${port}` };
+  const forward = (
+    req: IncomingMessage,
+    res: ServerResponse,
+    target: { secure: boolean; host: string; port?: number; path: string },
+    failure: string
+  ) => {
+    const headers = { ...req.headers, host: target.port ? `${target.host}:${target.port}` : target.host };
     delete headers.origin;
     delete headers.referer;
-    const upstream = request(
-      { host: '127.0.0.1', port, method: req.method, path: match[2] || '/', headers },
+    delete headers.cookie;
+    const send = target.secure ? httpsRequest : request;
+    const upstream = send(
+      { host: target.host, port: target.port, method: req.method, path: target.path, headers },
       (up) => {
         res.writeHead(up.statusCode ?? 502, up.headers);
         up.pipe(res);
@@ -61,9 +69,26 @@ function localAiForwarder(): Plugin {
     upstream.on('error', () => {
       if (res.headersSent) return res.destroy();
       res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: `本机端口 ${port} 上没有运行的 AI 服务` } }));
+      res.end(JSON.stringify({ error: { message: failure } }));
     });
     req.pipe(upstream);
+  };
+
+  const handle: Connect.NextHandleFunction = (req: IncomingMessage, res: ServerResponse, next) => {
+    const url = req.url ?? '';
+    const local = LOCAL_AI.exec(url);
+    if (local) {
+      const port = Number(local[1]);
+      if (port < 1 || port > 65535) return next();
+      return forward(req, res, { secure: false, host: '127.0.0.1', port, path: local[2] || '/' },
+        `本机端口 ${port} 上没有运行的 AI 服务`);
+    }
+    const remote = REMOTE_AI.exec(url);
+    if (remote && CORS_PROXY_HOSTS.includes(remote[1])) {
+      return forward(req, res, { secure: true, host: remote[1], path: remote[2] || '/' },
+        '无法连接 AI 服务，请检查网络后重试');
+    }
+    next();
   };
   return {
     name: 'learningos-local-ai',
