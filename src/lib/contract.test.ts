@@ -33,8 +33,11 @@ describe('public contract', () => {
     const article = await lib.getArticle(list[0].id);
     expect(article?.blocks.length).toBeGreaterThan(0);
 
-    const hit = await lib.lookup('Consolidated');
+    // Real ECDICT data: "consolidated" is its own adjective headword, so probe a verb form.
+    const hit = await lib.lookup('Consolidates');
     expect(hit.entry?.word).toBe('consolidate');
+    expect((await lib.lookup('went')).entry?.word).toBe('go'); // irregular, across shards
+    expect((await lib.lookup('zzqxj')).entry).toBeNull();
     await lib.saveWord(hit.entry!, { articleId: list[0].id, articleTitle: list[0].title, sentence: 'Memories consolidate.' });
     expect((await lib.savedForms()).has('consolidating')).toBe(true);
     expect(await lib.dueCount()).toBeGreaterThan(0);

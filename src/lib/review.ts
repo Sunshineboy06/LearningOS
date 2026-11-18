@@ -1,26 +1,40 @@
+import { fsrs } from 'ts-fsrs';
+import { db } from './db';
 import type { Rating, SavedWord } from './types';
-import { getSavedWord, listSavedWords } from './words';
+import { cardFromSrs, srsFromCard, updateWordSrs } from './words';
 
-// STUB: fixed intervals. Codex replaces with ts-fsrs scheduling and persists the new state.
+const scheduler = fsrs({ enable_fuzz: true });
 
-const STUB_DAYS: Record<Rating, number> = { 1: 0, 2: 1, 3: 3, 4: 7 };
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const MONTH = 30 * DAY;
+const YEAR = 365 * DAY;
+
+function formatInterval(milliseconds: number): string {
+  if (milliseconds < HOUR) return `${Math.max(1, Math.round(milliseconds / MINUTE))} 分钟`;
+  if (milliseconds < DAY) return `${Math.round(milliseconds / HOUR)} 小时`;
+  if (milliseconds < WEEK) return `${Math.round(milliseconds / DAY)} 天`;
+  if (milliseconds < MONTH) return `${Math.round(milliseconds / WEEK)} 周`;
+  if (milliseconds < YEAR) return `${Math.round(milliseconds / MONTH)} 个月`;
+  return `${Math.round(milliseconds / YEAR * 10) / 10} 年`;
+}
 
 export async function dueWords(now = Date.now()): Promise<SavedWord[]> {
-  return (await listSavedWords()).filter((w) => w.srs.due <= now).sort((a, b) => a.srs.due - b.srs.due);
+  return db.words.where('srs.due').belowOrEqual(now).toArray();
 }
 
 export async function dueCount(now = Date.now()): Promise<number> {
-  return (await dueWords(now)).length;
+  return db.words.where('srs.due').belowOrEqual(now).count();
 }
 
 export async function reviewWord(word: string, rating: Rating, now = Date.now()): Promise<SavedWord> {
-  const w = await getSavedWord(word);
-  if (!w) throw new Error(`not saved: ${word}`);
-  const days = STUB_DAYS[rating];
-  w.srs = { ...w.srs, reps: w.srs.reps + 1, due: now + (days === 0 ? 60_000 : days * 86_400_000), lastReview: now, state: 2 };
-  return w;
+  return updateWordSrs(word, (state) => srsFromCard(scheduler.next(cardFromSrs(state), now, rating).card));
 }
 
-export function previewIntervals(_word: SavedWord, _now = Date.now()): Record<Rating, string> {
-  return { 1: '1 分钟', 2: '1 天', 3: '3 天', 4: '7 天' };
+export function previewIntervals(word: SavedWord, now = Date.now()): Record<Rating, string> {
+  const preview = scheduler.repeat(cardFromSrs(word.srs), now);
+  const interval = (rating: Rating) => formatInterval(preview[rating].card.due.getTime() - now);
+  return { 1: interval(1), 2: interval(2), 3: interval(3), 4: interval(4) };
 }

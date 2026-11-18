@@ -1,54 +1,104 @@
-import type { DictEntry, SavedWord, WordContext } from './types';
+import { createEmptyCard, type Card } from 'ts-fsrs';
+import { db } from './db';
 import { createSignal } from './events';
+import type { DictEntry, SavedWord, SrsState, WordContext } from './types';
 
-// STUB: in-memory word book. Codex: persist in IndexedDB; initialise srs with ts-fsrs createEmptyCard.
+// FSRS also tracks the current learning step. Keep it with the stored state so
+// a card resumes the same short-term schedule after reloading.
+type StoredSrsState = SrsState & { learningSteps?: number };
 
-const store = new Map<string, SavedWord>();
 const changed = createSignal();
 export const onWordsChanged = changed.subscribe;
 
-const emptySrs = (now: number): SavedWord['srs'] => ({
-  due: now,
-  stability: 0,
-  difficulty: 0,
-  elapsedDays: 0,
-  scheduledDays: 0,
-  reps: 0,
-  lapses: 0,
-  state: 0
-});
+export function srsFromCard(card: Card): StoredSrsState {
+  return {
+    due: card.due.getTime(),
+    stability: card.stability,
+    difficulty: card.difficulty,
+    elapsedDays: card.elapsed_days,
+    scheduledDays: card.scheduled_days,
+    learningSteps: card.learning_steps,
+    reps: card.reps,
+    lapses: card.lapses,
+    state: card.state,
+    lastReview: card.last_review?.getTime()
+  };
+}
+
+export function cardFromSrs(state: StoredSrsState): Card {
+  return {
+    due: new Date(state.due),
+    stability: state.stability,
+    difficulty: state.difficulty,
+    elapsed_days: state.elapsedDays,
+    scheduled_days: state.scheduledDays,
+    learning_steps: state.learningSteps ?? 0,
+    reps: state.reps,
+    lapses: state.lapses,
+    state: state.state,
+    last_review: state.lastReview === undefined ? undefined : new Date(state.lastReview)
+  };
+}
+
+function plainEntry(entry: DictEntry): DictEntry {
+  // IndexedDB cannot clone the proxies Svelte uses for reactive state.
+  return {
+    ...entry,
+    senses: entry.senses.map(({ pos, meaning }) => ({ pos, meaning })),
+    tags: [...entry.tags],
+    forms: [...entry.forms]
+  };
+}
 
 export async function saveWord(entry: DictEntry, ctx: Omit<WordContext, 'addedAt'>): Promise<SavedWord> {
-  const now = Date.now();
   const key = entry.word.toLowerCase();
-  const existing = store.get(key);
-  const context: WordContext = { ...ctx, addedAt: now };
-  const saved: SavedWord = existing
-    ? {
-        ...existing,
-        contexts: existing.contexts.some((c) => c.sentence === ctx.sentence) ? existing.contexts : [context, ...existing.contexts]
-      }
-    : { word: key, entry, contexts: [context], savedAt: now, srs: emptySrs(now) };
-  store.set(key, saved);
-  changed.emit();
+  const { saved, updated } = await db.transaction('rw', db.words, async () => {
+    const existing = await db.words.get(key);
+    if (existing?.contexts.some((context) => context.sentence === ctx.sentence)) {
+      return { saved: existing, updated: false };
+    }
+
+    const now = Date.now();
+    const context = { ...ctx, addedAt: now };
+    const saved: SavedWord = existing
+      ? { ...existing, contexts: [context, ...existing.contexts] }
+      : { word: key, entry: plainEntry(entry), contexts: [context], savedAt: now, srs: createEmptyCard(now, srsFromCard) };
+    await db.words.put(saved);
+    return { saved, updated: true };
+  });
+  if (updated) changed.emit();
   return saved;
 }
 
 export async function unsaveWord(word: string): Promise<void> {
-  store.delete(word.toLowerCase());
-  changed.emit();
+  if (await db.words.where('word').equals(word.toLowerCase()).delete()) changed.emit();
 }
 
 export async function getSavedWord(word: string): Promise<SavedWord | undefined> {
-  return store.get(word.toLowerCase());
+  return db.words.get(word.toLowerCase());
 }
 
 export async function listSavedWords(): Promise<SavedWord[]> {
-  return [...store.values()].sort((a, b) => b.savedAt - a.savedAt);
+  return db.words.orderBy('savedAt').reverse().toArray();
 }
 
 export async function savedForms(): Promise<Set<string>> {
   const forms = new Set<string>();
-  for (const w of store.values()) for (const f of w.entry.forms) forms.add(f.toLowerCase());
+  await db.words.each(({ word, entry }) => {
+    forms.add(word);
+    for (const form of entry.forms) forms.add(form.toLowerCase());
+  });
   return forms;
+}
+
+export async function updateWordSrs(word: string, update: (state: SrsState) => SrsState): Promise<SavedWord> {
+  const saved = await db.transaction('rw', db.words, async () => {
+    const existing = await db.words.get(word.toLowerCase());
+    if (!existing) throw new Error(`词本里没有“${word}”`);
+    const saved = { ...existing, srs: update(existing.srs) };
+    await db.words.put(saved);
+    return saved;
+  });
+  changed.emit();
+  return saved;
 }

@@ -1,47 +1,65 @@
 import type { WordHit } from './types';
 
-// STUB-QUALITY but functional. Codex: harden and test (hyphenation, apostrophes,
-// caretPositionFromPoint vs caretRangeFromPoint, clicks between words).
+const WORD = /[A-Za-z]+(?:['’\u2010\u2011-][A-Za-z]+)*/g;
+const ABBREVIATION = /\b(?:e\.g|i\.e|et\s+al|figs?|dr|mr|mrs|ms|prof|no|vs)\.$/i;
+const SENTENCE_END = /[.!?]+["'”’\])}]*(?=\s|$)/g;
 
-const WORD = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
-
-function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+function caretAt(document: Document, x: number, y: number): { node: Node; offset: number } | null {
   const doc = document as Document & {
     caretPositionFromPoint?(x: number, y: number): { offsetNode: Node; offset: number } | null;
     caretRangeFromPoint?(x: number, y: number): Range | null;
   };
-  if (doc.caretPositionFromPoint) {
-    const p = doc.caretPositionFromPoint(x, y);
-    return p ? { node: p.offsetNode, offset: p.offset } : null;
-  }
-  if (doc.caretRangeFromPoint) {
-    const r = doc.caretRangeFromPoint(x, y);
-    return r ? { node: r.startContainer, offset: r.startOffset } : null;
-  }
-  return null;
+  const position = doc.caretPositionFromPoint?.(x, y);
+  if (position) return { node: position.offsetNode, offset: position.offset };
+  const range = doc.caretRangeFromPoint?.(x, y);
+  return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
 export function wordAtPoint(x: number, y: number, root: HTMLElement): WordHit | null {
-  const caret = caretAt(x, y);
+  const doc = root.ownerDocument;
+  const caret = caretAt(doc, x, y);
   if (!caret || caret.node.nodeType !== Node.TEXT_NODE || !root.contains(caret.node)) return null;
   const node = caret.node as Text;
   const text = node.data;
   for (const m of text.matchAll(WORD)) {
-    const start = m.index ?? 0;
+    const start = m.index;
     const end = start + m[0].length;
-    if (caret.offset >= start && caret.offset <= end) return { node, start, end, word: m[0] };
+    if (caret.offset < start) break;
+    if (caret.offset > end) continue;
+    const range = doc.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    // The browser can return the nearest caret even when the click is in a margin.
+    if (Array.from(range.getClientRects?.() ?? []).some((rect) =>
+      rect.width > 0 && rect.height > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    )) {
+      return { node, start, end, word: m[0] };
+    }
   }
   return null;
 }
 
+export function* sentenceRanges(text: string): IterableIterator<{ start: number; end: number }> {
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_END)) {
+    const end = match.index + match[0].length;
+    if (match[0] === '.' && ABBREVIATION.test(text.slice(Math.max(start, end - 16), end))) continue;
+    const leading = text.slice(start, end).search(/\S/);
+    if (leading >= 0) yield { start: start + leading, end };
+    start = end;
+  }
+  const rest = text.slice(start);
+  const leading = rest.search(/\S/);
+  if (leading >= 0) yield { start: start + leading, end: start + rest.trimEnd().length };
+}
+
 export function sentenceAt(text: string, index: number): string {
-  const before = text.slice(0, index);
-  const startMatch = before.match(/.*[.!?]["”’)]?\s+/s);
-  const start = startMatch ? startMatch[0].length : 0;
-  const rest = text.slice(index);
-  const endMatch = rest.match(/[.!?]["”’)]?(\s|$)/);
-  const end = endMatch && endMatch.index !== undefined ? index + endMatch.index + endMatch[0].trimEnd().length : text.length;
-  return text.slice(start, end).trim();
+  let sentence = '';
+  for (const { start, end } of sentenceRanges(text)) {
+    sentence = text.slice(start, end);
+    if (index < end) break;
+  }
+  return sentence;
 }
 
 export function countWords(text: string): number {
@@ -51,14 +69,16 @@ export function countWords(text: string): number {
 export function findFormRanges(root: HTMLElement, forms: Set<string>): Range[] {
   const ranges: Range[] = [];
   if (forms.size === 0) return ranges;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const node = n as Text;
     for (const m of node.data.matchAll(WORD)) {
-      if (!forms.has(m[0].toLowerCase())) continue;
-      const r = document.createRange();
-      r.setStart(node, m.index ?? 0);
-      r.setEnd(node, (m.index ?? 0) + m[0].length);
+      const form = m[0].toLowerCase().replace(/’/g, "'").replace(/[\u2010\u2011]/g, '-');
+      if (!forms.has(form)) continue;
+      const r = doc.createRange();
+      r.setStart(node, m.index);
+      r.setEnd(node, m.index + m[0].length);
       ranges.push(r);
     }
   }

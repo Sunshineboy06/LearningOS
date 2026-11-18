@@ -1,0 +1,10 @@
+{
+  "source": "https://github.com/skywind3000/ECDICT",
+  "sourceCommit": "39cfb9672c0906b63569e0453c2e6abfb9ab182a",
+  "sourceBlob": "0e527e22e0e0d22f012b0ed251a8dddd5891773b",
+  "licence": "MIT",
+  "licenceFile": "LICENSE-ECDICT.txt",
+  "entryCount": 58226,
+  "buildDate": "2026-11-18",
+  "rankLimit": 60000
+}

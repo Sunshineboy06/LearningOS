@@ -1,0 +1,11 @@
+word,phonetic,definition,translation,pos,collins,oxford,tag,bnc,frq,exchange,detail,audio
+gadget,/ˈɡædʒɪt/,"a small ""useful"" device, usually portable","n. 小工具\n[网络] 小工具。\n[计] 桌面小组件\nabbr. 缩写, 简称",,2,1,cet4 ky,0,0,s:GADGETS/s:gadgets,,
+go,ɡəʊ,move,"vi. 去, 走\nint. 出发",,0,0,,20,100,i:going/p:went/d:gone/3:goes,,
+Went,,already travelled,v. 走过,,0,0,,60001,60001,0:go/1:p,,
+runner,,person who runs,n. 跑步者,,0,0,toefl,0,0,0:run/1:r/s:runners,,
+fresco,,mural,n. 湿壁画,,1,0,,0,0,s:frescoes/f:frescos,,
+OxfordOnly,,test,仅牛津,,0,1,,0,0,,,
+boundary,,test,边界,,0,0,,0,60000,,,
+pastLimit,,test,不选中,,0,0,,0,60001,,,
+multi word,,test,包含空格,,0,0,gre,1,1,,,
+empty,,test,,,0,0,gre,1,1,,,

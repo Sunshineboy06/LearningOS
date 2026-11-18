@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { countWords, findFormRanges, sentenceAt, wordAtPoint } from './text';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, 'caretRangeFromPoint');
+  Reflect.deleteProperty(document, 'caretPositionFromPoint');
+});
+
+function paragraph(text: string): { root: HTMLElement; node: Text } {
+  const root = document.createElement('p');
+  const node = document.createTextNode(text);
+  root.append(node);
+  return { root, node };
+}
+
+describe('wordAtPoint', () => {
+  it('returns an intact hyphenated token from the Chrome caret API and rejects adjacent whitespace', () => {
+    const { root, node } = paragraph('state-of-the-art result');
+    const caret = document.createRange();
+    caret.setStart(node, 16);
+    Object.defineProperty(document, 'caretRangeFromPoint', { configurable: true, value: () => caret });
+    vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(caret.cloneRange(), {
+      getClientRects: () => [new DOMRect(10, 10, 100, 15)]
+    }));
+
+    expect(wordAtPoint(108, 15, root)).toEqual({ node, start: 0, end: 16, word: 'state-of-the-art' });
+    expect(wordAtPoint(112, 15, root)).toBeNull();
+    expect(wordAtPoint(104, 27, root)).toBeNull();
+  });
+
+  it('accepts the Firefox caret API and preserves curly apostrophes', () => {
+    const { root, node } = paragraph('We don’t leave.');
+    Object.defineProperty(document, 'caretPositionFromPoint', {
+      configurable: true, value: () => ({ offsetNode: node, offset: 6 })
+    });
+    const range = document.createRange();
+    vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(range.cloneRange(), {
+      getClientRects: () => [new DOMRect(20, 5, 40, 20)]
+    }));
+
+    expect(wordAtPoint(30, 10, root)).toEqual({ node, start: 3, end: 8, word: 'don’t' });
+  });
+});
+
+it('retrieves the full sentence with abbreviations and a decimal', () => {
+  const subject = 'Dr. Lee et al. cited Fig. 2, e.g. the 3.5 value (i.e. half).';
+  const text = `Earlier sentence. ${subject} “Next one!”`;
+  for (const word of ['Lee', 'cited', 'Fig', 'value', 'half']) {
+    expect(sentenceAt(text, text.indexOf(word))).toBe(subject);
+  }
+  expect(sentenceAt(text, text.indexOf('Next'))).toBe('“Next one!”');
+});
+
+it('counts whole words and highlights plain dictionary forms written with typographic punctuation', () => {
+  const { root } = paragraph("Don't DON’T and state‑of‑the‑art.");
+  expect(countWords(root.textContent ?? '')).toBe(4);
+  expect(findFormRanges(root, new Set(["don't", 'state-of-the-art'])).map(String)).toEqual([
+    "Don't", 'DON’T', 'state‑of‑the‑art'
+  ]);
+});
