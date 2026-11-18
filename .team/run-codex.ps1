@@ -2,9 +2,9 @@
 # User's choice: gpt-6.2-sol, reasoning effort high, EMBEDDED mode. The -c overrides make Codex
 # run inside this window instead of the Codex desktop app's shared server; it shows a one-time
 # "Running without the shared background server" warning, which is expected.
-#   .\run-codex.ps1 -Task core-M1b            new conversation for a task
+#   .\run-codex.ps1 -Task core-M2             new conversation for a task
 #   .\run-codex.ps1 -Resume <session-id>      continue an earlier conversation
-param([string]$Task = 'core-M1b', [string]$Resume)
+param([string]$Task = 'core-M2', [string]$Resume)
 
 $repo = Split-Path $PSScriptRoot -Parent
 $codex = Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin\9e1da79431da526b\codex.exe'
@@ -27,7 +27,7 @@ if ($Resume) {
 你是 Learning OS 项目（当前目录）的核心层（"后端"）工程师，由总指挥分派和验收工作。
 请先读 AGENTS.md，然后完整完成 docs/tasks/$Task.md，最后写 docs/reports/$Task.md。
 
-这个任务之前做到一半被用户中断过，未提交的改动还在工作区里（scripts/build-dict.mjs、scripts/build-dict.test.mjs、scripts/fixtures/ecdict-small.csv、public/dict/*）。请先用 git diff 查看这些改动，正确的保留，没做完的接着做，不要重做已经正确的部分。
+动手前先用 git status 看一下工作区：如果有你负责范围内、没提交的改动，说明上一次被中断过，先看清楚再继续，不要重做已经正确的部分。
 
 规则：只改你负责的文件（src/lib/** 中除 types.ts、index.ts、contract.test.ts 以外的文件，scripts/**，public/dict/**）；不改对外接口；不改 package.json；不运行任何会改变 git 状态的命令。前端工程师正在同时修改 src/views、src/components、src/styles、src/App.svelte，不要碰它们。
 如果 PowerShell 拦截 npm.ps1，请改用 npm.cmd；如果沙箱里默认的 Vite 配置加载失败，加上 --configLoader runner，并在报告里说明。
