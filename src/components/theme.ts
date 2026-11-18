@@ -28,9 +28,27 @@ export function getTheme(): ThemeId {
   return 'mist';
 }
 
+/**
+ * Keep the browser/installed-app title bar the same color as the page background, so the
+ * window reads as one surface. Follows the palette and the system light/dark setting.
+ */
+export function syncThemeColor(): void {
+  if (typeof document === 'undefined') return;
+  const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+  if (!paper) return;
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.append(meta);
+  }
+  meta.content = paper;
+}
+
 export function setTheme(theme: ThemeId): void {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = theme;
+    syncThemeColor();
   }
   try {
     localStorage.setItem(THEME_KEY, theme);
@@ -43,6 +61,8 @@ export function initTheme(): ThemeId {
   const theme = getTheme();
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = theme;
+    syncThemeColor();
+    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeColor);
   }
   return theme;
 }
