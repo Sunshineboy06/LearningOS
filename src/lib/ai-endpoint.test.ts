@@ -1,0 +1,30 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { chatEndpoint } from './ai';
+
+type HappyWindow = Window & { happyDOM?: { setURL(url: string): void } };
+const setPage = (url: string) => (window as HappyWindow).happyDOM?.setURL(url);
+
+describe('chatEndpoint', () => {
+  afterEach(() => setPage('http://localhost:3000/'));
+
+  it('calls remote services directly', () => {
+    setPage('http://localhost:5180/');
+    expect(chatEndpoint('https://api.deepseek.com/v1/')).toBe('https://api.deepseek.com/v1/chat/completions');
+  });
+
+  it('routes a local service on another port through the same-origin forwarder', () => {
+    setPage('http://localhost:5180/');
+    expect(chatEndpoint('http://127.0.0.1:7863/v1')).toBe('http://localhost:5180/local-ai/7863/v1/chat/completions');
+    expect(chatEndpoint(' http://localhost:7863/v1/ ')).toBe('http://localhost:5180/local-ai/7863/v1/chat/completions');
+  });
+
+  it('leaves local services alone when the app is not served locally', () => {
+    setPage('https://learningos.example.test/');
+    expect(chatEndpoint('http://127.0.0.1:7863/v1')).toBe('http://127.0.0.1:7863/v1/chat/completions');
+  });
+
+  it('does not forward a service on the page’s own port', () => {
+    setPage('http://localhost:5180/');
+    expect(chatEndpoint('http://localhost:5180/api/v1')).toBe('http://localhost:5180/api/v1/chat/completions');
+  });
+});

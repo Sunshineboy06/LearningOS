@@ -57,6 +57,37 @@ export function parseAiJson(content: string): Record<string, unknown> | undefine
   }
 }
 
+const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+
+/**
+ * Where to POST the chat request. A service on another port of this machine (e.g. wb2api at
+ * http://127.0.0.1:7863/v1) usually rejects the browser's CORS preflight, so when the app itself
+ * is served from this machine the request goes through the local server's `/local-ai/<port>`
+ * forwarder (see vite.config.ts) instead, which is same-origin.
+ */
+export function chatEndpoint(baseUrl: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, '');
+  const direct = `${clean}/chat/completions`;
+  if (typeof location === 'undefined' || typeof document === 'undefined') return direct;
+  try {
+    const target = new URL(clean);
+    const here = new URL(location.href);
+    if (
+      target.protocol === 'http:' &&
+      isLoopback(target.hostname) &&
+      isLoopback(here.hostname) &&
+      target.port &&
+      target.port !== here.port
+    ) {
+      const path = target.pathname.replace(/\/+$/, '');
+      return new URL(`local-ai/${target.port}${path}/chat/completions`, document.baseURI).href;
+    }
+  } catch {
+    // Not a parseable URL: let fetch report it.
+  }
+  return direct;
+}
+
 export async function complete(
   settings: AiSettings,
   messages: Message[],
@@ -81,7 +112,7 @@ export async function complete(
   let body = '';
   try {
     try {
-      response = await fetch(`${settings.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
+      response = await fetch(chatEndpoint(settings.baseUrl), {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: settings.model, messages, temperature: 0.2, max_tokens: maxTokens }),

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
+import { request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, relative } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Writes precache.json: every built file plus the public files the app needs offline. The service
@@ -34,10 +35,47 @@ function precacheManifest(): Plugin {
   };
 }
 
+// Local AI services (e.g. wb2api on 127.0.0.1:7863) often do not answer the browser's CORS
+// preflight, so the browser refuses to call them. When the app is served by this machine's dev or
+// preview server, `<app>/local-ai/<port>/v1/...` is forwarded to `http://127.0.0.1:<port>/v1/...`:
+// same-origin for the browser, so no CORS is involved. Only loopback targets are reachable, and
+// no CORS headers are added, so other websites cannot use the forwarder.
+const LOCAL_AI = /^\/local-ai\/(\d{2,5})(\/.*)?$/;
+
+function localAiForwarder(): Plugin {
+  const handle: Connect.NextHandleFunction = (req: IncomingMessage, res: ServerResponse, next) => {
+    const match = LOCAL_AI.exec(req.url ?? '');
+    if (!match) return next();
+    const port = Number(match[1]);
+    if (port < 1 || port > 65535) return next();
+    const headers = { ...req.headers, host: `127.0.0.1:${port}` };
+    delete headers.origin;
+    delete headers.referer;
+    const upstream = request(
+      { host: '127.0.0.1', port, method: req.method, path: match[2] || '/', headers },
+      (up) => {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+      }
+    );
+    upstream.on('error', () => {
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: { message: `本机端口 ${port} 上没有运行的 AI 服务` } }));
+    });
+    req.pipe(upstream);
+  };
+  return {
+    name: 'learningos-local-ai',
+    configureServer: (server) => void server.middlewares.use(handle),
+    configurePreviewServer: (server) => void server.middlewares.use(handle)
+  };
+}
+
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
-  plugins: [svelte(), precacheManifest()],
+  plugins: [svelte(), precacheManifest(), localAiForwarder()],
   build: {
     target: 'es2022',
     // Budget guard for the first-load bundle (pdf.js and readability are lazy chunks).
