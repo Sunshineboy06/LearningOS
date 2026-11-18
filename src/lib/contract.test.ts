@@ -11,7 +11,8 @@ const FUNCTIONS = [
   'dueWords', 'dueCount', 'reviewWord', 'previewIntervals',
   'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'readAloud',
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',
-  'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges'
+  'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges',
+  'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged'
 ] as const;
 
 describe('public contract', () => {
@@ -41,6 +42,18 @@ describe('public contract', () => {
     await lib.saveWord(hit.entry!, { articleId: list[0].id, articleTitle: list[0].title, sentence: 'Memories consolidate.' });
     expect((await lib.savedForms()).has('consolidating')).toBe(true);
     expect(await lib.dueCount()).toBeGreaterThan(0);
+  });
+
+  it('home stats reflect logged reading and saved words', async () => {
+    await lib.logReading('a', 120);
+    await lib.logReading('a', 30);
+    const s = await lib.getHomeStats();
+    expect(s.todayWordsRead).toBe(150);
+    expect(s.last14Days).toHaveLength(14);
+    expect(s.streakDays).toBeGreaterThanOrEqual(1);
+    expect(s.weekWordsRead).toBeGreaterThanOrEqual(150);
+    expect(s.savedCount).toBeGreaterThan(0);
+    expect(s.dailyGoal).toBeGreaterThan(0);
   });
 
   it('extracts the sentence around a word', () => {

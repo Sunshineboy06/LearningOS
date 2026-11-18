@@ -169,6 +169,27 @@ export class AiError extends Error {
   }
 }
 
+// ---------- home stats (M2) ----------
+
+export interface HomeStats {
+  /** Words read today (reported by the reader through logReading). */
+  todayWordsRead: number;
+  /** Daily goal in words; default 1000. */
+  dailyGoal: number;
+  /** Consecutive days, ending today or yesterday, with any reading. */
+  streakDays: number;
+  /** Words read per day for the last 14 days, oldest first, today last. */
+  last14Days: number[];
+  /** Words read since Monday 00:00 local time, and in the previous Monday-to-Sunday week. */
+  weekWordsRead: number;
+  lastWeekWordsRead: number;
+  dueCount: number;
+  savedCount: number;
+  /** Words saved since Monday 00:00 local time, and how many of them carry each exam tag. */
+  weekNewWords: number;
+  weekNewByTag: Partial<Record<ExamTag, number>>;
+}
+
 // ---------- text helpers ----------
 
 /** A word located in the rendered article DOM. */

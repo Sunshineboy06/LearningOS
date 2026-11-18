@@ -38,18 +38,18 @@ Mainly used on a **desktop browser** (Edge/Chrome). Must still work well on a ph
 
 ## Design direction (decided — follow it)
 
-- **Subject**: reading and marking up real English text. Calm, precise, a little bookish — not
-  a gamified language app. No mascots, no confetti, no gradients, no emoji as icons.
-- **The one memorable thing**: the definition card **grows out of the clicked word** (transform
-  origin at the word, short spring, ~180 ms) and saved words carry a **thin blue-pencil
-  underline** everywhere they reappear. Spend the boldness there; keep everything else quiet.
-- **Palette** (light / dark, tune exact values but keep the roles):
-  - paper `#f5f6f3` (porcelain with a faint cool-green cast) / `#14161a`
-  - surface `#ffffff` / `#1b1e23`
-  - ink `#1d2026` / `#e7e9ee`; ink-2 secondary `#4b505c` / `#a9aebb`; ink-3 tertiary `#7a7f8c` / `#7d8290`
-  - rule `#e1e3de` / `#2a2e35`
-  - **blue pencil** `#2c46d9` / `#8fa0ff` — the only accent: looked-up word, saved underline, primary action
-  - blue wash `#e9edff` / `#1e2440` for the active word highlight
+> **M2 update (2026-11-18): the visual direction below is superseded by the approved mockup
+> `docs/design/final-home.html` and the spec in `docs/tasks/ui-M2.md`.** The user found the M1
+> look "like an unfinished bare house". Typography, highlight mechanics and accessibility rules
+> in this section still apply; palette, layout and motion rules are replaced.
+
+- **Subject**: reading and marking up real English text. Lively home, calm reader. No mascots,
+  no confetti, no emoji as icons.
+- **Memorable things**: the home page's animated aurora + live product demo; in the reader, the
+  definition card **grows out of the clicked word** and saved words carry an underline (accent
+  colour) everywhere they reappear.
+- **Palette**: four user-selectable themes (书房 / 晨雾 / 薄荷 / 晴紫), default 晨雾 — values in
+  `docs/design/final-home.html`.
   - Exam tags are neutral chips, not a rainbow.
 - **Type**: reading text in **Literata Variable** (designed for long screen reading), ~19–20px,
   line-height ~1.7, measure ~66ch. UI in **Instrument Sans Variable**. Chinese falls back to the

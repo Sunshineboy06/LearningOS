@@ -70,6 +70,15 @@ export {
   testAiConnection // (s: AiSettings, signal?) => Promise<void>             throws AiError
 } from './ai';
 
+// Home stats (M2): the reader reports words read; the home page shows goal, streak, week totals.
+export {
+  getHomeStats, // (now?) => Promise<HomeStats>
+  logReading, // (articleId, wordsRead, now?) => Promise<void>   call with newly read words only
+  getDailyGoal, // () => number                                  default 1000
+  setDailyGoal, // (words) => void
+  onStatsChanged // (cb) => unsubscribe                           also refresh on onWordsChanged
+} from './stats';
+
 // Text helpers for the reader DOM.
 export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null
