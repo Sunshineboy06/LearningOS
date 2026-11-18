@@ -4,6 +4,8 @@ import { AiError, type AiSettings, type TranslationEngines, type TranslationResu
 
 const MAX_SELECTION_LENGTH = 2000;
 const MAX_CACHE_ENTRIES = 2000;
+const BROWSER_AVAILABILITY_TIMEOUT_MS = 1500;
+const BROWSER_TRANSLATION_TIMEOUT_MS = 20_000;
 const LANGUAGE_PAIR = { sourceLanguage: 'en', targetLanguage: 'zh' };
 const TRANSLATION_PROMPT =
   '只翻译选中的英文，译成忠实、通顺的简体中文。上下文只用于理解，不要翻译上下文。' +
@@ -12,22 +14,54 @@ const TRANSLATION_PROMPT =
 
 type Availability = 'available' | 'downloadable' | 'downloading' | 'unavailable';
 type TranslationEngine = TranslationResult['engine'];
+type BrowserSession = {
+  translate(text: string, options?: { signal?: AbortSignal }): Promise<string>;
+  destroy?(): void;
+};
 type BrowserTranslator = {
   availability(options: typeof LANGUAGE_PAIR): Promise<Availability>;
-  create(options: typeof LANGUAGE_PAIR & { signal?: AbortSignal }): Promise<{
-    translate(text: string, options?: { signal?: AbortSignal }): Promise<string>;
-    destroy?(): void;
-  }>;
+  create(options: typeof LANGUAGE_PAIR & { signal?: AbortSignal }): Promise<BrowserSession>;
 };
 
-async function browserEngine() {
+let browserFailed = false;
+
+async function withBrowserDeadline<T>(
+  timeoutMs: number, signal: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  abortIfNeeded(signal);
+  const controller = new AbortController();
+  const operationSignal = controller.signal;
+  const cancel = () => controller.abort(signal?.reason);
+  const timer = setTimeout(() => controller.abort(new DOMException('Browser translation timed out', 'TimeoutError')), timeoutMs);
+  let rejectOnAbort!: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    rejectOnAbort = () => reject(operationSignal.reason);
+    operationSignal.addEventListener('abort', rejectOnAbort, { once: true });
+  });
+  signal?.addEventListener('abort', cancel, { once: true });
   try {
-    if (typeof self === 'undefined' || !('Translator' in self)) return undefined;
+    return await Promise.race([interrupted, operation(operationSignal)]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+    operationSignal.removeEventListener('abort', rejectOnAbort);
+  }
+}
+
+async function browserEngine(signal?: AbortSignal) {
+  abortIfNeeded(signal);
+  if (browserFailed || typeof self === 'undefined' || !('Translator' in self)) return undefined;
+  try {
     const translator = self.Translator as BrowserTranslator;
-    const availability = await translator.availability(LANGUAGE_PAIR);
-    return { translator, availability };
+    const availability = await withBrowserDeadline(
+      BROWSER_AVAILABILITY_TIMEOUT_MS, signal, async () => translator.availability(LANGUAGE_PAIR)
+    );
+    abortIfNeeded(signal);
+    if (availability === 'unavailable') browserFailed = true;
+    if (!browserFailed) return { translator, availability };
   } catch {
-    return undefined;
+    abortIfNeeded(signal);
+    browserFailed = true;
   }
 }
 
@@ -94,22 +128,39 @@ async function translateWithAi(settings: AiSettings, selection: string, context?
   return { text: translation.trim(), engine: 'ai', notes };
 }
 
+function destroyBrowserSession(session?: BrowserSession): void {
+  try {
+    session?.destroy?.();
+  } catch {
+    // A cleanup error must not replace the translation or its failure.
+  }
+}
+
 async function translateWithBrowser(
   browser: BrowserTranslator, selection: string, signal?: AbortSignal
 ): Promise<TranslationResult | undefined> {
+  if (browserFailed) return undefined;
+  let session: BrowserSession | undefined;
   try {
-    const session = await browser.create({ ...LANGUAGE_PAIR, signal });
-    try {
-      abortIfNeeded(signal);
-      const text = (await session.translate(selection, { signal })).trim();
-      return text ? { text, engine: 'browser' } : undefined;
-    } finally {
-      session.destroy?.();
-    }
+    const text = await withBrowserDeadline(BROWSER_TRANSLATION_TIMEOUT_MS, signal, async (operationSignal) => {
+      const created = await browser.create({ ...LANGUAGE_PAIR, signal: operationSignal });
+      if (operationSignal.aborted) {
+        // An implementation may return a session even after cancellation.
+        destroyBrowserSession(created);
+        throw operationSignal.reason;
+      }
+      session = created;
+      return (await session.translate(selection, { signal: operationSignal })).trim();
+    });
+    abortIfNeeded(signal);
+    if (text) return { text, engine: 'browser' };
   } catch {
     abortIfNeeded(signal);
-    return undefined;
+  } finally {
+    destroyBrowserSession(session);
   }
+  browserFailed = true;
+  return undefined;
 }
 
 export async function translateText(text: string, context?: string, signal?: AbortSignal): Promise<TranslationResult> {
@@ -134,7 +185,7 @@ export async function translateText(text: string, context?: string, signal?: Abo
     }
   }
 
-  const browser = await browserEngine();
+  const browser = await browserEngine(signal);
   abortIfNeeded(signal);
   if (browser && (
     browser.availability === 'available' || browser.availability === 'downloadable' || browser.availability === 'downloading'

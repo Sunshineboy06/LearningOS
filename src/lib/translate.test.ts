@@ -1,14 +1,16 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAiSettings } from './ai';
-import { db } from './db';
-import { translateText, translationEngines } from './translate';
 
 const settings = { baseUrl: 'https://ai.example.test/v1', apiKey: 'fixture-key', model: 'fixture-model' };
 const selection = 'Sleep helps consolidate memories.';
 const translation = '睡眠有助于巩固记忆。';
 const languages = { sourceLanguage: 'en', targetLanguage: 'zh' };
 const fetchMock = vi.fn<typeof fetch>();
+const neverCompletes = () => new Promise<never>(() => {});
+let db: typeof import('./db').db;
+let translateText: typeof import('./translate').translateText;
+let translationEngines: typeof import('./translate').translationEngines;
 
 function completion(content = JSON.stringify({ translation, notes: [] })): Response {
   return Response.json({ choices: [{ message: { content } }] });
@@ -27,12 +29,16 @@ function mockTranslator(status = 'available') {
   return { availability, create, ...session };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ db } = await import('./db'));
+  ({ translateText, translationEngines } = await import('./translate'));
   localStorage.clear();
   vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
   localStorage.clear();
@@ -113,20 +119,24 @@ describe('AI translation', () => {
 describe('browser translation', () => {
   it.each(['available', 'downloadable', 'downloading'])('uses an %s engine only after a translation request', async (status) => {
     const browser = mockTranslator(status);
-    const { signal } = new AbortController();
+    const controller = new AbortController();
     await expect(translationEngines()).resolves.toEqual({ ai: false, browser: status === 'available' });
     expect(browser.availability).toHaveBeenCalledWith(languages);
     expect(browser.create).not.toHaveBeenCalled();
 
-    await expect(translateText(selection, 'Whole paragraph.', signal)).resolves.toEqual({ text: translation, engine: 'browser' });
-    expect(browser.create).toHaveBeenCalledWith({ ...languages, signal });
-    expect(browser.translate).toHaveBeenCalledWith(selection, { signal });
+    await expect(translateText(selection, 'Whole paragraph.', controller.signal)).resolves.toEqual({ text: translation, engine: 'browser' });
+    const operationSignal = browser.create.mock.calls[0][0].signal;
+    expect(operationSignal).toBeInstanceOf(AbortSignal);
+    expect(operationSignal?.aborted).toBe(false);
+    expect(browser.create).toHaveBeenCalledWith({ ...languages, signal: operationSignal });
+    expect(browser.translate).toHaveBeenCalledWith(selection, { signal: operationSignal });
     expect(browser.destroy).toHaveBeenCalledOnce();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('waits for the language pack before translating', async () => {
-    const browser = mockTranslator('downloadable');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const browser = mockTranslator('downloading');
     let finishDownload!: () => void;
     const download = new Promise<void>((resolve) => { finishDownload = resolve; });
     browser.create.mockImplementation(async () => {
@@ -135,10 +145,89 @@ describe('browser translation', () => {
     });
     const result = translateText(selection);
     await vi.waitFor(() => expect(browser.create).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(18_000);
     expect(browser.translate).not.toHaveBeenCalled();
 
     finishDownload();
     await expect(result).resolves.toEqual({ text: translation, engine: 'browser' });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(browser.create.mock.calls[0][0].signal?.aborted).toBe(false);
+    expect(browser.destroy).toHaveBeenCalledOnce();
+    await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
+    expect(browser.availability).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['status', 'text'] as const)('times out a hanging availability check requested for %s', async (entry) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const browser = mockTranslator();
+    browser.availability.mockImplementation(neverCompletes);
+
+    const result = entry === 'status'
+      ? expect(translationEngines()).resolves.toEqual({ ai: false, browser: false })
+      : expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    await vi.advanceTimersByTimeAsync(1500);
+    await result;
+    await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
+    await expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    expect(browser.availability).toHaveBeenCalledOnce();
+    expect(browser.create).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('times out a hanging create and skips the browser for later requests', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const browser = mockTranslator();
+    browser.create.mockImplementation(neverCompletes);
+
+    const result = expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    await vi.waitFor(() => expect(browser.create).toHaveBeenCalledOnce());
+    const signal = browser.create.mock.calls[0][0].signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await result;
+    expect(signal?.aborted).toBe(true);
+    expect(browser.translate).not.toHaveBeenCalled();
+    await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
+    await expect(translateText('Try again.')).rejects.toMatchObject({ code: 'no-key' });
+    expect(browser.availability).toHaveBeenCalledOnce();
+    expect(browser.create).toHaveBeenCalledOnce();
+  });
+
+  it('counts download time against the translation deadline, destroys a stalled session, and keeps the AI error', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const browser = mockTranslator('downloading');
+    browser.create.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(browser), 15_000)));
+    browser.translate.mockImplementation(neverCompletes);
+    setAiSettings(settings);
+    fetchMock.mockImplementation(async () => new Response('Bad key', { status: 401 }));
+
+    const result = expect(translateText(selection)).rejects.toMatchObject({ code: 'http', status: 401 });
+    await vi.waitFor(() => expect(browser.create).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(browser.translate).toHaveBeenCalledOnce();
+    const signal = browser.translate.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await result;
+    expect(signal?.aborted).toBe(true);
+    expect(browser.destroy).toHaveBeenCalledOnce();
+    await expect(translationEngines()).resolves.toEqual({ ai: true, browser: false });
+    expect(browser.availability).toHaveBeenCalledOnce();
+  });
+
+  it('destroys a session returned after the creation deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const browser = mockTranslator('downloadable');
+    browser.create.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(browser), 21_000)));
+
+    const result = expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    await vi.waitFor(() => expect(browser.create).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(20_000);
+    await result;
+    expect(browser.destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(browser.destroy).toHaveBeenCalledOnce();
+    expect(browser.translate).not.toHaveBeenCalled();
   });
 
   it('returns the no-key error when neither engine exists', async () => {
@@ -151,6 +240,7 @@ describe('browser translation', () => {
     const browser = mockTranslator('unavailable');
     await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
     await expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    expect(browser.availability).toHaveBeenCalledOnce();
     expect(browser.create).not.toHaveBeenCalled();
   });
 
@@ -161,6 +251,10 @@ describe('browser translation', () => {
       await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
     }
     await expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
+    await expect(translationEngines()).resolves.toEqual({ ai: false, browser: false });
+    await expect(translateText('Try again.')).rejects.toMatchObject({ code: 'no-key' });
+    expect(browser.availability).toHaveBeenCalledOnce();
+    expect(browser[method]).toHaveBeenCalledOnce();
     expect(await db.translations.count()).toBe(0);
   });
 
@@ -170,22 +264,22 @@ describe('browser translation', () => {
     await expect(translateText(selection)).rejects.toMatchObject({ code: 'no-key' });
   });
 
-  it.each(['create', 'translate'] as const)('classifies cancellation during browser %s without caching', async (method) => {
+  it.each(['availability', 'create', 'translate'] as const)('cancels a hanging browser %s without disabling later requests', async (method) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const browser = mockTranslator();
     const controller = new AbortController();
-    const { signal } = controller;
-    const abort = (options?: { signal?: AbortSignal }): never => {
-      expect(options?.signal).toBe(signal);
-      controller.abort();
-      throw signal.reason;
-    };
-    if (method === 'create') browser.create.mockImplementation(async (options) => abort(options));
-    else browser.translate.mockImplementation(async (_text, options) => abort(options));
+    browser[method].mockImplementationOnce(neverCompletes);
 
-    await expect(translateText(selection, undefined, signal)).rejects.toMatchObject({ code: 'aborted' });
-    expect(browser[method]).toHaveBeenCalledOnce();
-    expect(await db.translations.count()).toBe(0);
+    const result = expect(translateText(selection, undefined, controller.signal)).rejects.toMatchObject({ code: 'aborted' });
+    await vi.waitFor(() => expect(browser[method]).toHaveBeenCalledOnce());
+    const operationSignal = method === 'create' ? browser.create.mock.calls[0][0].signal
+      : browser.translate.mock.calls[0]?.[1]?.signal;
+    controller.abort();
+    await result;
+    if (method !== 'availability') expect(operationSignal?.aborted).toBe(true);
     if (method === 'translate') expect(browser.destroy).toHaveBeenCalledOnce();
+    expect(await db.translations.count()).toBe(0);
+    await expect(translateText(selection)).resolves.toEqual({ text: translation, engine: 'browser' });
   });
 });
 
