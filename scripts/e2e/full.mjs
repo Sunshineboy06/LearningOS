@@ -52,6 +52,7 @@ async function testBrowser(name, executable, testFixtures, bundle) {
   try {
     for (const spec of selectedCases) {
       ai.mode = 'success';
+      ai.cors = true;
       ai.requests.length = 0;
       const item = { id: spec.id, operation: spec.operation, expected: spec.expected, checks: [],
         owner: spec.options.owner ?? '待定位', severity: spec.options.severity ?? '中' };

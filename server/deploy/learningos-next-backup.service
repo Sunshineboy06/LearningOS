@@ -1,0 +1,19 @@
+[Unit]
+Description=Back up Learning OS Next database to private R2 storage
+Wants=network-online.target
+After=network-online.target mysql.service
+
+[Service]
+Type=oneshot
+User=learningos-next-backup
+Group=learningos-next-backup
+WorkingDirectory=/opt/learningos-next/current
+EnvironmentFile=/etc/learningos-next/backup.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/learningos-next/venv/bin/python -m server.deploy.backup
+TimeoutStartSec=20min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

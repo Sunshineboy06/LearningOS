@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { origin, until } from './full-browser.mjs';
 import { aiUrl, translation, explanation, axeSource, resnet } from './full-fixtures.mjs';
+import { registerM6 } from './m6-cases.mjs';
 
 export const cases = [];
 function add(id, operation, expected, run, options = {}) {
@@ -1140,6 +1141,8 @@ add('N04', '各路由预热后反复切页 20 次，每 5 次记录一次主动 
   check('切页后堆趋势', !rising || drift < 0.5 * 1024 * 1024, { points, drift, rising });
 });
 
-add('O01', '汇总当前浏览器 A–N 全程应用页面的未捕获异常。', 'CDP Runtime.exceptionThrown 为 0 条。', async ({ check, browserExceptions }) => {
+registerM6(add, { home, route, read, configureAi, beginTranslation, sampleTitle, wordDialog });
+
+add('O01', '汇总当前浏览器 A–N 和 P–R 应用页面的未捕获异常。', 'CDP Runtime.exceptionThrown 为 0 条。', async ({ check, browserExceptions }) => {
   check('全程未捕获错误', browserExceptions.length === 0, browserExceptions);
 }, { noTab: true });

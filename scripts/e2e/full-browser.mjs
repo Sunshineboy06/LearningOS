@@ -155,7 +155,7 @@ async function createPage(client, id, options, errors, control, browserContextId
   let setup = options;
   client.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
     const detail = exceptionDetails.exception?.description ?? exceptionDetails.text;
-    if (!exceptionDetails.url || exceptionDetails.url.startsWith(origin)) errors.push(detail);
+    if (!exceptionDetails.url || exceptionDetails.url.startsWith(options.appOrigin ?? origin)) errors.push(detail);
   });
   client.on('Network.responseReceived', ({ type, response }) => {
     if (type === 'Document') documents.push({ url: response.url, status: response.status });

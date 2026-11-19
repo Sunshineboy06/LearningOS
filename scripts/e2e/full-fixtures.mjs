@@ -10,14 +10,14 @@ export const translation = { translation: '刻意回忆使记忆更稳固。', n
 export const explanation = { meaning: '在此处指记住信息的能力。', pos: '名词', note: '近义表达：记忆力。' };
 
 export async function mockAi() {
-  const state = { mode: 'success', requests: [] };
+  const state = { mode: 'success', requests: [], cors: true };
   const service = createServer(async (request, response) => {
-    const cors = {
+    const cors = state.cors ? {
       'Access-Control-Allow-Origin': 'http://127.0.0.1:5181',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Cache-Control': 'no-store'
-    };
+    } : { 'Cache-Control': 'no-store' };
     if (request.url !== '/v1/chat/completions') {
       response.writeHead(404, cors).end();
       return;
@@ -38,7 +38,8 @@ export async function mockAi() {
       const prompt = data.messages?.[0]?.content ?? '';
       const type = prompt.includes('"translation"') ? 'translation' : prompt.includes('"meaning"') ? 'context' : 'connection';
       const mode = request.headers.authorization === 'Bearer test-key' ? state.mode : '401';
-      const entry = { method: 'POST', mode, type, input: data.messages?.at(-1)?.content, aborted: false };
+      const entry = { method: 'POST', mode, type, input: data.messages?.at(-1)?.content, aborted: false,
+        received: Object.fromEntries(['host', 'origin', 'referer', 'cookie'].map((key) => [key, request.headers[key] ?? null])) };
       state.requests.push(entry);
       response.once('close', () => { entry.aborted = !response.writableEnded; });
       if (mode === 'timeout') return;

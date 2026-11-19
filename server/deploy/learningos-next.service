@@ -1,0 +1,23 @@
+[Unit]
+Description=Learning OS Next API
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=learningos-next
+Group=learningos-next
+WorkingDirectory=/opt/learningos-next/current
+EnvironmentFile=/etc/learningos-next/server.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/learningos-next/venv/bin/gunicorn --bind 127.0.0.1:8797 --workers 2 --timeout 75 --error-logfile - server.app:create_app()
+Restart=on-failure
+RestartSec=3
+MemoryMax=384M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
