@@ -95,12 +95,48 @@ function pageSetup({ date, speech, offlineTranslator }, appOrigin) {
   }
 }
 
-export async function launch(executable, profile) {
+function pwaOverPipe(browser) {
+  const [, , , input, output] = browser.stdio;
+  let nextId = 0;
+  let pending = '';
+  const requests = new Map();
+  input.on('error', () => {});
+  output.setEncoding('utf8').on('data', (chunk) => {
+    const messages = (pending + chunk).split('\0');
+    pending = messages.pop();
+    for (const message of messages) {
+      const { id, result, error } = JSON.parse(message);
+      requests.get(id)?.(error && new Error(error.message), result);
+    }
+  });
+  return (method, params) => new Promise((resolve, reject) => {
+    const id = ++nextId;
+    const finish = (error, result) => {
+      clearTimeout(timer);
+      requests.delete(id);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const timer = setTimeout(() => finish(new Error('CDP 管道请求超时：' + method)), 20000);
+    requests.set(id, finish);
+    input.write(JSON.stringify({ id, method, params }) + '\0', (error) => {
+      if (error) finish(error);
+    });
+  });
+}
+
+export async function launch(executable, profile, { headless = true, appUrl, appId, pwaAutomation = false } = {}) {
   await rm(join(profile, 'DevToolsActivePort'), { force: true });
   const proc = spawn(executable, [
-    '--headless=new', '--disable-gpu', '--disable-crash-reporter', '--no-sandbox', '--disable-background-networking',
-    '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
-  ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    ...(headless ? ['--headless=new'] : []),
+    ...(pwaAutomation ? ['--remote-debugging-pipe'] : []),
+    '--disable-gpu', '--disable-crash-reporter', '--no-sandbox', '--disable-background-networking',
+    '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+    appId ? '--app-id=' + appId : appUrl ? '--app=' + appUrl : 'about:blank'
+  ], { windowsHide: true, stdio: pwaAutomation
+    ? ['ignore', 'ignore', 'pipe', 'pipe', 'pipe']
+    : ['ignore', 'ignore', 'pipe'] });
+  const pwa = pwaAutomation ? pwaOverPipe(proc) : undefined;
   let log = '';
   proc.stderr.on('data', (bytes) => { log = (log + bytes.toString()).slice(-3000); });
   proc.on('error', (error) => { log += error.message; });
@@ -123,7 +159,7 @@ export async function launch(executable, profile) {
       return createPage(await connect(target.webSocketDebuggerUrl), targetId, options, errors, control, browserContextId);
     }
     return {
-      version, control, attach, profile,
+      version, control, attach, profile, pid: proc.pid, pwa,
       async context() { return (await control.send('Target.createBrowserContext')).browserContextId; },
       async page(context, options, errors) {
         const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', browserContextId: context });

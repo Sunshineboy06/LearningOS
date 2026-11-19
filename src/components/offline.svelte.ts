@@ -38,13 +38,15 @@ function watchForUpdate(reg: ServiceWorkerRegistration) {
       offline.updateReady = true;
     }
   };
-  if (reg.waiting) mark(reg.waiting);
-  reg.addEventListener('updatefound', () => {
+  const watchInstalling = () => {
     const worker = reg.installing;
     worker?.addEventListener('statechange', () => {
       if (worker.state === 'installed') mark(worker);
     });
-  });
+  };
+  reg.addEventListener('updatefound', watchInstalling);
+  watchInstalling();
+  mark(reg.waiting);
 }
 
 export function initOffline(): void {
@@ -63,7 +65,7 @@ export function initOffline(): void {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     installEvent = e as InstallPromptEvent;
-    offline.canInstall = true;
+    offline.canInstall = offline.ready && !offline.installed;
   });
   window.addEventListener('appinstalled', () => {
     installEvent = null;
@@ -78,26 +80,35 @@ export function initOffline(): void {
     if (event.data?.type === 'dictionary-updated') void refreshDictionaryStatus().catch(() => {});
   });
 
-  let reloading = false;
+  const markReady = () => {
+    if (offline.ready) return;
+    offline.ready = true;
+    offline.canInstall = !!installEvent && !offline.installed;
+    void refreshDictionaryStatus().catch(() => {});
+    if (navigator.onLine) void downloadDictionary();
+  };
+
+  let previousController = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading || !offline.updateReady) return;
     const worker = navigator.serviceWorker.controller;
     if (!worker) return;
-    reloading = true;
-    if (worker.state === 'activated') window.location.reload();
-    else worker.addEventListener('statechange', () => {
-      if (worker.state === 'activated') window.location.reload();
-    });
+    const upgraded = previousController && previousController !== worker;
+    previousController = worker;
+    const onActivated = () => {
+      if (worker.state !== 'activated') return;
+      worker.removeEventListener('statechange', onActivated);
+      if (upgraded) window.location.reload();
+      else markReady();
+    };
+    worker.addEventListener('statechange', onActivated);
+    onActivated();
   });
 
   void navigator.serviceWorker
-    .register('./sw.js', { scope: './' })
-    .then(async (reg) => {
+    .register('./sw.js', { scope: './', updateViaCache: 'none' })
+    .then((reg) => {
       watchForUpdate(reg);
-      await navigator.serviceWorker.ready;
-      offline.ready = true;
-      await refreshDictionaryStatus().catch(() => {});
-      if (navigator.onLine) void downloadDictionary();
+      if (navigator.serviceWorker.controller?.state === 'activated') markReady();
       setInterval(() => {
         if (navigator.onLine) void downloadDictionary();
       }, 5 * 60 * 1000);
@@ -105,7 +116,9 @@ export function initOffline(): void {
       setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
     })
     .catch(() => {
-      offline.supported = false;
+      // An existing controller can still serve the app if registration fails offline.
+      if (navigator.serviceWorker.controller?.state === 'activated') markReady();
+      else offline.supported = false;
     });
 }
 
@@ -115,7 +128,7 @@ export function applyUpdate(): void {
 }
 
 export async function promptInstall(): Promise<boolean> {
-  if (!installEvent) return false;
+  if (!installEvent || !offline.ready) return false;
   await installEvent.prompt();
   const { outcome } = await installEvent.userChoice;
   installEvent = null;

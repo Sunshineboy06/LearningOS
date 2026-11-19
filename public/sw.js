@@ -19,7 +19,11 @@ self.addEventListener('install', (event) => {
     if (!manifest) throw new Error('Missing build manifest');
     const cache = await caches.open(SHELL_CACHE);
     try {
-      await cache.addAll(manifest.files.map((file) => new Request(scopeUrl(file), { cache: 'reload' })));
+      // A static host may return its HTML fallback with status 200 for a missing asset.
+      // Verify each response against the build before committing the cache batch.
+      await cache.addAll(manifest.files.map((file) => new Request(scopeUrl(file), {
+        cache: 'reload', mode: 'same-origin', integrity: manifest.integrity[file]
+      })));
     } catch (error) {
       await caches.delete(SHELL_CACHE);
       throw error;
@@ -108,19 +112,16 @@ self.addEventListener('message', (event) => {
   }
 });
 
-async function matchShell(request) {
-  const current = await caches.match(request, { cacheName: SHELL_CACHE, ...staticMatch });
-  if (current) return current;
-  // An online navigation can see the published HTML while its new worker waits.
-  for (const key of await caches.keys()) {
-    if (!key.startsWith(SHELL_PREFIX) || key === SHELL_CACHE) continue;
-    const hit = await caches.match(request, { cacheName: key, ...staticMatch });
-    if (hit) return hit;
-  }
-  return undefined;
-}
+const matchShell = (request) => caches.match(request, { cacheName: SHELL_CACHE, ...staticMatch });
+const cachedIndex = () => matchShell(scopeUrl('index.html'));
 
-async function handleNavigation(request) {
+async function handleNavigation(request, path) {
+  // App routes use the hash. Keep the entry document and its assets on the active build,
+  // including while the next build is still being downloaded or waiting for activation.
+  if (path === '' || path === 'index.html') {
+    const index = await cachedIndex();
+    if (index) return index;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NAV_TIMEOUT_MS);
   try {
@@ -131,7 +132,7 @@ async function handleNavigation(request) {
   } finally {
     clearTimeout(timer);
   }
-  return (await matchShell(scopeUrl('index.html'))) ??
+  return (await cachedIndex()) ??
     new Response('<h1>Learning OS 暂时无法打开</h1><p>请连上网络后再试。</p>', {
       status: 503,
       headers: { 'Content-Type': 'text/html; charset=utf-8' }
@@ -160,7 +161,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || /(?:^|\/)api(?:\/|$)/.test(url.pathname)) return;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (request.mode === 'navigate') {
-    event.respondWith(handleNavigation(request));
+    event.respondWith(handleNavigation(request, path));
   } else if (/^dict\/(?:meta|[a-z])\.json$/.test(path)) {
     event.respondWith(handleDictionary(request));
   } else if (manifest?.files.includes('./' + path) || path.startsWith('assets/')) {

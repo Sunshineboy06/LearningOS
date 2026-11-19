@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { CORS_PROXY_HOSTS } from './src/lib/ai-hosts';
 import { aiForwarder } from './scripts/ai-forwarder.mjs';
@@ -6,9 +6,8 @@ import { join, relative } from 'node:path';
 import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
-// Writes precache.json: every built file plus the public files the app needs offline. The service
-// worker (public/sw.js) caches this list on install, so lazy chunks and the PDF worker work offline
-// too. The dictionary shards are left out on purpose: they are 6.5 MB and download separately.
+// Pin the offline shell to the bytes of this build, including lazy chunks and the PDF worker.
+// Dictionary shards are versioned and downloaded separately.
 function precacheManifest(): Plugin {
   let publicDir = '';
   const listPublic = (dir: string): string[] =>
@@ -24,18 +23,31 @@ function precacheManifest(): Plugin {
     configResolved(config) {
       publicDir = config.publicDir;
     },
-    generateBundle(_options, bundle) {
-      const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
-      const fromPublic = publicDir
-        ? listPublic(publicDir).filter((f) => !f.startsWith('dict/') && f !== 'sw.js')
-        : [];
-      const files = ['./', ...[...built, ...fromPublic].sort().map((f) => `./${f}`)];
-      const version = randomBytes(12).toString('hex');
-      this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify({ version, files }) });
-      const worker = readFileSync(join(publicDir, 'sw.js'), 'utf8').replace(
-        '/* BUILD_MANIFEST */ null', JSON.stringify({ version, files })
-      );
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker });
+    generateBundle: {
+      // Vite rewrites dynamic-import preload lists in its own generateBundle hook.
+      order: 'post',
+      handler(_options, bundle) {
+        const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+        const fromPublic = publicDir
+          ? listPublic(publicDir).filter((f) => !f.startsWith('dict/') && f !== 'sw.js')
+          : [];
+        const paths = [...new Set([...built, ...fromPublic])].sort();
+        const files = paths.map((file) => './' + file);
+        const integrity = Object.fromEntries(paths.map((file) => {
+          const output = bundle[file];
+          const bytes = output
+            ? (output.type === 'chunk' ? output.code : output.source)
+            : readFileSync(join(publicDir, file));
+          return ['./' + file, 'sha256-' + createHash('sha256').update(bytes).digest('base64')];
+        }));
+        const version = randomBytes(12).toString('hex');
+        const manifest = JSON.stringify({ version, files, integrity });
+        this.emitFile({ type: 'asset', fileName: 'precache.json', source: manifest });
+        const worker = readFileSync(join(publicDir, 'sw.js'), 'utf8').replace(
+          '/* BUILD_MANIFEST */ null', manifest
+        );
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker });
+      }
     }
   };
 }
