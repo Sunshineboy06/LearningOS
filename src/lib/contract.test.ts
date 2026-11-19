@@ -13,7 +13,9 @@ const FUNCTIONS = [
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',
   'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges',
   'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged',
-  'translateText', 'translationEngines'
+  'translateText', 'translationEngines',
+  'accountAvailable', 'getCurrentUser', 'register', 'login', 'logout', 'changePassword', 'deleteAccount',
+  'syncNow', 'getSyncStatus', 'onSyncStatus', 'onAccountChanged'
 ] as const;
 
 describe('public contract', () => {
@@ -24,6 +26,7 @@ describe('public contract', () => {
   it('exports error classes and presets', () => {
     expect(typeof lib.AiError).toBe('function');
     expect(typeof lib.ImportError).toBe('function');
+    expect(typeof lib.AccountError).toBe('function');
     expect(Array.isArray(lib.AI_PRESETS) && lib.AI_PRESETS.length).toBeTruthy();
   });
 

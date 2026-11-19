@@ -86,6 +86,21 @@ export {
   onStatsChanged // (cb) => unsubscribe                           also refresh on onWordsChanged
 } from './stats';
 
+// Account & sync (S2). All failures throw AccountError with a Chinese message.
+export {
+  accountAvailable, // () => Promise<boolean>                    is the account service reachable from this page
+  getCurrentUser, // () => Promise<AccountUser | null>
+  register, // (username, password, agreePrivacy) => Promise<AccountUser>   logs in; then syncs
+  login, // (username, password) => Promise<AccountUser>              then syncs (first login uploads local data)
+  logout, // ({ keepLocalData }) => Promise<void>
+  changePassword, // (oldPassword, newPassword) => Promise<void>
+  deleteAccount, // (password) => Promise<void>                       deletes server data; local data stays
+  syncNow, // () => Promise<SyncStatus>                              never throws; result is in the status
+  getSyncStatus, // () => SyncStatus
+  onSyncStatus, // (cb: (s: SyncStatus) => void) => unsubscribe
+  onAccountChanged // (cb: (u: AccountUser | null) => void) => unsubscribe
+} from './account';
+
 // Text helpers for the reader DOM.
 export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null

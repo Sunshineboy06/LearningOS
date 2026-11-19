@@ -207,6 +207,54 @@ export interface HomeStats {
   weekNewByTag: Partial<Record<ExamTag, number>>;
 }
 
+// ---------- account & sync (S2; see docs/design/accounts-sync.md) ----------
+
+export interface AccountUser {
+  username: string;
+  createdAt: number;
+  /** Logged in with a temporary password from the admin: must change it before anything else. */
+  mustChangePassword?: boolean;
+}
+
+/**
+ * 'idle' = up to date or nothing to do; 'syncing' = request in flight; 'error' = last attempt failed
+ * (see `error`); 'offline' = no network; 'signed-out' = not logged in (local-only use).
+ */
+export type SyncPhase = 'idle' | 'syncing' | 'error' | 'offline' | 'signed-out';
+
+export interface SyncStatus {
+  phase: SyncPhase;
+  /** Epoch ms of the last successful sync. */
+  lastSyncedAt?: number;
+  /** Local changes not yet uploaded. */
+  pending: number;
+  /** Chinese message for phase 'error'. */
+  error?: string;
+}
+
+export type AccountErrorCode =
+  | 'unavailable' // no account service here (e.g. local-only use without the server)
+  | 'network'
+  | 'invalid' // bad input: username rules, password length, privacy not agreed, wrong old password
+  | 'credentials' // wrong username or password
+  | 'taken' // username already registered
+  | 'registration-closed'
+  | 'unauthorized' // session expired / not logged in
+  | 'password-change-required'
+  | 'rate-limited'
+  | 'server';
+
+export class AccountError extends Error {
+  constructor(
+    public code: AccountErrorCode,
+    message: string,
+    public status?: number
+  ) {
+    super(message);
+    this.name = 'AccountError';
+  }
+}
+
 // ---------- text helpers ----------
 
 /** A word located in the rendered article DOM. */
