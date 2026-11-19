@@ -21,8 +21,9 @@ Edge 原生安装对照中，白屏时标题栏取样为 `#f4f6fa`，即默认�
 | 场景 | 结果 |
 | --- | --- |
 | 修复前的 Edge 安装版 | 完整 A 停服可开。撤走 B 的入口脚本，预览返回 200 HTML，旧 worker 仍安装 B。退出并确认 5180 拒绝连接后，冷启动只剩 B 的壳缓存，书架未挂载。恢复 B 原文件后，同版本冷启动仍白屏。[对照结果](../../scripts/.cache/fix-pwa-launch/run-S30o9r/results.json) · [白屏原生窗口](../../scripts/.cache/fix-pwa-launch/run-S30o9r/offline-after-incomplete-B-window.png) |
-| 修复后，停服和重建 | 两款浏览器均保留 A，拒绝夹带 HTML 的 B。实际停服后仍挂载 A 的书架。恢复完整 B，更新等待期间保持 A。应用更新、退出浏览器并停服后，冷启动从 B 缓存挂载完整书架。 |
-| 修复后，原生标题栏 | 两款安装版停服后切换主题。书房浅色 `#f5f1e8`、薄荷浅色 `#f3f8f7`、晴紫深色 `#141321`、晨雾深色 `#121520`，各项均为 `--paper`、`theme-color` 与 Windows 标题栏像素三者相等。 |
+| 既有坏缓存恢复 | 保留测试应用的安装标识和配置，启动修复版预览并完成更新。停服、完全退出浏览器并用同一应用 ID 重开，书架正常，缓存仅剩已校验的新壳。[恢复记录](../../scripts/.cache/fix-pwa-launch/run-m3Dik2/results.json) |
+| 修复后，停服和重建 | 两款浏览器均保留 A，拒绝夹带 HTML 的 B。实际停服后仍挂载 A 的书架。恢复完整 B，更新等待期间保持 A。应用更新、退出浏览器并停服后，冷启动从 B 缓存挂载完整书架。[Chrome](../../scripts/.cache/fix-pwa-launch/run-OncbqE/results.json) · [Edge](../../scripts/.cache/fix-pwa-launch/run-zIGJ9c/results.json) |
+| 修复后，原生标题栏 | 两款安装版停服后切换主题。书房浅色 `#f5f1e8`、薄荷浅色 `#f3f8f7`、晴紫深色 `#141321`、晨雾深色 `#121520`，各项均为 `--paper`、`theme-color` 与 Windows 标题栏像素三者相等。[Edge 薄荷浅色](../../scripts/.cache/fix-pwa-launch/run-zIGJ9c/薄荷-light-window.png) · [Edge 晴紫深色](../../scripts/.cache/fix-pwa-launch/run-zIGJ9c/晴紫-dark-window.png) |
 | P01、P02、P03、P07、P09 | Chrome 157.0.8103.40、Edge 158.0.4370.26 各 5/5。包括干净配置预缓存、词典下载、模拟断网、清单可安装性、四主题八种深浅色的 DOM 校验。[结果](../../scripts/.cache/verify-full/run-eAOrfq/results.json) |
 | P04、P05、P06 | 独立 M6 生命周期脚本在 Chrome 和 Edge 均通过。包括真实停服刷新、普通构建更新及词典下载中途失败后保留旧版本。API 401 旁路、Vary 对照、开发模式门控和启动批处理解析也通过。[Chrome](../../scripts/.cache/verify-M6/lifecycle-uRAxkk/results.json) · [Edge](../../scripts/.cache/verify-M6/lifecycle-nM3lCv/results.json) |
 
@@ -36,9 +37,13 @@ Edge 原生安装对照中，白屏时标题栏取样为 `#f4f6fa`，即默认�
 | `npm.cmd test -- --configLoader runner` | 退出 0，15 个文件、208 项通过。 |
 | `npm.cmd run build -- --configLoader runner --outDir scripts/.cache/fix-pwa-build` | 退出 0，189 个模块，Vite 构建用时 2.35 秒。保留既有 PDF.js 懒加载分块的 414.89 kB 提示。 |
 | `node scripts/e2e/full.mjs --only=P01,P02,P03,P04,P05,P06,P07,P09` | 退出 0。该入口实际登记 P01、P02、P03、P07、P09，两款浏览器各 5 项通过。P04–P06 由 `verify-M6-lifecycle.mjs` 补齐，两次脚本均退出 0。 |
-| `git diff --check` | 退出 0。Git 暂存区和历史未操作。 |
+| `node scripts/e2e/fix-pwa-launch.mjs --installed` 及 `--browser=chrome` | 两次均退出 0，各 10 项通过。两次均确认卸载本次安装的测试应用。 |
+| `node scripts/e2e/fix-pwa-launch.mjs --installed --baseline-dir=scripts/.cache/fix-pwa-launch/run-wtI6Y7` | 退出 1。修复前对照按预期有 3 项失败，坏缓存恢复项通过，测试应用已卸载。 |
+| `git diff --check` | 退出 0。本次只执行了只读 Git 命令。验收期间 HEAD 从 `15f048e` 变为 `aa8358b`，该提交由本次操作之外产生。 |
 
 不传 `runner` 时，`check`、`test`、`build` 都遇到沙箱目录访问限制。只在测试命令和临时配置中切换加载方式，项目原有命令入口保持原样。
+
+专项浏览器均已关闭，测试应用已卸载，专项测试用户目录已删除。测试端口 5180、5181、5184、5196 全部拒绝连接。本次启动的 Node 进程已退出，原有的 6 个 Node 进程仍在。随后启动的其他 Edge 进程未操作。沙箱拒绝了清理通用回归脚本所留配置目录的单独递归删除命令，这些目录仍在 `scripts/.cache/` 内。
 
 ## 启动脚本评估与使用条件
 
