@@ -1,5 +1,6 @@
 import { CORS_PROXY_HOSTS } from './ai-hosts';
-import { AiError, type AiPreset, type AiSettings, type ContextMeaning } from './types';
+import { accountProxySession, handleAccountFailure } from './account';
+import { AccountError, AiError, type AiPreset, type AiSettings, type ContextMeaning } from './types';
 
 const KEY = 'lo.ai';
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -60,6 +61,19 @@ export function parseAiJson(content: string): Record<string, unknown> | undefine
 
 const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 
+function hostedProxyPath(baseUrl: string): string | undefined {
+  if (typeof location === 'undefined' || typeof document === 'undefined' || isLoopback(location.hostname)) return;
+  try {
+    const target = new URL(baseUrl.trim());
+    if (target.protocol === 'https:' && !target.port && !target.username && !target.password &&
+      CORS_PROXY_HOSTS.includes(target.hostname)) {
+      return new URL(`api/ai-proxy/${target.hostname}${target.pathname.replace(/\/+$/, '')}/chat/completions`, document.baseURI).href;
+    }
+  } catch {
+    // The direct request still gets the normal invalid-URL feedback.
+  }
+}
+
 /**
  * Where to POST the chat request. A service on another port of this machine (e.g. wb2api at
  * http://127.0.0.1:7863/v1) usually rejects the browser's CORS preflight, so when the app itself
@@ -115,18 +129,27 @@ export async function complete(
 
   let response: Response;
   let body = '';
+  let proxySession: AbortSignal | undefined;
   try {
+    const hosted = hostedProxyPath(settings.baseUrl);
+    proxySession = hosted ? await accountProxySession() : undefined;
+    checkAborted();
     try {
-      response = await fetch(chatEndpoint(settings.baseUrl), {
+      response = await fetch(proxySession ? hosted! : chatEndpoint(settings.baseUrl), {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+          ...(proxySession ? { 'X-LO-Client': '1' } : {})
+        },
+        credentials: proxySession ? 'same-origin' : undefined,
         body: JSON.stringify({ model: settings.model, messages, temperature: 0.2, max_tokens: maxTokens }),
-        signal: controller.signal
+        signal: proxySession ? AbortSignal.any([controller.signal, proxySession]) : controller.signal
       });
     } catch (error) {
       checkAborted(error);
       if (error instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        throw new AiError('cors', '浏览器无法访问 AI 服务：请检查接口地址；第三方服务还需要允许浏览器跨域访问（CORS）');
+        const hint = hosted && !proxySession ? '。登录后可使用站内转发' : '';
+        throw new AiError('cors', '浏览器无法访问 AI 服务：请检查接口地址；第三方服务还需要允许浏览器跨域访问（CORS）' + hint);
       }
       throw new AiError('network', '无法连接 AI 服务，请检查网络后重试');
     }
@@ -151,6 +174,16 @@ export async function complete(
   }
   if (!response.ok) {
     const providerError = asRecord(data?.error);
+    if (proxySession && !proxySession.aborted && data?.ok === false) {
+      const code = response.status === 401 && providerError?.code === 'unauthenticated' ? 'unauthorized'
+        : response.status === 403 && providerError?.code === 'password_change_required' ? 'password-change-required'
+          : undefined;
+      if (code) {
+        const message = typeof providerError?.message === 'string' ? providerError.message : '请登录后再试';
+        handleAccountFailure(new AccountError(code, message, response.status));
+        throw new AiError('http', message, response.status);
+      }
+    }
     const providerMessage = providerError?.message ?? data?.message ?? data?.msg ?? data?.error ?? body;
     const redacted = typeof providerMessage === 'string' ? providerMessage.replaceAll(apiKey, '[已隐藏]').trim() : '';
     const detail = Array.from(redacted).slice(0, 120).join('');

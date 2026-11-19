@@ -1,90 +1,120 @@
-/* Learning OS service worker: makes the installed app open and work without a network.
- *
- * - App shell: every file listed in precache.json (written at build time) is cached on install,
- *   one cache per build version; old versions are removed on activate.
- * - Dictionary: dict/*.json lives in its own cache. The page asks for it (see offline.svelte.ts);
- *   lookups also fill it on demand. It is dropped only when dict/meta.json changes.
- * - Navigation: network first (short timeout), falling back to the cached index.html.
- * - Requests to other origins (the user's AI provider) are never touched.
- */
+/* Learning OS service worker. The build pins the complete offline shell to this worker. */
+const manifest = /* BUILD_MANIFEST */ null;
 const SHELL_PREFIX = 'lo-shell-';
-const DICT_CACHE = 'lo-dict';
+const SHELL_CACHE = SHELL_PREFIX + manifest?.version;
+const LEGACY_DICT = 'lo-dict';
+const DICT_PREFIX = 'lo-dict-';
+const DICT_SHARDS = [...'abcdefghijklmnopqrstuvwxyz'].map((letter) => `${letter}.json`);
 const NAV_TIMEOUT_MS = 3000;
 
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
-
-async function readPrecache() {
-  const res = await fetch(scopeUrl('precache.json'), { cache: 'no-store' });
-  if (!res.ok) throw new Error(`precache.json HTTP ${res.status}`);
-  return res.json();
-}
+const metaUrl = scopeUrl('dict/meta.json');
+const activeDictionaryUrl = scopeUrl('dict/.active');
+// All shell entries are static same-origin files. The installation request and a
+// crossorigin module request can have different Origin headers (Vite sends Vary: Origin).
+const staticMatch = { ignoreSearch: true, ignoreVary: true };
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    (async () => {
-      const { version, files } = await readPrecache();
-      const cache = await caches.open(SHELL_PREFIX + version);
-      // Fetch with cache: 'reload' so a stale HTTP cache never ends up in the offline copy.
-      await cache.addAll(files.map((f) => new Request(scopeUrl(f), { cache: 'reload' })));
-      await cache.put(scopeUrl('precache.json'), new Response(JSON.stringify({ version, files })));
-    })()
-  );
-  // The page decides when to switch (update prompt), except on the very first install.
-  if (!self.registration.active) self.skipWaiting();
+  event.waitUntil((async () => {
+    if (!manifest) throw new Error('Missing build manifest');
+    const cache = await caches.open(SHELL_CACHE);
+    try {
+      await cache.addAll(manifest.files.map((file) => new Request(scopeUrl(file), { cache: 'reload' })));
+    } catch (error) {
+      await caches.delete(SHELL_CACHE);
+      throw error;
+    }
+    if (!self.registration.active) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      let current = null;
-      try {
-        current = SHELL_PREFIX + (await readPrecache()).version;
-      } catch {
-        // Offline while activating: keep every shell cache rather than delete the only good one.
-      }
-      if (current) {
-        for (const key of await caches.keys()) {
-          if (key.startsWith(SHELL_PREFIX) && key !== current) await caches.delete(key);
-        }
-      }
-      await refreshDictionaryIfChanged();
-      await self.clients.claim();
-    })()
-  );
-});
-
-/** Drop the cached dictionary when the published one has a different build stamp. */
-async function refreshDictionaryIfChanged() {
-  try {
-    const fresh = await fetch(scopeUrl('dict/meta.json'), { cache: 'no-store' });
-    if (!fresh.ok) return;
-    const cache = await caches.open(DICT_CACHE);
-    const cached = await cache.match(scopeUrl('dict/meta.json'));
-    const freshText = await fresh.clone().text();
-    if (cached && (await cached.text()) !== freshText) {
-      await caches.delete(DICT_CACHE);
-      await (await caches.open(DICT_CACHE)).put(scopeUrl('dict/meta.json'), fresh);
-    } else if (!cached) {
-      await cache.put(scopeUrl('dict/meta.json'), fresh);
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(SHELL_PREFIX) && key !== SHELL_CACHE) await caches.delete(key);
     }
-  } catch {
-    // Offline: keep what we have.
-  }
-}
-
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'skip-waiting') self.skipWaiting();
+    await self.clients.claim();
+  })());
 });
 
-async function shellCache() {
-  const keys = (await caches.keys()).filter((k) => k.startsWith(SHELL_PREFIX));
-  return keys.length ? caches.open(keys[keys.length - 1]) : null;
+async function activeDictionary() {
+  const pointer = await caches.match(activeDictionaryUrl, { cacheName: LEGACY_DICT });
+  return pointer ? pointer.text() : (await caches.has(LEGACY_DICT) ? LEGACY_DICT : null);
 }
+
+async function fetchFresh(url, signal) {
+  const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal });
+  if (!response.ok) throw new Error(`Dictionary HTTP ${response.status}`);
+  return response;
+}
+
+async function updateDictionary() {
+  const signal = AbortSignal.timeout(60_000);
+  const previous = await activeDictionary();
+  const fresh = await fetchFresh(metaUrl, signal);
+  const version = await fresh.clone().text();
+  const metadata = JSON.parse(version);
+  const oldMeta = previous && await caches.match(metaUrl, { cacheName: previous, ...staticMatch });
+  if (previous?.startsWith(DICT_PREFIX) && oldMeta && version === await oldMeta.text()) return false;
+
+  const generation = DICT_PREFIX + crypto.randomUUID();
+  const staged = await caches.open(generation);
+  try {
+    for (const file of DICT_SHARDS) {
+      const url = scopeUrl('dict/' + file);
+      const shard = await fetchFresh(url, signal);
+      const bytes = await shard.clone().arrayBuffer();
+      if (metadata.shardHashes) {
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        if (hash !== metadata.shardHashes[file]) throw new Error('Dictionary shard version mismatch');
+      } else {
+        const payload = JSON.parse(new TextDecoder().decode(bytes));
+        if (!payload?.e || !payload?.f) throw new Error('Invalid dictionary shard');
+      }
+      await staged.put(url, shard);
+    }
+    const latest = await fetchFresh(metaUrl, signal);
+    if (version !== await latest.text()) throw new Error('Dictionary changed during download');
+    await staged.put(metaUrl, fresh);
+    await (await caches.open(LEGACY_DICT)).put(activeDictionaryUrl, new Response(generation));
+  } catch (error) {
+    await caches.delete(generation);
+    throw error;
+  }
+
+  // Everything is visible at once, through one pointer. Never serve staged files.
+  if (previous === LEGACY_DICT) {
+    const legacy = await caches.open(LEGACY_DICT);
+    for (const key of await legacy.keys()) if (key.url !== activeDictionaryUrl) await legacy.delete(key);
+  } else if (previous) {
+    await caches.delete(previous);
+  }
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of clients) client.postMessage({ type: 'dictionary-updated' });
+  return true;
+}
+
+let dictionaryUpdate;
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'skip-waiting') {
+    event.waitUntil(self.skipWaiting());
+  } else if (event.data?.type === 'refresh-dictionary') {
+    dictionaryUpdate ??= updateDictionary().finally(() => { dictionaryUpdate = undefined; });
+    event.waitUntil(dictionaryUpdate.then(
+      () => event.ports[0]?.postMessage({ ok: true }),
+      () => event.ports[0]?.postMessage({ ok: false })
+    ));
+  }
+});
 
 async function matchShell(request) {
+  const current = await caches.match(request, { cacheName: SHELL_CACHE, ...staticMatch });
+  if (current) return current;
+  // An online navigation can see the published HTML while its new worker waits.
   for (const key of await caches.keys()) {
-    if (!key.startsWith(SHELL_PREFIX)) continue;
-    const hit = await (await caches.open(key)).match(request, { ignoreSearch: true });
+    if (!key.startsWith(SHELL_PREFIX) || key === SHELL_CACHE) continue;
+    const hit = await caches.match(request, { cacheName: key, ...staticMatch });
     if (hit) return hit;
   }
   return undefined;
@@ -96,53 +126,44 @@ async function handleNavigation(request) {
   try {
     const res = await fetch(request, { signal: controller.signal });
     if (res.ok) return res;
-    throw new Error(`HTTP ${res.status}`);
   } catch {
-    return (
-      (await matchShell(scopeUrl('index.html'))) ??
-      (await matchShell(scopeUrl('./'))) ??
-      new Response('<h1>Learning OS 暂时无法打开</h1><p>请连上网络后再试。</p>', {
-        status: 503,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
-      })
-    );
+    // Offline or the server is unavailable.
   } finally {
     clearTimeout(timer);
   }
+  return (await matchShell(scopeUrl('index.html'))) ??
+    new Response('<h1>Learning OS 暂时无法打开</h1><p>请连上网络后再试。</p>', {
+      status: 503,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+    });
 }
 
 async function handleDictionary(request) {
-  const cache = await caches.open(DICT_CACHE);
-  const hit = await cache.match(request, { ignoreSearch: true });
+  const name = await activeDictionary();
+  if (!name) return fetch(request);
+  const hit = await caches.match(request, { cacheName: name, ...staticMatch });
   if (hit) return hit;
-  const res = await fetch(request);
-  if (res.ok) await cache.put(request, res.clone());
-  return res;
-}
-
-async function handleStatic(request) {
-  const hit = await matchShell(request);
-  if (hit) return hit;
-  const res = await fetch(request);
-  // Hashed build files never change, so anything fetched late (e.g. after an update) is kept.
-  if (res.ok && new URL(request.url).pathname.includes('/assets/')) {
-    const cache = await shellCache();
-    if (cache) await cache.put(request, res.clone());
+  // The pointer may have switched while an older cache was being read.
+  const current = await activeDictionary();
+  if (current && current !== name) {
+    const replacement = await caches.match(request, { cacheName: current, ...staticMatch });
+    if (replacement) return replacement;
   }
-  return res;
+  // A legacy partial cache stays readable but is never filled with another version.
+  return new Response(null, { status: 503 });
 }
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
+  if (url.origin !== self.location.origin || /(?:^|\/)api(?:\/|$)/.test(url.pathname)) return;
+  const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(request));
-  } else if (url.pathname.includes('/dict/') && url.pathname.endsWith('.json')) {
+  } else if (/^dict\/(?:meta|[a-z])\.json$/.test(path)) {
     event.respondWith(handleDictionary(request));
-  } else if (!url.pathname.endsWith('/precache.json')) {
-    event.respondWith(handleStatic(request));
+  } else if (manifest?.files.includes('./' + path) || path.startsWith('assets/')) {
+    event.respondWith(matchShell(request).then((hit) => hit ?? fetch(request)));
   }
 });

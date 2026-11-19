@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
-import { request, type IncomingMessage, type ServerResponse } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { CORS_PROXY_HOSTS } from './src/lib/ai-hosts';
+import { aiForwarder } from './scripts/ai-forwarder.mjs';
 import { join, relative } from 'node:path';
-import { defineConfig, type Connect, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Writes precache.json: every built file plus the public files the app needs offline. The service
@@ -31,65 +30,18 @@ function precacheManifest(): Plugin {
         ? listPublic(publicDir).filter((f) => !f.startsWith('dict/') && f !== 'sw.js')
         : [];
       const files = ['./', ...[...built, ...fromPublic].sort().map((f) => `./${f}`)];
-      const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
+      const version = randomBytes(12).toString('hex');
       this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify({ version, files }) });
+      const worker = readFileSync(join(publicDir, 'sw.js'), 'utf8').replace(
+        '/* BUILD_MANIFEST */ null', JSON.stringify({ version, files })
+      );
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker });
     }
   };
 }
 
-// Local AI services (e.g. wb2api on 127.0.0.1:7863) often do not answer the browser's CORS
-// preflight, so the browser refuses to call them. When the app is served by this machine's dev or
-// preview server, `<app>/local-ai/<port>/v1/...` is forwarded to `http://127.0.0.1:<port>/v1/...`:
-// same-origin for the browser, so no CORS is involved. Only loopback targets are reachable, and
-// no CORS headers are added, so other websites cannot use the forwarder.
-// The same goes for a short allow-list of remote services that reject CORS (CORS_PROXY_HOSTS):
-// `<app>/ai-proxy/<host>/...` is forwarded to `https://<host>/...`.
-const LOCAL_AI = /^\/local-ai\/(\d{2,5})(\/.*)?$/;
-const REMOTE_AI = /^\/ai-proxy\/([a-z0-9.-]+)(\/.*)?$/;
-
 function localAiForwarder(): Plugin {
-  const forward = (
-    req: IncomingMessage,
-    res: ServerResponse,
-    target: { secure: boolean; host: string; port?: number; path: string },
-    failure: string
-  ) => {
-    const headers = { ...req.headers, host: target.port ? `${target.host}:${target.port}` : target.host };
-    delete headers.origin;
-    delete headers.referer;
-    delete headers.cookie;
-    const send = target.secure ? httpsRequest : request;
-    const upstream = send(
-      { host: target.host, port: target.port, method: req.method, path: target.path, headers },
-      (up) => {
-        res.writeHead(up.statusCode ?? 502, up.headers);
-        up.pipe(res);
-      }
-    );
-    upstream.on('error', () => {
-      if (res.headersSent) return res.destroy();
-      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: failure } }));
-    });
-    req.pipe(upstream);
-  };
-
-  const handle: Connect.NextHandleFunction = (req: IncomingMessage, res: ServerResponse, next) => {
-    const url = req.url ?? '';
-    const local = LOCAL_AI.exec(url);
-    if (local) {
-      const port = Number(local[1]);
-      if (port < 1 || port > 65535) return next();
-      return forward(req, res, { secure: false, host: '127.0.0.1', port, path: local[2] || '/' },
-        `本机端口 ${port} 上没有运行的 AI 服务`);
-    }
-    const remote = REMOTE_AI.exec(url);
-    if (remote && CORS_PROXY_HOSTS.includes(remote[1])) {
-      return forward(req, res, { secure: true, host: remote[1], path: remote[2] || '/' },
-        '无法连接 AI 服务，请检查网络后重试');
-    }
-    next();
-  };
+  const handle = aiForwarder(CORS_PROXY_HOSTS);
   return {
     name: 'learningos-local-ai',
     configureServer: (server) => void server.middlewares.use(handle),
@@ -97,10 +49,31 @@ function localAiForwarder(): Plugin {
   };
 }
 
+function localAccountProxy(): Record<string, ProxyOptions> | undefined {
+  if (!process.env.LO_API) return undefined;
+  const upstream = new URL(process.env.LO_API);
+  if (upstream.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(upstream.hostname) ||
+    upstream.username || upstream.password || upstream.pathname !== '/' || upstream.search || upstream.hash) {
+    throw new Error('LO_API must be an HTTP loopback origin');
+  }
+  return {
+    '^/api/': {
+      target: upstream.origin,
+      changeOrigin: true,
+      cookiePathRewrite: { '/app/': '/' },
+      rewrite: (path) => '/app' + path
+    },
+    '^/app/api/': { target: upstream.origin, changeOrigin: true }
+  };
+}
+
+const accountProxy = localAccountProxy();
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
   plugins: [svelte(), precacheManifest(), localAiForwarder()],
+  server: { proxy: accountProxy },
+  preview: { proxy: accountProxy },
   build: {
     target: 'es2022',
     // Budget guard for the first-load bundle (pdf.js and readability are lazy chunks).

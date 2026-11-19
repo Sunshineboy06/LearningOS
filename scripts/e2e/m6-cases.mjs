@@ -17,7 +17,10 @@ export async function controlled(p) {
 
 export async function dictionaryState(p) {
   return p.eval(async () => {
-    const cache = await caches.open('lo-dict');
+    const pointer = await caches.match(new URL('dict/.active', document.baseURI), { cacheName: 'lo-dict' });
+    const name = pointer ? await pointer.text() : 'lo-dict';
+    if (!await caches.has(name)) return [];
+    const cache = await caches.open(name);
     return (await cache.keys()).map((request) => new URL(request.url).pathname.split('/').at(-1)).sort();
   });
 }

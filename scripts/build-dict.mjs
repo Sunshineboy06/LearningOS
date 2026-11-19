@@ -248,6 +248,9 @@ function encodeDictionary(entries, rankLimit, date, sourceBlob, license) {
     buildDate: date,
     rankLimit
   };
+  metadata.shardHashes = Object.fromEntries([...files].map(([file, body]) => [
+    file, createHash('sha256').update(body).digest('hex')
+  ]));
   files.set('LICENSE-ECDICT.txt', license);
   files.set('meta.json', Buffer.from(`${JSON.stringify(metadata, null, 2)}\n`));
   const totalBytes = [...files.values()].reduce((sum, file) => sum + file.length, 0);

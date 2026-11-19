@@ -339,7 +339,7 @@ describe('translation input and cache', () => {
     expect(await db.translations.get(['source-3', 'browser'])).toBeDefined();
   });
 
-  it('upgrades v2 to v3 with every existing store intact', async () => {
+  it('upgrades v2 through v4 with the existing data intact', async () => {
     const oldDb = new Dexie(db.name);
     oldDb.version(1).stores({
       articles: 'id', articleSummaries: 'id, createdAt', words: 'word, savedAt, srs.due', metadata: 'key'
@@ -369,8 +369,12 @@ describe('translation input and cache', () => {
     }
 
     await db.open();
-    expect(db.backendDB().version).toBe(30);
-    for (const [name, record] of Object.entries(fixtures)) expect(await db.table(name).toArray()).toEqual([record]);
+    expect(db.backendDB().version).toBe(40);
+    for (const [name, record] of Object.entries(fixtures)) {
+      const expected = name === 'words' ? { ...record, updatedAt: fixtures.words.savedAt } : record;
+      if (name === 'metadata') expect(await db.metadata.get(fixtures.metadata.key)).toEqual(expected);
+      else expect(await db.table(name).toArray()).toEqual([expected]);
+    }
     expect(await db.translations.count()).toBe(0);
     setAiSettings(settings);
     fetchMock.mockResolvedValue(completion());

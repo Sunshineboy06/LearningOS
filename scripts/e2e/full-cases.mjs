@@ -1119,7 +1119,8 @@ add('N03', '按 tools/accept.mjs 的入口引用与 gzip 方式测量生产构�
 add('N04', '各路由预热后反复切页 20 次，每 5 次记录一次主动 GC 后 JS 堆。', '记录堆内存趋势，没有持续上升的迹象。', async ({ page: p, check }) => {
   await home(p);
   const stages = [['words', '词本'], ['review', '复习'], ['settings', '设置'], ['', '']];
-  for (const [hash, label] of stages) {
+  // Warm each lazy route twice so first-use allocations cannot skew the baseline.
+  for (const [hash, label] of [...stages, ...stages]) {
     if (hash) await route(p, hash, label);
     else await home(p);
   }

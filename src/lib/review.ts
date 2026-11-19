@@ -1,9 +1,11 @@
 import { fsrs } from 'ts-fsrs';
 import { db } from './db';
+import { reviewCompleted } from './events';
 import type { Rating, SavedWord } from './types';
-import { cardFromSrs, srsFromCard, updateWordSrs } from './words';
+import { cardFromSrs, publicWord, srsFromCard, updateWordSrs } from './words';
 
 const scheduler = fsrs({ enable_fuzz: true });
+let reviewRound: Set<string> | undefined;
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -22,7 +24,9 @@ function formatInterval(milliseconds: number): string {
 }
 
 export async function dueWords(now = Date.now()): Promise<SavedWord[]> {
-  return db.words.where('srs.due').belowOrEqual(now).toArray();
+  const words = (await db.words.where('srs.due').belowOrEqual(now).toArray()).map(publicWord);
+  reviewRound = new Set(words.map(({ word }) => word));
+  return words;
 }
 
 export async function dueCount(now = Date.now()): Promise<number> {
@@ -30,7 +34,9 @@ export async function dueCount(now = Date.now()): Promise<number> {
 }
 
 export async function reviewWord(word: string, rating: Rating, now = Date.now()): Promise<SavedWord> {
-  return updateWordSrs(word, (state) => srsFromCard(scheduler.next(cardFromSrs(state), now, rating).card));
+  const saved = await updateWordSrs(word, (state) => srsFromCard(scheduler.next(cardFromSrs(state), now, rating).card));
+  if (!reviewRound?.size || (reviewRound.delete(saved.word) && !reviewRound.size)) reviewCompleted.emit();
+  return saved;
 }
 
 export function previewIntervals(word: SavedWord, now = Date.now()): Record<Rating, string> {

@@ -54,7 +54,10 @@ export function initOffline(): void {
   offline.installed = standalone.matches;
   standalone.addEventListener('change', (e) => (offline.installed = e.matches));
 
-  window.addEventListener('online', () => (offline.online = true));
+  window.addEventListener('online', () => {
+    offline.online = true;
+    void downloadDictionary();
+  });
   window.addEventListener('offline', () => (offline.online = false));
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -71,12 +74,20 @@ export function initOffline(): void {
   // Only production builds register the worker; in dev it would cache stale modules.
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   offline.supported = true;
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'dictionary-updated') void refreshDictionaryStatus().catch(() => {});
+  });
 
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (reloading || !offline.updateReady) return;
+    const worker = navigator.serviceWorker.controller;
+    if (!worker) return;
     reloading = true;
-    window.location.reload();
+    if (worker.state === 'activated') window.location.reload();
+    else worker.addEventListener('statechange', () => {
+      if (worker.state === 'activated') window.location.reload();
+    });
   });
 
   void navigator.serviceWorker
@@ -85,8 +96,11 @@ export function initOffline(): void {
       watchForUpdate(reg);
       await navigator.serviceWorker.ready;
       offline.ready = true;
-      await refreshDictionaryStatus();
-      scheduleDictionaryDownload();
+      await refreshDictionaryStatus().catch(() => {});
+      if (navigator.onLine) void downloadDictionary();
+      setInterval(() => {
+        if (navigator.onLine) void downloadDictionary();
+      }, 5 * 60 * 1000);
       // Check for a new version now and then while the app stays open.
       setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
     })
@@ -111,27 +125,38 @@ export async function promptInstall(): Promise<boolean> {
 
 export async function refreshDictionaryStatus(): Promise<void> {
   if (!('caches' in window)) return;
-  const cache = await caches.open(DICT_CACHE);
+  const pointer = await caches.match(new URL('dict/.active', document.baseURI), { cacheName: DICT_CACHE });
+  const name = pointer ? await pointer.text() : DICT_CACHE;
+  if (!await caches.has(name)) {
+    offline.dictCached = 0;
+    return;
+  }
+  const cache = await caches.open(name);
   const keys = await cache.keys();
   const names = new Set(keys.map((r) => new URL(r.url).pathname.split('/').pop()));
   offline.dictCached = DICT_SHARDS.filter((s) => names.has(`${s}.json`)).length;
 }
 
-/** Fetch every shard once; the worker stores them in the dictionary cache. */
+/** Check the published dictionary and have the worker stage any replacement. */
 export async function downloadDictionary(): Promise<void> {
   if (offline.dictDownloading || !offline.ready) return;
   offline.dictDownloading = true;
   offline.dictError = '';
   try {
-    await refreshDictionaryStatus();
-    const cache = await caches.open(DICT_CACHE);
-    for (const shard of DICT_SHARDS) {
-      const url = new URL(`dict/${shard}.json`, document.baseURI).href;
-      if (await cache.match(url)) continue;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      await res.arrayBuffer();
-      offline.dictCached += 1;
+    const worker = navigator.serviceWorker.controller ?? (await navigator.serviceWorker.ready).active;
+    if (!worker) return;
+    const channel = new MessageChannel();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const ok = await new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => resolve(false), 65_000);
+        channel.port1.onmessage = (event) => resolve(event.data.ok === true);
+        worker.postMessage({ type: 'refresh-dictionary' }, [channel.port2]);
+      });
+      if (!ok) throw new Error('Dictionary update failed');
+    } finally {
+      clearTimeout(timeout);
+      channel.port1.close();
     }
     await refreshDictionaryStatus();
   } catch {
@@ -139,15 +164,4 @@ export async function downloadDictionary(): Promise<void> {
   } finally {
     offline.dictDownloading = false;
   }
-}
-
-// Download the dictionary in the background once the app has settled, so lookups work offline
-// without the user having to find the button. About 6.5 MB, fetched one shard at a time.
-function scheduleDictionaryDownload() {
-  if (offline.dictCached >= offline.dictTotal) return;
-  const run = () => {
-    if (navigator.onLine) void downloadDictionary();
-  };
-  const win = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-  setTimeout(() => (win.requestIdleCallback ? win.requestIdleCallback(run, { timeout: 10_000 }) : run()), 8000);
 }

@@ -17,6 +17,12 @@ interface Shard extends ShardPayload {
 }
 
 const shards = new Map<string, Promise<Shard>>();
+if (typeof navigator !== 'undefined') {
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type === 'dictionary-updated') shards.clear();
+  });
+  navigator.serviceWorker?.addEventListener('controllerchange', () => shards.clear());
+}
 const HEADWORD = /^[A-Za-z][A-Za-z'-]*$/;
 const INFLECTION_LABEL = '(?:名词复数|复数|第三人称单数|三单|过去式|过去分词|现在分词|比较级|最高级)';
 const INFLECTION_GLOSS = new RegExp(
@@ -49,7 +55,7 @@ function loadShard(word: string): Promise<Shard> {
   const cached = shards.get(url.href);
   if (cached) return cached;
   const pending = fetchShard(url).catch((error: unknown) => {
-    shards.delete(url.href);
+    if (shards.get(url.href) === pending) shards.delete(url.href);
     throw error;
   });
   shards.set(url.href, pending);

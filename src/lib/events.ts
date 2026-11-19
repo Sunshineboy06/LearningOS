@@ -13,3 +13,5 @@ export function createSignal() {
     }
   };
 }
+
+export const reviewCompleted = createSignal();
