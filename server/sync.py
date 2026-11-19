@@ -19,7 +19,7 @@ MAX_USER_RECORDS = 50_000
 MAX_SAFE_INTEGER = 2**53 - 1
 SRS_FIELDS = {
     "due", "stability", "difficulty", "elapsedDays", "scheduledDays",
-    "reps", "lapses", "state", "lastReview",
+    "reps", "lapses", "state", "lastReview", "learningSteps",
 }
 
 
@@ -73,7 +73,8 @@ def valid_data(kind, data):
     contexts, srs = data["contexts"], data["srs"]
     return (
         unsigned(data["savedAt"]) and isinstance(contexts, list) and all(map(valid_context, contexts))
-        and isinstance(srs, dict) and srs.keys() <= SRS_FIELDS and all(map(number, srs.values()))
+        and isinstance(srs, dict) and srs.keys() <= SRS_FIELDS
+        and all((unsigned if field == "learningSteps" else number)(value) for field, value in srs.items())
     )
 
 

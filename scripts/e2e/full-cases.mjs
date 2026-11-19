@@ -56,6 +56,11 @@ async function importText(p, content, title) {
 
 async function save(p, word) {
   await p.word(word);
+  await p.eval(async (selector) => {
+    const animations = document.querySelector(selector).getAnimations();
+    await Promise.allSettled(animations.filter((animation) =>
+      Number.isFinite(animation.effect.getComputedTiming().endTime)).map((animation) => animation.finished));
+  }, wordDialog);
   await p.click(wordDialog + ' .save-btn');
   await p.wait(wordDialog + ' .save-btn[aria-pressed=true]');
   await p.key('Escape');
@@ -237,6 +242,7 @@ for (const [id, url, label] of [
 
 add('C01', '记录示例封面，阅读部分内容后返回，随后刷新书架。', '颜色稳定，未读标签变为非零百分比，继续阅读显示同一篇。', async ({ page: p, check }) => {
   await home(p);
+  await p.wait('.shelf button:has(h3)');
   const cover = () => p.eval(() => {
     const el = document.querySelector('.shelf button:has(h3)');
     return [el.className, getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage];
@@ -246,11 +252,13 @@ add('C01', '记录示例封面，阅读部分内容后返回，随后刷新书�
   await read(p);
   await readUntilDwell(p, 3);
   await p.click('[aria-label="返回书架"]');
-  await p.wait('.shelf');
+  await p.wait('.shelf button:has(h3)');
   const readMeta = await p.text('.book .meta');
   const current = await p.text('.continue-title');
+  await p.eval(() => { window.fullQaBeforeReload = true; });
   await p.send('Page.reload');
-  await p.wait('.shelf');
+  await until(() => p.eval(() => !window.fullQaBeforeReload && !!document.querySelector('.shelf button:has(h3)')),
+    '书架重载后显示新文档的封面');
   check('颜色稳定', JSON.stringify(before) === JSON.stringify(await cover()), { before, after: await cover() });
   check('阅读进度', /未读/.test(unread) && /[1-9]\d*%/.test(readMeta), { unread, readMeta, current });
   check('继续阅读目标', current === sampleTitle, current);

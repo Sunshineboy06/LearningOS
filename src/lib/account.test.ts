@@ -7,8 +7,7 @@ import { createArticle, getArticle } from './articles';
 import { db, DEVICE_KEY } from './db';
 import { dueWords, reviewWord } from './review';
 import { getDailyGoal, getHomeStats, logReading, onStatsChanged, setDailyGoal } from './stats';
-import { accountKey } from './sync';
-import type { SyncBatch, SyncRecord } from './sync-types';
+import { accountKey, type SyncBatch, type SyncRecord } from './sync-types';
 import type { DictEntry, SavedWord } from './types';
 import { getSavedWord, listSavedWords, onWordsChanged, saveWord, unsaveWord } from './words';
 
@@ -132,6 +131,7 @@ it('hides tombstones from list, due and get, pushes only new versions, and resto
   await syncNow();
   const [created, tombstone] = pushes.map(({ records }) => records[0]);
   expect(created).toMatchObject({ kind: 'word', key: 'memory', deleted: false });
+  expect(created.data).toMatchObject({ srs: { learningSteps: 0 } });
   expect(created.data).not.toHaveProperty('entry');
   expect(tombstone).toMatchObject({ kind: 'word', key: 'memory', deleted: true, data: null });
   expect(tombstone.updatedAt).toBeGreaterThan(created.updatedAt);
@@ -149,7 +149,8 @@ it('pushes then pulls pages, keeps equal and older local records and merges dict
   await logReading(id, 4, time);
   const device = (await db.metadata.get(DEVICE_KEY))!.value;
   await db.words.bulkAdd(['equal', 'older', 'erase'].map((word) => ({ ...saved(word), updatedAt: 20 })));
-  const wordData = { contexts: [], savedAt: 150, srs: { ...baseSrs, due: 3333 } };
+  const wordData = { contexts: [], savedAt: 150, srs: { ...baseSrs, due: 3333, learningSteps: 1 } };
+  const legacyWordData = { ...wordData, srs: { ...baseSrs, due: baseSrs.lastReview! + 600_000 } };
   const first: SyncRecord[] = [
     { kind: 'word', key: 'equal', updatedAt: 20, deleted: true, data: null },
     { kind: 'word', key: 'older', updatedAt: 19, deleted: true, data: null },
@@ -158,7 +159,7 @@ it('pushes then pulls pages, keeps equal and older local records and merges dict
     { kind: 'day', key: '2026-03-11:remote', updatedAt: 30, deleted: false, data: { words: 8 } }
   ];
   const second: SyncRecord[] = [
-    { kind: 'word', key: 'zzzzquuxnotinlexicon', updatedAt: 30, deleted: false, data: wordData },
+    { kind: 'word', key: 'zzzzquuxnotinlexicon', updatedAt: 30, deleted: false, data: legacyWordData },
     { kind: 'pref', key: 'dailyGoal', updatedAt: 30, deleted: false, data: { value: 550 } }
   ];
   pull = (since) => good(since === 0 ? { records: first, cursor: 5, hasMore: true }
@@ -177,8 +178,11 @@ it('pushes then pulls pages, keeps equal and older local records and merges dict
     expect(await getSavedWord('older')).toBeDefined();
     expect(await getSavedWord('erase')).toBeUndefined();
     expect(await db.wordTombstones.get('erase')).toEqual({ word: 'erase', updatedAt: 21 });
-    expect(await getSavedWord('memory')).toMatchObject({ srs: { due: 3333 }, entry: { senses: expect.arrayContaining([expect.any(Object)]) } });
-    expect(await getSavedWord('zzzzquuxnotinlexicon')).toMatchObject({ entry: { word: 'zzzzquuxnotinlexicon', senses: [] } });
+    expect(await getSavedWord('memory')).toMatchObject({ srs: { due: 3333, learningSteps: 1 },
+      entry: { senses: expect.arrayContaining([expect.any(Object)]) } });
+    expect(await getSavedWord('zzzzquuxnotinlexicon')).toMatchObject({
+      srs: { learningSteps: 1 }, entry: { word: 'zzzzquuxnotinlexicon', senses: [] }
+    });
     expect(getDailyGoal()).toBe(550);
     expect((await getHomeStats(time)).todayWordsRead).toBe(12);
     expect(wordsChanged).toHaveBeenCalledTimes(2);
@@ -244,14 +248,13 @@ it('reports offline pending work, resumes on reconnect and signs out on a server
   } finally { stop(); }
 });
 
-it('pauses on temporary-password 403, preserves server messages, then resumes after password change', async () => {
-  loginReply = () => good({ user: account });
-  pull = (since) => since === Number.MAX_SAFE_INTEGER
-    ? bad(403, 'password_change_required', '请先改掉临时密码') : good(emptyPage(since));
+it('uses the temporary-password flag directly and still handles a later server denial', async () => {
+  loginReply = () => good({ user: { ...account, mustChangePassword: true } });
   await saveWord(fixtureEntry('memory'), context);
   expect(await login(account.username, 'temporary-password')).toMatchObject({ mustChangePassword: true });
   expect(await getCurrentUser()).toMatchObject({ mustChangePassword: true });
-  expect(await syncNow()).toMatchObject({ phase: 'error', pending: 1, error: '请先改掉临时密码' });
+  expect(await syncNow()).toMatchObject({ phase: 'error', pending: 1, error: '请先修改临时密码' });
+  expect(requests.some(({ url }) => url.startsWith('./api/sync'))).toBe(false);
   expect(pushes).toHaveLength(0);
   await changePassword('temporary-password', 'new-password');
   expect(await getCurrentUser()).toMatchObject({ mustChangePassword: false });

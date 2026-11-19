@@ -44,7 +44,7 @@ https://learningos2026.xyz/  /api/ ...      ← 旧官网和旧服务（8796）�
 | 方法 | 路径 | 请求 | 返回 data |
 |---|---|---|---|
 | GET | `/health` | – | `{"version": "...", "time": 毫秒}` |
-| POST | `/auth/register` | `{username, password, agreePrivacy: true}` | `{user: {username, createdAt}}`，并设置登录 cookie |
+| POST | `/auth/register` | `{username, password, agreePrivacy: true}` | `{user: {username, createdAt, mustChangePassword: boolean}}`，并设置登录 cookie；登录和 `/auth/me` 同样返回该布尔值 |
 | POST | `/auth/login` | `{username, password}` | 同上 |
 | POST | `/auth/logout` | – | `{}`，清除 cookie |
 | GET | `/auth/me` | – | `{user}`；未登录 401 |
@@ -61,7 +61,7 @@ https://learningos2026.xyz/  /api/ ...      ← 旧官网和旧服务（8796）�
 ```
 
 - `kind` 只允许：
-  - `word`：key = 词头（小写）；data = `{contexts, savedAt, srs}`（**不传 `entry`**，词典释义由客户端本机词典补全）。
+  - `word`：key = 词头（小写）；data = `{contexts, savedAt, srs}`（**不传 `entry`**，词典释义由客户端本机词典补全）。`srs.learningSteps` 可选，取非负安全整数，表示 FSRS 的当前学习步数。旧记录可省略。
   - `day`：key = `YYYY-MM-DD:<设备ID>`；data = `{words}`。每台设备各记各的，显示时按日期求和，天然不冲突。
   - `pref`：key 目前只有 `dailyGoal`；data = `{value}`。
 - 删除用墓碑：`deleted: true`、`data: null`。墓碑保留 180 天后由维护命令清理。

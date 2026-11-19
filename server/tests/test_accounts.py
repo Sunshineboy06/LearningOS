@@ -20,7 +20,9 @@ def test_health_me_login_and_sliding_cookie(app, client, clock, monkeypatch):
     error(client.get("/app/api/auth/me"), 401, "unauthenticated")
     monkeypatch.setattr(accounts, "BCRYPT_COST", 12)
     response = register(client, password="长" * 64)
-    assert response.json == {"ok": True, "data": {"user": {"username": "reader_one", "createdAt": clock.now}}}
+    assert response.json == {"ok": True, "data": {"user": {
+        "username": "reader_one", "createdAt": clock.now, "mustChangePassword": False,
+    }}}
     cookie = client.get_cookie("lo_session", path="/app/")
     assert len(base64.urlsafe_b64decode(cookie.value + "=")) == 32
     assert cookie.http_only and cookie.secure and cookie.same_site == "Strict" and cookie.path == "/app/"
@@ -36,7 +38,7 @@ def test_health_me_login_and_sliding_cookie(app, client, clock, monkeypatch):
         assert db.get(LoginSession, digest).expires_at == clock.now + 30 * DAY
     clock.now += 30 * DAY
     error(client.get("/app/api/auth/me"), 401)
-    assert login(client, "READER_one", "长" * 64).status_code == 200
+    assert login(client, "READER_one", "长" * 64).json == response.json
     old_token = client.get_cookie("lo_session", path="/app/").value
     result = post(client, "auth/logout")
     assert result.json == {"ok": True, "data": {}}
@@ -150,8 +152,9 @@ def test_capabilities_after_admin_reset(app, client):
     temporary = result.output.strip().split("：", 1)[1]
     error(client.get("/app/api/auth/me"), 401)
     error(login(client), 401)
-    assert login(client, password=temporary).status_code == 200
-    assert client.get("/app/api/auth/me").status_code == 200
+    result = login(client, password=temporary)
+    assert result.json["data"]["user"]["mustChangePassword"] is True
+    assert client.get("/app/api/auth/me").json == result.json
     error(app.test_client().get("/app/api/sync"), 401)
     error(client.get("/app/api/sync"), 403, "password_change_required")
     error(post(client, "auth/delete", json={"password": temporary}), 403)
@@ -159,4 +162,5 @@ def test_capabilities_after_admin_reset(app, client):
     error(post(client, "auth/password", json={"oldPassword": temporary, "newPassword": temporary}), 400)
     assert post(client, "auth/password", json={"oldPassword": temporary, "newPassword": "changed-password"}).status_code == 200
     assert client.get("/app/api/sync").status_code == 200
-    assert login(app.test_client(), password="changed-password").status_code == 200
+    assert client.get("/app/api/auth/me").json["data"]["user"]["mustChangePassword"] is False
+    assert login(app.test_client(), password="changed-password").json["data"]["user"]["mustChangePassword"] is False

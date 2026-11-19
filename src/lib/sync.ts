@@ -2,8 +2,8 @@ import { requestAccount } from './account-api';
 import { db, wordTimestamp } from './db';
 import { lookup } from './dict';
 import { dailyGoalRecord, emitStatsChanged, storeDailyGoal, storeDeviceReadingDay } from './stats';
-import type { SyncBatch, SyncCheckpoint, SyncRecord } from './sync-types';
-import { AccountError, type AccountUser, type DictEntry, type SrsState } from './types';
+import type { StoredSrsState, SyncBatch, SyncCheckpoint, SyncRecord } from './sync-types';
+import { AccountError, type DictEntry } from './types';
 import { emitWordsChanged } from './words';
 
 const MAX_RECORDS = 500;
@@ -12,12 +12,11 @@ const MAX_RECORD_BYTES = 16 * 1024;
 const encoder = new TextEncoder();
 type WordRecord = Extract<SyncRecord, { kind: 'word'; deleted: false }>;
 
-export const accountKey = ({ username, createdAt }: AccountUser): string => JSON.stringify([username, createdAt]);
 const recordKey = ({ kind, key }: Pick<SyncRecord, 'kind' | 'key'>): string => kind + ':' + key;
 
-function wireSrs(srs: SrsState): SrsState {
-  const { due, stability, difficulty, elapsedDays, scheduledDays, reps, lapses, state, lastReview } = srs;
-  return { due, stability, difficulty, elapsedDays, scheduledDays, reps, lapses, state, lastReview };
+function wireSrs(srs: StoredSrsState): StoredSrsState {
+  const { due, stability, difficulty, elapsedDays, scheduledDays, learningSteps, reps, lapses, state, lastReview } = srs;
+  return { due, stability, difficulty, elapsedDays, scheduledDays, learningSteps, reps, lapses, state, lastReview };
 }
 
 async function pendingRecords(owner: string): Promise<SyncRecord[]> {
@@ -100,11 +99,12 @@ function fallbackEntry(word: string): DictEntry {
   return { word, senses: [], tags: [], forms: [word], collins: 0, oxford: false };
 }
 
-function receivedSrs({ srs, savedAt }: WordRecord['data']): SrsState & { learningSteps: number } {
+function receivedSrs({ srs, savedAt }: WordRecord['data']): StoredSrsState {
   const state = [0, 1, 2, 3].includes(srs.state) ? srs.state : 0;
   const due = srs.due ?? savedAt;
-  // S1 does not accept learningSteps. The default second learning step is ten minutes.
-  const learningSteps = state === 1 && srs.lastReview !== undefined && due - srs.lastReview === 600_000 ? 1 : 0;
+  // Older records omit learningSteps. The default second learning step is ten minutes.
+  const learningSteps = srs.learningSteps ??
+    (state === 1 && srs.lastReview !== undefined && due - srs.lastReview === 600_000 ? 1 : 0);
   return {
     due, learningSteps, stability: srs.stability ?? 0, difficulty: srs.difficulty ?? 0,
     elapsedDays: srs.elapsedDays ?? 0, scheduledDays: srs.scheduledDays ?? 0,

@@ -1,12 +1,8 @@
 import { createEmptyCard, type Card } from 'ts-fsrs';
 import { db, wordTimestamp, type StoredWord } from './db';
 import { createSignal } from './events';
-import { nextUpdatedAt } from './sync-types';
+import { nextUpdatedAt, type StoredSrsState } from './sync-types';
 import type { DictEntry, SavedWord, SrsState, WordContext } from './types';
-
-// FSRS also tracks the current learning step. Keep it with the stored state so
-// a card resumes the same short-term schedule after reloading.
-type StoredSrsState = SrsState & { learningSteps?: number };
 
 const changed = createSignal();
 export const onWordsChanged = changed.subscribe;

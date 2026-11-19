@@ -2,6 +2,7 @@
 //   - username "taken" is already registered; password "wrong" fails login;
 //   - username "temp" logs in with mustChangePassword;
 //   - username "slow" takes 3 s; any password "ratelimit" gives a 429.
+import { isFakeAccount } from './account-availability';
 import { AccountError, type AccountUser, type SyncStatus } from './types';
 
 type Listener<T> = (value: T) => void;
@@ -12,18 +13,10 @@ const syncListeners = new Set<Listener<SyncStatus>>();
 let user: AccountUser | null = null;
 let status: SyncStatus = { phase: 'signed-out', pending: 0 };
 
-export function fake(): boolean {
-  try {
-    return localStorage.getItem('lo.dev.fakeAccount') === '1';
-  } catch {
-    return false;
-  }
-}
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function requireFake(): void {
-  if (!fake()) throw new AccountError('unavailable', '当前没有连接账号服务，数据只保存在本机');
+  if (!isFakeAccount()) throw new AccountError('unavailable', '当前没有连接账号服务，数据只保存在本机');
 }
 
 function setUser(next: AccountUser | null) {
@@ -47,7 +40,7 @@ function checkCredentials(username: string, password: string) {
 }
 
 export async function getCurrentUser(): Promise<AccountUser | null> {
-  return fake() ? user : null;
+  return isFakeAccount() ? user : null;
 }
 
 export async function register(username: string, password: string, agreePrivacy: boolean): Promise<AccountUser> {
@@ -75,11 +68,15 @@ export async function login(username: string, password: string): Promise<Account
   return user!;
 }
 
-export async function logout(_opts: { keepLocalData: boolean }): Promise<void> {
+export async function logout({ keepLocalData }: { keepLocalData: boolean }): Promise<void> {
   requireFake();
   await sleep(300);
   setUser(null);
   setStatus({ phase: 'signed-out', pending: 0 });
+  if (!keepLocalData) {
+    const { clearLocalLearning } = await import('./account-session');
+    await clearLocalLearning();
+  }
 }
 
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
@@ -101,7 +98,7 @@ export async function deleteAccount(password: string): Promise<void> {
 }
 
 export async function syncNow(): Promise<SyncStatus> {
-  if (!fake() || !user) {
+  if (!isFakeAccount() || !user) {
     setStatus({ phase: 'signed-out', pending: 0 });
     return status;
   }

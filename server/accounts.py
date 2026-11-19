@@ -58,7 +58,8 @@ def request_token():
 
 
 def public_user(user):
-    return {"username": user.username, "createdAt": user.created_at}
+    return {"username": user.username, "createdAt": user.created_at,
+            "mustChangePassword": user.must_change_password}
 
 
 def create_session(db, user, timestamp):

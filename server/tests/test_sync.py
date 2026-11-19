@@ -25,6 +25,23 @@ def push(client, *records, request_id=None):
     return post(client, "sync", json={"requestId": request_id or str(uuid4()), "records": list(records)})
 
 
+def test_learning_steps_round_trip(client, clock):
+    assert register(client).status_code == 200
+    words = [record(clock.now, "word", key, {"contexts": [], "savedAt": clock.now, "srs": srs})
+             for key, srs in (("legacy", {}), ("zero", {"learningSteps": 0}), ("later", {"learningSteps": 2}))]
+    assert push(client, *words).json["data"]["applied"] == len(words)
+    assert client.get(SYNC).json["data"]["records"] == words
+
+
+@pytest.mark.parametrize("value", [-1, 1.5, True, "1", None, 2**53])
+def test_learning_steps_rejects_invalid_values(client, clock, value):
+    assert register(client).status_code == 200
+    item = record(clock.now, "word", "learn", {"contexts": [], "savedAt": clock.now,
+                                              "srs": {"learningSteps": value}})
+    error(push(client, item), 400, "invalid_input")
+    assert client.get(SYNC).json["data"]["records"] == []
+
+
 def test_isolation_and_cursor_pagination(app, client, clock):
     assert register(client).status_code == 200
     other = app.test_client()
