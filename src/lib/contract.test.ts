@@ -15,7 +15,9 @@ const FUNCTIONS = [
   'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged',
   'translateText', 'translationEngines',
   'accountAvailable', 'getCurrentUser', 'register', 'login', 'logout', 'changePassword', 'deleteAccount',
-  'syncNow', 'getSyncStatus', 'onSyncStatus', 'onAccountChanged'
+  'syncNow', 'getSyncStatus', 'onSyncStatus', 'onAccountChanged',
+  'exerciseAvailability', 'generateExercises', 'listExerciseSets', 'deleteExerciseSet', 'checkAnswer', 'listResults',
+  'onExercisesChanged'
 ] as const;
 
 describe('public contract', () => {
@@ -27,6 +29,7 @@ describe('public contract', () => {
     expect(typeof lib.AiError).toBe('function');
     expect(typeof lib.ImportError).toBe('function');
     expect(typeof lib.AccountError).toBe('function');
+    expect(typeof lib.ExerciseError).toBe('function');
     expect(Array.isArray(lib.AI_PRESETS) && lib.AI_PRESETS.length).toBeTruthy();
   });
 

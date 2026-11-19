@@ -101,6 +101,19 @@ export {
   onAccountChanged // (cb: (u: AccountUser | null) => void) => unsubscribe
 } from './account';
 
+// Exercises (D1): generated on demand per article. Implementation must stay lazy-loaded
+// (dynamic import inside these functions) so the entry bundle does not grow.
+// AI failures throw AiError; missing source / short article throw ExerciseError.
+export {
+  exerciseAvailability, // (articleId) => Promise<ExerciseAvailability>
+  generateExercises, // (articleId, opts?: ExerciseOptions, signal?) => Promise<ExerciseSet>   also stored locally
+  listExerciseSets, // (articleId) => Promise<ExerciseSet[]>                                newest first
+  deleteExerciseSet, // (setId) => Promise<void>
+  checkAnswer, // (setId, exerciseId, answer: ExerciseAnswer, signal?) => Promise<ExerciseResult>  stores the attempt
+  listResults, // (setId) => Promise<ExerciseResult[]>                                       latest per exercise
+  onExercisesChanged // (cb) => unsubscribe
+} from './exercises';
+
 // Text helpers for the reader DOM.
 export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null

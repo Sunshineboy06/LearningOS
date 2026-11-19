@@ -255,6 +255,85 @@ export class AccountError extends Error {
   }
 }
 
+// ---------- exercises (D1) ----------
+// Generated on demand for any article: by the user's AI when configured ('ai'), otherwise from the
+// words the user saved out of this article ('words'). Never copied from third-party sites.
+
+export type ExerciseKind =
+  | 'choice' | 'truefalse' | 'gapfill' | 'matching' | 'order' | 'discussion' | 'dictation' | 'vocab';
+
+/** Every exercise has a stable id inside its set and a Chinese or English prompt line. */
+export type Exercise = { id: string; prompt: string } & (
+  | { kind: 'choice'; options: string[]; answer: number }
+  | { kind: 'truefalse'; statement: string; answer: boolean }
+  /** `text` marks blanks as {{1}}, {{2}} …; blanks[i] belongs to {{i+1}}. */
+  | { kind: 'gapfill'; text: string; blanks: { answer: string; options?: string[] }[] }
+  /** answer[i] is the index in `right` that matches left[i]. */
+  | { kind: 'matching'; left: string[]; right: string[]; answer: number[] }
+  /** `items` are shown shuffled; answer is the correct order as indexes into `items`. */
+  | { kind: 'order'; items: string[]; answer: number[] }
+  /** Open question; `reference` is an optional model answer shown after submitting. */
+  | { kind: 'discussion'; reference?: string }
+  /** Spoken with the reader's TTS voice; the user types what they hear. */
+  | { kind: 'dictation'; answer: string }
+  /** Words worth saving from this article; the UI offers one-tap save, not graded. */
+  | { kind: 'vocab'; items: { word: string; gloss: string; sentence?: string }[] }
+);
+
+export type ExerciseSource = 'ai' | 'words';
+
+export interface ExerciseSet {
+  id: string;
+  articleId: string;
+  source: ExerciseSource;
+  createdAt: number;
+  exercises: Exercise[];
+}
+
+export interface ExerciseOptions {
+  /** Kinds to include; default: a mix chosen by the generator. */
+  kinds?: ExerciseKind[];
+  /** Number of graded exercises, 3–12; default 6. */
+  count?: number;
+  /** Force a source; default 'ai' when configured, else 'words'. */
+  source?: ExerciseSource;
+}
+
+/** What the generator can do for an article right now. */
+export interface ExerciseAvailability {
+  ai: boolean;
+  /** Saved words that occur in this article; 'words' sets need at least 3. */
+  savedInArticle: number;
+}
+
+/** One submitted answer. Shape follows the exercise kind:
+ *  choice → number; truefalse → boolean; gapfill → string[]; matching/order → number[];
+ *  discussion/dictation → string. */
+export type ExerciseAnswer = number | boolean | string | string[] | number[];
+
+export interface ExerciseResult {
+  exerciseId: string;
+  /** undefined for discussion when no AI is configured. */
+  correct?: boolean;
+  /** 0..1 partial credit (gapfill, matching, order, dictation word accuracy). */
+  score?: number;
+  /** Short Chinese explanation or AI feedback. */
+  feedback?: string;
+  answeredAt: number;
+}
+
+export type ExerciseErrorCode = 'no-source' | 'too-short' | 'not-found';
+
+export class ExerciseError extends Error {
+  constructor(
+    public code: ExerciseErrorCode,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ExerciseError';
+  }
+}
+
 // ---------- text helpers ----------
 
 /** A word located in the rendered article DOM. */
