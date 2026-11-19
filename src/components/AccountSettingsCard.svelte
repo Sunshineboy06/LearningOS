@@ -69,6 +69,9 @@
   let showLogoutModal = $state(false);
   let logoutSubmitting = $state(false);
   let logoutError = $state('');
+  let logoutBtnEl = $state<HTMLButtonElement | null>(null);
+  let logoutBackdropEl = $state<HTMLDivElement | null>(null);
+  let logoutModalEl = $state<HTMLDivElement | null>(null);
   let logoutKeepBtnEl = $state<HTMLButtonElement | null>(null);
 
   // Delete account modal
@@ -77,7 +80,14 @@
   let showDeletePwd = $state(false);
   let deleteSubmitting = $state(false);
   let deleteError = $state('');
+  let deleteBtnEl = $state<HTMLButtonElement | null>(null);
+  let deleteBackdropEl = $state<HTMLDivElement | null>(null);
+  let deleteModalEl = $state<HTMLDivElement | null>(null);
   let deletePwdInputEl = $state<HTMLInputElement | null>(null);
+
+  // Modal focus restoration and background inert management
+  let modalTriggerEl: HTMLElement | null = null;
+  let inertElements: HTMLElement[] = [];
 
   const USERNAME_RE = /^[a-z0-9_]{3,20}$/i;
 
@@ -390,7 +400,60 @@
     await syncNow();
   }
 
+  const FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function getFocusableElements(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0
+    );
+  }
+
+  function releaseBackgroundInert() {
+    for (const el of inertElements) {
+      el.inert = false;
+    }
+    inertElements = [];
+  }
+
+  function trapBackgroundInert(backdropEl: HTMLElement) {
+    releaseBackgroundInert();
+    const trapped: HTMLElement[] = [];
+    let current: HTMLElement | null = backdropEl;
+    while (current && current !== document.body) {
+      const parent: HTMLElement | null = current.parentElement;
+      if (!parent) break;
+      for (const child of Array.from(parent.children)) {
+        if (child === current || !(child instanceof HTMLElement)) continue;
+        if (!child.inert) {
+          child.inert = true;
+          trapped.push(child);
+        }
+      }
+      current = parent;
+    }
+    inertElements = trapped;
+  }
+
+  $effect(() => {
+    const activeBackdrop = showLogoutModal
+      ? logoutBackdropEl
+      : showDeleteModal
+        ? deleteBackdropEl
+        : null;
+    if (!activeBackdrop) {
+      releaseBackgroundInert();
+      return;
+    }
+    trapBackgroundInert(activeBackdrop);
+    return () => {
+      releaseBackgroundInert();
+    };
+  });
+
   function openLogoutModal() {
+    modalTriggerEl =
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null) ?? logoutBtnEl;
     logoutError = '';
     showLogoutModal = true;
     void tick().then(() => logoutKeepBtnEl?.focus());
@@ -403,6 +466,7 @@
     try {
       await logout({ keepLocalData });
       showLogoutModal = false;
+      modalTriggerEl = null;
       user = null;
       accountNotice = keepLocalData ? '已退出登录，本机学习数据已保留。' : '已退出登录，本机学习数据已清除。';
     } catch (err) {
@@ -413,6 +477,8 @@
   }
 
   function openDeleteModal() {
+    modalTriggerEl =
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null) ?? deleteBtnEl;
     deletePassword = '';
     showDeletePwd = false;
     deleteError = '';
@@ -432,6 +498,7 @@
     try {
       await deleteAccount(deletePassword);
       showDeleteModal = false;
+      modalTriggerEl = null;
       deletePassword = '';
       user = null;
       accountNotice = '账号及服务器数据已删除，本机数据已保留。';
@@ -444,14 +511,53 @@
 
   function closeModals() {
     if (logoutSubmitting || deleteSubmitting) return;
+    const wasLogout = showLogoutModal;
+    const wasDelete = showDeleteModal;
     showLogoutModal = false;
     showDeleteModal = false;
+    releaseBackgroundInert();
+    const restoreTarget =
+      (modalTriggerEl && modalTriggerEl.isConnected ? modalTriggerEl : null) ??
+      (wasLogout ? logoutBtnEl : wasDelete ? deleteBtnEl : null);
+    modalTriggerEl = null;
+    if (restoreTarget) {
+      void tick().then(() => {
+        if (restoreTarget.isConnected) {
+          restoreTarget.focus();
+        }
+      });
+    }
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && (showLogoutModal || showDeleteModal)) {
+    if (!showLogoutModal && !showDeleteModal) return;
+
+    if (e.key === 'Escape') {
       e.preventDefault();
       closeModals();
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const dialogEl = showLogoutModal ? logoutModalEl : deleteModalEl;
+      if (!dialogEl) return;
+      const focusables = getFocusableElements(dialogEl);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        dialogEl.focus();
+        return;
+      }
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const currentIndex = active ? focusables.indexOf(active) : -1;
+      if (e.shiftKey) {
+        if (currentIndex <= 0) {
+          e.preventDefault();
+          focusables[focusables.length - 1].focus();
+        }
+      } else if (currentIndex === -1 || currentIndex >= focusables.length - 1) {
+        e.preventDefault();
+        focusables[0].focus();
+      }
     }
   }
 </script>
@@ -818,8 +924,8 @@
         >
           修改密码
         </button>
-        <button type="button" class="btn" onclick={openLogoutModal}>退出登录</button>
-        <button type="button" class="btn btn-danger" onclick={openDeleteModal}>注销账号</button>
+        <button bind:this={logoutBtnEl} type="button" class="btn" onclick={openLogoutModal}>退出登录</button>
+        <button bind:this={deleteBtnEl} type="button" class="btn btn-danger" onclick={openDeleteModal}>注销账号</button>
         <a href="#/privacy" class="privacy-link-btn">《隐私说明》</a>
       </div>
 
@@ -937,9 +1043,22 @@
 </section>
 
 {#if showLogoutModal}
-  <div class="modal-backdrop">
-    <button type="button" class="modal-scrim" aria-label="关闭退出登录弹窗" onclick={closeModals}></button>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title">
+  <div bind:this={logoutBackdropEl} class="modal-backdrop">
+    <button
+      type="button"
+      class="modal-scrim"
+      tabindex="-1"
+      aria-hidden="true"
+      onclick={closeModals}
+    ></button>
+    <div
+      bind:this={logoutModalEl}
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-modal-title"
+      tabindex="-1"
+    >
       <div class="modal-head">
         <h3 id="logout-modal-title" class="modal-title">退出登录</h3>
         <button
@@ -994,9 +1113,22 @@
 {/if}
 
 {#if showDeleteModal}
-  <div class="modal-backdrop">
-    <button type="button" class="modal-scrim" aria-label="关闭注销账号弹窗" onclick={closeModals}></button>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+  <div bind:this={deleteBackdropEl} class="modal-backdrop">
+    <button
+      type="button"
+      class="modal-scrim"
+      tabindex="-1"
+      aria-hidden="true"
+      onclick={closeModals}
+    ></button>
+    <div
+      bind:this={deleteModalEl}
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-modal-title"
+      tabindex="-1"
+    >
       <div class="modal-head">
         <h3 id="delete-modal-title" class="modal-title is-danger">注销账号</h3>
         <button

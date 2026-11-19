@@ -30,7 +30,9 @@
 
   let cardEl = $state<HTMLElement | null>(null);
   let sourceTextEl = $state<HTMLElement | null>(null);
-  let isMobile = $state(typeof window !== 'undefined' ? window.innerWidth < 720 : false);
+  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 900);
+  let isMobile = $derived(viewportW < 720);
   let cardHeight = $state(260);
 
   let sourceExpanded = $state(false);
@@ -42,15 +44,46 @@
   let dragStartY = 0;
   let dragging = $state(false);
 
+  function measureCardHeight() {
+    if (!cardEl) return;
+    const h = cardEl.offsetHeight;
+    if (h > 0) cardHeight = h;
+  }
+
   $effect(() => {
     const onResize = () => {
-      isMobile = window.innerWidth < 720;
+      viewportW = window.innerWidth;
+      viewportH = window.innerHeight;
+      measureCardHeight();
       if (!sourceExpanded) void measureSourceOverflow();
     };
     window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
       if (copyTimer) clearTimeout(copyTimer);
+    };
+  });
+
+  $effect(() => {
+    const el = cardEl;
+    if (!el) return;
+    measureCardHeight();
+    let cancelled = false;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            measureCardHeight();
+          })
+        : null;
+    ro?.observe(el);
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measureCardHeight();
+    });
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
     };
   });
 
@@ -73,9 +106,7 @@
     void loading;
     void errorMessage;
     void sourceExpanded;
-    if (!cardEl) return;
-    const rect = cardEl.getBoundingClientRect();
-    if (rect.height > 0) cardHeight = rect.height;
+    measureCardHeight();
   });
 
   $effect(() => {
@@ -87,13 +118,15 @@
   });
 
   let popoverStyle = $derived.by(() => {
-    if (isMobile || !anchorRect || typeof window === 'undefined') return '';
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    if (isMobile || !anchorRect) return '';
+    const vw = viewportW;
+    const vh = viewportH;
     const margin = 14;
     const tabHeight = 26;
     const gap = 10;
     const width = Math.min(420, vw - margin * 2);
+    const maxCardHeight = Math.max(160, vh - margin * 2 - tabHeight);
+    const effectiveHeight = Math.min(cardHeight, maxCardHeight);
 
     const anchorCenterX = (anchorRect.left + anchorRect.right) / 2;
     const anchorCenterY = (anchorRect.top + anchorRect.bottom) / 2;
@@ -102,14 +135,14 @@
     const spaceBelow = vh - anchorRect.bottom - margin;
     const spaceAbove = anchorRect.top - margin - tabHeight;
     const placeAbove =
-      spaceBelow < Math.min(cardHeight + tabHeight, 320) + gap && spaceAbove > spaceBelow;
+      spaceBelow < effectiveHeight + tabHeight + gap && spaceAbove > spaceBelow;
 
-    const top = placeAbove
-      ? Math.max(margin + tabHeight, anchorRect.top - cardHeight - gap)
-      : Math.min(
-          vh - margin - Math.min(cardHeight, vh - margin * 2 - tabHeight),
-          anchorRect.bottom + gap + tabHeight
-        );
+    const minTop = margin + tabHeight;
+    const maxTop = Math.max(minTop, vh - margin - effectiveHeight);
+    const desiredTop = placeAbove
+      ? anchorRect.top - effectiveHeight - gap
+      : anchorRect.bottom + gap + tabHeight;
+    const top = Math.max(minTop, Math.min(desiredTop, maxTop));
 
     const originX = Math.max(18, Math.min(width - 18, anchorCenterX - left));
     const originY = anchorCenterY - top;
@@ -307,7 +340,7 @@
   .translation-card.is-desktop {
     border-radius: 4px 14px 14px 14px;
     padding: 18px 20px 16px;
-    max-height: min(76vh, 560px);
+    max-height: min(calc(100dvh - 54px), 560px);
     animation: card-grow var(--duration-card) var(--ease-out-spring);
   }
 

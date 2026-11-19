@@ -51,7 +51,9 @@
   }: Props = $props();
 
   let cardEl = $state<HTMLElement | null>(null);
-  let isMobile = $state(typeof window !== 'undefined' ? window.innerWidth < 720 : false);
+  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 900);
+  let isMobile = $derived(viewportW < 720);
   let cardHeight = $state(280);
 
   let saving = $state(false);
@@ -68,22 +70,57 @@
   let dragStartY = 0;
   let dragging = $state(false);
 
+  function measureCardHeight() {
+    if (!cardEl) return;
+    // Use untransformed layout height so entry scale(0.86) animation never underestimates card height
+    const h = cardEl.offsetHeight;
+    if (h > 0) cardHeight = h;
+  }
+
   $effect(() => {
     const onResize = () => {
-      isMobile = window.innerWidth < 720;
+      viewportW = window.innerWidth;
+      viewportH = window.innerHeight;
+      measureCardHeight();
     };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  });
+
+  $effect(() => {
+    const el = cardEl;
+    if (!el) return;
+    measureCardHeight();
+    let cancelled = false;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            measureCardHeight();
+          })
+        : null;
+    ro?.observe(el);
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measureCardHeight();
+    });
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+    };
   });
 
   $effect(() => {
     void result;
     void aiResult;
     void aiError;
+    void aiLoading;
     void loading;
-    if (!cardEl) return;
-    const rect = cardEl.getBoundingClientRect();
-    if (rect.height > 0) cardHeight = rect.height;
+    void saveError;
+    void saved;
+    measureCardHeight();
   });
 
   $effect(() => {
@@ -130,13 +167,15 @@
   });
 
   let popoverStyle = $derived.by(() => {
-    if (isMobile || !anchorRect || typeof window === 'undefined') return '';
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    if (isMobile || !anchorRect) return '';
+    const vw = viewportW;
+    const vh = viewportH;
     const margin = 14;
     const tabHeight = 26;
     const gap = 10;
     const width = Math.min(350, vw - margin * 2);
+    const maxCardHeight = Math.max(160, vh - margin * 2 - tabHeight);
+    const effectiveHeight = Math.min(cardHeight, maxCardHeight);
 
     const anchorCenterX = (anchorRect.left + anchorRect.right) / 2;
     const anchorCenterY = (anchorRect.top + anchorRect.bottom) / 2;
@@ -145,14 +184,14 @@
     const spaceBelow = vh - anchorRect.bottom - margin;
     const spaceAbove = anchorRect.top - margin - tabHeight;
     const placeAbove =
-      spaceBelow < Math.min(cardHeight + tabHeight, 290) + gap && spaceAbove > spaceBelow;
+      spaceBelow < effectiveHeight + tabHeight + gap && spaceAbove > spaceBelow;
 
-    const top = placeAbove
-      ? Math.max(margin + tabHeight, anchorRect.top - cardHeight - gap)
-      : Math.min(
-          vh - margin - Math.min(cardHeight, vh - margin * 2 - tabHeight),
-          anchorRect.bottom + gap + tabHeight
-        );
+    const minTop = margin + tabHeight;
+    const maxTop = Math.max(minTop, vh - margin - effectiveHeight);
+    const desiredTop = placeAbove
+      ? anchorRect.top - effectiveHeight - gap
+      : anchorRect.bottom + gap + tabHeight;
+    const top = Math.max(minTop, Math.min(desiredTop, maxTop));
 
     const originX = Math.max(18, Math.min(width - 18, anchorCenterX - left));
     const originY = anchorCenterY - top;
@@ -405,23 +444,23 @@
         </button>
       {/if}
     </div>
-
-    {#if entry}
-      <button
-        type="button"
-        class="card-save-btn save-btn"
-        class:is-saved={saved}
-        class:is-pulsing={savePulse}
-        disabled={saving}
-        aria-pressed={saved}
-        title={saved ? '取消收藏 (S)' : '收藏到词本 (S)'}
-        onclick={toggleSave}
-      >
-        <Icon name={saved ? 'bookmark-filled' : 'bookmark'} size={15} />
-        <span>{saved ? '已收藏' : '收入词本'}</span>
-      </button>
-    {/if}
   </div>
+
+  {#if entry}
+    <button
+      type="button"
+      class="card-save-btn save-btn"
+      class:is-saved={saved}
+      class:is-pulsing={savePulse}
+      disabled={saving}
+      aria-pressed={saved}
+      title={saved ? '取消收藏 (S)' : '收藏到词本 (S)'}
+      onclick={toggleSave}
+    >
+      <Icon name={saved ? 'bookmark-filled' : 'bookmark'} size={15} />
+      <span>{saved ? '已收藏' : '收入词本'}</span>
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -448,7 +487,7 @@
   .word-card.is-desktop {
     border-radius: 4px 14px 14px 14px;
     padding: 18px 20px 16px;
-    max-height: min(74vh, 520px);
+    max-height: min(calc(100dvh - 54px), 520px);
     animation: card-grow var(--duration-card) var(--ease-out-spring);
   }
 
@@ -591,6 +630,8 @@
   }
 
   .card-body {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding-top: 6px;
     display: flex;
@@ -760,7 +801,8 @@
   }
 
   .card-save-btn {
-    margin-top: 4px;
+    margin-top: 12px;
+    flex-shrink: 0;
     width: 100%;
     padding: 10px 14px;
     border: 0;

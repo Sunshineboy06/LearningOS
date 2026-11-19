@@ -9,11 +9,11 @@ export const aiUrl = 'http://127.0.0.1:5182/v1';
 export const translation = { translation: '刻意回忆使记忆更稳固。', notes: ['effortful：需要付出努力的'] };
 export const explanation = { meaning: '在此处指记住信息的能力。', pos: '名词', note: '近义表达：记忆力。' };
 
-export async function mockAi() {
+export async function mockAi({ appOrigin = 'http://127.0.0.1:5181', port = 5182 } = {}) {
   const state = { mode: 'success', requests: [], cors: true };
   const service = createServer(async (request, response) => {
     const cors = state.cors ? {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:5181',
+      'Access-Control-Allow-Origin': appOrigin,
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Cache-Control': 'no-store'
@@ -60,8 +60,9 @@ export async function mockAi() {
       if (!response.headersSent && !response.destroyed) response.writeHead(400, cors).end();
     }
   });
-  service.listen(5182, '127.0.0.1');
+  service.listen(port, '127.0.0.1');
   await once(service, 'listening');
+  state.baseUrl = 'http://127.0.0.1:' + service.address().port + '/v1';
   state.close = () => {
     service.closeAllConnections();
     return new Promise((done) => service.close(done));

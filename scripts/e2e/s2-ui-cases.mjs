@@ -60,6 +60,68 @@ async function focusVisible(page) {
   });
 }
 
+async function verifyDialogFocus(page, name, initial, tag, directory, quick) {
+  const label = name === 'logout' ? '退出登录' : '注销账号';
+  const dialog = '[role="dialog"][aria-labelledby="' + name + '-modal-title"]';
+  const focus = () => page.eval((selector) => {
+    const el = document.activeElement;
+    return { id: el.id, label: el.getAttribute('aria-label') || el.innerText.trim().slice(0, 70),
+      inside: !!el.closest(selector) };
+  }, dialog);
+  const record = { closes: {} };
+  for (const method of ['escape', 'cancel', 'scrim']) {
+    await tabTo(page, account + ' button', label);
+    await page.key('Enter');
+    await page.wait(dialog);
+    await until(async () => {
+      const active = await focus();
+      return active.inside && (active.id === initial || active.label === initial);
+    }, label + '初始焦点');
+    const background = await page.eval((selector) => {
+      const card = document.querySelector(selector);
+      const selectors = ['#account-section .account-actions button', '.theme-btn', 'a.logo', '.pill-nav a'];
+      return Object.fromEntries(selectors.map((target) => [target, !!document.querySelector(target)?.closest('[inert]') && !card.closest('[inert]')]));
+    }, dialog);
+    assert.ok(Object.values(background).every(Boolean), label + '背景未被 inert 隔离');
+    if (method === 'escape') {
+      record.initial = await focus();
+      record.background = background;
+      record.cycles = {};
+      for (const [direction, modifier] of [['Tab', 0], ['Shift+Tab', 8]]) {
+        const cycle = [];
+        for (let i = 0; i < 8; i++) {
+          await page.key('Tab', modifier);
+          cycle.push(await focus());
+        }
+        record.cycles[direction] = cycle;
+        assert.ok(cycle.every((item) => item.inside), label + '焦点移出弹窗');
+        assert.ok(new Set(cycle.map(({ id, label }) => id || label)).size > 1, label + '焦点未在控件间移动');
+      }
+    }
+    if (method === 'escape') await page.key('Escape');
+    if (method === 'cancel') await page.click(dialog + ' button', '取消');
+    if (method === 'scrim') {
+      const point = { x: 12, y: 12 };
+      assert.ok(await page.eval(({ x, y }) => !!document.elementFromPoint(x, y)?.matches('.modal-scrim'), point),
+        label + '遮罩不在点击位置');
+      await page.clickAt(point);
+    }
+    const restored = await until(() => page.eval((selector, label) => {
+      const inert = document.querySelectorAll('[inert]').length;
+      const active = document.activeElement;
+      return !document.querySelector(selector) && inert === 0 && active.matches('#account-section .account-actions button')
+        && active.innerText.trim() === label && { inert, focus: active.innerText.trim() };
+    }, dialog, label), label + '关闭后清除 inert 并归还焦点');
+    if (!quick) await page.shot(join(directory, [tag, name, method, 'restored'].join('-') + '.png'));
+    await page.click('.theme-btn', '书房');
+    await until(() => page.eval(() => document.documentElement.dataset.theme === ''), '关闭后可切换书房配色');
+    await page.click('.theme-btn', '晨雾');
+    await until(() => page.eval(() => document.documentElement.dataset.theme === 'mist'), '恢复晨雾配色');
+    record.closes[method] = { ...restored, backgroundClickable: true };
+  }
+  return record;
+}
+
 export async function loginUi(page, credentials, keyboard = false) {
   await page.wait(username, 10000);
   if (keyboard) {
@@ -87,6 +149,7 @@ async function logOut(page, clear = false) {
 function matrix(tag, directory, axe, evidence, options) {
   return async (page, state) => {
     if (options.quick) return;
+    await page.send('Page.bringToFront');
     if (!await page.eval(() => !!window.axe)) await page.js(axe + '\n;void 0');
     const theme = async (palette) => page.eval((palette) => {
       document.documentElement.dataset.theme = palette;
@@ -105,14 +168,28 @@ function matrix(tag, directory, axe, evidence, options) {
             const key = [tag, state, palette || 'study', scheme, width].join('-');
             const scan = await page.eval(async () => {
               await document.fonts.ready;
+              // Viewport changes can start new CSS transitions after the scheme switch.
+              const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+              await painted();
+              await Promise.allSettled(document.getAnimations()
+                .filter((animation) => animation instanceof CSSTransition)
+                .map((animation) => animation.finished));
+              await painted();
               const { violations, incomplete } = await axe.run(document, {
                 runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] }
               });
+              const mark = document.querySelector('a.logo[href="#/"] .os');
+              const isBrandMark = mark?.innerText.trim() === 'OS' &&
+                mark.closest('a').innerText.replace(/\s+/g, ' ').trim() === 'Learning OS';
               return {
                 version: axe.version, width: document.documentElement.clientWidth,
                 horizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
                 violations: violations.map(({ id, impact, nodes }) => ({
-                  id, impact, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary }))
+                  id, impact, nodes: nodes.map(({ target, failureSummary }) => ({
+                    target, failureSummary,
+                    disposition: id === 'color-contrast' && target.length === 1 && target[0] === '.os' && isBrandMark
+                      ? '品牌标识（同 M02 复核口径）' : null
+                  }))
                 })),
                 incomplete: incomplete.map(({ id, nodes }) => ({ id, nodes: nodes.length }))
               };
@@ -253,24 +330,20 @@ export async function runUi({ tag, page, other, local, fixture, origin, localOri
 
   await tabTo(page, account + ' button', '退出登录');
   result.keyboardLogoutFocus = await focusVisible(page);
+  result.dialogFocus = {};
+  for (const [name, initial] of [['logout', '保留本机数据并退出'], ['delete', 'delete-account-password']]) {
+    try {
+      result.dialogFocus[name] = await verifyDialogFocus(page, name, initial, tag, directory, options.quick);
+    } catch (error) {
+      result.dialogFocus[name] = { error: error.message };
+      if (!options.quick) await page.shot(join(directory, tag + '-' + name + '-focus-failure.png'));
+      await page.key('Escape');
+    }
+  }
+  await tabTo(page, account + ' button', '退出登录');
   await page.key('Enter');
   await page.wait('#logout-modal-title');
   await capture(page, 'logout-dialog');
-  const dialogFocus = await page.eval(() => {
-    const target = document.activeElement;
-    return { text: target.innerText.trim().slice(0, 70), inside: !!target.closest('[role="dialog"]') };
-  });
-  let escaped;
-  for (let i = 0; i < 6; i++) {
-    await page.key('Tab');
-    escaped = await page.eval(() => {
-      const target = document.activeElement;
-      return !target.closest('[role="dialog"]') && { id: target.id, text: target.innerText.trim().slice(0, 70) };
-    });
-    if (escaped) break;
-  }
-  result.logoutDialogFocus = { initial: dialogFocus, escaped: escaped || null };
-  if (escaped && !options.quick) await page.shot(join(directory, tag + '-logout-focus-escaped.png'));
   await tabTo(page, '[role="dialog"] button', '保留本机数据并退出');
   await page.key('Enter');
   await page.wait(username);
@@ -387,12 +460,15 @@ export async function runUi({ tag, page, other, local, fixture, origin, localOri
   note('U03', '真实 401 与 429 中文提示；键盘登录，顶栏从同步中变为已同步');
 
   const violations = visuals.flatMap((item) => item.violations);
-  const issue = violations.some((finding) => ['critical', 'serious'].includes(finding.impact));
-  const failed = !result.keyboardLoginFocus || !result.keyboardLogoutFocus || !!result.logoutDialogFocus.escaped ||
-    visuals.some((item) => item.horizontalOverflow) || issue || exceptions.length > 0;
+  const actionable = violations.filter(({ impact, nodes }) =>
+    ['critical', 'serious'].includes(impact) && nodes.some((node) => !node.disposition));
+  const dialogErrors = Object.fromEntries(Object.entries(result.dialogFocus).flatMap(([name, value]) =>
+    value.error ? [[name, value.error]] : []));
+  const failed = !result.keyboardLoginFocus || !result.keyboardLogoutFocus || Object.keys(dialogErrors).length > 0 ||
+    visuals.some((item) => item.horizontalOverflow) || actionable.length > 0 || exceptions.length > 0;
   cases.U10 = { status: failed ? '失败' : options.quick ? '未测' : '通过',
     detail: { screenshots: visuals.length, violations: violations.length,
       keyboardLoginFocus: result.keyboardLoginFocus, keyboardLogoutFocus: result.keyboardLogoutFocus,
-      dialogFocusEscape: result.logoutDialogFocus.escaped, exceptions: exceptions.length } };
+      actionable: actionable.length, dialogErrors, exceptions: exceptions.length } };
   console.log(tag, 'U10', cases.U10.status);
 }

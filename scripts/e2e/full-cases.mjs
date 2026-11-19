@@ -335,6 +335,9 @@ add('D01', '在 1280 和 375 px 滚动长文，经书架按钮或浏览器后退
 add('D02', '打开阅读页，检查首字下沉、空闲动画以及 375/414/720/1280 顶栏。', '首字下沉生效，阅读页无运行中动画，各宽度顶栏单行且不溢出。', async ({ page: p, check, evidence }) => {
   await read(p);
   await sleep(400);
+  await until(() => p.eval(() => !document.getAnimations().some((animation) =>
+    animation.playState === 'running' && /^-ua-(view-transition|mix-blend)/.test(animation.animationName ?? ''))),
+  '浏览器原生页面切换结束', 5000);
   const initial = await p.eval(() => {
     const initial = document.querySelector('.is-dropcap');
     const font = initial && getComputedStyle(initial, '::first-letter').fontSize;
