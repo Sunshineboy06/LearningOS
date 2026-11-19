@@ -2,10 +2,17 @@
   import { flushSync } from 'svelte';
   import {
     ensureSampleArticle,
+    getCurrentUser,
     getHomeStats,
+    getSyncStatus,
+    onAccountChanged,
     onStatsChanged,
-    onWordsChanged
+    onSyncStatus,
+    onWordsChanged,
+    type AccountUser,
+    type SyncStatus
   } from './lib';
+  import { formatRelativeTime } from './components/format';
   import Icon, { type IconName } from './components/Icon.svelte';
   import { applyUpdate, offline } from './components/offline.svelte';
   import LibraryView from './views/LibraryView.svelte';
@@ -17,7 +24,8 @@
     | { name: 'review' }
     | { name: 'settings' }
     | { name: 'sites' }
-    | { name: 'import' };
+    | { name: 'import' }
+    | { name: 'privacy' };
 
   type LazyRouteName = Exclude<Route['name'], 'library'>;
 
@@ -29,6 +37,7 @@
     if (clean === '/settings') return { name: 'settings' };
     if (clean === '/import') return { name: 'import' };
     if (clean === '/sites') return { name: 'sites' };
+    if (clean === '/privacy') return { name: 'privacy' };
     if (clean.startsWith('/read/')) {
       const id = decodeURIComponent(clean.slice('/read/'.length)).split('/')[0];
       if (id) return { name: 'read', id };
@@ -36,10 +45,66 @@
     return { name: 'library' };
   }
 
+  function routeToHash(r: Route): string {
+    if (r.name === 'library') return '/';
+    if (r.name === 'read') return `/read/${encodeURIComponent(r.id)}`;
+    return `/${r.name}`;
+  }
+
   let route = $state<Route>(parseHash(typeof window !== 'undefined' ? window.location.hash : '#/'));
+  let privacyBackHash = $state('/settings');
   let due = $state(0);
   let savedCount = $state(0);
-  let settingsFocus = $state<'ai' | null>(null);
+  let settingsFocus = $state<'ai' | 'account' | null>(null);
+
+  let accountUser = $state<AccountUser | null>(null);
+  let syncStatus = $state<SyncStatus>(getSyncStatus());
+  let syncTickMs = $state(Date.now());
+
+  let syncIndicator = $derived.by(() => {
+    if (!accountUser) return null;
+    if (accountUser.mustChangePassword) {
+      return {
+        state: 'warn' as const,
+        label: '需要修改临时密码，点击前往账号设置'
+      };
+    }
+    const phase = syncStatus.phase;
+    if (phase === 'syncing') {
+      return {
+        state: 'syncing' as const,
+        label: '正在同步学习数据…'
+      };
+    }
+    if (phase === 'error') {
+      return {
+        state: 'error' as const,
+        label: `同步出错：${syncStatus.error || '点击查看详情'}`
+      };
+    }
+    if (phase === 'offline') {
+      return {
+        state: 'offline' as const,
+        label:
+          syncStatus.pending > 0
+            ? `离线（待上传 ${syncStatus.pending} 条），联网后自动同步`
+            : '当前离线，联网后自动同步'
+      };
+    }
+    const parts: string[] = [];
+    if (syncStatus.lastSyncedAt) {
+      parts.push(`已同步 · ${formatRelativeTime(syncStatus.lastSyncedAt, syncTickMs)}`);
+    } else {
+      parts.push(`已登录（${accountUser.username}）`);
+    }
+    if (syncStatus.pending > 0) {
+      parts.push(`待上传 ${syncStatus.pending} 条`);
+    }
+    return {
+      state: 'idle' as const,
+      label: `${parts.join(' · ')}，点击前往账号与同步`
+    };
+  });
 
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
@@ -47,6 +112,7 @@
   let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
   let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
+  let LoadedPrivacy = $state<typeof import('./views/PrivacyView.svelte').default | null>(null);
 
   const inflightViews = new Map<LazyRouteName, Promise<void>>();
   let routeSeq = 0;
@@ -57,6 +123,7 @@
     if (name === 'review') return LoadedReview !== null;
     if (name === 'settings') return LoadedSettings !== null;
     if (name === 'sites') return LoadedSites !== null;
+    if (name === 'privacy') return LoadedPrivacy !== null;
     return LoadedImport !== null;
   }
 
@@ -71,6 +138,7 @@
       else if (name === 'review') LoadedReview = (await import('./views/ReviewView.svelte')).default;
       else if (name === 'settings') LoadedSettings = (await import('./views/SettingsView.svelte')).default;
       else if (name === 'sites') LoadedSites = (await import('./views/SitesView.svelte')).default;
+      else if (name === 'privacy') LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
       else LoadedImport = (await import('./views/ImportView.svelte')).default;
     })().finally(() => {
       inflightViews.delete(name);
@@ -101,6 +169,9 @@
   let activeTransition: ViewTransitionHandle | null = null;
 
   function commitRoute(next: Route) {
+    if (route.name !== 'privacy' && next.name === 'privacy') {
+      privacyBackHash = routeToHash(route);
+    }
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -161,6 +232,11 @@
     }
   }
 
+  function goToAccountSettings() {
+    settingsFocus = 'account';
+    navigate('/settings');
+  }
+
   $effect(() => {
     if ('scrollRestoration' in history) {
       history.scrollRestoration = 'manual';
@@ -169,13 +245,31 @@
       void preloadView(route.name);
     }
 
+    let alive = true;
     void ensureSampleArticle().then(() => refreshNavCounts());
+    void getCurrentUser()
+      .then((u) => {
+        if (alive) accountUser = u;
+      })
+      .catch(() => {
+        if (alive) accountUser = null;
+      });
     const unsubWords = onWordsChanged(() => {
       void refreshNavCounts();
     });
     const unsubStats = onStatsChanged(() => {
       void refreshNavCounts();
     });
+    const unsubAccount = onAccountChanged((u) => {
+      accountUser = u;
+    });
+    const unsubSync = onSyncStatus((s) => {
+      syncStatus = s;
+      syncTickMs = Date.now();
+    });
+    const syncClock = setInterval(() => {
+      syncTickMs = Date.now();
+    }, 30_000);
 
     const onHashChange = () => {
       void applyRoute(parseHash(window.location.hash));
@@ -196,8 +290,12 @@
     }
 
     return () => {
+      alive = false;
       unsubWords();
       unsubStats();
+      unsubAccount();
+      unsubSync();
+      clearInterval(syncClock);
       window.removeEventListener('hashchange', onHashChange);
       if (idleId && typeof win.cancelIdleCallback === 'function') {
         win.cancelIdleCallback(idleId);
@@ -240,6 +338,23 @@
           <a href="#/" class="logo" aria-label="Learning OS 首页">
             Learning <span class="os">OS</span>
           </a>
+          {#if syncIndicator}
+            <button
+              type="button"
+              class="sync-dot-btn"
+              class:is-syncing={syncIndicator.state === 'syncing'}
+              class:is-error={syncIndicator.state === 'error'}
+              class:is-warn={syncIndicator.state === 'warn'}
+              class:is-offline={syncIndicator.state === 'offline'}
+              title={syncIndicator.label}
+              aria-label={syncIndicator.label}
+              onclick={goToAccountSettings}
+              onmouseenter={() => void preloadView('settings')}
+              onfocusin={() => void preloadView('settings')}
+            >
+              <span class="sync-dot" aria-hidden="true"></span>
+            </button>
+          {/if}
           {#if !offline.online}
             <span class="offline-badge" role="status" title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网">离线</span>
           {/if}
@@ -278,7 +393,10 @@
       <LibraryView
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
         onGoReview={() => navigate('/review')}
-        onGoSettings={() => navigate('/settings')}
+        onGoSettings={(focus) => {
+          settingsFocus = focus ?? null;
+          navigate('/settings');
+        }}
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSettings={() => void preloadView('settings')}
@@ -307,6 +425,8 @@
       />
     {:else if route.name === 'sites' && LoadedSites}
       <LoadedSites />
+    {:else if route.name === 'privacy' && LoadedPrivacy}
+      <LoadedPrivacy onBack={() => navigate(privacyBackHash)} />
     {:else if route.name === 'import' && LoadedImport}
       <LoadedImport
         onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
@@ -398,6 +518,60 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
+  }
+
+  .sync-dot-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 99px;
+    flex-shrink: 0;
+    transition: background-color var(--duration-fast) ease;
+  }
+
+  .sync-dot-btn:hover {
+    background: var(--green-wash);
+  }
+
+  .sync-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 22%, transparent);
+  }
+
+  .sync-dot-btn.is-syncing .sync-dot {
+    width: 12px;
+    height: 12px;
+    background: transparent;
+    border: 2px solid color-mix(in srgb, var(--green-700) 28%, transparent);
+    border-top-color: var(--green-700);
+    box-shadow: none;
+    animation: sync-dot-spin 0.75s linear infinite;
+  }
+
+  .sync-dot-btn.is-error .sync-dot {
+    background: var(--danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 24%, transparent);
+  }
+
+  .sync-dot-btn.is-warn .sync-dot {
+    background: var(--brass);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--brass) 26%, transparent);
+  }
+
+  .sync-dot-btn.is-offline .sync-dot {
+    background: var(--ink-3);
+    box-shadow: none;
+  }
+
+  @keyframes sync-dot-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .offline-badge {

@@ -1,13 +1,16 @@
 <script lang="ts">
   import {
+    accountAvailable,
     deleteArticle,
     getArticle,
+    getCurrentUser,
     getHomeStats,
     importFile,
     importText,
     listArticles,
     listSavedWords,
     lookup,
+    onAccountChanged,
     onArticlesChanged,
     onStatsChanged,
     onWordsChanged,
@@ -16,6 +19,7 @@
     sentenceAt,
     speakWord,
     ttsSupported,
+    type AccountUser,
     type Article,
     type ArticleSummary,
     type DictEntry,
@@ -27,7 +31,7 @@
   interface Props {
     onOpenArticle: (id: string) => void;
     onGoReview: () => void;
-    onGoSettings: () => void;
+    onGoSettings: (focus?: 'ai' | 'account') => void;
     onPreloadReader?: () => void;
     onPreloadReview?: () => void;
     onPreloadSettings?: () => void;
@@ -64,6 +68,8 @@
 
   let articles = $state<ArticleSummary[]>([]);
   let loadingList = $state(true);
+  let accountAvail = $state(false);
+  let accountUser = $state<AccountUser | null>(null);
   let stats = $state<HomeStats>({
     todayWordsRead: 0,
     dailyGoal: 1000,
@@ -273,14 +279,32 @@
   };
 
   $effect(() => {
+    let alive = true;
     void refreshAll();
+    void Promise.all([accountAvailable(), getCurrentUser()])
+      .then(([avail, u]) => {
+        if (!alive) return;
+        accountAvail = avail;
+        accountUser = u;
+      })
+      .catch(() => {
+        if (!alive) return;
+        accountAvail = false;
+        accountUser = null;
+      });
     const unsubArticles = onArticlesChanged(() => void refreshAll());
     const unsubWords = onWordsChanged(() => void refreshAll());
     const unsubStats = onStatsChanged(() => void refreshAll());
+    const unsubAccount = onAccountChanged((u) => {
+      accountUser = u;
+      if (u) accountAvail = true;
+    });
     return () => {
+      alive = false;
       unsubArticles();
       unsubWords();
       unsubStats();
+      unsubAccount();
     };
   });
 
@@ -836,7 +860,7 @@
             class="sub-link"
             onmouseenter={() => onPreloadSettings?.()}
             onfocusin={() => onPreloadSettings?.()}
-            onclick={onGoSettings}
+            onclick={() => onGoSettings()}
           >
             安装网页导入小书签
           </button>
@@ -1086,6 +1110,21 @@
         {/if}
       </div>
     </section>
+  {/if}
+
+  {#if accountAvail && !accountUser}
+    <footer class="home-account-hint">
+      <span>注册后可在多台设备同步生词与复习进度 · </span>
+      <button
+        type="button"
+        class="home-account-link"
+        onmouseenter={() => onPreloadSettings?.()}
+        onfocusin={() => onPreloadSettings?.()}
+        onclick={() => onGoSettings('account')}
+      >
+        前往账号设置
+      </button>
+    </footer>
   {/if}
 </div>
 
@@ -2234,6 +2273,27 @@
   .empty-hint {
     font-size: 13.5px;
     color: var(--ink-2);
+  }
+
+  .home-account-hint {
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--rule);
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .home-account-link {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  .home-account-link:hover {
+    color: var(--green-700);
+    text-decoration-color: var(--green-700);
   }
 
   .drop-overlay {

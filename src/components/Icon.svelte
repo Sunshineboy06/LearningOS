@@ -26,7 +26,9 @@
     | 'check'
     | 'external'
     | 'translate'
-    | 'compass';
+    | 'compass'
+    | 'user'
+    | 'sync';
 
   interface Props {
     name: IconName;
@@ -126,5 +128,13 @@
     <path d="M7 2h1" />
     <path d="m22 22-5-10-5 10" />
     <path d="M14 18h6" />
+  {:else if name === 'user'}
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 20a8 8 0 0 1 16 0" />
+  {:else if name === 'sync'}
+    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+    <path d="M16 16h5v5" />
   {/if}
 </svg>

@@ -20,10 +20,11 @@
   } from '../lib';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
   import { downloadDictionary, offline, promptInstall, refreshDictionaryStatus } from '../components/offline.svelte';
+  import AccountSettingsCard from '../components/AccountSettingsCard.svelte';
   import Icon from '../components/Icon.svelte';
 
   interface Props {
-    focusSection?: 'ai' | null;
+    focusSection?: 'ai' | 'account' | null;
     onFocusHandled?: () => void;
   }
 
@@ -246,10 +247,13 @@
 <div class="page">
   <header class="page-head">
     <h1 class="page-title">设置</h1>
-    <p class="page-subtitle">选择界面配色与每日目标，配置语境 AI、朗读发音与网页导入小书签。</p>
+    <p class="page-subtitle">管理账号与同步、界面配色与每日目标，配置语境 AI、朗读发音与网页导入小书签。</p>
   </header>
 
   <div class="sections">
+    <!-- Account & Sync Section -->
+    <AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} />
+
     <!-- Appearance / Theme Section -->
     <section class="tile-card settings-card" aria-labelledby="theme-heading">
       <div class="section-head">
