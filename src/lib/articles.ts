@@ -1,6 +1,6 @@
 import type { Article, ArticleSummary, NewArticle } from './types';
 import { db } from './db';
-import { createSignal } from './events';
+import { createSignal, exercisesChanged } from './events';
 import { countWords } from './text';
 import { SAMPLE_ARTICLE } from './sample';
 
@@ -53,12 +53,20 @@ export async function updateProgress(id: string, progress: number): Promise<void
 }
 
 export async function deleteArticle(id: string): Promise<void> {
-  const deleted = await db.transaction('rw', db.articles, db.articleSummaries, async () => {
+  const tables = [db.articles, db.articleSummaries, db.exerciseSets, db.exerciseAttempts];
+  const { deleted, setIds } = await db.transaction('rw', tables, async () => {
+    const sets = db.exerciseSets.where('articleId').equals(id);
+    const setIds = await sets.primaryKeys();
+    if (setIds.length) {
+      await db.exerciseAttempts.where('setId').anyOf(setIds).delete();
+      await sets.delete();
+    }
     const count = await db.articleSummaries.where('id').equals(id).delete();
     await db.articles.delete(id);
-    return count;
+    return { deleted: count, setIds };
   });
   if (deleted) changed.emit();
+  if (setIds.length) exercisesChanged.emit();
 }
 
 export async function ensureSampleArticle(): Promise<void> {

@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Article, ArticleSummary, SavedWord, TranslationResult } from './types';
+import type { Article, ArticleSummary, ExerciseAnswer, ExerciseResult, ExerciseSet, SavedWord, TranslationResult } from './types';
 import { nextUpdatedAt, type SyncAcknowledgement, type SyncCheckpoint } from './sync-types';
 
 type ReadingDay = { date: string; words: number };
@@ -8,6 +8,7 @@ type Metadata = { key: string; value?: string };
 export type DeviceReadingDay = ReadingDay & { deviceId: string; updatedAt: number; deleted?: boolean };
 export type StoredWord = SavedWord & { updatedAt?: number };
 type Translation = Omit<TranslationResult, 'cached'> & { source: string; lastUsed: number };
+type ExerciseAttempt = { id?: number; setId: string; answer: ExerciseAnswer; result: ExerciseResult };
 
 const LEGACY_LOG_KEY = 'lo.readingLog';
 const LEGACY_LOG_MIGRATED = 'reading-log-migrated';
@@ -40,6 +41,8 @@ class LearningDatabase extends Dexie {
   deviceReadingDays!: Table<DeviceReadingDay, [string, string]>;
   syncCheckpoints!: Table<SyncCheckpoint, string>;
   syncAcknowledgements!: Table<SyncAcknowledgement, [string, SyncAcknowledgement['kind'], string]>;
+  exerciseSets!: Table<ExerciseSet, string>;
+  exerciseAttempts!: Table<ExerciseAttempt, number>;
 
   constructor() {
     super('learningos');
@@ -70,6 +73,10 @@ class LearningDatabase extends Dexie {
       await tx.table<DeviceReadingDay>('deviceReadingDays').bulkPut(days.map((day) => ({
         ...day, deviceId: ownDevice, updatedAt: 0
       })));
+    });
+    this.version(5).stores({
+      exerciseSets: 'id, articleId',
+      exerciseAttempts: '++id, setId'
     });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }

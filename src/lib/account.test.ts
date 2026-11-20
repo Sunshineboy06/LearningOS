@@ -84,7 +84,7 @@ it('caches health for the page and marks mutations with the client header', asyn
   expect(JSON.parse(String(request.init?.body))).toEqual({ username: account.username, password: 'fixture-password', agreePrivacy: true });
 });
 
-it('preserves all v3 stores, FSRS, the legacy preference and daily totals during v4 upgrade', async () => {
+it('preserves all v3 stores, FSRS, the legacy preference and daily totals through v5', async () => {
   const v3 = new Dexie(db.name);
   v3.version(3).stores({
     articles: 'id', articleSummaries: 'id, createdAt', words: 'word, savedAt, srs.due', metadata: 'key',
@@ -106,7 +106,7 @@ it('preserves all v3 stores, FSRS, the legacy preference and daily totals during
   } finally { v3.close(); }
   localStorage.setItem('lo.dailyGoal', '875');
   await db.open();
-  expect(db.verno).toBe(4);
+  expect(db.verno).toBe(5);
   for (const [table, row] of Object.entries(contents)) expect(await db.table(table).toArray()).toContainEqual(
     table === 'words' ? { ...row, updatedAt: baseSrs.lastReview } : row
   );

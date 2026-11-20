@@ -15,3 +15,4 @@ export function createSignal() {
 }
 
 export const reviewCompleted = createSignal();
+export const exercisesChanged = createSignal();

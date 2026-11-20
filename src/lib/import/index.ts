@@ -1,7 +1,6 @@
 import type { Article, Block, NewArticle } from '../types';
 import { createArticle } from '../articles';
 import { ImportError } from './errors';
-import { extractHtml } from './html';
 
 export { ImportError } from './errors';
 export type { ImportErrorCode } from './errors';
@@ -28,6 +27,7 @@ export async function importText(text: string, title?: string): Promise<Article>
 }
 
 export async function importHtml(html: string, url?: string): Promise<Article> {
+  const { extractHtml } = await import('./html');
   return createArticle(await extractHtml(html, url));
 }
 
@@ -54,6 +54,7 @@ export async function importFile(file: File): Promise<Article> {
   if (extension === 'txt' || extension === 'md') {
     return createArticle(textArticle(text, title, file.name));
   }
+  const { extractHtml } = await import('./html');
   const article = await extractHtml(text, undefined, title);
   return createArticle({ ...article, source: file.name });
 }
