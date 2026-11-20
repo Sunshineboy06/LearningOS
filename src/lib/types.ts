@@ -334,6 +334,63 @@ export class ExerciseError extends Error {
   }
 }
 
+// ---------- vocabulary profile & today plan (H1; see docs/design/today-vocab.md) ----------
+// Computed on this device only, never uploaded. Words are dictionary headwords, lower case.
+
+/** Self-reported level; sets the word-frequency baseline of words assumed known. */
+export type VocabLevel = 'junior' | 'senior' | 'cet4' | 'cet6' | 'ky' | 'ielts' | 'gre';
+
+/** 'learning' = in the word book and not yet mastered; 'new' = everything not known or learning. */
+export type WordStatus = 'known' | 'learning' | 'new';
+
+/** easy ≥ 98% coverage, fit 95–98%, hard 90–95%, too-hard < 90%. */
+export type DifficultyBand = 'easy' | 'fit' | 'hard' | 'too-hard';
+
+export interface ArticleDifficulty {
+  articleId: string;
+  /** 0..1: share of counted word occurrences that are known or learning. */
+  coverage: number;
+  /** Distinct 'new' headwords in the article. */
+  newWords: number;
+  /** Distinct headwords counted (words outside the word list are not counted). */
+  totalWords: number;
+  band: DifficultyBand;
+  /** Up to 8 'new' headwords, most frequent in this article first. */
+  preview: string[];
+}
+
+export interface VocabProfile {
+  /** null until the user picks one (the baseline then behaves as 'senior'). */
+  level: VocabLevel | null;
+  /** Estimated vocabulary: headwords in the word list whose status is 'known'. */
+  knownCount: number;
+  learningCount: number;
+  /** Per exam word list: known headwords carrying the tag, and the list's size. */
+  examCoverage: Partial<Record<ExamTag, { known: number; total: number }>>;
+}
+
+export interface TodayReading {
+  article: ArticleSummary;
+  /** null when the word list could not be loaded (e.g. offline before first use). */
+  difficulty: ArticleDifficulty | null;
+  /** 'continue' = half-read article; 'fit' = unread article closest to 96% coverage. */
+  reason: 'continue' | 'fit';
+}
+
+export interface TodayPlan {
+  reviewDue: number;
+  /** Minutes the due review is expected to take (8 s per word, rounded up, ≥ 1 when due > 0). */
+  reviewMinutes: number;
+  /** Distinct words reviewed today (local day). */
+  reviewedToday: number;
+  /** null when there is nothing left to suggest: the UI points to import / discover. */
+  reading: TodayReading | null;
+  todayWordsRead: number;
+  dailyGoal: number;
+  streakDays: number;
+  done: { review: boolean; reading: boolean };
+}
+
 // ---------- text helpers ----------
 
 /** A word located in the rendered article DOM. */

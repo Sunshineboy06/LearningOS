@@ -114,6 +114,21 @@ export {
   onExercisesChanged // (cb) => unsubscribe
 } from './exercises';
 
+// Vocabulary profile & today plan (H1). Local only. Implementation must stay lazy-loaded, and so
+// must the word list file it reads (public/dict/lemmas.json).
+export {
+  getVocabLevel, // () => VocabLevel | null
+  setVocabLevel, // (level: VocabLevel) => void
+  getVocabProfile, // () => Promise<VocabProfile>
+  wordStatus, // (word) => Promise<WordStatus>                  any surface form; resolves to the headword
+  setWordKnown, // (word, known: boolean) => Promise<void>       the word card's 「我认识」 / 「取消认识」
+  noteLookup, // (word, articleId) => Promise<void>             reader: the user opened the word card
+  markArticleRead, // (articleId) => Promise<void>              reader: progress reached 0.9; once per article
+  articleDifficulty, // (articleId) => Promise<ArticleDifficulty | null>   null if the word list is unavailable
+  getTodayPlan, // (now?) => Promise<TodayPlan>
+  onVocabChanged // (cb) => unsubscribe                           also refresh on onWordsChanged / onStatsChanged
+} from './vocab';
+
 // Text helpers for the reader DOM.
 export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null

@@ -17,7 +17,9 @@ const FUNCTIONS = [
   'accountAvailable', 'getCurrentUser', 'register', 'login', 'logout', 'changePassword', 'deleteAccount',
   'syncNow', 'getSyncStatus', 'onSyncStatus', 'onAccountChanged',
   'exerciseAvailability', 'generateExercises', 'listExerciseSets', 'deleteExerciseSet', 'checkAnswer', 'listResults',
-  'onExercisesChanged'
+  'onExercisesChanged',
+  'getVocabLevel', 'setVocabLevel', 'getVocabProfile', 'wordStatus', 'setWordKnown', 'noteLookup',
+  'markArticleRead', 'articleDifficulty', 'getTodayPlan', 'onVocabChanged'
 ] as const;
 
 describe('public contract', () => {
@@ -65,6 +67,33 @@ describe('public contract', () => {
     expect(s.weekWordsRead).toBeGreaterThanOrEqual(150);
     expect(s.savedCount).toBeGreaterThan(0);
     expect(s.dailyGoal).toBeGreaterThan(0);
+  });
+
+  it('vocabulary level, known marks and the today plan', async () => {
+    lib.setVocabLevel('cet4');
+    expect(lib.getVocabLevel()).toBe('cet4');
+    await lib.setWordKnown('Ubiquitous', true);
+    expect(await lib.wordStatus('ubiquitous')).toBe('known');
+    await lib.setWordKnown('ubiquitous', false);
+    expect(await lib.wordStatus('ubiquitous')).not.toBe('known');
+
+    const profile = await lib.getVocabProfile();
+    expect(profile.level).toBe('cet4');
+    expect(profile.knownCount).toBeGreaterThanOrEqual(0);
+
+    const plan = await lib.getTodayPlan();
+    expect(plan.reviewDue).toBeGreaterThanOrEqual(0);
+    expect(plan.dailyGoal).toBeGreaterThan(0);
+    expect(typeof plan.done.review).toBe('boolean');
+    if (plan.reading) {
+      expect(['continue', 'fit']).toContain(plan.reading.reason);
+      const d = plan.reading.difficulty;
+      if (d) {
+        expect(d.coverage).toBeGreaterThanOrEqual(0);
+        expect(d.coverage).toBeLessThanOrEqual(1);
+        expect(d.preview.length).toBeLessThanOrEqual(8);
+      }
+    }
   });
 
   it('extracts the sentence around a word', () => {
