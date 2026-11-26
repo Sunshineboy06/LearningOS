@@ -359,6 +359,25 @@
 
   let edgeFade = $derived(focusMode || ttsState !== 'idle');
 
+  // The top bar shows the article title once the in-page header has scrolled away.
+  let articleHeaderEl = $state<HTMLElement | null>(null);
+  let titleShown = $state(false);
+  $effect(() => {
+    const el = articleHeaderEl;
+    if (!el) {
+      titleShown = false;
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        titleShown = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+      },
+      { rootMargin: '-56px 0px 0px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
   function blockIndexNearestCenter(): number | null {
     if (!articleEl) return null;
     const mid = window.innerHeight / 2;
@@ -1608,170 +1627,10 @@
       <span class="back-label">书架</span>
     </button>
 
-    <div class="topbar-controls">
-      {#if hasTts && article}
-        <div class="tts-group" role="group" aria-label="朗读控制">
-          <StateButton
-            class="tts-toggle-btn"
-            mode={ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
-            icon={ttsState === 'playing' ? 'pause' : 'play'}
-            size={26}
-            label={ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}
-            ariaLabel={ttsState === 'playing'
-              ? '暂停朗读 (Space)'
-              : ttsState === 'paused'
-                ? '继续朗读 (Space)'
-                : '朗读文章 (Space)'}
-            onclick={togglePlayPause}
-          />
-
-          {#if ttsState !== 'idle'}
-            <button
-              type="button"
-              class="icon-btn stop-btn"
-              aria-label="停止朗读"
-              title="停止朗读"
-              onclick={stopReading}
-            >
-              <Icon name="stop" size={14} />
-            </button>
-          {/if}
-
-          <div class="rate-switch" role="group" aria-label="朗读语速">
-            {#each RATES as r}
-              <button
-                type="button"
-                class="rate-pill"
-                class:is-active={ttsRate === r}
-                onclick={() => changeRate(r)}
-              >
-                {r}×
-              </button>
-            {/each}
-          </div>
-
-          <button
-            type="button"
-            class="rate-cycle-btn"
-            aria-label={`朗读语速 ${ttsRate} 倍，点击切换`}
-            title="切换朗读语速"
-            onclick={cycleRate}
-          >
-            {ttsRate}×
-          </button>
-        </div>
-      {/if}
-
-      {#if article}
-        <button
-          type="button"
-          class="btn btn-sm focus-btn"
-          class:is-on={focusMode}
-          aria-pressed={focusMode}
-          aria-label="专注模式：淡化当前段以外的正文，J / K 换段"
-          title="专注模式（J / K 换段）"
-          onclick={toggleFocusMode}
-        >
-          <!-- Drawn here rather than in Icon.svelte, which ships in the first-load bundle. -->
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
-            <path d="M8 10h8M8 14h5" />
-          </svg>
-          <span class="focus-label">专注</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn btn-sm exercise-jump-btn"
-          aria-label="跳转到文章练习"
-          title="跳转到文章练习"
-          onclick={() => void scrollToExercises()}
-        >
-          <Icon name="sparkles" size={14} />
-          <span>出题</span>
-        </button>
-      {/if}
-
-      <div class="type-settings">
-        <button
-          type="button"
-          class="type-btn"
-          class:is-open={typePanelOpen}
-          aria-expanded={typePanelOpen}
-          aria-controls="reader-type-panel"
-          aria-label="字号与字体"
-          title="字号与字体"
-          onclick={() => (typePanelOpen = !typePanelOpen)}
-        >
-          <span class="type-aa" aria-hidden="true">Aa</span>
-        </button>
-
-        {#if typePanelOpen}
-          <div
-            id="reader-type-panel"
-            class="type-panel"
-            role="group"
-            aria-label="字号与字体"
-          >
-            <div class="type-row">
-              <span class="type-row-label" id="type-size-label">字号</span>
-              <div class="stepper" role="group" aria-labelledby="type-size-label">
-                <button
-                  type="button"
-                  class="stepper-btn"
-                  aria-label="减小字号"
-                  disabled={fontSize <= MIN_FONT_SIZE}
-                  onclick={() => adjustFontSize(-1)}
-                >
-                  <Icon name="minus" size={14} />
-                </button>
-                <span class="stepper-value" aria-live="polite" aria-atomic="true">
-                  <span class="stepper-num" bind:this={stepperNumEl}>{fontSize}</span>
-                </span>
-                <button
-                  type="button"
-                  class="stepper-btn"
-                  aria-label="增大字号"
-                  disabled={fontSize >= MAX_FONT_SIZE}
-                  onclick={() => adjustFontSize(1)}
-                >
-                  <Icon name="plus" size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div class="type-fonts" role="group" aria-label="正文字体">
-              {#each FONT_FAMILIES as f (f.id)}
-                <button
-                  type="button"
-                  class="font-option"
-                  class:is-active={fontFamily === f.id}
-                  aria-pressed={fontFamily === f.id}
-                  onclick={() => setFontFamily(f.id)}
-                >
-                  <span class="font-aa ff-{f.id}" aria-hidden="true">Aa</span>
-                  <span class="font-name">{f.label}</span>
-                  <span class="font-hint">{f.hint}</span>
-                  {#if fontFamily === f.id}
-                    <Icon name="check" size={14} />
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      </div>
-    </div>
+    {#if article}
+      <span class="topbar-title" class:is-shown={titleShown} aria-hidden={!titleShown}>{article.title}</span>
+    {/if}
+    <span class="topbar-spacer" aria-hidden="true"></span>
   </header>
 
   {#if ttsError}
@@ -1799,7 +1658,7 @@
     <div class="edge-fade edge-bottom" class:is-on={edgeFade} aria-hidden="true"></div>
     <div class="reader-column" class:is-sans={fontFamily === 'sans'} style="--reader-font-size: {fontSize}px;">
       <div class="reader-paper page">
-        <div class="article-header">
+        <div class="article-header" bind:this={articleHeaderEl}>
           <h1 class="article-title">{article.title}</h1>
           {#if originSource || article.byline}
             <div class="article-meta-bar">
@@ -1875,6 +1734,151 @@
           <span>正在加载练习模块…</span>
         </section>
       {/if}
+    </div>
+
+    <!-- Floating reading dock: read aloud, focus, exercises in one pill; type settings on its own. -->
+    <div class="reader-dock" role="group" aria-label="阅读工具">
+      <div class="dock-pill">
+        {#if hasTts}
+          <StateButton
+            class="dock-tts"
+            mode={ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
+            icon={ttsState === 'playing' ? 'pause' : 'play'}
+            size={30}
+            label={ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}
+            ariaLabel={ttsState === 'playing'
+              ? '暂停朗读 (Space)'
+              : ttsState === 'paused'
+                ? '继续朗读 (Space)'
+                : '朗读文章 (Space)'}
+            onclick={togglePlayPause}
+          />
+          <button
+            type="button"
+            class="dock-btn dock-rate"
+            aria-label={`朗读语速 ${ttsRate} 倍，点击切换`}
+            title="切换朗读语速"
+            onclick={cycleRate}
+          >
+            {ttsRate}×
+          </button>
+          {#if ttsState !== 'idle'}
+            <button
+              type="button"
+              class="dock-btn dock-icon-only"
+              aria-label="停止朗读"
+              title="停止朗读"
+              onclick={stopReading}
+            >
+              <Icon name="stop" size={14} />
+            </button>
+          {/if}
+          <span class="dock-sep" aria-hidden="true"></span>
+        {/if}
+
+        <button
+          type="button"
+          class="dock-btn"
+          class:is-on={focusMode}
+          aria-pressed={focusMode}
+          aria-label="专注模式：淡化当前段以外的正文，J / K 换段"
+          title="专注模式（J / K 换段）"
+          onclick={toggleFocusMode}
+        >
+          <!-- Drawn here rather than in Icon.svelte, which ships in the first-load bundle. -->
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+            <path d="M8 10h8M8 14h5" />
+          </svg>
+          <span class="dock-label">专注</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-btn"
+          aria-label="跳转到文章练习"
+          title="跳转到文章练习"
+          onclick={() => void scrollToExercises()}
+        >
+          <Icon name="sparkles" size={16} />
+          <span class="dock-label">出题</span>
+        </button>
+      </div>
+
+      <div class="type-settings">
+        <button
+          type="button"
+          class="type-btn"
+          class:is-open={typePanelOpen}
+          aria-expanded={typePanelOpen}
+          aria-controls="reader-type-panel"
+          aria-label="字号与字体"
+          title="字号与字体"
+          onclick={() => (typePanelOpen = !typePanelOpen)}
+        >
+          <span class="type-aa" aria-hidden="true">Aa</span>
+        </button>
+
+        {#if typePanelOpen}
+          <div id="reader-type-panel" class="type-panel" role="group" aria-label="字号与字体">
+            <div class="type-row">
+              <span class="type-row-label" id="type-size-label">字号</span>
+              <div class="stepper" role="group" aria-labelledby="type-size-label">
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="减小字号"
+                  disabled={fontSize <= MIN_FONT_SIZE}
+                  onclick={() => adjustFontSize(-1)}
+                >
+                  <Icon name="minus" size={14} />
+                </button>
+                <span class="stepper-value" aria-live="polite" aria-atomic="true">
+                  <span class="stepper-num" bind:this={stepperNumEl}>{fontSize}</span>
+                </span>
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="增大字号"
+                  disabled={fontSize >= MAX_FONT_SIZE}
+                  onclick={() => adjustFontSize(1)}
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div class="type-fonts" role="group" aria-label="正文字体">
+              {#each FONT_FAMILIES as f (f.id)}
+                <button
+                  type="button"
+                  class="font-option"
+                  class:is-active={fontFamily === f.id}
+                  aria-pressed={fontFamily === f.id}
+                  onclick={() => setFontFamily(f.id)}
+                >
+                  <span class="font-aa ff-{f.id}" aria-hidden="true">Aa</span>
+                  <span class="font-name">{f.label}</span>
+                  <span class="font-hint">{f.hint}</span>
+                  {#if fontFamily === f.id}
+                    <Icon name="check" size={14} />
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -1976,17 +1980,19 @@
   .reader-page {
     min-height: 100dvh;
     background: var(--paper);
-    padding-bottom: 84px;
+    /* Room for the floating dock so the last lines never sit under it. */
+    padding-bottom: 120px;
   }
 
   .reader-topbar {
     position: sticky;
     top: 0;
     z-index: 20;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
+    min-height: 54px;
     padding: 10px 32px;
     background: color-mix(in srgb, var(--paper) 88%, transparent);
     backdrop-filter: blur(12px);
@@ -1995,63 +2001,128 @@
   }
 
   .back-btn {
+    justify-self: start;
     padding-left: 8px;
     padding-right: 12px;
   }
 
-  .topbar-controls {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .tts-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .stop-btn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .rate-switch {
-    display: inline-flex;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
+  .topbar-title {
+    max-width: min(52vw, 560px);
     overflow: hidden;
-    background: var(--card);
-    box-shadow: var(--shadow);
-  }
-
-  .rate-pill {
-    padding: 4px 8px;
-    font-size: 12px;
-    color: var(--ink-2);
-    border-right: 1px solid var(--rule);
-  }
-
-  .rate-pill:last-child {
-    border-right: none;
-  }
-
-  .rate-pill.is-active {
-    background: var(--green-wash);
-    color: var(--green-800);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--serif);
+    font-size: 15px;
     font-weight: 600;
+    color: var(--ink);
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 220ms ease,
+      transform 220ms ease;
   }
 
-  .rate-cycle-btn {
-    display: none;
+  .topbar-title.is-shown {
+    opacity: 1;
+    transform: none;
   }
 
-  .focus-btn.is-on {
+  /* ---- 底部悬浮工具栏 ---- */
+  .reader-dock {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    translate: -50% 0;
+    animation: dock-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  }
+
+  @keyframes dock-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.96);
+    }
+  }
+
+  .dock-pill,
+  .type-btn {
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    backdrop-filter: blur(16px) saturate(1.2);
+    -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    border: 1px solid var(--rule);
+    box-shadow:
+      var(--shadow-card),
+      0 1px 0 color-mix(in srgb, #fff 40%, transparent) inset;
+  }
+
+  .dock-pill {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 5px;
+    border-radius: 99px;
+  }
+
+  .dock-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+  }
+
+  .dock-btn:hover {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+
+  .dock-btn.is-on {
     background: var(--green-wash);
     color: var(--green-800);
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+
+  .dock-rate {
+    min-width: 44px;
+    padding: 0 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dock-icon-only {
+    width: 40px;
+    padding: 0;
+  }
+
+  .dock-sep {
+    width: 1px;
+    height: 22px;
+    margin: 0 4px;
+    background: var(--rule);
+  }
+
+  .dock-pill :global(.dock-tts.has-label) {
+    height: 40px;
+    padding: 4px 14px 4px 5px;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .dock-pill :global(.dock-tts.has-label:hover) {
+    background: var(--paper-2);
   }
 
   /* ---- 字号与字体 ---- */
@@ -2062,12 +2133,9 @@
   .type-btn {
     display: inline-grid;
     place-items: center;
-    width: 34px;
-    height: 32px;
-    border-radius: 8px;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    box-shadow: var(--shadow);
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
     color: var(--ink);
     transition: background-color var(--duration-fast) ease;
   }
@@ -2079,14 +2147,14 @@
 
   .type-aa {
     font-family: var(--serif);
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
 
   .type-panel {
     position: absolute;
-    top: calc(100% + 8px);
+    bottom: calc(100% + 10px);
     right: 0;
     z-index: 30;
     width: 248px;
@@ -2098,14 +2166,14 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    transform-origin: top right;
+    transform-origin: bottom right;
     animation: type-panel-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
   }
 
   @keyframes type-panel-pop {
     from {
       opacity: 0;
-      transform: translateY(-6px) scale(0.96);
+      transform: translateY(6px) scale(0.96);
     }
   }
 
@@ -2286,8 +2354,13 @@
       transition: none;
     }
 
-    .type-panel {
+    .type-panel,
+    .reader-dock {
       animation: none;
+    }
+
+    .topbar-title {
+      transition: none;
     }
   }
 
@@ -2495,8 +2568,7 @@
   @media (max-width: 719px) {
     .reader-topbar {
       padding: 4px 10px;
-      height: 50px;
-      flex-wrap: nowrap;
+      min-height: 50px;
       gap: 4px;
     }
 
@@ -2511,42 +2583,6 @@
       display: none;
     }
 
-    .topbar-controls {
-      flex-wrap: nowrap;
-      gap: 4px;
-      min-width: 0;
-    }
-
-    .tts-group {
-      gap: 4px;
-    }
-
-    .exercise-jump-btn,
-    .focus-btn {
-      min-height: 36px;
-      padding: 0 9px;
-      font-size: 12px;
-    }
-
-    .focus-label {
-      display: none;
-    }
-
-    .focus-btn {
-      width: 36px;
-      padding: 0;
-      justify-content: center;
-    }
-
-    .tts-group :global(.tts-toggle-btn .sb-label) {
-      font-size: 12px;
-    }
-
-    .type-btn {
-      width: 36px;
-      height: 36px;
-    }
-
     .edge-top {
       height: 96px;
     }
@@ -2555,29 +2591,51 @@
       bottom: calc(var(--tabbar-height, 58px) + env(safe-area-inset-bottom));
     }
 
-    .stop-btn {
-      width: 36px;
-      height: 36px;
+    .topbar-title {
+      font-size: 14px;
+      max-width: 62vw;
     }
 
-    .rate-switch {
+    /* Sits above the app's bottom tab bar; labels collapse except 朗读. */
+    .reader-dock {
+      bottom: calc(var(--tabbar-height, 58px) + env(safe-area-inset-bottom) + 12px);
+      gap: 8px;
+    }
+
+    .dock-pill {
+      padding: 4px;
+    }
+
+    .dock-btn {
+      height: 38px;
+      padding: 0 11px;
+    }
+
+    .dock-label {
       display: none;
     }
 
-    .rate-cycle-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    .dock-rate {
       min-width: 38px;
-      min-height: 36px;
-      padding: 0 6px;
-      font-size: 12px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink-2);
-      background: var(--card);
-      border: 1px solid var(--rule);
-      border-radius: 8px;
+      padding: 0 4px;
+    }
+
+    .dock-icon-only {
+      width: 38px;
+    }
+
+    .dock-sep {
+      margin: 0 2px;
+    }
+
+    .dock-pill :global(.dock-tts.has-label) {
+      height: 38px;
+      padding: 4px 11px 4px 4px;
+    }
+
+    .type-btn {
+      width: 46px;
+      height: 46px;
     }
 
     .reader-column {
