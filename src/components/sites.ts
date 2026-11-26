@@ -310,7 +310,7 @@ export const SITE_GROUPS: SiteGroup[] = [
 ];
 
 export const IMPORT_HINT: Record<SiteImport, string> = {
-  link: '可用小书签导入',
+  link: '打开后用小书签导入，导入后可出题练习',
   pdf: '下载 PDF 后导入',
   none: '在原网站使用'
 };

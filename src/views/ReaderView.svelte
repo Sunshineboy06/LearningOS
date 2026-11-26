@@ -131,10 +131,14 @@
   let LoadedTranslationCard = $state<
     typeof import('../components/TranslationCard.svelte').default | null
   >(null);
+  let LoadedExercisesSection = $state<
+    typeof import('../components/ExercisesSection.svelte').default | null
+  >(null);
 
   let wordCardLoadingPromise: Promise<void> | null = null;
   let toolbarLoadingPromise: Promise<void> | null = null;
   let translationLoadingPromise: Promise<void> | null = null;
+  let exercisesLoadingPromise: Promise<void> | null = null;
 
   function loadWordCard(): Promise<void> {
     if (LoadedWordCard) return Promise.resolve();
@@ -176,6 +180,20 @@
         });
     }
     return translationLoadingPromise;
+  }
+
+  function loadExercisesSection(): Promise<void> {
+    if (LoadedExercisesSection) return Promise.resolve();
+    if (!exercisesLoadingPromise) {
+      exercisesLoadingPromise = import('../components/ExercisesSection.svelte')
+        .then((m) => {
+          LoadedExercisesSection = m.default;
+        })
+        .finally(() => {
+          exercisesLoadingPromise = null;
+        });
+    }
+    return exercisesLoadingPromise;
   }
 
   function skeletonPopoverStyle(rect: AnchorRect | null, maxWidth: number): string {
@@ -325,6 +343,7 @@
       }
       progressRestored = true;
       await refreshSavedHighlights();
+      void loadExercisesSection();
     });
 
     return () => {
@@ -842,6 +861,7 @@
       void loadWordCard();
       void loadSelectionToolbar();
       void loadTranslationCard();
+      void loadExercisesSection();
     };
     if (typeof win.requestIdleCallback === 'function') {
       idleId = win.requestIdleCallback(warmReaderChunks, { timeout: 1500 });
@@ -1048,7 +1068,8 @@
     start: number,
     end: number,
     word: string,
-    viaKeyboard = false
+    viaKeyboard = false,
+    customSentence?: string
   ) {
     if (!article) return;
     lastLookupViaKeyboard = viaKeyboard;
@@ -1073,7 +1094,7 @@
       blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : node.data;
 
     activeQuery = word;
-    activeSentence = sentenceAt(blockText, start);
+    activeSentence = customSentence?.trim() || sentenceAt(blockText, start);
     activeResult = null;
     activeSaved = false;
     lookupLoading = true;
@@ -1239,6 +1260,29 @@
     await openWordLookup(hit.node, hit.start, hit.end, hit.word, false);
   }
 
+  function handleExerciseLookupWord(e: MouseEvent, container: HTMLElement, sentence?: string) {
+    if (!article) return;
+    const selection = window.getSelection()?.toString().trim();
+    if (selection) return;
+    if (toolbarOpen) closeToolbar();
+    if (translationOpen) closeTranslation();
+    const hit = wordAtPoint(e.clientX, e.clientY, container);
+    if (!hit) {
+      if (cardOpen) closeCard(false);
+      return;
+    }
+    void openWordLookup(hit.node, hit.start, hit.end, hit.word, false, sentence);
+  }
+
+  async function scrollToExercises() {
+    await loadExercisesSection();
+    await tick();
+    const el = document.getElementById('reader-exercises');
+    if (!el) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
+
   function handleWindowPointerDown(e: PointerEvent) {
     const target = e.target as HTMLElement | null;
     if (!target) return;
@@ -1262,7 +1306,7 @@
 
     if (!cardOpen || window.innerWidth < 720) return;
     if (target.closest('.word-card') || target.closest('.card-skeleton')) return;
-    if (articleEl?.contains(target)) return;
+    if (articleEl?.contains(target) || target.closest('.exercise-lookup-text')) return;
     closeCard(false);
   }
 
@@ -1294,7 +1338,8 @@
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
         target.tagName === 'BUTTON' ||
-        target.tagName === 'A')
+        target.tagName === 'A' ||
+        target.closest('.exercises-section'))
     ) {
       return;
     }
@@ -1378,6 +1423,19 @@
             {ttsRate}×
           </button>
         </div>
+      {/if}
+
+      {#if article}
+        <button
+          type="button"
+          class="btn btn-sm exercise-jump-btn"
+          aria-label="跳转到文章练习"
+          title="跳转到文章练习"
+          onclick={() => void scrollToExercises()}
+        >
+          <Icon name="sparkles" size={14} />
+          <span>出题</span>
+        </button>
       {/if}
 
       <div class="font-group" role="group" aria-label="字体大小调节">
@@ -1490,6 +1548,19 @@
           {/each}
         </article>
       </div>
+
+      {#if LoadedExercisesSection}
+        <LoadedExercisesSection
+          {article}
+          {onGoSettings}
+          onLookupWord={handleExerciseLookupWord}
+          onBeforeSpeak={stopReading}
+        />
+      {:else}
+        <section id="reader-exercises" class="exercises-placeholder" aria-label="文章练习">
+          <span>正在加载练习模块…</span>
+        </section>
+      {/if}
     </div>
   {/if}
 </div>
@@ -1867,17 +1938,28 @@
     margin-bottom: 0.35em;
   }
 
+  .exercises-placeholder {
+    margin-top: 28px;
+    padding: 20px 24px;
+    border-radius: 14px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 14px;
+    scroll-margin-top: 72px;
+  }
+
   @media (max-width: 719px) {
     .reader-topbar {
       padding: 4px 10px;
       height: 50px;
       flex-wrap: nowrap;
-      gap: 6px;
+      gap: 4px;
     }
 
     .back-btn {
-      min-width: 40px;
-      min-height: 40px;
+      min-width: 36px;
+      min-height: 36px;
       padding: 0;
       flex-shrink: 0;
     }
@@ -1888,7 +1970,7 @@
 
     .topbar-controls {
       flex-wrap: nowrap;
-      gap: 6px;
+      gap: 4px;
       min-width: 0;
     }
 
@@ -1896,14 +1978,16 @@
       gap: 4px;
     }
 
-    .tts-toggle-btn {
-      min-height: 40px;
-      padding: 0 11px;
+    .tts-toggle-btn,
+    .exercise-jump-btn {
+      min-height: 36px;
+      padding: 0 9px;
+      font-size: 12px;
     }
 
     .stop-btn {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
     }
 
     .rate-switch {
@@ -1914,10 +1998,10 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 44px;
-      min-height: 40px;
-      padding: 0 8px;
-      font-size: 12.5px;
+      min-width: 38px;
+      min-height: 36px;
+      padding: 0 6px;
+      font-size: 12px;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--ink-2);
@@ -1931,12 +2015,12 @@
       border: none;
       background: transparent;
       box-shadow: none;
-      gap: 4px;
+      gap: 3px;
     }
 
     .font-btn {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       border: 1px solid var(--rule);
       background: var(--card);
     }
