@@ -17,6 +17,7 @@
     type ReadAloudController
   } from '../lib';
   import Icon from './Icon.svelte';
+  import StateButton from './StateButton.svelte';
 
   interface Props {
     index: number;
@@ -699,17 +700,14 @@
       {:else if exercise.kind === 'dictation'}
         <div class="dictation-controls">
           {#if hasTts}
-            <button
-              type="button"
-              class="btn btn-sm"
-              class:btn-primary={dictationSpeaking}
+            <StateButton
+              mode={dictationSpeaking ? 'active' : 'idle'}
+              icon={dictationSpeaking ? 'stop' : 'volume'}
+              size={26}
+              label={dictationSpeaking ? '停止' : dictationHasPlayed ? '重播' : '播放听写'}
+              ariaLabel={dictationSpeaking ? '停止听写朗读' : dictationHasPlayed ? '重播听写' : '播放听写'}
               onclick={dictationSpeaking ? stopDictation : playDictation}
-            >
-              <Icon name={dictationSpeaking ? 'stop' : 'volume'} size={14} />
-              <span>
-                {dictationSpeaking ? '停止' : dictationHasPlayed ? '重播' : '播放听写'}
-              </span>
-            </button>
+            />
 
             <div class="dictation-rates" role="group" aria-label="听写语速">
               {#each DICTATION_RATES as r}

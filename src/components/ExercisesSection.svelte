@@ -18,8 +18,10 @@
     type ExerciseSet,
     type ExerciseSource
   } from '../lib';
+  import AiOrb from './AiOrb.svelte';
   import ExerciseCard from './ExerciseCard.svelte';
   import Icon from './Icon.svelte';
+  import StateButton from './StateButton.svelte';
 
   interface Props {
     article: Article;
@@ -313,9 +315,20 @@
       <div class="ex-toolbar-actions">
         {#if generating}
           <div class="gen-progress" role="status" aria-live="polite">
-            <span class="gen-spinner" aria-hidden="true"></span>
+            {#if generatingSource === 'ai'}
+              <AiOrb size={16} />
+            {:else}
+              <span class="gen-spinner" aria-hidden="true"></span>
+            {/if}
             <span>{generatingSource === 'ai' ? '正在请 AI 出题…' : '正在生成收藏词练习…'}</span>
-            <button type="button" class="btn btn-sm" onclick={cancelGenerate}>取消</button>
+            <StateButton
+              mode="active"
+              icon="close"
+              size={24}
+              label="取消"
+              ariaLabel="取消出题"
+              onclick={cancelGenerate}
+            />
           </div>
         {:else if availability && (availability.ai || availability.savedInArticle >= 3)}
           <button
@@ -389,7 +402,11 @@
       {#if generating}
         <div class="gen-progress-panel" role="status" aria-live="polite">
           <div class="gen-progress-head">
-            <span class="gen-spinner" aria-hidden="true"></span>
+            {#if generatingSource === 'ai'}
+              <AiOrb size={18} />
+            {:else}
+              <span class="gen-spinner" aria-hidden="true"></span>
+            {/if}
             <strong>
               {generatingSource === 'ai'
                 ? '正在根据文章正文生成 6 道练习题…'
@@ -401,7 +418,14 @@
               ? '题目基于原文内容即时生成并做本机校验，通常需要几秒钟。'
               : '正在匹配原句语境与本机词典释义。'}
           </p>
-          <button type="button" class="btn btn-sm" onclick={cancelGenerate}>取消生成</button>
+          <StateButton
+            mode="active"
+            icon="close"
+            size={26}
+            label="取消生成"
+            ariaLabel="取消生成练习"
+            onclick={cancelGenerate}
+          />
         </div>
       {:else if availability?.ai}
         <h3 class="empty-title">读完了？来检验一下理解</h3>

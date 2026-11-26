@@ -1,12 +1,19 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { AiErrorCode, TranslationResult } from '../lib';
+  import AiOrb from './AiOrb.svelte';
   import Icon from './Icon.svelte';
   import type { AnchorRect } from './WordCard.svelte';
 
   interface Props {
     sourceText: string;
     anchorRect: AnchorRect | null;
+    /** The selection toolbar's box: on desktop the card grows out of it. */
+    originRect?: AnchorRect | null;
+    /** Which side of the selection to open on when both fit. */
+    prefer?: 'above' | 'below';
+    /** Collapse back into the selection toolbar. */
+    onBack?: () => void;
     loading: boolean;
     result: TranslationResult | null;
     errorMessage: string;
@@ -19,6 +26,9 @@
   let {
     sourceText,
     anchorRect,
+    originRect = null,
+    prefer = 'below',
+    onBack,
     loading,
     result,
     errorMessage,
@@ -117,6 +127,49 @@
     });
   });
 
+  const reducedMotion =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Decided once at mount: a card that opens from the toolbar morphs instead of popping.
+  const morphing =
+    untrack(() => !!originRect) &&
+    !reducedMotion &&
+    typeof window !== 'undefined' &&
+    window.innerWidth >= 720;
+
+  /** Morph from the toolbar pill: the box stretches out of it while the content fades in. */
+  function growFromToolbar(el: HTMLElement, from: AnchorRect) {
+    if (typeof el.animate !== 'function') return;
+    const to = el.getBoundingClientRect();
+    if (to.width === 0 || to.height === 0) return;
+    const sx = Math.max(0.05, (from.right - from.left) / to.width);
+    const sy = Math.max(0.05, (from.bottom - from.top) / to.height);
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const timing = { duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)' };
+    el.animate(
+      [
+        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '99px' },
+        { transformOrigin: '0 0', transform: 'none', borderRadius: '4px 14px 14px 14px' }
+      ],
+      timing
+    );
+    const fadeIn = [{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }];
+    for (const child of el.children) {
+      (child as HTMLElement).animate(fadeIn, timing);
+    }
+    el.animate(fadeIn, { ...timing, pseudoElement: '::before' });
+  }
+
+  $effect(() => {
+    const el = cardEl;
+    if (!el || !morphing) return;
+    const from = untrack(() => originRect);
+    // Wait for the height measurement to settle the final position before playing.
+    void tick().then(() => {
+      if (from && el.isConnected) growFromToolbar(el, from);
+    });
+  });
+
   let popoverStyle = $derived.by(() => {
     if (isMobile || !anchorRect) return '';
     const vw = viewportW;
@@ -134,8 +187,10 @@
 
     const spaceBelow = vh - anchorRect.bottom - margin;
     const spaceAbove = anchorRect.top - margin - tabHeight;
+    const fitsAbove = spaceAbove >= effectiveHeight + gap;
     const placeAbove =
-      spaceBelow < effectiveHeight + tabHeight + gap && spaceAbove > spaceBelow;
+      (prefer === 'above' && fitsAbove) ||
+      (spaceBelow < effectiveHeight + tabHeight + gap && spaceAbove > spaceBelow);
 
     const minTop = margin + tabHeight;
     const maxTop = Math.max(minTop, vh - margin - effectiveHeight);
@@ -201,6 +256,7 @@
   class="translation-card card"
   class:is-mobile={isMobile}
   class:is-desktop={!isMobile}
+  class:is-morph={morphing}
   style={isMobile && dragY > 0 ? `transform: translateY(${dragY}px); transition: none;` : popoverStyle}
   role="dialog"
   aria-modal={isMobile ? 'true' : 'false'}
@@ -222,6 +278,18 @@
 
   <div class="card-top-row">
     <div class="top-label-group">
+      {#if onBack}
+        <button
+          type="button"
+          class="back-link"
+          aria-label="返回选区工具条"
+          title="返回"
+          onclick={onBack}
+        >
+          <Icon name="back" size={14} />
+          <span>返回</span>
+        </button>
+      {/if}
       {#if isMobile}
         <span class="mobile-tag">译文</span>
       {/if}
@@ -261,6 +329,7 @@
 
     {#if loading}
       <div class="skeleton-area" aria-live="polite" aria-label="正在翻译">
+        <span class="ai-working"><AiOrb size={15} /><span>正在翻译…</span></span>
         <span class="skeleton-line w-100"></span>
         <span class="skeleton-line w-90"></span>
         <span class="skeleton-line w-65"></span>
@@ -356,6 +425,34 @@
     padding: 4px 14px 7px;
     border-radius: 8px 8px 0 0;
     line-height: 1.2;
+  }
+
+  .translation-card.is-desktop.is-morph {
+    animation: none;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 8px 3px 4px;
+    margin-left: -4px;
+    border-radius: 99px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--green-800);
+  }
+
+  .back-link:hover {
+    background: var(--green-wash);
+  }
+
+  .ai-working {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink-2);
   }
 
   .translation-card.is-mobile {

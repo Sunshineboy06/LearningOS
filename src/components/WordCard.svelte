@@ -12,6 +12,7 @@
     type LookupResult
   } from '../lib';
   import { EXAM_LABELS } from './format';
+  import AiOrb from './AiOrb.svelte';
   import Icon from './Icon.svelte';
   import TextHighlight from './TextHighlight.svelte';
 
@@ -426,7 +427,7 @@
           </div>
         {:else if aiLoading}
           <div class="ai-loading">
-            <span class="spinner" aria-hidden="true"></span>
+            <AiOrb size={15} />
             <span>正在结合句意分析…</span>
           </div>
         {:else}
@@ -729,21 +730,6 @@
     gap: 8px;
     font-size: 13px;
     color: var(--ink-2);
-  }
-
-  .spinner {
-    width: 14px;
-    height: 14px;
-    border: 2px solid var(--rule-strong);
-    border-top-color: var(--green-700);
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   .ai-result {

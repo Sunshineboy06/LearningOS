@@ -378,7 +378,9 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden on both html and body turns body into a scroll container that never
+     scrolls, which silently breaks every position: sticky bar in the app. */
+  overflow-x: clip;
   position: relative;
 }
 

@@ -24,6 +24,7 @@
     type TranslationResult
   } from '../lib';
   import Icon from '../components/Icon.svelte';
+  import StateButton from '../components/StateButton.svelte';
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
 
@@ -36,6 +37,8 @@
   let { articleId, onBack, onGoSettings }: Props = $props();
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
+  const FONT_FAMILY_KEY = 'lo.readerFont';
+  const FOCUS_MODE_KEY = 'lo.readerFocus';
   const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.';
   const DWELL_MS = 1500;
   const DEFAULT_FONT_SIZE = 19;
@@ -75,7 +78,7 @@
     try {
       const raw = Number(localStorage.getItem(FONT_SIZE_KEY));
       if (Number.isFinite(raw) && raw >= MIN_FONT_SIZE && raw <= MAX_FONT_SIZE) {
-        return raw;
+        return Math.round(raw);
       }
     } catch {
       // Ignore storage errors
@@ -83,11 +86,48 @@
     return DEFAULT_FONT_SIZE;
   }
 
+  type FontFamily = 'serif' | 'sans';
+  const FONT_FAMILIES: { id: FontFamily; label: string; hint: string }[] = [
+    { id: 'serif', label: '衬线', hint: 'Literata' },
+    { id: 'sans', label: '无衬线', hint: 'Instrument Sans' }
+  ];
+
+  function loadFontFamily(): FontFamily {
+    try {
+      return localStorage.getItem(FONT_FAMILY_KEY) === 'sans' ? 'sans' : 'serif';
+    } catch {
+      return 'serif';
+    }
+  }
+
+  function loadFocusMode(): boolean {
+    try {
+      return localStorage.getItem(FOCUS_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
   let article = $state<Article | undefined>(undefined);
   let loading = $state(true);
   let notFound = $state(false);
   let progressRestored = $state(false);
   let fontSize = $state(loadFontSize());
+  let fontStepDir = $state<1 | -1>(1);
+  let fontFamily = $state<FontFamily>(loadFontFamily());
+  let typePanelOpen = $state(false);
+
+  // Focus reading: the block being read aloud, the selected passage, or (in focus mode) the block
+  // under the middle of the viewport stays at full ink; the rest fades back.
+  let focusMode = $state(loadFocusMode());
+  let centerBlockIndex = $state<number | null>(null);
+  let selectionSpan = $state<[number, number] | null>(null);
+  let lookupBlockIndex = $state<number | null>(null);
+  let kbBlockIndex = $state<number | null>(null);
   let articleEl = $state<HTMLElement | null>(null);
 
   // Word lookup card state
@@ -119,6 +159,8 @@
   let translationError = $state('');
   let translationErrorCode = $state<AiErrorCode | null>(null);
   let translationRange: Range | null = null;
+  let translationOrigin = $state<AnchorRect | null>(null);
+  let translationPrefer = $state<'above' | 'below'>('below');
   let translateAbort: AbortController | null = null;
   let pointerSelecting = false;
   let selectionDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -243,8 +285,10 @@
     CSS.highlights.delete('lo-kb-word');
   }
 
-  function adjustFontSize(delta: number) {
+  function adjustFontSize(delta: 1 | -1) {
     const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize + delta));
+    if (next === fontSize) return;
+    fontStepDir = delta;
     fontSize = next;
     try {
       localStorage.setItem(FONT_SIZE_KEY, String(next));
@@ -252,6 +296,122 @@
       // Ignore storage errors
     }
   }
+
+  // The size number rolls in from below when growing and from above when shrinking.
+  // (Web Animations rather than Svelte transitions keep the transition runtime out of the entry.)
+  let stepperNumEl = $state<HTMLElement | null>(null);
+  let lastShownSize = 0;
+  $effect(() => {
+    const size = fontSize;
+    const el = stepperNumEl;
+    if (!el) {
+      lastShownSize = 0;
+      return;
+    }
+    if (lastShownSize && lastShownSize !== size && typeof el.animate === 'function' && !prefersReducedMotion()) {
+      const from = 9 * untrack(() => fontStepDir);
+      el.animate(
+        [
+          { opacity: 0, transform: `translateY(${from}px)` },
+          { opacity: 1, transform: 'translateY(0)' }
+        ],
+        { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }
+      );
+    }
+    lastShownSize = size;
+  });
+
+  function setFontFamily(next: FontFamily) {
+    fontFamily = next;
+    try {
+      localStorage.setItem(FONT_FAMILY_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function toggleFocusMode() {
+    focusMode = !focusMode;
+    try {
+      localStorage.setItem(FOCUS_MODE_KEY, focusMode ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Strong focus dims everything else a lot; soft focus (a text selection) only a little. */
+  let readingFocus = $derived.by<{ blocks: Set<number>; soft: boolean } | null>(() => {
+    const extra = [lookupBlockIndex, kbFocused ? kbBlockIndex : null].filter(
+      (n): n is number => n !== null
+    );
+    if (ttsState !== 'idle' && readingBlockIndex !== null) {
+      return { blocks: new Set([readingBlockIndex, ...extra]), soft: false };
+    }
+    if (selectionSpan) {
+      const [lo, hi] = selectionSpan;
+      return { blocks: new Set(Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)), soft: true };
+    }
+    if (focusMode && centerBlockIndex !== null) {
+      return { blocks: new Set([centerBlockIndex, ...extra]), soft: false };
+    }
+    return null;
+  });
+
+  let edgeFade = $derived(focusMode || ttsState !== 'idle');
+
+  function blockIndexNearestCenter(): number | null {
+    if (!articleEl) return null;
+    const mid = window.innerHeight / 2;
+    let best: number | null = null;
+    let bestDist = Infinity;
+    for (const el of articleEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
+      const r = el.getBoundingClientRect();
+      if (r.height === 0) continue;
+      const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = Number(el.dataset.blockIndex);
+      }
+    }
+    return best;
+  }
+
+  function focusStep(direction: 1 | -1) {
+    if (!article || !articleEl) return;
+    const from = centerBlockIndex ?? blockIndexNearestCenter() ?? 0;
+    const next = Math.max(0, Math.min(article.blocks.length - 1, from + direction));
+    const el = articleEl.querySelector<HTMLElement>(`[data-block-index="${next}"]`);
+    if (!el) return;
+    centerBlockIndex = next;
+    el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+  }
+
+  // In focus mode, follow the block that crosses the middle band of the viewport.
+  $effect(() => {
+    const root = articleEl;
+    if (!focusMode || !root || !article) {
+      centerBlockIndex = null;
+      return;
+    }
+    untrack(() => {
+      centerBlockIndex = blockIndexNearestCenter();
+    });
+    const inBand = new Set<number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const idx = Number((entry.target as HTMLElement).dataset.blockIndex);
+          if (entry.isIntersecting) inBand.add(idx);
+          else inBand.delete(idx);
+        }
+        // The band can land in the gap between paragraphs: fall back to the nearest one.
+        centerBlockIndex = inBand.size > 0 ? Math.min(...inBand) : blockIndexNearestCenter();
+      },
+      { rootMargin: '-46% 0px -46% 0px' }
+    );
+    root.querySelectorAll('[data-block-index]').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  });
 
   async function refreshSavedHighlights() {
     if (!articleEl || !article) return;
@@ -652,6 +812,7 @@
     lookupLoading = false;
     activeRange = null;
     activeRect = null;
+    lookupBlockIndex = null;
     setHighlight('lo-active', []);
     if (returnFocus && articleEl) {
       if (!lastLookupViaKeyboard) {
@@ -668,6 +829,7 @@
     toolbarRect = null;
     toolbarRange = null;
     toolbarCopied = false;
+    if (!translationOpen) selectionSpan = null;
     if (copyFeedbackTimer) {
       clearTimeout(copyFeedbackTimer);
       copyFeedbackTimer = null;
@@ -684,6 +846,8 @@
     translationErrorCode = null;
     translationRange = null;
     translationRect = null;
+    translationOrigin = null;
+    selectionSpan = null;
   }
 
   function getValidSelection(): {
@@ -691,6 +855,7 @@
     context: string;
     range: Range;
     rect: AnchorRect;
+    span: [number, number] | null;
   } | null {
     if (!articleEl || !article) return null;
     const sel = window.getSelection();
@@ -735,11 +900,13 @@
       context = article.blocks[idxA].text;
     }
 
+    const known = [idxA, idxB].filter((n) => n >= 0);
     return {
       text,
       context,
       range: range.cloneRange(),
-      rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+      rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+      span: known.length > 0 ? [Math.min(...known), Math.max(...known)] : null
     };
   }
 
@@ -750,6 +917,7 @@
       return;
     }
     if (cardOpen) closeCard(false);
+    selectionSpan = valid.span;
     if (toolbarText !== valid.text) {
       toolbarCopied = false;
     }
@@ -795,17 +963,43 @@
     const context = toolbarContext;
     const rect = toolbarRect;
     const range = toolbarRange;
+    const span = selectionSpan;
+    // The translation panel grows out of the toolbar pill, on the same side of the selection.
+    const bar = document.querySelector('.selection-toolbar')?.getBoundingClientRect();
+    const origin = bar ? { left: bar.left, right: bar.right, top: bar.top, bottom: bar.bottom } : null;
 
+    translationOpen = true;
     closeToolbar();
     closeCard(false);
 
+    selectionSpan = span;
+    translationOrigin = origin;
+    translationPrefer = origin && rect && origin.bottom <= rect.top + 1 ? 'above' : 'below';
     translationSource = text;
     translationContext = context;
     translationRect = rect;
     translationRange = range;
-    translationOpen = true;
     void loadTranslationCard();
     void runTranslation(text, context);
+  }
+
+  /** Collapse the translation panel back into the selection toolbar. */
+  function handleTranslationBack() {
+    const text = translationSource;
+    const context = translationContext;
+    const rect = translationRect;
+    const range = translationRange;
+    const span = selectionSpan;
+    closeTranslation();
+    if (!rect || !range) return;
+    toolbarText = text;
+    toolbarContext = context;
+    toolbarRect = rect;
+    toolbarRange = range;
+    toolbarCopied = false;
+    selectionSpan = span;
+    toolbarOpen = true;
+    void loadSelectionToolbar();
   }
 
   function handleToolbarSpeak() {
@@ -1008,6 +1202,7 @@
 
   function applyKbHighlight(cursor: KbCursor | null, ensureVisible = true) {
     kbCursor = cursor;
+    kbBlockIndex = cursor ? cursor.blockIndex : null;
     if (!cursor) {
       setHighlight('lo-kb-word', []);
       kbAnnouncement = '';
@@ -1093,6 +1288,7 @@
     const blockText =
       blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : node.data;
 
+    lookupBlockIndex = blockIdx >= 0 ? blockIdx : null;
     activeQuery = word;
     activeSentence = customSentence?.trim() || sentenceAt(blockText, start);
     activeResult = null;
@@ -1287,6 +1483,10 @@
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
+    if (typePanelOpen && !target.closest('.type-settings')) {
+      typePanelOpen = false;
+    }
+
     if (toolbarOpen && !target.closest('.selection-toolbar')) {
       if (!articleEl?.contains(target)) {
         closeToolbar();
@@ -1310,7 +1510,41 @@
     closeCard(false);
   }
 
+  function isTypingTarget(target: HTMLElement | null): boolean {
+    return (
+      !!target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    );
+  }
+
   function handleWindowKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && typePanelOpen) {
+      e.preventDefault();
+      typePanelOpen = false;
+      (document.querySelector('.type-btn') as HTMLElement | null)?.focus();
+      return;
+    }
+
+    if (
+      focusMode &&
+      article &&
+      !cardOpen &&
+      !translationOpen &&
+      (e.key === 'j' || e.key === 'k') &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !isTypingTarget(e.target as HTMLElement | null) &&
+      !(e.target as HTMLElement | null)?.closest('.exercises-section')
+    ) {
+      e.preventDefault();
+      focusStep(e.key === 'j' ? 1 : -1);
+      return;
+    }
+
     if (e.key === 'Escape') {
       if (translationOpen) {
         e.preventDefault();
@@ -1377,16 +1611,19 @@
     <div class="topbar-controls">
       {#if hasTts && article}
         <div class="tts-group" role="group" aria-label="朗读控制">
-          <button
-            type="button"
-            class="btn btn-sm tts-toggle-btn"
-            class:btn-primary={ttsState === 'playing'}
-            aria-label={ttsState === 'playing' ? '暂停朗读 (Space)' : '朗读文章 (Space)'}
+          <StateButton
+            class="tts-toggle-btn"
+            mode={ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
+            icon={ttsState === 'playing' ? 'pause' : 'play'}
+            size={26}
+            label={ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}
+            ariaLabel={ttsState === 'playing'
+              ? '暂停朗读 (Space)'
+              : ttsState === 'paused'
+                ? '继续朗读 (Space)'
+                : '朗读文章 (Space)'}
             onclick={togglePlayPause}
-          >
-            <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={14} />
-            <span>{ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}</span>
-          </button>
+          />
 
           {#if ttsState !== 'idle'}
             <button
@@ -1428,6 +1665,33 @@
       {#if article}
         <button
           type="button"
+          class="btn btn-sm focus-btn"
+          class:is-on={focusMode}
+          aria-pressed={focusMode}
+          aria-label="专注模式：淡化当前段以外的正文，J / K 换段"
+          title="专注模式（J / K 换段）"
+          onclick={toggleFocusMode}
+        >
+          <!-- Drawn here rather than in Icon.svelte, which ships in the first-load bundle. -->
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+            <path d="M8 10h8M8 14h5" />
+          </svg>
+          <span class="focus-label">专注</span>
+        </button>
+
+        <button
+          type="button"
           class="btn btn-sm exercise-jump-btn"
           aria-label="跳转到文章练习"
           title="跳转到文章练习"
@@ -1438,28 +1702,74 @@
         </button>
       {/if}
 
-      <div class="font-group" role="group" aria-label="字体大小调节">
+      <div class="type-settings">
         <button
           type="button"
-          class="icon-btn font-btn"
-          aria-label="减小字号"
-          title="减小字号"
-          disabled={fontSize <= MIN_FONT_SIZE}
-          onclick={() => adjustFontSize(-1.5)}
+          class="type-btn"
+          class:is-open={typePanelOpen}
+          aria-expanded={typePanelOpen}
+          aria-controls="reader-type-panel"
+          aria-label="字号与字体"
+          title="字号与字体"
+          onclick={() => (typePanelOpen = !typePanelOpen)}
         >
-          <Icon name="minus" size={15} />
+          <span class="type-aa" aria-hidden="true">Aa</span>
         </button>
-        <span class="font-label" aria-hidden="true">字号</span>
-        <button
-          type="button"
-          class="icon-btn font-btn"
-          aria-label="增大字号"
-          title="增大字号"
-          disabled={fontSize >= MAX_FONT_SIZE}
-          onclick={() => adjustFontSize(1.5)}
-        >
-          <Icon name="plus" size={15} />
-        </button>
+
+        {#if typePanelOpen}
+          <div
+            id="reader-type-panel"
+            class="type-panel"
+            role="group"
+            aria-label="字号与字体"
+          >
+            <div class="type-row">
+              <span class="type-row-label" id="type-size-label">字号</span>
+              <div class="stepper" role="group" aria-labelledby="type-size-label">
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="减小字号"
+                  disabled={fontSize <= MIN_FONT_SIZE}
+                  onclick={() => adjustFontSize(-1)}
+                >
+                  <Icon name="minus" size={14} />
+                </button>
+                <span class="stepper-value" aria-live="polite" aria-atomic="true">
+                  <span class="stepper-num" bind:this={stepperNumEl}>{fontSize}</span>
+                </span>
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="增大字号"
+                  disabled={fontSize >= MAX_FONT_SIZE}
+                  onclick={() => adjustFontSize(1)}
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div class="type-fonts" role="group" aria-label="正文字体">
+              {#each FONT_FAMILIES as f (f.id)}
+                <button
+                  type="button"
+                  class="font-option"
+                  class:is-active={fontFamily === f.id}
+                  aria-pressed={fontFamily === f.id}
+                  onclick={() => setFontFamily(f.id)}
+                >
+                  <span class="font-aa ff-{f.id}" aria-hidden="true">Aa</span>
+                  <span class="font-name">{f.label}</span>
+                  <span class="font-hint">{f.hint}</span>
+                  {#if fontFamily === f.id}
+                    <Icon name="check" size={14} />
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
       </div>
     </div>
   </header>
@@ -1485,7 +1795,9 @@
     </div>
   {:else}
     {@const originSource = articleSourceText(article)}
-    <div class="reader-column" style="--reader-font-size: {fontSize}px;">
+    <div class="edge-fade edge-top" class:is-on={edgeFade} aria-hidden="true"></div>
+    <div class="edge-fade edge-bottom" class:is-on={edgeFade} aria-hidden="true"></div>
+    <div class="reader-column" class:is-sans={fontFamily === 'sans'} style="--reader-font-size: {fontSize}px;">
       <div class="reader-paper page">
         <div class="article-header">
           <h1 class="article-title">{article.title}</h1>
@@ -1510,6 +1822,8 @@
           bind:this={articleEl}
           class="reader-article"
           class:is-kb-focused={kbFocused}
+          class:is-focusing={readingFocus !== null}
+          class:is-soft-focus={readingFocus?.soft}
           tabindex="0"
           aria-label={article.title ? `正文：${article.title}` : '文章正文'}
           onpointerdown={() => {
@@ -1526,22 +1840,22 @@
         >
           {#each article.blocks as block, idx}
             {#if block.type === 'h1'}
-              <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h1>
+              <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h1>
             {:else if block.type === 'h2'}
-              <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h2>
+              <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h2>
             {:else if block.type === 'h3'}
-              <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</h3>
+              <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h3>
             {:else if block.type === 'quote'}
-              <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</blockquote>
+              <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</blockquote>
             {:else if block.type === 'pre'}
-              <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</pre>
+              <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</pre>
             {:else if block.type === 'li'}
-              <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} data-block-index={idx}>{block.text}</li></ul>
+              <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</li></ul>
             {:else}
               <p
                 class="reader-block block-p"
                 class:is-dropcap={idx === firstParagraphIndex}
-                class:is-reading={readingBlockIndex === idx}
+                class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)}
                 data-block-index={idx}
               >{block.text}</p>
             {/if}
@@ -1580,6 +1894,9 @@
     <LoadedTranslationCard
       sourceText={translationSource}
       anchorRect={translationRect}
+      originRect={translationOrigin}
+      prefer={translationPrefer}
+      onBack={handleTranslationBack}
       loading={translationLoading}
       result={translationResult}
       errorMessage={translationError}
@@ -1731,21 +2048,247 @@
     display: none;
   }
 
-  .font-group {
+  .focus-btn.is-on {
+    background: var(--green-wash);
+    color: var(--green-800);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+  }
+
+  /* ---- 字号与字体 ---- */
+  .type-settings {
+    position: relative;
+  }
+
+  .type-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    transition: background-color var(--duration-fast) ease;
+  }
+
+  .type-btn:hover,
+  .type-btn.is-open {
+    background: var(--green-wash);
+  }
+
+  .type-aa {
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .type-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 30;
+    width: 248px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transform-origin: top right;
+    animation: type-panel-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  @keyframes type-panel-pop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.96);
+    }
+  }
+
+  .type-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .type-row-label {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .stepper {
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    padding: 2px;
+    border-radius: 99px;
+    background: var(--paper-2);
     border: 1px solid var(--rule);
-    border-radius: 8px;
-    padding: 1px 4px;
-    background: var(--card);
-    box-shadow: var(--shadow);
   }
 
-  .font-label {
+  .stepper-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: var(--ink);
+  }
+
+  .stepper-btn:hover:not(:disabled) {
+    background: var(--card);
+  }
+
+  .stepper-btn:disabled {
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+
+  .stepper-value {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stepper-num {
+    grid-area: 1 / 1;
+  }
+
+  .type-fonts {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .font-option {
+    display: grid;
+    grid-template-columns: 30px auto 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    text-align: left;
+    color: var(--ink);
+  }
+
+  .font-option:hover {
+    background: var(--paper-2);
+  }
+
+  .font-option.is-active {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .font-aa {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .ff-serif {
+    font-family: var(--serif);
+  }
+
+  .ff-sans {
+    font-family: var(--sans);
+  }
+
+  .font-name {
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .font-hint {
     font-size: 12px;
     color: var(--ink-3);
-    padding: 0 4px;
+  }
+
+  .font-option.is-active .font-hint {
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  /* ---- 聚焦阅读 ---- */
+  .reader-block {
+    transition: opacity 320ms ease;
+  }
+
+  .reader-article.is-focusing .reader-block {
+    opacity: 0.46;
+  }
+
+  .reader-article.is-focusing.is-soft-focus .reader-block {
+    opacity: 0.68;
+  }
+
+  .reader-article.is-focusing .reader-block.is-focus {
+    opacity: 1;
+  }
+
+  .edge-fade {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 15;
+    pointer-events: none;
+    backdrop-filter: blur(2.5px);
+    -webkit-backdrop-filter: blur(2.5px);
+    background: color-mix(in srgb, var(--card) 22%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 240ms ease,
+      visibility 0s linear 240ms;
+  }
+
+  .edge-fade.is-on {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 240ms ease,
+      visibility 0s;
+  }
+
+  .edge-top {
+    top: 0;
+    height: 124px;
+    mask-image: linear-gradient(to bottom, #000 45%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  }
+
+  .edge-bottom {
+    bottom: 0;
+    height: 72px;
+    mask-image: linear-gradient(to top, #000, transparent);
+    -webkit-mask-image: linear-gradient(to top, #000, transparent);
+  }
+
+  .reader-column.is-sans .reader-article {
+    font-family: var(--sans);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-block,
+    .edge-fade,
+    .edge-fade.is-on {
+      transition: none;
+    }
+
+    .type-panel {
+      animation: none;
+    }
   }
 
   .reader-alert {
@@ -1978,11 +2521,38 @@
       gap: 4px;
     }
 
-    .tts-toggle-btn,
-    .exercise-jump-btn {
+    .exercise-jump-btn,
+    .focus-btn {
       min-height: 36px;
       padding: 0 9px;
       font-size: 12px;
+    }
+
+    .focus-label {
+      display: none;
+    }
+
+    .focus-btn {
+      width: 36px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .tts-group :global(.tts-toggle-btn .sb-label) {
+      font-size: 12px;
+    }
+
+    .type-btn {
+      width: 36px;
+      height: 36px;
+    }
+
+    .edge-top {
+      height: 96px;
+    }
+
+    .edge-bottom {
+      bottom: calc(var(--tabbar-height, 58px) + env(safe-area-inset-bottom));
     }
 
     .stop-btn {
@@ -2008,25 +2578,6 @@
       background: var(--card);
       border: 1px solid var(--rule);
       border-radius: 8px;
-    }
-
-    .font-group {
-      padding: 0;
-      border: none;
-      background: transparent;
-      box-shadow: none;
-      gap: 3px;
-    }
-
-    .font-btn {
-      width: 36px;
-      height: 36px;
-      border: 1px solid var(--rule);
-      background: var(--card);
-    }
-
-    .font-label {
-      display: none;
     }
 
     .reader-column {
