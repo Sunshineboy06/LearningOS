@@ -9,30 +9,33 @@ export const ttsSupported = (): boolean => typeof window !== 'undefined'
   && Boolean(window.speechSynthesis)
   && typeof window.SpeechSynthesisUtterance === 'function';
 
+function localEnglishVoices(synth: SpeechSynthesis): SpeechSynthesisVoice[] {
+  return synth.getVoices().filter((voice) => voice.localService && /^en(?:[-_]|$)/i.test(voice.lang));
+}
+
 function waitForVoices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
   return new Promise((resolve) => {
-    const finish = () => {
+    const finish = (voices: SpeechSynthesisVoice[]) => {
       clearTimeout(timer);
       synth.removeEventListener('voiceschanged', changed);
-      resolve(synth.getVoices());
+      resolve(voices);
     };
     const changed = () => {
-      if (synth.getVoices().length) finish();
+      const voices = localEnglishVoices(synth);
+      if (voices.length) finish(voices);
     };
-    const timer = setTimeout(finish, VOICE_WAIT_MS);
+    const timer = setTimeout(() => finish(localEnglishVoices(synth)), VOICE_WAIT_MS);
     synth.addEventListener('voiceschanged', changed);
     changed();
   });
 }
 
-const isEnglish = (voice: SpeechSynthesisVoice) => /^en(?:[-_]|$)/i.test(voice.lang);
 const isNatural = (voice: SpeechSynthesisVoice) => /natural|neural/i.test(voice.name);
 
 export async function listVoices(): Promise<VoiceInfo[]> {
   if (!ttsSupported()) return [];
   const voices = await waitForVoices(window.speechSynthesis);
   return voices
-    .filter(isEnglish)
     .map((v) => ({ id: v.voiceURI, name: v.name, lang: v.lang, natural: isNatural(v) }))
     .sort((a, b) => Number(b.natural) - Number(a.natural));
 }
@@ -45,21 +48,19 @@ export const setVoiceId = (id: string | null): void => {
 
 function chooseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const id = getVoiceId();
-  return voices.find((v) => v.voiceURI === id && isEnglish(v))
-    ?? voices.find((v) => isEnglish(v) && isNatural(v))
-    ?? voices.find(isEnglish);
+  return voices.find((v) => v.voiceURI === id) ?? voices.find(isNatural) ?? voices[0];
 }
 
-function utterance(text: string, rate: number, voice?: SpeechSynthesisVoice): SpeechSynthesisUtterance {
+function utterance(text: string, rate: number, voice: SpeechSynthesisVoice): SpeechSynthesisUtterance {
   const u = new window.SpeechSynthesisUtterance(text);
-  u.lang = voice?.lang ?? 'en-US';
+  u.lang = voice.lang;
   u.rate = rate;
-  if (voice) u.voice = voice;
+  u.voice = voice;
   return u;
 }
 
 function whenVoicesReady(synth: SpeechSynthesis, run: (voices: SpeechSynthesisVoice[]) => void): void {
-  const voices = synth.getVoices();
+  const voices = localEnglishVoices(synth);
   if (voices.length) run(voices);
   else void waitForVoices(synth).then(run);
 }
@@ -76,7 +77,9 @@ export function speakWord(word: string): void {
   const synth = window.speechSynthesis;
   const version = restartSynthesis(synth);
   whenVoicesReady(synth, (voices) => {
-    if (version === playbackVersion) synth.speak(utterance(word, 0.9, chooseVoice(voices)));
+    if (version !== playbackVersion) return;
+    const voice = chooseVoice(voices);
+    if (voice) synth.speak(utterance(word, 0.9, voice));
   });
 }
 
@@ -115,7 +118,6 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
   const version = restartSynthesis(synth);
   const limit = Math.max(30, Math.min(200, Math.floor(160 * rate)));
   let voice: SpeechSynthesisVoice | undefined;
-  let ready = false;
   let paused = false;
   let finished = false;
   let index = Math.max(0, Math.trunc(startIndex));
@@ -124,7 +126,7 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
   const active = () => !finished && version === playbackVersion;
 
   function next(): void {
-    if (!active() || paused || !ready || speaking) return;
+    if (!active() || paused || !voice || speaking) return;
     while (index < blocks.length) {
       const text = blocks[index].text;
       if (!chunks) {
@@ -172,7 +174,11 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
   whenVoicesReady(synth, (voices) => {
     if (!active()) return;
     voice = chooseVoice(voices);
-    ready = true;
+    if (!voice) {
+      finished = true;
+      cb.onError?.('没有可用的本机英文语音，请在系统设置中添加后重试');
+      return;
+    }
     next();
   });
 

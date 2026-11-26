@@ -10,6 +10,7 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 function textToBlocks(text: string): Block[] {
   return text
+    .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
     .map((p) => p.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
@@ -31,6 +32,25 @@ export async function importHtml(html: string, url?: string): Promise<Article> {
   return createArticle(await extractHtml(html, url));
 }
 
+async function readTextFile(file: File): Promise<string> {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    throw new ImportError('parse', '无法读取文件，请重新选择文件后再试');
+  }
+
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  try {
+    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    if (!text.includes('\0')) return text;
+  } catch {
+    // An invalid byte sequence would otherwise become a replacement character.
+  }
+  throw new ImportError('parse', '无法识别文件编码，请用文本编辑器另存为 UTF-8 后重试');
+}
+
 export async function importFile(file: File): Promise<Article> {
   if (file.size > MAX_FILE_BYTES) {
     throw new ImportError('too-large', '文件超过 50 MB，请拆分后再导入');
@@ -44,12 +64,7 @@ export async function importFile(file: File): Promise<Article> {
     throw new ImportError('unsupported', '请导入 PDF、TXT、MD 或 HTML 文件');
   }
 
-  let text: string;
-  try {
-    text = await file.text();
-  } catch {
-    throw new ImportError('parse', '无法读取文件，请重新选择文件后再试');
-  }
+  const text = await readTextFile(file);
   const title = file.name.slice(0, -(extension.length + 1));
   if (extension === 'txt' || extension === 'md') {
     return createArticle(textArticle(text, title, file.name));

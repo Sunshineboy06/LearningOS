@@ -116,6 +116,15 @@ export async function complete(
   const apiKey = settings.apiKey.trim();
   if (!apiKey) throw new AiError('no-key', '还没有设置 API Key');
   abortIfNeeded(signal);
+  const baseUrl = settings.baseUrl.trim();
+  try {
+    const target = new URL(baseUrl);
+    if (!/^https?:\/\//i.test(baseUrl) || target.username || target.password || /[?#]/.test(baseUrl)) {
+      throw new TypeError('Invalid API base URL');
+    }
+  } catch {
+    throw new AiError('network', '请填写完整的 HTTP 或 HTTPS 接口地址，例如 https://服务商地址/v1。地址中请勿包含账号、密码、查询参数或片段');
+  }
 
   const controller = new AbortController();
   const timeoutError = new AiError('network', 'AI 服务响应超时，请稍后再试或检查服务地址');
@@ -131,11 +140,11 @@ export async function complete(
   let body = '';
   let proxySession: AbortSignal | undefined;
   try {
-    const hosted = hostedProxyPath(settings.baseUrl);
+    const hosted = hostedProxyPath(baseUrl);
     proxySession = hosted ? await accountProxySession() : undefined;
     checkAborted();
     try {
-      response = await fetch(proxySession ? hosted! : chatEndpoint(settings.baseUrl), {
+      response = await fetch(proxySession ? hosted! : chatEndpoint(baseUrl), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',

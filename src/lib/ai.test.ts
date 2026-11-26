@@ -67,6 +67,17 @@ describe('AI completions', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'mistyped-provider/v1', '//ai.example.test/v1', 'ftp://ai.example.test/v1', 'https://',
+    'https://user:pass@ai.example.test/v1', 'https://ai.example.test/v1?token=draft', 'https://ai.example.test/v1#guide'
+  ])('rejects invalid API base URL %s before fetching', async (baseUrl) => {
+    const invalid = { ...settings, apiKey: 'test-key', baseUrl };
+    await expect(testAiConnection(invalid)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining('HTTP') });
+    setAiSettings(invalid);
+    await expect(explainInContext('read', 'I read.')).rejects.toMatchObject({ code: 'network' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([[true, 'cors'], [false, 'network']])('classifies a fetch TypeError with onLine=%s', async (onLine, code) => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(onLine);
     fetchMock.mockRejectedValue(new TypeError('Fetch failed'));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { bookmarkletSource, importFile, importHtml, listenForBookmarklet } from './index';
+import { bookmarkletSource, importFile, importHtml, importText, listenForBookmarklet } from './index';
 import { ImportError } from './errors';
 import articleHtml from './fixtures/article.html?raw';
 
@@ -89,6 +89,34 @@ describe('HTML and file import', () => {
     });
     const html = await importFile(new File([articleHtml], 'wetlands.htm'));
     expect(html).toMatchObject({ title: 'How wetlands protect a coastline', source: 'wetlands.htm' });
+  });
+
+  it.each(['txt', 'md', 'html'])('rejects undecodable %s files before adding an article', async (extension) => {
+    const { listArticles } = await import('../articles');
+    const before = await listArticles();
+    const broken = new File([new Uint8Array([70, 114, 97, 110, 0xe7, 97, 105, 115])], `broken.${extension}`);
+    await expect(importFile(broken)).rejects.toMatchObject({ code: 'parse', message: expect.stringContaining('UTF-8') });
+    expect(await listArticles()).toEqual(before);
+  });
+
+  it.each([false, true])('detects BOM-marked UTF-16 text, big endian %s', async (bigEndian) => {
+    const text = 'A survey of coastlines.\r\n\r\n潮水带走了沙子。';
+    const bytes = new Uint8Array(2 * (text.length + 1));
+    const view = new DataView(bytes.buffer);
+    view.setUint16(0, 0xfeff, !bigEndian);
+    for (let i = 0; i < text.length; i++) view.setUint16(2 * (i + 1), text.charCodeAt(i), !bigEndian);
+    const article = await importFile(new File([bytes], 'Coast.txt'));
+    expect(article.blocks.map(({ text }) => text)).toEqual(['A survey of coastlines.', '潮水带走了沙子。']);
+  });
+
+  it('rejects binary data saved with a text extension', async () => {
+    const file = new File([new Uint8Array([0x41, 0x00, 0x42, 0x00])], 'binary.txt');
+    await expect(importFile(file)).rejects.toMatchObject({ code: 'parse', message: expect.stringContaining('UTF-8') });
+  });
+
+  it('preserves paragraphs across newline styles without splitting ordinary line wraps', async () => {
+    const article = await importText('A line\rwraps.\r\rSecond\r\nline.\n\nThird line.');
+    expect(article.blocks.map(({ text }) => text)).toEqual(['A line wraps.', 'Second line.', 'Third line.']);
   });
 
   it('rejects large and unknown files before reading them', async () => {
