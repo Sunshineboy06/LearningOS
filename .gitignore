@@ -8,3 +8,18 @@ scripts/.cache/
 
 # agent run logs (coordinator)
 .team/logs/
+
+# build outputs: Windows package (scripts/package-windows.ps1) and launcher binary (launcher/build.ps1)
+release/
+launcher/*.exe
+
+# other agents' local scratch (chat attachments, plans)
+.codex-attachments/
+.zcode/
+
+# third-party offline TTS binaries (~89 MB); see public/tts/README.md for the file list
+public/tts/*.onnx
+public/tts/*.wasm
+public/tts/*.data
+public/tts/ort*.mjs
+public/tts/piper_phonemize.js
