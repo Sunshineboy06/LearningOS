@@ -70,3 +70,11 @@
 - 重启 P3 预览到新构建后验证：`/gw/health` 返回 `["workbuddy","workbuddy-intl","trae","codearts"]`；之前登录的 Trae（云逸）与 CodeArts（hw044409743953420）均保持 `loggedIn=true`，**登录态在重启后不再丢失**。新构建正式 `launcher/LearningOS.exe` 与 P3 预览 exe 一致：205,312 字节，SHA-256 `3C7524145C49B6195250A4C112E34A1AD7557A536893FA72106D861CFBDCBC31`；P3 `app/index.html` 与当前 `dist/index.html` 一致。
 - 真实码流复查：再次用真实 CodeArts 账号发最小请求 `deepseek-v4.1-flash-1017` 成功（`OK`，total 37 tokens），`/gw/logs` 记录 `durationMs=1641, firstTokenMs=1335, prompt=34, completion=3, total=37, tokensPerSecond=1.83, response=OK`；说明请求日志在真实网关链路上可读。
 - 新增测试后 `scripts/gateway.test.mjs` 9 项全部通过（含 WorkBuddy 国际版登录/请求头/目录/积分/System Prompt、请求日志字段断言），`npm run check` 0 错误 0 警告，`npm run build` 通过，`node scripts/e2e/gateway.mjs` 通过（含「登录 WorkBuddy 国际版」与请求日志按钮开关断言）。
+
+## 补充：WorkBuddy 国际版积分解析修复与统一入口（2026-12-16 21:30）
+
+- 修复 WorkBuddy 国际版积分显示「未知」：真实 `/v2/billing/meter/get-user-resource` 返回 `data.Response.Data.Accounts[]` 资源包数组（字段 `PackageName`、`CapacityType`、`CycleCapacitySizePrecise`、`CycleCapacityRemainPrecise` 等），不是旧版 `Accounts[].packages[]`。在 `WorkBuddyCommon.cs` 新增共享解析 `CapacityOf` / `UnwrapResponseData` / `ParseUsageAccounts`，国内版与国际版积分统一复用，同时兼容旧 `packages` 结构与新资源包结构。真实账号复查返回 `available=350`（钱包 Bonus Pack 250 + Free Plan Subscription 100）。
+- 最终构建：`launcher/LearningOS.exe` 与 P3 预览 `LearningOS.exe` 一致，210,944 字节，SHA-256 `0E391744E4D2CE8D160DB3089F0C73BE0AAFA8A1E5446CC18C8A23423C9384AB`。
+- git：网关本体、测试、文档已提交在 `6e74998`（`gateway: 内置 WorkBuddy / WorkBuddy 国际版 / Trae / CodeArts 模型账号与本地网关`），本轮仅补充本报告。
+- 统一入口：按用户要求关闭 `release\LearningOS-Gateway-P3\Preview.cmd` 的 5190 测试预览进程，并将 `%LOCALAPPDATA%\LearningOS` 安装入口的 `app/` 与 `LearningOS.exe` 更新为上述网关版本（保留已有 `accounts.json` 及其备份，不重新安装、不删除凭据）。之后只保留桌面/开始菜单的 Learning OS 单一入口（默认 5180）。
+- 最终校验：`npx vitest run scripts/gateway.test.mjs src/lib/gateway.test.ts` 共 2 个文件 14 项全部通过（网关端到端 9 项、前端 gateway 5 项）。全量 `npm test` 此前为 606/607 通过，唯一失败是并发负载下 `stats.test.ts` 耗时断言抖动，独立重跑通过。
