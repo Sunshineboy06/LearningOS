@@ -27,6 +27,7 @@
   } from '../lib';
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
+  import ExamPractice from '../components/exam/ExamPractice.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
@@ -411,30 +412,19 @@
           </div>
         </section>
       {:else if plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock'}
-        {@const tab = plan.stage === 'diagnose' ? 'diagnostic' : plan.stage === 'drill' ? 'wrongs' : 'mock'}
         <section class="v-section">
-          <h2 class="v-section-title">{STAGES.find((s) => s.id === plan!.stage)?.label}</h2>
+          <h2 class="v-section-title">{STAGES.find((s) => s.id === plan!.stage)?.label}
+            <small>{plan.lessonIds.length ? `只用范围内 ${plan.lessonIds.length} 节课堂的题` : '用所选课程全部课堂的题'}</small></h2>
           {#if plan.spaceIds.length === 0}
             <p class="v-hint">这场考试还没关联课程。点「改范围」选上课程，就能用课程里的题库做{plan.stage === 'mock' ? '模考' : '练习'}。</p>
           {:else}
-            <ul class="v-list">
-              {#each plan.spaceIds as id (id)}
-                <li>
-                  <button type="button" class="v-row" onclick={() => onOpenSpace(id, tab, 'sprint')}>
-                    <Icon name={plan.stage === 'mock' ? 'award' : plan.stage === 'drill' ? 'review' : 'brain'} size={16} />
-                    <span class="v-row-main">
-                      <span class="v-row-title">{spaceName[id] ?? '课程'}</span>
-                      <span class="v-row-meta">
-                        {#if plan.stage === 'drill' && scope}<span>{scope.wrongQuestions.filter((w) => w.spaceId === id).length} 道错题待练</span>{/if}
-                        {#if plan.stage === 'diagnose'}<span>自适应诊断，十几道题测出薄弱点</span>{/if}
-                        {#if plan.stage === 'mock'}<span>从题库组卷，限时作答</span>{/if}
-                      </span>
-                    </span>
-                    <Icon name="external" size={14} />
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            <ExamPractice
+              {plan}
+              stage={plan.stage}
+              {spaceName}
+              onOpenSpace={(id, tab) => onOpenSpace(id, tab, 'sprint')}
+              onGoSettings={() => onGoSettings('ai')}
+            />
           {/if}
         </section>
       {:else}

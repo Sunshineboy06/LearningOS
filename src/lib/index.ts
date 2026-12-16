@@ -659,3 +659,22 @@ export {
   onDataBackendChanged
 } from './data-backend';
 export type { MigrateOptions } from './data-backend';
+
+// Exam-scoped practice (W1): diagnosis, drill and mock exams limited to an exam plan's scope.
+// Questions may carry `lessonId` / `sources`; exams and diagnostic sessions may carry `examPlanId`.
+export {
+  getExamPracticeOverview, // (planId, opts?) => Promise<ExamPracticeOverview>   local, no AI
+  generateExamQuestions, // (planId, opts?) => Promise<GenerateExamQuestionsResult>   strong tier
+  startExamDiagnostic, // (planId, opts?) => Promise<StartDiagnosticOutput>   then submitDiagnosticAnswer
+  getExamDrillQueue, // (planId, opts?) => Promise<ExamDrillItem[]>   then submitQuestionAttempt
+  assembleExamMock // (planId, opts?) => Promise<MockExam>   then startMockExam / saveExamDraft / submitMockExam
+} from './exam-practice';
+export type {
+  ExamWeakSpot,
+  ExamPracticeOverview,
+  ExamDrillItem,
+  ExamScopeOptions,
+  GenerateExamQuestionsOptions,
+  GenerateExamQuestionsResult,
+  ScopedQuestion
+} from './exam-practice';

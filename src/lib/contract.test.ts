@@ -40,7 +40,9 @@ const FUNCTIONS = [
   'getWordSkills', 'buildSpeakingPrompt', 'saveSpeakingReview', 'reviewSpeaking', 'listSpeakingReviews',
   'onEnglishChanged',
   // V2
-  'getDataBackendStatus', 'migrateToLocalService', 'setDataBackend', 'onDataBackendChanged'
+  'getDataBackendStatus', 'migrateToLocalService', 'setDataBackend', 'onDataBackendChanged',
+  // W1
+  'getExamPracticeOverview', 'generateExamQuestions', 'startExamDiagnostic', 'getExamDrillQueue', 'assembleExamMock'
 ] as const;
 
 describe('public contract', () => {
