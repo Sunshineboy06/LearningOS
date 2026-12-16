@@ -698,6 +698,7 @@
     <label class="sr-only" for="reader-chat-input">输入你的问题</label>
     <textarea
       id="reader-chat-input"
+      data-companion-input
       bind:this={inputEl}
       bind:value={inputText}
       class="composer-input"

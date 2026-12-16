@@ -556,7 +556,8 @@ body:has([role='dialog'][aria-modal='true']) {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--ink);
 }
-.v-section-title small { font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+/* The note sits beside the title; actions after it still go to the far right. */
+.v-section-title small { margin-right: auto; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
 .v-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
 .v-list > li { border-bottom: 1px solid var(--rule); }
 .v-row {

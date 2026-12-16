@@ -48,3 +48,27 @@
 1. `trash-store.ts` 三处 `as keyof typeof tableMap` 是我为通过类型检查加的临时收窄，请按你的方式整理；`study-trash.ts` 的 `as TrashEntityType` 现在可以去掉。
 2. 课堂搜索结果建议直接返回 `/lessons/<id>`（前端仍兼容旧地址）。
 3. 复查意见中列为限制的 D2、D3、C2、I1 保持原状，进入已知问题。
+
+## 追加：V2 前端准备（同日）
+
+- **合同**：`DataBackendStatus` 新增可选字段 `hydration?: { done, total }`（只加不改，存根不受影响）；`core-V2.md` 第 4.3 条写明
+  水合期间返回该字段、每批通知一次 `onDataBackendChanged`、结束后去掉并再通知一次。
+- **恢复提示条**：`components/HydrationBanner.svelte`，挂在 `App.svelte` 主区顶部（阅读页除外）。水合中显示进度和
+  「列表和统计可能还不全」，结束后显示「已恢复 N 条」4 秒。未使用本地服务时不渲染。
+- **组件测试**：新增 `HydrationBanner.test.ts`（无水合不渲染；进度更新；结束提示）。为此在 `vite.config.ts` 中仅在 vitest 下
+  加 `resolve.conditions: ['browser']`，让 Svelte 组件能在 happy-dom 里挂载；全部测试仍通过。
+- **任务单补充**：开发服务器现有 `^/api/` 代理指向账号网关，`/api/v1` 需排在它前面转到 5181，已写进 `core-V2.md`。
+- **洞察页**：区块标题旁的说明小字改为紧挨标题（`.v-section-title small { margin-right: auto }`），右侧按钮位置不变。
+- 结果：check `1050 FILES 0 ERRORS 0 WARNINGS`；test `52 passed / 549 passed`；build 入口 gzip 118.00 kB（+0.5 kB，预算内）。
+  浏览器里确认洞察页对齐、提示条在存根下不出现、无新的控制台错误；提示条的显示状态由组件测试覆盖（存根无法在页面上触发水合）。
+
+## 追加：AI 伴学快捷键（愿景第四节「快捷键呼出，不需时彻底收起」）
+
+- `components/companionHotkey.ts`：页面注册自己的开关，`App.svelte` 监听 **Ctrl + J**（macOS 为 Cmd + J），调用当前页面的开关；
+  打开后焦点直接进输入框（输入框禁用时不抢焦点）。没有伴学面板的页面显示 3 秒提示，说明在哪里可用。
+- 接入页面：课堂（`LessonView`）、文章阅读（`ReaderView` 的「边读边问」，窄屏为抽屉）、考试详情（`ExamPrepView`，列表页不注册）。
+  三处开关按钮的提示文字加上快捷键。`CompanionPanel` 输入框补了 `aria-label`。
+- 测试：`companionHotkey.test.ts`（组合键匹配、按注册顺序取最近页面、注销后回退）。
+- 结果：check `0 ERRORS 0 WARNINGS`；test `54 passed / 552 passed`；build 入口 gzip 118.41 kB（预算内）。
+- 浏览器实测（用真实按键）：今天页、考试列表 → 出现提示；课堂页 → 收起、再按展开并聚焦输入框；文章页 → 打开、再按关闭；
+  考试详情 → 打开并聚焦。测试用的课程、课堂、考试已删除并从回收站清除。

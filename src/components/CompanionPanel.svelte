@@ -234,6 +234,8 @@
   <footer class="composer">
     <textarea
       class="v-input composer-input"
+      data-companion-input
+      aria-label="向 AI 伴学提问"
       rows="2"
       bind:value={input}
       placeholder={`${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`}

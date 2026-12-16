@@ -60,6 +60,7 @@
   } from '../components/reader/alignedInline';
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
+  import { registerCompanionToggle } from '../components/companionHotkey';
 
   interface Props {
     articleId: string;
@@ -750,6 +751,13 @@
     }
     setRightOpen(!rightOpen);
   }
+
+  $effect(() =>
+    registerCompanionToggle(() => {
+      toggleChat();
+      return isNarrow ? mobileDrawer === 'chat' : rightOpen;
+    })
+  );
 
   function toggleNav() {
     if (isNarrow) {
@@ -3191,7 +3199,7 @@
           class:is-on={isNarrow ? mobileDrawer === 'chat' : rightOpen}
           aria-pressed={isNarrow ? mobileDrawer === 'chat' : rightOpen}
           aria-label="边读边问 AI"
-          title="边读边问 AI"
+          title="边读边问 AI（Ctrl + J）"
           onclick={toggleChat}
         >
           <Icon name="panel-right" size={16} />

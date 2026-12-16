@@ -184,6 +184,8 @@ const accountProxy = localAccountProxy();
 export default defineConfig({
   base: './',
   plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), localAiForwarder()],
+  // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   server: { proxy: accountProxy },
   preview: { proxy: accountProxy },
   build: {

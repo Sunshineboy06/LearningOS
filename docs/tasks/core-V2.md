@@ -17,7 +17,8 @@
   同源；每个数据目录生成一个随机 token（存 `LearningOS-Data/.token`），服务把它注入它自己托管的 `index.html`
   （`<meta name="lo-service-token">`），API 要求 `Authorization: Bearer <token>`。外站页面拿不到 token。
 - 服务**同时托管前端静态文件**（`--app <dist 目录>`），这样页面与 API 同源，无 CORS；开发时 Vite 用 proxy（由协调者在
-  `vite.config.ts` 加，你在报告里写需要的 proxy 配置）。
+  `vite.config.ts` 加，你在报告里写需要的 proxy 配置）。注意开发服务器现有的 `^/api/` 代理会转到账号网关
+  （`localAccountProxy`），`/api/v1` 需要排在它前面单独转到 5181，否则会被网关吃掉；报告里写清楚顺序。
 - 不改 `package.json`：需要的 npm script 写进报告，由协调者加（建议 `"serve:data": "node server/index.mjs"`）。
 
 ## 1. 目录与配置（`server/**`）
@@ -76,7 +77,9 @@ LearningOS-Data/
    出站队列（metadata 表里记水位），批量 `PUT` 到服务；`Blob` 字段先上传到 `/objects` 再以 `{ $blob: sha256 }` 引用替换。
    离线或服务挂掉时排队，恢复后补发。
 3. **启动水合**：IndexedDB 为空（新端口/新浏览器）而服务有数据时，全量拉取写回 Dexie（blob 按需懒取并缓存），完成前今天页显示
-   “正在从本地数据目录恢复…”（界面由协调者做；你提供 `getDataBackendStatus().counts` 与进度事件）。之后按 `since` 增量拉取，
+   “正在从本地数据目录恢复…”（界面由协调者做，已接好）。水合期间 `getDataBackendStatus()` 返回
+   `hydration: { done, total }`（行数，`total` 取服务 `/counts` 之和），每写完一批调用一次 `onDataBackendChanged`
+   的通知；结束后不再返回该字段并再通知一次。之后按 `since` 增量拉取，
    解决多标签/多浏览器同时使用：以 `updatedAt` 较新者为准，冲突写进报告说明策略。
 4. `migrateToLocalService`：把现有 IndexedDB 全量导出上传 → 逐表核对行数和 blob sha → 写 `meta.migratedAt`，返回 `MigrationReport`。
    **不清空 IndexedDB。** 可重复执行（幂等）。`setDataBackend('local-service')` 打开写透复制；`'indexeddb'` 关闭（数据留在两边）。

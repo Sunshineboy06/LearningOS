@@ -27,6 +27,7 @@
   } from '../lib';
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
+  import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
@@ -63,6 +64,12 @@
   let streamingSheet = $state('');
   let openSheetId = $state<string | null>(null);
   let showCompanion = $state(false);
+  let hasPlan = $derived(plan !== null);
+  // Ctrl+J opens the exam Q&A only on a plan's page (the list has no companion).
+  $effect(() => {
+    if (!hasPlan) return;
+    return registerCompanionToggle(() => (showCompanion = !showCompanion));
+  });
   let editing = $state(false);
   let sheetEl = $state<HTMLElement | null>(null);
 
@@ -343,7 +350,7 @@
         {#if plan.goal}<p class="v-hint">目标：{plan.goal}</p>{/if}
         <div class="v-actions">
           <button type="button" class="btn btn-sm" onclick={startEdit}><Icon name="pen" size={13} />改范围</button>
-          <button type="button" class="btn btn-sm" aria-pressed={showCompanion} onclick={() => (showCompanion = !showCompanion)}>
+          <button type="button" class="btn btn-sm" aria-pressed={showCompanion} title="Ctrl + J" onclick={() => (showCompanion = !showCompanion)}>
             <Icon name="sparkles" size={13} />{showCompanion ? '收起 AI' : '问 AI'}
           </button>
           <button type="button" class="btn btn-sm btn-ghost" onclick={removePlan}><Icon name="trash" size={13} />删除</button>

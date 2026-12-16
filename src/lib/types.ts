@@ -1697,6 +1697,11 @@ export interface DataBackendStatus {
   migratedAt?: number;
   /** Counts of rows per table in the active backend. */
   counts?: Record<string, number>;
+  /**
+   * Present only while an empty IndexedDB is being filled from the service (new port or new
+   * browser). `onDataBackendChanged` fires as it advances; the field is gone once hydration ends.
+   */
+  hydration?: { done: number; total: number };
 }
 
 export interface MigrationProgress {

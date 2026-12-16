@@ -24,6 +24,8 @@
     type SyncStatus
   } from './lib';
   import CommandPalette from './components/CommandPalette.svelte';
+  import HydrationBanner from './components/HydrationBanner.svelte';
+  import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, toggleCompanion } from './components/companionHotkey';
   import { formatRelativeTime } from './components/format';
   import Icon, { type IconName } from './components/Icon.svelte';
   import { applyUpdate, offline } from './components/offline.svelte';
@@ -280,6 +282,13 @@
     initialRoute.name === 'settings' ? (initialRoute.focus ?? null) : null
   );
   let paletteOpen = $state(false);
+  let companionHint = $state(false);
+  let companionHintTimer: ReturnType<typeof setTimeout> | undefined;
+  function showCompanionHint() {
+    companionHint = true;
+    clearTimeout(companionHintTimer);
+    companionHintTimer = setTimeout(() => (companionHint = false), 3200);
+  }
   let moreDialog: HTMLDialogElement;
   let accountUser = $state<AccountUser | null>(null);
   let syncStatus = $state<SyncStatus>(getSyncStatus());
@@ -845,6 +854,11 @@
         paletteOpen = true;
         return;
       }
+      if (isCompanionShortcut(e)) {
+        e.preventDefault();
+        if (paletteOpen) paletteOpen = false;
+        if (!toggleCompanion()) showCompanionHint();
+      }
     };
 
     // Global IME rule: Enter confirms candidates during composition and a browser may emit a
@@ -997,6 +1011,7 @@
   {/if}
 
   <main class="main-area">
+    {#if !isReader}<HydrationBanner />{/if}
     {#if subTabs}
       <nav class="reading-tabs" aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
         {#each subTabs as tab (tab.key)}
@@ -1141,6 +1156,12 @@
     onClose={() => (paletteOpen = false)}
     onNavigate={navigate}
   />
+
+  {#if companionHint}
+    <div class="companion-hint" role="status" aria-live="polite">
+      这个页面没有 AI 伴学。打开一节课堂、一篇文章或一场考试后，按 {COMPANION_SHORTCUT_LABEL} 随时呼出或收起。
+    </div>
+  {/if}
 
   {#if offline.updateReady}
     <div class="update-toast" role="status" aria-live="polite">
@@ -1335,6 +1356,23 @@
     white-space: nowrap;
   }
 
+  .companion-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 60;
+    max-width: min(520px, calc(100vw - 32px));
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--ink-2);
+    border: var(--hairline, 1px) solid var(--rule);
+    box-shadow: 0 18px 40px -18px rgba(20, 20, 40, 0.45);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
   .update-btn {
     border: 0;
     border-radius: 8px;
@@ -1421,7 +1459,7 @@
     .destination { padding: 10px; height: 36px; margin: 0; }
     .destination b { position: absolute; top: 0; right: -4px; font-size: 9px; padding: 0 4px; }
     .main-area { padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom)); }
-    .update-toast { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
+    .update-toast, .companion-hint { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
     .reading-tabs { padding-top: 10px; justify-content: space-around; gap: 4px; }
     .reading-tabs a { font-size: 13px; gap: 4px; }
     .bottom-tabs {
