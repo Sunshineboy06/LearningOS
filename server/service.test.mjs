@@ -1,0 +1,147 @@
+// @vitest-environment node
+import { beforeEach, afterEach, it, expect } from 'vitest';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { createHash } from 'node:crypto';
+import { startService } from './index.mjs';
+import { scanNotes } from './knowledge.mjs';
+import { hash, backup, collectObjects } from './files.mjs';
+
+let service, tmp, data, base, token;
+beforeEach(async () => {
+  tmp = mkdtempSync(path.join(tmpdir(),'lo-server-'));
+  data = path.join(tmp,'data');
+  const app = path.join(tmp,'app');
+  mkdirSync(app);
+  writeFileSync(path.join(app,'index.html'),'<head></head>');
+  writeFileSync(path.join(app,'sw.js'),'const manifest = {"version":"old","integrity":{"./index.html":"sha256-old"}};');
+  service = await startService({ port:0,data,app });
+  base = 'http://127.0.0.1:' + service.port;
+  token = readFileSync(path.join(data,'.token'),'utf8');
+});
+afterEach(async () => {
+  await service?.close();
+  if (path.dirname(path.resolve(tmp)) === path.resolve(tmpdir()) && /^lo-server-\w+$/.test(path.basename(tmp)))
+    rmSync(tmp,{recursive:true,force:true});
+});
+const api = (url,method='GET',data,headers={}) => fetch(base+'/api/v1'+url,{
+  method, headers:{authorization:'Bearer ' + token,origin:base,...headers},
+  body:Buffer.isBuffer(data) ? data : JSON.stringify(data)
+});
+async function json(...args) {
+  const r = await api(...args);
+  const body = await r.json();
+  expect(r.status, JSON.stringify(body)).toBe(200);
+  return body;
+}
+const put = (tbl,...rows) => json('/tables/'+tbl,'PUT',{rows});
+it('isolates loopback credentials and patches shell integrity',async () => {
+  const invalidHost = await new Promise((resolve,reject) => http.get(base,{headers:{host:'outside.test'}},
+    res => { res.resume(); resolve(res.statusCode); }).on('error',reject));
+  expect(invalidHost).toBe(403);
+  const large = await new Promise((resolve,reject) => {
+    const req = http.request(base+'/api/v1/tables/words',{method:'PUT',headers:{
+      origin:base,authorization:'Bearer '+token,connection:'close','content-length':64*1024*1024+1
+    }},res=>{res.resume();resolve(res.statusCode);});
+    req.on('error',reject);
+    req.end();
+  });
+  expect(large).toBe(413);
+  expect((await api('/counts','GET',undefined,{authorization:''})).status).toBe(401);
+  for (const origin of ['', 'null','http://localhost:80'])
+    expect((await api('/backup','POST',undefined,{origin})).status).toBe(403);
+  const health = await fetch(base+'/api/v1/health');
+  expect((await health.json()).dataDir).toBeNull();
+  expect(health.headers.get('access-control-allow-origin')).toBeNull();
+  const html = await (await fetch(base)).text();
+  expect(html).toContain(token);
+  expect(await (await fetch(base+'/sw.js')).text()).toContain(createHash('sha256').update(html).digest('base64'));
+  expect((await fetch(base+'/.token')).status).toBe(404);
+});
+it('paginates ties, compound keys, tombstones, LWW and physical deletions',async () => {
+  await put('materialPages',{articleId:'a',page:3});
+  expect((await json('/tables/materialPages')).rows[0].id).toBe('["a",3]');
+  await put('lessons',{id:'a',title:'一',updatedAt:1},{id:'b',updatedAt:1});
+  const page = await json('/tables/lessons?limit=1');
+  expect(page.more).toBe(true);
+  await put('lessons',{id:'b',updatedAt:3,deletedAt:3});
+  expect((await put('lessons',{id:'b',updatedAt:2})).written).toBe(0);
+  const next = await json('/tables/lessons?since='+page.cursor);
+  expect(next.rows[0].record.deletedAt).toBe(3);
+  await json('/tables/lessons/a','DELETE');
+  expect((await json('/tables/lessons?since='+next.cursor)).rows[0].removed).toBe(true);
+  const bad = await api('/tables/lessons','PUT',{rows:[{id:'c'},{}]});
+  expect(bad.status).toBe(400);
+  expect((await json('/counts')).lessons).toBe(1);
+});
+it('validates, deduplicates and delays garbage collection for seven days',async () => {
+  const bytes = Buffer.from('one');
+  const sha = hash(bytes), route = '/objects/'+sha;
+  expect((await api(route,'PUT',Buffer.from('two'))).status).toBe(422);
+  for (const deduplicated of [false,true])
+    expect((await json(route+'?kind=images&mime=image/png','PUT',bytes)).deduplicated).toBe(deduplicated);
+  await put('materialBlobs',{articleId:'a',data:{$blob:sha}},{articleId:'b',data:{$blob:sha}});
+  await json('/tables/materialBlobs/a','DELETE');
+  collectObjects(service.store,Date.now()+8*86400000);
+  const res = await api(route);
+  expect(res.headers.get('content-type')).toBe('image/png');
+  expect(await res.text()).toBe('one');
+  await json('/tables/materialBlobs/b','DELETE');
+  collectObjects(service.store,Date.now()+6*86400000);
+  expect((await api(route)).status).toBe(200);
+  collectObjects(service.store,Date.now()+8*86400000);
+  expect((await api(route)).status).toBe(404);
+});
+it('indexes split articles, short Chinese terms, phrases and all six content tables',async () => {
+  await put('articles',{id:'a',blocks:[{text:'微积分基本定理'}]});
+  await put('articleSummaries',{id:'a',title:'Calculus'});
+  await put('lessons',{id:'b',notesMarkdown:'calculus'});
+  await put('inquiries',{id:'c',text:'calculus'});
+  await put('chatMessages',{id:'d',content:'calculus'});
+  await put('lessonAssets',{id:'e',recognizedMarkdown:'calculus'});
+  await put('knowledgeNotes',{id:'f',layer:'raw',markdown:'calculus'});
+  expect(await json('/search?q=calculus')).toHaveLength(6);
+  for (const term of ['积分','积分基本']) expect((await json('/search?q='+term))[0].title).toBe('Calculus');
+  await put('articleSummaries',{id:'a',deletedAt:Date.now()});
+  expect(await json('/search?q=积分')).toHaveLength(0);
+});
+it('imports external edits, keeps concurrent versions and blocks traversal',async () => {
+  const n = {id:'n',layer:'knowledge',path:'courses/笔记.md',markdown:'原文',title:'笔记',createdAt:1,updatedAt:2};
+  await put('knowledgeNotes',n);
+  const file = (await json('/knowledge/files'))[0].absolutePath;
+  expect(readFileSync(file,'utf8')).toContain('title: "笔记"');
+  writeFileSync(file,'外部内容');
+  scanNotes(service.store,true);
+  const edited = service.store.row('knowledgeNotes','n');
+  expect(edited).toMatchObject({userEdited:true,markdown:'外部内容'});
+  writeFileSync(file,'并发内容');
+  await put('knowledgeNotes',{...edited,markdown:'应用修改',updatedAt:edited.updatedAt+1});
+  expect(readFileSync(file,'utf8')).toContain('应用修改');
+  const copy = (await json('/knowledge/files')).find(f => f.path.includes('外部修改'));
+  expect(readFileSync(copy.absolutePath,'utf8')).toBe('并发内容');
+  expect((await json('/counts')).notifications).toBe(1);
+  expect((await api('/tables/knowledgeNotes','PUT',{rows:[{...n,id:'x',path:'../x.md'}]})).status).toBe(400);
+});
+it('imports edits made with the service stopped and keeps untracked Markdown',async () => {
+  await put('knowledgeNotes',{id:'n',path:'english/a.md',layer:'knowledge',title:'A',markdown:'English',updatedAt:1});
+  await service.close();
+  writeFileSync(path.join(data,'knowledge/english/a.md'),'离线编辑');
+  writeFileSync(path.join(data,'knowledge/english/user.md'),'用户资料');
+  service = await startService({port:0,data});
+  expect(service.store.row('knowledgeNotes','n')).toMatchObject({markdown:'离线编辑',userEdited:true});
+  expect(readFileSync(path.join(data,'knowledge/english/user.md'),'utf8')).toBe('用户资料');
+  expect(readFileSync(path.join(data,'.token'),'utf8')).toBe(token);
+});
+it('keeps 14 daily and 8 weekly databases plus explicit snapshots',async () => {
+  await put('words',{word:'hello'});
+  expect((await json('/backup','POST')).counts.words).toBe(1);
+  for (let i=1;i<=17;i++) backup(service.store,new Date(Date.now()+7*i*86400000));
+  for (const dir of ['snapshots','manifests']) {
+    const files = readdirSync(path.join(data,'backups',dir));
+    expect(files.filter(f => /^\d/.test(f))).toHaveLength(14);
+    expect(files.filter(f => f.startsWith('week-'))).toHaveLength(8);
+    expect(files.filter(f => f.startsWith('manual-'))).toHaveLength(1);
+  }
+});

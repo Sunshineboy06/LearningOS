@@ -11,6 +11,7 @@ import type {
 import { db } from './db';
 import { createSignal, exercisesChanged, timelineChanged, trashChanged } from './events';
 import { countWords } from './text';
+import { getDataBackendStatus } from './data-backend';
 import { SAMPLE_ARTICLE } from './sample';
 
 const SAMPLE_SEEDED = 'sample-seeded';
@@ -74,7 +75,11 @@ export async function getArticleBlob(id: string): Promise<MaterialBlob | undefin
   for (let depth = 0; depth < 4 && currentId && !visited.has(currentId); depth++) {
     visited.add(currentId);
     const blob = await db.materialBlobs.get(currentId);
-    if (blob) return blob;
+    if (blob) {
+      if (blob.data instanceof ArrayBuffer) return blob;
+      const { resolveBinary } = await import('./storage/binary');
+      return { ...blob, data:await resolveBinary('materialBlobs',currentId,blob.data) };
+    }
     const summary: ArticleSummary | undefined = await db.articleSummaries.get(currentId);
     currentId = summary?.sourceArticleId;
   }
@@ -288,6 +293,7 @@ export async function deleteArticle(id: string): Promise<void> {
 }
 
 export async function ensureSampleArticle(): Promise<void> {
+  if ((await getDataBackendStatus()).kind === 'local-service') return;
   const seeded = await db.transaction('rw', db.articles, db.articleSummaries, db.metadata, async () => {
     if (await db.metadata.get(SAMPLE_SEEDED)) return false;
     await insertArticle(SAMPLE_ARTICLE);

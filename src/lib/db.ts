@@ -1,3 +1,4 @@
+import { selected } from './storage/api';
 import Dexie, { type Table } from 'dexie';
 import type {
   Lesson, LessonAsset, LessonMark, Inquiry, BlindSpotInsight, KnowledgeNote, NoteProposal,
@@ -121,8 +122,19 @@ class LearningDatabase extends Dexie {
   pageViews!: Table<PageViewRecord, string>;
   dictEnCache!: Table<DictEnCacheRecord, string>;
 
+  journaling = false;
+
   constructor() {
     super('learningos');
+    this.use({ stack: 'dbcore', name: 'local-outbox', create: core => ({
+      ...core,
+      transaction: (names, mode, opts) => core.transaction(
+        this.journaling && mode === 'readwrite' && !names.includes('metadata') ? [...names,'metadata'] : names,
+        mode, opts)
+    }) });
+    this.on('ready', async () => {
+      if (selected() === 'local-service') (await import('./storage/outbox')).restoreJournal();
+    });
     this.version(1).stores({
       articles: 'id',
       articleSummaries: 'id, createdAt',

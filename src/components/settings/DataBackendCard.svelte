@@ -94,7 +94,10 @@
     </dl>
 
     {#if !status.serviceAvailable}
-      <p class="section-desc">本地数据服务还没在运行。安装版启动时会自动带起；开发时在项目目录运行 <code>npm run serve:data</code>。</p>
+      <p class="section-desc">
+        本地数据服务还没在运行。目前安装版还不会自动启动它；在项目目录先运行 <code>npm run build</code>，再运行
+        <code>npm run serve:data -- --app dist</code>，然后打开它显示的地址。迁移要在保存旧数据的原地址上做。
+      </p>
     {:else}
       <div class="v-actions">
         <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={migrate}>
@@ -120,7 +123,9 @@
   {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
   {#if report?.ok}
     <p class="section-desc ok" role="status">
-      迁移完成：{Object.keys(report.tables).length} 张表，{report.objects.files} 个文件（去重 {report.objects.deduplicated} 个，共 {size(report.objects.bytes)}）。
+      迁移完成：{Object.keys(report.tables).length} 张表，{report.objects.files > 0
+        ? `${report.objects.files} 个原件（去重 ${report.objects.deduplicated} 个，共 ${size(report.objects.bytes)}）`
+        : '没有需要搬的原件'}。
       {#if mismatched.length === 0}逐表核对一致。{/if}
     </p>
   {/if}

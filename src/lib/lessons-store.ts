@@ -162,7 +162,10 @@ export async function getLessonAssetBlob(assetId: string): Promise<Blob | undefi
   const asset = await findActive(db.lessonAssets, assetId);
   if (!asset) return;
   const obj = await db.objects.get(asset.sha256);
-  return obj && new Blob([obj.blob], { type: asset.mime });
+  if (!obj) return;
+  const data = obj.blob instanceof ArrayBuffer ? obj.blob :
+    await (await import('./storage/binary')).resolveBinary('objects',asset.sha256,obj.blob);
+  return new Blob([data], { type: asset.mime });
 }
 
 export async function updateLessonAsset(id: string, patch: UpdateLessonAssetPatch): Promise<LessonAsset | undefined> {

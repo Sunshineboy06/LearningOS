@@ -1,3 +1,4 @@
+import { internalPrefix } from './storage/api';
 import { mergeExpressions, mergeNotes } from './backup-merge';
 import { sha256Hex } from './study-utils';
 import type { Table } from 'dexie';
@@ -223,7 +224,7 @@ function isProtectedSnapshot(snapshot: LocalBackupSnapshot): boolean {
 
 import { lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged } from './events';
 
-function emitAllDataSignals(): void {
+export function emitAllDataSignals(): void {
   emitArticlesChanged();
   reviewCompleted.emit();
   exercisesChanged.emit();
@@ -266,15 +267,25 @@ export async function exportBackupJson(opts: { includeBlobs?: boolean } = {}): P
       continue;
     }
     if (name === 'objects') {
-      tables[name] = (await db.objects.filter(o => o.refCount > 0).toArray()).map(({ blob, ...rest }) => ({
-        ...rest, dataBase64: arrayBufferToBase64(blob)
-      }));
+      const objects: unknown[] = [];
+      tables[name] = objects;
+      for (const {blob,...rest} of await db.objects.filter(o => o.refCount > 0).toArray()) {
+        const data = blob instanceof ArrayBuffer ? blob :
+          await (await import('./storage/binary')).resolveBinary('objects',rest.sha256,blob);
+        objects.push({ ...rest, dataBase64:arrayBufferToBase64(data) });
+      }
       counts[name] = tables[name].length;
       continue;
     }
-    const rows = await getTable(name).toArray();
+    const rows = name === 'metadata' ? await db.metadata.filter(r=>!r.key.startsWith(internalPrefix)).toArray() :
+      await getTable(name).toArray();
     if (name === 'materialBlobs') {
-      const serialized = (rows as MaterialBlob[]).map(serializeBlob);
+      const serialized = [];
+      for (const row of rows as MaterialBlob[]) {
+        const data = row.data instanceof ArrayBuffer ? row.data :
+          await (await import('./storage/binary')).resolveBinary(name,row.articleId,row.data);
+        serialized.push(serializeBlob({...row,data}));
+      }
       tables[name] = serialized;
       counts[name] = serialized.length;
     } else {
@@ -414,7 +425,9 @@ export async function importBackupJson(
   await db.transaction('rw', dexieTables, async () => {
     for (const name of DATA_TABLE_NAMES) {
       const table = getTable(name);
-      const rawRows = envelope.tables[name];
+      const input = envelope.tables[name];
+      const rawRows = name === 'metadata' && Array.isArray(input) ?
+        input.filter(r=>!String((r as {key?:string})?.key).startsWith(internalPrefix)) : input;
       const hasRowsField = Array.isArray(rawRows);
 
       if (!hasRowsField) {
@@ -430,6 +443,8 @@ export async function importBackupJson(
         if (name === 'objects') {
           // Originals retained for earlier light snapshots must survive replacement.
           await db.objects.toCollection().modify({ refCount: 0 });
+        } else if (name === 'metadata') {
+          await db.metadata.filter(r=>!r.key.startsWith(internalPrefix)).delete();
         } else await table.clear();
       }
 

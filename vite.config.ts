@@ -179,15 +179,69 @@ function localAccountProxy(): Record<string, ProxyOptions> | undefined {
   };
 }
 
+// Local data service (core-V2, server/index.mjs). `/api/v1/` must be matched before the account
+// gateway's `/api/`, so the token-bearing requests never reach the gateway. LO_DATA_PORT picks the
+// service port; the browser's same-origin Origin is rewritten to the service origin it checks.
+function localDataProxy(): Record<string, ProxyOptions> {
+  const port = Number(process.env.LO_DATA_PORT ?? 5181);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error('LO_DATA_PORT must be a port number');
+  const dataOrigin = `http://127.0.0.1:${port}`;
+  return {
+    '^/api/v1/': {
+      target: dataOrigin,
+      changeOrigin: true,
+      configure(proxy) {
+        proxy.on('proxyReq', (out, req) => {
+          if (req.method === 'GET' || req.method === 'HEAD') return;
+          const host = req.headers.host ?? '';
+          const sameOrigin = /^(127\.0\.0\.1|localhost):\d+$/.test(host) && req.headers.origin === `http://${host}`;
+          out.setHeader('Origin', sameOrigin ? dataOrigin : 'null');
+        });
+      }
+    }
+  };
+}
+
+// Dev only, and only when LO_DATA_DIR names a data directory: put that directory's access token in
+// the page so the dev app can talk to the service. Never in builds, logs or env files; the dev
+// server must stay on loopback (Vite's allowedHosts also rejects foreign Host headers).
+function localDataToken(): Plugin {
+  let enabled = false;
+  return {
+    name: 'learningos-local-data-token',
+    apply: 'serve',
+    configResolved(config) {
+      const host = config.server.host;
+      enabled = Boolean(process.env.LO_DATA_DIR) &&
+        (host === undefined || host === false || host === 'localhost' || host === '127.0.0.1' || host === '::1');
+      if (process.env.LO_DATA_DIR && !enabled) {
+        config.logger.warn('LO_DATA_DIR is ignored because the dev server is not bound to loopback.');
+      }
+    },
+    transformIndexHtml(html) {
+      if (!enabled) return html;
+      let token = '';
+      try {
+        token = readFileSync(join(process.env.LO_DATA_DIR!, '.token'), 'utf8').trim();
+      } catch {
+        return html;
+      }
+      if (!/^[a-f0-9]{64}$/.test(token)) return html;
+      return html.replace(/<head\b[^>]*>/i, `$&<meta name="lo-service-token" content="${token}">`);
+    }
+  };
+}
+
 const accountProxy = localAccountProxy();
+const devProxy = { ...localDataProxy(), ...(accountProxy ?? {}) };
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
-  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), localAiForwarder()],
+  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), localAiForwarder(), localDataToken()],
   // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
-  server: { proxy: accountProxy },
-  preview: { proxy: accountProxy },
+  server: { proxy: devProxy },
+  preview: { proxy: devProxy },
   build: {
     target: 'es2022',
     // Budget guard for the first-load bundle (pdf.js and readability are lazy chunks).

@@ -1,4 +1,5 @@
 import { db } from './db';
+import { serviceSearch } from './data-backend';
 import type {
   ArticleSummary,
   BankQuestion,
@@ -522,7 +523,19 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
   }
 
   const typeSet = new Set<SearchHitType>(opts.types && opts.types.length > 0 ? opts.types : ALL_TYPES);
-  const candidates = await collectCandidates(typeSet, opts.spaceId);
+  const [candidates, remote] = await Promise.all([
+    collectCandidates(typeSet, opts.spaceId),
+    mode === 'semantic' ? [] : serviceSearch(query)
+  ]);
+  // Resolve FTS ids against visible candidates to retain scope, trash and routing rules.
+  const ranked = new Map<string,{snippet:string;score:number}>();
+  const types = new Map(Object.entries({ articles:'article', knowledgeNotes:'note', inquiries:'inquiry',
+    lessons:'lesson', chatMessages:'chat' }));
+  for (const hit of remote) {
+    const asset = hit.tbl === 'lessonAssets' ? await db.lessonAssets.get(hit.id) : undefined;
+    const id = asset && !asset.deletedAt ? 'lesson:'+asset.lessonId : types.get(hit.tbl)+':'+hit.id;
+    if (!ranked.has(id)) ranked.set(id,{snippet:hit.snippet,score:10000-ranked.size});
+  }
 
   const queryLower = query.toLowerCase();
   const terms = splitKeywordTerms(query);
@@ -581,7 +594,10 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
     let finalScore = 0;
     let matchMode: 'keyword' | 'semantic' = 'keyword';
 
-    if (mode === 'keyword') {
+    const remoteHit = ranked.get(c.id);
+    if (remoteHit) {
+      finalScore = remoteHit.score;
+    } else if (mode === 'keyword') {
       if (kwScore <= 0) continue;
       finalScore = kwScore;
       matchMode = 'keyword';
@@ -606,7 +622,7 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
       id: c.id,
       type: c.type,
       title: c.title,
-      snippet: buildSnippet(snippetSource, query, terms),
+      snippet: remoteHit?.snippet || buildSnippet(snippetSource, query, terms),
       score: Math.round(finalScore * 1000) / 1000,
       matchMode,
       ...(c.spaceId ? { spaceId: c.spaceId } : {}),
