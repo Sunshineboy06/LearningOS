@@ -1,7 +1,9 @@
 import { aiConfigured, complete, getAiSettings, parseAiJson } from './ai';
 import { db } from './db';
-import { examsChanged, knowledgeChanged, timelineChanged, trashChanged } from './events';
-import { applyKnowledgeAttemptInTx, listKnowledgePoints, recordKnowledgeAttempt } from './knowledge';
+import type { ScopedDiagnosticSession, ScopedMockExam } from './exam-practice';
+import { questionPool } from './exam-practice/scope';
+import { examplansChanged, examsChanged, knowledgeChanged, timelineChanged, trashChanged } from './events';
+import { applyKnowledgeAttemptInTx, listKnowledgePoints } from './knowledge';
 import { textSimilarity } from './memory';
 import {
   AiError,
@@ -518,7 +520,7 @@ export async function deleteQuestion(id: string): Promise<boolean> {
   return true;
 }
 
-function parseAiQuestions(
+export function parseAiQuestions(
   raw: string,
   spaceId: string,
   validKpIds: Set<string>,
@@ -812,18 +814,25 @@ export async function submitQuestionAttempt(
   }
 
   const graded = await gradeQuestion(question, answer, opts);
-  const wrongQuestion = await upsertWrongQuestionOnAttempt(
-    question,
-    answer,
-    graded.correct,
-    graded.correct ? undefined : graded.feedback
-  );
-
-  if (question.knowledgePointId) {
-    const weight = 0.75 + question.difficulty * 0.25;
-    await recordKnowledgeAttempt(question.knowledgePointId, graded.correct, weight);
-  }
-
+  // A correct first attempt never enters the wrong book. Keep a single independent record
+  // for every standalone attempt. Diagnostics and exams already have their own answer rows.
+  const { wrongQuestion, updated } = await db.transaction('rw',
+    [db.wrongQuestions, db.knowledgePoints, db.flashcards, db.timelineEvents], async () => {
+      const wrongQuestion = await upsertWrongQuestionOnAttempt(
+        question, answer, graded.correct, graded.correct ? undefined : graded.feedback
+      );
+      const updated = question.knowledgePointId
+        ? await applyKnowledgeAttemptInTx(question.knowledgePointId, graded.correct, 0.75 + question.difficulty * 0.25)
+        : undefined;
+      await db.timelineEvents.add({
+        id: crypto.randomUUID(), type: 'exercise_completed', spaceId: question.spaceId, entityId: question.id,
+        title: graded.correct ? '题库练习答对' : '题库练习答错',
+        meta: { kind: 'bank_attempt', correct: graded.correct }, createdAt: Date.now()
+      });
+      return { wrongQuestion, updated };
+    });
+  if (updated) knowledgeChanged.emit();
+  timelineChanged.emit();
   examsChanged.emit();
 
   return {
@@ -856,7 +865,14 @@ export async function assembleMockExam(
   spaceId: string,
   opts: AssembleMockExamOptions = {}
 ): Promise<MockExam> {
-  const allQuestions = await listQuestions(spaceId);
+  return assembleFromPool(spaceId, await listQuestions(spaceId), opts);
+}
+
+// Shared selection and scoring for ordinary course exams and scoped plans.
+export async function assembleFromPool(
+  spaceId: string, allQuestions: BankQuestion[], opts: AssembleMockExamOptions,
+  scope?: { examPlanId: string; includeUnassigned?: boolean; title: string; wrongs: WrongQuestion[] }
+): Promise<MockExam> {
   if (allQuestions.length === 0) {
     throw new Error('当前课程题库为空，请先添加或生成题目后再组卷');
   }
@@ -877,7 +893,8 @@ export async function assembleMockExam(
 
   // 1. Prioritize unresolved wrong questions when includeWrong is enabled
   if (includeWrong) {
-    const openWrongs = (await listWrongQuestions(spaceId)).filter((w) => w.status !== 'mastered');
+    const openWrongs = (scope?.wrongs ?? await listWrongQuestions(spaceId)).filter(w => w.status !== 'mastered');
+    if (scope) openWrongs.sort((a, b) => (a.nextReviewAt ?? 0) - (b.nextReviewAt ?? 0) || b.wrongCount - a.wrongCount);
     const wrongQuota = Math.max(1, Math.ceil(desiredCount * 0.4));
     const qMap = new Map(allQuestions.map((q) => [q.id, q]));
     for (const w of openWrongs) {
@@ -899,6 +916,8 @@ export async function assembleMockExam(
     ? remainingPool.filter((q) => q.createdAt < rangeCutoff)
     : [];
 
+  const courseCount = new Map<string, number>();
+  for (const q of selected) courseCount.set(q.spaceId, (courseCount.get(q.spaceId) ?? 0) + 1);
   const kpCount = new Map<string, number>();
   for (const q of selected) {
     if (q.knowledgePointId) kpCount.set(q.knowledgePointId, (kpCount.get(q.knowledgePointId) ?? 0) + 1);
@@ -909,6 +928,10 @@ export async function assembleMockExam(
     while (selected.length < desiredCount && candidates.length > 0) {
       // Pick the question whose knowledge point has been least covered so far
       candidates.sort((a, b) => {
+        if (scope) {
+          const difference = (courseCount.get(a.spaceId) ?? 0) - (courseCount.get(b.spaceId) ?? 0);
+          if (difference) return difference;
+        }
         const ca = a.knowledgePointId ? (kpCount.get(a.knowledgePointId) ?? 0) : 99;
         const cb = b.knowledgePointId ? (kpCount.get(b.knowledgePointId) ?? 0) : 99;
         if (ca !== cb) return ca - cb;
@@ -916,6 +939,7 @@ export async function assembleMockExam(
       });
       const next = candidates.shift()!;
       selected.push(next);
+      courseCount.set(next.spaceId, (courseCount.get(next.spaceId) ?? 0) + 1);
       pickedIds.add(next.id);
       if (next.knowledgePointId) {
         kpCount.set(next.knowledgePointId, (kpCount.get(next.knowledgePointId) ?? 0) + 1);
@@ -946,11 +970,12 @@ export async function assembleMockExam(
     : examType === 'practice'
       ? '专项练习卷'
       : '模拟考试卷';
-  const space = await db.spaces.get(spaceId);
-  const title = opts.title?.trim() || `${space?.name ?? '课程'}${defaultPrefix}（${items.length}题）`;
+  const name = scope?.title ?? (await db.spaces.get(spaceId))?.name ?? '课程';
+  const title = opts.title?.trim() || `${name}${defaultPrefix}（${items.length}题）`;
 
-  const exam: MockExam = {
+  const exam: ScopedMockExam = {
     id: crypto.randomUUID(),
+    ...(scope ? { examPlanId: scope.examPlanId, includeUnassigned: scope.includeUnassigned } : {}),
     spaceId,
     title,
     durationMinutes,
@@ -1044,8 +1069,9 @@ export async function submitMockExam(
       if (q) questionMap.set(q.id, q);
     }
 
-    const spaceKps = await listKnowledgePoints(exam.spaceId);
-    const kpNameMap = new Map(spaceKps.map((kp) => [kp.id, kp.name]));
+    const kpIds = [...new Set(loadedQuestions.flatMap(q => q?.knowledgePointId ? [q.knowledgePointId] : []))];
+    const spaceKps = await db.knowledgePoints.bulkGet(kpIds);
+    const kpNameMap = new Map(spaceKps.flatMap(kp => kp && kp.deletedAt === undefined ? [[kp.id, kp.name] as const] : []));
 
     // Phase 1: Pure in-memory grading (zero DB side effects if aborted or failed mid-way)
     interface PendingItemGrade {
@@ -1291,6 +1317,7 @@ export async function submitMockExam(
     );
 
     examsChanged.emit();
+    if ((exam as ScopedMockExam).examPlanId) examplansChanged.emit();
     if (updatedAnyKnowledge) knowledgeChanged.emit();
     timelineChanged.emit();
 
@@ -1349,7 +1376,13 @@ export async function startDiagnostic(
   spaceId: string,
   maxQuestions = 8
 ): Promise<StartDiagnosticOutput> {
-  const pool = await listQuestions(spaceId);
+  return startFromPool(spaceId, await listQuestions(spaceId), maxQuestions);
+}
+
+export async function startFromPool(
+  spaceId: string, pool: BankQuestion[], maxQuestions: number,
+  scope?: { examPlanId: string; includeUnassigned?: boolean }
+): Promise<StartDiagnosticOutput> {
   if (pool.length === 0) {
     throw new Error('当前课程题库为空，请先添加或生成题目后再开始自适应诊断');
   }
@@ -1362,7 +1395,8 @@ export async function startDiagnostic(
   }
 
   const now = Date.now();
-  const session: DiagnosticSession = {
+  const session: ScopedDiagnosticSession = {
+    ...scope,
     id: crypto.randomUUID(),
     spaceId,
     status: 'in_progress',
@@ -1400,7 +1434,7 @@ export async function submitDiagnosticAnswer(
   submittingDiagnostics.add(sessionId);
 
   try {
-    const session = await db.diagnosticSessions.get(sessionId);
+    const session: ScopedDiagnosticSession | undefined = await db.diagnosticSessions.get(sessionId);
     if (!session) throw new Error('未找到对应的自适应诊断会话');
     if (session.status !== 'in_progress') {
       throw new Error('该诊断会话已结束，无法继续提交答案');
@@ -1411,8 +1445,9 @@ export async function submitDiagnosticAnswer(
     if (!currentQuestionId) {
       throw new Error('当前诊断会话没有待回答的题目');
     }
-    const question = await db.questionBank.get(currentQuestionId);
-    if (!question) {
+    const scope = session.examPlanId ? await questionPool(session.examPlanId, session) : undefined;
+    const question = scope ? scope.questions.find(q => q.id === currentQuestionId) : await db.questionBank.get(currentQuestionId);
+    if (!question || question.deletedAt !== undefined) {
       throw new Error('诊断题目不存在或已被删除');
     }
 
@@ -1434,7 +1469,7 @@ export async function submitDiagnosticAnswer(
       graded.correct ? session.currentDifficulty + 1 : session.currentDifficulty - 1
     );
 
-    const [pool, spaceKps] = await Promise.all([
+    const [pool, spaceKps] = scope ? [scope.questions, scope.points] : await Promise.all([
       listQuestions(session.spaceId),
       listKnowledgePoints(session.spaceId)
     ]);
@@ -1630,6 +1665,7 @@ export async function submitDiagnosticAnswer(
     );
 
     examsChanged.emit();
+    if (session.examPlanId) examplansChanged.emit();
     if (updatedKnowledge) knowledgeChanged.emit();
     if (updatedKnowledge || completionEvent) timelineChanged.emit();
 
