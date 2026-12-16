@@ -11,6 +11,7 @@
     sendChatMessageStream,
     type AiContextHint,
     type ChatAttachment,
+    type ChatCitation,
     type ChatMessage,
     type ChatSession,
     type ThinkingMode
@@ -34,6 +35,8 @@
     page?: number;
     /** Short human line saying what the AI will look at, e.g. 《讲义》第 3 页 · 选中 "…". */
     contextLabel?: string;
+    /** Opens a cited source in place; without it the panel navigates to the reader or lesson. */
+    onOpenCitation?: (citation: ChatCitation) => void;
     sessionTitle: string;
     emptyHint: string;
     allowImages?: boolean;
@@ -51,6 +54,7 @@
     articleId,
     page,
     contextLabel,
+    onOpenCitation,
     sessionTitle,
     emptyHint,
     allowImages = false,
@@ -181,6 +185,15 @@
     }
   }
 
+  function openCitation(c: ChatCitation) {
+    if (onOpenCitation) { onOpenCitation(c); return; }
+    if (c.articleId) {
+      location.hash = `#/read/${encodeURIComponent(c.articleId)}${c.page ? `?page=${c.page}` : ''}`;
+    } else if (c.lessonId) {
+      location.hash = `#/lessons/${encodeURIComponent(c.lessonId)}`;
+    }
+  }
+
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -211,6 +224,16 @@
           {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
         {:else}
           <SafeMarkdown source={msg.content} compact={true} />
+          {#if msg.citations?.length}
+            <div class="sources" aria-label="出处">
+              <span class="sources-label">出处</span>
+              {#each msg.citations as c, i (i)}
+                <button type="button" class="source" title={c.excerpt} onclick={() => openCitation(c)}>
+                  <span class="source-num">[{i + 1}]</span>{c.label}
+                </button>
+              {/each}
+            </div>
+          {/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
         {/if}
       </div>
@@ -284,6 +307,13 @@
   .msg.is-user { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
   .user-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mode-tag { display: inline-block; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
+  .sources { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+  .sources-label { font-size: 11.5px; color: var(--ink-3); }
+  .source { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); font: inherit; font-size: 12px;
+    cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .source:hover { border-color: var(--color-cyan, #4aa3c7); color: var(--ink); }
+  .source-num { color: var(--green-700); font-weight: 650; font-variant-numeric: tabular-nums; }
   .err { margin: 0; font-size: 13px; }
   .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
   .attach-row { display: flex; gap: 6px; flex-wrap: wrap; }

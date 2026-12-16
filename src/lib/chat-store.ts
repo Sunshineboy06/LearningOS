@@ -159,7 +159,8 @@ const EN_STOPWORDS = new Set([
   'where', 'who', 'can', 'will', 'would', 'could', 'should', 'about', 'into'
 ]);
 
-function tokenizeBilingual(text: string): string[] {
+/** Shared with `evidence.ts` (W3); not part of the public contract. */
+export function tokenizeBilingual(text: string): string[] {
   const tokens: string[] = [];
   const lower = text.toLowerCase();
 
@@ -190,14 +191,14 @@ function tokenizeBilingual(text: string): string[] {
   return tokens;
 }
 
-interface RetrievalChunk {
+export interface RetrievalChunk {
   articleId: string;
   page?: number;
   blockIndex?: number;
   text: string;
 }
 
-function buildExcerpt(text: string, queryTokens: string[], maxLen = 220): string {
+export function buildExcerpt(text: string, queryTokens: string[], maxLen = 220): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
 
@@ -220,7 +221,7 @@ function buildExcerpt(text: string, queryTokens: string[], maxLen = 220): string
   return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
 }
 
-function formatCitationLabel(page?: number, blockIndex?: number): string {
+export function formatCitationLabel(page?: number, blockIndex?: number): string {
   if (page !== undefined && blockIndex !== undefined) {
     return `第 ${page} 页 · 第 ${blockIndex + 1} 段`;
   }
@@ -229,7 +230,7 @@ function formatCitationLabel(page?: number, blockIndex?: number): string {
   return '原文摘录';
 }
 
-async function loadRetrievalChunks(articleId: string): Promise<RetrievalChunk[]> {
+export async function loadRetrievalChunks(articleId: string): Promise<RetrievalChunk[]> {
   const chunks: RetrievalChunk[] = [];
   const pages = (await db.materialPages.where('articleId').equals(articleId).toArray()).sort(
     (a, b) => a.page - b.page
@@ -408,6 +409,30 @@ function buildSystemPrompt(
   return parts.join('\n');
 }
 
+/** W3: system prompt for the course / exam companion, built around numbered course evidence. */
+function buildCompanionPrompt(citations: ChatCitation[], memories: string[]): string {
+  const parts: string[] = [
+    '你是 Learning OS 的中文学习伴学助手。请使用清晰、结构化的简体中文作答，数学公式用 LaTeX。'
+  ];
+  if (citations.length > 0) {
+    parts.push(
+      '下面是从学习者自己的课堂笔记、板书识别、录音转写和课件里检索到的证据。凡是说到「课上讲过」「笔记里」「教材第几页」的地方，' +
+        '必须用 [1]、[2] 标注对应证据编号；证据没覆盖的部分要明确说明是你的补充，不要给它编出处。',
+      '检索到的课程证据：',
+      ...citations.map((c, idx) => `[${idx + 1}] (${c.label}) ${c.excerpt}`)
+    );
+  } else {
+    parts.push(
+      '这次在学习者的课堂笔记、板书、转写和课件里没有检索到与问题直接相关的内容。可以正常讲解，' +
+        '但不要声称「课上讲过」或引用任何课程出处；如果问题明显依赖课上内容，请直接说明课程资料里没找到。'
+    );
+  }
+  if (memories.length > 0) {
+    parts.push('以下是学习者已确认的长期学习记忆（请结合这些偏好与易混点讲解）：', ...memories.map((m) => `- ${m}`));
+  }
+  return parts.join('\n');
+}
+
 function selectRecentHistory(messages: ChatMessage[]): AiMessage[] {
   const recent = messages.slice(-MAX_HISTORY_MESSAGES);
   const selected: AiMessage[] = [];
@@ -513,16 +538,18 @@ export async function sendChatMessageStream(
   });
   chatChanged.emit();
 
+  // W3: the lesson / exam companion answers from retrieved course evidence, with sources.
+  const companion = params.sourceMode === 'chat' && Boolean(lessonId || examPlanId);
   const citations =
     params.sourceMode === 'material_assisted' && articleId
       ? await retrieveMaterialCitations(articleId, content, page, 4)
-      : [];
+      : companion
+        ? await (await import('./evidence')).retrieveCompanionEvidence(content, { lessonId, examPlanId, articleId, page })
+        : [];
   const memories = await loadConfirmedMemories(spaceId);
-  const systemPrompt = buildSystemPrompt(
-    params.sourceMode,
-    articleSummary?.title,
-    citations,
-    memories
+  const systemPrompt = (companion
+    ? buildCompanionPrompt(citations, memories)
+    : buildSystemPrompt(params.sourceMode, articleSummary?.title, citations, memories)
   ) + '\n' + await environment(thinkingMode, { ...ctx, page, lessonId, examPlanId });
 
   const aiMessages: AiMessage[] = [

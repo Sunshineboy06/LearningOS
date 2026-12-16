@@ -584,12 +584,22 @@ export interface AlignedTranslationProgress {
 
 export type ChatSourceMode = 'material_assisted' | 'chat';
 
+/** W3: where a piece of evidence came from. Absent on older citations = 'material'. */
+export type ChatCitationSource = 'material' | 'lesson_notes' | 'board' | 'transcript';
+
 export interface ChatCitation {
-  articleId: string;
+  /** Set for course materials; absent for lesson notes, boards and transcripts. */
+  articleId?: string;
   page?: number;
   blockIndex?: number;
   label: string;
   excerpt: string;
+  /** W3 */
+  source?: ChatCitationSource;
+  /** W3: the lesson a note, board photo or transcript belongs to. */
+  lessonId?: string;
+  /** W3: the board photo or transcript asset. */
+  assetId?: string;
 }
 
 export interface ChatSession {

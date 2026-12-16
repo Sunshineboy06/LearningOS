@@ -24,6 +24,7 @@
     updateLessonAsset,
     updateLessonMark,
     type ArticleSummary,
+    type ChatCitation,
     type Inquiry,
     type Lesson,
     type LessonAsset,
@@ -127,7 +128,7 @@
   });
 
   let companionContext = $derived.by(() => {
-    if (!focusMat) return undefined;
+    if (!focusMat) return '本课程的笔记、板书、转写与课件，回答会标出处';
     const p = matPages[focusMat];
     const sel = matSelection?.id === focusMat ? matSelection.text.replace(/\s+/g, ' ') : '';
     return `《${matTitle[focusMat] ?? '课件'}》${p ? ` 第 ${p} 页` : ''}${sel ? ` · 选中「${sel.length > 24 ? `${sel.slice(0, 24)}…` : sel}」` : ''}`;
@@ -161,6 +162,32 @@
     if (pane === tab) pane = null;
     if (split === tab) split = null;
     if (matSelection?.id === id) matSelection = null;
+  }
+
+  /** Brings a pane into view; if it is already the side-by-side one, the layout stays. */
+  function showPane(id: PaneId) {
+    if (splitPane !== id) pane = id;
+  }
+
+  /** W3: a source the AI cited. Everything of this lesson opens in place; other lessons navigate. */
+  function openCitation(c: ChatCitation) {
+    if (c.articleId) {
+      const id = c.articleId;
+      if (matTitle[id] === undefined) { onOpenArticle(id, c.page); return; }
+      openMaterial(id);
+      if (c.page) matPages = { ...matPages, [id]: c.page };
+      touchedMat = id;
+      return;
+    }
+    if (c.lessonId && c.lessonId !== lesson?.id) { onNavigate(`/lessons/${encodeURIComponent(c.lessonId)}`); return; }
+    if (c.source === 'board') {
+      if (c.assetId) boardId = c.assetId;
+      showPane('board');
+    } else if (c.source === 'transcript') {
+      showPane('assets');
+    } else {
+      showPane('notes');
+    }
   }
 
   /** Candidates for the right-hand side: everything except what is already in front. */
@@ -855,6 +882,7 @@
           articleId={focusMat ?? undefined}
           page={focusMat ? matPages[focusMat] || undefined : undefined}
           contextLabel={companionContext}
+          onOpenCitation={openCitation}
           sessionTitle={`${space?.name ?? ''} · ${lesson.title}`}
           emptyHint="老师跳步了？打一句或贴一张刚拍的板书，把断层当场补上。问过的问题会归到这一讲。"
           allowImages={true}

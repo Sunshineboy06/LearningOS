@@ -480,6 +480,7 @@
           spaceId={plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined}
           examPlanId={plan.id}
           sessionTitle={`${plan.title} · 备考`}
+          contextLabel="考试范围内的笔记、板书、转写与参考资料，回答会标出处"
           emptyHint="AI 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
           allowImages={true}
           onGoSettings={() => onGoSettings('ai')}
