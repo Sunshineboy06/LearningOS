@@ -6,8 +6,8 @@
   interface Props {
     anchorRect: AnchorRect;
     copied: boolean;
-    onTranslate: () => void;
-    onSpeak: () => void;
+    onTranslate?: () => void;
+    onSpeak?: () => void;
     onCopy: () => void;
     articleId?: string;
     articleTitle?: string;
@@ -149,6 +149,7 @@
   onpointerdown={(e) => e.preventDefault()}
 >
   <div class="tool-row">
+    {#if onTranslate && onSpeak}
     <button type="button" class="tool-btn is-primary" onclick={onTranslate}>
       <Icon name="translate" size={15} />
       <span>翻译</span>
@@ -163,6 +164,7 @@
 
     <span class="sep" aria-hidden="true"></span>
 
+    {/if}
     <button type="button" class="tool-btn" class:is-copied={copied} onclick={onCopy}>
       <Icon name={copied ? 'check' : 'copy'} size={14} />
       <span>{copied ? '已复制' : '复制'}</span>

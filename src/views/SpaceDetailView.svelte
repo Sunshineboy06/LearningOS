@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { nearest } from '../components/spaces/examDates';
+  import { listExamPlansForSpace, onExamPlansChanged, type ExamPlan } from '../lib';
   import {
     aiConfigured,
     formatLocalDate,
@@ -97,6 +99,9 @@
   let activeTab = $derived<DetailTab>(selectedTab ?? normalizeTab(initialTab));
   let selectedMode = $state<StudyMode | null>(null);
   let mode = $derived<StudyMode>(selectedMode ?? (initialMode === 'sprint' ? 'sprint' : 'continuous'));
+  let plans = $state<ExamPlan[]>([]);
+  let selectedId = $state('');
+  let selected = $derived(plans.find(p => p.id === selectedId) ?? nearest(plans));
   let space = $state<StudySpace | null>(null);
   let stats = $state<SpaceStats | null>(null);
   let overallMastery = $state<number>(0);
@@ -130,7 +135,7 @@
     }
 
     try {
-      const sp = await getSpace(currentId);
+      const [sp, exams] = await Promise.all([getSpace(currentId), listExamPlansForSpace(currentId)]);
       if (seq !== loadSeq) return;
       if (!sp) {
         space = null;
@@ -138,6 +143,7 @@
         loading = false;
         return;
       }
+      plans = exams;
       space = sp;
 
       const [st, masterySummary] = await Promise.all([
@@ -159,6 +165,7 @@
     void refresh(true);
 
     const unsubs = [
+      onExamPlansChanged(() => void refresh(false)),
       onSpacesChanged(() => void refresh(false)),
       onArticlesChanged(() => void refresh(false)),
       onKnowledgeChanged(() => void refresh(false)),
@@ -184,12 +191,12 @@
   });
 
   let examCountdown = $derived.by(() => {
-    if (!space?.examDate) return null;
+    if (!selected) return null;
     try {
-      const target = parseIsoDate(space.examDate);
+      const target = parseIsoDate(selected.date);
       const today = parseIsoDate(todayStr);
       const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-      return { date: space.examDate, diffDays };
+      return { date: selected.date, diffDays };
     } catch {
       return null;
     }
@@ -277,7 +284,7 @@
                 class:is-active={mode === 'sprint'}
                 onclick={() => switchMode('sprint')}
               >
-                期末冲刺
+                考试冲刺
               </button>
             </div>
           {/if}
@@ -319,10 +326,10 @@
                 {/if}
               </span>
             {/if}
-            {#if space.targetScore != null}
+            {#if (selected?.targetScore ?? space.targetScore) != null}
               <span class="score-badge">
                 <Icon name="award" size={12} />
-                目标 {space.targetScore} 分
+                目标 {selected?.targetScore ?? space.targetScore} 分
               </span>
             {/if}
           </div>
@@ -417,7 +424,9 @@
           {onGoReview}
           onOpenTab={(tab) => switchTab(tab)}
           onSwitchMode={(next) => switchMode(next)}
-          onBack={onBack}
+          {plans}
+          {selected}
+          choose={id => selectedId = id}
         />
       {:else if activeTab === 'lessons'}
         <LessonsTab {spaceId} spaceName={space.name} onOpenLesson={(id) => onOpenLesson?.(id)} />

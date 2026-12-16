@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { nearest } from './examDates';
+  import { listExamPlansForSpace, onExamPlansChanged } from '../../lib';
   import {
     addDaysToDateStr,
     aiConfigured,
@@ -86,12 +88,12 @@
   async function refresh() {
     const seq = ++loadSeq;
     try {
-      const [sp, cal] = await Promise.all([
+      const [sp, cal, plans] = await Promise.all([
         getSpace(spaceId),
-        listWeekCalendar(spaceId, weekStart)
+        listWeekCalendar(spaceId, weekStart), listExamPlansForSpace(spaceId)
       ]);
       if (seq !== loadSeq) return;
-      space = sp;
+      space = sp && { ...sp, examDate:nearest(plans)?.date ?? sp.examDate };
       calendar = cal;
     } catch (err) {
       if (seq === loadSeq) {
@@ -108,6 +110,7 @@
     if (!currentSpace) return;
     loading = true;
     void refresh();
+    const unsubExam = onExamPlansChanged(() => void refresh());
     const unsubPlan = onPlannerChanged(() => {
       void refresh();
     });
@@ -115,6 +118,7 @@
       void refresh();
     });
     return () => {
+      unsubExam();
       unsubPlan();
       unsubSpace();
     };

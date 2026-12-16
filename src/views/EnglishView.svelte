@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Guide from '../components/Guide.svelte';
   import ExpressionsPane from '../components/english/ExpressionsPane.svelte';
   import ListeningPane from '../components/english/ListeningPane.svelte';
   import SpeakingPane from '../components/english/SpeakingPane.svelte';
@@ -26,7 +27,7 @@
 
 <div class="v-page is-narrow">
   <header class="v-head">
-    <h1 class="v-title">英语训练</h1>
+    <h1 class="v-title">英语训练 <Guide id={tab}/></h1>
     <p class="v-sub">读过的文章接着拿来听、写、说。每次练习都会留下证据，慢慢看清自己哪些真会了、总在哪里犯错。</p>
   </header>
 

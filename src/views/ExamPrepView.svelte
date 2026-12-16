@@ -553,7 +553,7 @@
   .exam-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
   .exam-layout.with-side { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 8px; }
   .exam-main { max-width: 920px; }
-  .exam-side { position: sticky; top: calc(var(--titlebar-h, 0px) + 16px); height: calc(100vh - 32px - var(--titlebar-h, 0px)); margin: 16px 16px 16px 0; padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
+  .exam-side { position: sticky; top: calc(var(--titlebar-h, 0px) + 16px); height: calc(100dvh - 32px - var(--titlebar-h, 0px)); margin: 16px 16px 16px 0; padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
   .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; margin: 0 0 8px -6px; border-radius: 6px; }
   .back:hover { background: var(--nav-hover); }
   .countdown { text-align: right; color: var(--ink-2); }

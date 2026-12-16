@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MissingOriginal from '../MissingOriginal.svelte';
+  let repairId = $state('');
   import {
     deleteArticle,
     importFile,
@@ -552,9 +554,9 @@
             <button
               type="button"
               class="material-title"
-              onclick={() => onOpenArticle(item.id, item.lastPage)}
+              onclick={() => item.readability === 'missing-original' ? repairId = item.id : onOpenArticle(item.id, item.lastPage)}
             >
-              {item.title}
+              {#if item.readability === 'missing-original'}【缺原件】{/if}{item.title}
             </button>
 
             <div class="material-meta">
@@ -607,10 +609,11 @@
               <button
                 type="button"
                 class="btn btn-primary btn-sm"
-                onclick={() => onOpenArticle(item.id, item.lastPage)}
+                onclick={() => item.readability === 'missing-original' ? repairId = item.id : onOpenArticle(item.id, item.lastPage)}
               >
                 <Icon name="play" size={13} />
-                {#if item.lastPage && item.lastPage > 1}
+                {#if item.readability === 'missing-original'}补回原件
+                {:else if item.lastPage && item.lastPage > 1}
                   继续第 {item.lastPage} 页
                 {:else if st === 'in_progress'}
                   继续学习
@@ -752,6 +755,10 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if repairId}
+  <MissingOriginal id={repairId} onClose={() => { repairId = '';  }} />
 {/if}
 
 <style>

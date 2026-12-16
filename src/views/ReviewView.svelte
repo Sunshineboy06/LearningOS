@@ -201,7 +201,7 @@
 
 <div class="page">
   <header class="page-head">
-    <h1 class="page-title">复习</h1>
+    <h2 class="page-title">今日复习</h2>
     {#if !loading && !allDone}
       <span class="due-counter">剩余 <b>{remaining}</b> 项</span>
     {/if}
@@ -247,7 +247,7 @@
             {/if}
           </div>
 
-          {#if currentWord.contexts[0]}
+          {#if currentWord.contexts[0]?.sentence}
             <div class="prompt-sentence">
               <p class="sentence-body">
                 <TextHighlight

@@ -605,3 +605,8 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
   .v-split { grid-template-columns: minmax(0, 1fr); }
   .v-page { padding-top: 18px; }
 }
+
+/* pdf.js attaches its text measurement canvas to body, outside the reader. */
+body > canvas.hiddenCanvasElement {
+  display: none;
+}

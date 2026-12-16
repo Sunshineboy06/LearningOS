@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CourseExam from './CourseExam.svelte';
+  import { listLessons, type ExamPlan } from '../../lib';
   import {
     formatLocalDate,
     listArticles,
@@ -32,7 +34,9 @@
     onOpenTab: (tab: OverviewTab) => void;
     onSwitchMode: (mode: 'continuous' | 'sprint') => void;
     onGoReview?: () => void;
-    onBack: () => void;
+    plans: ExamPlan[];
+    selected?: ExamPlan;
+    choose: (id:string) => void;
   }
 
   let {
@@ -44,7 +48,7 @@
     onOpenTab,
     onSwitchMode,
     onGoReview,
-    onBack
+    plans, selected, choose
   }: Props = $props();
 
   let articles = $state<ArticleSummary[]>([]);
@@ -156,7 +160,13 @@
   let week = $derived(countWeek(calendar));
   let weekPct = $derived(week.total > 0 ? Math.round((week.done / week.total) * 100) : 0);
   let pendingTasks = $derived(
-    tasks.filter((task) => task.status !== 'done' && task.status !== 'skipped').sort(pendingSort)
+    tasks.filter(task => {
+      if (task.articleId && !articles.some(a => a.id === task.articleId && a.readability === 'ok')) return false;
+      if (!selected || mode !== 'sprint') return true;
+      if (task.dueDate && task.dueDate > selected.date) return false;
+      if (task.articleId && selected.lessonIds.length && !materialIds.has(task.articleId)) return false;
+      return !task.knowledgePointId || !selected.knowledgePointIds.length || selected.knowledgePointIds.includes(task.knowledgePointId);
+    }).filter((task) => task.status !== 'done' && task.status !== 'skipped').sort(pendingSort)
   );
   let weekTasks = $derived.by(() => {
     const cal = calendar;
@@ -168,7 +178,7 @@
 
   let nextMaterial = $derived(
     articles
-      .filter((article) => article.studyStatus !== 'completed' && article.progress < 0.95)
+      .filter((article) => article.readability === 'ok' && article.studyStatus !== 'completed' && article.progress < 0.95)
       .sort((a, b) => {
         const aStarted = a.progress > 0 ? 0 : 1;
         const bStarted = b.progress > 0 ? 0 : 1;
@@ -181,7 +191,19 @@
     [...knowledge].filter((point) => point.masteryScore < 75).sort((a, b) => a.masteryScore - b.masteryScore)
   );
 
-  let examDays = $derived(daysUntil(space.examDate, todayStr));
+  let examDays = $derived(daysUntil(selected?.date, todayStr));
+  let materialIds = $state(new Set<string>());
+  $effect(() => {
+    const plan = selected;
+    let current = true;
+    materialIds = new Set(plan?.referenceArticleIds);
+    if (plan?.lessonIds.length) {
+      void listLessons(spaceId).then(rows => {
+        if (current) materialIds = new Set([...plan.referenceArticleIds, ...rows.filter(l => plan.lessonIds.includes(l.id)).flatMap(l => l.articleIds)]);
+      });
+    }
+    return () => {current = false;};
+  });
   let latestExam = $derived(
     exams
       .filter((exam) => exam.status === 'submitted' && exam.submittedAt)
@@ -230,13 +252,14 @@
   {:else if loading}
     <div class="overview-loading tile-card" role="status">正在整理课程总览…</div>
   {:else if mode === 'sprint'}
-    {#if !space.examDate || examDays === null}
+    <CourseExam {spaceId} name={space.name} {plans} {selected} {choose} />
+    {#if !selected || examDays === null}
       <section class="sprint-empty tile-card">
         <span class="empty-icon" aria-hidden="true"><Icon name="calendar" size={22} /></span>
         <h2>还没有设置考试日期</h2>
-        <p>期末冲刺会按照考试日倒排每天要做的事。先在课程列表里编辑这门课，填写考试日期。</p>
+        <p>点击上方「设置考试」，填写日期并选择考试范围。</p>
         <div class="empty-actions">
-          <button type="button" class="btn btn-primary" onclick={onBack}>去课程列表设置</button>
+
           <button type="button" class="btn" onclick={() => onSwitchMode('continuous')}>先看持续学习</button>
         </div>
       </section>
@@ -253,19 +276,19 @@
     {:else}
       <section class="sprint-hero tile-card">
         <div class="sprint-count">
-          <span class="sprint-kicker">期末冲刺</span>
+          <span class="sprint-kicker">考试冲刺</span>
           {#if examDays === 0}
             <h2>今天考试</h2>
           {:else}
             <h2><span>D-{examDays}</span> 距离考试</h2>
           {/if}
-          <p>{space.examDate} · {space.name}</p>
+          <p>{selected?.date} · {space.name}</p>
         </div>
         <div class="sprint-facts">
-          {#if space.targetScore != null}
+          {#if selected?.targetScore != null}
             <div class="sprint-fact">
               <small>目标分</small>
-              <strong>{space.targetScore}</strong>
+              <strong>{selected?.targetScore}</strong>
             </div>
           {/if}
           <div class="sprint-fact">
@@ -289,7 +312,7 @@
           <header class="ov-head">
             <div>
               <p class="ov-kicker">{todayFocusLabel}</p>
-              <h3>把今天缩小到几件事</h3>
+              <h3>{selected.title} · 今日任务</h3>
             </div>
             <button type="button" class="ov-link" onclick={() => onOpenTab('plan')}>全部计划</button>
           </header>
@@ -493,7 +516,7 @@
         <header class="ov-head">
           <div>
             <p class="ov-kicker">复习与考试</p>
-            <h3>{space.examDate ? '考试准备' : '闪卡与错题'}</h3>
+            <h3>{selected?.date ? '考试准备' : '闪卡与错题'}</h3>
           </div>
         </header>
         <div class="review-summary">
@@ -510,7 +533,7 @@
           <button type="button" class="btn btn-sm" onclick={reviewFlashcards}>复习闪卡</button>
           <button type="button" class="btn btn-sm" onclick={() => onOpenTab('wrongs')}>看错题</button>
         </div>
-        {#if space.examDate && examDays !== null}
+        {#if selected?.date && examDays !== null}
           <div class="exam-inline" class:is-urgent={examDays >= 0 && examDays <= 27}>
             <div>
               <small>{examDays >= 0 ? '距离考试' : '考试已过'}</small>
@@ -523,7 +546,7 @@
                   {Math.abs(examDays)} 天
                 {/if}
               </strong>
-              <span>{space.examDate}</span>
+              <span>{selected?.date}</span>
             </div>
             {#if examDays >= 0}
               <button
@@ -531,7 +554,7 @@
                 class="btn btn-sm {examDays <= 27 ? 'btn-primary' : ''}"
                 onclick={() => onSwitchMode('sprint')}
               >
-                进入期末冲刺
+                进入考试冲刺
               </button>
             {/if}
           </div>
@@ -540,9 +563,9 @@
             <div>
               <small>考试目标</small>
               <strong>未设置</strong>
-              <span>在课程列表编辑课程，填写考试日期</span>
+              <span>在考试冲刺中选择范围和日期</span>
             </div>
-            <button type="button" class="btn btn-sm" onclick={onBack}>去设置</button>
+            <button type="button" class="btn btn-sm" onclick={() => onSwitchMode('sprint')}>设置考试</button>
           </div>
         {/if}
       </section>

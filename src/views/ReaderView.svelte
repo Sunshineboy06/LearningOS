@@ -1,4 +1,10 @@
 <script lang="ts">
+  import type { Feature } from '../components/HowTo.svelte';
+  import Guide from '../components/Guide.svelte';
+  import MissingOriginal from '../components/MissingOriginal.svelte';
+  let guide = $state<Guide>();
+  let needsOriginal = $state(false);
+  let retryLoad = $state(0);
   import { tick, untrack } from 'svelte';
   import {
     AiError,
@@ -66,12 +72,13 @@
     articleId: string;
     initialPage?: number;
     backLabel?: string;
+    direct?: boolean;
     onBack: () => void;
     onGoSettings: (focus?: 'ai' | 'account') => void;
     onOpenSpace?: (id: string, tab?: string) => void;
   }
 
-  let { articleId, initialPage, backLabel = '书架', onBack, onGoSettings, onOpenSpace }: Props = $props();
+  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace }: Props = $props();
 
   interface PdfRectBox {
     left: number;
@@ -84,7 +91,7 @@
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
   const FONT_FAMILY_KEY = 'lo.readerFont';
-  const FOCUS_MODE_KEY = 'lo.readerFocus';
+
   const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.';
   const DWELL_MS = 1500;
   const DEFAULT_FONT_SIZE = 19;
@@ -146,19 +153,21 @@
     }
   }
 
-  function loadFocusMode(): boolean {
-    try {
-      return localStorage.getItem(FOCUS_MODE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
+
 
   function prefersReducedMotion(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   let article = $state<Article | undefined>(undefined);
+  let directCourse = $derived(direct && onOpenSpace && article?.spaceId);
+  let loadFailed = $state(false);
+  let readerHelp = $derived.by<Feature | undefined>(() => {
+    if (focusMode) return 'focus';
+    if (inlineTranslationOn || (!courseMode && viewMode === 'aligned')) return 'translation';
+    if (bilingualOn) return 'bilingual';
+    return (isNarrow ? mobileDrawer === 'chat' : rightOpen) ? 'chat' : undefined;
+  });
   let loading = $state(true);
   let notFound = $state(false);
   let progressRestored = $state(false);
@@ -169,7 +178,7 @@
 
   // Focus reading: the block being read aloud, the selected passage, or (in focus mode) the block
   // under the middle of the viewport stays at full ink; the rest fades back.
-  let focusMode = $state(loadFocusMode());
+  let focusMode = $state(false);
   let centerBlockIndex = $state<number | null>(null);
   let selectionSpan = $state<[number, number] | null>(null);
   let lookupBlockIndex = $state<number | null>(null);
@@ -408,15 +417,30 @@
 
   function toggleFocusMode() {
     focusMode = !focusMode;
-    try {
-      localStorage.setItem(FOCUS_MODE_KEY, focusMode ? '1' : '0');
-    } catch {
-      // Ignore storage errors
-    }
+    mobileDrawer = 'none';
+    typePanelOpen = toolsOpen = false;
+    revealExit();
+  }
+
+  let showExit = $state(false);
+  let exitTimer: ReturnType<typeof setTimeout>;
+  function revealExit() {
+    if (!focusMode) return;
+    showExit = true;
+    clearTimeout(exitTimer);
+    exitTimer = setTimeout(() => (showExit = false), 2200);
+  }
+  $effect(() => () => clearTimeout(exitTimer));
+
+  function foldDock(fold: boolean) {
+    dockFolded = fold;
+    typePanelOpen = false;
+    persistPanel('dockFolded', fold);
   }
 
   /** Strong focus dims everything else a lot; soft focus (a text selection) only a little. */
   let readingFocus = $derived.by<{ blocks: Set<number>; soft: boolean } | null>(() => {
+    if (focusMode && (!dimParagraphs || viewMode === 'pdf')) return null;
     const extra = [lookupBlockIndex, kbFocused ? kbBlockIndex : null].filter(
       (n): n is number => n !== null
     );
@@ -433,7 +457,7 @@
     return null;
   });
 
-  let edgeFade = $derived(focusMode || ttsState !== 'idle');
+  let edgeFade = $derived(!focusMode && ttsState !== 'idle');
 
   // The top bar shows the article title once the in-page header has scrolled away.
   let articleHeaderEl = $state<HTMLElement | null>(null);
@@ -509,6 +533,7 @@
   });
 
   async function refreshSavedHighlights() {
+    if (courseMode) return;
     if (!articleEl || !article) return;
     const forms = await savedForms();
     if (!articleEl) return;
@@ -605,7 +630,12 @@
   }
 
   let leftOpen = $state(loadFlag('leftOpen', false));
-  let rightOpen = $state(loadFlag('rightOpen', false));
+  let courseMode = $state(false);
+  let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
+  let courseChat = $state(false);
+  let rightOpen = $state(false);
+  let dockFolded = $state(loadFlag('dockFolded', false));
+  let dimParagraphs = $state(loadFlag('dimParagraphs', true));
   let leftWidth = $state(loadNumber('leftWidth', LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MIN, LEFT_WIDTH_MAX));
   let rightWidth = $state(
     loadNumber(
@@ -623,7 +653,7 @@
   let bilingualRatio = $state(
     loadNumber('bilingualRatio', BILINGUAL_WIDTH_DEFAULT, BILINGUAL_RATIO_MIN, BILINGUAL_RATIO_MAX)
   );
-  let bilingualOn = $state(loadFlag('bilingualOn', false));
+  let bilingualOn = $state(false);
   let isNarrow = $state(typeof window !== 'undefined' && window.innerWidth < NARROW_BREAKPOINT);
   let mobileDrawer = $state<'none' | 'nav' | 'chat'>('none');
   let workbenchEl = $state<HTMLElement | null>(null);
@@ -648,7 +678,7 @@
 
   function setRightOpen(next: boolean) {
     rightOpen = next;
-    persistPanel('rightOpen', next);
+    persistPanel(courseChat ? 'courseChat' : 'englishChat', next);
   }
 
   function workbenchWidth(): number {
@@ -661,12 +691,22 @@
     persistPanel('leftWidth', leftWidth);
   }
 
+  let pendingWidth = $state<number | null>(null);
+  let dragStartWidth = $state(0);
+  let glassSide = $derived(pendingWidth == null || pendingWidth === dragStartWidth ? null : pendingWidth < dragStartWidth ? 'chat' : 'body');
+
   function resizeRight(delta: number) {
-    const maxWidth = Math.max(
-      RIGHT_WIDTH_MAX,
-      Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
-    );
-    rightWidth = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(rightWidth - delta)));
+    const left = leftOpen && !focusMode ? leftWidth + 9 : 0;
+    const maxWidth = dragBackup?.target === 'right'
+      ? Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
+      : Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - left - 320);
+    const start = pendingWidth ?? (dragBackup?.target === 'right' ? dragStartWidth : Math.min(rightWidth, maxWidth));
+    const next = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(start - delta)));
+    if (dragBackup?.target === 'right') {
+      pendingWidth = next;
+      return;
+    }
+    rightWidth = next;
     persistPanel('rightWidth', rightWidth);
   }
 
@@ -683,10 +723,15 @@
 
   function beginResize(target: 'left' | 'right' | 'bilingual') {
     const value = target === 'left' ? leftWidth : target === 'right' ? rightWidth : bilingualRatio;
+    if (target === 'right') {
+      const pane = workbenchEl?.querySelector('.pane-right');
+      dragStartWidth = pane ? Math.round(pane.getBoundingClientRect().width) : rightWidth;
+    }
     dragBackup = { target, value };
   }
 
   function cancelResize() {
+    pendingWidth = null;
     const backup = dragBackup;
     dragBackup = null;
     if (!backup) return;
@@ -703,6 +748,11 @@
   }
 
   function finishResize() {
+    if (pendingWidth !== null) {
+      rightWidth = pendingWidth;
+      pendingWidth = null;
+      persistPanel('rightWidth', rightWidth);
+    }
     const backup = dragBackup;
     dragBackup = null;
     if (!backup) return;
@@ -1612,6 +1662,10 @@
 
   // Load article when articleId changes
   $effect(() => {
+    void retryLoad;
+    needsOriginal = false;
+    loadFailed = false;
+    focusMode = false;
     const id = articleId;
     let cancelled = false;
     loading = true;
@@ -1656,25 +1710,41 @@
       stopReading();
     });
 
-    void getArticle(id).then(async (loaded) => {
+    void Promise.all([getArticle(id), listArticles()]).then(async ([loaded, summaries]) => {
       if (cancelled) return;
+      const summary = summaries.find(item => item.id === id);
+      if (summary?.readability === 'missing-original') {
+        needsOriginal = true;
+        loading = false;
+        return;
+      }
       if (!loaded) {
         notFound = true;
         loading = false;
         return;
       }
-      article = loaded;
       studyStatus = loaded.studyStatus;
-      loading = false;
 
       // R3: 探测原版 PDF / 分页文本 / Markdown 能力
       const needsLinkedLookup = !loaded.alignedPages?.length && !loaded.sourceArticleId;
-      const [blob, loadedPages, summaries] = await Promise.all([
+      const [blob, loadedPages] = await Promise.all([
         getArticleBlob(id).catch(() => undefined),
-        getArticlePages(id).catch(() => [] as MaterialPage[]),
-        needsLinkedLookup ? listArticles().catch(() => []) : Promise.resolve([])
+        getArticlePages(id).catch(() => [] as MaterialPage[])
       ]);
       if (cancelled) return;
+      if (!blob && !loaded.blocks.some(b => b.text.trim()) && !loadedPages.some(p => p.text?.trim() || p.blocks?.some(b => b.text.trim()))) {
+        loadFailed = true;
+        loading = false;
+        return;
+      }
+      courseMode = summary?.role === 'course-material' ||
+        (!!loaded.spaceId && (!summary || backLabel === '课程' || backLabel === '课堂'));
+      bilingualOn = !courseMode && loadFlag('bilingualOn', false);
+      courseChat = !!loaded.spaceId || courseMode;
+      rightOpen = loadFlag(courseChat ? 'courseChat' : 'englishChat', courseChat);
+      mobileDrawer = 'none';
+      article = loaded;
+      loading = false;
       if (needsLinkedLookup) {
         // Adopt an existing aligned copy's pages onto the original so the inline
         // translation toggle works without opening the copy.
@@ -1711,7 +1781,7 @@
         dedicatedCopy ? alignedCount : 0
       );
       lastNonAlignedView = isPdfBlob ? 'pdf' : 'text';
-      viewMode = dedicatedCopy ? 'aligned' : isPdfBlob ? 'pdf' : 'text';
+      viewMode = courseMode && isPdfBlob ? 'pdf' : dedicatedCopy ? 'aligned' : isPdfBlob ? 'pdf' : 'text';
       if (loaded.translationDirection) {
         bilingualDirection = loaded.translationDirection;
       }
@@ -1740,8 +1810,13 @@
       if (loaded.studyStatus !== 'completed' && (loaded.lastPage ?? 0) > 0) {
         void setStudyStatus('in_progress');
       }
-      await refreshSavedHighlights();
-      void loadExercisesSection();
+      if (!courseMode) await refreshSavedHighlights();
+      if (exercisesAvailable) void loadExercisesSection();
+    }).catch(() => {
+      if (!cancelled && !article) {
+        loading = false;
+        loadFailed = true;
+      }
     });
 
     return () => {
@@ -2308,10 +2383,12 @@
     let idleId = 0;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const warmReaderChunks = () => {
-      void loadWordCard();
+      if (!article) return;
       void loadSelectionToolbar();
+      if (courseMode) return;
+      void loadWordCard();
       void loadTranslationCard();
-      void loadExercisesSection();
+      if (exercisesAvailable) void loadExercisesSection();
     };
     if (typeof win.requestIdleCallback === 'function') {
       idleId = win.requestIdleCallback(warmReaderChunks, { timeout: 1500 });
@@ -2343,7 +2420,7 @@
   }
 
   function startReadAloud(startIndex: number) {
-    if (!article || !hasTts) return;
+    if (courseMode || !article || !hasTts) return;
     ttsError = '';
     ttsController?.stop();
     const blocks = article.blocks;
@@ -2408,7 +2485,7 @@
   }
 
   function togglePlayPause() {
-    if (!article || !hasTts) return;
+    if (courseMode || !article || !hasTts) return;
     if (ttsState === 'idle') {
       startReadAloud(0);
     } else if (ttsState === 'playing') {
@@ -2574,6 +2651,7 @@
   }
 
   function handleArticleFocus() {
+    if (courseMode) return;
     if (pointerPressedArticle) {
       pointerPressedArticle = false;
       return;
@@ -2596,6 +2674,7 @@
   }
 
   function handleArticleKeyDown(e: KeyboardEvent) {
+    if (courseMode) return;
     if (!article || cardOpen || translationOpen || toolbarOpen) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -2681,6 +2760,7 @@
   }
 
   async function handleArticleClick(e: MouseEvent) {
+    if (courseMode) return;
     pointerPressedArticle = false;
     if (!articleEl || !article) return;
 
@@ -2787,8 +2867,14 @@
   }
 
   function handleWindowKeyDown(e: KeyboardEvent) {
+    if (document.querySelector('dialog[open]')) return;
     if (e.defaultPrevented || alignedModalOpen || dragBackup) return;
 
+    if (e.key === 'Escape' && focusMode && !cardOpen && !translationOpen && !toolbarOpen) {
+      e.preventDefault();
+      toggleFocusMode();
+      return;
+    }
     if (e.key === 'Escape' && typePanelOpen) {
       e.preventDefault();
       typePanelOpen = false;
@@ -2862,7 +2948,7 @@
     }
 
     if (
-      (e.key === 'b' || e.key === 'B') &&
+      !courseMode && !focusMode && (e.key === 'b' || e.key === 'B') &&
       !e.metaKey &&
       !e.ctrlKey &&
       !e.altKey &&
@@ -2892,7 +2978,7 @@
       }
     }
 
-    if (!article || !hasTts || cardOpen || translationOpen) return;
+    if (courseMode || !article || !hasTts || cardOpen || translationOpen) return;
     if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (
@@ -3141,18 +3227,32 @@
   };
 </script>
 
-<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+<svelte:window onpointermove={revealExit} onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
 
-<div class="reader-page">
+<div class="reader-page" class:immersive={focusMode} class:folded={dockFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
+  {#if article}
+    <Guide bind:this={guide} trigger={false} id={readerHelp}/>
+  {/if}
+  {#if focusMode}
+    <div class="exit-focus" class:visible={showExit}>
+      <button class="btn btn-sm" onclick={toggleFocusMode}>退出专注 · Esc</button>
+      {#if viewMode === 'text'}
+        <label><input type="checkbox" bind:checked={dimParagraphs} onchange={(e) => persistPanel('dimParagraphs', e.currentTarget.checked)} /> 段落调淡</label>
+      {/if}
+    </div>
+    {#if isNarrow ? mobileDrawer === 'none' : !rightOpen}
+      <button class="chat-edge" aria-label="展开边读边问" onclick={toggleChat}><span>问</span></button>
+    {/if}
+  {:else}
   <header class="reader-topbar">
     <button
       type="button"
       class="btn btn-sm btn-ghost back-btn"
-      aria-label="返回{backLabel}"
-      onclick={onBack}
+      aria-label="返回{directCourse ? '课程' : backLabel}"
+      onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
     >
       <Icon name="back" size={16} />
-      <span class="back-label">{backLabel}</span>
+      <span class="back-label">{directCourse ? '课程' : backLabel}</span>
     </button>
 
     {#if article}
@@ -3161,7 +3261,7 @@
 
     <div class="topbar-tools">
       {#if article}
-        {#if isAlignedCopy}
+        {#if !courseMode && isAlignedCopy}
           <span class="aligned-top-badge" title={isDedicatedAlignedCopy ? '逐页对齐翻译副本' : '原地对齐译文（可随时关闭）'}>
             {isDedicatedAlignedCopy ? '对齐译本' : '对齐译文'} · {alignedDoneCount}/{alignedPages.length} 页
           </span>
@@ -3180,6 +3280,7 @@
           <span class="topbar-btn-label">目录</span>
         </button>
 
+        {#if !courseMode}
         <button
           type="button"
           class="topbar-btn"
@@ -3192,6 +3293,7 @@
           <Icon name="translate" size={16} />
           <span class="topbar-btn-label">译文</span>
         </button>
+        {/if}
 
         <button
           type="button"
@@ -3209,11 +3311,11 @@
         <FloatingTools
           bind:open={toolsOpen}
           label="学习工具"
-          badge={isAlignedCopy ? `${alignedDoneCount}/${alignedPages.length} 页` : studyStatus ? STUDY_LABELS[studyStatus] : ''}
+          badge={!courseMode && isAlignedCopy ? `${alignedDoneCount}/${alignedPages.length} 页` : studyStatus ? STUDY_LABELS[studyStatus] : ''}
         >
           <div class="tools-group" role="group" aria-label="视图切换">
             {#each ['aligned', 'pdf', 'text', 'markdown'] as const as mode}
-              {#if mode === 'aligned' ? isAlignedCopy : mode === 'pdf' ? hasPdfView : mode === 'markdown' ? hasMarkdownView : true}
+              {#if mode === 'aligned' ? isAlignedCopy && !courseMode : mode === 'pdf' ? hasPdfView : mode === 'markdown' ? hasMarkdownView : true}
                 <button
                   type="button"
                   class="tools-chip"
@@ -3228,6 +3330,7 @@
                 </button>
               {/if}
             {/each}
+            {#if !courseMode}
             <button
               type="button"
               class="tools-chip"
@@ -3240,8 +3343,10 @@
             >
               实时双语栏
             </button>
+            {/if}
           </div>
 
+          {#if !courseMode}
           <div class="tools-section">
             <span class="tools-section-label">对齐译文</span>
             <button
@@ -3289,6 +3394,7 @@
             {/if}
           </div>
 
+          {/if}
           <div class="tools-group" role="group" aria-label="学习状态">
             <button
               type="button"
@@ -3318,12 +3424,20 @@
               打开所属课程
             </button>
           {/if}
+          <div class="tools-group" role="group" aria-label="怎么用">
+            {#each [['focus','专注'],['chat','问答'],['translation','译文'],['bilingual','双语栏']] as const as feature}
+              {#if !courseMode || feature[0] === 'focus' || feature[0] === 'chat'}
+                <button class="tools-chip" onclick={() => {toolsOpen = false; guide?.replay(feature[0]);}}>{feature[1]}怎么用</button>
+              {/if}
+            {/each}
+          </div>
         </FloatingTools>
       {/if}
     </div>
   </header>
+  {/if}
 
-  {#if ttsError}
+  {#if !focusMode && ttsError}
     <div class="reader-alert">
       <p class="alert alert-error" role="alert">{ttsError}</p>
     </div>
@@ -3337,6 +3451,10 @@
 
   {#if loading}
     <div class="reader-state">正在打开文章…</div>
+  {:else if loadFailed}
+    <div class="reader-state" role="alert">正文或原件暂时无法读取。<button class="btn" onclick={() => retryLoad++}>重试</button></div>
+  {:else if needsOriginal}
+    <MissingOriginal id={articleId} onClose={(outcome) => { if (outcome === 'restored') retryLoad++; else onBack(); }}/>
   {:else if notFound || !article}
     <div class="reader-state">
       <p>找不到这篇文章，可能已被删除。</p>
@@ -3348,7 +3466,7 @@
     <div class="edge-fade edge-bottom" class:is-on={edgeFade} aria-hidden="true"></div>
 
     <div class="workbench" bind:this={workbenchEl} class:is-narrow={isNarrow}>
-      {#if !isNarrow && leftOpen}
+      {#if !focusMode && !isNarrow && leftOpen}
         <aside class="pane pane-left" style="width: {leftWidth}px;" aria-label="页码与章节导航">
           <div class="pane-head">
             <span class="pane-title">导航</span>
@@ -3461,7 +3579,7 @@
           class:is-sans={fontFamily === 'sans'}
           class:is-aligned-view={viewMode === 'aligned'}
           class:is-pdf-view={viewMode === 'pdf' && !!pdfData}
-          class:is-split={bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned'}
+          class:is-split={!focusMode && bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned'}
           style="--reader-font-size: {fontSize}px; --bilingual-ratio: {bilingualRatio};"
         >
         <div class="reader-main">
@@ -3771,7 +3889,7 @@
                         page={currentPage}
                         title={article.title}
                         onNumPages={handlePdfPages}
-                        onWordClick={handlePdfWordClick}
+                        onWordClick={courseMode ? undefined : handlePdfWordClick}
                         onTextSelect={handlePdfTextSelect}
                         onPrevPage={() => goToPage(currentPage - 1)}
                         onNextPage={() => goToPage(currentPage + 1)}
@@ -4255,6 +4373,7 @@
             </div>
           {/if}
 
+          {#if !focusMode && exercisesAvailable}
           {#if LoadedExercisesSection}
             <LoadedExercisesSection
               {article}
@@ -4267,9 +4386,10 @@
               <span>正在加载练习模块…</span>
             </section>
           {/if}
+          {/if}
         </div>
 
-        {#if bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned'}
+        {#if !focusMode && bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned'}
           <ResizeHandle
             orientation="vertical"
             label="调整双语栏宽度"
@@ -4317,6 +4437,10 @@
       </div>
     </div>
 
+    {#if glassSide && pendingWidth != null}
+      <div aria-hidden="true" class="drag-glass" class:chat-glass={glassSide === 'chat'}
+        style:--preview={pendingWidth + 'px'}></div>
+    {/if}
     {#if !isNarrow && rightOpen}
       <ResizeHandle
         orientation="vertical"
@@ -4352,12 +4476,14 @@
         class:is-chat={mobileDrawer === 'chat'}
         aria-label={mobileDrawer === 'chat' ? '边读边问' : '页码与章节导航'}
       >
+        {#if mobileDrawer === 'nav'}
         <div class="pane-head">
-          <span class="pane-title">{mobileDrawer === 'chat' ? '边读边问' : '导航'}</span>
+          <span class="pane-title">导航</span>
           <button type="button" class="pane-close" aria-label="关闭面板" onclick={() => (mobileDrawer = 'none')}>
             <Icon name="close" size={14} />
           </button>
         </div>
+        {/if}
         <div class="pane-body">
           {#if mobileDrawer === 'chat'}
             {#if LoadedChatPanel}
@@ -4450,7 +4576,7 @@
       </aside>
     {/if}
 
-    {#if showPageBar && effectivePageCount > 1}
+    {#if !focusMode && showPageBar && effectivePageCount > 1}
       <FloatingPageBar
         page={currentPage}
         pageCount={effectivePageCount}
@@ -4459,10 +4585,21 @@
       />
     {/if}
 
-    <!-- Floating reading dock: read aloud, focus, exercises in one pill; type settings on its own. -->
+    {#if !focusMode}
     <div class="reader-dock" role="group" aria-label="阅读工具">
+      {#if dockFolded}
+        {#if ttsState === 'idle'}
+          <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)}>•••</button>
+        {:else}
+          <button class="type-btn" title="点击暂停或继续，右键展开工具" aria-label={ttsState === 'playing' ? '暂停朗读' : '继续朗读'}
+            onclick={togglePlayPause} oncontextmenu={(e) => {e.preventDefault(); foldDock(false);}}>
+            <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={18}/>
+          </button>
+          <button class="unfold" aria-label="展开阅读工具" onclick={() => foldDock(false)}>＋</button>
+        {/if}
+      {:else}
       <div class="dock-pill">
-        {#if hasTts}
+        {#if !courseMode && hasTts}
           <StateButton
             class="dock-tts"
             mode={ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
@@ -4504,7 +4641,7 @@
           class="dock-btn"
           class:is-on={focusMode}
           aria-pressed={focusMode}
-          aria-label="专注模式：淡化当前段以外的正文，J / K 换段"
+          aria-label="专注模式，按 Esc 退出"
           title="专注模式（J / K 换段）"
           onclick={toggleFocusMode}
         >
@@ -4526,6 +4663,7 @@
           <span class="dock-label">专注</span>
         </button>
 
+        {#if exercisesAvailable}
         <button
           type="button"
           class="dock-btn"
@@ -4535,6 +4673,12 @@
         >
           <Icon name="sparkles" size={16} />
           <span class="dock-label">出题</span>
+        </button>
+        {/if}
+
+        <button type="button" class="dock-fold" aria-label="收起阅读工具" title="收起阅读工具" onclick={() => foldDock(true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
         </button>
       </div>
 
@@ -4602,7 +4746,9 @@
           </div>
         {/if}
       </div>
+      {/if}
     </div>
+    {/if}
   {/if}
 </div>
 
@@ -4623,8 +4769,8 @@
   <LoadedSelectionToolbar
     anchorRect={toolbarRect}
     copied={toolbarCopied}
-    onTranslate={handleToolbarTranslate}
-    onSpeak={handleToolbarSpeak}
+    onTranslate={courseMode ? undefined : handleToolbarTranslate}
+    onSpeak={courseMode ? undefined : handleToolbarSpeak}
     onCopy={handleToolbarCopy}
     articleId={article.id}
     articleTitle={article.title}
@@ -4724,10 +4870,11 @@
 
 <style>
   .reader-page {
-    min-height: 100dvh;
+    --reader-topbar-h: 58px;
+    --reader-top: calc(var(--titlebar-h, 0px) + var(--reader-topbar-h));
+    --reader-room: calc(100dvh - var(--reader-top));
+    min-height: calc(100dvh - var(--titlebar-h, 0px));
     background: var(--paper);
-    /* Room for the floating dock so the last lines never sit under it. */
-    padding-bottom: 120px;
   }
 
   /* ---- R2 三栏工作台 ---- */
@@ -4735,7 +4882,7 @@
     display: flex;
     align-items: stretch;
     gap: 0;
-    min-height: calc(100dvh - 60px);
+    min-height: var(--reader-room);
   }
 
   .pane-center {
@@ -4748,14 +4895,15 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    max-height: calc(100dvh - 60px);
+    height: var(--reader-room);
     position: sticky;
-    top: calc(var(--titlebar-h, 0px) + 60px);
+    top: var(--reader-top);
     background: var(--card);
     border-right: 1px solid var(--rule);
   }
 
   .pane-right {
+    max-width:max(280px, calc(100% - var(--dock-left) - 320px));
     border-right: none;
     border-left: 1px solid var(--rule);
   }
@@ -4905,8 +5053,7 @@
   }
 
   .reader-column.is-pdf-view .pdf-stage {
-    height: calc(100dvh - 82px);
-    min-height: 520px;
+    height: calc(var(--reader-room) - 28px);
   }
 
   .reader-column.is-split .reader-main {
@@ -5110,7 +5257,7 @@
 
   .aligned-pair-head {
     position: sticky;
-    top: calc(var(--titlebar-h, 0px) + 54px);
+    top: var(--reader-top);
     z-index: 8;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--aligned-trans-fr, 1fr));
@@ -5821,6 +5968,7 @@
     max-width: 85%;
     border-right: none;
     border-left: 1px solid var(--rule);
+    height:auto;
     max-height: none;
     position: static;
   }
@@ -5953,15 +6101,17 @@
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 72dvh;
+    top: auto;
+    max-height: min(72dvh, var(--reader-room));
     border-right: none;
     border-top: 1px solid var(--rule);
     border-radius: 16px 16px 0 0;
     box-shadow: var(--shadow-card);
   }
 
+  .pane-drawer.is-chat .pane-body { padding:0; min-height:0; overflow:hidden; }
   .pane-drawer.is-chat {
-    max-height: 86dvh;
+    max-height: min(86dvh, var(--reader-room));
   }
 
   .reader-topbar {
@@ -5972,7 +6122,7 @@
     align-items: center;
     gap: 12px;
     min-width: 0;
-    min-height: 54px;
+    height: var(--reader-topbar-h);
     padding: 10px 24px;
     background: color-mix(in srgb, var(--paper) 88%, transparent);
     backdrop-filter: blur(12px);
@@ -6009,7 +6159,7 @@
     transform: none;
   }
 
-  /* ---- 底部悬浮工具栏 ---- */
+  /* Reading dock */
   .reader-dock {
     position: fixed;
     left: 50%;
@@ -6537,7 +6687,6 @@
   @media (max-width: 719px) {
     .reader-topbar {
       padding: 4px 10px;
-      min-height: 50px;
       gap: 4px;
     }
 
@@ -6549,7 +6698,7 @@
     }
 
     .back-label {
-      display: none;
+      font-size: 12px;
     }
 
     .edge-top {
@@ -6623,7 +6772,7 @@
     }
 
     .reader-column.is-pdf-view .pdf-stage {
-      height: calc(100dvh - 78px);
+      height: calc(var(--reader-room) - 20px);
     }
 
     .reader-paper {
@@ -6725,5 +6874,71 @@
 
   .w-60 {
     width: 60%;
+  }
+  .reader-page.immersive { --reader-topbar-h: 0px; --dock-left: 0px !important; }
+  .immersive :global(.pdf-zoom-capsule), .immersive :global(.pdf-footer-hint),
+  .immersive .aligned-banner, .immersive .inline-trans-status, .immersive .kb-hint { display:none; }
+  .exit-focus, .chat-edge { position:fixed; z-index:32; }
+  .exit-focus {
+    top:calc(var(--titlebar-h, 0px) + 10px); left:12px; display:flex; align-items:center;
+    gap:10px; padding:5px 12px 5px 5px; border-radius:20px; font-size:12px;
+    background:var(--card); box-shadow:var(--shadow-soft); opacity:0;
+  }
+  .exit-focus.visible { opacity:.78; }
+  .exit-focus:hover, .exit-focus:focus-within { opacity:1; }
+  .chat-edge { inset:35% 0 35% auto; width:24px; overflow:hidden; }
+  .chat-edge span {
+    display:grid; place-items:center; height:58px; color:var(--paper); background:var(--green-800);
+    border-radius:32px 0 0 32px; transform:translateX(95%); font-size:13px;
+  }
+  .chat-edge:hover span, .chat-edge:focus-visible span { transform:none; }
+  @media (hover:none) { .chat-edge span { transform:none; } }
+  @media (prefers-reduced-motion:no-preference) {
+    .chat-edge span { transition: transform .18s ease; }
+    .exit-focus { transition: opacity .2s; }
+  }
+  .drag-glass {
+    pointer-events:none; position:fixed; inset:var(--reader-top) var(--preview) 0 var(--dock-left);
+    z-index:35; background:color-mix(in srgb,var(--paper) 68%,transparent);
+    border-right:3px solid var(--green-800); box-shadow:inset 1px 1px 1px #fff9, inset 0 -8px 30px #1232;
+  }
+  .drag-glass.chat-glass { inset:var(--reader-top) 0 0 auto; width:var(--preview); border:0; border-left:3px solid var(--green-800); }
+  @supports (backdrop-filter:blur(1px)) {
+    .drag-glass { backdrop-filter:blur(9px) saturate(145%); background:linear-gradient(125deg,#fffa,#fff2 36%,#fff6 72%,#fff3); }
+  }
+  .dock-fold {
+    display:inline-flex; align-items:center; justify-content:center; align-self:center;
+    width:28px; height:20px; margin:2px 0 0; padding:0; border:0; border-radius:10px;
+    background:transparent; color:var(--ink-3); cursor:pointer;
+  }
+  .dock-fold:hover { background:var(--paper-2); color:var(--ink); }
+  .dock-fold:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  @media (max-width:719px) { .dock-fold svg { rotate:90deg; } .dock-fold { width:20px; height:28px; margin:0 0 0 2px; } }
+  .unfold { position:absolute; top:-6px; right:-4px; background:var(--card); border-radius:50%; box-shadow:var(--shadow-soft); }
+  @media (min-width:720px) {
+    .reader-page:not(.immersive) .pane-center { padding-left:76px; }
+    .reader-page.folded:not(.immersive) .pane-center { padding-left:62px; }
+    .reader-dock {
+      left:calc(var(--dock-left) + 7px); bottom:auto; top:calc(var(--reader-top) + var(--reader-room) / 2);
+      translate:0 -50%; flex-direction:column; gap:6px;
+    }
+    .dock-pill { flex-direction:column; border-radius:26px; }
+    .dock-btn, .dock-pill :global(.dock-tts.has-label) { width:54px; padding:4px; justify-content:center; }
+    .dock-btn { flex-direction:column; height:auto; font-size:12px; gap:2px; }
+    .dock-pill :global(.dock-tts.has-label) { flex-direction:column; height:auto; font-size:12px; }
+    .dock-sep { width:28px; height:1px; }
+    .type-panel { bottom:0; left:calc(100% + 12px); right:auto; transform-origin:bottom left; }
+    .reader-dock .type-btn { width:48px; height:48px; }
+  }
+  @media (max-width:719px) {
+    .reader-page:not(.immersive) { padding-bottom:120px; --reader-topbar-h:50px; }
+    .topbar-btn-label, .aligned-top-badge { display:none; }
+    .topbar-tools { gap:2px; }
+    .reader-dock { gap:4px; max-width:calc(100vw - 12px); }
+    .dock-btn { padding:4px; }
+    .type-panel { right:0; max-width:calc(100vw - 24px); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .reader-dock, .type-panel { animation:none; }
   }
 </style>

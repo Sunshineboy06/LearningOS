@@ -1,7 +1,9 @@
 <script lang="ts">
+  import MissingOriginal from '../components/MissingOriginal.svelte';
+  let repairId = $state('');
   import { untrack } from 'svelte';
   import {
-    globalSearch,
+    globalSearch, listArticles,
     listSpaces,
     onSpacesChanged,
     type SearchHit,
@@ -141,6 +143,7 @@
     return counts;
   }
 
+  let unavailable = $state(new Set<string>());
   async function executeSearch(saveHistory = false) {
     const clean = query.trim();
     const seq = ++searchSeq;
@@ -161,7 +164,7 @@
 
     try {
       const needCountQuery = Boolean(activeTypes) && countKey !== lastCountCacheKey;
-      const [mainRes, allRes] = await Promise.all([
+      const [mainRes, allRes, shelf] = await Promise.all([
         globalSearch({
           query: clean,
           mode,
@@ -176,11 +179,12 @@
               ...(currentSpace ? { spaceId: currentSpace } : {}),
               topK: 200
             })
-          : Promise.resolve(null)
+          : Promise.resolve(null), listArticles()
       ]);
 
       if (seq !== searchSeq) return;
 
+      unavailable = new Set(shelf.filter(a => a.readability === 'missing-original').map(a => a.id));
       result = mainRes;
       if (!activeTypes) {
         typeCounts = computeCountsFromHits(mainRes.hits);
@@ -263,6 +267,7 @@
     if (query.trim()) {
       pushHistory(query.trim());
     }
+    if (hit.articleId && unavailable.has(hit.articleId)) {repairId = hit.articleId; return;}
     if (hit.route) {
       onNavigate(hit.route);
       return;
@@ -603,7 +608,7 @@
                 </div>
               </div>
 
-              <h3 class="hit-title">{hit.title}</h3>
+              <h3 class="hit-title">{#if hit.articleId && unavailable.has(hit.articleId)}【缺原件】{/if}{hit.title}</h3>
 
               {#if hit.snippet}
                 <p class="hit-snippet">{hit.snippet}</p>
@@ -629,6 +634,10 @@
     </section>
   {/if}
 </div>
+
+{#if repairId}
+  <MissingOriginal id={repairId} onClose={() => { repairId = ''; void executeSearch(); }} />
+{/if}
 
 <style>
   .page {

@@ -409,7 +409,7 @@
   .translation-card.is-desktop {
     border-radius: 4px 14px 14px 14px;
     padding: 18px 20px 16px;
-    max-height: min(calc(100dvh - 54px), 560px);
+    max-height: min(calc(100dvh - var(--titlebar-h, 0px) - 54px), 560px);
     animation: card-grow var(--duration-card) var(--ease-out-spring);
   }
 

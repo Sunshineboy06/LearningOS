@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scheduledCourses } from './spaces/examDates';
   import { tick } from 'svelte';
   import {
     listArticles,
@@ -134,7 +135,7 @@
     {
       id: 'page-review',
       group: 'pages',
-      title: '统一复习',
+      title: '背单词 · 今日复习',
       subtitle: '英语生词与知识闪卡 FSRS 间隔重复统一复习队列',
       meta: '#/review',
       keywords: 'review fsrs flashcards srs 复习 闪卡 记忆 间隔重复',
@@ -175,7 +176,7 @@
       id: 'page-exam',
       group: 'pages',
       title: '备考',
-      subtitle: '阶段测试与期末冲刺：范围、诊断、模考与考前清单',
+      subtitle: '设置考试范围，进行诊断、模考与考试冲刺',
       meta: '#/exam',
       keywords: 'exam prep final sprint 备考 考试 期末 冲刺 复习清单',
       icon: 'exam',
@@ -293,7 +294,7 @@
         id: `article-${article.id}`,
         group: 'articles',
         title: article.title,
-        subtitle: article.siteName || article.source || '阅读材料',
+        subtitle: article.readability === 'missing-original' ? '缺原件 · 点击补回' : article.siteName || article.source || '阅读材料',
         meta: metaParts.join(' · '),
         keywords: `${article.title} ${article.siteName ?? ''} ${article.source ?? ''} ${kindLabel} read article 材料 文章 阅读`,
         icon: 'library',
@@ -451,7 +452,7 @@
     loading = true;
     try {
       const [loadedSpaces, loadedArticles] = await Promise.all([
-        listSpaces({ includeArchived: false }),
+        listSpaces({ includeArchived: false }).then(scheduledCourses),
         listArticles()
       ]);
       if (seq !== loadSeq) return;

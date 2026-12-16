@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PassagePicker from './PassagePicker.svelte';
   import {
     getArticle,
     getListeningProgress,
@@ -82,7 +83,7 @@
 
   async function loadList() {
     const [list, words] = await Promise.all([listArticles(), listSavedWords()]);
-    articles = list.filter((a) => !a.spaceId).slice(0, 50);
+    articles = list.filter(a => a.role === 'english-reading' && a.readability === 'ok');
     if (!articleId && articles[0]) articleId = articles[0].id;
     const map = new Map<string, string>();
     for (const w of words) {
@@ -196,6 +197,7 @@
 {/if}
 
 <div class="listening">
+  <PassagePicker select={async id => { await loadList(); articleId = id;  }} />
   <div class="pick">
     <select class="v-input" bind:value={articleId} aria-label="选择文章">
       {#if articles.length === 0}<option value="">书架里还没有英文文章</option>{/if}

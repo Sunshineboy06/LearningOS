@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    deleteWritingAttempt,
+    deleteWritingAttempt, nextPracticePrompt, generatePracticePrompt,
     getEnglishErrorProfile,
     gradeWriting,
     listWritingAttempts,
@@ -27,6 +27,7 @@
 
   let level = $state<'cet4' | 'cet6'>('cet4');
   let prompt = $state('');
+  let promptTitle = $state('');
   let source = $state('');
   let text = $state('');
   let grading = $state(false);
@@ -53,6 +54,31 @@
     void refresh();
     return onEnglishChanged(() => void refresh());
   });
+
+  let generating = $state(false);
+  let generation: AbortController | null = null;
+  $effect(() => () => generation?.abort());
+
+  async function changePrompt(ai: boolean) {
+    if (grading || generating) return;
+    if (text.trim() && !confirm('换题会清空当前作答，继续吗？')) return;
+    generating = true;
+    error = '';
+    const controller = generation = new AbortController();
+    try {
+      const task = ai
+        ? await generatePracticePrompt({ kind, level, signal:controller.signal })
+        : await nextPracticePrompt({ kind, level });
+      if (controller.signal.aborted) return;
+      promptTitle = kind === 'cet_writing' ? task.title : '';
+      prompt = kind === 'cet_writing' ? task.body : task.title;
+      source = kind === 'zh_to_en' ? task.body : '';
+      text = '';
+      result = null;
+    } catch (e) {
+      if (!controller.signal.aborted) error = e instanceof Error ? e.message : '出题失败，请重试。';
+    } finally { generating = false; }
+  }
 
   async function grade() {
     if (!text.trim()) return;
@@ -85,6 +111,7 @@
   function reopen(a: WritingAttempt) {
     result = a;
     level = a.level;
+    promptTitle = '';
     prompt = a.prompt;
     source = a.source ?? '';
     text = a.text;
@@ -100,26 +127,35 @@
 </script>
 
 <div class="writing">
+  <div class="v-actions">
+    <button class="btn btn-sm" disabled={generating || grading} onclick={() => changePrompt(false)}>换一题</button>
+    {#if aiReady()}
+      <button class="btn btn-sm" disabled={generating || grading} onclick={() => changePrompt(true)}>AI 出题</button>
+    {/if}
+    {#if generating}<button class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
+    <span class="v-hint">换一题使用内置原创题，AI 出题会参考以往错因。</span>
+  </div>
   <div class="v-form-grid top">
     <label class="v-field">级别
-      <select bind:value={level}>
+      <select disabled={generating} bind:value={level}>
         <option value="cet4">四级</option>
         <option value="cet6">六级</option>
       </select>
     </label>
     <label class="v-field wide">{kind === 'cet_writing' ? '作文题目' : '题目说明（可不填）'}
-      <input bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'} />
+      {#if promptTitle}<strong>{promptTitle}</strong>{/if}
+      <textarea oninput={() => promptTitle = ''} rows={kind === 'cet_writing' ? 4 : 2} disabled={generating} bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'}></textarea>
     </label>
   </div>
   {#if kind === 'zh_to_en'}
-    <label class="v-field">中文原文<textarea bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea></label>
+    <label class="v-field">中文原文<textarea disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea></label>
   {/if}
   <label class="v-field">
     {kind === 'cet_writing' ? '我的作文' : '我的译文'}
-    <textarea class="essay" bind:value={text} rows="10" placeholder="先自己写完，再交给 AI 看"></textarea>
+    <textarea disabled={generating} class="essay" bind:value={text} rows="10" placeholder="先自己写完，再交给 AI 看"></textarea>
   </label>
   <div class="v-actions">
-    <button type="button" class="btn btn-primary" disabled={grading || !text.trim()} onclick={grade}>
+    <button type="button" class="btn btn-primary" disabled={generating || grading || !text.trim()} onclick={grade}>
       <Icon name="pen" size={15} />{grading ? '批改中…' : '批改'}
     </button>
     {#if grading}<button type="button" class="btn btn-sm" onclick={() => abort?.abort()}>停止</button>{/if}
@@ -193,7 +229,7 @@
       <ul class="v-list">
         {#each history.slice(0, 12) as a (a.id)}
           <li class="hist">
-            <button type="button" class="v-row" onclick={() => reopen(a)}>
+            <button type="button" class="v-row" disabled={generating || grading} onclick={() => reopen(a)}>
               <span class="v-row-main">
                 <span class="v-row-title">{a.prompt || a.source?.slice(0, 40) || a.text.slice(0, 60)}</span>
                 <span class="v-row-meta">

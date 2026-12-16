@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Guide from '../Guide.svelte';
   import { tick, untrack } from 'svelte';
   import {
     classifyInquiryGap,
@@ -35,7 +36,7 @@
   let lessons = $state<Record<string, Lesson>>({});
   let loading = $state(true);
   let spaceFilter = $state('');
-  let statusFilter = $state<InquiryStatus | ''>('');
+  let statusFilter = $state<InquiryStatus | 'general' | 'knowledge' | ''>('');
   let gapFilter = $state<GapKind | ''>('');
   let query = $state('');
   let expanded = $state<string | null>(null);
@@ -77,13 +78,14 @@
     const q = query.trim().toLowerCase();
     return items.filter((i) =>
       (!spaceFilter || i.spaceId === spaceFilter) &&
-      (!statusFilter || i.status === statusFilter) &&
-      (!gapFilter || i.gapKind === gapFilter) &&
+      (!statusFilter || (statusFilter === 'general' ? i.kind === 'general' :
+        i.kind !== 'general' && (statusFilter === 'knowledge' || i.status === statusFilter))) &&
+      (!gapFilter || (i.kind !== 'general' && i.gapKind === gapFilter)) &&
       (!q || i.text.toLowerCase().includes(q))
     );
   });
 
-  let openCount = $derived(items.filter((i) => i.status === 'open').length);
+  let openCount = $derived(items.filter((i) => i.kind !== 'general' && i.status === 'open').length);
 
   async function open(id: string, keepOpen = false) {
     if (expanded === id && !keepOpen) {
@@ -151,6 +153,7 @@
 </script>
 
 <div class="filters">
+  <Guide id="inquiry"/>
   <input class="v-input search" type="search" bind:value={query} placeholder="搜我问过的问题" aria-label="搜索问题" />
   <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">
     <option value="">全部课程</option>
@@ -158,11 +161,13 @@
   </select>
   <div class="chips" role="group" aria-label="按状态筛选">
     <button type="button" class="v-chip" aria-pressed={statusFilter === ''} onclick={() => (statusFilter = '')}>全部</button>
+    <button type="button" class="v-chip" aria-pressed={statusFilter === 'knowledge'} onclick={() => statusFilter = 'knowledge'}>知识卡点</button>
+    <button type="button" class="v-chip" aria-pressed={statusFilter === 'general'} onclick={() => {statusFilter = 'general'; gapFilter = '';}}>一般提问</button>
     {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
       <button type="button" class="v-chip" aria-pressed={statusFilter === id} onclick={() => (statusFilter = id as InquiryStatus)}>{label}</button>
     {/each}
   </div>
-  <select class="v-input narrow" bind:value={gapFilter} aria-label="按卡点类型筛选">
+  <select class="v-input narrow" disabled={statusFilter === 'general'} bind:value={gapFilter} aria-label="按卡点类型筛选">
     <option value="">全部卡点</option>
     {#each Object.entries(GAP_LABELS) as [id, label] (id)}<option value={id}>{label}</option>{/each}
   </select>
@@ -181,7 +186,7 @@
     在课堂、阅读或备考里问 AI 的每一个问题都会自动记在这里，按课程和时间归档，点开能回到当时的页面和对话。
   </div>
 {:else}
-  <p class="v-hint count">共 {items.length} 个问题，{openCount} 个还没验证。</p>
+  <p class="v-hint count">共 {items.length} 个问题，{openCount} 个卡点还没验证。</p>
   {#if filtered.length === 0}
     <p class="v-empty">没有符合筛选的问题。</p>
   {/if}
@@ -196,10 +201,11 @@
               <span>{shortDate(item.createdAt)}</span>
               {#if item.spaceId && spaceName[item.spaceId]}<span>{spaceName[item.spaceId]}</span>{/if}
               {#if item.lessonId && lessons[item.lessonId]}<span>{lessons[item.lessonId].title}</span>{/if}
-              {#if item.gapKind}<span>{GAP_LABELS[item.gapKind]}{item.gapSource === 'ai' ? '（AI 判断）' : ''}</span>{/if}
+              {#if item.kind !== 'general' && item.gapKind}<span>{GAP_LABELS[item.gapKind]}{item.gapSource === 'ai' ? '（AI 判断）' : ''}</span>{/if}
             </span>
           </span>
-          <span class="v-chip" class:is-ok={item.status !== 'open'} class:is-warn={item.status === 'open'}>{STATUS_LABELS[item.status]}</span>
+          {#if item.kind === 'general'}<span class="v-chip">一般提问</span>{:else}
+          <span class="v-chip" class:is-ok={item.status !== 'open'} class:is-warn={item.status === 'open'}>{STATUS_LABELS[item.status]}</span>{/if}
         </button>
         {#if expanded === item.id}
           <div class="detail">
@@ -214,6 +220,12 @@
               <p class="v-hint" role="status">正在找当时的回答…</p>
             {/if}
             <div class="detail-actions">
+              <select class="v-input gap-select" aria-label="问题类型" value={item.kind ?? 'knowledge'}
+                onchange={(e) => updateInquiry(item.id, {kind:e.currentTarget.value === 'general' ? 'general' : 'knowledge'}).catch(() => error = '更改类型失败，请重试。')}>
+                <option value="knowledge">知识卡点</option>
+                <option value="general">一般提问</option>
+              </select>
+              {#if item.kind !== 'general'}
               {#if item.status !== 'understood'}
                 <button type="button" class="btn btn-sm" onclick={() => setStatus(item, 'understood')}>懂了</button>
               {/if}
@@ -231,6 +243,7 @@
                 <button type="button" class="btn btn-sm btn-ghost" disabled={busy[item.id]} onclick={() => classify(item)}>
                   <Icon name="sparkles" size={13} />{busy[item.id] ? '判断中…' : '让 AI 判断'}
                 </button>
+              {/if}
               {/if}
               {#if from}
                 <button type="button" class="btn btn-sm btn-ghost" onclick={from.go}><Icon name="external" size={13} />{from.label}</button>

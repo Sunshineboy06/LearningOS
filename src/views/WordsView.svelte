@@ -10,6 +10,7 @@
     type SavedWord
   } from '../lib';
   import { EXAM_LABELS } from '../components/format';
+  import DictionaryBrowser from '../components/english/DictionaryBrowser.svelte';
   import Icon from '../components/Icon.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
 
@@ -135,7 +136,7 @@
       </p>
     </div>
   </header>
-
+  <h2 style="font-size:19px;margin-bottom:14px">我标记的生词</h2>
   {#if words.length > 0}
     <div class="toolbar">
       <div class="search-box">
@@ -237,7 +238,7 @@
                 {#each item.entry.tags as tag}
                   <span class="exam-chip">{EXAM_LABELS[tag] ?? tag}</span>
                 {/each}
-                <span class="context-count">{item.contexts.length} 处语境</span>
+                <span class="context-count">{item.contexts.filter(c => c.sentence).length} 处语境</span>
               </div>
             </div>
 
@@ -279,7 +280,7 @@
               {/if}
 
               <ul class="context-list">
-                {#each item.contexts as ctx}
+                {#each item.contexts.filter(c => c.sentence) as ctx}
                   <li class="context-item">
                     <p class="context-sentence">
                       <TextHighlight sentence={ctx.sentence} forms={item.entry.forms} />
@@ -294,6 +295,8 @@
                       </button>
                     {/if}
                   </li>
+                {:else}
+                  <li class="context-item">还没有阅读例句。阅读时再次标记这个词，就能在这里回看原句。</li>
                 {/each}
               </ul>
             </div>
@@ -302,6 +305,7 @@
       {/each}
     </ul>
   {/if}
+  <DictionaryBrowser marked={new Set(words.map(w => w.word.toLowerCase()))} />
 </div>
 
 {#if removedWord}

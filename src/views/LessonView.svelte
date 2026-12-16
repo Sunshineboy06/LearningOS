@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MissingOriginal from '../components/MissingOriginal.svelte';
+  let repairId = $state('');
   import { untrack } from 'svelte';
   import {
     addLessonAssets,
@@ -149,6 +151,7 @@
   }
 
   function openMaterial(id: string) {
+    if (materials.find(m => m.id === id)?.readability === 'missing-original') { repairId = id; return; }
     if (!openMats.includes(id)) openMats = [...openMats, id];
     const tab: PaneId = `m:${id}`;
     // Already shown beside the main pane: leave the layout alone.
@@ -555,7 +558,7 @@
             {#each linkedMaterials as m (m.id)}
               <li>
                 <button type="button" class="rail-link" title="在课堂里打开" aria-current={focusMat === m.id ? 'true' : undefined}
-                  onclick={() => openMaterial(m.id)}>{m.title}</button>
+                  onclick={() => openMaterial(m.id)}>{#if m.readability === 'missing-original'}【缺原件】{/if}{m.title}</button>
                 <button type="button" class="icon-btn tiny" aria-label="取消关联" onclick={() => unlinkMaterial(m.id)}>
                   <Icon name="close" size={11} />
                 </button>
@@ -566,7 +569,7 @@
         {#if unlinkedMaterials.length > 0}
           <select class="v-input rail-select" onchange={linkMaterial} aria-label="从课程资料关联">
             <option value="">从课程资料关联…</option>
-            {#each unlinkedMaterials as m (m.id)}<option value={m.id}>{m.title}</option>{/each}
+            {#each unlinkedMaterials as m (m.id)}<option value={m.id}>{#if m.readability === 'missing-original'}【缺原件】{/if}{m.title}</option>{/each}
           </select>
         {/if}
 
@@ -894,6 +897,10 @@
   </div>
 {/if}
 
+{#if repairId}
+  <MissingOriginal id={repairId} onClose={() => { repairId = '';  }} />
+{/if}
+
 <style>
   .workspace {
     display: grid;
@@ -901,7 +908,7 @@
     grid-template-rows: auto auto 1fr;
     grid-template-areas: 'head head head' 'msg msg msg' 'rail center side';
     gap: 0 18px;
-    min-height: 100vh;
+    min-height: calc(100dvh - var(--titlebar-h, 0px));
     padding: 18px var(--page-gutter, 24px) 40px;
     background: var(--paper, #edf3f9);
   }
@@ -992,7 +999,7 @@
   .draft-details { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
   .draft-details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
 
-  .side { grid-area: side; position: sticky; top: calc(var(--titlebar-h, 0px) + 12px); height: calc(100vh - 140px - var(--titlebar-h, 0px)); min-height: 420px;
+  .side { grid-area: side; position: sticky; top: calc(var(--titlebar-h, 0px) + 12px); height: calc(100dvh - 140px - var(--titlebar-h, 0px)); min-height: 420px;
     padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
 
   @media (max-width: 1100px) {

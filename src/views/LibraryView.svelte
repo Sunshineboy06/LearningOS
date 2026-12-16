@@ -1,4 +1,7 @@
 <script lang="ts">
+  import MissingOriginal from '../components/MissingOriginal.svelte';
+  let repairId = $state('');
+  let manageId = $state('');
   import {
     accountAvailable,
     bookmarkletSource,
@@ -232,8 +235,19 @@
     return null;
   }
 
+  let group = $state<'english-reading' | 'course-material'>('english-reading');
+
+  async function regroup(id: string, value: string) {
+    try {
+      await updateArticleMeta(id, {roleOverride: value === 'english-reading' || value === 'course-material' ? value : undefined});
+    } catch {
+      importError = '分组保存失败，请重试。';
+    }
+  }
+
   let filteredArticles = $derived(
     articles.filter((a) => {
+      if (a.role !== group) return false;
       if (filterSpaceId === '__none__' && a.spaceId) return false;
       if (filterSpaceId && filterSpaceId !== '__none__' && a.spaceId !== filterSpaceId) return false;
       if (filterSourceType && (a.sourceType ?? '') !== filterSourceType) return false;
@@ -323,7 +337,7 @@
     }
 
     savedFormSet = await savedForms();
-    await pickContinue(articleList);
+    await pickContinue(articleList.filter(a => a.role === 'english-reading' && a.readability === 'ok'));
     await refreshLastLocation();
   }
 
@@ -784,24 +798,24 @@
   }
 
   function onWindowDragEnter(e: DragEvent) {
-    if (!hasFiles(e)) return;
+    if (repairId || !hasFiles(e)) return;
     e.preventDefault();
     dragDepth += 1;
   }
 
   function onWindowDragOver(e: DragEvent) {
-    if (!hasFiles(e)) return;
+    if (repairId || !hasFiles(e)) return;
     e.preventDefault();
   }
 
   function onWindowDragLeave(e: DragEvent) {
-    if (!hasFiles(e)) return;
+    if (repairId || !hasFiles(e)) return;
     e.preventDefault();
     dragDepth = Math.max(0, dragDepth - 1);
   }
 
   function onWindowDrop(e: DragEvent) {
-    if (!hasFiles(e)) return;
+    if (repairId || !hasFiles(e)) return;
     e.preventDefault();
     dragDepth = 0;
     const file = e.dataTransfer?.files?.[0];
@@ -1151,7 +1165,7 @@
   {/if}
 
   <!-- Resume the most recently opened article -->
-  {#if lastLocation?.articleId}
+  {#if lastLocation?.articleId && articles.some(a => a.id === lastLocation?.articleId && a.readability === 'ok' && a.role === group)}
     {@const loc = lastLocation}
     {@const resumeId = lastLocation.articleId}
     <section aria-labelledby="resume-heading">
@@ -1182,7 +1196,14 @@
   <!-- Bookshelf -->
   <section aria-label="我的书架">
     <div class="list-head">
-      <h2>{hasActiveFilters ? `筛选结果 · ${filteredArticles.length} 篇` : '全部读物'}</h2>
+      <div class="space-chips" style="margin-right:auto" role="group" aria-label="书架分组">
+      {#each ['english-reading','course-material'] as const as role}
+        <button class="chip" class:is-on={group === role} aria-pressed={group === role} onclick={() => {group = role; filterSpaceId = ''; filterStudyStatus = ''; filterSourceType = '';}}>
+          {role === 'english-reading' ? '英文阅读' : '课程资料'} · {articles.filter(a => a.role === role).length}
+        </button>
+      {/each}
+    </div>
+    <h2 class:sr-only={!hasActiveFilters}>{hasActiveFilters ? `筛选结果 · ${filteredArticles.length} 篇` : '当前分组'}</h2>
       <button type="button" class="sub-link" aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}>
         {showFilters ? '收起筛选' : '筛选'} <Icon name={showFilters ? 'chevron-up' : 'chevron-down'} size={15} />
       </button>
@@ -1249,8 +1270,8 @@
       </div>
     {:else if filteredArticles.length === 0}
       <div class="empty-state tile">
-        <p class="empty-title">没有符合筛选条件的资料</p>
-        <p class="empty-desc">试着放宽课程、资料类型或学习状态筛选。</p>
+        <p class="empty-title">{hasActiveFilters ? '没有符合筛选条件的资料' : group === 'course-material' ? '还没有课程资料' : '还没有英文读物'}</p>
+        <p class="empty-desc">{hasActiveFilters ? '试着放宽课程、资料类型或学习状态筛选。' : '可以导入文件，或在另一组的资料卡片上更改分组。'}</p>
       </div>
     {:else}
       <div class="shelf">
@@ -1264,7 +1285,7 @@
                 class:is-file-cover={isFileMaterial(article)}
                 onmouseenter={() => onPreloadReader?.()}
                 onfocusin={() => onPreloadReader?.()}
-                onclick={() => onOpenArticle(article.id, article.lastPage)}
+                onclick={() => article.readability === 'missing-original' ? repairId = article.id : onOpenArticle(article.id, article.lastPage)}
               >
                 <BookCover {article} originLabel={articleOriginLabel(article)} />
               </button>
@@ -1307,6 +1328,7 @@
             </div>
 
             <div class="badges">
+              {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
               <span class={`badge st-${status}`}>{studyStatusLabel(article)}</span>
               {#if alignedCopyLabel(article)}
                 <span class="badge is-aligned">{alignedCopyLabel(article)}</span>
@@ -1327,30 +1349,44 @@
               <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
             </div>
 
-            {#if spaces.length}
-              <div class="book-actions">
-                <label class="sr-only" for={`assign-${article.id}`}>归属课程</label>
-                <select
-                  id={`assign-${article.id}`}
-                  disabled={assigningId === article.id}
-                  onchange={(e) => void assignSpace(article.id, e.currentTarget.value)}
+            <div class="book-foot">
+              <button
+                type="button"
+                class="book-manage-toggle"
+                aria-expanded={manageId === article.id}
+                aria-label={`整理《${article.title}》：分组与归属课程`}
+                onclick={() => (manageId = manageId === article.id ? '' : article.id)}
+              >整理 <span aria-hidden="true">{manageId === article.id ? '▴' : '▾'}</span></button>
+              {#if article.spaceId && onOpenSpace}
+                <button
+                  type="button"
+                  class="sub-link"
+                  onclick={() => onOpenSpace?.(article.spaceId as string)}
                 >
-                  <option value="" selected={!article.spaceId}>未归属课程</option>
-                  {#each spaces as space (space.id)}
-                    <option value={space.id} selected={article.spaceId === space.id}>{space.name}</option>
-                  {/each}
-                </select>
-                {#if article.spaceId && onOpenSpace}
-                  <button
-                    type="button"
-                    class="sub-link"
-                    onclick={() => onOpenSpace?.(article.spaceId as string)}
-                  >
-                    进入课程
-                  </button>
-                {/if}
-              </div>
-            {/if}
+                  进入课程
+                </button>
+              {/if}
+              {#if manageId === article.id}
+                <div class="book-actions">
+                  <select aria-label={`调整《${article.title}》的分组`} value={article.roleOverride ?? ''} onchange={e => regroup(article.id, e.currentTarget.value)}>
+                    <option value="">自动分组</option><option value="english-reading">英文阅读</option><option value="course-material">课程资料</option>
+                  </select>
+                  {#if spaces.length}
+                    <label class="sr-only" for={`assign-${article.id}`}>归属课程</label>
+                    <select
+                      id={`assign-${article.id}`}
+                      disabled={assigningId === article.id}
+                      onchange={(e) => void assignSpace(article.id, e.currentTarget.value)}
+                    >
+                      <option value="" selected={!article.spaceId}>未归属课程</option>
+                      {#each spaces as space (space.id)}
+                        <option value={space.id} selected={article.spaceId === space.id}>{space.name}</option>
+                      {/each}
+                    </select>
+                  {/if}
+                </div>
+              {/if}
+            </div>
           </div>
         {/each}
       </div>
@@ -1358,7 +1394,7 @@
   </section>
 
   <!-- 4. Continue reading: an excerpt of the article to pick up, and a 词条 card for one word in it -->
-  {#if continueArticle}
+  {#if group === 'english-reading' && continueArticle}
     {@const targetId = continueArticle.id}
     {@const targetPage = continueArticle.lastPage}
     {@const copy = CONTINUE_COPY[continueMode]}
@@ -1456,6 +1492,10 @@
     </footer>
   {/if}
 </div>
+
+{#if repairId}
+  <MissingOriginal id={repairId} onClose={() => { repairId = '';  }} />
+{/if}
 
 <style>
   /* Keep the reading space's floating words; the aurora/sky layers stay retired. */
@@ -2545,6 +2585,42 @@
   .book-actions select {
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  .book-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    margin-top: 6px;
+  }
+
+  .book-manage-toggle {
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 2px 4px;
+    cursor: pointer;
+  }
+
+  .book-manage-toggle span {
+    font-size: 10px;
+  }
+
+  .book-manage-toggle:hover {
+    color: var(--ink);
+    background: var(--paper-2);
+  }
+
+  .book-foot .book-actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 2px;
   }
 
   /* Continue Reading section */

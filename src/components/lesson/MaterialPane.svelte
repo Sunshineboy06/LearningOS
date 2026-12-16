@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    getArticle,
+    getArticle, getArticleReadability,
     getArticleBlob,
     getArticlePages,
     updateArticleMeta,
@@ -30,6 +30,7 @@
   let pages = $state<MaterialPage[]>([]);
   let numPages = $state(0);
   let loading = $state(true);
+  let absent = $state(false);
   let missing = $state(false);
   let textEl = $state<HTMLElement | null>(null);
 
@@ -37,15 +38,16 @@
     const id = articleId;
     let cancelled = false;
     loading = true;
-    missing = false;
+    missing = absent = false;
     article = null;
     pdf = null;
     pages = [];
     numPages = 0;
-    void Promise.all([getArticle(id), getArticleBlob(id).catch(() => undefined), getArticlePages(id).catch(() => [])])
-      .then(([a, blob, ps]) => {
+    void Promise.all([getArticle(id), getArticleBlob(id).catch(() => undefined), getArticlePages(id).catch(() => []), getArticleReadability(id)])
+      .then(([a, blob, ps, state]) => {
         if (cancelled) return;
         if (!a) { missing = true; return; }
+        if (state === 'missing-original') { absent = true; return; }
         article = a;
         const isPdf = blob && (blob.mimeType === 'application/pdf' || /\.pdf$/i.test(blob.fileName ?? ''));
         pdf = isPdf ? blob.data : null;
@@ -127,6 +129,8 @@
     <p class="v-hint">正在打开课件…</p>
   {:else if missing}
     <div class="v-empty"><strong>这份课件不在了</strong>它可能已经被删除。可以关掉这个标签。</div>
+  {:else if absent}
+    <button class="btn" onclick={() => onOpenInReader(articleId)}>缺原件 · 重新导入原件</button>
   {:else if article}
     <div class="mat-bar">
       <span class="mat-title" title={article.title}>{article.title}</span>
@@ -139,7 +143,7 @@
           <Icon name="back" size={13} />
         </button>
       {/if}
-      <button type="button" class="btn btn-sm btn-ghost" title="在完整阅读器里打开，可查词、双语对照" onclick={() => onOpenInReader(article!.id, paginated ? shownPage : undefined)}>
+      <button type="button" class="btn btn-sm btn-ghost" title="在完整阅读器里打开" onclick={() => onOpenInReader(article!.id, paginated ? shownPage : undefined)}>
         <Icon name="external" size={13} />阅读器
       </button>
     </div>

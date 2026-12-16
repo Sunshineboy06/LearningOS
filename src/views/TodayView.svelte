@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { scheduledCourses } from '../components/spaces/examDates';
+
+  let repairId = $state('');
   import {
     dueFlashcardCount,
     getHomeStats,
@@ -205,7 +208,7 @@
       return { label: '查看计划', detail: `${stats.pendingTasksCount} 项任务待完成`, open: () => onOpenSpace(course.id, 'plan') };
     }
     const material = articles
-      .filter(a => a.spaceId === course.id && (a.studyStatus ? a.studyStatus !== 'completed' : a.progress < 0.95))
+      .filter(a => a.readability === 'ok' && a.spaceId === course.id && (a.studyStatus ? a.studyStatus !== 'completed' : a.progress < 0.95))
       .sort((a, b) => Number(b.progress > 0) - Number(a.progress > 0) || b.updatedAt - a.updatedAt)[0];
     if (material) {
       return { label: material.progress ? '继续学习' : '阅读资料', detail: material.title, open: () => onOpenArticle(material.id, material.lastPage) };
@@ -221,6 +224,7 @@
       : { label: '添加资料', detail: '从第一份课件或笔记开始。', open: () => onOpenSpace(course.id, 'materials') };
   }
 
+  let unavailable = $state<ArticleSummary[]>([]);
   async function refresh(): Promise<void> {
     const seq = ++loadSeq;
     try {
@@ -228,13 +232,14 @@
       const [home, articles, spaces, flashcardsDue] = await Promise.all([
         getHomeStats(),
         listArticles(),
-        listSpaces(),
+        listSpaces().then(scheduledCourses),
         dueFlashcardCount()
       ]);
       if (seq !== loadSeq) return;
 
       const lastLocation = getLastLearningLocation();
-      const readingArticle = pickReadingArticle(articles.filter(a => !a.spaceId), lastLocation);
+      unavailable = articles.filter(a => a.readability === 'missing-original');
+      const readingArticle = pickReadingArticle(articles.filter(a => a.role === 'english-reading' && a.readability === 'ok'), lastLocation);
       const course = pickCourse(spaces, lastLocation, todayStr);
       const courseStats = course ? await getSpaceStats(course.id) : null;
       if (seq !== loadSeq) return;
@@ -407,6 +412,12 @@
   {:else}
     {@const book = data.readingArticle}
     {@const course = data.course}
+    {#if unavailable.length}
+      <details class="tile-card" style="padding:12px 18px;margin-bottom:16px">
+        <summary>缺原件 · {unavailable.length} 份资料未加入阅读安排</summary>
+        {#each unavailable as a}<button class="btn btn-sm" onclick={() => repairId = a.id}>{a.title} · 补回原件</button>{/each}
+      </details>
+    {/if}
     <section class="today-lines" aria-label="学习主线">
       <article class="line-card">
         <header>
@@ -525,6 +536,13 @@
     </section>
   {/if}
 </div>
+
+{#if repairId}
+  {#await import('../components/MissingOriginal.svelte') then module}
+    {@const MissingOriginal = module.default}
+    <MissingOriginal id={repairId} onClose={() => repairId = ''}/>
+  {/await}
+{/if}
 
 <style>
   .thread {

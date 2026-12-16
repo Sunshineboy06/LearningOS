@@ -60,6 +60,7 @@
   });
 
   $effect(() => {
+    if (article.readability === 'missing-original') { loading = false; return; }
     if (!visible || started) return;
     started = true;
     void loadCover();
@@ -139,7 +140,7 @@
         <span class="file-loading-kicker">{fileKindLabel}</span>
         <span class="file-fallback-title">{article.title}</span>
         <span class="file-fallback-meta">
-          共 {Math.max(article.pageCount ?? 1, 1)} 页 · 首页暂无法预览
+          {#if article.readability === 'missing-original'}缺原件 · 点击补回{:else}共 {Math.max(article.pageCount ?? 1, 1)} 页 · 首页暂无法预览{/if}
         </span>
       </div>
     {/if}

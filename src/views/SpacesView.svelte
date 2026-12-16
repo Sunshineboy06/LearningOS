@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { scheduledCourses } from '../components/spaces/examDates';
   import {
     archiveSpace,
     createSpace,
     deleteSpace,
     formatLocalDate,
     getSpaceStats,
-    listSpaces,
+    listSpaces, onExamPlansChanged,
     onArticlesChanged,
     onExamsChanged,
     onFlashcardsChanged,
@@ -63,7 +64,7 @@
   let formCategory = $state<SpaceCategory>('general');
   let formDescription = $state('');
   let formTargetScore = $state<string | number | null>('');
-  let formExamDate = $state('');
+
   let formFavorite = $state(false);
   let formError = $state('');
   let saving = $state(false);
@@ -98,7 +99,7 @@
   async function refresh() {
     const seq = ++loadSeq;
     try {
-      const list = await withTimeout(listSpaces({ includeArchived: true }), 8000);
+      const list = await withTimeout(listSpaces({ includeArchived: true }).then(scheduledCourses), 8000);
       const statsEntries = await Promise.all(
         list.map(async (sp) => [sp.id, await getSpaceStats(sp.id)] as const)
       );
@@ -118,6 +119,7 @@
   $effect(() => {
     void refresh();
     const unsubs = [
+      onExamPlansChanged(() => void refresh()),
       onSpacesChanged(() => void refresh()),
       onArticlesChanged(() => void refresh()),
       onKnowledgeChanged(() => void refresh()),
@@ -209,7 +211,7 @@
     formCategory = 'general';
     formDescription = '';
     formTargetScore = '';
-    formExamDate = '';
+
     formFavorite = false;
     formError = '';
     showModal = true;
@@ -221,7 +223,7 @@
     formCategory = sp.category;
     formDescription = sp.description;
     formTargetScore = sp.targetScore != null ? String(sp.targetScore) : '';
-    formExamDate = sp.examDate ?? '';
+
     formFavorite = sp.isFavorite;
     formError = '';
     showModal = true;
@@ -257,7 +259,6 @@
             category: formCategory,
             description: formDescription.trim(),
             targetScore,
-            examDate: formExamDate.trim() || null,
             isFavorite: formFavorite
           }),
           8000
@@ -270,7 +271,6 @@
             category: formCategory,
             description: formDescription.trim(),
             targetScore,
-            examDate: formExamDate.trim() || null,
             isFavorite: formFavorite
           }),
           8000
@@ -503,7 +503,7 @@
                   type="button"
                   class="goal-pill is-sprint"
                   class:is-urgent={daysLeft <= 14}
-                  title="进入期末冲刺总览"
+                  title="进入考试冲刺总览"
                   onclick={() => onOpenSpace(sp.id, 'overview', 'sprint')}
                 >
                   <Icon name="calendar" size={12} />
@@ -714,8 +714,11 @@
         </div>
 
         <div class="form-field">
-          <label for="sp-date">目标考试日期（可选）</label>
-          <input id="sp-date" type="date" class="field-input" bind:value={formExamDate} />
+          {#if editingSpace}
+            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview', 'sprint')}>设置考试</button>
+          {:else}
+            <p>创建后，在课程的「考试冲刺」中设置考试。</p>
+          {/if}
         </div>
 
         <div class="form-field">

@@ -25,7 +25,10 @@
     type AccountUser,
     type SyncStatus
   } from './lib';
-  import CommandPalette from './components/CommandPalette.svelte';
+  let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
+  $effect(() => {
+    if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
+  });
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
@@ -227,11 +230,11 @@
 
   function routeSection(r: Route): SectionKey | null {
     if (r.name === 'today') return 'today';
-    if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'english') return 'english';
+    if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'review' || r.name === 'english') return 'english';
     if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
     if (r.name === 'exam') return 'exam';
     if (r.name === 'footprints' || r.name === 'timeline' || r.name === 'analytics') return 'footprints';
-    if (r.name === 'review' || r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
+    if (r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
     if (r.name === 'settings' || r.name === 'privacy') return 'settings';
     return null;
   }
@@ -257,7 +260,7 @@
       case 'footprints':
         return '足迹';
       case 'review':
-        return '统一复习';
+        return '背单词';
       case 'words':
         return '英语词本';
       case 'sites':
@@ -295,6 +298,7 @@
   let route = $state<Route>(initialRoute);
 
   let readerOrigin = $state({ label: '书架', hash: '/reading' });
+  let directReader = $state(initialRoute.name === 'read');
   let privacyBackHash = $state('/settings');
   let dueTotal = $state(0);
   let unreadAlerts = $state(0);
@@ -386,7 +390,7 @@
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
   let LoadedSpaceDetail = $state<typeof import('./views/SpaceDetailView.svelte').default | null>(null);
-  let LoadedReview = $state<typeof import('./views/ReviewView.svelte').default | null>(null);
+  let LoadedReview = $state<typeof import('./views/VocabView.svelte').default | null>(null);
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
   let LoadedTimeline = $state<typeof import('./views/TimelineView.svelte').default | null>(null);
@@ -469,7 +473,7 @@
           LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
           break;
         case 'review':
-          LoadedReview = (await import('./views/ReviewView.svelte')).default;
+          LoadedReview = (await import('./views/VocabView.svelte')).default;
           break;
         case 'words':
           LoadedWords = (await import('./views/WordsView.svelte')).default;
@@ -589,6 +593,7 @@
   function commitRoute(next: Route) {
     moreDialog?.close();
     if (next.name === 'read' && route.name !== 'read') {
+      directReader = false;
       const ORIGIN_LABELS: Partial<Record<Route['name'], string>> = {
         'space-detail': '课程', lesson: '课堂', review: '复习', words: '词本', today: '今天',
         english: '英语训练', exam: '备考', footprints: '足迹', search: '检索'
@@ -759,6 +764,7 @@
     { key: 'library', name: 'library', label: '书架', icon: 'library', hash: '#/reading' },
     { key: 'sites', name: 'sites', label: '发现', icon: 'compass', hash: '#/sites' },
     { key: 'words', name: 'words', label: '词本', icon: 'words', hash: '#/words' },
+    { key: 'review', name: 'review', label: '背单词', icon: 'review', hash: '#/review' },
     { key: 'english', name: 'english', label: '训练', icon: 'pen', hash: '#/english' }
   ];
 
@@ -1066,6 +1072,7 @@
         articleId={activeArticleId}
         initialPage={activeArticlePage}
         backLabel={readerOrigin.label}
+        direct={directReader}
         onBack={() => navigate(readerOrigin.hash)}
         onGoSettings={goToSettings}
         onOpenSpace={openSpace}
@@ -1171,11 +1178,16 @@
     {/if}
   </main>
 
-  <CommandPalette
-    open={paletteOpen}
-    onClose={() => (paletteOpen = false)}
-    onNavigate={navigate}
-  />
+  {#if paletteModule}
+    {#await paletteModule then module}
+      {@const CommandPalette = module.default}
+      <CommandPalette open={paletteOpen} onClose={() => paletteOpen = false} onNavigate={navigate} />
+    {:catch}
+      {#if paletteOpen}
+        <button class="companion-hint" onclick={() => {paletteOpen = false; paletteModule = undefined;}}>快速跳转加载失败，点击关闭后重试</button>
+      {/if}
+    {/await}
+  {/if}
 
   {#if companionHint}
     <div class="companion-hint" role="status" aria-live="polite">
@@ -1449,6 +1461,8 @@
   .sheet-links .destination { padding-inline: 10px; gap: 8px; background: var(--paper); }
   .sheet-links b { padding: 0 4px; }
   .more-sheet .btn { margin-top: 20px; width: 100%; }
+  .is-reader:has(:global(.reader-page.immersive)) .bottom-tabs { display:none; }
+  .is-reader:has(:global(.reader-page.immersive)) .main-area { padding-bottom:0; }
   .bottom-tabs {
     display: none;
   }

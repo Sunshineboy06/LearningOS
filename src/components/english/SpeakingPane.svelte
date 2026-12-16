@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PassagePicker from './PassagePicker.svelte';
   import {
     buildSpeakingPrompt,
     listArticles,
@@ -42,7 +43,7 @@
 
   async function refresh() {
     const [a, r] = await Promise.all([listArticles(), listSpeakingReviews()]);
-    articles = a.filter((x) => !x.spaceId).slice(0, 40);
+    articles = a.filter(a => a.role === 'english-reading' && a.readability === 'ok');
     reviews = r;
     if (!articleId && articles[0]) articleId = articles[0].id;
   }
@@ -110,6 +111,7 @@
     沉浸口语不重复造轮子：这里按你刚读的文章、最近的生词和常犯的错误，生成一段专属提示词。贴给 ChatGPT 或 Gemini 的语音模式聊完，再把对话贴回来复盘。
   </p>
 
+  <PassagePicker select={async id => { await refresh(); articleId = id; prompt = ''; }} />
   <ol class="steps">
     <li>
       <h3>选素材</h3>

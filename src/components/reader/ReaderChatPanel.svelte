@@ -774,6 +774,7 @@
 
 <style>
   .chat-panel {
+    overflow: hidden;
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -1299,6 +1300,7 @@
   }
 
   .chat-composer {
+    flex: 0 0 auto;
     display: flex;
     align-items: flex-end;
     gap: 8px;

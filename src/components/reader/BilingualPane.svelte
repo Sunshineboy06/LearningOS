@@ -1206,7 +1206,7 @@
 
   .bp-toolbar {
     position: sticky;
-    top: calc(var(--titlebar-h, 0px) + 60px);
+    top: var(--reader-top);
     z-index: 6;
     display: flex;
     flex-direction: column;

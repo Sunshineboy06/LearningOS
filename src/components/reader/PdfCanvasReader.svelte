@@ -678,7 +678,7 @@
     flex-direction: column;
     width: 100%;
     height: 100%;
-    min-height: 520px;
+    min-height: 0;
     background: color-mix(in srgb, var(--paper) 78%, var(--rule));
     border-radius: 10px;
     overflow: hidden;
