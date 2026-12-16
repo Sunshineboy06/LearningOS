@@ -20,12 +20,27 @@
     refreshNotifications,
     saveSectionRoute,
     unreadNotificationCount,
+    isDesktopShell,
+    onDesktopOpenCompanion,
     type AccountUser,
     type SyncStatus
   } from './lib';
   import CommandPalette from './components/CommandPalette.svelte';
+  import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
-  import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, toggleCompanion } from './components/companionHotkey';
+  import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
+
+  // Desktop shell (Tauri): the window has no native frame, so we draw a title bar and reserve
+  // its height for everything anchored to the top of the viewport via --titlebar-h.
+  const desktopShell = isDesktopShell();
+  if (desktopShell) document.documentElement.style.setProperty('--titlebar-h', '32px');
+  $effect(() => {
+    if (!desktopShell) return;
+    // Global Ctrl+Shift+J summons the window; always open (never close) the companion.
+    return onDesktopOpenCompanion(() => {
+      if (!openCompanion()) showCompanionHint();
+    });
+  });
   import { formatRelativeTime } from './components/format';
   import Icon, { type IconName } from './components/Icon.svelte';
   import { applyUpdate, offline } from './components/offline.svelte';
@@ -938,7 +953,10 @@
   });
 </script>
 
-<div class="app-shell" class:is-reader={isReader}>
+<div class="app-shell" class:is-reader={isReader} class:has-titlebar={desktopShell}>
+  {#if desktopShell}
+    <DesktopTitlebar />
+  {/if}
   {#if showSolarJourney}
     <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
   {/if}
@@ -1259,6 +1277,9 @@
     position: relative;
     isolation: isolate;
   }
+  .app-shell.has-titlebar {
+    padding-top: var(--titlebar-h);
+  }
   .app-shell:not(.is-reader) {
     padding-left: var(--side);
     --content-max: 1280px;
@@ -1273,7 +1294,7 @@
   }
   .topbar {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: var(--titlebar-h, 0px) auto 0 0;
     z-index: 25;
     overflow-y: auto;
     display: flex;

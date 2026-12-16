@@ -25,6 +25,16 @@ export function toggleCompanion(): boolean {
   return true;
 }
 
+/** Open (never close) the companion of the page on screen; false when no page offers one. */
+export function openCompanion(): boolean {
+  const toggle = toggles.at(-1);
+  if (!toggle) return false;
+  // A toggle returns false when it just closed the panel: toggle once more to reopen it.
+  if (toggle() === false) toggle();
+  focusCompanionInput();
+  return true;
+}
+
 /** Ctrl+J (Cmd+J on macOS), without Alt or Shift. */
 export function isCompanionShortcut(e: KeyboardEvent): boolean {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j';

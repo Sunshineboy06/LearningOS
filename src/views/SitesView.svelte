@@ -207,7 +207,7 @@
 
   .cat-nav {
     position: sticky;
-    top: 24px;
+    top: calc(var(--titlebar-h, 0px) + 24px);
     display: flex;
     flex-direction: column;
     gap: 2px;

@@ -657,7 +657,7 @@
   .runner { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--rule); background: var(--paper-2); }
   .runner-head { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--ink-3); }
   .runner-head > :first-child { font-weight: 600; color: var(--ink-2); margin-right: auto; }
-  .mock-head { position: sticky; top: 0; z-index: 1; background: var(--paper-2); padding: 4px 0; }
+  .mock-head { position: sticky; top: var(--titlebar-h, 0px); z-index: 1; background: var(--paper-2); padding: 4px 0; }
   .timer { font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
   .timer.is-low { color: var(--phase-sunset-accent, #d9705a); }
   .fb { padding: 10px 14px; border-radius: 10px; border-left: 3px solid var(--phase-sunset-accent, #d9705a); background: var(--paper); font-size: 14px; line-height: 1.65; }

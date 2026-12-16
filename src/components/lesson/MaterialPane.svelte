@@ -176,7 +176,7 @@
 
 <style>
   .mat { display: flex; flex-direction: column; gap: 10px; min-width: 0; outline: none; }
-  .mat-bar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 2; padding: 6px 0; background: var(--paper, #edf3f9); }
+  .mat-bar { display: flex; align-items: center; gap: 6px; position: sticky; top: var(--titlebar-h, 0px); z-index: 2; padding: 6px 0; background: var(--paper, #edf3f9); }
   .mat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 14px; color: var(--ink); }
   .mat-page { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 72px; text-align: center; }
   .icon-btn.tiny { width: 26px; height: 26px; }

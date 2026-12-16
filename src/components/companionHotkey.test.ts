@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCompanionShortcut, registerCompanionToggle, toggleCompanion } from './companionHotkey';
+import { isCompanionShortcut, openCompanion, registerCompanionToggle, toggleCompanion } from './companionHotkey';
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
 
@@ -24,5 +24,16 @@ describe('companion hotkey', () => {
     offA();
     expect(toggleCompanion()).toBe(false);
     expect(calls).toEqual(['b', 'a']);
+  });
+
+  it('openCompanion opens a closed panel and keeps an open one open', () => {
+    expect(openCompanion()).toBe(false);
+    let open = false;
+    const off = registerCompanionToggle(() => (open = !open));
+    expect(openCompanion()).toBe(true);
+    expect(open).toBe(true);
+    expect(openCompanion()).toBe(true);
+    expect(open).toBe(true);
+    off();
   });
 });

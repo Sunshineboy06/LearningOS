@@ -46,7 +46,10 @@ const FUNCTIONS = [
   // W1
   'getExamPracticeOverview', 'generateExamQuestions', 'startExamDiagnostic', 'getExamDrillQueue', 'assembleExamMock',
   // W4
-  'updateMemory', 'isMemoryEnabled', 'setMemoryEnabled'
+  'updateMemory', 'isMemoryEnabled', 'setMemoryEnabled',
+  // V3a desktop shell
+  'isDesktopShell', 'minimizeWindow', 'toggleMaximizeWindow', 'isWindowMaximized', 'closeWindow',
+  'startWindowDragging', 'onWindowMaximizedChanged', 'onDesktopOpenCompanion'
 ] as const;
 
 describe('public contract', () => {

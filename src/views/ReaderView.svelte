@@ -4750,7 +4750,7 @@
     min-height: 0;
     max-height: calc(100dvh - 60px);
     position: sticky;
-    top: 60px;
+    top: calc(var(--titlebar-h, 0px) + 60px);
     background: var(--card);
     border-right: 1px solid var(--rule);
   }
@@ -5110,7 +5110,7 @@
 
   .aligned-pair-head {
     position: sticky;
-    top: 54px;
+    top: calc(var(--titlebar-h, 0px) + 54px);
     z-index: 8;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--aligned-trans-fr, 1fr));
@@ -5966,7 +5966,7 @@
 
   .reader-topbar {
     position: sticky;
-    top: 0;
+    top: var(--titlebar-h, 0px);
     z-index: 20;
     display: flex;
     align-items: center;

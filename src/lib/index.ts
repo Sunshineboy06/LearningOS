@@ -681,3 +681,15 @@ export {
 } from './exam-practice';
 // Its types (ExamWeakSpot, ExamPracticeOverview, ExamDrillItem, ExamScopeOptions,
 // GenerateExamQuestionsOptions, GenerateExamQuestionsResult, ScopedQuestion) are in types.ts.
+
+// Desktop shell (V3a, Tauri). Every function is a no-op / false outside the desktop app.
+export {
+  isDesktopShell, // () => boolean
+  minimizeWindow, // () => Promise<void>
+  toggleMaximizeWindow, // () => Promise<void>
+  isWindowMaximized, // () => Promise<boolean>
+  closeWindow, // () => Promise<void>
+  startWindowDragging, // () => Promise<void>
+  onWindowMaximizedChanged, // (cb) => Promise<unsubscribe>
+  onDesktopOpenCompanion // (cb) => unsubscribe   global Ctrl+Shift+J
+} from './desktop-api';

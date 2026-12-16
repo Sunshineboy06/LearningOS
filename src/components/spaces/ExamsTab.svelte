@@ -2263,7 +2263,7 @@
 
   .exam-sticky-bar {
     position: sticky;
-    top: 64px;
+    top: calc(var(--titlebar-h, 0px) + 64px);
     z-index: 10;
     display: flex;
     align-items: center;

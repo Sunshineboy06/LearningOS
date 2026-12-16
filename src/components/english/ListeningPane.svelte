@@ -298,7 +298,7 @@
   .rung .n { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; font-size: 11.5px; background: var(--paper-2); border: 1px solid var(--rule); }
   .rung.is-done .n { background: var(--success, #2ba882); color: #fff; border-color: transparent; }
   .rung.is-current { border-color: var(--ink); color: var(--ink); background: var(--paper-2); }
-  .player { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 10px 0; background: var(--paper, #edf3f9); }
+  .player { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: var(--titlebar-h, 0px); z-index: 2; padding: 10px 0; background: var(--paper, #edf3f9); }
   .rate { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
   .rate .v-input { width: auto; padding: 4px 8px; }
   .spacer { flex: 1; }

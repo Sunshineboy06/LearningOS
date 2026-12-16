@@ -974,7 +974,7 @@
   .board-picker { display: flex; gap: 6px; flex-wrap: wrap; }
   .board-tab[aria-selected='true'] { background: var(--ink); color: var(--paper-2, #fff); border-color: var(--ink); }
   .board-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-  .board-original { margin: 0; position: sticky; top: 12px; }
+  .board-original { margin: 0; position: sticky; top: calc(var(--titlebar-h, 0px) + 12px); }
   .board-original img { width: 100%; border-radius: 10px; border: 1px solid var(--rule); background: #222; }
   .board-text { display: flex; flex-direction: column; gap: 10px; }
   .board-toggle { display: flex; gap: 6px; }
@@ -992,7 +992,7 @@
   .draft-details { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
   .draft-details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
 
-  .side { grid-area: side; position: sticky; top: 12px; height: calc(100vh - 140px); min-height: 420px;
+  .side { grid-area: side; position: sticky; top: calc(var(--titlebar-h, 0px) + 12px); height: calc(100vh - 140px - var(--titlebar-h, 0px)); min-height: 420px;
     padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
 
   @media (max-width: 1100px) {

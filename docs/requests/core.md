@@ -47,3 +47,5 @@ Core 已在 `src/lib/desktop.ts` 实现桌面壳探测、窗口控制、全局�
 3. 全局快捷键与原生拖入：
    - 在协调者接入 `onDesktopOpenCompanion` 之前，`desktop.ts` 已在收到 Rust `desktop:open-companion` 事件时兜底向 `window` 派发 `Ctrl+J` 键盘事件触发 `App.svelte` 现有逻辑；接入 `onDesktopOpenCompanion` 后可直接确保在唤起窗口时打开伴学（而非在已打开时误关闭）。
    - `desktop.ts` 已监听原生 `onDragDropEvent` 并按命中坐标派发标准 `DragEvent('drop')`（无局部接管区时自动对文档调 `importFile`）；若需要在课堂页/特定区域自定义行为，可直接使用 `onDesktopFileDrop`。
+
+> 协调者 2026-12-16：已处理，见 `docs/reports/ui-V3a.md`。导出走懒加载包装 `src/lib/desktop-api.ts`；`onDesktopFileDrop` / `DesktopConfig` 暂不导出。
