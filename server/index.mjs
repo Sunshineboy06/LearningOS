@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
+import https from 'node:https';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -56,11 +57,14 @@ function staticApp(app,token) {
   };
 }
 
+const TAURI_ORIGINS = new Set(['http://tauri.localhost', 'https://tauri.localhost']);
+const AI_RESPONSE_HEADERS = ['content-type', 'content-encoding', 'retry-after'];
+
 // Only relay to an explicitly selected local launcher. No cookies, data token or user API keys.
 function forwardGateway(req, res, route, port, fail) {
   const host = '127.0.0.1:' + port;
-  const headers = { origin:'http://' + host };
-  for (const key of ['content-length','content-type','accept','x-lo-gateway','sec-fetch-site']) {
+  const headers = { origin:'http://' + host, 'sec-fetch-site':'same-origin' };
+  for (const key of ['content-length','content-type','accept','x-lo-gateway']) {
     if (req.headers[key] !== undefined) headers[key] = req.headers[key];
   }
   const upstream = http.request({ host:'127.0.0.1', port, path:route, method:req.method, headers }, incoming => {
@@ -76,6 +80,58 @@ function forwardGateway(req, res, route, port, fail) {
   upstream.setTimeout(60000, () => upstream.destroy(new Error('timeout')));
   upstream.on('error',fail);
   res.on('close', () => upstream.destroy());
+  req.pipe(upstream);
+}
+
+// Desktop-only authenticated forwarder for user-configured AI endpoints so WebView CSP stays locked down.
+function forwardAi(req, res, serverPort) {
+  const rawTarget = String(req.headers['x-ai-target'] ?? '').trim();
+  let target;
+  try { target = new URL(rawTarget); } catch { requireValid(false,'AI 接口地址无效'); }
+  requireValid((target.protocol === 'http:' || target.protocol === 'https:') &&
+    !target.username && !target.password && !target.hash &&
+    target.pathname.endsWith('/chat/completions'), 'AI 接口地址无效');
+  if (['127.0.0.1','localhost','[::1]'].includes(target.hostname)) {
+    const targetPort = Number(target.port || (target.protocol === 'https:' ? 443 : 80));
+    requireValid(targetPort !== serverPort, 'AI 接口不能指向本地数据服务本身');
+  }
+  const headers = {};
+  for (const key of ['content-length','content-type','accept']) {
+    if (req.headers[key] !== undefined) headers[key] = req.headers[key];
+  }
+  const aiAuth = req.headers['x-ai-authorization'];
+  if (typeof aiAuth === 'string' && aiAuth.trim()) headers.authorization = aiAuth;
+  const send = target.protocol === 'https:' ? https.request : http.request;
+  const fail = (status, code, message) => {
+    if (res.destroyed || res.writableEnded) return;
+    if (res.headersSent) { res.destroy(); return; }
+    res.statusCode = status;
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    res.end(JSON.stringify({ error:{ code, message } }));
+  };
+  const upstream = send({
+    protocol:target.protocol,
+    hostname:target.hostname.replace(/^\[|\]$/g,''),
+    port:target.port || (target.protocol === 'https:' ? 443 : 80),
+    path:target.pathname + target.search,
+    method:'POST',
+    headers
+  }, incoming => {
+    const outHeaders = {};
+    for (const key of AI_RESPONSE_HEADERS) {
+      if (incoming.headers[key] !== undefined) outHeaders[key] = incoming.headers[key];
+    }
+    res.writeHead(incoming.statusCode ?? 502, outHeaders);
+    incoming.on('error', () => fail(502,'AI_FORWARD','无法读取 AI 服务的响应')).pipe(res);
+  });
+  upstream.setTimeout(60000, () => {
+    fail(504,'AI_TIMEOUT','AI 服务响应超时，请稍后再试');
+    upstream.destroy();
+  });
+  const cancel = () => { if (!upstream.destroyed) upstream.destroy(); };
+  req.once('aborted', cancel);
+  res.once('close', cancel);
+  upstream.on('error', () => fail(502,'AI_OFFLINE','无法连接 AI 服务，请检查接口地址与网络'));
   req.pipe(upstream);
 }
 
@@ -105,6 +161,23 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       const host = req.headers.host;
       const port = server.address().port;
       requireValid(host === '127.0.0.1:' + port || host === 'localhost:' + port,'主机地址无效',403,'HOST');
+      const origin = req.headers.origin;
+      const sameOrigin = 'http://' + host;
+      const tauriOrigin = typeof origin === 'string' && TAURI_ORIGINS.has(origin) ? origin : null;
+      const allowedOrigin = origin === sameOrigin || !!tauriOrigin;
+      if (tauriOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', tauriOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers',
+          'Authorization, Content-Type, Accept, X-LO-Gateway, X-AI-Target, X-AI-Authorization');
+        res.setHeader('Access-Control-Max-Age', '600');
+      }
+      if (req.method === 'OPTIONS') {
+        requireValid(allowedOrigin,'请求来源无效',403,'ORIGIN');
+        res.statusCode = 204;
+        return res.end();
+      }
       const get = req.method === 'GET';
       requireValid(req.url.startsWith('/') && !req.url.startsWith('//'));
       const url = new URL('http://' + host + req.url);
@@ -113,7 +186,7 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       if (route.startsWith('/gw/') && gatewayPort) {
         const target = integer(gatewayPort,0,65535);
         requireValid(target && target !== port,'网关端口配置无效');
-        requireValid((get && !req.headers.origin || req.headers.origin === 'http://' + host) &&
+        requireValid(((get && !origin) || allowedOrigin) &&
           (get || req.method === 'POST') && !req.headers['transfer-encoding'],'请求来源无效',403,'ORIGIN');
         return forwardGateway(req,res,route,target,() => {
           if (res.headersSent || res.destroyed) return;
@@ -131,7 +204,8 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         dataDir:auth ? root : null, ...(auth ? { migratedAt:Number(store.meta('migratedAt')) || undefined } : {}) });
       requireValid(auth,'本地服务令牌无效',401,'TOKEN');
       if (!get) {
-        requireValid(req.headers.origin === 'http://' + host,'请求来源无效',403,'ORIGIN');
+        requireValid(allowedOrigin,'请求来源无效',403,'ORIGIN');
+        if (req.method === 'POST' && endpoint === '/ai-forward') return forwardAi(req,res,port);
         requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
       }
       if (get && endpoint === '/counts') return json(store.counts());

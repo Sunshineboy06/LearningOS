@@ -1,0 +1,4 @@
+/target
+/binaries/*.exe
+/resources/server
+/gen/schemas

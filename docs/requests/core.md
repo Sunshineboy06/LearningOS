@@ -26,3 +26,24 @@ Public signatures and types stay the same.
 ## core-V1 搜索跳转
 
 核心已按交接文档返回 `/spaces/<id>?tab=lessons&lesson=<id>`。当前 App.svelte 的课程路由只读 tab 和 mode，课堂详情使用 `/lessons/<id>`。请协调者将带 lesson 参数的课程路由映射到对应课堂详情，或明确能否统一改用详情地址。SearchView.svelte 的筛选标签也请补上课堂、提问和笔记。
+
+## core-V3a 桌面壳导出与一体化标题栏
+
+Core 已在 `src/lib/desktop.ts` 实现桌面壳探测、窗口控制、全局快捷键监听与原生拖入桥接（全部懒加载 `@tauri-apps/api/*`，非桌面环境零运行时开销）。请协调者在 `src/lib/index.ts`（及 `src/lib/contract.test.ts`）中导出以下签名，并在界面接入：
+
+1. 建议从 `src/lib/index.ts` 新增导出（来源 `./desktop`）：
+   - `isDesktopShell: () => boolean`
+   - `minimizeWindow: () => Promise<void>`
+   - `toggleMaximizeWindow: () => Promise<void>`
+   - `isWindowMaximized: () => Promise<boolean>`
+   - `closeWindow: () => Promise<void>`
+   - `startWindowDragging: () => Promise<void>`
+   - `onWindowMaximizedChanged: (cb: (maximized: boolean) => void) => Promise<() => void>`
+   - `onDesktopOpenCompanion: (cb: () => void) => () => void`
+   - `onDesktopFileDrop: (cb: (files: File[]) => boolean | void | Promise<boolean | void>) => () => void`
+   - `export type { DesktopConfig } from './desktop'`（如需显示端口/快捷键状态，也可按需导出 `getDesktopConfig`）
+2. 一体化无边框标题栏界面：
+   - `src-tauri/tauri.conf.json` 已设置 `decorations: false`，请协调者在 `src/App.svelte` 顶栏/工作区顶部加入仅在 `isDesktopShell()` 为 `true` 时显示的一体化标题栏（拖拽区使用 `data-tauri-drag-region` 或 `onpointerdown` 调 `startWindowDragging()`，右侧放最小化、最大化/还原、关闭按钮）。
+3. 全局快捷键与原生拖入：
+   - 在协调者接入 `onDesktopOpenCompanion` 之前，`desktop.ts` 已在收到 Rust `desktop:open-companion` 事件时兜底向 `window` 派发 `Ctrl+J` 键盘事件触发 `App.svelte` 现有逻辑；接入 `onDesktopOpenCompanion` 后可直接确保在唤起窗口时打开伴学（而非在已打开时误关闭）。
+   - `desktop.ts` 已监听原生 `onDragDropEvent` 并按命中坐标派发标准 `DragEvent('drop')`（无局部接管区时自动对文档调 `importFile`）；若需要在课堂页/特定区域自定义行为，可直接使用 `onDesktopFileDrop`。

@@ -1,3 +1,9 @@
+import {
+  desktopServiceOrigin,
+  getDesktopConfig,
+  isDesktopShell,
+  isTauriOrigin
+} from './desktop-env';
 import { isProviderUsable, gatewayProviders, forgetGateway } from './gateway';
 import { resolveTierProvider } from './model-tiers';
 import { CORS_PROXY_HOSTS } from './ai-hosts';
@@ -126,7 +132,7 @@ export function chatEndpoint(baseUrl: string): string {
     const target = new URL(clean);
     const here = new URL(location.href);
     if (target.protocol === 'http:' && isLoopback(target.hostname) && isLoopback(here.hostname) &&
-      /^\/gw\/(workbuddy|trae|codearts)\/v1$/.test(target.pathname)) {
+      /^\/gw\/(workbuddy|workbuddy-intl|trae|codearts)\/v1$/.test(target.pathname)) {
       return new URL(target.pathname + '/chat/completions', here.origin).href;
     }
     if (target.protocol === 'https:' && CORS_PROXY_HOSTS.includes(target.hostname) && isLoopback(here.hostname)) {
@@ -147,6 +153,84 @@ export function chatEndpoint(baseUrl: string): string {
     // Not a parseable URL: let fetch report it.
   }
   return direct;
+}
+
+function buildBrowserAiFetchRequest(
+  baseUrl: string,
+  apiKey: string,
+  isGateway: boolean | undefined,
+  hosted: string | undefined,
+  proxySession: AbortSignal | undefined,
+  extraHeaders?: Record<string, string>
+): { url: string; init: Omit<RequestInit, 'body' | 'signal'> } {
+  return {
+    url: proxySession ? hosted! : chatEndpoint(baseUrl),
+    init: {
+      method: 'POST',
+      headers: {
+        ...(isGateway ? { 'X-LO-Gateway': '1' } : { Authorization: `Bearer ${apiKey}` }),
+        'Content-Type': 'application/json',
+        ...extraHeaders,
+        ...(proxySession ? { 'X-LO-Client': '1' } : {})
+      },
+      ...(isGateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
+      credentials: isGateway ? 'omit' : proxySession ? 'same-origin' : undefined
+    }
+  };
+}
+
+async function buildDesktopAiFetchRequest(
+  baseUrl: string,
+  apiKey: string,
+  isGateway: boolean | undefined,
+  hosted: string | undefined,
+  proxySession: AbortSignal | undefined,
+  extraHeaders?: Record<string, string>
+): Promise<{ url: string; init: Omit<RequestInit, 'body' | 'signal'> }> {
+  const cfg = await getDesktopConfig();
+  const origin = desktopServiceOrigin(cfg);
+  if (origin) {
+    const clean = baseUrl.trim().replace(/\/+$/, '');
+    if (isGateway) {
+      let gwPath = '';
+      try {
+        gwPath = new URL(clean).pathname;
+      } catch {
+        // Fall through to direct endpoint.
+      }
+      if (/^\/gw\/(workbuddy|workbuddy-intl|trae|codearts)\/v1$/.test(gwPath)) {
+        return {
+          url: `${origin}${gwPath}/chat/completions`,
+          init: {
+            method: 'POST',
+            headers: { 'X-LO-Gateway': '1', 'Content-Type': 'application/json', ...extraHeaders },
+            mode: 'cors',
+            redirect: 'error',
+            credentials: 'omit'
+          }
+        };
+      }
+    }
+    if (cfg?.token) {
+      return {
+        url: `${origin}/api/v1/ai-forward`,
+        init: {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfg.token}`,
+            'X-AI-Target': `${clean}/chat/completions`,
+            ...(apiKey ? { 'X-AI-Authorization': `Bearer ${apiKey}` } : {}),
+            'Content-Type': 'application/json',
+            ...extraHeaders
+          },
+          mode: 'cors',
+          redirect: 'error',
+          credentials: 'omit'
+        }
+      };
+    }
+  }
+  return buildBrowserAiFetchRequest(baseUrl, apiKey, isGateway, hosted, proxySession, extraHeaders);
 }
 
 function validateBaseUrl(baseUrl: string): string {
@@ -547,14 +631,11 @@ async function runComplete(
     proxySession = hosted ? await accountProxySession() : undefined;
     checkAborted();
     try {
-      response = await fetch(proxySession ? hosted! : chatEndpoint(baseUrl), {
-        method: 'POST',
-        headers: {
-          ...(settings.gateway ? { 'X-LO-Gateway': '1' } : { Authorization: `Bearer ${apiKey}` }), 'Content-Type': 'application/json',
-          ...(proxySession ? { 'X-LO-Client': '1' } : {})
-        },
-        ...(settings.gateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
-        credentials: settings.gateway ? 'omit' : proxySession ? 'same-origin' : undefined,
+      const req = isDesktopShell() && isTauriOrigin()
+        ? await buildDesktopAiFetchRequest(baseUrl, apiKey, Boolean(settings.gateway), hosted, proxySession)
+        : buildBrowserAiFetchRequest(baseUrl, apiKey, Boolean(settings.gateway), hosted, proxySession);
+      response = await fetch(req.url, {
+        ...req.init,
         body: JSON.stringify({
           model: settings.model,
           messages,
@@ -828,16 +909,25 @@ export async function streamComplete(
     checkAborted();
 
     try {
-      response = await fetch(proxySession ? hosted! : chatEndpoint(baseUrl), {
-        method: 'POST',
-        headers: {
-          ...(settings.gateway ? { 'X-LO-Gateway': '1' } : { Authorization: `Bearer ${apiKey}` }),
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream, application/json',
-          ...(proxySession ? { 'X-LO-Client': '1' } : {})
-        },
-        ...(settings.gateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
-        credentials: settings.gateway ? 'omit' : proxySession ? 'same-origin' : undefined,
+      const req = isDesktopShell() && isTauriOrigin()
+        ? await buildDesktopAiFetchRequest(
+            baseUrl,
+            apiKey,
+            Boolean(settings.gateway),
+            hosted,
+            proxySession,
+            { Accept: 'text/event-stream, application/json' }
+          )
+        : buildBrowserAiFetchRequest(
+            baseUrl,
+            apiKey,
+            Boolean(settings.gateway),
+            hosted,
+            proxySession,
+            { Accept: 'text/event-stream, application/json' }
+          );
+      response = await fetch(req.url, {
+        ...req.init,
         body: JSON.stringify({
           model: settings.model,
           messages,

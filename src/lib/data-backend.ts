@@ -1,6 +1,11 @@
+import { isDesktopShell } from './desktop-env';
 import { createSignal } from './events';
 import { api, preference, selected, token } from './storage/api';
 import type { DataBackendKind, DataBackendStatus, MigrationProgress, MigrationReport } from './types';
+
+if (isDesktopShell()) {
+  void import('./desktop').then((m) => m.initDesktopShell());
+}
 
 const changed = createSignal();
 export const onDataBackendChanged = changed.subscribe;

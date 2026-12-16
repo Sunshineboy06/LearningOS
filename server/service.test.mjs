@@ -145,3 +145,43 @@ it('keeps 14 daily and 8 weekly databases plus explicit snapshots',async () => {
     expect(files.filter(f => f.startsWith('manual-'))).toHaveLength(1);
   }
 });
+it('allows Tauri desktop origin CORS and forwards authenticated AI requests',async () => {
+  const preflight = await fetch(base+'/api/v1/counts',{method:'OPTIONS',headers:{origin:'http://tauri.localhost'}});
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get('access-control-allow-origin')).toBe('http://tauri.localhost');
+  const evil = await fetch(base+'/api/v1/counts',{method:'OPTIONS',headers:{origin:'https://evil.example'}});
+  expect(evil.status).toBe(403);
+  const tauriRes = await api('/counts','GET',undefined,{origin:'http://tauri.localhost'});
+  expect(tauriRes.status).toBe(200);
+  expect(tauriRes.headers.get('access-control-allow-origin')).toBe('http://tauri.localhost');
+
+  const upstream = http.createServer((req,res) => {
+    expect(req.headers.authorization).toBe('Bearer user-key');
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify({ choices:[{ message:{ content:'OK' } }] }));
+  });
+  await new Promise(resolve => upstream.listen(0,'127.0.0.1',resolve));
+  try {
+    const uPort = upstream.address().port;
+    const ok = await api('/ai-forward','POST',{ model:'m',messages:[] },{
+      origin:'http://tauri.localhost',
+      'x-ai-target':`http://127.0.0.1:${uPort}/v1/chat/completions`,
+      'x-ai-authorization':'Bearer user-key'
+    });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).choices[0].message.content).toBe('OK');
+
+    const badSelf = await api('/ai-forward','POST',{},{
+      origin:'http://tauri.localhost',
+      'x-ai-target':`${base}/v1/chat/completions`
+    });
+    expect(badSelf.status).toBe(400);
+    const badPath = await api('/ai-forward','POST',{},{
+      origin:'http://tauri.localhost',
+      'x-ai-target':`http://127.0.0.1:${uPort}/v1/models`
+    });
+    expect(badPath.status).toBe(400);
+  } finally {
+    await new Promise(resolve => upstream.close(resolve));
+  }
+});

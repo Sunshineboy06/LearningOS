@@ -1,3 +1,9 @@
+import {
+  desktopServiceOrigin,
+  getDesktopConfig,
+  isDesktopShell,
+  isTauriOrigin
+} from './desktop-env';
 import { providersChanged } from './events';
 import type {
   AiProviderConfig, AiSettings, GatewayAccount, GatewayCredits, GatewayModel, GatewayProvider,
@@ -86,8 +92,10 @@ export function forgetGateway(provider: GatewayProvider) {
 async function call<T>(route: string, body?: object): Promise<T> {
   let response: Response;
   try {
-    response = await fetch('/gw/' + route, {
-      method: body ? 'POST' : 'GET', credentials: 'omit', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+    const desktop = isDesktopShell() && isTauriOrigin() ? await getDesktopConfig() : null;
+    const origin = desktopServiceOrigin(desktop);
+    response = await fetch(origin + '/gw/' + route, {
+      method: body ? 'POST' : 'GET', credentials: 'omit', mode: origin ? 'cors' : 'same-origin', redirect: 'error', cache: 'no-store',
       headers: { 'X-LO-Gateway': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(route === 'health' ? 1800 : 30000)
@@ -197,7 +205,7 @@ export const takeGatewayReward = (id: GatewayProvider, code: string, action: 'ac
 export const listGatewayLogs = async () => (await call<{ logs: GatewayRequestLog[] }>('logs')).logs;
 
 export async function restoreGateways() {
-  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
+  if (!isDesktopShell() && !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
   const accounts = await listGatewayAccounts().catch(() => []);
   await Promise.allSettled(accounts.filter(a => a.loggedIn).map(a => listGatewayModels(a.provider)));
 }
