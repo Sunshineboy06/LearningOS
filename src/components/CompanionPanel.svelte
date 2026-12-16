@@ -29,6 +29,11 @@
     examPlanId?: string;
     /** Extra environment, e.g. the formula the user is checking. */
     selection?: string;
+    /** The material open beside the conversation, and the page being read. */
+    articleId?: string;
+    page?: number;
+    /** Short human line saying what the AI will look at, e.g. 《讲义》第 3 页 · 选中 "…". */
+    contextLabel?: string;
     sessionTitle: string;
     emptyHint: string;
     allowImages?: boolean;
@@ -43,6 +48,9 @@
     lessonId,
     examPlanId,
     selection,
+    articleId,
+    page,
+    contextLabel,
     sessionTitle,
     emptyHint,
     allowImages = false,
@@ -136,7 +144,11 @@
     abort = controller;
     await tick();
     scrollDown();
-    const context: AiContextHint = { spaceId, lessonId, examPlanId, ...(selection ? { selection } : {}) };
+    const context: AiContextHint = {
+      spaceId, lessonId, examPlanId,
+      ...(selection ? { selection } : {}),
+      ...(articleId ? { articleId, ...(page ? { page } : {}) } : {})
+    };
     try {
       await sendChatMessageStream({
         sessionId: active.id,
@@ -231,6 +243,10 @@
     </div>
   {/if}
 
+  {#if contextLabel}
+    <p class="ctx-line" title={contextLabel}><Icon name="library" size={12} />AI 会参考：{contextLabel}</p>
+  {/if}
+
   <footer class="composer">
     <textarea
       class="v-input composer-input"
@@ -276,6 +292,9 @@
   .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
     border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
   .composer { display: flex; flex-direction: column; gap: 6px; }
+  .ctx-line { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 11.5px; color: var(--ink-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx-line :global(svg) { flex: none; }
   .composer-input { min-height: 64px !important; font-size: 14px; }
   .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 </style>

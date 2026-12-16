@@ -36,6 +36,7 @@
   import CompanionPanel from '../components/CompanionPanel.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import MaterialPane from '../components/lesson/MaterialPane.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
@@ -49,6 +50,8 @@
   let { lessonId, onBack, onOpenArticle, onGoSettings, onNavigate }: Props = $props();
 
   type Pane = 'live' | 'assets' | 'board' | 'notes';
+  /** Fixed panes plus one tab per opened course material ("m:<articleId>"). */
+  type PaneId = Pane | `m:${string}`;
   const PANES: { id: Pane; label: string; icon: IconName }[] = [
     { id: 'live', label: '课中', icon: 'lesson' },
     { id: 'assets', label: '课后素材', icon: 'upload' },
@@ -74,7 +77,12 @@
   let inquiries = $state<Inquiry[]>([]);
   let materials = $state<ArticleSummary[]>([]);
   let loading = $state(true);
-  let pane = $state<Pane | null>(null);
+  let pane = $state<PaneId | null>(null);
+  // Materials opened as tabs inside the lesson, the pane shown side by side, and each tab's page.
+  let openMats = $state<string[]>([]);
+  let split = $state<PaneId | null>(null);
+  let matPages = $state<Record<string, number>>({});
+  let matSelection = $state<{ id: string; text: string } | null>(null);
   // On laptop-width screens the centre column needs the room; the rail stays one click away.
   let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
   let showCompanion = $state(true);
@@ -104,9 +112,102 @@
   let editingTitle = $state(false);
   let titleText = $state('');
 
-  let activePane = $derived<Pane>(
-    pane ?? (lesson?.status === 'organized' ? 'notes' : lesson?.status === 'pending' ? 'assets' : 'live')
-  );
+  let matTitle = $derived(Object.fromEntries(materials.map((m) => [m.id, m.title])) as Record<string, string>);
+  // Tabs of materials that were deleted meanwhile simply disappear.
+  let matTabs = $derived(openMats.filter((id) => matTitle[id] !== undefined));
+  let defaultPane = $derived<Pane>(lesson?.status === 'organized' ? 'notes' : lesson?.status === 'pending' ? 'assets' : 'live');
+  let activePane = $derived<PaneId>(pane && isOpen(pane) ? pane : defaultPane);
+  let splitPane = $derived<PaneId | null>(split && split !== activePane && isOpen(split) ? split : null);
+  let touchedMat = $state<string | null>(null);
+  /** The material the AI should know about: the one in front, else the one beside it. */
+  let focusMat = $derived.by(() => {
+    const visible = [matId(activePane), splitPane ? matId(splitPane) : null].filter((x): x is string => x !== null);
+    // Two materials side by side: follow the one the user last clicked, paged or selected in.
+    return touchedMat && visible.includes(touchedMat) ? touchedMat : (visible[0] ?? null);
+  });
+
+  let companionContext = $derived.by(() => {
+    if (!focusMat) return undefined;
+    const p = matPages[focusMat];
+    const sel = matSelection?.id === focusMat ? matSelection.text.replace(/\s+/g, ' ') : '';
+    return `《${matTitle[focusMat] ?? '课件'}》${p ? ` 第 ${p} 页` : ''}${sel ? ` · 选中「${sel.length > 24 ? `${sel.slice(0, 24)}…` : sel}」` : ''}`;
+  });
+
+  function matId(id: PaneId): string | null {
+    return id.startsWith('m:') ? id.slice(2) : null;
+  }
+
+  function isOpen(id: PaneId): boolean {
+    const m = matId(id);
+    return m === null || matTabs.includes(m);
+  }
+
+  function paneLabel(id: PaneId): string {
+    const m = matId(id);
+    return m ? (matTitle[m] ?? '课件') : (PANES.find((p) => p.id === id)?.label ?? '');
+  }
+
+  function openMaterial(id: string) {
+    if (!openMats.includes(id)) openMats = [...openMats, id];
+    const tab: PaneId = `m:${id}`;
+    // Already shown beside the main pane: leave the layout alone.
+    if (splitPane === tab) return;
+    pane = tab;
+  }
+
+  function closeMaterial(id: string) {
+    const tab: PaneId = `m:${id}`;
+    openMats = openMats.filter((m) => m !== id);
+    if (pane === tab) pane = null;
+    if (split === tab) split = null;
+    if (matSelection?.id === id) matSelection = null;
+  }
+
+  /** Candidates for the right-hand side: everything except what is already in front. */
+  let splitChoices = $derived<PaneId[]>([...PANES.map((p) => p.id), ...matTabs.map((id) => `m:${id}` as const)]
+    .filter((id) => id !== activePane));
+
+  function toggleSplit() {
+    if (splitPane) { split = null; return; }
+    // A material in front pairs naturally with the notes or the board; notes pair with a material.
+    const preferred: PaneId[] = matId(activePane)
+      ? [boards.length ? 'board' : 'notes', 'notes']
+      : matTabs.map((id) => `m:${id}` as const);
+    split = preferred.find((id) => splitChoices.includes(id)) ?? splitChoices[0] ?? null;
+    // Two columns need the room; the rail is one click away.
+    if (split) showRail = false;
+  }
+
+  // Each lesson remembers its open tabs, side-by-side pane and pages.
+  const tabsKey = (id: string) => `lo.lessonTabs.${id}`;
+  let restoredFor = $state<string | null>(null);
+  $effect(() => {
+    const id = lessonId;
+    untrack(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(tabsKey(id)) ?? 'null') as
+          { open?: string[]; active?: PaneId | null; split?: PaneId | null; pages?: Record<string, number> } | null;
+        openMats = Array.isArray(saved?.open) ? saved.open.filter((x) => typeof x === 'string') : [];
+        pane = typeof saved?.active === 'string' ? saved.active : null;
+        split = typeof saved?.split === 'string' ? saved.split : null;
+        matPages = saved?.pages && typeof saved.pages === 'object' ? saved.pages : {};
+      } catch {
+        openMats = [];
+        pane = null;
+        split = null;
+        matPages = {};
+      }
+      matSelection = null;
+      touchedMat = null;
+      restoredFor = id;
+    });
+  });
+  $effect(() => {
+    const id = restoredFor;
+    const snapshot = JSON.stringify({ open: openMats, active: pane, split, pages: matPages });
+    if (!id) return;
+    try { localStorage.setItem(tabsKey(id), snapshot); } catch { /* storage full or disabled */ }
+  });
   let boards = $derived(assets.filter((a) => a.kind === 'board' || a.kind === 'photo'));
   let selectedBoard = $derived(boards.find((a) => a.id === boardId) ?? boards[0] ?? null);
   let linkedMaterials = $derived(materials.filter((m) => lesson?.articleIds.includes(m.id)));
@@ -426,7 +527,8 @@
           <ul class="rail-list">
             {#each linkedMaterials as m (m.id)}
               <li>
-                <button type="button" class="rail-link" onclick={() => onOpenArticle(m.id)}>{m.title}</button>
+                <button type="button" class="rail-link" title="在课堂里打开" aria-current={focusMat === m.id ? 'true' : undefined}
+                  onclick={() => openMaterial(m.id)}>{m.title}</button>
                 <button type="button" class="icon-btn tiny" aria-label="取消关联" onclick={() => unlinkMaterial(m.id)}>
                   <Icon name="close" size={11} />
                 </button>
@@ -455,17 +557,67 @@
     {/if}
 
     <main class="center">
-      <div class="v-tabs" role="tablist" aria-label="课堂内容">
-        {#each PANES as p (p.id)}
-          <button type="button" role="tab" class="v-tab" aria-selected={activePane === p.id} onclick={() => (pane = p.id)}>
-            <Icon name={p.icon} size={14} />{p.label}
-            {#if p.id === 'live' && openMarks.length > 0}<small>{openMarks.length}</small>{/if}
-            {#if p.id === 'assets' && assets.length > 0}<small>{assets.length}</small>{/if}
-          </button>
-        {/each}
+      <div class="tabbar">
+        <div class="v-tabs" role="tablist" aria-label="课堂内容">
+          {#each PANES as p (p.id)}
+            <button type="button" role="tab" class="v-tab" class:is-beside={splitPane === p.id} aria-selected={activePane === p.id} onclick={() => (pane = p.id)}>
+              <Icon name={p.icon} size={14} />{p.label}
+              {#if p.id === 'live' && openMarks.length > 0}<small>{openMarks.length}</small>{/if}
+              {#if p.id === 'assets' && assets.length > 0}<small>{assets.length}</small>{/if}
+            </button>
+          {/each}
+          {#each matTabs as id (id)}
+            <span class="mat-tab" class:is-beside={splitPane === `m:${id}`}>
+              <button type="button" role="tab" class="v-tab" aria-selected={activePane === `m:${id}`} title={matTitle[id]} onclick={() => (pane = `m:${id}`)}>
+                <Icon name="library" size={14} /><span class="mat-tab-name">{matTitle[id]}</span>
+              </button>
+              <button type="button" class="mat-close" aria-label={`关闭 ${matTitle[id]}`} onclick={() => closeMaterial(id)}><Icon name="close" size={11} /></button>
+            </span>
+          {/each}
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost split-btn" aria-pressed={splitPane !== null}
+          title="左右两栏对照：课件和板书、课件和笔记、两份课件" onclick={toggleSplit}>
+          <Icon name="columns" size={14} />{splitPane ? '取消并排' : '并排'}
+        </button>
       </div>
+      {#if matTabs.length === 0 && linkedMaterials.length > 0 && !showRail}
+        <p class="v-hint tab-hint">本讲关联了 {linkedMaterials.length} 份课件，打开左侧资料栏就能在这里以标签打开。</p>
+      {/if}
 
-      {#if activePane === 'live'}
+      {#if splitPane}
+        <div class="duo">
+          <div class="duo-col">{@render body(activePane)}</div>
+          <div class="duo-col">
+            <div class="duo-head">
+              <label class="duo-pick">对照栏
+                <select bind:value={split} aria-label="对照栏显示">
+                  {#each splitChoices as id (id)}<option value={id}>{paneLabel(id)}</option>{/each}
+                </select>
+              </label>
+              <button type="button" class="btn btn-sm btn-ghost" title="两栏交换位置" onclick={() => { const left = activePane; pane = splitPane; split = left; }}>互换</button>
+            </div>
+            {@render body(splitPane)}
+          </div>
+        </div>
+      {:else}
+        {@render body(activePane)}
+      {/if}
+    </main>
+
+    {#snippet body(id: PaneId)}
+      {#if !lesson}
+        <!-- unreachable: the workspace only renders with a lesson -->
+      {:else if matId(id)}
+        {@const mid = matId(id)!}
+        <MaterialPane
+          articleId={mid}
+          page={matPages[mid] ?? 0}
+          onPage={(p) => (matPages = { ...matPages, [mid]: p })}
+          onSelect={(text) => { matSelection = { id: mid, text }; touchedMat = mid; }}
+          onActivate={() => (touchedMat = mid)}
+          onOpenInReader={onOpenArticle}
+        />
+      {:else if id === 'live'}
         <section class="pane">
           <p class="v-hint">
             边听边开着。跳步了就在右边追问，或者先记一笔「回头再看」，不打断听课。这里的标记和提问都归到这一讲。
@@ -517,7 +669,7 @@
             </ul>
           {/if}
         </section>
-      {:else if activePane === 'assets'}
+      {:else if id === 'assets'}
         <section class="pane">
           <div
             class="drop"
@@ -583,7 +735,7 @@
             </button>
           </div>
         </section>
-      {:else if activePane === 'board'}
+      {:else if id === 'board'}
         <section class="pane">
           {#if boards.length === 0}
             <div class="v-empty"><strong>还没有板书照片</strong>先在「课后素材」里拖入照片。</div>
@@ -690,7 +842,7 @@
           {/if}
         </section>
       {/if}
-    </main>
+    {/snippet}
 
     {#if showCompanion}
       <aside class="side">
@@ -698,7 +850,11 @@
           title="AI 伴学"
           spaceId={lesson.spaceId}
           lessonId={lesson.id}
-          selection={activePane === 'board' ? boardText.slice(0, 1200) : undefined}
+          selection={focusMat && matSelection?.id === focusMat ? matSelection.text
+            : activePane === 'board' || splitPane === 'board' ? boardText.slice(0, 1200) : undefined}
+          articleId={focusMat ?? undefined}
+          page={focusMat ? matPages[focusMat] || undefined : undefined}
+          contextLabel={companionContext}
           sessionTitle={`${space?.name ?? ''} · ${lesson.title}`}
           emptyHint="老师跳步了？打一句或贴一张刚拍的板书，把断层当场补上。问过的问题会归到这一讲。"
           allowImages={true}
@@ -751,6 +907,26 @@
 
   .center { grid-area: center; min-width: 0; }
   .v-tab small { font-size: 11px; color: var(--ink-3); }
+  .tabbar { display: flex; align-items: flex-start; gap: 8px; }
+  .tabbar .v-tabs { flex: 1; min-width: 0; flex-wrap: wrap; }
+  .split-btn { flex: none; margin-top: 2px; }
+  .split-btn[aria-pressed='true'] { color: var(--green-700); background: var(--primary-wash); }
+  .v-tab.is-beside, .mat-tab.is-beside .v-tab { box-shadow: inset 0 -2px 0 var(--color-cyan, #4aa3c7); }
+  .mat-tab { display: inline-flex; align-items: center; }
+  .mat-tab .v-tab { max-width: 200px; }
+  .mat-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mat-close { display: grid; place-items: center; width: 20px; height: 20px; margin-left: -4px; border: 0; border-radius: 50%;
+    background: none; color: var(--ink-3); cursor: pointer; }
+  .mat-close:hover { background: var(--nav-hover); color: var(--ink); }
+  .tab-hint { margin: 0 0 8px; }
+  .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .duo-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .duo-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--rule); }
+  .duo-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); flex: 1; min-width: 0; }
+  .duo-pick select { min-width: 0; max-width: 100%; font: inherit; font-size: 13px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
+  /* Side by side, the board comparison stacks its own two columns. */
+  .duo .board-compare { grid-template-columns: minmax(0, 1fr); }
+  .duo .board-original { position: static; }
   .pane { display: flex; flex-direction: column; gap: 14px; }
   .pane .v-section-title { margin-top: 14px; }
 
@@ -800,5 +976,6 @@
     .rail { margin-top: 20px; }
     .board-compare { grid-template-columns: minmax(0, 1fr); }
     .board-original { position: static; }
+    .duo { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
