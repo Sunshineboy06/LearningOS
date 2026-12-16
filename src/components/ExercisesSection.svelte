@@ -529,7 +529,7 @@
 
   .ex-section-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 22px;
     font-weight: 600;
     color: var(--ink);
@@ -610,7 +610,7 @@
 
   .empty-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 18px;
     font-weight: 600;
     color: var(--ink);

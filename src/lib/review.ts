@@ -36,6 +36,7 @@ export async function dueCount(now = Date.now()): Promise<number> {
 export async function reviewWord(word: string, rating: Rating, now = Date.now()): Promise<SavedWord> {
   const saved = await updateWordSrs(word, (state) => srsFromCard(scheduler.next(cardFromSrs(state), now, rating).card));
   if (!reviewRound?.size || (reviewRound.delete(saved.word) && !reviewRound.size)) reviewCompleted.emit();
+  if (rating !== 2) await (await import('./skill-evidence')).record(saved.word, 'read', rating >= 3, now);
   return saved;
 }
 

@@ -1,0 +1,624 @@
+import { resolveTierProvider } from './model-tiers';
+import { abortIfNeeded, getAiSettings, streamComplete, type AiMessage } from './ai';
+import { providerToAiSettings, resolveAiProvider } from './ai-providers';
+import { db } from './db';
+import { chatChanged, timelineChanged } from './events';
+import { createFlashcard } from './flashcards';
+import {
+  AiError,
+  type AiContextHint,
+  type AiSettings,
+  type ChatAttachment,
+  type ChatCitation,
+  type ChatMessage,
+  type ChatSession,
+  type ChatSourceMode,
+  type Flashcard,
+  type ThinkingMode
+} from './types';
+
+export interface CreateChatSessionInput {
+  articleId?: string;
+  spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  title?: string;
+  sourceMode?: ChatSourceMode;
+}
+
+export interface ListChatSessionsFilter {
+  articleId?: string;
+  spaceId?: string;
+}
+
+export interface SendChatMessageStreamParams {
+  sessionId: string;
+  articleId?: string;
+  spaceId?: string;
+  content: string;
+  sourceMode: ChatSourceMode;
+  currentPage?: number;
+  providerId?: string;
+  /** V1: answer style; default 'deep'. */
+  thinkingMode?: ThinkingMode;
+  /** V1: lesson the question belongs to (recorded on the Inquiry). */
+  lessonId?: string;
+  /** V1: environment the user is in (selection, page, exam plan). */
+  context?: AiContextHint;
+  /** V1: images such as a board photo; sent to vision-capable models. */
+  attachments?: ChatAttachment[];
+  /** V1: false to skip creating an Inquiry for this message. Default true. */
+  recordInquiry?: boolean;
+  signal?: AbortSignal;
+  onDelta?: (delta: string, full: string) => void;
+}
+
+export interface ChatMessageToFlashcardOptions {
+  front?: string;
+  back?: string;
+  spaceId?: string;
+  knowledgePointId?: string;
+  initialDelayMs?: number;
+}
+
+const DEFAULT_SESSION_TITLE = '新对话';
+const MAX_HISTORY_MESSAGES = 10;
+const MAX_HISTORY_CHARS = 8000;
+
+// ---------- Session & Message CRUD ----------
+
+export async function createChatSession(input: CreateChatSessionInput = {}): Promise<ChatSession> {
+  const now = Date.now();
+  let title = input.title?.trim();
+  let spaceId = input.spaceId;
+
+  if (input.lessonId && !spaceId) spaceId = (await db.lessons.get(input.lessonId))?.spaceId;
+  if (input.articleId && (!title || !spaceId)) {
+    const summary = await db.articleSummaries.get(input.articleId);
+    if (summary && summary.deletedAt === undefined) {
+      if (!title) title = `《${summary.title}》伴读`;
+      if (!spaceId) spaceId = summary.spaceId;
+    }
+  }
+
+  const session: ChatSession = {
+    id: crypto.randomUUID(),
+    ...(input.lessonId ? { lessonId: input.lessonId } : {}),
+    ...(input.examPlanId ? { examPlanId: input.examPlanId } : {}),
+    ...(input.articleId ? { articleId: input.articleId } : {}),
+    ...(spaceId ? { spaceId } : {}),
+    title: title || DEFAULT_SESSION_TITLE,
+    sourceMode: input.sourceMode ?? (input.articleId ? 'material_assisted' : 'chat'),
+    createdAt: now,
+    updatedAt: now
+  };
+
+  await db.chatSessions.add(session);
+  chatChanged.emit();
+  return session;
+}
+
+export async function getOrCreateLessonChatSession(lessonId: string): Promise<ChatSession> {
+  const lesson = await db.lessons.get(lessonId);
+  if (!lesson || lesson.deletedAt !== undefined) throw new Error('找不到课堂');
+  return (await listChatSessions()).find(s => s.lessonId === lessonId)
+    ?? createChatSession({ lessonId, spaceId: lesson.spaceId, title: lesson.title });
+}
+
+export async function getOrCreateArticleChatSession(
+  articleId: string,
+  spaceId?: string
+): Promise<ChatSession> {
+  const existing = await db.chatSessions.where('articleId').equals(articleId).toArray();
+  const matched = existing
+    .filter((s) => !spaceId || !s.spaceId || s.spaceId === spaceId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  if (matched) return matched;
+  return createChatSession({ articleId, spaceId, sourceMode: 'material_assisted' });
+}
+
+export async function listChatSessions(filter: ListChatSessionsFilter = {}): Promise<ChatSession[]> {
+  let rows: ChatSession[];
+  if (filter.articleId) {
+    rows = await db.chatSessions.where('articleId').equals(filter.articleId).toArray();
+  } else if (filter.spaceId) {
+    rows = await db.chatSessions.where('spaceId').equals(filter.spaceId).toArray();
+  } else {
+    rows = await db.chatSessions.toArray();
+  }
+
+  return rows
+    .filter((s) => {
+      if (filter.articleId && s.articleId !== filter.articleId) return false;
+      if (filter.spaceId && s.spaceId !== filter.spaceId) return false;
+      return true;
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function deleteChatSession(sessionId: string): Promise<void> {
+  const removed = await db.transaction('rw', db.chatSessions, db.chatMessages, async () => {
+    await db.chatMessages.where('sessionId').equals(sessionId).delete();
+    return db.chatSessions.where('id').equals(sessionId).delete();
+  });
+  if (removed > 0) chatChanged.emit();
+}
+
+export async function listChatMessages(sessionId: string): Promise<ChatMessage[]> {
+  return db.chatMessages
+    .where('[sessionId+createdAt]')
+    .between([sessionId, Number.MIN_SAFE_INTEGER], [sessionId, Number.MAX_SAFE_INTEGER])
+    .toArray();
+}
+
+// ---------- Bilingual BM25 Material Retrieval ----------
+
+const EN_STOPWORDS = new Set([
+  'the', 'and', 'for', 'that', 'this', 'with', 'from', 'are', 'was', 'were',
+  'have', 'has', 'had', 'not', 'but', 'what', 'which', 'how', 'why', 'when',
+  'where', 'who', 'can', 'will', 'would', 'could', 'should', 'about', 'into'
+]);
+
+function tokenizeBilingual(text: string): string[] {
+  const tokens: string[] = [];
+  const lower = text.toLowerCase();
+
+  // English / alphanumeric terms
+  for (const match of lower.matchAll(/[a-z0-9]{2,}/g)) {
+    const word = match[0];
+    if (EN_STOPWORDS.has(word)) continue;
+    tokens.push(word);
+    // Lightweight suffix normalization for English inflection matching
+    if (word.length > 4 && word.endsWith('ing')) tokens.push(word.slice(0, -3));
+    else if (word.length > 4 && word.endsWith('ed')) tokens.push(word.slice(0, -2));
+    else if (word.length > 3 && word.endsWith('es')) tokens.push(word.slice(0, -2));
+    else if (word.length > 3 && word.endsWith('s')) tokens.push(word.slice(0, -1));
+  }
+
+  // Chinese / CJK bigrams (+ single char fallback for 1-char runs)
+  for (const match of text.matchAll(/[\u3400-\u4dbf\u4e00-\u9fff]+/g)) {
+    const run = match[0];
+    if (run.length === 1) {
+      tokens.push(run);
+    } else {
+      for (let i = 0; i < run.length - 1; i++) {
+        tokens.push(run.slice(i, i + 2));
+      }
+    }
+  }
+
+  return tokens;
+}
+
+interface RetrievalChunk {
+  articleId: string;
+  page?: number;
+  blockIndex?: number;
+  text: string;
+}
+
+function buildExcerpt(text: string, queryTokens: string[], maxLen = 220): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+
+  const lower = clean.toLowerCase();
+  let hitPos = -1;
+  for (const tok of queryTokens) {
+    const idx = lower.indexOf(tok.toLowerCase());
+    if (idx >= 0 && (hitPos < 0 || idx < hitPos)) {
+      hitPos = idx;
+    }
+  }
+
+  if (hitPos < 0 || hitPos < maxLen * 0.4) {
+    return `${clean.slice(0, maxLen).trimEnd()}…`;
+  }
+  const start = Math.max(0, hitPos - Math.floor(maxLen * 0.3));
+  const end = Math.min(clean.length, start + maxLen);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < clean.length ? '…' : '';
+  return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+}
+
+function formatCitationLabel(page?: number, blockIndex?: number): string {
+  if (page !== undefined && blockIndex !== undefined) {
+    return `第 ${page} 页 · 第 ${blockIndex + 1} 段`;
+  }
+  if (page !== undefined) return `第 ${page} 页`;
+  if (blockIndex !== undefined) return `第 ${blockIndex + 1} 段`;
+  return '原文摘录';
+}
+
+async function loadRetrievalChunks(articleId: string): Promise<RetrievalChunk[]> {
+  const chunks: RetrievalChunk[] = [];
+  const pages = (await db.materialPages.where('articleId').equals(articleId).toArray()).sort(
+    (a, b) => a.page - b.page
+  );
+
+  const nonEmptyPages = pages.filter((p) => p.text.trim().length > 0 || (p.blocks?.length ?? 0) > 0);
+  if (nonEmptyPages.length > 0) {
+    for (const p of nonEmptyPages) {
+      if (p.blocks && p.blocks.length > 0) {
+        p.blocks.forEach((b, idx) => {
+          const text = b.text.trim();
+          if (text) chunks.push({ articleId, page: p.page, blockIndex: idx, text });
+        });
+      } else {
+        const paras = p.text
+          .split(/\n\s*\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        paras.forEach((text, idx) => {
+          chunks.push({ articleId, page: p.page, blockIndex: idx, text });
+        });
+      }
+    }
+    return chunks;
+  }
+
+  const content = await db.articles.get(articleId);
+  if (!content) return [];
+  content.blocks.forEach((b, idx) => {
+    const text = b.text.trim();
+    if (text) chunks.push({ articleId, blockIndex: idx, text });
+  });
+  return chunks;
+}
+
+/**
+ * Pure-frontend bilingual BM25 retriever over `materialPages` / `articles.blocks`.
+ * Boosts current page matches and gracefully falls back to current page context on broad queries.
+ */
+export async function retrieveMaterialCitations(
+  articleId: string,
+  query: string,
+  currentPage?: number,
+  topK = 4
+): Promise<ChatCitation[]> {
+  const limit = Math.max(1, Math.min(10, topK));
+  const chunks = await loadRetrievalChunks(articleId);
+  if (chunks.length === 0) return [];
+
+  const queryTokens = [...new Set(tokenizeBilingual(query))];
+  const docTokensList = chunks.map((chunk) => tokenizeBilingual(chunk.text));
+
+  // Document frequency map
+  const df = new Map<string, number>();
+  let totalLen = 0;
+  for (const docTokens of docTokensList) {
+    totalLen += docTokens.length;
+    const seen = new Set(docTokens);
+    for (const tok of seen) {
+      df.set(tok, (df.get(tok) ?? 0) + 1);
+    }
+  }
+
+  const N = chunks.length;
+  const avgdl = Math.max(1, totalLen / N);
+  const k1 = 1.5;
+  const b = 0.75;
+
+  const scored = chunks.map((chunk, idx) => {
+    const docTokens = docTokensList[idx];
+    const dl = docTokens.length;
+    let score = 0;
+
+    if (queryTokens.length > 0 && dl > 0) {
+      const tf = new Map<string, number>();
+      for (const t of docTokens) tf.set(t, (tf.get(t) ?? 0) + 1);
+
+      for (const q of queryTokens) {
+        const freq = tf.get(q) ?? 0;
+        if (freq === 0) continue;
+        const docFreq = df.get(q) ?? 0;
+        const idf = Math.log(1 + (N - docFreq + 0.5) / (docFreq + 0.5));
+        score += idf * ((freq * (k1 + 1)) / (freq + k1 * (1 - b + (b * dl) / avgdl)));
+      }
+    }
+
+    // Gentle proximity bonus for the user's current reading page when lexical relevance exists.
+    if (score > 0 && currentPage !== undefined && chunk.page === currentPage) {
+      score = score * 1.18 + 0.2;
+    }
+
+    return { chunk, score };
+  });
+
+  const matched = scored
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+
+  const selected =
+    matched.length > 0
+      ? matched.map((m) => m.chunk)
+      : currentPage !== undefined
+        ? chunks.filter((c) => c.page === currentPage).slice(0, limit)
+        : chunks.slice(0, Math.min(2, limit));
+
+  const fallbackSelected = selected.length > 0 ? selected : chunks.slice(0, Math.min(2, limit));
+
+  return fallbackSelected.map((chunk) => ({
+    articleId: chunk.articleId,
+    ...(chunk.page !== undefined ? { page: chunk.page } : {}),
+    ...(chunk.blockIndex !== undefined ? { blockIndex: chunk.blockIndex } : {}),
+    label: formatCitationLabel(chunk.page, chunk.blockIndex),
+    excerpt: buildExcerpt(chunk.text, queryTokens)
+  }));
+}
+
+// ---------- Streaming Read-and-Ask Execution ----------
+
+function resolveChatAi(preferredProviderId?: string): {
+  settings: AiSettings;
+  providerId?: string;
+} {
+  const provider = resolveAiProvider(preferredProviderId, 'chat');
+  if (provider && provider.apiKey.trim()) {
+    return { settings: providerToAiSettings(provider), providerId: provider.id };
+  }
+  const legacy = getAiSettings();
+  if (legacy?.apiKey.trim()) {
+    return { settings: legacy, providerId: preferredProviderId };
+  }
+  throw new AiError('no-key', '还没有设置 AI 服务商或 API Key，无法发起伴读对话');
+}
+
+async function loadConfirmedMemories(spaceId?: string): Promise<string[]> {
+  try {
+    const all = await db.memories.toArray();
+    return all
+      .filter((m) => {
+        if (m.status !== 'confirmed' || m.deletedAt !== undefined) return false;
+        if (!m.spaceId) return true;
+        return spaceId !== undefined && m.spaceId === spaceId;
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 8)
+      .map((m) => `[${m.category}] ${m.content.trim()}`);
+  } catch {
+    return [];
+  }
+}
+
+function buildSystemPrompt(
+  sourceMode: ChatSourceMode,
+  articleTitle: string | undefined,
+  citations: ChatCitation[],
+  memories: string[]
+): string {
+  const parts: string[] = [
+    '你是 Learning OS 的中文学术与英语阅读伴读助手。请使用清晰、结构化的简体中文作答，必要时保留英文原文术语与数学公式（LaTeX）。'
+  ];
+
+  if (sourceMode === 'material_assisted' && citations.length > 0) {
+    parts.push(
+      `当前正在伴读材料${articleTitle ? `《${articleTitle}》` : ''}。请优先依据下方检索到的原文片段回答，并在对应论断处用 [1]、[2] 标注引用出处；如果片段未覆盖问题细节，请明确说明并再给出背景补充。`,
+      '检索到的原文片段：',
+      ...citations.map((c, idx) => `[${idx + 1}] (${c.label}) ${c.excerpt}`)
+    );
+  } else if (sourceMode === 'material_assisted' && articleTitle) {
+    parts.push(`当前关联材料为《${articleTitle}》，如回答超出已知正文范围请明确提示。`);
+  }
+
+  if (memories.length > 0) {
+    parts.push('以下是学习者已确认的长期学习记忆（请结合这些偏好与易混点讲解）：', ...memories.map((m) => `- ${m}`));
+  }
+
+  return parts.join('\n');
+}
+
+function selectRecentHistory(messages: ChatMessage[]): AiMessage[] {
+  const recent = messages.slice(-MAX_HISTORY_MESSAGES);
+  const selected: AiMessage[] = [];
+  let charBudget = MAX_HISTORY_CHARS;
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const m = recent[i];
+    if (m.content.length > charBudget && selected.length > 0) break;
+    selected.unshift({ role: m.role, content: m.content });
+    charBudget -= m.content.length;
+  }
+  return selected;
+}
+
+export async function sendChatMessageStream(
+  params: SendChatMessageStreamParams
+): Promise<ChatMessage> {
+  const content = params.content.trim() || (params.attachments?.length ? '请讲解图片中的内容' : '');
+  if (!content) {
+    throw new Error('提问内容不能为空');
+  }
+
+  // Validate AI provider & cancellation BEFORE writing session or user message to IndexedDB.
+  abortIfNeeded(params.signal);
+  const tier = !params.providerId && resolveTierProvider('strong', 'chat');
+  const { settings, providerId } = tier ? { settings: providerToAiSettings(tier), providerId: tier.id }
+    : resolveChatAi(params.providerId);
+  const { environment, prepareImages } = await import('./companion');
+  const { withImages, imageError } = await import('./study-ai');
+  const { createInquiry } = await import('./inquiries-store');
+  const thinkingMode = params.thinkingMode ?? 'deep';
+
+  let session = await db.chatSessions.get(params.sessionId);
+  const ctx = params.context;
+  const requestedLesson = params.lessonId ?? ctx?.lessonId ?? session?.lessonId;
+  const examPlanId = ctx?.examPlanId ?? session?.examPlanId;
+  const plan = examPlanId ? await db.examPlans.get(examPlanId) : undefined;
+  const lecture = requestedLesson ? await db.lessons.get(requestedLesson) : undefined;
+  const lessonId = !plan || (lecture && !lecture.deletedAt && plan.spaceIds.includes(lecture.spaceId) &&
+    (!plan.lessonIds.length || plan.lessonIds.includes(lecture.id))) ? requestedLesson : undefined;
+  const examScope = plan ? JSON.stringify([plan.id, plan.spaceIds, plan.lessonIds, plan.referenceArticleIds,
+    plan.knowledgePointIds, plan.scopeText]) : undefined;
+  const page = ctx?.page ?? params.currentPage;
+  const { urls, stored } = await prepareImages(params.attachments ?? [], lessonId);
+  const requestedArticle = params.articleId ?? ctx?.articleId ?? session?.articleId;
+  const summary = requestedArticle ? await db.articleSummaries.get(requestedArticle) : undefined;
+  const articleId = !plan || (summary && !summary.deletedAt &&
+    (summary.spaceId ? plan.spaceIds.includes(summary.spaceId) : plan.referenceArticleIds.includes(summary.id)))
+    ? requestedArticle : undefined;
+  const articleSummary = articleId ? summary : undefined;
+  const proposedSpace = params.spaceId ?? ctx?.spaceId ?? (lessonId ? lecture?.spaceId : undefined)
+    ?? session?.spaceId ?? articleSummary?.spaceId;
+  const spaceId = plan && !plan.spaceIds.includes(proposedSpace ?? '')
+    ? (plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined) : proposedSpace;
+
+  if (!session) {
+    const now = Date.now();
+    session = {
+      id: params.sessionId,
+      ...(articleId ? { articleId } : {}),
+      ...(spaceId ? { spaceId } : {}),
+      title: content.slice(0, 32),
+      sourceMode: params.sourceMode,
+      createdAt: now,
+      updatedAt: now
+    };
+    await db.chatSessions.put(session);
+  }
+
+  const history = await listChatMessages(session.id);
+  // Keep prior discussions visible locally without sending material from a removed course.
+  const priorMessages = examScope ? history.filter(m => 'examScope' in m && m.examScope === examScope) : history;
+  const userNow = Math.max(Date.now(), (history.at(-1)?.createdAt ?? 0) + 1);
+  const userMessage: ChatMessage = {
+    id: crypto.randomUUID(),
+    sessionId: session.id,
+    role: 'user',
+    thinkingMode,
+    ...(examScope ? { examScope } : {}),
+    ...(stored.length ? { attachments: stored } : {}),
+    content,
+    sourceMode: params.sourceMode,
+    createdAt: userNow
+  };
+
+  const nextTitle =
+    priorMessages.length === 0 && session.title === DEFAULT_SESSION_TITLE
+      ? content.slice(0, 32)
+      : session.title;
+
+  await db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
+    await db.chatMessages.add(userMessage);
+    if (params.recordInquiry !== false) await createInquiry({
+      text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
+      articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
+      messageId: userMessage.id, thinkingMode
+    });
+    await db.chatSessions.put({
+      ...session!,
+      title: nextTitle, lessonId, examPlanId, articleId, spaceId,
+      sourceMode: params.sourceMode,
+      updatedAt: userNow
+    });
+  });
+  chatChanged.emit();
+
+  const citations =
+    params.sourceMode === 'material_assisted' && articleId
+      ? await retrieveMaterialCitations(articleId, content, page, 4)
+      : [];
+  const memories = await loadConfirmedMemories(spaceId);
+  const systemPrompt = buildSystemPrompt(
+    params.sourceMode,
+    articleSummary?.title,
+    citations,
+    memories
+  ) + '\n' + await environment(thinkingMode, { ...ctx, page, lessonId, examPlanId });
+
+  const aiMessages: AiMessage[] = [
+    { role: 'system', content: systemPrompt },
+    ...selectRecentHistory([...priorMessages, userMessage])
+  ];
+
+  if (urls.length) aiMessages[aiMessages.length - 1] = withImages(content, urls);
+  const reply = await streamComplete(settings, aiMessages, {
+    feature: 'chat',
+    spaceId,
+    articleId,
+    providerId,
+    signal: params.signal,
+    temperature: 0.35,
+    maxTokens: 2048,
+    onDelta: params.onDelta
+  }).catch(error => { if (urls.length) imageError(error); throw error; });
+
+  const assistantNow = Math.max(userNow + 1, Date.now());
+  const assistantMessage: ChatMessage = {
+    id: crypto.randomUUID(),
+    sessionId: session.id,
+    role: 'assistant',
+    content: reply, thinkingMode,
+    ...(examScope ? { examScope } : {}),
+    sourceMode: params.sourceMode,
+    ...(citations.length > 0 ? { citations } : {}),
+    model: settings.model,
+    ...(providerId ? { providerId } : {}),
+    createdAt: assistantNow
+  };
+
+  await db.transaction('rw', db.chatSessions, db.chatMessages, db.timelineEvents, async () => {
+    await db.chatMessages.add(assistantMessage);
+    await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
+    await db.timelineEvents.add({
+      id: crypto.randomUUID(),
+      type: 'chat_asked',
+      title: `伴读提问：${content.slice(0, 48)}`,
+      ...(spaceId ? { spaceId } : {}),
+      ...(articleId ? { articleId } : {}),
+      entityId: assistantMessage.id,
+      meta: { sourceMode: params.sourceMode, citations: citations.length },
+      createdAt: assistantNow
+    });
+  });
+
+  chatChanged.emit();
+  timelineChanged.emit();
+  return assistantMessage;
+}
+
+/** Converts a read-and-ask AI reply (and its triggering question) into a general FSRS flashcard. */
+export async function chatMessageToFlashcard(
+  messageId: string,
+  opts: ChatMessageToFlashcardOptions = {}
+): Promise<Flashcard> {
+  const message = await db.chatMessages.get(messageId);
+  if (!message) {
+    throw new Error(`找不到对话消息 “${messageId}”`);
+  }
+
+  const [session, siblings] = await Promise.all([
+    db.chatSessions.get(message.sessionId),
+    listChatMessages(message.sessionId)
+  ]);
+  const index = siblings.findIndex((m) => m.id === message.id);
+
+  let defaultFront = '';
+  let defaultBack = '';
+  if (message.role === 'assistant') {
+    const prevUser = [...siblings.slice(0, Math.max(0, index))].reverse().find((m) => m.role === 'user');
+    defaultFront = prevUser?.content ?? session?.title ?? '伴读问答要点';
+    defaultBack = message.content;
+  } else {
+    const nextAssistant = siblings.slice(index + 1).find((m) => m.role === 'assistant');
+    defaultFront = message.content;
+    defaultBack = nextAssistant?.content ?? message.content;
+  }
+
+  const firstCitation = message.citations?.[0];
+  const articleId = session?.articleId ?? firstCitation?.articleId;
+  const articleSummary = articleId ? await db.articleSummaries.get(articleId) : undefined;
+  const spaceId = opts.spaceId ?? session?.spaceId ?? articleSummary?.spaceId;
+
+  return createFlashcard({
+    front: (opts.front ?? defaultFront).trim(),
+    back: (opts.back ?? defaultBack).trim(),
+    spaceId,
+    articleId,
+    articleTitle: articleSummary?.title,
+    page: firstCitation?.page,
+    sourceType: 'chat',
+    sourceId: message.id,
+    knowledgePointId: opts.knowledgePointId,
+    initialDelayMs: opts.initialDelayMs
+  });
+}

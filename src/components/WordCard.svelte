@@ -4,14 +4,23 @@
     AiError,
     aiConfigured,
     explainInContext,
+    onProvidersChanged,
     saveWord,
     speakWord,
     ttsSupported,
     unsaveWord,
     type ContextMeaning,
-    type LookupResult
+    type LookupResult,
+    type Sense
   } from '../lib';
   import { EXAM_LABELS } from './format';
+  import {
+    fetchSimpleEnglish,
+    getCachedSimpleEnglish,
+    getSimpleEnEnabled,
+    hasSimpleEnglishAi,
+    setSimpleEnEnabled
+  } from './simpleEnglish';
   import AiOrb from './AiOrb.svelte';
   import Icon from './Icon.svelte';
   import TextHighlight from './TextHighlight.svelte';
@@ -61,11 +70,18 @@
   let saveError = $state('');
   let savePulse = $state(false);
 
-  let hasAi = $state(aiConfigured());
+  let hasAi = $state(aiConfigured() || hasSimpleEnglishAi());
   let aiLoading = $state(false);
   let aiResult = $state<ContextMeaning | null>(null);
   let aiError = $state('');
   let aiAbort: AbortController | null = null;
+
+  let simpleEnEnabled = $state(getSimpleEnEnabled());
+  let simpleEnLoading = $state(false);
+  let simpleEnText = $state('');
+  let simpleEnCached = $state(false);
+  let simpleEnError = $state('');
+  let simpleEnAbort: AbortController | null = null;
 
   let dragY = $state(0);
   let dragStartY = 0;
@@ -121,7 +137,17 @@
     void loading;
     void saveError;
     void saved;
+    void simpleEnEnabled;
+    void simpleEnText;
+    void simpleEnLoading;
+    void simpleEnError;
     measureCardHeight();
+  });
+
+  $effect(() => {
+    return onProvidersChanged(() => {
+      hasAi = aiConfigured() || hasSimpleEnglishAi();
+    });
   });
 
   $effect(() => {
@@ -133,7 +159,7 @@
     aiResult = null;
     aiError = '';
     saveError = '';
-    hasAi = aiConfigured();
+    hasAi = aiConfigured() || hasSimpleEnglishAi();
     return () => {
       aiAbort?.abort();
       aiAbort = null;
@@ -150,6 +176,129 @@
 
   let entry = $derived(result?.entry ?? null);
   let headword = $derived(entry?.word ?? query);
+  let dictEnSenses = $derived(entry?.enSenses ?? []);
+  let hasDictEn = $derived(dictEnSenses.length > 0 && entry?.enSource !== 'ai');
+  let hasCachedAiEn = $derived(dictEnSenses.length > 0 && entry?.enSource === 'ai');
+
+  async function runSimpleEnglish(opts: {
+    word: string;
+    query: string;
+    sentence: string;
+    senses?: Sense[];
+    articleId: string;
+    forceRefresh: boolean;
+  }) {
+    simpleEnAbort?.abort();
+    const controller = new AbortController();
+    simpleEnAbort = controller;
+    simpleEnLoading = true;
+    simpleEnError = '';
+    simpleEnCached = false;
+    if (opts.forceRefresh) {
+      simpleEnText = '';
+    }
+    try {
+      const res = await fetchSimpleEnglish({
+        word: opts.word,
+        query: opts.query,
+        sentence: opts.sentence,
+        senses: opts.senses,
+        articleId: opts.articleId,
+        signal: controller.signal,
+        forceRefresh: opts.forceRefresh,
+        onDelta: (partial) => {
+          if (simpleEnAbort === controller) {
+            simpleEnText = partial;
+          }
+        }
+      });
+      if (simpleEnAbort === controller) {
+        simpleEnText = res.text;
+        simpleEnCached = res.cached;
+      }
+    } catch (err) {
+      if (err instanceof AiError && err.code === 'aborted') return;
+      if (simpleEnAbort === controller) {
+        simpleEnError = err instanceof Error ? err.message : '简单英文释义生成失败';
+      }
+    } finally {
+      if (simpleEnAbort === controller) {
+        simpleEnLoading = false;
+      }
+    }
+  }
+
+  $effect(() => {
+    const targetWord = headword.trim();
+    const isLookupLoading = loading;
+    const enabled = simpleEnEnabled;
+    const dictHasEn = hasDictEn;
+    const cachedAiEn = hasCachedAiEn;
+    const canUseAi = hasAi;
+    const currentQuery = query;
+    const currentSentence = sentence;
+    const currentSenses = entry?.senses;
+    const currentArticleId = articleId;
+
+    simpleEnAbort?.abort();
+    simpleEnAbort = null;
+    simpleEnLoading = false;
+    simpleEnError = '';
+
+    if (!enabled || isLookupLoading || !targetWord || dictHasEn || cachedAiEn) {
+      if (isLookupLoading || !targetWord || dictHasEn || cachedAiEn) {
+        simpleEnText = '';
+        simpleEnCached = false;
+      }
+      return;
+    }
+
+    const cached = getCachedSimpleEnglish(targetWord);
+    if (cached) {
+      simpleEnText = cached;
+      simpleEnCached = true;
+      return;
+    }
+
+    simpleEnText = '';
+    simpleEnCached = false;
+    if (!canUseAi) return;
+
+    void untrack(() =>
+      runSimpleEnglish({
+        word: targetWord,
+        query: currentQuery,
+        sentence: currentSentence,
+        senses: currentSenses,
+        articleId: currentArticleId,
+        forceRefresh: false
+      })
+    );
+
+    return () => {
+      simpleEnAbort?.abort();
+      simpleEnAbort = null;
+    };
+  });
+
+  function toggleSimpleEnglish() {
+    const next = !simpleEnEnabled;
+    simpleEnEnabled = next;
+    setSimpleEnEnabled(next);
+  }
+
+  function refreshSimpleEnglish() {
+    const targetWord = headword.trim();
+    if (!targetWord || simpleEnLoading || !hasAi || hasDictEn) return;
+    void runSimpleEnglish({
+      word: targetWord,
+      query,
+      sentence,
+      senses: entry?.senses,
+      articleId,
+      forceRefresh: true
+    });
+  }
 
   let inflectionNotice = $derived.by(() => {
     if (!result?.entry) return '';
@@ -208,11 +357,23 @@
         await unsaveWord(entry.word);
         onSavedChange(false);
       } else {
-        await saveWord(entry, {
-          articleId,
-          articleTitle,
-          sentence: sentence || entry.word
-        });
+        const extraSenses = !(entry.enSenses && entry.enSenses.length > 0) && simpleEnText.trim()
+          ? simpleEnText
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((meaning) => ({ pos: '', meaning }))
+          : null;
+        await saveWord(
+          extraSenses && extraSenses.length > 0
+            ? { ...entry, enSenses: extraSenses, enSource: 'ai' }
+            : entry,
+          {
+            articleId,
+            articleTitle,
+            sentence: sentence || entry.word
+          }
+        );
         onSavedChange(true);
         savePulse = true;
         setTimeout(() => (savePulse = false), 260);
@@ -386,16 +547,108 @@
       {:else}
         <p class="card-status">词典中暂无中文释义。</p>
       {/if}
-
-      {#if entry.tags.length > 0}
-        <div class="chips" aria-label="考试标签">
-          {#each entry.tags as tag}
-            <span>{EXAM_LABELS[tag] ?? tag}</span>
-          {/each}
-        </div>
-      {/if}
     {:else}
       <p class="not-found">词库暂未收录 “{query}”。</p>
+    {/if}
+
+    {#if !loading && headword.trim()}
+      <div class="simple-en-box" class:is-collapsed={!simpleEnEnabled}>
+        <div class="simple-en-head">
+          <span class="simple-en-title">
+            <span>英文释义</span>
+            {#if simpleEnEnabled}
+              {#if hasDictEn}
+                <span class="simple-en-source">词典</span>
+              {:else if hasCachedAiEn && !simpleEnText && !simpleEnLoading && !simpleEnError}
+                <span class="simple-en-source is-ai">AI · 已沉淀</span>
+              {:else if simpleEnText && simpleEnCached && !simpleEnLoading}
+                <span class="simple-en-source is-ai">AI · 已沉淀</span>
+              {:else if simpleEnText || simpleEnLoading}
+                <span class="simple-en-source is-ai">AI</span>
+              {/if}
+            {/if}
+          </span>
+          <div class="simple-en-actions">
+            {#if simpleEnEnabled && !hasDictEn && hasAi && !simpleEnLoading && (simpleEnText || simpleEnError || hasCachedAiEn)}
+              <button
+                type="button"
+                class="simple-en-icon-btn"
+                aria-label="重新生成简单英文释义"
+                title="重新生成"
+                onclick={refreshSimpleEnglish}
+              >
+                <Icon name="rotate" size={12} />
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="simple-en-toggle-btn"
+              aria-expanded={simpleEnEnabled}
+              onclick={toggleSimpleEnglish}
+            >
+              <Icon name={simpleEnEnabled ? 'eye-off' : 'eye'} size={12} />
+              <span>{simpleEnEnabled ? '隐藏' : '显示'}</span>
+            </button>
+          </div>
+        </div>
+
+        {#if simpleEnEnabled}
+          {#if hasDictEn}
+            <div class="simple-en-list">
+              {#each dictEnSenses as sense}
+                <div class="simple-en-sense">
+                  {#if sense.pos}
+                    <em>{sense.pos}</em>
+                  {/if}
+                  <span>{sense.meaning}</span>
+                </div>
+              {/each}
+            </div>
+          {:else if simpleEnText}
+            <p class="simple-en-text" class:is-streaming={simpleEnLoading}>
+              {simpleEnText}{#if simpleEnLoading}<span class="stream-caret" aria-hidden="true"></span>{/if}
+            </p>
+          {:else if simpleEnLoading}
+            <div class="simple-en-loading">
+              <AiOrb size={13} />
+              <span>词典暂无英解，正在用 AI 生成…</span>
+            </div>
+          {:else if simpleEnError}
+            <div class="simple-en-error-row">
+              <span class="inline-error simple-en-error" role="alert">{simpleEnError}</span>
+              <button type="button" class="simple-en-retry-btn" onclick={refreshSimpleEnglish}>
+                重试
+              </button>
+            </div>
+          {:else if hasCachedAiEn}
+            <div class="simple-en-list">
+              {#each dictEnSenses as sense}
+                <div class="simple-en-sense">
+                  {#if sense.pos}
+                    <em>{sense.pos}</em>
+                  {/if}
+                  <span>{sense.meaning}</span>
+                </div>
+              {/each}
+            </div>
+          {:else if !hasAi}
+            <div class="simple-en-empty">
+              <span>词典暂无英文释义，配置 AI 后可自动补充</span>
+              <button type="button" class="simple-en-setup-btn" onclick={onGoSettings}>
+                去设置
+              </button>
+            </div>
+          {/if}
+        {/if}
+      </div>
+    {/if}
+
+    {#if !loading && entry && entry.tags.length > 0}
+      <div class="chips" aria-label="考试标签">
+        {#each entry.tags as tag}
+          <span>{EXAM_LABELS[tag] ?? tag}</span>
+        {/each}
+      </div>
     {/if}
 
     {#if sentence}
@@ -594,7 +847,7 @@
 
   .hw {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-size: 30px;
     font-weight: 600;
@@ -660,10 +913,174 @@
   }
 
   .sense-line em {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     color: var(--brass-ink);
     margin-right: 8px;
+  }
+
+  .simple-en-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .simple-en-box.is-collapsed {
+    padding: 6px 10px;
+    gap: 0;
+  }
+
+  .simple-en-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .simple-en-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .simple-en-source {
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+  }
+
+  .simple-en-source.is-ai {
+    border-color: transparent;
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .simple-en-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .simple-en-sense {
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .simple-en-sense em {
+    font-style: italic;
+    color: var(--brass-ink);
+    margin-right: 6px;
+  }
+
+  .simple-en-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .simple-en-icon-btn,
+  .simple-en-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--ink-3);
+    padding: 2px 5px;
+    border-radius: 5px;
+    transition:
+      color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+
+  .simple-en-icon-btn:hover,
+  .simple-en-toggle-btn:hover {
+    color: var(--green-700);
+    background: var(--green-wash);
+  }
+
+  .simple-en-text {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    white-space: pre-line;
+    word-break: break-word;
+  }
+
+  .stream-caret {
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    margin-left: 2px;
+    vertical-align: -0.15em;
+    background: var(--green-700);
+    animation: caret-blink 0.9s steps(2, start) infinite;
+  }
+
+  @keyframes caret-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
+
+  .simple-en-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .simple-en-error-row,
+  .simple-en-empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .simple-en-error {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .simple-en-retry-btn,
+  .simple-en-setup-btn {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green-700);
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--green-wash);
+    transition: background-color var(--duration-fast) ease;
+  }
+
+  .simple-en-retry-btn:hover,
+  .simple-en-setup-btn:hover {
+    background: color-mix(in srgb, var(--green-500) 22%, var(--green-wash));
   }
 
   .chips {
@@ -697,7 +1114,7 @@
 
   .sentence-text {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 13.5px;
     line-height: 1.55;
     color: var(--ink-2);
@@ -756,7 +1173,7 @@
   }
 
   .ai-pos {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-size: 12px;
     color: var(--ink-2);

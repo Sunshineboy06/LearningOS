@@ -1,17 +1,21 @@
 <script lang="ts">
   import {
     accountAvailable,
+    bookmarkletSource,
     deleteArticle,
     getArticle,
     getCurrentUser,
     getHomeStats,
+    getLastLearningLocation,
     importFile,
     importText,
     listArticles,
     listSavedWords,
+    listSpaces,
     lookup,
     onAccountChanged,
     onArticlesChanged,
+    onSpacesChanged,
     onStatsChanged,
     onWordsChanged,
     saveWord,
@@ -19,19 +23,28 @@
     sentenceAt,
     speakWord,
     ttsSupported,
+    updateArticleMeta,
+    validateLastLearningLocation,
     type AccountUser,
     type Article,
     type ArticleSummary,
     type DictEntry,
-    type HomeStats
+    type HomeStats,
+    type LearningLocationRecord,
+    type MaterialSourceType,
+    type MaterialStudyStatus,
+    type StudySpace
   } from '../lib';
   import Icon from '../components/Icon.svelte';
-  import { EXAM_LABELS, readingProgress } from '../components/format';
+  import BookCover from '../components/BookCover.svelte';
+  import { isFileMaterial } from '../components/bookCover';
+  import { EXAM_LABELS, formatRelativeTime, readingProgress } from '../components/format';
 
   interface Props {
-    onOpenArticle: (id: string) => void;
+    onOpenArticle: (id: string, page?: number) => void;
+    onOpenSpace?: (id: string, tab?: string) => void;
     onGoReview: () => void;
-    onGoSettings: (focus?: 'ai' | 'account') => void;
+    onGoSettings: (focus?: 'ai' | 'account' | 'bookmarklet') => void;
     onPreloadReader?: () => void;
     onPreloadReview?: () => void;
     onPreloadSettings?: () => void;
@@ -39,12 +52,37 @@
 
   let {
     onOpenArticle,
+    onOpenSpace,
     onGoReview,
     onGoSettings,
     onPreloadReader,
     onPreloadReview,
     onPreloadSettings
   }: Props = $props();
+
+  const MATERIAL_TYPE_OPTIONS: { id: MaterialSourceType; label: string }[] = [
+    { id: 'textbook', label: '教材' },
+    { id: 'slides', label: '讲义' },
+    { id: 'notes', label: '笔记' },
+    { id: 'exercise', label: '习题' },
+    { id: 'article', label: '文章' },
+    { id: 'other', label: '其他' }
+  ];
+
+  const MATERIAL_TYPE_LABELS: Record<MaterialSourceType, string> = {
+    textbook: '教材',
+    slides: '讲义',
+    notes: '笔记',
+    exercise: '习题',
+    article: '文章',
+    other: '其他'
+  };
+
+  const STUDY_STATUS_OPTIONS: { id: MaterialStudyStatus; label: string }[] = [
+    { id: 'not_started', label: '未学习' },
+    { id: 'in_progress', label: '学习中' },
+    { id: 'completed', label: '已学习' }
+  ];
 
   const FALLBACK_WORDS = [
     'glance',
@@ -64,7 +102,7 @@
     'kindle'
   ];
 
-  const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
 
   let articles = $state<ArticleSummary[]>([]);
   let loadingList = $state(true);
@@ -103,11 +141,133 @@
   let pastedMultiline = $state('');
   let pasteTitle = $state('');
   let showAdvancedImport = $state(false);
+  let demoOpen = $state(false);
+  let showStats = $state(false);
+  let showFilters = $state(false);
   let importing = $state(false);
   let importStatus = $state('');
   let importError = $state('');
   let dragDepth = $state(0);
   let fileInputEl = $state<HTMLInputElement | null>(null);
+
+  // Web page bookmarklet (available right on the home import area)
+  let bookmarkletCopied = $state(false);
+  let bookmarkletHint = $state('');
+  let appUrl = $derived(typeof window !== 'undefined' ? window.location.href.split('#')[0] : '');
+  let bookmarkletHref = $derived(appUrl ? bookmarkletSource(appUrl) : 'javascript:void(0)');
+
+  async function copyBookmarklet() {
+    try {
+      await navigator.clipboard.writeText(bookmarkletHref);
+      bookmarkletCopied = true;
+      bookmarkletHint =
+        '脚本已复制。在书签栏右键「添加网页 / 新建书签」，名称填「导入 Learning OS」，网址粘贴并保存即可。';
+      setTimeout(() => (bookmarkletCopied = false), 2200);
+    } catch {
+      bookmarkletHint = '无法自动写入剪贴板，请直接把「导入 Learning OS」按钮拖到书签栏。';
+    }
+  }
+
+  // Study spaces, material classification & filters (R7 / R8)
+  let spaces = $state<StudySpace[]>([]);
+  let importSpaceId = $state('');
+  let importSourceType = $state<MaterialSourceType | ''>('');
+  let filterSpaceId = $state('');
+  let filterSourceType = $state<MaterialSourceType | ''>('');
+  let filterStudyStatus = $state<MaterialStudyStatus | ''>('');
+  let assigningId = $state<string | null>(null);
+
+  // A4: "继续上次学习"
+  let lastLocation = $state<LearningLocationRecord | null>(null);
+
+  async function refreshSpaces() {
+    try {
+      spaces = await listSpaces();
+    } catch {
+      spaces = [];
+    }
+  }
+
+  async function refreshLastLocation() {
+    try {
+      const result = await validateLastLearningLocation(getLastLearningLocation());
+      lastLocation = result.valid ? result.location : null;
+    } catch {
+      lastLocation = null;
+    }
+  }
+
+  function spaceName(id: string | undefined): string {
+    if (!id) return '未归属课程';
+    return spaces.find((s) => s.id === id)?.name ?? '未知课程';
+  }
+
+  /** Three-state study status: explicit meta wins, otherwise inferred from reading progress. */
+  function studyStatusOf(a: ArticleSummary): MaterialStudyStatus {
+    if (a.studyStatus) return a.studyStatus;
+    const p = readingProgress(a);
+    if (p >= 0.99) return 'completed';
+    if (p > 0 || (a.lastPage ?? 1) > 1) return 'in_progress';
+    return 'not_started';
+  }
+
+  function studyStatusLabel(a: ArticleSummary): string {
+    const status = studyStatusOf(a);
+    if (status === 'completed') return '已学习';
+    if (status === 'in_progress') {
+      return a.lastPage && a.lastPage > 1 ? `学习中 · 第 ${a.lastPage} 页` : '学习中';
+    }
+    return '未学习';
+  }
+
+  function alignedCopyLabel(a: ArticleSummary): string | null {
+    const kind = a.sourceArticleId ? '对齐译本' : '对齐译文';
+    if (a.alignedPages && a.alignedPages.length > 0) {
+      const done = a.alignedPages.filter((p) => p.status === 'done').length;
+      return `${kind} · ${done}/${a.alignedPages.length} 页`;
+    }
+    if (a.sourceArticleId) {
+      return '对齐译本';
+    }
+    return null;
+  }
+
+  let filteredArticles = $derived(
+    articles.filter((a) => {
+      if (filterSpaceId === '__none__' && a.spaceId) return false;
+      if (filterSpaceId && filterSpaceId !== '__none__' && a.spaceId !== filterSpaceId) return false;
+      if (filterSourceType && (a.sourceType ?? '') !== filterSourceType) return false;
+      if (filterStudyStatus && studyStatusOf(a) !== filterStudyStatus) return false;
+      return true;
+    })
+  );
+
+  const hasActiveFilters = $derived(
+    filterSpaceId !== '' || filterSourceType !== '' || filterStudyStatus !== ''
+  );
+
+  function clearFilters() {
+    filterSpaceId = '';
+    filterSourceType = '';
+    filterStudyStatus = '';
+  }
+
+  async function assignSpace(articleId: string, spaceId: string) {
+    if (assigningId) return;
+    assigningId = articleId;
+    try {
+      await updateArticleMeta(articleId, { spaceId });
+    } finally {
+      assigningId = null;
+    }
+  }
+
+  function importOptions(): { spaceId?: string; sourceType?: MaterialSourceType } {
+    return {
+      ...(importSpaceId ? { spaceId: importSpaceId } : {}),
+      ...(importSourceType ? { sourceType: importSourceType } : {})
+    };
+  }
 
   // Delete confirmation state
   let confirmingId = $state<string | null>(null);
@@ -164,6 +324,7 @@
 
     savedFormSet = await savedForms();
     await pickContinue(articleList);
+    await refreshLastLocation();
   }
 
   // Prefer a half-read article; otherwise the newest unread one; otherwise the last one opened.
@@ -295,6 +456,8 @@
     const unsubArticles = onArticlesChanged(() => void refreshAll());
     const unsubWords = onWordsChanged(() => void refreshAll());
     const unsubStats = onStatsChanged(() => void refreshAll());
+    const unsubSpaces = onSpacesChanged(() => void refreshSpaces());
+    void refreshSpaces();
     const unsubAccount = onAccountChanged((u) => {
       accountUser = u;
       if (u) accountAvail = true;
@@ -304,6 +467,7 @@
       unsubArticles();
       unsubWords();
       unsubStats();
+      unsubSpaces();
       unsubAccount();
     };
   });
@@ -364,6 +528,7 @@
 
   // Floating words spawner
   $effect(() => {
+    if (!demoOpen) return;
     if (reducedMotion || tabHidden) return;
     const layer = wordsLayerEl;
     if (!layer) return;
@@ -393,6 +558,7 @@
 
   // Hero product demo loop
   $effect(() => {
+    if (!demoOpen) return;
     if (reducedMotion) {
       demoState = 's-saved';
       demoPress = false;
@@ -477,18 +643,6 @@
       clearTimeout(initial);
       timers.forEach(clearTimeout);
     };
-  });
-
-  // Greeting & date computations
-  let nowDate = new Date();
-  let todayDateText = $derived(
-    `${nowDate.getMonth() + 1} 月 ${nowDate.getDate()} 日 ${WEEKDAYS[nowDate.getDay()]}`
-  );
-  let greetingText = $derived.by(() => {
-    const h = nowDate.getHours();
-    if (h >= 5 && h < 12) return '早上好';
-    if (h >= 12 && h < 18) return '下午好';
-    return '晚上好';
   });
 
   let weekComparisonText = $derived.by(() => {
@@ -587,12 +741,12 @@
     importing = true;
     importStatus = '正在导入文本…';
     try {
-      const article = await importText(rawText, pasteTitle.trim() || undefined);
+      const article = await importText(rawText, pasteTitle.trim() || undefined, importOptions());
       quickInput = '';
       pastedMultiline = '';
       pasteTitle = '';
       showAdvancedImport = false;
-      onOpenArticle(article.id);
+      onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文本导入失败，请重试。';
     } finally {
@@ -608,8 +762,8 @@
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file);
-      onOpenArticle(article.id);
+      const article = await importFile(file, importOptions());
+      onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文件导入失败，请检查文件格式。';
     } finally {
@@ -721,14 +875,174 @@
     <div class="drop-box">
       <Icon name="upload" size={28} />
       <p class="drop-title">松开即可导入文章</p>
-      <p class="drop-hint">支持 PDF、TXT、MD、HTML 文件</p>
+      <p class="drop-hint">支持 PDF、Word、PPT、Excel、CSV、TXT、MD、HTML 文件</p>
     </div>
   </div>
 {/if}
 
 <div class="home-main">
-  <!-- 1. Hero Section: Left product demo, Right greeting & import -->
-  <section class="show" aria-label="欢迎与快速导入">
+  <header class="shelf-head">
+    <h1>我的书架 <small>{articles.length} 篇</small></h1>
+    <button type="button" class="btn btn-primary" disabled={importing} onclick={() => fileInputEl?.click()}>
+      <Icon name="upload" size={16} />导入文件
+    </button>
+  </header>
+  <section aria-label="快速导入">
+    <form class="import-wrap" onsubmit={handleImportSubmit}>
+      {#if !showAdvancedImport}
+        <div class="import">
+          <label class="sr-only" for="quick-import-input">粘贴英文正文</label>
+          <input
+            id="quick-import-input"
+            type="text"
+            placeholder="粘贴英文正文，或拖入文件"
+            bind:value={quickInput}
+            oninput={() => {
+              pastedMultiline = '';
+            }}
+            onpaste={handleQuickPaste}
+            disabled={importing}
+          />
+          <button type="submit" disabled={importing}>导入文本</button>
+        </div>
+      {:else}
+        <div class="import-expanded">
+          <label class="sr-only" for="import-title">文章标题（可选）</label>
+          <input
+            id="import-title"
+            type="text"
+            class="field-input"
+            placeholder="文章标题（留空自动取首行）"
+            bind:value={pasteTitle}
+            disabled={importing}
+          />
+          <label class="sr-only" for="import-textarea">粘贴多段英文正文</label>
+          <textarea
+            id="import-textarea"
+            class="field-textarea"
+            rows="4"
+            placeholder="粘贴英文文章、新闻段落或论文摘要……"
+            bind:value={pastedMultiline}
+            disabled={importing}
+          ></textarea>
+          <div class="expanded-actions">
+            <button type="submit" class="btn btn-primary" disabled={importing}>导入文本</button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              onclick={() => (showAdvancedImport = false)}
+            >
+              收起
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      <div class="import-sub">
+        <input
+          bind:this={fileInputEl}
+          id="import-file"
+          type="file"
+          accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.html,.htm"
+          class="sr-only"
+          tabindex="-1"
+          aria-label="选择 PDF、Word、PPT、Excel、CSV、TXT、MD 或 HTML 文件导入"
+          onchange={onFileChange}
+        />
+        {#if !showAdvancedImport}
+          <button
+            type="button"
+            class="sub-link"
+            onclick={() => {
+              if (quickInput && !pastedMultiline) pastedMultiline = quickInput;
+              showAdvancedImport = true;
+            }}
+          >
+            多段文本
+          </button>
+        {/if}
+
+        <button type="button" class="sub-link" aria-expanded={showStats} onclick={() => (showStats = !showStats)}>
+          <Icon name="analytics" size={14} />阅读数据
+        </button>
+        <button type="button" class="sub-link" aria-expanded={demoOpen} onclick={() => (demoOpen = !demoOpen)}>
+          <Icon name="play" size={14} />查词演示
+        </button>
+        <details>
+          <summary>网页导入</summary>
+          <div class="web-import">
+            <div class="web-import-label">
+              <strong>网页一键导入</strong>
+              <span>把按钮拖到浏览器书签栏，读网页时点一下即可导入</span>
+            </div>
+            <div class="web-import-actions">
+              <a
+                href={bookmarkletHref}
+                class="bookmarklet-pill"
+                draggable="true"
+                onclick={(e) => {
+                  e.preventDefault();
+                  void copyBookmarklet();
+                }}
+              >
+                <Icon name="bookmark" size={14} />
+                <span>导入 Learning OS</span>
+                <span class="bookmarklet-drag-tag">拖到书签栏</span>
+              </a>
+              <button type="button" class="btn btn-sm" onclick={copyBookmarklet}>
+                <Icon name={bookmarkletCopied ? 'check' : 'copy'} size={14} />
+                <span>{bookmarkletCopied ? '已复制' : '复制脚本'}</span>
+              </button>
+              <button
+                type="button"
+                class="sub-link"
+                onmouseenter={() => onPreloadSettings?.()}
+                onfocusin={() => onPreloadSettings?.()}
+                onclick={() => onGoSettings('bookmarklet')}
+              >
+                安装说明
+              </button>
+            </div>
+            {#if bookmarkletHint}
+              <p class="web-import-hint" role="status">{bookmarkletHint}</p>
+            {/if}
+          </div>
+
+        </details>
+        <div class="import-target">
+          {#if spaces.length}
+          <label class="sr-only" for="import-space">目标课程</label>
+          <select id="import-space" bind:value={importSpaceId} disabled={importing}>
+            <option value="">不归属课程</option>
+            {#each spaces as space (space.id)}
+              <option value={space.id}>{space.name}</option>
+            {/each}
+          </select>
+          {/if}
+          <label class="sr-only" for="import-source-type">资料类型</label>
+          <select id="import-source-type" bind:value={importSourceType} disabled={importing}>
+            <option value="">资料类型：自动</option>
+            {#each MATERIAL_TYPE_OPTIONS as opt (opt.id)}
+              <option value={opt.id}>{opt.label}</option>
+            {/each}
+          </select>
+        </div>
+      </div>
+
+      {#if importStatus}
+        <div class="import-status" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>{importStatus}</span>
+        </div>
+      {/if}
+
+      {#if importError}
+        <div class="alert alert-error" role="alert">{importError}</div>
+      {/if}
+    </form>
+  </section>
+
+  {#if demoOpen}
     <div class="stage" aria-hidden="true">
       <div class="demo {demoState}" bind:this={demoEl}>
         <p class="pg">
@@ -750,8 +1064,8 @@
           >
             <path
               d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.5-7.5L4 19z"
-              fill="#fff"
-              stroke="#1c2236"
+              fill="#00b2ff"
+              stroke="#222222"
               stroke-width="1.5"
               stroke-linejoin="round"
             />
@@ -764,195 +1078,165 @@
       </div>
     </div>
 
-    <div class="side">
-      <small>{todayDateText}</small>
-      <h1>{greetingText}，今天读点什么？</h1>
-      <p>
-        本周已读 <b>{stats.weekWordsRead.toLocaleString()}</b> 个英文单词{weekComparisonText}
-      </p>
-
-      <form class="import-wrap" onsubmit={handleImportSubmit}>
-        {#if !showAdvancedImport}
-          <div class="import">
-            <label class="sr-only" for="quick-import-input">粘贴英文正文</label>
-            <input
-              id="quick-import-input"
-              type="text"
-              placeholder="粘贴英文正文，或拖入 PDF / 网页文件"
-              bind:value={quickInput}
-              oninput={() => {
-                pastedMultiline = '';
-              }}
-              onpaste={handleQuickPaste}
-              disabled={importing}
+  {/if}
+  {#if showStats}
+    <p class="stats-title">本周已读 {stats.weekWordsRead.toLocaleString()} 词{weekComparisonText}</p>
+    <section class="tiles" aria-label="学习数据概览">
+      <div class="tile">
+        <h2>今日目标</h2>
+        <div class="ring">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4" />
+            <circle
+              class="val"
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke-width="4"
+              stroke-dasharray={ringDash}
+              stroke-linecap="round"
+              transform="rotate(-90 18 18)"
             />
-            <button type="submit" disabled={importing}>导入</button>
-          </div>
-        {:else}
-          <div class="import-expanded">
-            <label class="sr-only" for="import-title">文章标题（可选）</label>
-            <input
-              id="import-title"
-              type="text"
-              class="field-input"
-              placeholder="文章标题（留空自动取首行）"
-              bind:value={pasteTitle}
-              disabled={importing}
-            />
-            <label class="sr-only" for="import-textarea">粘贴多段英文正文</label>
-            <textarea
-              id="import-textarea"
-              class="field-textarea"
-              rows="4"
-              placeholder="粘贴英文文章、新闻段落或论文摘要……"
-              bind:value={pastedMultiline}
-              disabled={importing}
-            ></textarea>
-            <div class="expanded-actions">
-              <button type="submit" class="btn btn-primary" disabled={importing}>导入文本</button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                onclick={() => (showAdvancedImport = false)}
-              >
-                收起
-              </button>
+          </svg>
+          <div>
+            <div class="num">{goalPct}%</div>
+            <div class="sub">
+              {stats.todayWordsRead.toLocaleString()} / {stats.dailyGoal.toLocaleString()} 词
             </div>
           </div>
-        {/if}
+        </div>
+      </div>
 
-        <div class="import-sub">
-          <input
-            bind:this={fileInputEl}
-            id="import-file"
-            type="file"
-            accept=".pdf,.txt,.md,.html,.htm"
-            class="sr-only"
-            tabindex="-1"
-            aria-label="选择 PDF、TXT、MD 或 HTML 文件导入"
-            onchange={onFileChange}
-          />
+      <div class="tile">
+        <h2>连续阅读</h2>
+        <div class="num tile-num-spaced">{stats.streakDays} 天</div>
+        <div class="heat" aria-label="最近 14 天阅读热力">
+          {#each stats.last14Days as dayWords}
+            <i class={heatLevel(dayWords)} title={`${dayWords} 词`}></i>
+          {/each}
+        </div>
+      </div>
+
+      <div class="tile">
+        <h2>待复习</h2>
+        <div class="row">
+          <div>
+            <div class="num">{stats.dueCount}</div>
+            <div class="sub">{reviewEstimateText}</div>
+          </div>
           <button
             type="button"
-            class="sub-link"
-            disabled={importing}
-            onclick={() => fileInputEl?.click()}
+            class="go"
+            onmouseenter={() => onPreloadReview?.()}
+            onfocusin={() => onPreloadReview?.()}
+            onclick={onGoReview}
           >
-            <Icon name="upload" size={13} />
-            <span>选择 PDF / TXT / MD / HTML</span>
+            开始复习
           </button>
+        </div>
+      </div>
 
-          {#if !showAdvancedImport}
+      <div class="tile">
+        <h2>本周新词</h2>
+        <div class="num tile-num-spaced">{stats.weekNewWords}</div>
+        <div class="tagline">
+          <span>四级 <b>{stats.weekNewByTag.cet4 ?? 0}</b></span>
+          <span>六级 <b>{stats.weekNewByTag.cet6 ?? 0}</b></span>
+          <span>考研 <b>{stats.weekNewByTag.ky ?? 0}</b></span>
+        </div>
+      </div>
+    </section>
+
+  {/if}
+
+  <!-- Resume the most recently opened article -->
+  {#if lastLocation?.articleId}
+    {@const loc = lastLocation}
+    {@const resumeId = lastLocation.articleId}
+    <section aria-labelledby="resume-heading">
+      <h2 class="sr-only" id="resume-heading">继续上次学习</h2>
+      <div class="resume-card">
+        <div class="resume-info">
+          <span class="resume-label">{loc.label}</span>
+          <span class="resume-meta">
+            {#if loc.page}第 {loc.page} 页 · {/if}{formatRelativeTime(loc.updatedAt)}
+            {#if loc.spaceId} · {spaceName(loc.spaceId)}{/if}
+          </span>
+        </div>
+        <div class="resume-actions">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            onmouseenter={() => onPreloadReader?.()}
+            onfocusin={() => onPreloadReader?.()}
+            onclick={() => onOpenArticle(resumeId, loc.page)}
+          >
+            继续阅读
+          </button>
+        </div>
+      </div>
+    </section>
+  {/if}
+
+  <!-- Bookshelf -->
+  <section aria-label="我的书架">
+    <div class="list-head">
+      <h2>{hasActiveFilters ? `筛选结果 · ${filteredArticles.length} 篇` : '全部读物'}</h2>
+      <button type="button" class="sub-link" aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}>
+        {showFilters ? '收起筛选' : '筛选'} <Icon name={showFilters ? 'chevron-up' : 'chevron-down'} size={15} />
+      </button>
+      {#if hasActiveFilters}<button type="button" class="sub-link" onclick={clearFilters}>清除筛选</button>{/if}
+    </div>
+    {#if showFilters}
+      {#if spaces.length > 0}
+        <div class="space-chips" role="group" aria-label="按课程筛选">
+          <button
+            type="button"
+            class="chip"
+            class:is-on={filterSpaceId === ''}
+            onclick={() => (filterSpaceId = '')}
+          >
+            全部课程
+          </button>
+          <button
+            type="button"
+            class="chip"
+            class:is-on={filterSpaceId === '__none__'}
+            onclick={() => (filterSpaceId = '__none__')}
+          >
+            未归属
+          </button>
+          {#each spaces as space (space.id)}
             <button
               type="button"
-              class="sub-link"
-              onclick={() => {
-                if (quickInput && !pastedMultiline) pastedMultiline = quickInput;
-                showAdvancedImport = true;
-              }}
+              class="chip"
+              class:is-on={filterSpaceId === space.id}
+              onclick={() => (filterSpaceId = filterSpaceId === space.id ? '' : space.id)}
             >
-              带标题 / 多段输入
+              {space.name}
             </button>
-          {/if}
-
-          <button
-            type="button"
-            class="sub-link"
-            onmouseenter={() => onPreloadSettings?.()}
-            onfocusin={() => onPreloadSettings?.()}
-            onclick={() => onGoSettings()}
-          >
-            安装网页导入小书签
-          </button>
+          {/each}
         </div>
+      {/if}
 
-        {#if importStatus}
-          <div class="import-status" role="status">
-            <span class="spinner" aria-hidden="true"></span>
-            <span>{importStatus}</span>
-          </div>
-        {/if}
-
-        {#if importError}
-          <div class="alert alert-error" role="alert">{importError}</div>
-        {/if}
-      </form>
-    </div>
-  </section>
-
-  <!-- 2. Four Stats Tiles -->
-  <section class="tiles" aria-label="学习数据概览">
-    <div class="tile">
-      <h2>今日目标</h2>
-      <div class="ring">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4" />
-          <circle
-            class="val"
-            cx="18"
-            cy="18"
-            r="15"
-            fill="none"
-            stroke-width="4"
-            stroke-dasharray={ringDash}
-            stroke-linecap="round"
-            transform="rotate(-90 18 18)"
-          />
-        </svg>
-        <div>
-          <div class="num">{goalPct}%</div>
-          <div class="sub">
-            {stats.todayWordsRead.toLocaleString()} / {stats.dailyGoal.toLocaleString()} 词
-          </div>
-        </div>
+      <div class="filter-row">
+        <label class="sr-only" for="filter-source-type">按资料类型筛选</label>
+        <select id="filter-source-type" bind:value={filterSourceType}>
+          <option value="">全部类型</option>
+          {#each MATERIAL_TYPE_OPTIONS as opt (opt.id)}
+            <option value={opt.id}>{opt.label}</option>
+          {/each}
+        </select>
+        <label class="sr-only" for="filter-study-status">按学习状态筛选</label>
+        <select id="filter-study-status" bind:value={filterStudyStatus}>
+          <option value="">全部状态</option>
+          {#each STUDY_STATUS_OPTIONS as opt (opt.id)}
+            <option value={opt.id}>{opt.label}</option>
+          {/each}
+        </select>
       </div>
-    </div>
-
-    <div class="tile">
-      <h2>连续阅读</h2>
-      <div class="num tile-num-spaced">{stats.streakDays} 天</div>
-      <div class="heat" aria-label="最近 14 天阅读热力">
-        {#each stats.last14Days as dayWords}
-          <i class={heatLevel(dayWords)} title={`${dayWords} 词`}></i>
-        {/each}
-      </div>
-    </div>
-
-    <div class="tile">
-      <h2>待复习</h2>
-      <div class="row">
-        <div>
-          <div class="num">{stats.dueCount}</div>
-          <div class="sub">{reviewEstimateText}</div>
-        </div>
-        <button
-          type="button"
-          class="go"
-          onmouseenter={() => onPreloadReview?.()}
-          onfocusin={() => onPreloadReview?.()}
-          onclick={onGoReview}
-        >
-          开始复习
-        </button>
-      </div>
-    </div>
-
-    <div class="tile">
-      <h2>本周新词</h2>
-      <div class="num tile-num-spaced">{stats.weekNewWords}</div>
-      <div class="tagline">
-        <span>四级 <b>{stats.weekNewByTag.cet4 ?? 0}</b></span>
-        <span>六级 <b>{stats.weekNewByTag.cet6 ?? 0}</b></span>
-        <span>考研 <b>{stats.weekNewByTag.ky ?? 0}</b></span>
-      </div>
-    </div>
-  </section>
-
-  <!-- 3. Bookshelf Grid -->
-  <section aria-label="我的书架">
-    <h2 class="section-heading">
-      我的书架 <small>{articles.length} 篇</small>
-    </h2>
+    {/if}
 
     {#if loadingList}
       <p class="empty-hint">正在读取书架…</p>
@@ -963,20 +1247,26 @@
           在上方粘贴英文段落、拖入 PDF 或网页文件，即可生成你的第一本英文读物。
         </p>
       </div>
+    {:else if filteredArticles.length === 0}
+      <div class="empty-state tile">
+        <p class="empty-title">没有符合筛选条件的资料</p>
+        <p class="empty-desc">试着放宽课程、资料类型或学习状态筛选。</p>
+      </div>
     {:else}
       <div class="shelf">
-        {#each articles as article (article.id)}
+        {#each filteredArticles as article (article.id)}
+          {@const status = studyStatusOf(article)}
           <div class="book">
             <div class="cover-wrap">
               <button
                 type="button"
                 class={coverClasses(article.id)}
+                class:is-file-cover={isFileMaterial(article)}
                 onmouseenter={() => onPreloadReader?.()}
                 onfocusin={() => onPreloadReader?.()}
-                onclick={() => onOpenArticle(article.id)}
+                onclick={() => onOpenArticle(article.id, article.lastPage)}
               >
-                <span class="src">{articleOriginLabel(article)}</span>
-                <h3>{article.title}</h3>
+                <BookCover {article} originLabel={articleOriginLabel(article)} />
               </button>
 
               {#if confirmingId === article.id}
@@ -1016,6 +1306,19 @@
               {/if}
             </div>
 
+            <div class="badges">
+              <span class={`badge st-${status}`}>{studyStatusLabel(article)}</span>
+              {#if alignedCopyLabel(article)}
+                <span class="badge is-aligned">{alignedCopyLabel(article)}</span>
+              {/if}
+              {#if article.sourceType}
+                <span class="badge">{MATERIAL_TYPE_LABELS[article.sourceType]}</span>
+              {/if}
+              {#if article.spaceId}
+                <span class="badge">{spaceName(article.spaceId)}</span>
+              {/if}
+            </div>
+
             <div class="meta">
               <span>{article.wordCount.toLocaleString()} 词</span>
               <span>{progressLabel(readingProgress(article))}</span>
@@ -1023,6 +1326,31 @@
             <div class="bar" aria-hidden="true">
               <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
             </div>
+
+            {#if spaces.length}
+              <div class="book-actions">
+                <label class="sr-only" for={`assign-${article.id}`}>归属课程</label>
+                <select
+                  id={`assign-${article.id}`}
+                  disabled={assigningId === article.id}
+                  onchange={(e) => void assignSpace(article.id, e.currentTarget.value)}
+                >
+                  <option value="" selected={!article.spaceId}>未归属课程</option>
+                  {#each spaces as space (space.id)}
+                    <option value={space.id} selected={article.spaceId === space.id}>{space.name}</option>
+                  {/each}
+                </select>
+                {#if article.spaceId && onOpenSpace}
+                  <button
+                    type="button"
+                    class="sub-link"
+                    onclick={() => onOpenSpace?.(article.spaceId as string)}
+                  >
+                    进入课程
+                  </button>
+                {/if}
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
@@ -1032,6 +1360,7 @@
   <!-- 4. Continue reading: an excerpt of the article to pick up, and a 词条 card for one word in it -->
   {#if continueArticle}
     {@const targetId = continueArticle.id}
+    {@const targetPage = continueArticle.lastPage}
     {@const copy = CONTINUE_COPY[continueMode]}
     {@const pct = Math.round(continueProgress * 100)}
     <section aria-labelledby="continue-heading">
@@ -1059,7 +1388,7 @@
               class="btn btn-primary continue-btn"
               onmouseenter={() => onPreloadReader?.()}
               onfocusin={() => onPreloadReader?.()}
-              onclick={() => onOpenArticle(targetId)}
+              onclick={() => onOpenArticle(targetId, targetPage)}
             >
               {copy.button}
             </button>
@@ -1129,7 +1458,7 @@
 </div>
 
 <style>
-  /* Ambient & Aurora layers */
+  /* Keep the reading space's floating words; the aurora/sky layers stay retired. */
   .ambient {
     position: fixed;
     inset: 0;
@@ -1139,16 +1468,7 @@
   }
 
   .sky-layer {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 470px;
-    z-index: 0;
-    overflow: hidden;
-    pointer-events: none;
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 94%);
-    mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 94%);
+    display: none;
   }
 
   .aurora {
@@ -1389,27 +1709,36 @@
   .home-main {
     position: relative;
     z-index: 1;
-    padding: 34px 48px 56px;
-    max-width: 1180px;
+    padding: 24px var(--page-gutter) 72px;
+    max-width: var(--content-max, 1440px);
     margin: 0 auto;
     width: 100%;
   }
 
-  /* Hero section */
-  .show {
-    display: grid;
-    grid-template-columns: 1.25fr 1fr;
-    gap: 28px;
+  .shelf-head, .list-head {
+    display: flex;
     align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
   }
-
+  .shelf-head { justify-content: space-between; }
+  .shelf-head h1 { font-size: clamp(24px, 2.5vw, 33px); }
+  .shelf-head small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+  .list-head { margin: 28px 0 14px; }
+  .list-head h2 { font-size: 18px; margin-right: auto; }
+  .stats-title { margin-top: 18px; color: var(--ink-2); font-size: 14px; }
+  summary { font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  details[open] { order: 2; width: 100%; }
+  .web-import, .resume-card, .stage { margin-top: 16px; }
+  .import-target { margin-left: auto; min-width: 0; max-width: 100%; }
+  .stage { max-width: 600px; }
   .stage {
     position: relative;
-    height: 230px;
-    border-radius: 20px;
-    background: var(--card);
-    border: 1px solid var(--rule);
-    box-shadow: var(--shadow);
+    height: 300px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-float);
     overflow: hidden;
   }
 
@@ -1420,12 +1749,12 @@
 
   .demo .pg {
     position: absolute;
-    left: 28px;
-    right: 28px;
-    top: 34px;
+    left: 40px;
+    right: 40px;
+    top: 46px;
     font-family: var(--serif);
-    font-size: 19px;
-    line-height: 1.85;
+    font-size: 21px;
+    line-height: 1.75;
     color: var(--ink);
   }
 
@@ -1486,17 +1815,17 @@
 
   .demo .pop {
     position: absolute;
-    width: 210px;
-    padding: 12px 14px;
-    background: var(--card);
+    width: 216px;
+    padding: 14px 16px;
+    background: var(--paper-2);
     border: 1px solid var(--rule);
-    border-radius: 4px 12px 12px 12px;
-    box-shadow: 0 18px 36px -18px rgba(30, 20, 0, 0.5);
+    border-radius: 11px;
+    box-shadow: var(--shadow-float);
     transform-origin: top left;
     transform: scale(0.6);
     opacity: 0;
     transition:
-      transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+      transform 0.22s var(--ease-out-spring),
       opacity 0.18s;
     z-index: 2;
   }
@@ -1507,11 +1836,10 @@
   }
 
   .demo .pop b {
-    font-family: var(--serif);
-    font-style: italic;
+    font-family: var(--font-display);
     font-size: 22px;
-    color: var(--green-800);
-    font-weight: 600;
+    color: var(--ink);
+    font-weight: 700;
   }
 
   .demo .pop .m {
@@ -1551,7 +1879,7 @@
   }
 
   .demo .tally b {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 26px;
     color: var(--green-800);
     display: inline-block;
@@ -1567,7 +1895,7 @@
     right: 30px;
     bottom: 44px;
     font-weight: 700;
-    color: var(--brass-ink);
+    color: var(--color-cyan, #00b2ff);
     opacity: 0;
   }
 
@@ -1586,46 +1914,24 @@
     }
   }
 
-  .side small {
-    color: var(--ink-2);
-    font-size: 13px;
-  }
-
-  .side h1 {
-    font-family: var(--serif);
-    font-size: 30px;
-    font-weight: 600;
-    margin-top: 4px;
-    line-height: 1.25;
-  }
-
-  .side p {
-    color: var(--ink-2);
-    font-size: 14px;
-    margin-top: 6px;
-  }
-
-  .side p b {
-    color: var(--green-700);
-  }
-
   .import-wrap {
-    margin-top: 18px;
+    margin-top: 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
 
   .import {
     display: flex;
     gap: 8px;
-    background: var(--card);
+    background: var(--paper-2);
     border: 1px solid var(--rule);
-    padding: 7px;
+    padding: 8px;
     border-radius: 14px;
     width: 100%;
-    box-shadow: var(--shadow);
   }
+
+  .import:focus-within { border-color: var(--accent); }
 
   .import input {
     flex: 1;
@@ -1634,7 +1940,7 @@
     outline: 0;
     font: inherit;
     font-size: 14px;
-    padding: 0 10px;
+    padding: 0 14px;
     background: transparent;
     color: var(--ink);
   }
@@ -1645,28 +1951,37 @@
 
   .import button {
     border: 0;
-    border-radius: 10px;
-    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    padding: 8px 14px;
     font-weight: 600;
-    color: var(--btn-fg);
-    background: var(--btn-bg);
-    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    color: var(--green-700);
+    background: var(--primary-wash);
     flex-shrink: 0;
+    transition:
+      transform 0.24s var(--ease-out-spring),
+      background-color var(--duration-fast) ease;
   }
 
   .import button:hover:not(:disabled) {
+    color: var(--btn-fg);
     background: var(--btn-hover-bg);
+    transform: scale(1.02);
+  }
+
+  .import button:active:not(:disabled) {
+    transform: scale(0.98);
   }
 
   .import-expanded {
     background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: 14px;
-    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-card, 11px);
+    padding: 18px;
     box-shadow: var(--shadow);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
 
   .expanded-actions {
@@ -1697,6 +2012,91 @@
     text-underline-offset: 2px;
   }
 
+  .web-import {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--radius-card, 11px);
+    border: 1px solid var(--color-cyan);
+    background: var(--accent-wash);
+  }
+
+  .web-import-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .web-import-label strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .web-import-label span {
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .web-import-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .bookmarklet-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    background: var(--paper-2);
+    border: 2px dashed var(--color-cyan);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: grab;
+    text-decoration: none;
+    box-shadow: var(--shadow-soft);
+    transition:
+      transform var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+
+  .bookmarklet-pill:hover {
+    background: var(--accent-wash);
+    text-decoration: none;
+    transform: translateY(-1px);
+  }
+
+  .bookmarklet-pill:active {
+    cursor: grabbing;
+    transform: translateY(0);
+  }
+
+  .bookmarklet-pill :global(svg) {
+    color: var(--color-cyan);
+  }
+
+  .bookmarklet-drag-tag {
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: var(--color-cyan);
+    color: #101010;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .web-import-hint {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
   .import-status {
     display: flex;
     align-items: center;
@@ -1722,24 +2122,26 @@
 
   /* 4 Data Tiles */
   .tiles {
-    margin-top: 26px;
+    margin-top: 44px;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+    gap: 20px;
   }
 
   .tile {
     background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: 16px;
-    padding: 16px 18px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-card, 11px);
+    padding: 22px 24px;
     box-shadow: var(--shadow);
   }
 
   .tile h2 {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--ink-3);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 
   .ring {
@@ -1765,10 +2167,11 @@
   }
 
   .num {
-    font-family: var(--serif);
-    font-size: 28px;
-    font-weight: 600;
-    color: var(--green-800);
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
     line-height: 1.1;
   }
 
@@ -1816,19 +2219,23 @@
   }
 
   .go {
-    border: 0;
-    border-radius: 10px;
-    padding: 9px 14px;
-    font-weight: 600;
-    font-size: 13px;
-    color: var(--green-800);
-    background: var(--brass-wash);
-    border: 1px solid var(--brass-soft);
+    border-radius: 30px;
+    padding: 9px 16px 7px;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    background: var(--surface-subtle);
+    border: 1px solid var(--rule);
     white-space: nowrap;
+    transition:
+      transform 0.24s var(--ease-out-spring),
+      border-color var(--duration-fast) ease;
   }
 
   .go:hover {
-    background: var(--brass-soft);
+    border-color: var(--color-cyan, #00b2ff);
+    transform: scale(1.02);
   }
 
   .tagline {
@@ -1848,7 +2255,7 @@
   /* Bookshelf */
   .shelf {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
     gap: 22px;
   }
 
@@ -1865,50 +2272,30 @@
   .cover {
     width: 100%;
     aspect-ratio: 3 / 4;
-    border-radius: 3px 10px 10px 3px;
+    border-radius: var(--radius-card, 11px);
     position: relative;
     overflow: hidden;
-    color: #fff;
-    padding: 16px;
+    color: var(--color-inverse, #f0f0f0);
+    padding: 20px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     text-align: left;
-    box-shadow:
-      inset 6px 0 0 rgba(0, 0, 0, 0.18),
-      inset 7px 0 0 rgba(255, 255, 255, 0.12),
-      0 16px 26px -18px rgba(30, 20, 0, 0.7);
-    transition: transform 0.2s ease;
+    box-shadow: var(--shadow-soft);
+    transition:
+      transform 0.24s var(--ease-out-spring),
+      box-shadow var(--duration-fast) ease;
+  }
+
+  .cover.is-file-cover {
+    padding: 0;
+    background: #ffffff;
+    color: var(--ink);
   }
 
   .book:hover .cover {
-    transform: translateY(-4px) rotate(-0.6deg);
-  }
-
-  .cover h3 {
-    font-family: var(--serif);
-    font-size: 15.5px;
-    line-height: 1.3;
-    font-weight: 600;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    word-break: break-word;
-  }
-
-  .cover .src {
-    position: absolute;
-    top: 13px;
-    left: 16px;
-    right: 40px;
-    font-size: 11px;
-    opacity: 0.85;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-float);
   }
 
   /* 4 cover colors × 4 patterns */
@@ -2023,6 +2410,143 @@
     background: var(--green-500);
   }
 
+  /* Import target (space / material type) */
+  .import-target {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .import-target select,
+  .filter-row select,
+  .book-actions select {
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: 4px 8px;
+    max-width: 100%;
+  }
+
+  /* A4 resume card */
+  .resume-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px 18px;
+  }
+
+  .resume-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .resume-label {
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .resume-meta {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  /* Space chips & filters */
+  .space-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 8px;
+  }
+
+  .chip {
+    font-size: 12.5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .chip.is-on {
+    background: var(--primary);
+    color: var(--btn-fg);
+    border-color: transparent;
+  }
+
+  .filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  /* Per-book badges & actions */
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+
+  .badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .badge.st-in_progress {
+    color: var(--primary-light);
+    border-color: currentColor;
+  }
+
+  .badge.st-completed {
+    color: var(--success);
+    border-color: currentColor;
+  }
+
+  .badge.is-aligned {
+    background: var(--green-wash);
+    color: var(--green-800);
+    border-color: color-mix(in srgb, var(--green-700) 32%, var(--rule));
+    font-weight: 600;
+  }
+
+  .book-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  .book-actions select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   /* Continue Reading section */
   .continue-reader {
     display: grid;
@@ -2051,7 +2575,7 @@
   }
 
   .dropcap-p {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 18px;
     line-height: 1.8;
     color: var(--ink);
@@ -2105,7 +2629,7 @@
   }
 
   .continue-title {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17px;
     font-weight: 600;
     line-height: 1.35;
@@ -2157,7 +2681,7 @@
   }
 
   .entry-hw {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-size: 32px;
     line-height: 1.15;
@@ -2201,7 +2725,7 @@
   }
 
   .entry-sense em {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     color: var(--brass-ink);
     margin-right: 8px;
   }
@@ -2263,7 +2787,7 @@
   }
 
   .empty-title {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17px;
     font-weight: 600;
     margin-bottom: 6px;
@@ -2336,10 +2860,6 @@
       padding: 24px 24px 48px;
     }
 
-    .show {
-      grid-template-columns: 1fr;
-    }
-
     .tiles {
       grid-template-columns: repeat(2, 1fr);
     }
@@ -2367,6 +2887,11 @@
   }
 
   @media (max-width: 719px) {
+    .import-target { margin-left: 0; }
+    .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+    .import input { padding: 0 5px; }
+    .import button { padding: 8px; }
+    .cover { padding: 12px; }
     .home-main {
       padding: 18px 16px 36px;
     }
@@ -2383,12 +2908,7 @@
       line-height: 1.75;
     }
 
-    .side h1 {
-      font-size: 24px;
-    }
-
     .tiles {
-      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
     }
 

@@ -1,16 +1,31 @@
 import type { Block, ReadAloudCallbacks, ReadAloudController, VoiceInfo } from './types';
 import { sentenceRanges } from './text';
+import { disablePiper, piperSupported, piperUsable, prewarmPiper, synthesizePiper } from './piper';
 
 const VOICE_KEY = 'lo.voice';
 const VOICE_WAIT_MS = 1_000;
 let playbackVersion = 0;
+let stopCurrentAudio: (() => void) | null = null;
+let currentAudioEl: HTMLAudioElement | null = null;
 
 export const ttsSupported = (): boolean => typeof window !== 'undefined'
   && Boolean(window.speechSynthesis)
   && typeof window.SpeechSynthesisUtterance === 'function';
 
+function localVoices(synth: SpeechSynthesis): SpeechSynthesisVoice[] {
+  return synth.getVoices().filter((voice) => voice.localService);
+}
+
 function localEnglishVoices(synth: SpeechSynthesis): SpeechSynthesisVoice[] {
-  return synth.getVoices().filter((voice) => voice.localService && /^en(?:[-_]|$)/i.test(voice.lang));
+  return localVoices(synth).filter((voice) => /^en(?:[-_]|$)/i.test(voice.lang));
+}
+
+// Prefer local English voices. If the OS has no English pack, fall back to any local voice
+// instead of refusing to read aloud: the engine still voices English text (with an accent)
+// without sending article content to a remote TTS service.
+function availableLocalVoices(synth: SpeechSynthesis): SpeechSynthesisVoice[] {
+  const english = localEnglishVoices(synth);
+  return english.length > 0 ? english : localVoices(synth);
 }
 
 function waitForVoices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
@@ -21,16 +36,17 @@ function waitForVoices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> 
       resolve(voices);
     };
     const changed = () => {
-      const voices = localEnglishVoices(synth);
+      const voices = availableLocalVoices(synth);
       if (voices.length) finish(voices);
     };
-    const timer = setTimeout(() => finish(localEnglishVoices(synth)), VOICE_WAIT_MS);
+    const timer = setTimeout(() => finish(availableLocalVoices(synth)), VOICE_WAIT_MS);
     synth.addEventListener('voiceschanged', changed);
     changed();
   });
 }
 
 const isNatural = (voice: SpeechSynthesisVoice) => /natural|neural/i.test(voice.name);
+const isEnglish = (voice: SpeechSynthesisVoice) => /^en(?:[-_]|$)/i.test(voice.lang);
 
 export async function listVoices(): Promise<VoiceInfo[]> {
   if (!ttsSupported()) return [];
@@ -48,39 +64,176 @@ export const setVoiceId = (id: string | null): void => {
 
 function chooseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const id = getVoiceId();
-  return voices.find((v) => v.voiceURI === id) ?? voices.find(isNatural) ?? voices[0];
+  return (
+    voices.find((v) => v.voiceURI === id) ??
+    voices.find((v) => isEnglish(v) && isNatural(v)) ??
+    voices.find(isEnglish) ??
+    voices.find(isNatural) ??
+    voices[0]
+  );
 }
 
 function utterance(text: string, rate: number, voice: SpeechSynthesisVoice): SpeechSynthesisUtterance {
   const u = new window.SpeechSynthesisUtterance(text);
-  u.lang = voice.lang;
+  // A non-English fallback voice still reads English text; keep the requested language English
+  // so the engine applies English pronunciation rules instead of reading letters as Chinese.
+  u.lang = isEnglish(voice) ? voice.lang : 'en-US';
   u.rate = rate;
   u.voice = voice;
   return u;
 }
 
 function whenVoicesReady(synth: SpeechSynthesis, run: (voices: SpeechSynthesisVoice[]) => void): void {
-  const voices = localEnglishVoices(synth);
+  const voices = availableLocalVoices(synth);
   if (voices.length) run(voices);
   else void waitForVoices(synth).then(run);
 }
 
-function restartSynthesis(synth: SpeechSynthesis): number {
+function stopAudio(): void {
+  const stop = stopCurrentAudio;
+  stopCurrentAudio = null;
+  stop?.();
+}
+
+function nextPlaybackVersion(): number {
   const version = ++playbackVersion;
-  synth.cancel();
-  if (synth.paused) synth.resume();
+  stopAudio();
+  if (ttsSupported()) {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    if (synth.paused) synth.resume();
+  }
   return version;
 }
 
-export function speakWord(word: string): void {
+function canUsePiper(): boolean {
+  return piperUsable() && !getVoiceId();
+}
+
+function playSingleWav(wav: ArrayBuffer): Promise<'ended' | 'stopped' | 'error'> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let url = '';
+    let audio: HTMLAudioElement | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const finish = (result: 'ended' | 'stopped' | 'error') => {
+      if (settled) return;
+      settled = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+      }
+      if (currentAudioEl === audio) currentAudioEl = null;
+      if (url) URL.revokeObjectURL(url);
+      if (stopCurrentAudio === stop) stopCurrentAudio = null;
+      resolve(result);
+    };
+    const stop = () => finish('stopped');
+    stopCurrentAudio = stop;
+    try {
+      url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      audio = new Audio(url);
+      currentAudioEl = audio;
+      audio.onended = () => finish('ended');
+      audio.onerror = () => finish('error');
+      void audio.play().catch(() => finish('error'));
+    } catch {
+      finish('error');
+    }
+  });
+}
+
+function playChunkAudio(
+  wav: ArrayBuffer,
+  fallbackDuration: number,
+  onProgress: (progress: number) => void
+): Promise<'ended' | 'stopped' | 'error'> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let url = '';
+    let audio: HTMLAudioElement | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const finish = (result: 'ended' | 'stopped' | 'error') => {
+      if (settled) return;
+      settled = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+      }
+      if (currentAudioEl === audio) currentAudioEl = null;
+      if (url) URL.revokeObjectURL(url);
+      if (stopCurrentAudio === stop) stopCurrentAudio = null;
+      resolve(result);
+    };
+    const stop = () => finish('stopped');
+    stopCurrentAudio = stop;
+    try {
+      url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      audio = new Audio(url);
+      currentAudioEl = audio;
+      const tick = () => {
+        if (!audio) return;
+        const d = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackDuration;
+        onProgress(d > 0 ? Math.min(1, audio.currentTime / d) : 0);
+      };
+      audio.onended = () => finish('ended');
+      audio.onerror = () => finish('error');
+      onProgress(0);
+      timer = setInterval(tick, 60);
+      void audio.play().catch(() => finish('error'));
+    } catch {
+      finish('error');
+    }
+  });
+}
+
+function speakWordWithBrowser(word: string, version: number): void {
   if (!ttsSupported()) return;
   const synth = window.speechSynthesis;
-  const version = restartSynthesis(synth);
   whenVoicesReady(synth, (voices) => {
     if (version !== playbackVersion) return;
     const voice = chooseVoice(voices);
     if (voice) synth.speak(utterance(word, 0.9, voice));
   });
+}
+
+export function speakWord(word: string): void {
+  if (!ttsSupported() && !piperUsable()) return;
+  const version = nextPlaybackVersion();
+  if (canUsePiper()) {
+    void synthesizePiper(word, 0.9)
+      .then(({ wav }) => {
+        if (version !== playbackVersion) return;
+        return playSingleWav(wav).then((result) => {
+          if (result === 'error' && version === playbackVersion) speakWordWithBrowser(word, version);
+        });
+      })
+      .catch(() => {
+        if (version !== playbackVersion) return;
+        disablePiper();
+        speakWordWithBrowser(word, version);
+      });
+    return;
+  }
+  speakWordWithBrowser(word, version);
 }
 
 function* speechChunks(text: string, limit: number): IterableIterator<{ start: number; end: number }> {
@@ -108,14 +261,164 @@ function* speechChunks(text: string, limit: number): IterableIterator<{ start: n
   }
 }
 
-export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCallbacks, rate = 1): ReadAloudController {
+interface WordRange {
+  start: number;
+  end: number;
+}
+
+function englishWordRanges(text: string, start: number, end: number): WordRange[] {
+  const slice = text.slice(start, end);
+  const ranges: WordRange[] = [];
+  const re = /[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(slice))) {
+    ranges.push({ start: start + match.index, end: start + match.index + match[0].length });
+  }
+  return ranges;
+}
+
+function startPiperReadAloud(
+  blocks: Block[],
+  startIndex: number,
+  cb: ReadAloudCallbacks,
+  rate: number
+): ReadAloudController {
+  const version = nextPlaybackVersion();
+  let stopped = false;
+  let paused = false;
+  let finished = false;
+  let fallback: ReadAloudController | null = null;
+  let resumeWaiters: Array<() => void> = [];
+  let currentBlock = Math.max(0, Math.min(blocks.length, Math.trunc(startIndex)));
+
+  const active = () => !stopped && !finished && version === playbackVersion && !fallback;
+  const wake = () => {
+    const waiters = resumeWaiters;
+    resumeWaiters = [];
+    for (const wakeUp of waiters) wakeUp();
+  };
+  const waitIfPaused = () =>
+    paused ? new Promise<void>((resolve) => resumeWaiters.push(resolve)) : Promise.resolve();
+
+  const beginFallback = () => {
+    if (stopped || version !== playbackVersion) return;
+    const target = Math.max(0, Math.min(blocks.length - 1, currentBlock));
+    fallback = startBrowserReadAloud(blocks, target, cb, rate);
+    if (paused) fallback.pause();
+  };
+
+  const run = async () => {
+    let synthFailed = false;
+    try {
+      for (let index = currentBlock; index < blocks.length; index++) {
+        if (!active()) return;
+        currentBlock = index;
+        const text = blocks[index].text;
+        const limit = Math.max(120, Math.min(280, Math.floor(220 * rate)));
+        const chunks = Array.from(speechChunks(text, limit));
+        let blockAnnounced = false;
+        for (const chunk of chunks) {
+          if (!active()) return;
+          await waitIfPaused();
+          if (!active()) return;
+          if (!blockAnnounced) {
+            cb.onBlock?.(index);
+            blockAnnounced = true;
+          }
+          const chunkText = text.slice(chunk.start, chunk.end);
+          if (!chunkText.trim()) continue;
+          let result: { wav: ArrayBuffer; duration: number };
+          try {
+            result = await synthesizePiper(chunkText, rate);
+          } catch (err) {
+            synthFailed = true;
+            throw err;
+          }
+          if (!active()) return;
+          await waitIfPaused();
+          if (!active()) return;
+          const words = englishWordRanges(text, chunk.start, chunk.end);
+          let lastWordKey = -1;
+          const onProgress = (progress: number) => {
+            if (!words.length || !active()) return;
+            const pos = chunk.start + progress * (chunk.end - chunk.start);
+            let pick = words[0];
+            for (const word of words) {
+              if (word.start <= pos) pick = word;
+              else break;
+            }
+            const key = pick.start * 1_000_000 + pick.end;
+            if (key === lastWordKey) return;
+            lastWordKey = key;
+            cb.onWord?.(index, pick.start, pick.end);
+          };
+          const played = await playChunkAudio(result.wav, result.duration, onProgress);
+          if (played === 'stopped') return;
+          if (played === 'error') throw new Error('audio playback failed');
+        }
+      }
+      if (!active()) return;
+      finished = true;
+      cb.onEnd?.();
+    } catch {
+      if (stopped || version !== playbackVersion) return;
+      if (synthFailed) disablePiper();
+      beginFallback();
+    }
+  };
+
+  void run();
+
+  return {
+    pause() {
+      if (fallback) {
+        fallback.pause();
+        return;
+      }
+      if (paused || stopped) return;
+      paused = true;
+      currentAudioEl?.pause();
+    },
+    resume() {
+      if (fallback) {
+        fallback.resume();
+        return;
+      }
+      if (!paused || stopped) return;
+      paused = false;
+      if (currentAudioEl) void currentAudioEl.play().catch(() => {});
+      wake();
+    },
+    stop() {
+      stopped = true;
+      wake();
+      if (fallback) {
+        fallback.stop();
+        fallback = null;
+      } else {
+        stopAudio();
+      }
+    },
+    get playing() {
+      if (fallback) return fallback.playing;
+      return active() && !paused;
+    }
+  };
+}
+
+function startBrowserReadAloud(
+  blocks: Block[],
+  startIndex: number,
+  cb: ReadAloudCallbacks,
+  rate = 1
+): ReadAloudController {
   if (!ttsSupported()) {
     cb.onError?.('这个浏览器不支持朗读');
     return { pause() {}, resume() {}, stop() {}, playing: false };
   }
 
   const synth = window.speechSynthesis;
-  const version = restartSynthesis(synth);
+  const version = nextPlaybackVersion();
   const limit = Math.max(30, Math.min(200, Math.floor(160 * rate)));
   let voice: SpeechSynthesisVoice | undefined;
   let paused = false;
@@ -176,7 +479,7 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
     voice = chooseVoice(voices);
     if (!voice) {
       finished = true;
-      cb.onError?.('没有可用的本机英文语音，请在系统设置中添加后重试');
+      cb.onError?.('没有可用的本机语音，请在系统设置中添加语音包后重试');
       return;
     }
     next();
@@ -203,4 +506,41 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
       return active() && !paused;
     }
   };
+}
+
+export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCallbacks, rate = 1): ReadAloudController {
+  if (canUsePiper()) return startPiperReadAloud(blocks, startIndex, cb, rate);
+  return startBrowserReadAloud(blocks, startIndex, cb, rate);
+}
+
+// Prime the bundled local voice on the first user gesture so the first read click is fast.
+// Installed/local desktop shells also start warming after first paint; hosted web pages wait
+// for a gesture so visitors do not download the 90 MB voice model unasked.
+if (typeof window !== 'undefined' && piperSupported()) {
+  let primed = false;
+  const prime = () => {
+    if (primed) return;
+    primed = true;
+    prewarmPiper();
+  };
+  window.addEventListener('pointerdown', prime, { once: true, capture: true, passive: true });
+  window.addEventListener('keydown', prime, { once: true, capture: true });
+  try {
+    const localShell =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1';
+    if (localShell) {
+      const idleWindow = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof idleWindow.requestIdleCallback === 'function') {
+        idleWindow.requestIdleCallback(prime, { timeout: 2500 });
+      } else {
+        setTimeout(prime, 1200);
+      }
+    }
+  } catch {
+    // Ignore environment probe failures; gesture priming still applies.
+  }
 }

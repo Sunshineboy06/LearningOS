@@ -1,4 +1,4 @@
-export type ThemeId = '' | 'mist' | 'mint' | 'violet';
+export type ThemeId = 'auto' | 'light' | 'dark';
 
 export interface ThemeOption {
   id: ThemeId;
@@ -11,26 +11,26 @@ export interface ThemeOption {
 const THEME_KEY = 'lo.theme';
 
 export const THEME_OPTIONS: ThemeOption[] = [
-  { id: 'mist', label: '晨雾', desc: '雾蓝底 · 靛青主色 · 珊瑚点缀', swatch: '#3b4fb3', accent: '#ff7a59' },
-  { id: '', label: '书房', desc: '暖宣纸 · 松绿主色 · 黄铜点缀', swatch: '#1d3d2f', accent: '#b8914a' },
-  { id: 'mint', label: '薄荷', desc: '清白底 · 青绿主色 · 杏黄点缀', swatch: '#138076', accent: '#f2a33a' },
-  { id: 'violet', label: '晴紫', desc: '浅紫底 · 紫罗兰主色 · 暖橙点缀', swatch: '#5b4fe0', accent: '#ff9d3c' }
+  { id: 'auto', label: '跟随系统', desc: '浅灰纸面 · 自动切换明暗', swatch: '#f7f7f7', accent: '#00b2ff' },
+  { id: 'light', label: '明亮', desc: '浅灰纸面 · 墨黑正文 · 青色强调', swatch: '#f7f7f7', accent: '#00b2ff' },
+  { id: 'dark', label: '深色', desc: '炭黑夜色 · 浅色正文 · 青色强调', swatch: '#252525', accent: '#00b2ff' }
 ];
 
 export function getTheme(): ThemeId {
   try {
     const raw = localStorage.getItem(THEME_KEY);
-    if (raw === '' || raw === 'study') return '';
-    if (raw === 'mist' || raw === 'mint' || raw === 'violet') return raw;
+    if (raw === 'auto' || raw === 'light' || raw === 'dark') return raw;
+    // Previous paper-theme preferences migrate to the iA default.
+    if (raw === '' || raw === 'study' || raw === 'mist' || raw === 'mint' || raw === 'violet') return 'auto';
   } catch {
     // Ignore storage errors
   }
-  return 'mist';
+  return 'auto';
 }
 
 /**
  * Keep the browser/installed-app title bar the same color as the page background, so the
- * window reads as one surface. Follows the palette and the system light/dark setting.
+ * window reads as one surface. Follows the active theme and the system light/dark setting.
  */
 export function syncThemeColor(): void {
   if (typeof document === 'undefined') return;

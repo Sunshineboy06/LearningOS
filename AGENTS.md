@@ -1,20 +1,23 @@
 # Learning OS (learningosNext) — rules for every agent
 
-Learning OS v1 is an **English reader for Chinese learners**: import web articles and academic
-PDFs, click any word for a Chinese definition card, save words to a word book, review them with
-spaced repetition, read articles aloud. It is a **pure static web app with no server** (Svelte 5
-+ Vite + TypeScript). Product brief: `docs/BRIEF.md`.
+Learning OS is a local-first learning workspace for Chinese university students with **two equal
+mainlines**: an **English reader** (import web articles and academic PDFs, click words for
+definitions, save and review with spaced repetition, read aloud) and **course learning**
+(materials, chapter knowledge, weekly tasks, practice, mock exams, and final-exam sprint). It is
+built with Svelte 5 + Vite + TypeScript. Product brief: `docs/BRIEF.md`.
 
 ## Team and file ownership
 
-Three roles work in this folder at the same time. **Only touch files you own.**
+Two roles work in this folder at the same time (since 2026-12-16; Antigravity's UI role moved to
+Claude). **Only touch files you own.**
 
 | Role | Owns |
 |---|---|
-| **Coordinator** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`** |
-| **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**` |
-| **UI / "frontend"** (Antigravity) | `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**` |
+| **Coordinator + UI** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`**; UI: `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**`, `launcher/**` |
+| **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**`, `server/**` (local data service, new in core-V2), `src-tauri/**` (when core-V3 is approved) |
 
+The product vision is `docs/design/vision.md`. Current core tasks: `docs/tasks/core-V1.md`,
+`docs/tasks/core-V2.md`.
 - The UI imports core functionality **only** from `src/lib/index.ts` (`import { lookup } from '../lib'`). Never deep-import `src/lib/dict/...` etc.
 - The contract is `src/lib/types.ts` + the exports of `src/lib/index.ts`. **Do not change it.** If you need a change, write it in `docs/requests/<your-role>.md` (what, why, proposed signature) and work around it until the coordinator decides.
 - **Do not install, remove or upgrade dependencies** and do not edit `package.json`. Ask in `docs/requests/` instead. Everything planned is already installed: svelte 5, vite 7, dexie, ts-fsrs, @mozilla/readability, pdfjs-dist 5, @fontsource-variable/literata, @fontsource-variable/instrument-sans, vitest 3, happy-dom, fake-indexeddb.

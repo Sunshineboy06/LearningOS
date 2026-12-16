@@ -1,14 +1,14 @@
 {
   "name": "Learning OS",
   "short_name": "Learning OS",
-  "description": "读真实的英文文章和论文，点词查义，收藏生词，按间隔复习。",
+  "description": "一个同时装下英文阅读与课程学习的学习空间：读文章、查词复习，也跟进每门课的资料、章节、任务与期末冲刺。",
   "lang": "zh-CN",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6fa",
-  "theme_color": "#f4f6fa",
+  "background_color": "#f7f7f7",
+  "theme_color": "#f7f7f7",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

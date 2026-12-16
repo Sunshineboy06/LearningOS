@@ -109,7 +109,7 @@
 
   .privacy-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: clamp(24px, 3.5vw, 31px);
     font-weight: 600;
     line-height: 1.25;
@@ -140,7 +140,7 @@
 
   .privacy-body h2 {
     margin: 1.65em 0 0.6em;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 1.25em;
     font-weight: 600;
     line-height: 1.35;

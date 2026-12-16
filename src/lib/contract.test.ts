@@ -19,7 +19,28 @@ const FUNCTIONS = [
   'exerciseAvailability', 'generateExercises', 'listExerciseSets', 'deleteExerciseSet', 'checkAnswer', 'listResults',
   'onExercisesChanged',
   'getVocabLevel', 'setVocabLevel', 'getVocabProfile', 'wordStatus', 'setWordKnown', 'noteLookup',
-  'markArticleRead', 'articleDifficulty', 'getTodayPlan', 'onVocabChanged'
+  'markArticleRead', 'articleDifficulty', 'getTodayPlan', 'onVocabChanged',
+  // V1
+  'getModelTiers', 'setModelTiers',
+  'listLessons', 'getLesson', 'createLesson', 'updateLesson', 'deleteLesson', 'getCurrentLesson',
+  'addLessonAssets', 'listLessonAssets', 'getLessonAssetBlob', 'updateLessonAsset', 'deleteLessonAsset',
+  'processLessonAsset', 'organizeLesson', 'confirmLessonNotes',
+  'createLessonMark', 'listLessonMarks', 'updateLessonMark', 'deleteLessonMark', 'onLessonsChanged',
+  'createInquiry', 'listInquiries', 'getInquiry', 'updateInquiry', 'deleteInquiry', 'classifyInquiryGap',
+  'getRevisitInquiries', 'onInquiriesChanged',
+  'insightReadiness', 'generateInsights', 'listInsights', 'setInsightStatus', 'getGrowthStories', 'onInsightsChanged',
+  'listNotes', 'getNote', 'createNote', 'saveNote', 'deleteNote', 'generateDigest', 'proposeFromDigest',
+  'listNoteProposals', 'applyNoteProposal', 'dismissNoteProposal', 'suggestNoteLinks', 'linkNotes', 'unlinkNotes',
+  'exportKnowledgeMarkdown', 'onNotesChanged',
+  'listExamPlans', 'getExamPlan', 'createExamPlan', 'updateExamPlan', 'deleteExamPlan', 'collectExamScope',
+  'generateExamSheet', 'listExamSheets', 'deleteExamSheet', 'onExamPlansChanged',
+  'getTodayDigest',
+  'getListeningProgress', 'setListeningStage', 'toggleHardSentence', 'gradeWriting', 'listWritingAttempts',
+  'getEnglishErrorProfile', 'listExpressions', 'saveExpression', 'deleteExpression', 'recordSkillEvidence',
+  'getWordSkills', 'buildSpeakingPrompt', 'saveSpeakingReview', 'reviewSpeaking', 'listSpeakingReviews',
+  'onEnglishChanged',
+  // V2
+  'getDataBackendStatus', 'migrateToLocalService', 'setDataBackend', 'onDataBackendChanged'
 ] as const;
 
 describe('public contract', () => {
@@ -94,6 +115,66 @@ describe('public contract', () => {
         expect(d.preview.length).toBeLessThanOrEqual(8);
       }
     }
+  });
+
+  it('V1: lessons, inquiries, notes and exam plans round-trip', async () => {
+    const space = await lib.createSpace({ name: 'Contract V1 course', category: 'math' });
+    const lesson = await lib.createLesson({ spaceId: space.id });
+    expect(lesson.index).toBe(1);
+    expect(lesson.title).toBe('第 1 讲');
+    expect((await lib.createLesson({ spaceId: space.id })).index).toBe(2);
+
+    const file = new File(['board-bytes'], 'board.jpg', { type: 'image/jpeg' });
+    const first = await lib.addLessonAssets(lesson.id, [file]);
+    expect(first.added).toHaveLength(1);
+    expect(first.added[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    const again = await lib.addLessonAssets(lesson.id, [new File(['board-bytes'], 'copy.jpg', { type: 'image/jpeg' })]);
+    expect(again.added).toHaveLength(0);
+    expect(again.duplicates).toHaveLength(1);
+
+    const mark = await lib.createLessonMark({ lessonId: lesson.id, kind: 'revisit', text: '换元那步' });
+    expect(mark.spaceId).toBe(space.id);
+    const draft = await lib.organizeLesson(lesson.id, { useAi: false });
+    expect(typeof draft).toBe('string');
+    const confirmed = await lib.confirmLessonNotes(lesson.id, '# 笔记');
+    expect(confirmed.status).toBe('organized');
+    expect(confirmed.notesMarkdown).toBe('# 笔记');
+
+    const inquiry = await lib.createInquiry({ text: '为什么要换元？', source: 'lesson', spaceId: space.id, lessonId: lesson.id });
+    expect(inquiry.status).toBe('open');
+    const set = await lib.updateInquiry(inquiry.id, { gapKind: 'reasoning_gap', status: 'understood' });
+    expect(set?.gapSource).toBe('user');
+    expect(set?.resolvedAt).toBeGreaterThan(0);
+    const classified = await lib.classifyInquiryGap(inquiry.id);
+    expect(classified.gapKind).toBe('reasoning_gap'); // user choice kept
+
+    const readiness = await lib.insightReadiness();
+    expect(readiness.needed).toBeGreaterThan(0);
+
+    const note = await lib.createNote({ layer: 'knowledge', title: '条件期望', markdown: '原文', spaceId: space.id });
+    const edited = await lib.saveNote(note.id, { markdown: '我写的' });
+    expect(edited?.userEdited).toBe(true);
+    const files = await lib.exportKnowledgeMarkdown();
+    expect(files.some((f) => f.path.endsWith('.md'))).toBe(true);
+
+    const plan = await lib.createExamPlan({ title: '概率论期末', date: '2099-01-10', spaceIds: [space.id] });
+    expect(plan.stage).toBe('outline');
+    const scope = await lib.collectExamScope(plan.id);
+    expect(scope.planId).toBe(plan.id);
+    const sheet = await lib.generateExamSheet(plan.id, 'night_before', { useAi: false });
+    expect(sheet.markdown.length).toBeGreaterThan(0);
+
+    const digest = await lib.getTodayDigest();
+    expect(digest.revisit.length).toBeLessThanOrEqual(3);
+
+    const prompt = await lib.buildSpeakingPrompt({ focus: 'retell', target: 'chatgpt' });
+    expect(prompt.length).toBeGreaterThan(20);
+    await lib.recordSkillEvidence('pivotal', 'write', true);
+    expect((await lib.getWordSkills('Pivotal')).write.evidence).toBe(1);
+    expect((await lib.getWordSkills('Pivotal')).speak.level).toBe('none');
+
+    const backend = await lib.getDataBackendStatus();
+    expect(['indexeddb', 'local-service']).toContain(backend.kind);
   });
 
   it('extracts the sentence around a word', () => {

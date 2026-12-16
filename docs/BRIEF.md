@@ -1,6 +1,17 @@
-# Product brief — Learning OS v1 (English reader)
+# Product brief — Learning OS
 
-## Who and why
+Learning OS is a local-first learning workspace for Chinese university students with **two equal
+mainlines**:
+
+- **English reading** — import articles and academic PDFs, look up words in context, save and
+  review them with spaced repetition, read aloud, and practise.
+- **Course learning** — one space per course with materials, chapters, weekly tasks, chapter
+  knowledge, practice, mock exams, and a final-exam sprint mode.
+
+The shared layer is deliberate: a neutral **今天** home, one review queue, and common search,
+timeline, analytics and AI tools. Neither mainline is a folder inside the other.
+
+## Who and why — English reading
 
 A Chinese university student or researcher reading real English: news and magazine articles,
 and academic papers (often two-column PDFs from arXiv or journals). They stop at unfamiliar
@@ -29,10 +40,14 @@ Mainly used on a **desktop browser** (Edge/Chrome). Must still work well on a ph
 
 | Route (hash) | Screen |
 |---|---|
-| `#/` | 书架 Library: import area + article list (title, site/file, word count, progress, date) |
+| `#/` | 今天 Today: neutral dual-mainline home (reading + courses + shared review) |
+| `#/reading` | 阅读空间: import area + article shelf (also `#/library`) |
 | `#/read/<id>` | 阅读 Reader |
+| `#/spaces` | 课程: course list with exam countdowns and progress |
+| `#/spaces/<id>` | 课程详情: overview, study materials, chapter knowledge, planner, exams, memory (`?tab=`, `?mode=sprint`) |
 | `#/words` | 词本 Word book: saved words, search, filter by exam tag, source sentences, remove |
-| `#/review` | 复习 Review: due cards, reveal, rate 重来/困难/良好/简单 with next interval shown |
+| `#/review` | 复习 Review: due words and course flashcards in one queue |
+| `#/sites` | 发现好文章: curated external reading sources (inside the reading space) |
 | `#/settings` | 设置: AI provider (presets + base URL/key/model, test connection), voice, bookmarklet install |
 | `#/import` | Bookmarklet landing page: receives the article, then goes to the reader |
 

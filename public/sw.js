@@ -5,6 +5,7 @@ const SHELL_CACHE = SHELL_PREFIX + manifest?.version;
 const LEGACY_DICT = 'lo-dict';
 const DICT_PREFIX = 'lo-dict-';
 const DICT_SHARDS = [...'abcdefghijklmnopqrstuvwxyz'].map((letter) => `${letter}.json`);
+const TTS_CACHE = 'lo-tts-v1';
 const NAV_TIMEOUT_MS = 3000;
 
 const scopeUrl = (path) => new URL(path, self.registration.scope).href;
@@ -102,7 +103,7 @@ async function updateDictionary() {
 let dictionaryUpdate;
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'skip-waiting') {
-    event.waitUntil(self.skipWaiting());
+    event.waitUntil(Promise.resolve(self.skipWaiting()).catch(() => {}));
   } else if (event.data?.type === 'refresh-dictionary') {
     dictionaryUpdate ??= updateDictionary().finally(() => { dictionaryUpdate = undefined; });
     event.waitUntil(dictionaryUpdate.then(
@@ -154,6 +155,19 @@ async function handleDictionary(request) {
   return new Response(null, { status: 503 });
 }
 
+// Large offline TTS assets stay out of the shell precache; cache them on first use so the
+// installed app can read aloud offline after the model has been fetched once.
+async function handleTts(request) {
+  const cache = await caches.open(TTS_CACHE);
+  const hit = await cache.match(request, staticMatch);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) {
+    await cache.put(request, response.clone()).catch(() => {});
+  }
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -164,6 +178,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleNavigation(request, path));
   } else if (/^dict\/(?:meta|[a-z])\.json$/.test(path)) {
     event.respondWith(handleDictionary(request));
+  } else if (path.startsWith('tts/')) {
+    event.respondWith(handleTts(request));
   } else if (manifest?.files.includes('./' + path) || path.startsWith('assets/')) {
     event.respondWith(matchShell(request).then((hit) => hit ?? fetch(request)));
   }

@@ -16,6 +16,8 @@ export const offline = $state({
   ready: false,
   /** A new version finished installing and waits for a reload. */
   updateReady: false,
+  /** The update button is waiting for the new worker to take over. */
+  updating: false,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   /** Running as an installed app (own window). */
   installed: false,
@@ -109,11 +111,19 @@ export function initOffline(): void {
     .then((reg) => {
       watchForUpdate(reg);
       if (navigator.serviceWorker.controller?.state === 'activated') markReady();
+      // Check immediately on load instead of waiting for the first hourly tick.
+      void reg.update().catch(() => {});
+      const checkUpdate = () => {
+        if (navigator.onLine) void reg.update().catch(() => {});
+      };
       setInterval(() => {
         if (navigator.onLine) void downloadDictionary();
       }, 5 * 60 * 1000);
-      // Check for a new version now and then while the app stays open.
-      setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
+      setInterval(checkUpdate, 10 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkUpdate();
+      });
+      window.addEventListener('online', checkUpdate);
     })
     .catch(() => {
       // An existing controller can still serve the app if registration fails offline.
@@ -122,9 +132,99 @@ export function initOffline(): void {
     });
 }
 
+async function waitForInstalledWorker(reg: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
+  const installing = reg.installing;
+  if (!installing) return reg.waiting ?? null;
+  if (installing.state === 'installed') return reg.waiting ?? installing;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      installing.removeEventListener('statechange', onState);
+      resolve();
+    };
+    const onState = () => {
+      if (installing.state === 'installed' || installing.state === 'redundant' || installing.state === 'activated') {
+        done();
+      }
+    };
+    const timer = setTimeout(done, 5000);
+    installing.addEventListener('statechange', onState);
+    onState();
+  });
+  const stateAfterWait = installing.state as string;
+  return reg.waiting ?? (stateAfterWait === 'installed' ? installing : null);
+}
+
+function waitForControllerChange(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (changed: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+      resolve(changed);
+    };
+    const onChange = () => done(!!navigator.serviceWorker.controller);
+    const timer = setTimeout(() => done(false), 5000);
+    navigator.serviceWorker.addEventListener('controllerchange', onChange);
+  });
+}
+
+async function clearShellCaches(): Promise<void> {
+  if (!('caches' in window)) return;
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((key) => key.startsWith('lo-shell-')).map((key) => caches.delete(key)));
+}
+
 /** Switch to the new version: the waiting worker takes over and the page reloads. */
-export function applyUpdate(): void {
-  waitingWorker?.postMessage({ type: 'skip-waiting' });
+export async function applyUpdate(): Promise<void> {
+  if (offline.updating) return;
+  offline.updating = true;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    window.location.reload();
+    return;
+  }
+  let reg: ServiceWorkerRegistration | null = null;
+  try {
+    reg = (await navigator.serviceWorker.getRegistration()) ?? null;
+    // A stale waiting worker may be behind a newer build; check for the latest before activating.
+    await reg?.update().catch(() => {});
+  } catch {
+    // Fall back to the cached reference below.
+  }
+  const worker = reg ? await waitForInstalledWorker(reg) : null;
+  const cached = waitingWorker?.state === 'installed' ? waitingWorker : null;
+  const target = worker ?? cached;
+  if (!target) {
+    // Never reload under the old worker if it would serve the cached shell again.
+    await clearShellCaches();
+    offline.updating = false;
+    window.location.reload();
+    return;
+  }
+  const controllerChanged = waitForControllerChange();
+  target.postMessage({ type: 'skip-waiting' });
+  if (await controllerChanged) return;
+
+  // The worker may have been replaced while we waited. Try the current one once more.
+  try {
+    const live = await navigator.serviceWorker.getRegistration();
+    const latest = live?.waiting ?? live?.installing ?? null;
+    if (latest) {
+      const retry = waitForControllerChange();
+      latest.postMessage({ type: 'skip-waiting' });
+      if (await retry) return;
+    }
+  } catch {
+    // Fall through to clearing the shell cache and reloading from the network.
+  }
+  await clearShellCaches();
+  offline.updating = false;
+  window.location.reload();
 }
 
 export async function promptInstall(): Promise<boolean> {

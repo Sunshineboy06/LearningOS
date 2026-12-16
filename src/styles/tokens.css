@@ -1,346 +1,376 @@
-:root {
-  color-scheme: light dark;
+/* Air-inspired sky & calm editorial tokens for Learning OS.
+ * Home uses an immersive sky world with translucent glass cards (10–30% white edges,
+ * no heavy shadows, crisp 8px buttons). Sub-views use a softly sky-tinted pale canvas
+ * so the whole app feels cohesive without harsh bare white slabs. */
 
-  /* 1. 书房 (Study — warm paper, pine green & brass) */
-  --green-800: #1d3d2f;
-  --green-700: #2a5340;
-  --green-500: #3f7a5e;
-  --green-wash: #e7efe9;
-  --brass: #b8914a;
-  --brass-ink: #805e20;
-  --brass-soft: #ecdcb6;
-  --brass-wash: #f6edd8;
-  --paper: #f5f1e8;
-  --paper-2: #fbf9f4;
-  --card: #fffdf9;
-  --ink: #23271f;
-  --ink-2: #52584c;
-  --ink-3: #63685c;
-  --rule: #e4dccb;
-  --tex: rgba(120, 100, 60, 0.03);
-  --ring-track: #ece4d2;
-  --h0: #efe8d8;
-  --h1: #e3cf9f;
-  --h2: #cfa962;
-  --cv1: #2c5a45;
-  --cv1b: #12291f;
-  --cv1d: #e6c27a;
-  --cv2: #7a3b2a;
-  --cv2b: #3e1a12;
-  --cv3: #2b3f6b;
-  --cv3b: #141f38;
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Core palette (harmonized with Air sky world) */
+  --air-canvas: #13396a;
+  --air-link: #2b7fff;
+  --air-ink: #1b1b1b;
+  --air-white: #ffffff;
+  --air-glass: rgba(255, 255, 255, 0.11);
+  --air-glass-hover: rgba(255, 255, 255, 0.17);
+  --air-glass-dim: rgba(255, 255, 255, 0.07);
+  --air-glass-edge: rgba(255, 255, 255, 0.3);
+  --air-glass-edge-soft: rgba(255, 255, 255, 0.16);
+  --air-muted-light: rgba(255, 255, 255, 0.72);
+  --air-ghost-light: rgba(255, 255, 255, 0.22);
+
+  --color-cyan: #2b7fff;
+  --color-cyan-deep: #13396a;
+  --color-black: #000000;
+  --color-ink: #1b2230;
+  --color-charcoal: #1b1b1b;
+  --color-rule: #d5e0ec;
+  --color-inverse: #f4f8fc;
+  --color-canvas: #edf3f9;
+  --color-white: #ffffff;
+  --color-muted: #64748b;
+
+  /* Legacy aliases kept for existing components */
+  --green-800: #13396a;
+  --green-700: #1e57a8;
+  --green-500: #2b7fff;
+  --green-wash: #e6f0fe;
+  --brass: #2b7fff;
+  --brass-ink: #1a56b8;
+  --brass-soft: #c5ddff;
+  --brass-wash: #eaf2ff;
+
+  --paper: #edf3f9;
+  --paper-2: #ffffff;
+  --card: #f9fbfe;
+  /* Translucent panel material shared by every non-reader view (see .glass-card in app.css). */
+  --glass-fill: rgba(255, 255, 255, 0.72);
+  --glass-fill-hover: rgba(255, 255, 255, 0.85);
+  --glass-edge: rgba(255, 255, 255, 0.88);
+  --glass-edge-hover: color-mix(in srgb, var(--color-cyan) 38%, #ffffff);
+  --glass-blur: 18px;
+  /* Day cycle washes (sunrise / sunset / night). Noon reuses the default sky tint. */
+  --phase-dawn-a: rgba(241, 204, 184, 0.42);
+  --phase-dawn-b: rgba(181, 167, 200, 0.26);
+  --phase-dawn-c: rgba(91, 120, 181, 0.1);
+  --phase-dawn-base: #f8f1ee;
+  --phase-sunset-a: rgba(232, 150, 107, 0.4);
+  --phase-sunset-b: rgba(171, 109, 136, 0.22);
+  --phase-sunset-c: rgba(72, 84, 146, 0.1);
+  --phase-sunset-base: #f9f0ec;
+  --phase-night-a: rgba(36, 82, 142, 0.22);
+  --phase-night-b: rgba(24, 62, 117, 0.16);
+  --phase-night-base: #e9eef6;
+  --phase-dawn-accent: #e8966b;
+  --phase-sunset-accent: #d9705a;
+  --phase-night-accent: #485492;
+  --ink: #1b2230;
+  --ink-2: #46556b;
+  --ink-3: #6a7a90;
+  --rule: #d5e0ec;
+  --tex: transparent;
+  --ring-track: #dae4f0;
+  --h0: #e5edf6;
+  --h1: #cde1fd;
+  --h2: #2b7fff;
+  --cv1: #257d64;
+  --cv1b: #123c30;
+  --cv1d: #b2d08d;
+  --cv2: #8c4530;
+  --cv2b: #441f14;
+  --cv3: #13396a;
+  --cv3b: #0b2242;
   --cv4: #5a4a2a;
   --cv4b: #2a2010;
-  --sky1: #f3dfb0;
-  --sky2: #cfe3d6;
+  --sky1: #13396a;
+  --sky2: #9bd1f8;
 
-  --shadow: 0 1px 0 #fff inset, 0 14px 30px -22px rgba(60, 45, 10, 0.45);
-  --shadow-card: 0 24px 48px -24px rgba(30, 20, 0, 0.45);
-  --page-shadow: 0 30px 60px -40px rgba(60, 45, 10, 0.45), 0 1px 0 rgba(255, 255, 255, 0.65) inset;
-  --nav-bg: rgba(255, 255, 255, 0.55);
-  --nav-border: rgba(255, 255, 255, 0.85);
-  --nav-hover: rgba(255, 255, 255, 0.5);
+  --shadow-soft:
+    rgba(19, 57, 106, 0.05) 0 2px 10px 0,
+    rgba(19, 57, 106, 0.04) 0 8px 24px 0;
+  --shadow-float:
+    rgba(19, 57, 106, 0.08) 0 8px 24px 0,
+    rgba(19, 57, 106, 0.07) 0 18px 44px 0;
+  --shadow: var(--shadow-soft);
+  --shadow-card: var(--shadow-float);
+  --page-shadow: var(--shadow-soft);
+
+  --nav-bg: rgba(255, 255, 255, 0.6);
+  --nav-border: transparent;
+  --nav-hover: rgba(19, 57, 106, 0.06);
   --nav-active-bg: #ffffff;
-  --nav-active-shadow: 0 4px 12px -6px rgba(40, 40, 120, 0.35);
-  --btn-bg: var(--green-800);
-  --btn-hover-bg: var(--green-700);
+  --nav-active-shadow: none;
+  --btn-bg: #13396a;
+  --btn-hover-bg: #1b4d8e;
   --btn-fg: #ffffff;
-  --card-tag-bg: var(--green-800);
-  --card-tag-fg: var(--brass-soft);
-  --page-frame: rgba(184, 145, 74, 0.22);
+  --card-tag-bg: #1b2230;
+  --card-tag-fg: #f4f8fc;
+  --page-frame: transparent;
 
   /* Semantic aliases */
-  --primary: var(--green-800);
-  --primary-mid: var(--green-700);
-  --primary-light: var(--green-500);
-  --primary-wash: var(--green-wash);
-  --accent: var(--brass);
-  --accent-soft: var(--brass-soft);
-  --accent-wash: var(--brass-wash);
-  --surface: var(--card);
-  --surface-subtle: var(--paper-2);
-  --surface-hover: var(--green-wash);
-  --rule-strong: color-mix(in srgb, var(--ink-3) 40%, var(--rule));
-  --blue-pencil: var(--green-700);
-  --blue-pencil-hover: var(--green-800);
-  --blue-wash: var(--green-wash);
-  --blue-wash-strong: var(--brass-soft);
-  --reading-wash: color-mix(in srgb, var(--green-500) 10%, transparent);
-  --danger: #b83227;
-  --danger-wash: #fcebe9;
-  --success: #1f6f43;
-  --success-wash: #e6f4ec;
-  --backdrop: rgba(20, 22, 26, 0.36);
+  --primary: #13396a;
+  --primary-mid: #2b7fff;
+  --primary-light: #6ba6ff;
+  --primary-wash: #e6f0fe;
+  --accent: #2b7fff;
+  --accent-soft: #c5ddff;
+  --accent-wash: #eaf2ff;
+  --surface: #edf3f9;
+  --surface-subtle: #ffffff;
+  --surface-hover: #e3ecf5;
+  --rule-strong: #b4c6dc;
+  --blue-pencil: #2b7fff;
+  --blue-pencil-hover: #1a56b8;
+  --blue-wash: #e6f0fe;
+  --blue-wash-strong: #cde1fd;
+  --reading-wash: rgba(43, 127, 255, 0.12);
+  --danger: #c0392b;
+  --danger-wash: #fbecea;
+  --success: #257d64;
+  --success-wash: #e6f4ef;
+  --backdrop: rgba(11, 28, 54, 0.48);
 
   /* Typography */
-  --serif: 'Literata Variable', 'Literata', 'Iowan Old Style', Georgia, 'Songti SC', serif;
-  --sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, -apple-system, 'PingFang SC',
+  --sans: 'Instrument Sans Variable', 'Source Sans 3', system-ui, -apple-system, 'PingFang SC',
     'Microsoft YaHei', sans-serif;
-  --font-serif: var(--serif);
+  --serif: 'Literata Variable', 'Literata', 'Source Serif 4', Georgia, 'Songti SC', serif;
+  --font-display: var(--sans);
   --font-sans: var(--sans);
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  --font-serif: var(--serif);
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 
-  /* Reader defaults */
-  --reader-font-size: 19px;
-  --reader-line-height: 1.8;
-  --reader-measure: 66ch;
+  /* Reader defaults — long-form article prose keeps the bookish serif */
+  --reader-font-size: 20px;
+  --reader-line-height: 1.75;
+  --reader-measure: 68ch;
 
   /* Layout */
   --tabbar-height: 58px;
+  --content-max: 1440px;
+  --page-gutter: clamp(16px, 4vw, 48px);
+  --hairline: 1px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-sm: 8px;
 
-  /* Motion */
-  --ease-out-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
-  --duration-card: 180ms;
-  --duration-fast: 140ms;
+  /* Motion — gentle physical-key response */
+  --ease-out-spring: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration-card: 240ms;
+  --duration-fast: 180ms;
 }
 
-/* 2. 晨雾 (Mist — default: misty blue, indigo & coral) */
-[data-theme='mist'] {
-  --green-800: #2f3e8f;
-  --green-700: #3b4fb3;
-  --green-500: #5b74e0;
-  --green-wash: #e8ecfb;
-  --brass: #ff7a59;
-  --brass-ink: #b83c1e;
-  --brass-soft: #ffd2c4;
-  --brass-wash: #fff0ea;
-  --paper: #f4f6fa;
-  --paper-2: #fafbfd;
-  --card: #ffffff;
-  --ink: #1c2236;
-  --ink-2: #4b536e;
-  --ink-3: #5a627d;
-  --rule: #e2e6ef;
-  --tex: rgba(60, 80, 140, 0.025);
-  --ring-track: #e6eaf4;
-  --h0: #e9edf7;
-  --h1: #ffd2c4;
-  --h2: #ffa98f;
-  --cv1: #5b74e0;
-  --cv1b: #2f3e8f;
-  --cv1d: #ffb39c;
-  --cv2: #ff8a6a;
-  --cv2b: #d94f6a;
-  --cv3: #2bb3a3;
-  --cv3b: #1b6f8c;
-  --cv4: #9a7cf0;
-  --cv4b: #5a44b8;
-  --sky1: #c9d3ff;
-  --sky2: #ffd9cf;
-  --page-frame: rgba(91, 116, 224, 0.18);
-}
-
-/* 3. 薄荷 (Mint — crisp white, teal & apricot) */
-[data-theme='mint'] {
-  --green-800: #0f6b63;
-  --green-700: #138076;
-  --green-500: #22a597;
-  --green-wash: #e2f4f1;
-  --brass: #f2a33a;
-  --brass-ink: #945600;
-  --brass-soft: #fbdcae;
-  --brass-wash: #fff4e3;
-  --paper: #f3f8f7;
-  --paper-2: #fafdfc;
-  --card: #ffffff;
-  --ink: #18292a;
-  --ink-2: #445758;
-  --ink-3: #546869;
-  --rule: #dfeceb;
-  --tex: rgba(20, 110, 100, 0.025);
-  --ring-track: #e0efed;
-  --h0: #e6f1ef;
-  --h1: #fbdcae;
-  --h2: #f6bf6c;
-  --cv1: #22a597;
-  --cv1b: #0f6b63;
-  --cv1d: #ffd38a;
-  --cv2: #f2a33a;
-  --cv2b: #d9653a;
-  --cv3: #4b7bd8;
-  --cv3b: #27468f;
-  --cv4: #e46f8f;
-  --cv4b: #9c3a63;
-  --sky1: #bdeee6;
-  --sky2: #ffe3b8;
-  --page-frame: rgba(34, 165, 151, 0.2);
-}
-
-/* 4. 晴紫 (Violet — lavender grey, violet & warm orange) */
-[data-theme='violet'] {
-  --green-800: #4b3fc4;
-  --green-700: #5b4fe0;
-  --green-500: #8172f2;
-  --green-wash: #eeecfd;
-  --brass: #ff9d3c;
-  --brass-ink: #9e5100;
-  --brass-soft: #ffdcb3;
-  --brass-wash: #fff3e6;
-  --paper: #f5f5fb;
-  --paper-2: #fbfbfe;
-  --card: #ffffff;
-  --ink: #1d1b33;
-  --ink-2: #4e4c6a;
-  --ink-3: #5f5d7a;
-  --rule: #e6e5f2;
-  --tex: rgba(80, 70, 160, 0.025);
-  --ring-track: #ebe9f8;
-  --h0: #eceaf8;
-  --h1: #cfc8fb;
-  --h2: #9e92f6;
-  --cv1: #7c6cff;
-  --cv1b: #3ec6ff;
-  --cv1d: #fff3;
-  --cv2: #ff8a65;
-  --cv2b: #ff4f8b;
-  --cv3: #22c3a6;
-  --cv3b: #1a8ad8;
-  --cv4: #ffb547;
-  --cv4b: #f0745a;
-  --sky1: #c9c2ff;
-  --sky2: #bfe9ff;
-  --page-frame: rgba(129, 114, 242, 0.2);
-}
-
-/* Dark mode variants for all 4 themes (body contrast >= 4.5:1) */
+/* Dark night theme (manual or system) — deep atmospheric slate-navy */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --green-800: #7cc4a2;
-    --green-700: #6ab592;
-    --green-500: #4c9674;
-    --green-wash: #1d2f27;
-    --brass: #dfaf5e;
-    --brass-ink: #dfaf5e;
-    --brass-soft: #48381f;
-    --brass-wash: #2d2619;
-    --paper: #141613;
-    --paper-2: #191c18;
-    --card: #1d211c;
-    --ink: #ecefe9;
-    --ink-2: #b2b8ad;
-    --ink-3: #99a094;
-    --rule: #2c312a;
-    --ring-track: #272c25;
-    --h0: #232821;
-    --h1: #4a3f28;
-    --h2: #8a6d37;
-    --sky1: #2b2619;
-    --sky2: #192922;
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 34px -20px rgba(0, 0, 0, 0.7);
-    --shadow-card: 0 24px 48px -20px rgba(0, 0, 0, 0.75);
-    --page-shadow: 0 30px 60px -40px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
-    --nav-bg: rgba(29, 33, 28, 0.72);
-    --nav-border: rgba(255, 255, 255, 0.1);
-    --nav-hover: rgba(255, 255, 255, 0.06);
-    --nav-active-bg: #2a3028;
-    --nav-active-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.6);
-    --btn-bg: #2a5340;
-    --btn-hover-bg: #224535;
-    --btn-fg: #f5f7f5;
-    --card-tag-bg: #2a5340;
-    --card-tag-fg: #ecdcb6;
-    --page-frame: rgba(223, 175, 94, 0.18);
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    color-scheme: dark;
+
+    --color-cyan: #5ca4ff;
+    --color-cyan-deep: #9bc7ff;
+    --green-800: #eef4fc;
+    --green-700: #7cb6ff;
+    --green-500: #5ca4ff;
+    --green-wash: #182b47;
+    --brass: #5ca4ff;
+    --brass-ink: #8ec1ff;
+    --brass-soft: #1b365d;
+    --brass-wash: #142742;
+
+    --paper: #0e192b;
+    --paper-2: #15243c;
+    --card: #142238;
+    --glass-fill: rgba(21, 36, 60, 0.62);
+    --glass-fill-hover: rgba(24, 41, 68, 0.78);
+    --glass-edge: rgba(143, 179, 227, 0.28);
+    --glass-edge-hover: rgba(143, 179, 227, 0.5);
+    --glass-blur: 16px;
+    --phase-dawn-a: rgba(241, 204, 184, 0.2);
+    --phase-dawn-b: rgba(181, 167, 200, 0.16);
+    --phase-dawn-c: rgba(91, 120, 181, 0.12);
+    --phase-dawn-base: #141d33;
+    --phase-sunset-a: rgba(232, 150, 107, 0.22);
+    --phase-sunset-b: rgba(171, 109, 136, 0.16);
+    --phase-sunset-c: rgba(72, 84, 146, 0.14);
+    --phase-sunset-base: #151c33;
+    --phase-night-a: rgba(36, 82, 142, 0.26);
+    --phase-night-b: rgba(24, 62, 117, 0.2);
+    --phase-night-base: #0d1528;
+    --phase-dawn-accent: #f1ccb8;
+    --phase-sunset-accent: #e8966b;
+    --phase-night-accent: #8ec1ff;
+    --ink: #eff4fb;
+    --ink-2: #b4c4dc;
+    --ink-3: #8397b5;
+    --rule: #253856;
+    --tex: transparent;
+    --ring-track: #253856;
+    --h0: #1b2d4a;
+    --h1: #1e3b66;
+    --h2: #5ca4ff;
+    --cv1: #257d64;
+    --cv1b: #103329;
+    --cv1d: #b2d08d;
+    --cv2: #8c4530;
+    --cv2b: #3e1a12;
+    --cv3: #2b4f8c;
+    --cv3b: #132544;
+    --cv4: #5a4a2a;
+    --cv4b: #2a2010;
+    --sky1: #091730;
+    --sky2: #23508a;
+
+    --shadow-soft:
+      rgba(3, 9, 20, 0.35) 0 4px 16px 0,
+      rgba(3, 9, 20, 0.25) 0 10px 28px 0;
+    --shadow-float:
+      rgba(3, 9, 20, 0.45) 0 10px 28px 0,
+      rgba(3, 9, 20, 0.35) 0 24px 56px 0;
+    --shadow: var(--shadow-soft);
+    --shadow-card: var(--shadow-float);
+    --page-shadow: var(--shadow-soft);
+
+    --nav-bg: rgba(14, 25, 43, 0.86);
+    --nav-border: transparent;
+    --nav-hover: rgba(255, 255, 255, 0.08);
+    --nav-active-bg: #1d3050;
+    --nav-active-shadow: none;
+    --btn-bg: #ffffff;
+    --btn-hover-bg: #e8f1fc;
+    --btn-fg: #13233d;
+    --card-tag-bg: #eff4fb;
+    --card-tag-fg: #13233d;
+    --page-frame: transparent;
+
+    --primary: #eff4fb;
+    --primary-mid: #5ca4ff;
+    --primary-light: #8ec1ff;
+    --primary-wash: #182b47;
+    --accent: #5ca4ff;
+    --accent-soft: #1b365d;
+    --accent-wash: #142742;
+    --surface: #142238;
+    --surface-subtle: #182944;
+    --surface-hover: #1f3354;
+    --rule-strong: #37517a;
+    --blue-pencil: #5ca4ff;
+    --blue-pencil-hover: #8ec1ff;
+    --blue-wash: #182b47;
+    --blue-wash-strong: #1e3b66;
+    --reading-wash: rgba(92, 164, 255, 0.18);
     --danger: #f06a5e;
     --danger-wash: #331c1a;
     --success: #5cc98a;
     --success-wash: #162e22;
-    --backdrop: rgba(8, 10, 14, 0.65);
+    --backdrop: rgba(4, 10, 22, 0.68);
   }
+}
 
-  [data-theme='mist'] {
-    --green-800: #9bb0ff;
-    --green-700: #859dff;
-    --green-500: #5b74e0;
-    --green-wash: #1f2642;
-    --brass: #ff8c6e;
-    --brass-ink: #ff8c6e;
-    --brass-soft: #522b23;
-    --brass-wash: #301f1f;
-    --paper: #121520;
-    --paper-2: #171b29;
-    --card: #1a1f30;
-    --ink: #edf0fa;
-    --ink-2: #b0b8d1;
-    --ink-3: #98a1bd;
-    --rule: #293047;
-    --ring-track: #252b40;
-    --h0: #21273b;
-    --h1: #57322c;
-    --h2: #9e4f3f;
-    --sky1: #1f2854;
-    --sky2: #3b2224;
-    --nav-bg: rgba(26, 31, 48, 0.72);
-    --nav-active-bg: #262d45;
-    --btn-bg: #3b4fb3;
-    --btn-hover-bg: #31439e;
-    --btn-fg: #ffffff;
-    --card-tag-bg: #3b4fb3;
-    --card-tag-fg: #ffd2c4;
-    --page-frame: rgba(133, 157, 255, 0.18);
-  }
+[data-theme='dark'] {
+  color-scheme: dark;
 
-  [data-theme='mint'] {
-    --green-800: #5cd6c8;
-    --green-700: #42bfb2;
-    --green-500: #22a597;
-    --green-wash: #17302e;
-    --brass: #f7b24d;
-    --brass-ink: #f7b24d;
-    --brass-soft: #4a3416;
-    --brass-wash: #2e2417;
-    --paper: #111919;
-    --paper-2: #162020;
-    --card: #192525;
-    --ink: #eaf4f3;
-    --ink-2: #a9bdbc;
-    --ink-3: #91a8a7;
-    --rule: #263737;
-    --ring-track: #223232;
-    --h0: #1e2d2d;
-    --h1: #523d20;
-    --h2: #966a28;
-    --sky1: #153633;
-    --sky2: #362918;
-    --nav-bg: rgba(25, 37, 37, 0.72);
-    --nav-active-bg: #243434;
-    --btn-bg: #138076;
-    --btn-hover-bg: #0f6b63;
-    --btn-fg: #ffffff;
-    --card-tag-bg: #0f6b63;
-    --card-tag-fg: #ffecd2;
-    --page-frame: rgba(66, 191, 178, 0.18);
-  }
+  --color-cyan: #5ca4ff;
+  --color-cyan-deep: #9bc7ff;
+  --green-800: #eef4fc;
+  --green-700: #7cb6ff;
+  --green-500: #5ca4ff;
+  --green-wash: #182b47;
+  --brass: #5ca4ff;
+  --brass-ink: #8ec1ff;
+  --brass-soft: #1b365d;
+  --brass-wash: #142742;
 
-  [data-theme='violet'] {
-    --green-800: #b2a7ff;
-    --green-700: #9c8fff;
-    --green-500: #8172f2;
-    --green-wash: #242044;
-    --brass: #ffad57;
-    --brass-ink: #ffad57;
-    --brass-soft: #4c3118;
-    --brass-wash: #302318;
-    --paper: #141321;
-    --paper-2: #191829;
-    --card: #1d1b30;
-    --ink: #efedfa;
-    --ink-2: #b5b2cf;
-    --ink-3: #9d9abc;
-    --rule: #2d2a47;
-    --ring-track: #282540;
-    --h0: #232038;
-    --h1: #3b3569;
-    --h2: #5d52a8;
-    --sky1: #2a2459;
-    --sky2: #1b324a;
-    --nav-bg: rgba(29, 27, 48, 0.72);
-    --nav-active-bg: #2a2744;
-    --btn-bg: #5b4fe0;
-    --btn-hover-bg: #4b3fc4;
-    --btn-fg: #ffffff;
-    --card-tag-bg: #4b3fc4;
-    --card-tag-fg: #ffe8cc;
-    --page-frame: rgba(156, 143, 255, 0.18);
+  --paper: #0e192b;
+  --paper-2: #15243c;
+  --card: #142238;
+  --glass-fill: rgba(21, 36, 60, 0.62);
+  --glass-fill-hover: rgba(24, 41, 68, 0.78);
+  --glass-edge: rgba(143, 179, 227, 0.28);
+  --glass-edge-hover: rgba(143, 179, 227, 0.5);
+  --glass-blur: 16px;
+  --phase-dawn-a: rgba(241, 204, 184, 0.2);
+  --phase-dawn-b: rgba(181, 167, 200, 0.16);
+  --phase-dawn-c: rgba(91, 120, 181, 0.12);
+  --phase-dawn-base: #141d33;
+  --phase-sunset-a: rgba(232, 150, 107, 0.22);
+  --phase-sunset-b: rgba(171, 109, 136, 0.16);
+  --phase-sunset-c: rgba(72, 84, 146, 0.14);
+  --phase-sunset-base: #151c33;
+  --phase-night-a: rgba(36, 82, 142, 0.26);
+  --phase-night-b: rgba(24, 62, 117, 0.2);
+  --phase-night-base: #0d1528;
+  --phase-dawn-accent: #f1ccb8;
+  --phase-sunset-accent: #e8966b;
+  --phase-night-accent: #8ec1ff;
+  --ink: #eff4fb;
+  --ink-2: #b4c4dc;
+  --ink-3: #8397b5;
+  --rule: #253856;
+  --tex: transparent;
+  --ring-track: #253856;
+  --h0: #1b2d4a;
+  --h1: #1e3b66;
+  --h2: #5ca4ff;
+  --cv1: #257d64;
+  --cv1b: #103329;
+  --cv1d: #b2d08d;
+  --cv2: #8c4530;
+  --cv2b: #3e1a12;
+  --cv3: #2b4f8c;
+  --cv3b: #132544;
+  --cv4: #5a4a2a;
+  --cv4b: #2a2010;
+  --sky1: #091730;
+  --sky2: #23508a;
+
+  --shadow-soft:
+    rgba(3, 9, 20, 0.35) 0 4px 16px 0,
+    rgba(3, 9, 20, 0.25) 0 10px 28px 0;
+  --shadow-float:
+    rgba(3, 9, 20, 0.45) 0 10px 28px 0,
+    rgba(3, 9, 20, 0.35) 0 24px 56px 0;
+  --shadow: var(--shadow-soft);
+  --shadow-card: var(--shadow-float);
+  --page-shadow: var(--shadow-soft);
+
+  --nav-bg: rgba(14, 25, 43, 0.86);
+  --nav-border: transparent;
+  --nav-hover: rgba(255, 255, 255, 0.08);
+  --nav-active-bg: #1d3050;
+  --nav-active-shadow: none;
+  --btn-bg: #ffffff;
+  --btn-hover-bg: #e8f1fc;
+  --btn-fg: #13233d;
+  --card-tag-bg: #eff4fb;
+  --card-tag-fg: #13233d;
+  --page-frame: transparent;
+
+  --primary: #eff4fb;
+  --primary-mid: #5ca4ff;
+  --primary-light: #8ec1ff;
+  --primary-wash: #182b47;
+  --accent: #5ca4ff;
+  --accent-soft: #1b365d;
+  --accent-wash: #142742;
+  --surface: #142238;
+  --surface-subtle: #182944;
+  --surface-hover: #1f3354;
+  --rule-strong: #37517a;
+  --blue-pencil: #5ca4ff;
+  --blue-pencil-hover: #8ec1ff;
+  --blue-wash: #182b47;
+  --blue-wash-strong: #1e3b66;
+  --reading-wash: rgba(92, 164, 255, 0.18);
+  --danger: #f06a5e;
+  --danger-wash: #331c1a;
+  --success: #5cc98a;
+  --success-wash: #162e22;
+  --backdrop: rgba(4, 10, 22, 0.68);
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    /* Retina displays render a 1px CSS border visually heavy; halve the shared hairlines. */
+    --hairline: 0.5px;
   }
 }
 
@@ -367,6 +397,11 @@
   margin: 0;
 }
 
+html {
+  /* Reserve the scrollbar track so route changes never shift the centered topbar sideways. */
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -375,7 +410,7 @@ body {
   color: var(--ink);
   font-family: var(--sans);
   font-size: 15px;
-  line-height: 1.55;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* clip, not hidden: hidden on both html and body turns body into a scroll container that never
@@ -411,16 +446,19 @@ button:disabled {
 }
 
 a {
-  color: var(--green-700);
-  text-decoration: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-cyan) 55%, transparent);
+  text-underline-offset: 3px;
+  transition: color var(--duration-fast) ease;
 }
 
 a:hover {
-  text-decoration: underline;
+  color: var(--color-black);
 }
 
 :focus-visible {
-  outline: 2px solid var(--green-700);
+  outline: 2px solid var(--color-cyan);
   outline-offset: 2px;
 }
 
@@ -455,16 +493,17 @@ a:hover {
   text-underline-offset: 3px;
 }
 
-/* Exam tag chip (final-home style) */
+/* Exam tag chip */
 .exam-chip {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  padding: 3px 10px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.35;
-  color: var(--green-800);
-  background: var(--green-wash);
+  color: var(--ink);
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
   border-radius: 99px;
   white-space: nowrap;
 }

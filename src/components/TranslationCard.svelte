@@ -567,7 +567,7 @@
 
   .source-text {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 14px;
     line-height: 1.55;
     color: var(--ink-2);
@@ -648,7 +648,7 @@
 
   .translated-text {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17.5px;
     line-height: 1.78;
     color: var(--ink);
@@ -703,7 +703,7 @@
 
   .no-ai-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17px;
     font-weight: 600;
     color: var(--ink);

@@ -4,32 +4,80 @@
 // dictionary) so the UI can be built immediately; Codex replaces their insides without
 // changing a single exported signature.
 
+import type { Article, ConvertOutput, ConvertTarget } from './types';
+import type { ConvertedDocument, ImportConvertedOptions } from './convert';
+
 export * from './types';
 
-// Articles: the library ("书架").
+// Articles: the library ("书架") & paginated material assets.
 export {
-  listArticles, // () => Promise<ArticleSummary[]>          newest first
+  listArticles, // (opts?) => Promise<ArticleSummary[]>     newest first
   getArticle, // (id) => Promise<Article | undefined>
-  createArticle, // (a: NewArticle) => Promise<Article>
+  getArticleBlob, // (id) => Promise<MaterialBlob | undefined>
+  getArticlePages, // (id) => Promise<MaterialPage[]>
+  getArticlePage, // (id, page) => Promise<MaterialPage | undefined>
+  createArticle, // (a: NewArticle, assets?) => Promise<Article>
   updateProgress, // (id, progress 0..1) => Promise<void>
+  updateArticleMeta, // (id, patch) => Promise<ArticleSummary | undefined>
   deleteArticle, // (id) => Promise<void>
   ensureSampleArticle, // () => Promise<void>             seeds the sample on first run
-  onArticlesChanged // (cb) => unsubscribe
+  onArticlesChanged, // (cb) => unsubscribe
+  emitArticlesChanged // () => void
+} from './articles';
+export type {
+  ListArticlesOptions,
+  CreateArticleAssets,
+  ArticleMetaPatch
 } from './articles';
 
 // Importing.
 export {
-  importText, // (text, title?) => Promise<Article>
-  importHtml, // (html, url?) => Promise<Article>        Readability extraction
-  importFile, // (file: File) => Promise<Article>       .pdf .txt .md .html .htm
+  importText, // (text, title?, opts?) => Promise<Article>
+  importHtml, // (html, url?, opts?) => Promise<Article>   Readability extraction
+  importFile, // (file: File, opts?) => Promise<Article>   .pdf .docx .pptx .xlsx .csv .txt .md .html .htm
   listenForBookmarklet, // (onArticle, onError?) => unsubscribe
   bookmarkletSource, // (appUrl) => string                 the javascript: URL to drag to the bookmarks bar
   ImportError // class ImportError extends Error { code: 'empty'|'unsupported'|'parse'|'too-large' }
 } from './import';
+export type { ImportOptions, ImportErrorCode } from './import';
+
+// Safe Markdown + LaTeX→MathML AST parser (zero {@html}).
+export {
+  parseMarkdown,
+  parseInline,
+  sanitizeUrl,
+  latexToMathNodes,
+  markdownToBlocks
+} from './markdown';
+export type {
+  MathVariant,
+  MathNode,
+  TableAlign,
+  MdInline,
+  MdListItem,
+  MdBlock
+} from './markdown';
+
+// Document conversion (G2): lazy-loaded so converter & office/PDF parsers stay out of the entry chunk.
+export type { PrintablePdfPayload, ConvertedDocument, ImportConvertedOptions } from './convert';
+export type { ParsedPage, ParsedDocument } from './ooxml';
+
+export async function convertFile(file: File, target: ConvertTarget): Promise<ConvertedDocument> {
+  return (await import('./convert')).convertFile(file, target);
+}
+
+export async function importConvertedToLibrary(
+  output: ConvertedDocument | ConvertOutput,
+  opts?: ImportConvertedOptions
+): Promise<Article> {
+  return (await import('./convert')).importConvertedToLibrary(output, opts);
+}
 
 // Dictionary.
 export {
-  lookup // (word) => Promise<LookupResult>
+  lookup, // (word) => Promise<LookupResult>
+  getCachedEnSenses, // (word) => Promise<DictEnCacheRecord | undefined>
+  saveCachedEnSenses // (word, textOrSenses, model?) => Promise<DictEnCacheRecord>
 } from './dict';
 
 // Word book ("词本").
@@ -67,9 +115,39 @@ export {
   getAiSettings, // () => AiSettings | null
   setAiSettings, // (s | null) => void
   aiConfigured, // () => boolean
+  streamComplete, // (messages, opts?) => Promise<string>                     throws AiError
   explainInContext, // (word, sentence, signal?) => Promise<ContextMeaning>   throws AiError
   testAiConnection // (s: AiSettings, signal?) => Promise<void>             throws AiError
 } from './ai';
+export type { AiMessage, CompleteMeta, StreamCompleteOptions } from './ai';
+
+// Multi-AI providers, budget guard & usage accounting (G3).
+export {
+  LEGACY_AI_STORAGE_KEY,
+  providerToAiSettings,
+  listAiProviders,
+  saveAiProvider,
+  deleteAiProvider,
+  setDefaultAiProvider,
+  resolveAiProvider,
+  resolveLegacyAiSettings,
+  syncFromLegacyAiSettings,
+  getAiBudget,
+  setAiBudget,
+  hasActiveBudgetLimits,
+  formatMonthKey,
+  estimateCostUsd,
+  estimateTokensFromText,
+  recordAiUsage,
+  getMonthlyAiUsage,
+  onProvidersChanged
+} from './ai-providers';
+export type {
+  SaveAiProviderInput,
+  AiBudgetPatch,
+  MonthlyAiUsage,
+  RecordAiUsageInput
+} from './ai-providers';
 
 // Sentence / passage translation (M3).
 export {
@@ -136,3 +214,448 @@ export {
   countWords, // (text) => number
   findFormRanges // (root: HTMLElement, forms: Set<string>) => Range[]  for saved-word underlines
 } from './text';
+
+// Reading captures & general FSRS flashcards (R6).
+export {
+  createCapture,
+  listCaptures,
+  updateCapture,
+  deleteCapture,
+  onCapturesChanged
+} from './captures';
+export type { CreateCaptureInput, ListCapturesFilter } from './captures';
+
+export {
+  createFlashcard,
+  getFlashcard,
+  updateFlashcard,
+  listFlashcards,
+  dueFlashcards,
+  dueFlashcardCount,
+  previewFlashcardIntervals,
+  reviewFlashcard,
+  deleteFlashcard,
+  onFlashcardsChanged
+} from './flashcards';
+export type {
+  CreateFlashcardInput,
+  ListFlashcardsFilter,
+  DueFlashcardsFilter
+} from './flashcards';
+
+// Real-time bilingual split-view translation (R9).
+export {
+  detectBilingualDirection,
+  hashBilingualSource,
+  getCachedBilingual,
+  listBilingualSegments,
+  clearBilingualCache,
+  translateBilingualStream,
+  BilingualQueue
+} from './bilingual';
+export type {
+  TranslateBilingualParams,
+  BilingualQueueEnqueueOptions
+} from './bilingual';
+
+// Page-aligned translation copies & cross-page sentence stitching.
+export {
+  buildVirtualPagesFromBlocks,
+  isPageEndingIncomplete,
+  extractLeadingSentenceFragment,
+  buildAlignedPageSlices,
+  reconstructAlignedSourceText,
+  pairAlignedParagraphs,
+  cloneAndAlignTranslateArticle,
+  continueAlignedTranslation,
+  retranslateAlignedPage,
+  exportAlignedMarkdown
+} from './page-alignment';
+export type {
+  ExtractLeadingSentenceOptions,
+  CloneAlignedTranslationOptions,
+  ContinueAlignedTranslationOptions,
+  RetranslateAlignedPageOptions,
+  AlignedParagraphPair
+} from './page-alignment';
+
+// Read-and-ask / material-assisted streaming chat (R5).
+export {
+  createChatSession,
+  getOrCreateArticleChatSession,
+  listChatSessions,
+  deleteChatSession,
+  listChatMessages,
+  retrieveMaterialCitations,
+  sendChatMessageStream,
+  chatMessageToFlashcard,
+  onChatChanged
+} from './chat';
+export type {
+  CreateChatSessionInput,
+  ListChatSessionsFilter,
+  SendChatMessageStreamParams,
+  ChatMessageToFlashcardOptions
+} from './chat';
+
+// Study spaces (R8).
+export {
+  listSpaces,
+  getSpace,
+  createSpace,
+  updateSpace,
+  toggleSpaceFavorite,
+  archiveSpace,
+  restoreSpace,
+  deleteSpace,
+  getSpaceStats,
+  onSpacesChanged
+} from './spaces';
+export type { CreateSpaceInput, UpdateSpacePatch, SpaceStats } from './spaces';
+
+// Knowledge graph & mastery (C3).
+export {
+  computeKnowledgeMastery,
+  classifyMasteryStatus,
+  listKnowledgePoints,
+  createKnowledgePoint,
+  updateKnowledgePoint,
+  deleteKnowledgePoint,
+  recordKnowledgeAttempt,
+  recalculateSpaceMastery,
+  getSpaceWeakPoints,
+  onKnowledgeChanged
+} from './knowledge';
+export type {
+  KnowledgeMasteryLevel,
+  CreateKnowledgePointInput,
+  UpdateKnowledgePointPatch,
+  KnowledgeMasteryDetail,
+  SpaceMasterySummary
+} from './knowledge';
+
+// Study planner & weekly calendar (C6).
+export {
+  formatLocalDate,
+  parseIsoDate,
+  addDaysToDateStr,
+  listStudyTasks,
+  listWeekCalendar,
+  createStudyTask,
+  updateStudyTask,
+  moveTaskToDate,
+  setTaskStatus,
+  deleteStudyTask,
+  generateStudyPlan,
+  onPlannerChanged
+} from './planner';
+export type {
+  CreateStudyTaskInput,
+  UpdateStudyTaskPatch,
+  WeekCalendar,
+  GenerateStudyPlanOptions,
+  GenerateStudyPlanResult
+} from './planner';
+
+// Question bank, wrong book, mock exams & adaptive diagnostics (C7).
+export {
+  listQuestions,
+  createQuestion,
+  deleteQuestion,
+  generateSpaceQuestions,
+  listWrongQuestions,
+  resolveWrongQuestion,
+  submitQuestionAttempt,
+  listExams,
+  getExam,
+  assembleMockExam,
+  startMockExam,
+  saveExamDraft,
+  submitMockExam,
+  startDiagnostic,
+  getDiagnosticSession,
+  listDiagnosticSessions,
+  submitDiagnosticAnswer,
+  onExamsChanged
+} from './exams';
+export type {
+  CreateQuestionInput,
+  GenerateSpaceQuestionsOptions,
+  GenerateSpaceQuestionsResult,
+  QuestionAttemptResult,
+  AssembleMockExamOptions,
+  MockExamTypeStat,
+  MockExamErrorDistribution,
+  DetailedMockExamReport,
+  DiagnosticKnowledgeAccuracy,
+  DetailedDiagnosticResult,
+  StartDiagnosticOutput,
+  SubmitDiagnosticAnswerOutput
+} from './exams';
+
+// Cross-session long-term memory (C8).
+export {
+  LOCKED_MEMORY_TAG,
+  isMemoryLocked,
+  buildBilingualBag,
+  cosineSimilarity,
+  textSimilarity,
+  listMemories,
+  createMemory,
+  confirmMemory,
+  rejectMemory,
+  toggleMemoryLock,
+  deleteMemory,
+  detectMemoryConflicts,
+  analyzeSpaceMemories,
+  buildMemoryPromptContext,
+  onMemoryChanged
+} from './memory';
+export type {
+  CreateMemoryInput,
+  MemoryConflictDetail,
+  AnalyzeSpaceMemoriesResult
+} from './memory';
+
+// Learning timeline (F1).
+export {
+  recordTimelineEvent,
+  listTimelineEvents,
+  clearTimeline,
+  onTimelineChanged
+} from './timeline';
+export type {
+  RecordTimelineEventInput,
+  ListTimelineEventsOptions
+} from './timeline';
+
+// Learning analytics & weekly report (F2).
+export {
+  getAnalyticsOverview,
+  generateWeeklyReport
+} from './analytics';
+export type {
+  SpaceAnalyticsDetail,
+  WrongQuestionDistribution,
+  AiDimensionStat,
+  AiAnalyticsSummary,
+  ExtendedAnalyticsOverview,
+  WeeklyReportOptions
+} from './analytics';
+
+// Notifications center (F3).
+export {
+  refreshNotifications,
+  listNotifications,
+  unreadNotificationCount,
+  markNotificationRead,
+  markAllNotificationsRead,
+  dismissNotification,
+  onNotificationsChanged
+} from './notifications';
+export type { ListNotificationsOptions } from './notifications';
+
+// Global hybrid search (G1).
+export {
+  tokenizeWeighted,
+  globalSearch
+} from './search';
+export type { GlobalSearchOptions } from './search';
+
+// Local backup snapshots & retention policy (G3).
+export {
+  BACKUP_FORMAT,
+  BACKUP_SCHEMA_VERSION,
+  exportBackupJson,
+  createLocalBackupSnapshot,
+  listBackupSnapshots,
+  deleteBackupSnapshot,
+  importBackupJson,
+  restoreBackupSnapshot,
+  previewBackupRetention,
+  applyBackupRetention
+} from './backup';
+export type {
+  ExportBackupResult,
+  ImportBackupOptions,
+  ImportBackupResult,
+  CreateSnapshotOptions,
+  RetentionOptions,
+  ApplyRetentionOptions,
+  ApplyRetentionResult
+} from './backup';
+
+// Trash bin & retention purge (G3).
+export {
+  DEFAULT_TRASH_RETENTION_DAYS,
+  moveToTrash,
+  listTrashItems,
+  getTrashStats,
+  restoreTrashItem,
+  purgeTrashItem,
+  emptyTrash,
+  purgeExpiredTrash,
+  onTrashChanged
+} from './trash';
+export type { MoveToTrashInput, TrashStats } from './trash';
+
+// Learning location memory & page view ranking (A4 / G3).
+export {
+  saveSectionRoute,
+  getSectionRoute,
+  saveLastLearningLocation,
+  getLastLearningLocation,
+  clearLastLearningLocation,
+  validateLastLearningLocation,
+  recordPageView,
+  getPageViewStats
+} from './location';
+export type {
+  SaveLearningLocationInput,
+  LocationValidationResult,
+  RecordPageViewMeta,
+  PageViewRankItem,
+  PageViewStats
+} from './location';
+
+// =====================================================================================
+// Vision V1 (docs/design/vision.md, docs/tasks/core-V1.md). Stubs are coordinator-written and
+// in-memory; Codex replaces their insides without changing any signature. Heavy logic (AI
+// prompts, OCR, aggregation) must stay behind `await import()` so the entry chunk does not grow.
+// =====================================================================================
+
+// AI model tiers (light / strong). streamComplete takes `tier`, chat takes `thinkingMode`.
+export {
+  getModelTiers, // () => ModelTierConfig
+  setModelTiers, // (patch) => ModelTierConfig
+  onModelTiersChanged
+} from './model-tiers';
+export type { ModelTierPatch } from './model-tiers';
+
+// Lessons ("课堂"): in-class marks, after-class assets, organise → confirm notes.
+export {
+  listLessons, // (spaceId?) => Promise<Lesson[]>          newest first
+  getLesson,
+  createLesson, // (input) => Promise<Lesson>             next index, title 「第 N 讲」
+  updateLesson,
+  deleteLesson,
+  getCurrentLesson, // (spaceId) => Promise<Lesson | undefined>   today's live lesson
+  addLessonAssets, // (lessonId, files) => Promise<AddLessonAssetsResult>   SHA-256 dedupe
+  listLessonAssets,
+  getLessonAssetBlob, // (assetId) => Promise<Blob | undefined>   original bytes
+  updateLessonAsset,
+  deleteLessonAsset,
+  processLessonAsset, // (assetId, signal?) => Promise<LessonAsset>   recognise board → Markdown+LaTeX
+  organizeLesson, // (lessonId, opts?) => Promise<string>     draft only
+  confirmLessonNotes, // (lessonId, markdown) => Promise<Lesson>
+  createLessonMark,
+  listLessonMarks,
+  updateLessonMark,
+  deleteLessonMark,
+  onLessonsChanged
+} from './lessons';
+export type {
+  CreateLessonInput,
+  UpdateLessonPatch,
+  AddLessonAssetsResult,
+  UpdateLessonAssetPatch,
+  OrganizeLessonOptions,
+  CreateLessonMarkInput,
+  ListLessonMarksFilter
+} from './lessons';
+
+// Footprints: every question asked ("我的所有问题").
+export {
+  createInquiry,
+  listInquiries, // (filter?) => Promise<Inquiry[]>   newest first
+  getInquiry,
+  updateInquiry,
+  deleteInquiry,
+  classifyInquiryGap, // (id, signal?) => Promise<Inquiry>   on demand; never overrides the user
+  getRevisitInquiries, // (limit=3, now?) => Promise<Inquiry[]>
+  onInquiriesChanged
+} from './inquiries';
+export type { CreateInquiryInput, ListInquiriesFilter, UpdateInquiryPatch } from './inquiries';
+
+// Cross-course blind spots & growth stories (evidence-gated).
+export {
+  INSIGHT_MIN_EVIDENCE,
+  insightReadiness, // () => Promise<InsightReadiness>
+  generateInsights, // (signal?) => Promise<BlindSpotInsight[]>   strong tier, on demand
+  listInsights,
+  setInsightStatus,
+  getGrowthStories, // (limit?) => Promise<GrowthStory[]>
+  onInsightsChanged
+} from './insights';
+
+// Light knowledge base (raw → digest → knowledge), Markdown + LaTeX, Obsidian export.
+export {
+  listNotes,
+  getNote,
+  createNote,
+  saveNote, // user edit → userEdited = true
+  deleteNote,
+  generateDigest, // (opts?) => Promise<KnowledgeNote>
+  proposeFromDigest, // (digestId, signal?) => Promise<NoteProposal[]>
+  listNoteProposals,
+  applyNoteProposal, // (id) => Promise<KnowledgeNote>    appends, never overwrites
+  dismissNoteProposal,
+  suggestNoteLinks,
+  linkNotes,
+  unlinkNotes,
+  exportKnowledgeMarkdown, // () => Promise<MarkdownExportFile[]>
+  onNotesChanged
+} from './notes';
+export type { ListNotesFilter, CreateNoteInput, SaveNotePatch, GenerateDigestOptions } from './notes';
+
+// Exam prep ("备考").
+export {
+  EXAM_SHEET_TITLES,
+  listExamPlans,
+  getExamPlan,
+  createExamPlan,
+  updateExamPlan,
+  deleteExamPlan,
+  collectExamScope, // (planId) => Promise<ExamScope>
+  generateExamSheet, // (planId, kind, opts?) => Promise<ExamSheet>   local or AI
+  listExamSheets,
+  deleteExamSheet,
+  onExamPlansChanged
+} from './exam-plans';
+export type { CreateExamPlanInput, UpdateExamPlanPatch, GenerateExamSheetOptions } from './exam-plans';
+
+// Today digest: resume point, revisit questions, calm / sprint suggestion.
+export { getTodayDigest } from './today'; // (now?) => Promise<TodayDigest>
+
+// English: listening ladder, writing & translation grading, expressions, 4-dim skills, speaking.
+export {
+  LISTENING_STAGES,
+  getListeningProgress,
+  setListeningStage,
+  toggleHardSentence,
+  gradeWriting, // (input, signal?) => Promise<WritingAttempt>   strong tier
+  listWritingAttempts,
+  deleteWritingAttempt,
+  getEnglishErrorProfile,
+  listExpressions,
+  saveExpression,
+  deleteExpression,
+  recordSkillEvidence, // (term, dimension, correct) => Promise<void>
+  getWordSkills, // (term) => Promise<WordSkills>
+  buildSpeakingPrompt, // (opts) => Promise<string>   local, no AI
+  saveSpeakingReview,
+  reviewSpeaking, // (id, signal?) => Promise<SpeakingReview>   light tier
+  listSpeakingReviews,
+  onEnglishChanged
+} from './english';
+export type { GradeWritingInput, SaveExpressionInput, SaveSpeakingReviewInput } from './english';
+
+// Local data service & migration (V2).
+export {
+  LOCAL_SERVICE_PORT,
+  getDataBackendStatus,
+  migrateToLocalService,
+  setDataBackend,
+  onDataBackendChanged
+} from './data-backend';
+export type { MigrateOptions } from './data-backend';

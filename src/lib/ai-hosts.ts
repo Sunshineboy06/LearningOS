@@ -7,9 +7,9 @@ import corsProxyHosts from '../../shared/ai-proxy-hosts.json';
  */
 export const CORS_PROXY_HOSTS = corsProxyHosts;
 
-/** Free OpenAI-compatible option shown under the AI settings (书生·浦语, Shanghai AI Lab). */
+/** Free OpenAI-compatible option shown under the AI settings (书生·端砚, Shanghai AI Lab). */
 export const FREE_AI = {
-  name: '书生·浦语',
+  name: '书生·端砚',
   signupUrl: 'https://internlm.intern-ai.org.cn/api/tokens',
   baseUrl: 'https://chat.intern-ai.org.cn/api/v1',
   model: 'intern-latest'

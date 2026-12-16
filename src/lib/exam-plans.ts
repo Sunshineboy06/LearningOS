@@ -1,0 +1,72 @@
+import { examplansChanged as changed } from './events';
+import type { ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
+
+export const onExamPlansChanged = changed.subscribe;
+export const EXAM_SHEET_TITLES: Record<ExamSheetKind, string> = {
+  outline: '考点与题型梳理',
+  night_before: '考前一晚复习清单',
+  morning: '考试当天早晨速记',
+  review_pdf: '完整复习讲义'
+};
+
+export interface CreateExamPlanInput {
+  title: string;
+  date: string;
+  time?: string;
+  kind?: ExamPlan['kind'];
+  spaceIds: string[];
+  scopeText?: string;
+  lessonIds?: string[];
+  knowledgePointIds?: string[];
+  referenceArticleIds?: string[];
+  goal?: string;
+}
+
+export type UpdateExamPlanPatch = Partial<Omit<ExamPlan, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>>;
+
+export interface GenerateExamSheetOptions {
+  /** Default true when AI is configured. */
+  useAi?: boolean;
+  signal?: AbortSignal;
+  onDelta?: (delta: string, full: string) => void;
+}
+
+export async function listExamPlans(): Promise<ExamPlan[]> {
+  return (await import('./exam-plans-store')).listExamPlans();
+}
+
+export async function getExamPlan(id: string): Promise<ExamPlan | undefined> {
+  return (await import('./exam-plans-store')).getExamPlan(id);
+}
+
+export async function createExamPlan(input: CreateExamPlanInput): Promise<ExamPlan> {
+  return (await import('./exam-plans-store')).createExamPlan(input);
+}
+
+export async function updateExamPlan(id: string, patch: UpdateExamPlanPatch): Promise<ExamPlan | undefined> {
+  return (await import('./exam-plans-store')).updateExamPlan(id, patch);
+}
+
+export async function deleteExamPlan(id: string): Promise<void> {
+  return (await import('./exam-plans-store')).deleteExamPlan(id);
+}
+
+export async function collectExamScope(planId: string): Promise<ExamScope> {
+  return (await import('./exam-plans-store')).collectExamScope(planId);
+}
+
+export async function generateExamSheet(
+  planId: string,
+  kind: ExamSheetKind,
+  opts: GenerateExamSheetOptions = {}
+): Promise<ExamSheet> {
+  return (await import('./exam-plans-store')).generateExamSheet(planId, kind, opts);
+}
+
+export async function listExamSheets(planId: string): Promise<ExamSheet[]> {
+  return (await import('./exam-plans-store')).listExamSheets(planId);
+}
+
+export async function deleteExamSheet(id: string): Promise<void> {
+  return (await import('./exam-plans-store')).deleteExamSheet(id);
+}

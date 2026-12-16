@@ -1,0 +1,545 @@
+import { mergeExpressions, mergeNotes } from './backup-merge';
+import { sha256Hex } from './study-utils';
+import type { Table } from 'dexie';
+import { emitArticlesChanged } from './articles';
+import { db } from './db';
+import {
+  capturesChanged,
+  chatChanged,
+  exercisesChanged,
+  examsChanged,
+  flashcardsChanged,
+  knowledgeChanged,
+  memoryChanged,
+  notificationsChanged,
+  plannerChanged,
+  providersChanged,
+  reviewCompleted,
+  spacesChanged,
+  timelineChanged,
+  trashChanged
+} from './events';
+import type { BackupRetentionPreview, LocalBackupSnapshot, MaterialBlob } from './types';
+
+export const BACKUP_FORMAT = 'learningos-backup';
+export const BACKUP_SCHEMA_VERSION = 8;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_KEEP_COUNT = 10;
+const DEFAULT_KEEP_DAYS = 30;
+
+const DATA_TABLE_NAMES = [
+  'articles',
+  'articleSummaries',
+  'words',
+  'metadata',
+  'readingRecords',
+  'readingDays',
+  'translations',
+  'wordTombstones',
+  'deviceReadingDays',
+  'syncCheckpoints',
+  'syncAcknowledgements',
+  'exerciseSets',
+  'exerciseAttempts',
+  'materialBlobs',
+  'materialPages',
+  'bilingualTranslations',
+  'chatSessions',
+  'chatMessages',
+  'captures',
+  'flashcards',
+  'spaces',
+  'knowledgePoints',
+  'studyTasks',
+  'questionBank',
+  'wrongQuestions',
+  'exams',
+  'diagnosticSessions',
+  'memories',
+  'timelineEvents',
+  'aiUsageLogs',
+  'notifications',
+  'trashItems',
+  'pageViews',
+  'dictEnCache',
+  'lessons',
+  'lessonAssets',
+  'objects',
+  'lessonMarks',
+  'inquiries',
+  'insights',
+  'knowledgeNotes',
+  'noteProposals',
+  'examPlans',
+  'examSheets',
+  'listeningProgress',
+  'writingAttempts',
+  'expressions',
+  'skillEvidence',
+  'speakingReviews'
+] as const;
+
+type DataTableName = (typeof DATA_TABLE_NAMES)[number];
+
+interface SerializedMaterialBlob {
+  articleId: string;
+  mimeType: string;
+  dataBase64: string;
+  size: number;
+  updatedAt: number;
+  fileName?: string;
+}
+
+interface BackupPayloadEnvelope {
+  format: typeof BACKUP_FORMAT;
+  schemaVersion: number;
+  exportedAt: number;
+  includeBlobs: boolean;
+  counts: Record<string, number>;
+  tables: Record<string, unknown[]>;
+}
+
+export interface ExportBackupResult {
+  json: string;
+  schemaVersion: number;
+  counts: Record<string, number>;
+  sizeBytes: number;
+  exportedAt: number;
+}
+
+export interface ImportBackupOptions {
+  mode?: 'merge' | 'replace';
+  /** Internal escape hatch; defaults to false so a pre_restore snapshot is always taken. */
+  skipPreRestoreSnapshot?: boolean;
+}
+
+export interface ImportBackupResult {
+  mode: 'merge' | 'replace';
+  restoredCounts: Record<string, number>;
+  safetySnapshotId?: string;
+}
+
+export interface CreateSnapshotOptions {
+  reason?: LocalBackupSnapshot['reason'];
+  includeBlobs?: boolean;
+  createdAt?: number;
+}
+
+export interface RetentionOptions {
+  keepCount?: number;
+  keepDays?: number;
+  now?: number;
+}
+
+export interface ApplyRetentionOptions extends RetentionOptions {
+  pruneIds?: string[];
+}
+
+export interface ApplyRetentionResult {
+  deletedIds: string[];
+  reclaimedBytes: number;
+  remainingCount: number;
+}
+
+function getTable(name: DataTableName): Table<unknown, unknown> {
+  return db.table(name);
+}
+
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    let binary = '';
+    for (let j = 0; j < slice.length; j++) {
+      binary += String.fromCharCode(slice[j]);
+    }
+    chunks.push(binary);
+  }
+  return btoa(chunks.join(''));
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function serializeBlob(blob: MaterialBlob): SerializedMaterialBlob {
+  const buf = blob.data instanceof ArrayBuffer
+    ? blob.data
+    : (blob.data as unknown as ArrayBufferView)?.buffer instanceof ArrayBuffer
+      ? ((blob.data as unknown as ArrayBufferView).buffer as ArrayBuffer)
+      : new ArrayBuffer(0);
+  return {
+    articleId: blob.articleId,
+    mimeType: blob.mimeType,
+    dataBase64: arrayBufferToBase64(buf),
+    size: blob.size,
+    updatedAt: blob.updatedAt,
+    ...(blob.fileName ? { fileName: blob.fileName } : {})
+  };
+}
+
+function deserializeBlob(raw: unknown): MaterialBlob | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<SerializedMaterialBlob & MaterialBlob>;
+  if (typeof obj.articleId !== 'string' || typeof obj.mimeType !== 'string') return null;
+  let data: ArrayBuffer;
+  if (typeof obj.dataBase64 === 'string') {
+    try {
+      data = base64ToArrayBuffer(obj.dataBase64);
+    } catch {
+      return null;
+    }
+  } else if (obj.data instanceof ArrayBuffer) {
+    data = obj.data;
+  } else {
+    return null;
+  }
+  return {
+    articleId: obj.articleId,
+    mimeType: obj.mimeType,
+    data,
+    size: typeof obj.size === 'number' && Number.isFinite(obj.size) ? obj.size : data.byteLength,
+    updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : Date.now(),
+    ...(typeof obj.fileName === 'string' && obj.fileName ? { fileName: obj.fileName } : {})
+  };
+}
+
+function isProtectedSnapshot(snapshot: LocalBackupSnapshot): boolean {
+  const reason = snapshot.reason as string;
+  return reason === 'pre_restore' || reason === 'safety';
+}
+
+import { lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged } from './events';
+
+function emitAllDataSignals(): void {
+  emitArticlesChanged();
+  reviewCompleted.emit();
+  exercisesChanged.emit();
+  spacesChanged.emit();
+  flashcardsChanged.emit();
+  capturesChanged.emit();
+  chatChanged.emit();
+  knowledgeChanged.emit();
+  plannerChanged.emit();
+  examsChanged.emit();
+  memoryChanged.emit();
+  timelineChanged.emit();
+  notificationsChanged.emit();
+  trashChanged.emit();
+  providersChanged.emit();
+  for (const signal of [lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged]) signal.emit();
+}
+
+export async function exportBackupJson(opts: { includeBlobs?: boolean } = {}): Promise<ExportBackupResult> {
+  const includeBlobs = Boolean(opts.includeBlobs);
+  const exportedAt = Date.now();
+  const tables: Record<string, unknown[]> = {};
+  const counts: Record<string, number> = {};
+  if (includeBlobs) {
+    // Reserve headroom for the JSON envelope on engines with a 512 Mi-character string limit.
+    let encoded = 0;
+    for (const table of [db.materialBlobs, db.objects]) {
+      await table.each(row => {
+        if ('refCount' in row && !row.refCount) return;
+        encoded += 4 * Math.ceil(row.size / 3);
+        if (encoded > 500_000_000) throw new Error('附件体积超过单个 JSON 备份的容量，请保留原库并另行保存原件。');
+      });
+    }
+  }
+
+  for (const name of DATA_TABLE_NAMES) {
+    if ((name === 'materialBlobs' || name === 'objects') && !includeBlobs) {
+      tables[name] = [];
+      counts[name] = 0;
+      continue;
+    }
+    if (name === 'objects') {
+      tables[name] = (await db.objects.filter(o => o.refCount > 0).toArray()).map(({ blob, ...rest }) => ({
+        ...rest, dataBase64: arrayBufferToBase64(blob)
+      }));
+      counts[name] = tables[name].length;
+      continue;
+    }
+    const rows = await getTable(name).toArray();
+    if (name === 'materialBlobs') {
+      const serialized = (rows as MaterialBlob[]).map(serializeBlob);
+      tables[name] = serialized;
+      counts[name] = serialized.length;
+    } else {
+      tables[name] = rows;
+      counts[name] = rows.length;
+    }
+  }
+
+  const envelope: BackupPayloadEnvelope = {
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt,
+    includeBlobs,
+    counts,
+    tables
+  };
+
+  const json = JSON.stringify(envelope);
+  return {
+    json,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    counts,
+    sizeBytes: utf8ByteLength(json),
+    exportedAt
+  };
+}
+
+function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('备份文件不是有效的 JSON 格式');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('备份文件结构无效：根节点必须是对象');
+  }
+  const obj = parsed as Partial<BackupPayloadEnvelope>;
+  if (obj.format !== BACKUP_FORMAT || ![6,7,8].includes(obj.schemaVersion ?? 0)) {
+    throw new Error('无法识别的备份格式或版本');
+  }
+  const { tables, counts, schemaVersion } = obj;
+  if (!tables || !counts || typeof tables !== 'object' || typeof counts !== 'object' ||
+      Array.isArray(tables) || Array.isArray(counts) || !Object.keys(tables).length ||
+      typeof obj.includeBlobs !== 'boolean' || !Number.isFinite(obj.exportedAt)) {
+    throw new Error('备份缺少表、计数或导出信息');
+  }
+  // Keep compatibility with existing partial v6 fixtures. Omitted tables are never cleared.
+  const required = schemaVersion === 8 ? DATA_TABLE_NAMES :
+    schemaVersion === 7 ? DATA_TABLE_NAMES.slice(0, DATA_TABLE_NAMES.indexOf('lessons')) : [];
+  for (const name of new Set([...required, ...Object.keys(counts), ...Object.keys(tables)])) {
+    const rows = tables[name];
+    const firstUnsupported = schemaVersion === 6 ? DATA_TABLE_NAMES.indexOf('dictEnCache')
+      : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons') : DATA_TABLE_NAMES.length;
+    const position = DATA_TABLE_NAMES.indexOf(name as DataTableName);
+    if (position < 0 || position >= firstUnsupported || !Array.isArray(rows) || counts[name] !== rows.length ||
+        rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+      throw new Error('备份缺表、内容无效或行数不符 · ' + name);
+    }
+    if (!obj.includeBlobs && (name === 'objects' || name === 'materialBlobs') && rows.length) {
+      throw new Error('备份的附件标记与内容不符');
+    }
+  }
+  return obj as BackupPayloadEnvelope;
+}
+
+async function checkAttachments(envelope: BackupPayloadEnvelope) {
+  if (envelope.schemaVersion < 8) return;
+  for (const raw of envelope.tables.materialBlobs) {
+    const file = deserializeBlob(raw);
+    if (!file || file.data.byteLength !== file.size) throw new Error('备份中的资料附件损坏');
+  }
+  for (const raw of envelope.tables.objects) {
+    const row = raw as { dataBase64: string; sha256: string; size: number };
+    let bytes: ArrayBuffer;
+    try {
+      bytes = base64ToArrayBuffer(row.dataBase64);
+    } catch {
+      throw new Error('备份中的课堂原件编码错误');
+    }
+    if (bytes.byteLength !== row.size || await sha256Hex(bytes) !== row.sha256) {
+      throw new Error('备份中的课堂原件校验失败');
+    }
+  }
+}
+
+export async function createLocalBackupSnapshot(
+  label: string,
+  opts: CreateSnapshotOptions = {}
+): Promise<LocalBackupSnapshot> {
+  const exported = await exportBackupJson({ includeBlobs: opts.includeBlobs });
+  const snapshot: LocalBackupSnapshot = {
+    id: crypto.randomUUID(),
+    label: label.trim() || '本地备份快照',
+    reason: opts.reason ?? 'manual',
+    schemaVersion: exported.schemaVersion,
+    payload: exported.json,
+    sizeBytes: exported.sizeBytes,
+    counts: exported.counts,
+    createdAt: opts.createdAt !== undefined && Number.isFinite(opts.createdAt) ? opts.createdAt : exported.exportedAt
+  };
+  await db.backups.put(snapshot);
+  return snapshot;
+}
+
+export async function listBackupSnapshots(): Promise<LocalBackupSnapshot[]> {
+  return db.backups.orderBy('createdAt').reverse().toArray();
+}
+
+export async function deleteBackupSnapshot(id: string): Promise<boolean> {
+  const existing = await db.backups.get(id);
+  if (!existing) return false;
+  await db.backups.delete(id);
+  return true;
+}
+
+export async function importBackupJson(
+  rawJson: string,
+  opts: ImportBackupOptions = {}
+): Promise<ImportBackupResult> {
+  const mode: 'merge' | 'replace' = opts.mode ?? 'merge';
+  const envelope = parseBackupEnvelope(rawJson);
+  await checkAttachments(envelope);
+
+  let safetySnapshotId: string | undefined;
+  if (!opts.skipPreRestoreSnapshot) {
+    const safety = await createLocalBackupSnapshot('恢复前自动安全快照', {
+      reason: 'pre_restore',
+      includeBlobs: mode === 'replace' && envelope.includeBlobs
+    });
+    safetySnapshotId = safety.id;
+  }
+
+  const restoredCounts: Record<string, number> = {};
+  const dexieTables = DATA_TABLE_NAMES.map((name) => getTable(name));
+
+  await db.transaction('rw', dexieTables, async () => {
+    for (const name of DATA_TABLE_NAMES) {
+      const table = getTable(name);
+      const rawRows = envelope.tables[name];
+      const hasRowsField = Array.isArray(rawRows);
+
+      if (!hasRowsField) {
+        restoredCounts[name] = 0;
+        continue;
+      }
+      if (mode === 'replace') {
+        // In replace mode, preserve existing blobs if the backup did not include blobs.
+        if ((name === 'materialBlobs' || name === 'objects') && !envelope.includeBlobs && rawRows.length === 0) {
+          restoredCounts[name] = 0;
+          continue;
+        }
+        if (name === 'objects') {
+          // Originals retained for earlier light snapshots must survive replacement.
+          await db.objects.toCollection().modify({ refCount: 0 });
+        } else await table.clear();
+      }
+
+      if (rawRows.length === 0) {
+        restoredCounts[name] = 0;
+        continue;
+      }
+
+      if (name === 'materialBlobs') {
+        const blobs = rawRows
+          .map(deserializeBlob)
+          .filter((b): b is MaterialBlob => b !== null);
+        if (blobs.length > 0) await db.materialBlobs.bulkPut(blobs);
+        restoredCounts[name] = blobs.length;
+      } else {
+        if (mode === 'merge' && name === 'knowledgeNotes') {
+          await mergeNotes(rawRows);
+        } else if (mode === 'merge' && name === 'expressions') {
+          await mergeExpressions(rawRows);
+        } else if (name === 'objects') {
+          await table.bulkPut(rawRows.map((row) => {
+            const { dataBase64, ...meta } = row as Record<string, string>;
+            return { ...meta, blob: base64ToArrayBuffer(dataBase64) };
+          }));
+        } else await table.bulkPut(rawRows);
+        restoredCounts[name] = rawRows.length;
+      }
+    }
+    const refs = new Map<string, number>();
+    await db.lessonAssets.each(({ sha256 }) => { refs.set(sha256, (refs.get(sha256) ?? 0) + 1); });
+    await db.objects.toCollection().modify((obj) => { obj.refCount = refs.get(obj.sha256) ?? 0; });
+  });
+
+  emitAllDataSignals();
+  return { mode, restoredCounts, safetySnapshotId };
+}
+
+export async function restoreBackupSnapshot(
+  id: string,
+  opts: { mode?: 'merge' | 'replace' } = {}
+): Promise<ImportBackupResult> {
+  const snapshot = await db.backups.get(id);
+  if (!snapshot) {
+    throw new Error('未找到指定的本地备份快照');
+  }
+  return importBackupJson(snapshot.payload, {
+    mode: opts.mode ?? 'replace',
+    skipPreRestoreSnapshot: false
+  });
+}
+
+export async function previewBackupRetention(opts: RetentionOptions = {}): Promise<BackupRetentionPreview> {
+  const maxSnapshots = Math.max(1, Math.floor(opts.keepCount ?? DEFAULT_KEEP_COUNT));
+  const maxAgeDays = Math.max(1, Math.floor(opts.keepDays ?? DEFAULT_KEEP_DAYS));
+  const now = opts.now ?? Date.now();
+  const ageCutoff = now - maxAgeDays * DAY_MS;
+
+  const all = await listBackupSnapshots();
+  const regular = all.filter((s) => !isProtectedSnapshot(s));
+
+  const pruneIds: string[] = [];
+  let reclaimBytes = 0;
+
+  // Rule: ONLY prune non-protected snapshots that BOTH exceed the latest `maxSnapshots`
+  // AND are strictly older than `maxAgeDays` days. Protected (`pre_restore`/`safety`) snapshots are never pruned.
+  for (let idx = 0; idx < regular.length; idx++) {
+    const snap = regular[idx];
+    const exceedsCount = idx >= maxSnapshots;
+    const exceedsAge = snap.createdAt < ageCutoff;
+    if (exceedsCount && exceedsAge) {
+      pruneIds.push(snap.id);
+      reclaimBytes += Math.max(0, snap.sizeBytes || 0);
+    }
+  }
+
+  return {
+    totalCount: all.length,
+    keepCount: all.length - pruneIds.length,
+    pruneIds,
+    reclaimBytes,
+    maxSnapshots,
+    maxAgeDays
+  };
+}
+
+export async function applyBackupRetention(opts: ApplyRetentionOptions = {}): Promise<ApplyRetentionResult> {
+  const preview = await previewBackupRetention(opts);
+  const allowedSet = new Set(preview.pruneIds);
+  const targetIds = opts.pruneIds
+    ? opts.pruneIds.filter((id) => allowedSet.has(id))
+    : preview.pruneIds;
+
+  if (targetIds.length === 0) {
+    return {
+      deletedIds: [],
+      reclaimedBytes: 0,
+      remainingCount: preview.totalCount
+    };
+  }
+
+  const targets = (await db.backups.bulkGet(targetIds)).filter(
+    (s): s is LocalBackupSnapshot => Boolean(s && !isProtectedSnapshot(s))
+  );
+  const deletedIds = targets.map((s) => s.id);
+  const reclaimedBytes = targets.reduce((sum, s) => sum + Math.max(0, s.sizeBytes || 0), 0);
+
+  if (deletedIds.length > 0) {
+    await db.backups.bulkDelete(deletedIds);
+  }
+
+  const remainingCount = await db.backups.count();
+  return { deletedIds, reclaimedBytes, remainingCount };
+}

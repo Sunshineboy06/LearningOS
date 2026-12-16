@@ -1,4 +1,12 @@
 import type { DictEntry, ExamTag, LookupResult } from '../types';
+import { getCachedEnSenses } from './en-cache';
+
+export {
+  deleteCachedEnSenses,
+  getCachedEnSenses,
+  migrateLegacySimpleEnCache,
+  saveCachedEnSenses
+} from './en-cache';
 
 type PackedSense = string | [pos: string, meaning: string];
 type PackedEntry = [
@@ -6,7 +14,8 @@ type PackedEntry = [
   senses: PackedSense[],
   tags: ExamTag[],
   flags: number,
-  extraForms?: string[]
+  extraForms?: string[],
+  enSenses?: PackedSense[]
 ];
 interface ShardPayload {
   e: Record<string, PackedEntry>;
@@ -62,20 +71,46 @@ function loadShard(word: string): Promise<Shard> {
   return pending;
 }
 
+function unpackSenses(senses: PackedSense[]) {
+  return senses.map((sense) => typeof sense === 'string'
+    ? { pos: '', meaning: sense }
+    : { pos: sense[0], meaning: sense[1] });
+}
+
 function getEntry(shard: Shard, word: string): DictEntry | undefined {
   if (!Object.hasOwn(shard.e, word)) return undefined;
-  const [phonetic, senses, tags, flags, extraForms] = shard.e[word];
-  return {
+  const [phonetic, senses, tags, flags, extraForms, enSenses] = shard.e[word];
+  const entry: DictEntry = {
     word,
     phonetic: phonetic || undefined,
-    senses: senses.map((sense) => typeof sense === 'string'
-      ? { pos: '', meaning: sense }
-      : { pos: sense[0], meaning: sense[1] }),
+    senses: unpackSenses(senses),
     tags: [...tags],
     collins: flags & 7,
     oxford: (flags & 8) !== 0,
     forms: [word.toLowerCase(), ...(extraForms ?? [])]
   };
+  if (enSenses && enSenses.length > 0) {
+    entry.enSenses = unpackSenses(enSenses);
+    entry.enSource = 'dict';
+  }
+  return entry;
+}
+
+async function withStoredEnSenses(entry: DictEntry): Promise<DictEntry> {
+  if (entry.enSenses && entry.enSenses.length > 0) return entry;
+  try {
+    const cached = await getCachedEnSenses(entry.word);
+    if (cached && cached.enSenses.length > 0) {
+      return {
+        ...entry,
+        enSenses: cached.enSenses.map(({ pos, meaning }) => ({ pos, meaning })),
+        enSource: 'ai'
+      };
+    }
+  } catch {
+    // IndexedDB being unavailable must never block dictionary lookup.
+  }
+  return entry;
 }
 
 function getFoldedEntry(shard: Shard, lower: string): DictEntry | undefined {
@@ -151,18 +186,24 @@ export async function lookup(word: string): Promise<LookupResult> {
       try {
         const target = await loadShard(headword);
         const entry = getEntry(target, headword) ?? getFoldedEntry(target, headword.toLowerCase());
-        if (entry) return { query: word, entry, via: 'inflection' };
+        if (entry) return { query: word, entry: await withStoredEnSenses(entry), via: 'inflection' };
       } catch (error) {
         if (!surface) throw error;
       }
     }
-    if (surface) return { query: word, entry: surface, via: exact ? 'exact' : 'lowercase' };
+    if (surface) {
+      return {
+        query: word,
+        entry: await withStoredEnSenses(surface),
+        via: exact ? 'exact' : 'lowercase'
+      };
+    }
 
     // These suffix and spelling changes preserve the initial letter.
     for (const candidate of ruleCandidates(lower)) {
       if (!HEADWORD.test(candidate)) continue;
       const entry = getFoldedEntry(shard, candidate);
-      if (entry) return { query: word, entry, via: 'rule' };
+      if (entry) return { query: word, entry: await withStoredEnSenses(entry), via: 'rule' };
     }
   } catch {
     // A missing or unreadable shard is an ordinary lookup miss.

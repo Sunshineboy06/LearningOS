@@ -101,6 +101,7 @@ export async function checkAnswer(
     const attemptId = await db.exerciseAttempts.add({ setId, answer: submitted, result });
     return { exercise, result, attemptId };
   });
+  await (await import('../skill-evidence')).exerciseEvidence(exercise, submitted, result.correct);
   if (exercise.kind === 'discussion' && typeof submitted === 'string') {
     const feedback = await discussionFeedback(exercise, submitted, signal);
     if (feedback) {

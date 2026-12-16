@@ -1,5 +1,37 @@
 import Dexie, { type Table } from 'dexie';
-import type { Article, ArticleSummary, ExerciseAnswer, ExerciseResult, ExerciseSet, SavedWord, TranslationResult } from './types';
+import type {
+  Lesson, LessonAsset, LessonMark, Inquiry, BlindSpotInsight, KnowledgeNote, NoteProposal,
+  ExamPlan, ExamSheet, ListeningProgress, WritingAttempt, Expression, WordSkills, SpeakingReview, SkillDimension,
+  AiUsageLog,
+  AppNotification,
+  Article,
+  ArticleSummary,
+  BankQuestion,
+  BilingualSegment,
+  ChatMessage,
+  ChatSession,
+  DiagnosticSession,
+  DictEnCacheRecord,
+  ExerciseAnswer,
+  ExerciseResult,
+  ExerciseSet,
+  Flashcard,
+  KnowledgePoint,
+  LocalBackupSnapshot,
+  LongTermMemory,
+  MaterialBlob,
+  MaterialPage,
+  MockExam,
+  PageViewRecord,
+  ReadingCapture,
+  SavedWord,
+  StudySpace,
+  StudyTask,
+  TimelineEvent,
+  TranslationResult,
+  TrashItem,
+  WrongQuestion
+} from './types';
 import { nextUpdatedAt, type SyncAcknowledgement, type SyncCheckpoint } from './sync-types';
 
 type ReadingDay = { date: string; words: number };
@@ -29,7 +61,30 @@ export async function deviceId(metadata: Table<Metadata, string>): Promise<strin
   return value;
 }
 
+type SoftDelete = { deletedAt?: number };
+export type LessonObject = { sha256: string; blob: ArrayBuffer; size: number; mime: string; refCount: number };
+type StoredSkills = WordSkills & {
+  term: string;
+  updatedAt: number;
+  firstCorrectDay: Partial<Record<SkillDimension, string>>;
+};
+
 class LearningDatabase extends Dexie {
+  lessons!: Table<Lesson, string>;
+  lessonAssets!: Table<LessonAsset, string>;
+  objects!: Table<LessonObject, string>;
+  lessonMarks!: Table<LessonMark, string>;
+  inquiries!: Table<Inquiry, string>;
+  insights!: Table<BlindSpotInsight, string>;
+  knowledgeNotes!: Table<KnowledgeNote, string>;
+  noteProposals!: Table<NoteProposal, string>;
+  examPlans!: Table<ExamPlan, string>;
+  examSheets!: Table<ExamSheet & SoftDelete, string>;
+  listeningProgress!: Table<ListeningProgress, string>;
+  writingAttempts!: Table<WritingAttempt & SoftDelete, string>;
+  expressions!: Table<Expression & { textLower: string }, string>;
+  skillEvidence!: Table<StoredSkills, string>;
+  speakingReviews!: Table<SpeakingReview & SoftDelete, string>;
   articles!: Table<Pick<Article, 'id' | 'blocks'>, string>;
   articleSummaries!: Table<ArticleSummary, string>;
   words!: Table<StoredWord, string>;
@@ -43,6 +98,28 @@ class LearningDatabase extends Dexie {
   syncAcknowledgements!: Table<SyncAcknowledgement, [string, SyncAcknowledgement['kind'], string]>;
   exerciseSets!: Table<ExerciseSet, string>;
   exerciseAttempts!: Table<ExerciseAttempt, number>;
+  materialBlobs!: Table<MaterialBlob, string>;
+  materialPages!: Table<MaterialPage, [string, number]>;
+  bilingualTranslations!: Table<BilingualSegment, string>;
+  chatSessions!: Table<ChatSession, string>;
+  chatMessages!: Table<ChatMessage, string>;
+  captures!: Table<ReadingCapture, string>;
+  flashcards!: Table<Flashcard, string>;
+  spaces!: Table<StudySpace, string>;
+  knowledgePoints!: Table<KnowledgePoint, string>;
+  studyTasks!: Table<StudyTask, string>;
+  questionBank!: Table<BankQuestion, string>;
+  wrongQuestions!: Table<WrongQuestion, string>;
+  exams!: Table<MockExam, string>;
+  diagnosticSessions!: Table<DiagnosticSession, string>;
+  memories!: Table<LongTermMemory, string>;
+  timelineEvents!: Table<TimelineEvent, string>;
+  aiUsageLogs!: Table<AiUsageLog, string>;
+  notifications!: Table<AppNotification, string>;
+  backups!: Table<LocalBackupSnapshot, string>;
+  trashItems!: Table<TrashItem, string>;
+  pageViews!: Table<PageViewRecord, string>;
+  dictEnCache!: Table<DictEnCacheRecord, string>;
 
   constructor() {
     super('learningos');
@@ -77,6 +154,50 @@ class LearningDatabase extends Dexie {
     this.version(5).stores({
       exerciseSets: 'id, articleId',
       exerciseAttempts: '++id, setId'
+    });
+    this.version(6).stores({
+      articleSummaries: 'id, createdAt, spaceId, studyStatus, deletedAt',
+      materialBlobs: 'articleId, updatedAt',
+      materialPages: '[articleId+page], articleId',
+      bilingualTranslations: 'key, articleId, [articleId+scope], updatedAt',
+      chatSessions: 'id, articleId, spaceId, updatedAt, createdAt',
+      chatMessages: 'id, sessionId, [sessionId+createdAt], createdAt',
+      captures: 'id, articleId, spaceId, knowledgePointId, flashcardId, createdAt',
+      flashcards: 'id, spaceId, articleId, sourceType, sourceId, knowledgePointId, srs.due, updatedAt, deletedAt',
+      spaces: 'id, category, status, updatedAt, createdAt, deletedAt',
+      knowledgePoints: 'id, spaceId, parentId, level, masteryScore, updatedAt, deletedAt',
+      studyTasks: 'id, spaceId, status, dueDate, priority, updatedAt, deletedAt',
+      questionBank: 'id, spaceId, articleId, knowledgePointId, type, difficulty, createdAt, deletedAt',
+      wrongQuestions: 'id, spaceId, questionId, knowledgePointId, status, nextReviewAt, updatedAt, deletedAt',
+      exams: 'id, spaceId, status, createdAt, updatedAt, deletedAt',
+      diagnosticSessions: 'id, spaceId, status, startedAt, updatedAt',
+      memories: 'id, spaceId, category, status, updatedAt, deletedAt',
+      timelineEvents: 'id, type, spaceId, articleId, createdAt',
+      aiUsageLogs: 'id, providerId, model, feature, spaceId, createdAt',
+      notifications: 'id, type, level, dedupeKey, createdAt, readAt',
+      backups: 'id, reason, createdAt',
+      trashItems: 'id, entityType, entityId, spaceId, deletedAt, expiresAt',
+      pageViews: 'id, route, spaceId, articleId, enteredAt'
+    });
+    this.version(7).stores({
+      dictEnCache: 'word, updatedAt'
+    });
+    this.version(8).stores({
+      lessons: 'id, spaceId, [spaceId+index], date, status, updatedAt, deletedAt',
+      lessonAssets: 'id, lessonId, spaceId, sha256, kind, processState, updatedAt, deletedAt',
+      objects: 'sha256',
+      lessonMarks: 'id, lessonId, spaceId, kind, resolved, createdAt, deletedAt',
+      inquiries: 'id, spaceId, lessonId, articleId, sessionId, messageId, status, gapKind, createdAt, updatedAt, deletedAt',
+      insights: 'id, status, gapKind, updatedAt',
+      knowledgeNotes: 'id, layer, spaceId, lessonId, &path, updatedAt, deletedAt',
+      noteProposals: 'id, noteId, fromNoteId, status, createdAt',
+      examPlans: 'id, date, stage, *spaceIds, updatedAt, deletedAt',
+      examSheets: 'id, planId, kind, createdAt, deletedAt',
+      listeningProgress: 'articleId, updatedAt',
+      writingAttempts: 'id, kind, createdAt, deletedAt',
+      expressions: 'id, &textLower, updatedAt, deletedAt',
+      skillEvidence: 'term, updatedAt',
+      speakingReviews: 'id, articleId, createdAt, deletedAt'
     });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }

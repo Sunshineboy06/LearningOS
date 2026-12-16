@@ -14,6 +14,8 @@ export interface Site {
   desc: string;
   levels: SiteLevel[];
   import: SiteImport;
+  /** Local homepage screenshot, relative to the app base URL. */
+  image?: string;
   /** Usually unreachable from mainland China without a proxy. */
   vpn?: boolean;
 }
@@ -38,14 +40,25 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://breakingnewsenglish.com/',
         desc: '同一条新闻改写成 7 个难度，配音频和大量练习。选 Level 4–6 最接近四六级阅读。',
         levels: ['入门', '四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/breaking-news-english.jpg'
+      },
+      {
+        name: 'BBC Learning English',
+        url: 'https://www.bbc.co.uk/learningenglish/',
+        desc: 'BBC 官方英语学习站，可按等级选课，涵盖新闻、视频、6 Minute English 和语法讲解，配文稿与练习。',
+        levels: ['入门', '四级', '六级'],
+        import: 'none',
+        image: 'sites/bbc-learning-english.jpg',
+        vpn: true
       },
       {
         name: 'Engoo Daily News',
         url: 'https://engoo.com/app/daily-news',
         desc: '每日更新，文章分级，自带生词表和讨论题，话题比一般分级新闻更贴近生活。',
         levels: ['入门', '四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/engoo-daily-news.jpg'
       },
       {
         name: 'VOA Learning English',
@@ -53,6 +66,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         desc: '美国之音慢速英语，用约 1500 个核心词改写，每篇有原声朗读和完整文稿。国内可用下方听力组的 21VOA。',
         levels: ['入门', '四级'],
         import: 'link',
+        image: 'sites/voa-learning-english.jpg',
         vpn: true
       },
       {
@@ -60,14 +74,16 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://englishnewsinlevels.com/',
         desc: '分级新闻，带朗读音频和阅读理解题，读完可以马上自测。',
         levels: ['入门', '四级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/english-news-in-levels.jpg'
       },
       {
         name: 'News in Levels',
         url: 'https://www.newsinlevels.com/',
         desc: '一条新闻分三档，篇幅很短并配视频。零基础起步合适，四级以上会觉得太浅。',
         levels: ['入门'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/news-in-levels.jpg'
       }
     ]
   },
@@ -81,21 +97,24 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://theconversation.com/global',
         desc: '大学学者写的科普和时评，免费无付费墙，话题与雅思托福学术阅读高度重合。',
         levels: ['六级', '雅思托福'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/the-conversation.jpg'
       },
       {
         name: 'China Daily',
         url: 'https://global.chinadaily.com.cn/china',
         desc: '中国日报英文版，讲国内时事和传统文化，四六级翻译题的表达很多出自这里。',
         levels: ['四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/china-daily.jpg'
       },
       {
         name: 'AP News',
         url: 'https://apnews.com/',
         desc: '美联社通稿，写法客观平实，是很多外刊转载的源头，读起来比评论类文章轻松。',
         levels: ['四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/ap-news.jpg'
       },
       {
         name: 'BBC News',
@@ -103,6 +122,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         desc: '句子规整、篇幅适中的英式新闻，科技和环境栏目适合练长难句。',
         levels: ['六级', '雅思托福'],
         import: 'link',
+        image: 'sites/bbc-news.jpg',
         vpn: true
       },
       {
@@ -111,6 +131,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         desc: '免费的英国大报，评论和长文观点鲜明，用词更丰富。页面会弹捐助提示，关掉即可。',
         levels: ['六级', '雅思托福'],
         import: 'link',
+        image: 'sites/the-guardian.jpg',
         vpn: true
       },
       {
@@ -118,21 +139,24 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://www.npr.org/',
         desc: '美国公共广播，多数报道同时有文字版和音频，可以先读再听。',
         levels: ['六级', '雅思托福'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/npr.jpg'
       },
       {
         name: 'Buzzing',
         url: 'https://www.buzzing.cc/',
         desc: '把国外热门新闻和讨论配上中文标题聚合在一起，扫一眼标题再挑感兴趣的读原文。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/buzzing.jpg'
       },
       {
         name: 'Longreads',
         url: 'https://longreads.com/',
         desc: '精选长篇非虚构文章，适合周末读一篇完整的故事。',
         levels: ['雅思托福'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/longreads.jpg'
       }
     ]
   },
@@ -146,35 +170,40 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://www.vocabulary.com/',
         desc: '用大白话讲清一个词的用法和近义区别，自带自适应练习，适合攻克六级以上词汇。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/vocabulary-com.jpg'
       },
       {
         name: 'Cambridge Dictionary',
         url: 'https://dictionary.cambridge.org/zhs/',
         desc: '英汉双解，释义按难度标了 A1–C2 等级，例句简单，查词首选。',
         levels: ['入门', '四级', '六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/cambridge-dictionary.jpg'
       },
       {
         name: 'Oxford Learner’s Dictionaries',
         url: 'https://www.oxfordlearnersdictionaries.com/',
         desc: '牛津学习词典，附 Oxford 3000/5000 核心词表，可以按等级查漏补缺。',
         levels: ['四级', '六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/oxford-learners-dictionaries.jpg'
       },
       {
         name: 'Etymonline',
         url: 'https://www.etymonline.com/',
         desc: '词源词典，讲清一个词从哪来、词根怎么演变，记一个词能顺带记住一串。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/etymonline.jpg'
       },
       {
         name: 'Fraze.it',
         url: 'https://fraze.it/',
         desc: '输入单词或短语，给出大量新闻里的真实例句，看它常和哪些词搭配。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/fraze-it.jpg'
       },
       {
         name: 'YouGlish',
@@ -182,6 +211,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         desc: '输入单词或短语，播放真实视频里母语者说它的片段，练发音和语感。',
         levels: ['四级', '六级', '雅思托福'],
         import: 'none',
+        image: 'sites/youglish.jpg',
         vpn: true
       }
     ]
@@ -196,14 +226,16 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://www.21voa.com/',
         desc: 'VOA 慢速和常速英语的国内镜像，音频配全文，四级听力的经典材料。',
         levels: ['入门', '四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/21voa.jpg'
       },
       {
         name: 'Daily Dictation',
         url: 'https://dailydictation.com/',
         desc: '逐句听写练习，听完把整句敲出来，专治「听着都认识、写不出来」。',
         levels: ['四级', '六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/daily-dictation.jpg'
       },
       {
         name: '6 Minute English',
@@ -211,6 +243,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         desc: 'BBC Learning English 的招牌节目，两位主持人聊一个话题六分钟，附文稿和词汇表。',
         levels: ['四级', '六级'],
         import: 'link',
+        image: 'sites/6-minute-english.jpg',
         vpn: true
       },
       {
@@ -218,14 +251,16 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://www.ted.com/talks',
         desc: '各领域演讲，都有英文字幕和文稿，雅思托福口语和听力素材的常用来源。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/ted-talks.jpg'
       },
       {
         name: 'ELLLO',
         url: 'https://www.elllo.org/',
         desc: '来自不同国家的人的简短对话，能听到各种口音，按难度分级。',
         levels: ['入门', '四级'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/elllo.jpg'
       }
     ]
   },
@@ -239,43 +274,40 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://writeandimprove.com/free',
         desc: '剑桥官方的免费作文批改，指出需要改的句子并给出等级评估。',
         levels: ['四级', '六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/write-and-improve.jpg'
       },
       {
         name: 'Academic Phrasebank',
         url: 'https://www.phrasebank.manchester.ac.uk/',
         desc: '曼彻斯特大学整理的学术写作常用句式，按「引出话题」「比较」「下结论」等用途分类。',
         levels: ['雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/academic-phrasebank.jpg'
       },
       {
         name: 'Ludwig',
         url: 'https://ludwig.guru/',
         desc: '把自己写的句子放进去，查它在可靠英文来源里是否真有人这么说。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
-      },
-      {
-        name: 'BBC Learning English',
-        url: 'https://www.bbc.co.uk/learningenglish/',
-        desc: '从入门到高级的系统课程，语法点讲解短小，配练习。',
-        levels: ['入门', '四级', '六级'],
         import: 'none',
-        vpn: true
+        image: 'sites/ludwig.jpg'
       },
       {
         name: 'ThoughtCo',
         url: 'https://www.thoughtco.com/',
         desc: '百科式讲解文章，英语学习栏目覆盖语法、写作和易混词，适合遇到问题时搜索查阅。',
         levels: ['四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/thoughtco.jpg'
       },
       {
         name: 'Purdue OWL',
         url: 'https://owl.purdue.edu/owl/',
         desc: '普渡大学写作中心，学术写作、引用格式和标点规范的权威参考。',
         levels: ['六级', '雅思托福'],
-        import: 'none'
+        import: 'none',
+        image: 'sites/purdue-owl.jpg'
       }
     ]
   },
@@ -289,21 +321,24 @@ export const SITE_GROUPS: SiteGroup[] = [
         url: 'https://zhenti.burningvocabulary.cn/',
         desc: '在线查看历年四六级、考研英语和专四专八真题，阅读篇目也能导入来精读。',
         levels: ['四级', '六级'],
-        import: 'link'
+        import: 'link',
+        image: 'sites/zhenti-online.jpg'
       },
       {
         name: 'arXiv',
         url: 'https://arxiv.org/',
         desc: '物理、计算机、数学等领域的预印本，所有论文免费下载 PDF。',
         levels: ['雅思托福'],
-        import: 'pdf'
+        import: 'pdf',
+        image: 'sites/arxiv.jpg'
       },
       {
         name: 'PubMed Central',
         url: 'https://pmc.ncbi.nlm.nih.gov/',
         desc: '生物医学领域的免费全文库，多数文章可下载 PDF。',
         levels: ['雅思托福'],
-        import: 'pdf'
+        import: 'pdf',
+        image: 'sites/pmc.jpg'
       }
     ]
   }

@@ -3,6 +3,8 @@ import { listVoices, readAloud, setVoiceId, speakWord } from './tts';
 
 class TestUtterance {
   voice?: SpeechSynthesisVoice;
+  lang?: string;
+  rate?: number;
   onend?: () => void;
   onboundary?: (event: { name: string; charIndex: number; charLength: number }) => void;
 
@@ -12,6 +14,7 @@ class TestUtterance {
 const standard = { name: 'Standard English', voiceURI: 'standard', lang: 'en-US', localService: true };
 const natural = { name: 'English Natural', voiceURI: 'natural', lang: 'en-GB', localService: true };
 const remote = { name: 'Online English Natural', voiceURI: 'online', lang: 'en-GB', localService: false };
+const chinese = { name: 'Microsoft Huihui', voiceURI: 'zh', lang: 'zh-CN', localService: true };
 
 class TestSynthesis extends EventTarget {
   voices: typeof standard[] = [];
@@ -81,7 +84,7 @@ it('waits for local voices and never submits text to an implicit or online defau
   const controller = readAloud(blocks, 0, { onError });
   await vi.advanceTimersByTimeAsync(1_000);
   expect(synth.speak).not.toHaveBeenCalled();
-  expect(onError).toHaveBeenCalledWith(expect.stringContaining('本机英文语音'));
+  expect(onError).toHaveBeenCalledWith(expect.stringContaining('本机语音'));
   expect(controller.playing).toBe(false);
 
   readAloud(blocks, 0, { onError });
@@ -89,6 +92,20 @@ it('waits for local voices and never submits text to an implicit or online defau
   synth.dispatchEvent(new Event('voiceschanged'));
   await vi.advanceTimersByTimeAsync(0);
   expect(synth.speak.mock.calls[0][0].voice).toBe(standard);
+});
+
+it('falls back to an installed local voice when no English voice is available', async () => {
+  synth.voices = [remote, chinese];
+  const voices = await listVoices();
+  expect(voices.map((voice) => voice.id)).toEqual(['zh']);
+
+  const onError = vi.fn();
+  readAloud([{ type: 'p', text: 'Hello world.' }], 0, { onError });
+  expect(onError).not.toHaveBeenCalled();
+  expect(synth.speak).toHaveBeenCalledTimes(1);
+  const spoken = synth.speak.mock.calls[0][0];
+  expect(spoken.voice).toBe(chinese);
+  expect(spoken.lang).toBe('en-US');
 });
 
 it('splits long blocks, reports block-relative offsets, and advances after resuming', () => {

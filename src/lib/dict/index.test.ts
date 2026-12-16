@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lookup } from './index';
+import { db } from '../db';
+import { saveWord } from '../words';
+import { deleteCachedEnSenses, getCachedEnSenses, lookup, saveCachedEnSenses } from './index';
 
 const fixture = {
   a: {
@@ -22,7 +24,19 @@ const fixture = {
     f: { danced: 'dance' }
   },
   f: { e: { fix: ['', ['修复'], [], 0] }, f: {} },
-  g: { e: { go: ['ɡəʊ', [['vi.', '去'], '走'], ['zk'], 13, ['going', 'went', 'gone']] }, f: {} },
+  g: {
+    e: {
+      go: [
+        'ɡəʊ',
+        [['vi.', '去'], '走'],
+        ['zk'],
+        13,
+        ['going', 'went', 'gone'],
+        [['v.', 'change location; move, travel, or proceed']]
+      ]
+    },
+    f: {}
+  },
   r: { e: { run: ['', ['跑'], [], 0], realize: ['', ['意识到'], [], 0] }, f: {} },
   s: { e: { 'state-of-the-art': ['', ['前沿的'], [], 0], study: ['', ['学习'], [], 0] }, f: {} },
   u: { e: { USA: ['', ['美国'], [], 0] }, f: {} },
@@ -49,10 +63,13 @@ describe('dictionary lookup', () => {
   const fetchMock = vi.fn(fixtureFetch);
   let baseIndex = 0;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     setBase(`app/test-${baseIndex++}`);
     fetchMock.mockClear();
     vi.stubGlobal('fetch', fetchMock);
+    localStorage.clear();
+    await db.dictEnCache.clear();
+    await db.words.clear();
   });
 
   afterEach(() => {
@@ -78,6 +95,7 @@ describe('dictionary lookup', () => {
         word: 'go',
         phonetic: 'ɡəʊ',
         senses: [{ pos: 'vi.', meaning: '去' }, { pos: '', meaning: '走' }],
+        enSenses: [{ pos: 'v.', meaning: 'change location; move, travel, or proceed' }],
         forms: ['go', 'going', 'went', 'gone']
       }
     });
@@ -148,6 +166,71 @@ describe('dictionary lookup', () => {
     expect(await lookup('was')).toMatchObject({ via: 'inflection', entry: { word: 'be' } });
   });
 
+  it('uses persisted AI enSenses as fallback while keeping dictionary enSenses authoritative', async () => {
+    const dictHit = await lookup('go');
+    expect(dictHit.entry?.enSource).toBe('dict');
+
+    await saveCachedEnSenses('apple', 'a round fruit\na tech company', 'test-model');
+    const cachedHit = await lookup('Apple');
+    expect(cachedHit).toMatchObject({
+      query: 'Apple',
+      via: 'exact',
+      entry: {
+        word: 'Apple',
+        enSource: 'ai',
+        enSenses: [
+          { pos: '', meaning: 'a round fruit' },
+          { pos: '', meaning: 'a tech company' }
+        ]
+      }
+    });
+
+    // Dictionary-provided English senses are not replaced by the local cache.
+    await saveCachedEnSenses('go', 'should not replace dictionary senses');
+    expect((await lookup('go')).entry?.enSenses).toEqual([
+      { pos: 'v.', meaning: 'change location; move, travel, or proceed' }
+    ]);
+
+    await deleteCachedEnSenses('apple');
+    expect(await getCachedEnSenses('apple')).toBeUndefined();
+    const afterDelete = await lookup('apple');
+    expect(afterDelete.entry?.enSenses).toBeUndefined();
+    expect(afterDelete.entry?.enSource).toBeUndefined();
+  });
+
+  it('writes enSenses back into a saved word without overwriting existing ones', async () => {
+    await saveWord(
+      { word: 'apple', senses: [{ pos: 'n.', meaning: '苹果' }], tags: [], collins: 1, oxford: true, forms: ['apple'] },
+      { articleId: 'art-1', articleTitle: 'Article', sentence: 'An apple a day.' }
+    );
+    await saveCachedEnSenses('apple', [{ pos: '', meaning: 'a round fruit' }], 'm1');
+    expect((await db.words.get('apple'))?.entry.enSenses).toEqual([
+      { pos: '', meaning: 'a round fruit' }
+    ]);
+    expect((await db.words.get('apple'))?.entry.enSource).toBe('ai');
+
+    await saveWord(
+      { word: 'go', senses: [{ pos: 'vi.', meaning: '去' }], tags: [], collins: 1, oxford: true, forms: ['go'] },
+      { articleId: 'art-1', articleTitle: 'Article', sentence: 'Let us go.' }
+    );
+    await db.words.update('go', {
+      entry: {
+        word: 'go',
+        senses: [{ pos: 'vi.', meaning: '去' }],
+        enSenses: [{ pos: 'v.', meaning: 'dictionary sense' }],
+        enSource: 'dict',
+        tags: [],
+        collins: 1,
+        oxford: true,
+        forms: ['go']
+      }
+    });
+    await saveCachedEnSenses('go', 'cached sense', 'm1');
+    expect((await db.words.get('go'))?.entry.enSenses).toEqual([
+      { pos: 'v.', meaning: 'dictionary sense' }
+    ]);
+  });
+
   it('reads the real ECDICT artifacts through the same relative shard fetch path', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: URL) => {
       const file = url.pathname.split('/').at(-1);
@@ -157,6 +240,8 @@ describe('dictionary lookup', () => {
     const inflected = await lookup('Consolidates');
     expect(inflected).toMatchObject({ via: 'inflection', entry: { word: 'consolidate' } });
     expect(inflected.entry?.forms).toContain('consolidating');
+    expect(inflected.entry?.enSenses?.length).toBeGreaterThan(0);
+    expect(inflected.entry?.enSenses?.[0]).toEqual({ pos: 'v.', meaning: 'unite into one' });
     expect(await lookup('Consolidated')).toMatchObject({ via: 'lowercase', entry: { word: 'consolidated' } });
     expect(await lookup('went')).toMatchObject({ via: 'inflection', entry: { word: 'go' } });
     expect(await lookup('studies')).toMatchObject({ via: 'inflection', entry: { word: 'study' } });

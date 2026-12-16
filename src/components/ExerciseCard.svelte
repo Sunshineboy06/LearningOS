@@ -958,7 +958,7 @@
     border-left: 3px solid var(--brass);
     background: var(--paper-2);
     border-radius: 0 10px 10px 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 15.5px;
     line-height: 1.65;
     color: var(--ink);
@@ -1066,7 +1066,7 @@
     border-radius: 10px;
     background: var(--paper-2);
     border: 1px solid var(--rule);
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 16px;
     line-height: 2.05;
     color: var(--ink);
@@ -1238,7 +1238,7 @@
   .order-text {
     flex: 1;
     min-width: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 15px;
     line-height: 1.55;
     color: var(--ink);
@@ -1266,7 +1266,7 @@
   }
 
   .dictation-input {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 15.5px;
     min-height: 64px;
   }
@@ -1346,7 +1346,7 @@
   }
 
   .vocab-word {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17px;
     font-weight: 600;
     color: var(--green-800);
@@ -1364,7 +1364,7 @@
 
   .vocab-sentence {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 13.5px;
     line-height: 1.55;
     color: var(--ink-2);
@@ -1500,7 +1500,7 @@
 
   .reveal-passage {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 14.5px;
     line-height: 1.6;
     color: var(--ink);

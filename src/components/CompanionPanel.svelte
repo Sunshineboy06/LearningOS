@@ -1,0 +1,279 @@
+<script lang="ts">
+  // Context-aware AI study companion used beside lessons and exam plans. Every question is also
+  // filed as an Inquiry by the core layer, so it shows up later in 足迹.
+  import { tick } from 'svelte';
+  import {
+    AiError,
+    createChatSession,
+    listChatMessages,
+    listChatSessions,
+    onChatChanged,
+    sendChatMessageStream,
+    type AiContextHint,
+    type ChatAttachment,
+    type ChatMessage,
+    type ChatSession,
+    type ThinkingMode
+  } from '../lib';
+  import { aiReady } from './aiReady';
+  import Icon from './Icon.svelte';
+  import SafeMarkdown from './SafeMarkdown.svelte';
+  import ThinkingModePicker from './ThinkingModePicker.svelte';
+  import { loadThinkingMode, thinkingModeMeta } from './thinkingModes';
+  import type { Snippet } from 'svelte';
+
+  interface Props {
+    title: string;
+    spaceId?: string;
+    lessonId?: string;
+    examPlanId?: string;
+    /** Extra environment, e.g. the formula the user is checking. */
+    selection?: string;
+    sessionTitle: string;
+    emptyHint: string;
+    allowImages?: boolean;
+    onGoSettings?: () => void;
+    onClose?: () => void;
+    tools?: Snippet;
+  }
+
+  let {
+    title,
+    spaceId,
+    lessonId,
+    examPlanId,
+    selection,
+    sessionTitle,
+    emptyHint,
+    allowImages = false,
+    onGoSettings,
+    onClose,
+    tools
+  }: Props = $props();
+
+  let session = $state<ChatSession | null>(null);
+  let messages = $state<ChatMessage[]>([]);
+  let thinkingMode = $state<ThinkingMode>(loadThinkingMode());
+  let input = $state('');
+  let sending = $state(false);
+  let pendingText = $state('');
+  let streaming = $state('');
+  let error = $state('');
+  let ready = $state(aiReady());
+  let attachments = $state<ChatAttachment[]>([]);
+  let listEl = $state<HTMLElement | null>(null);
+  let fileInput = $state<HTMLInputElement | null>(null);
+  let abort: AbortController | null = null;
+
+  function matches(s: ChatSession): boolean {
+    if (lessonId) return s.lessonId === lessonId;
+    if (examPlanId) return s.examPlanId === examPlanId;
+    return false;
+  }
+
+  async function load() {
+    const sessions = await listChatSessions(spaceId ? { spaceId } : {});
+    const found = sessions.filter(matches).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+    session = found;
+    messages = found ? await listChatMessages(found.id) : [];
+    await tick();
+    scrollDown();
+  }
+
+  $effect(() => {
+    void lessonId;
+    void examPlanId;
+    void load();
+    return onChatChanged(() => {
+      if (!sending && session) void listChatMessages(session.id).then((m) => (messages = m));
+    });
+  });
+
+  function scrollDown() {
+    if (listEl) listEl.scrollTop = listEl.scrollHeight;
+  }
+
+  async function pickImages(event: Event) {
+    const files = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
+    for (const file of files.slice(0, 4)) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      attachments = [...attachments, { kind: 'image', mime: file.type || 'image/jpeg', dataUrl, name: file.name }];
+    }
+    if (fileInput) fileInput.value = '';
+  }
+
+  async function send() {
+    const text = input.trim();
+    if (!text || sending) return;
+    ready = aiReady();
+    if (!ready) {
+      error = '还没有配置 AI。不配也能记标记和整理笔记；要追问请先在设置里填好 AI 服务。';
+      return;
+    }
+    error = '';
+    let active = session;
+    if (!active) {
+      try {
+        active = await createChatSession({ spaceId, lessonId, examPlanId, title: sessionTitle, sourceMode: 'chat' });
+        session = active;
+      } catch (e) {
+        error = e instanceof Error ? e.message : '无法创建对话';
+        return;
+      }
+    }
+    const sentAttachments = attachments;
+    input = '';
+    attachments = [];
+    pendingText = text;
+    streaming = '';
+    sending = true;
+    const controller = new AbortController();
+    abort = controller;
+    await tick();
+    scrollDown();
+    const context: AiContextHint = { spaceId, lessonId, examPlanId, ...(selection ? { selection } : {}) };
+    try {
+      await sendChatMessageStream({
+        sessionId: active.id,
+        spaceId,
+        lessonId,
+        content: text,
+        sourceMode: 'chat',
+        thinkingMode,
+        context,
+        attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
+        signal: controller.signal,
+        onDelta: (_d, full) => {
+          streaming = full;
+          if (listEl && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 80) scrollDown();
+        }
+      });
+    } catch (e) {
+      if (!(e instanceof AiError && e.code === 'aborted')) {
+        error = e instanceof Error ? e.message : '发送失败，请稍后再试';
+        if (sentAttachments.length > 0) attachments = sentAttachments;
+      }
+    } finally {
+      if (abort === controller) abort = null;
+      messages = await listChatMessages(active.id);
+      sending = false;
+      pendingText = '';
+      streaming = '';
+      await tick();
+      scrollDown();
+    }
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void send();
+    }
+  }
+</script>
+
+<section class="companion" aria-label={title}>
+  <header class="head">
+    <strong>{title}</strong>
+    <ThinkingModePicker value={thinkingMode} disabled={sending} onChange={(m) => (thinkingMode = m)} />
+    {#if onClose}
+      <button type="button" class="icon-btn" aria-label="收起" onclick={onClose}><Icon name="close" size={14} /></button>
+    {/if}
+  </header>
+
+  {#if tools}<div class="tools">{@render tools()}</div>{/if}
+
+  <div class="log" bind:this={listEl}>
+    {#if messages.length === 0 && !pendingText}
+      <p class="v-hint empty">{emptyHint}</p>
+    {/if}
+    {#each messages as msg (msg.id)}
+      <div class="msg" class:is-user={msg.role === 'user'}>
+        {#if msg.role === 'user'}
+          <p class="user-text">{msg.content}</p>
+          {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
+        {:else}
+          <SafeMarkdown source={msg.content} compact={true} />
+          {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
+        {/if}
+      </div>
+    {/each}
+    {#if pendingText}
+      <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
+      <div class="msg">
+        {#if streaming}<SafeMarkdown source={streaming} compact={true} />{:else}<p class="v-hint">正在思考…</p>{/if}
+      </div>
+    {/if}
+  </div>
+
+  {#if error}
+    <p class="alert alert-error err" role="alert">
+      {error}
+      {#if !ready && onGoSettings}<button type="button" class="link" onclick={onGoSettings}>去设置</button>{/if}
+    </p>
+  {/if}
+
+  {#if attachments.length > 0}
+    <div class="attach-row">
+      {#each attachments as a, i (i)}
+        <span class="thumb">
+          {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
+          <button type="button" aria-label="移除这张图" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
+            <Icon name="close" size={11} />
+          </button>
+        </span>
+      {/each}
+    </div>
+  {/if}
+
+  <footer class="composer">
+    <textarea
+      class="v-input composer-input"
+      rows="2"
+      bind:value={input}
+      placeholder={`${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`}
+      onkeydown={onKey}
+    ></textarea>
+    <div class="composer-actions">
+      {#if allowImages}
+        <input bind:this={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onchange={pickImages} />
+        <button type="button" class="icon-btn" title="贴一张板书照片" aria-label="添加图片" onclick={() => fileInput?.click()}>
+          <Icon name="image" size={16} />
+        </button>
+      {/if}
+      {#if sending}
+        <button type="button" class="btn btn-sm" onclick={() => abort?.abort()}><Icon name="stop" size={12} />停止</button>
+      {:else}
+        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim()} onclick={send}>发送</button>
+      {/if}
+    </div>
+  </footer>
+</section>
+
+<style>
+  .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 10px; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .head strong { font-size: 14.5px; color: var(--ink); margin-right: auto; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .log { flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+  .empty { margin: 6px 0; }
+  .msg { font-size: 14px; line-height: 1.65; color: var(--ink); }
+  .msg.is-user { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
+  .user-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mode-tag { display: inline-block; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
+  .err { margin: 0; font-size: 13px; }
+  .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
+  .attach-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--rule); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
+    border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+  .composer { display: flex; flex-direction: column; gap: 6px; }
+  .composer-input { min-height: 64px !important; font-size: 14px; }
+  .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+</style>

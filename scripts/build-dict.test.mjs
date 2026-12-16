@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { buildShards, parseCsv, readEntries, splitSenses } from './build-dict.mjs';
+import { buildShards, parseCsv, readEntries, splitEnSenses, splitSenses } from './build-dict.mjs';
 
 const fixture = await readFile('scripts/fixtures/ecdict-small.csv', 'utf8');
 
@@ -85,7 +85,7 @@ describe('ECDICT build', () => {
     expect(Object.keys(shards)).toHaveLength(26);
     expect(shards.g.e.gadget).toEqual([
       'ˈɡædʒɪt', [['n.', '小工具'], '[计] 桌面小组件', ['abbr.', '缩写，简称']],
-      ['cet4', 'ky'], 10, ['gadgets']
+      ['cet4', 'ky'], 10, ['gadgets'], ['a small "useful" device, usually portable']
     ]);
     expect(shards.w.f.went).toBe('go');
     expect(shards.g.f).not.toHaveProperty('went');
@@ -100,5 +100,19 @@ describe('ECDICT build', () => {
     expect(tuned.entryCount).toBe(4);
     expect(tuned.shards.r.e).toHaveProperty('runner');
     expect(tuned.shards.w.f).not.toHaveProperty('went');
+  });
+
+  it('parses and normalizes English definitions without stripping article "a"', () => {
+    expect(splitEnSenses('a small "useful" device, usually portable')).toEqual([
+      { pos: '', meaning: 'a small "useful" device, usually portable' }
+    ]);
+    expect(splitEnSenses("s being present everywhere at once\\nv unite into one\\nr. quickly")).toEqual([
+      { pos: 'adj.', meaning: 'being present everywhere at once' },
+      { pos: 'v.', meaning: 'unite into one' }
+    ]);
+    expect(splitEnSenses("a. (usually followed by `to') having the needed skill\\na having power")).toEqual([
+      { pos: 'adj.', meaning: "(usually followed by 'to') having the needed skill" },
+      { pos: 'adj.', meaning: 'having power' }
+    ]);
   });
 });

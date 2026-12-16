@@ -16,3 +16,21 @@ export function createSignal() {
 
 export const reviewCompleted = createSignal();
 export const exercisesChanged = createSignal();
+export const spacesChanged = createSignal();
+export const flashcardsChanged = createSignal();
+export const capturesChanged = createSignal();
+export const chatChanged = createSignal();
+export const knowledgeChanged = createSignal();
+export const plannerChanged = createSignal();
+export const examsChanged = createSignal();
+export const memoryChanged = createSignal();
+export const timelineChanged = createSignal();
+export const notificationsChanged = createSignal();
+export const trashChanged = createSignal();
+export const providersChanged = createSignal();
+export const lessonsChanged = createSignal();
+export const englishChanged = createSignal();
+export const notesChanged = createSignal();
+export const inquiriesChanged = createSignal();
+export const insightsChanged = createSignal();
+export const examplansChanged = createSignal();

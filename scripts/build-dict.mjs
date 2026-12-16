@@ -11,7 +11,18 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 const HEADWORD = /^[A-Za-z][A-Za-z'-]*$/;
 // Match a complete label so a compound label like vt.vi. stays intact in the gloss.
 const PART_OF_SPEECH = /^(?:n|v|vt|vi|adj|a|adv|ad|prep|conj|pron|int|num|art|abbr)\.(?![a-z]+\.)/i;
+const EN_DOTTED_POS = /^(?:n|v|vt|vi|adj|a|s|adv|ad|r|prep|conj|pron|int|num|art|abbr)\.(?=\s)/i;
+const EN_BARE_POS = /^(?:n|v|s|r)(?=\s)/;
+const EN_BARE_ADJ = /^a(?=\s+(?:of|relating|having|lacking|characterized|pertaining|being|resembling|marked|capable|involving|opposite|belonging|tending|not|without|\())/;
 const NORMALIZED_POS = { 'a.': 'adj.', 'ad.': 'adv.' };
+const NORMALIZED_EN_POS = {
+  'n': 'n.', 'n.': 'n.',
+  'v': 'v.', 'v.': 'v.',
+  'vt.': 'vt.', 'vi.': 'vi.',
+  'a': 'adj.', 'a.': 'adj.', 's': 'adj.', 's.': 'adj.', 'adj.': 'adj.',
+  'r': 'adv.', 'r.': 'adv.', 'ad.': 'adv.', 'adv.': 'adv.'
+};
+const MAX_EN_SENSES = 2;
 const IPA_SYMBOLS = { 'ә': 'ə', 'є': 'ɛ', 'ε': 'ɛ', g: 'ɡ', '^': 'ɡ', ':': 'ː' };
 // Keep explicit alternative delimiters, including compact forms like `,'...`, `,,...`
 // and `,di-`. In other contexts ECDICT uses the same comma for secondary stress.
@@ -121,6 +132,30 @@ export function splitSenses(translation) {
   });
 }
 
+export function splitEnSenses(definition) {
+  if (!definition?.trim()) return [];
+  const lines = definition.split(/\\n|\r\n|\n|\r/).map((line) => line.trim()).filter(Boolean);
+  const parsed = [];
+  const seen = new Set();
+  for (const line of lines) {
+    const match = line.match(EN_DOTTED_POS) ?? line.match(EN_BARE_POS) ?? line.match(EN_BARE_ADJ);
+    const rawPos = match?.[0] ?? '';
+    const lowerPos = rawPos.toLowerCase();
+    const pos = rawPos ? (NORMALIZED_EN_POS[lowerPos] ?? lowerPos) : '';
+    const meaning = line
+      .slice(rawPos.length)
+      .trim()
+      .replace(/`([^`']+)'/g, "'$1'");
+    if (!meaning) continue;
+    const key = `${pos}|${comparableMeaning(meaning).toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parsed.push({ pos, meaning });
+    if (parsed.length >= MAX_EN_SENSES) break;
+  }
+  return parsed;
+}
+
 function exchangeForms(exchange, headword) {
   const forms = new Set();
   const inflections = new Set();
@@ -148,7 +183,7 @@ export function readEntries(csv) {
   const rows = parseCsv(csv);
   const header = rows.next().value ?? [];
   const indexes = Object.fromEntries(header.map((column, index) => [column, index]));
-  for (const field of ['word', 'phonetic', 'translation', 'tag', 'bnc', 'frq', 'collins', 'oxford', 'exchange']) {
+  for (const field of ['word', 'phonetic', 'definition', 'translation', 'tag', 'bnc', 'frq', 'collins', 'oxford', 'exchange']) {
     if (!Object.hasOwn(indexes, field)) throw new Error(`ECDICT CSV is missing column: ${field}`);
   }
 
@@ -165,17 +200,18 @@ export function readEntries(csv) {
     if (!alwaysKeep && rank > MAX_RANK) continue;
     const senses = splitSenses(translation);
     if (!senses.length) continue;
+    const enSenses = splitEnSenses(row[indexes.definition] ?? '');
     const phonetic = normalizePhonetic(row[indexes.phonetic] ?? '');
     const tags = [...new Set(sourceTags.filter((tag) => TAGS.has(tag)))];
     const { forms, inflections } = exchangeForms(row[indexes.exchange] ?? '', word.toLowerCase());
-    entries.push({ word, rank, alwaysKeep, phonetic, senses, tags, collins, oxford, forms, inflections });
+    entries.push({ word, rank, alwaysKeep, phonetic, senses, enSenses, tags, collins, oxford, forms, inflections });
   }
   return entries;
 }
 
 /**
  * Shards contain entries keyed by original headword and a surface → headword index.
- * An entry tuple is [IPA, senses, tags, Collins/Oxford flags, extra forms?].
+ * An entry tuple is [IPA, senses, tags, Collins/Oxford flags, extra forms?, English senses?].
  * A sense with no part of speech is stored as a string.
  */
 export function buildShards(entries, rankLimit = MAX_RANK) {
@@ -185,12 +221,16 @@ export function buildShards(entries, rankLimit = MAX_RANK) {
   const ranked = entries.filter(({ alwaysKeep, rank }) => alwaysKeep || rank <= rankLimit)
     .sort((a, b) => a.rank - b.rank);
 
-  for (const { word, phonetic, senses, tags, collins, oxford, forms, inflections } of ranked) {
+  for (const { word, phonetic, senses, enSenses, tags, collins, oxford, forms, inflections } of ranked) {
     const shard = shards[word[0].toLowerCase()];
     if (Object.hasOwn(shard.e, word)) throw new Error(`Duplicate ECDICT headword: ${word}`);
     const packed = [phonetic, senses.map(({ pos, meaning }) => pos ? [pos, meaning] : meaning), tags,
       collins + (oxford ? 8 : 0)];
-    if (forms.length) packed.push(forms);
+    if (enSenses?.length) {
+      packed.push(forms, enSenses.map(({ pos, meaning }) => pos ? [pos, meaning] : meaning));
+    } else if (forms.length) {
+      packed.push(forms);
+    }
     shard.e[word] = packed;
     for (const form of inflections) {
       const formIndex = shards[form[0]]?.f;

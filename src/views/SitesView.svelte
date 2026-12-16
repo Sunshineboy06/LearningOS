@@ -33,22 +33,24 @@
   );
 
   const host = (url: string) => new URL(url).hostname.replace(/^www\./, '');
-
-  // The app routes on the hash, so category links scroll instead of changing it.
-  function jump(e: MouseEvent, id: string) {
-    e.preventDefault();
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  const assetUrl = (path: string) =>
+    typeof document === 'undefined' ? `./${path}` : new URL(path, document.baseURI).href;
+  let failedShots = $state<string[]>([]);
+  function markShotFailed(key: string) {
+    if (!failedShots.includes(key)) failedShots = [...failedShots, key];
   }
+
+  let category = $state<string | null>(null);
+  let activeCategory = $derived(groups.find(group => group.id === category)?.id ?? groups[0]?.id);
 </script>
 
 <div class="page">
   <header class="page-head">
-    <h1 class="page-title">发现</h1>
+    <h1 class="page-title">发现好文章</h1>
     <p class="page-subtitle">
-      找英文材料的好去处。每组按推荐程度排序；看到想精读的文章，用
-      <a href="#/settings">网页一键导入小书签</a>
-      把它带回书架。导入任何文章后，都能在阅读页一键出题。
+      找到喜欢的文章后，用
+      <a href="#/settings?tab=bookmarklet">网页一键导入小书签</a>
+      将它保存到书架。
     </p>
   </header>
 
@@ -62,14 +64,14 @@
   <div class="layout">
   <nav class="cat-nav" aria-label="分类">
     {#each groups as group (group.id)}
-      <a href="#/sites" class="cat-link" onclick={(e) => jump(e, group.id)}>
+      <button class="cat-link" aria-pressed={activeCategory === group.id} onclick={() => (category = group.id)}>
         {group.title}<span class="cat-count">{group.sites.length}</span>
-      </a>
+      </button>
     {/each}
   </nav>
 
   <div class="groups">
-  {#each groups as group (group.id)}
+  {#each groups.filter(g => g.id === activeCategory) as group (group.id)}
     <section class="group" id="group-{group.id}" aria-labelledby="sites-{group.id}">
       <div class="group-head">
         <h2 id="sites-{group.id}" class="group-title">{group.title}</h2>
@@ -79,17 +81,34 @@
         {#each group.sites as site, i (site.url)}
           <li>
             <a class="site" href={site.url} target="_blank" rel="noopener noreferrer">
-              <div class="site-top">
-                <span class="site-name">{site.name}</span>
-                {#if i === 0}<span class="site-top-pick">首选</span>{/if}
-                {#if site.vpn}<span class="site-vpn" title="国内通常需要代理才能打开">需梯</span>{/if}
-                <span class="site-go"><Icon name="external" size={14} /></span>
+              <div class="site-thumb">
+                {#if site.image && !failedShots.includes(site.url)}
+                  <img
+                    src={assetUrl(site.image)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    onerror={() => markShotFailed(site.url)}
+                  />
+                {:else}
+                  <div class="site-thumb-fallback" aria-hidden="true">
+                    <span>{site.name.slice(0, 1)}</span>
+                  </div>
+                {/if}
               </div>
-              <span class="site-host">{host(site.url)}</span>
-              <p class="site-desc">{site.desc}</p>
-              <div class="site-meta">
-                <span class="site-levels">{site.levels.join(' / ')}</span>
-                <span class="site-import" class:is-direct={site.import !== 'none'}>{IMPORT_HINT[site.import]}</span>
+              <div class="site-body">
+                <div class="site-top">
+                  <span class="site-name">{site.name}</span>
+                  {#if i === 0}<span class="site-top-pick">首选</span>{/if}
+                  {#if site.vpn}<span class="site-vpn" title="国内通常需要代理才能打开">需梯</span>{/if}
+                  <span class="site-go"><Icon name="external" size={14} /></span>
+                </div>
+                <span class="site-host">{host(site.url)}</span>
+                <p class="site-desc">{site.desc}</p>
+                <div class="site-meta">
+                  <span class="site-levels">{site.levels.join(' / ')}</span>
+                  <span class="site-import" class:is-direct={site.import !== 'none'}>{IMPORT_HINT[site.import]}</span>
+                </div>
               </div>
             </a>
           </li>
@@ -105,84 +124,90 @@
 
 <style>
   .page {
-    max-width: 1040px;
+    max-width: var(--content-max, 1440px);
     width: 100%;
     margin: 0 auto;
-    padding: 28px 24px 72px;
+    padding: 24px var(--page-gutter) 72px;
   }
 
   .page-head {
-    margin-bottom: 18px;
+    margin-bottom: 24px;
   }
 
   .page-title {
     margin: 0;
-    font-family: var(--serif);
-    font-size: 28px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: clamp(34px, 3.4vw, 46px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.08;
     color: var(--ink);
   }
 
   .page-subtitle {
-    margin: 6px 0 0;
+    margin: 12px 0 0;
     font-size: 14px;
     line-height: 1.6;
     color: var(--ink-2);
-    max-width: 62ch;
+    max-width: 64ch;
   }
 
   .page-subtitle a {
     color: var(--ink);
     text-decoration: underline;
-    text-decoration-color: var(--accent);
+    text-decoration-color: var(--color-cyan, #00b2ff);
     text-underline-offset: 3px;
   }
 
   .level-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 28px;
+    gap: 10px;
+    margin-bottom: 22px;
   }
 
   .preset-chip {
-    padding: 5px 13px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 99px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
+    padding: 8px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    border-radius: var(--radius-control, 8px);
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
     color: var(--ink-2);
     cursor: pointer;
     transition:
+      transform 0.24s var(--ease-out-spring),
       border-color var(--duration-fast) ease,
       color var(--duration-fast) ease,
       background-color var(--duration-fast) ease;
   }
 
   .preset-chip:hover {
-    border-color: var(--rule-strong);
+    border-color: var(--glass-edge-hover);
+    background: var(--glass-fill-hover);
     color: var(--ink);
+    transform: translateY(-1px);
   }
 
   .preset-chip.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 40%, transparent);
-    color: var(--green-800);
-    font-weight: 600;
+    background: var(--color-cyan, #00b2ff);
+    border-color: transparent;
+    color: var(--color-inverse, #f0f0f0);
+    font-weight: 700;
   }
 
   .layout {
     display: grid;
-    grid-template-columns: 148px minmax(0, 1fr);
-    gap: 28px;
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 36px;
     align-items: start;
   }
 
   .cat-nav {
     position: sticky;
-    top: 84px;
+    top: 24px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -192,9 +217,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 7px 10px;
-    border-radius: 9px;
-    font-size: 14px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 15px;
     color: var(--ink-2);
     text-decoration: none;
     white-space: nowrap;
@@ -203,37 +228,36 @@
       color var(--duration-fast) ease;
   }
 
+  .cat-link[aria-pressed='true'] {
+    background: var(--primary-wash);
+    color: var(--green-700);
+    font-weight: 650;
+  }
   .cat-link:hover {
-    background: var(--paper-2);
+    background: var(--surface-hover);
     color: var(--ink);
+    text-decoration: none;
   }
 
   .cat-count {
     font-size: 12px;
-    color: var(--ink-2);
+    color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-  }
-
-  .group {
-    scroll-margin-top: 84px;
-  }
-
-  .group + .group {
-    margin-top: 34px;
   }
 
   .site-vpn {
     font-size: 11.5px;
-    padding: 0 6px;
+    padding: 1px 8px;
     border-radius: 99px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
     color: var(--ink-2);
   }
 
   .foot-note {
-    margin: 40px 0 0;
-    font-size: 12.5px;
-    color: var(--ink-2);
+    margin: 56px 0 0;
+    font-size: 13px;
+    color: var(--ink-3);
   }
 
   @media (max-width: 859px) {
@@ -245,7 +269,7 @@
     .cat-nav {
       position: static;
       flex-direction: row;
-      overflow-x: auto;
+      flex-wrap: wrap;
       gap: 6px;
       margin: 0 -16px;
       padding: 0 16px 4px;
@@ -255,26 +279,29 @@
     .cat-link {
       border: 1px solid var(--rule);
       border-radius: 99px;
-      padding: 5px 12px;
+      padding: 5px 9px;
       gap: 6px;
     }
   }
 
   .group-head {
-    margin-bottom: 12px;
+    margin-bottom: 20px;
   }
 
   .group-title {
     margin: 0;
-    font-family: var(--serif);
-    font-size: 20px;
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
     color: var(--ink);
   }
 
   .group-desc {
-    margin: 3px 0 0;
-    font-size: 13.5px;
+    margin: 6px 0 0;
+    font-size: 15px;
+    line-height: 1.55;
     color: var(--ink-2);
   }
 
@@ -283,8 +310,8 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
   }
 
   .site-list li {
@@ -295,26 +322,74 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 16px 18px;
-    border-radius: 14px;
-    border: 1px solid var(--rule);
-    background: var(--card);
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--radius-card, 11px);
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
     color: inherit;
     text-decoration: none;
+    box-shadow: none;
     transition:
-      border-color var(--duration-fast) ease,
-      transform var(--duration-fast) ease;
+      transform 0.24s var(--ease-out-spring),
+      background-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 220ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .site:hover {
-    border-color: var(--rule-strong);
-    transform: translateY(-1px);
+    transform: translateY(-2px);
+    background: var(--glass-fill-hover);
+    border-color: var(--glass-edge-hover);
+    text-decoration: none;
   }
 
   .site:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .site-thumb {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: var(--paper-2);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .site-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    transition: transform 0.35s ease;
+  }
+
+  .site:hover .site-thumb img {
+    transform: scale(1.025);
+  }
+
+  .site-thumb-fallback {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, var(--green-wash), var(--brass-wash));
+    color: var(--green-800);
+    font-family: var(--font-display);
+    font-size: 40px;
+    font-weight: 600;
+  }
+
+  .site-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 20px 22px 22px;
   }
 
   .site-top {
@@ -324,35 +399,37 @@
   }
 
   .site-name {
-    font-weight: 600;
-    font-size: 15.5px;
+    font-weight: 700;
+    font-size: 20px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
     color: var(--ink);
   }
 
   .site-top-pick {
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 9px;
     border-radius: 99px;
-    background: var(--brass-wash);
-    color: var(--ink);
+    background: var(--color-cyan, #00b2ff);
+    color: var(--color-inverse, #f0f0f0);
   }
 
   .site-go {
     margin-left: auto;
-    color: var(--ink-2);
+    color: var(--ink-3);
     display: inline-flex;
   }
 
   .site-host {
-    font-size: 12.5px;
-    color: var(--ink-2);
+    font-size: 13.5px;
+    color: var(--color-muted, #757575);
   }
 
   .site-desc {
-    margin: 6px 0 10px;
-    font-size: 13.5px;
-    line-height: 1.6;
+    margin: 8px 0 14px;
+    font-size: 15.5px;
+    line-height: 1.5;
     color: var(--ink);
   }
 
@@ -362,13 +439,13 @@
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 6px;
-    font-size: 12px;
-    color: var(--ink-2);
+    font-size: 12.5px;
+    color: var(--ink-3);
   }
 
   .site-import.is-direct {
-    color: var(--green-800);
-    font-weight: 600;
+    color: var(--ink);
+    font-weight: 700;
   }
 
   @media (max-width: 719px) {
@@ -376,6 +453,9 @@
       padding: 18px 16px 36px;
     }
 
+    .preset-chip { padding: 7px 9px; font-size: 12px; }
+    .level-bar { gap: 5px; }
+    .cat-link { font-size: 13px; }
     .page-title {
       font-size: 24px;
     }
@@ -383,7 +463,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .site,
-    .site:hover {
+    .site:hover,
+    .site-thumb img {
       transition: none;
       transform: none;
     }

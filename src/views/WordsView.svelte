@@ -313,10 +313,10 @@
 
 <style>
   .page {
-    max-width: 820px;
+    max-width: var(--content-max, 1680px);
     width: 100%;
     margin: 0 auto;
-    padding: 28px 24px 72px;
+    padding: 28px var(--page-gutter, 48px) 72px;
   }
 
   .page-head {
@@ -325,9 +325,9 @@
 
   .page-title {
     margin: 0;
-    font-family: var(--serif);
-    font-size: 28px;
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-size: clamp(32px, 3.2vw, 43.7px); line-height: 1.1;
+    font-weight: 700;
     letter-spacing: -0.015em;
     color: var(--ink);
     display: flex;
@@ -457,7 +457,7 @@
   }
 
   .word-headword {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-size: 22px;
     font-weight: 600;
@@ -490,7 +490,7 @@
   }
 
   .word-sense em {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     color: var(--brass-ink);
     margin-right: 7px;
@@ -554,7 +554,7 @@
   }
 
   .sense-pos {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     color: var(--brass-ink);
     margin-right: 8px;
@@ -577,7 +577,7 @@
 
   .context-sentence {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 15px;
     line-height: 1.65;
     color: var(--ink);
@@ -598,7 +598,7 @@
 
   .empty-title {
     margin: 0 0 8px;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 18px;
     font-weight: 600;
     color: var(--ink);

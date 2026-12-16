@@ -1,4 +1,12 @@
-/* Global application utilities & final-home design language */
+/* Global application utilities & final-home design language
+ *
+ * Visual rules:
+ * - Border budget: one visible outline per stack. Outer cards own the border and shadow; inner
+ *   buttons/chips express hover and selection through background fills, never a second outline.
+ * - Concentric radii: R_outer = R_inner + gap. Segmented controls keep inner radius = outer - padding.
+ * - Hairlines use `var(--hairline)` so 2x displays render thinner strokes without layout shifts.
+ * - Focus and selection rings live in box-shadow (inset), so thickening never changes box size.
+ */
 
 .btn {
   display: inline-flex;
@@ -6,49 +14,58 @@
   justify-content: center;
   gap: 6px;
   min-height: 36px;
-  padding: 7px 15px;
+  padding: 8px 17px;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.25;
-  border-radius: 10px;
-  border: 1px solid var(--rule);
-  background: var(--card);
+  border-radius: 9999px;
+  border: var(--hairline, 1px) solid var(--rule);
+  background: var(--paper-2);
   color: var(--ink);
-  box-shadow: var(--shadow);
+  box-shadow: none;
+  white-space: nowrap;
   transition:
+    transform 0.24s var(--ease-out-spring),
     background-color var(--duration-fast) ease,
     border-color var(--duration-fast) ease,
-    transform var(--duration-fast) ease,
     color var(--duration-fast) ease;
-  white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--paper-2);
+  background: var(--surface-subtle);
   border-color: var(--rule-strong);
+  color: var(--ink);
+  transform: scale(1.015);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .btn-primary {
   background: var(--btn-bg);
   border-color: transparent;
   color: var(--btn-fg);
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: none;
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--btn-hover-bg);
   border-color: transparent;
+  color: var(--btn-fg);
+  transform: scale(1.02);
 }
 
 .btn-accent {
-  color: var(--green-800);
-  background: var(--brass-wash);
-  border: 1px solid var(--brass-soft);
+  color: var(--color-inverse, #f0f0f0);
+  background: #070707;
+  border-color: transparent;
   box-shadow: none;
 }
 
 .btn-accent:hover:not(:disabled) {
-  background: var(--brass-soft);
+  background: #000000;
+  color: #ffffff;
 }
 
 .btn-ghost {
@@ -59,25 +76,30 @@
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--green-wash);
+  background: var(--surface-hover);
+  border-color: transparent;
   color: var(--ink);
+  transform: none;
 }
 
 .btn-danger {
   color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--rule));
+  background: transparent;
+  border-color: transparent;
   box-shadow: none;
 }
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-wash);
+  border-color: transparent;
+  color: var(--danger);
+  transform: none;
 }
 
 .btn-sm {
   min-height: 30px;
-  padding: 5px 11px;
+  padding: 5px 12px;
   font-size: 12.5px;
-  border-radius: 8px;
 }
 
 .icon-btn {
@@ -86,15 +108,16 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--ink-2);
   transition:
     background-color var(--duration-fast) ease,
-    color var(--duration-fast) ease;
+    color var(--duration-fast) ease,
+    transform 0.24s var(--ease-out-spring);
 }
 
 .icon-btn:hover:not(:disabled) {
-  background: var(--green-wash);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -102,22 +125,23 @@
 .field-textarea,
 .field-select {
   width: 100%;
-  padding: 9px 12px;
-  background: var(--card);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--paper-2);
+  border: var(--hairline, 1px) solid var(--rule);
+  border-radius: var(--radius-sm, 8px);
   font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
-  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
 }
 
 .field-input:focus,
 .field-textarea:focus,
 .field-select:focus {
   outline: none;
-  border-color: var(--green-700);
-  box-shadow: 0 0 0 3px var(--green-wash);
+  background: var(--paper-2);
+  border-color: var(--color-cyan, #00b2ff);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-cyan, #00b2ff) 18%, transparent);
 }
 
 .field-input::placeholder,
@@ -127,17 +151,116 @@
 
 .tile-card {
   background: var(--card);
-  border: 1px solid var(--rule);
-  border-radius: 16px;
-  padding: 18px 20px;
+  border: var(--hairline, 1px) solid transparent;
+  border-radius: var(--radius-card, 11px);
+  padding: 24px;
   box-shadow: var(--shadow);
 }
 
+/* ---------- Shared glass material (every view except the reader) ----------
+ * Today home introduced translucent panels over a sky backdrop. Sub-views run on a calm
+ * wash of the same hue, so their panels must be translucent too or the two feel unrelated.
+ * `.tile-card` keeps its name; inside the reader shell it stays solid for long-form prose. */
+.app-shell:not(.is-reader) .tile-card {
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  box-shadow: none;
+  transition:
+    background-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.24s var(--ease-out-spring);
+}
+
+/* Motion budget: panels answer the pointer; nothing animates while idle. */
+.app-shell:not(.is-reader) .tile-card:hover {
+  background: var(--glass-fill-hover);
+  border-color: var(--glass-edge-hover);
+}
+
+/* Inputs and selects sit on the same glass so a panel never frames an opaque white box. */
+.app-shell:not(.is-reader) .field-input,
+.app-shell:not(.is-reader) .field-textarea,
+.app-shell:not(.is-reader) .field-select {
+  background: color-mix(in srgb, var(--glass-fill) 72%, transparent);
+  border-color: var(--glass-edge);
+  border-radius: var(--radius-sm, 8px);
+}
+
+.app-shell:not(.is-reader) .field-input:focus,
+.app-shell:not(.is-reader) .field-textarea:focus,
+.app-shell:not(.is-reader) .field-select:focus {
+  background: var(--glass-fill-hover);
+  border-color: var(--color-cyan);
+}
+
+.app-shell:not(.is-reader) .field-input::placeholder,
+.app-shell:not(.is-reader) .field-textarea::placeholder {
+  color: var(--ink-3);
+}
+
+/* Air action buttons: 38px tall, 8px radius, crisp hairline — the same silhouette as Today. */
+.app-shell:not(.is-reader) .btn {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-control, 8px);
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+
+.app-shell:not(.is-reader) .btn:hover:not(:disabled) {
+  background: var(--glass-fill-hover);
+  border-color: var(--glass-edge-hover);
+  transform: translateY(-1px);
+}
+
+.app-shell:not(.is-reader) .btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.app-shell:not(.is-reader) .btn.btn-sm {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.app-shell:not(.is-reader) .btn.btn-primary {
+  background: var(--btn-bg);
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-shell:not(.is-reader) .btn.btn-primary:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: transparent;
+}
+
+.app-shell:not(.is-reader) .btn.btn-ghost,
+.app-shell:not(.is-reader) .btn.btn-danger {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent;
+}
+
+.app-shell:not(.is-reader) .alert {
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+  border-radius: var(--radius-sm, 8px);
+}
+
 .section-heading {
-  font-family: var(--serif);
-  font-size: 19px;
-  font-weight: 600;
-  margin: 34px 0 16px;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 44px 0 18px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -154,18 +277,18 @@
 .section-heading small {
   font-family: var(--sans);
   font-size: 12px;
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-weight: 400;
   order: 2;
 }
 
 .alert {
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 13.5px;
   line-height: 1.5;
-  border: 1px solid var(--rule);
-  background: var(--card);
+  border: var(--hairline, 1px) solid var(--rule);
+  background: var(--paper-2);
   color: var(--ink-2);
 }
 
@@ -194,4 +317,290 @@
     animation-duration: 140ms;
     animation-timing-function: ease-out;
   }
+}
+
+/* ---------- Global dialog / popover / focus details ---------- */
+
+/* Scroll lock while a modal dialog (command palette, exam sheet, …) is open. */
+body:has([role='dialog'][aria-modal='true']) {
+  overflow: hidden;
+}
+
+/* Keep native focus rings off for pointer users but always visible for keyboard users. */
+[role='dialog'][aria-modal='true'] :focus-visible {
+  outline: 2px solid var(--green-700);
+  outline-offset: 2px;
+}
+
+/* Menu items & listbox options are focused by hover/keys; suppress the double ring. */
+[role='option']:focus-visible,
+[role='menuitem']:focus-visible {
+  outline: none;
+}
+
+/* Keep keyboard focus inside a modal dialog while it is open. */
+[role='dialog'][aria-modal='true'] {
+  overscroll-behavior: contain;
+}
+
+/* Selected command option inside a listbox (kept here so any palette shares it). */
+.cmd-item.is-active,
+[role='option'][aria-selected='true'] {
+  background: var(--green-wash);
+  color: var(--ink);
+}
+
+/* Shared thin scrollbar look for popovers and long lists. */
+.cmd-list,
+.nav-popover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+
+.cmd-list::-webkit-scrollbar,
+.nav-popover::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cmd-list::-webkit-scrollbar-thumb,
+.nav-popover::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* ---------- Print / export to PDF (G2 排版 PDF) ---------- */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm 16mm;
+  }
+
+  /* Global chrome never belongs on paper. */
+  .topbar,
+  .bottom-tabs,
+  .update-toast,
+  .cmd-backdrop,
+  .nav-popover,
+  .sync-dot-btn,
+  .offline-badge,
+  .cmd-trigger,
+  .bell-btn,
+  .cmd-dialog,
+  .no-print,
+  [data-no-print],
+  .print-hide {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11.5pt;
+    line-height: 1.65;
+    overflow: visible !important;
+  }
+
+  #app,
+  .app-shell,
+  .main-area {
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+
+  /* Shadows, translucent panels and backdrop blur do not print well. */
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    text-shadow: none !important;
+  }
+
+  .tile-card,
+  .alert,
+  .field-input,
+  .field-textarea,
+  .field-select,
+  table,
+  th,
+  td,
+  blockquote,
+  pre {
+    background: transparent !important;
+    border-color: #cccccc !important;
+  }
+
+  a {
+    color: #111111 !important;
+    text-decoration: none !important;
+  }
+
+  /* Show link targets only for links that carry a real external URL. */
+  a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 9pt;
+    word-break: break-all;
+  }
+
+  /* Print sheet: the clean typeset region a converter renders for export. Its own page chrome
+     (toolbars, buttons, lists) should carry .no-print so only the sheet reaches the paper. */
+  .print-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .print-sheet h1,
+  .print-sheet h2,
+  .print-sheet h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+    color: #111111 !important;
+  }
+
+  .print-sheet img,
+  .print-sheet svg,
+  .print-sheet table,
+  .print-sheet pre,
+  .print-sheet blockquote {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-sheet pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 9.5pt;
+  }
+
+  .print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-sheet th,
+  .print-sheet td {
+    border: 1px solid #cccccc !important;
+    padding: 4px 6px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p,
+  li,
+  blockquote,
+  pre,
+  table,
+  figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  img,
+  svg,
+  canvas,
+  video {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* A print-only element is the mirror image of .no-print. */
+  .print-only {
+    display: block !important;
+  }
+}
+
+/* ---------- Vision V1 shared layout (five spaces) ----------
+   Quiet, document-like pages: one column of content, hairline dividers instead of card grids,
+   chips only for real filters. Used by English / Exam / Footprints / Lesson views. */
+.v-page {
+  max-width: var(--content-max, 1180px);
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px var(--page-gutter, 28px) 80px;
+}
+.v-page.is-narrow { max-width: 880px; }
+.v-head { margin-bottom: 26px; }
+.v-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.v-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.v-sub { margin: 10px 0 0; max-width: 62ch; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
+.v-section { margin-top: 34px; }
+.v-section-title {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--ink);
+}
+.v-section-title small { font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.v-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.v-list > li { border-bottom: 1px solid var(--rule); }
+.v-row {
+  display: flex; align-items: flex-start; gap: 14px; width: 100%;
+  padding: 14px 4px; background: none; border: 0; text-align: left; color: inherit; font: inherit;
+  text-decoration: none; cursor: pointer; border-radius: 6px;
+  transition: background-color var(--duration-fast, 0.15s) ease;
+}
+.v-row:hover { background: var(--nav-hover, rgba(19, 57, 106, 0.05)); text-decoration: none; }
+.v-row-main { flex: 1; min-width: 0; }
+.v-row-title { font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+.v-row-meta { margin-top: 3px; font-size: 12.5px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.v-row-aside { flex: none; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.v-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 22px; padding: 3px; width: fit-content;
+  border-radius: 10px; background: var(--glass-fill); border: 1px solid var(--glass-edge); }
+.v-tab { padding: 7px 14px; border: 0; border-radius: 8px; background: none; color: var(--ink-2);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+.v-tab:hover { color: var(--ink); text-decoration: none; }
+.v-tab[aria-selected='true'], .v-tab[aria-current='page'] { background: var(--paper-2, #fff); color: var(--ink); box-shadow: 0 1px 2px rgba(19, 57, 106, 0.08); }
+.v-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px;
+  font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--ink-2); background: transparent; white-space: nowrap; }
+.v-chip.is-accent { border-color: transparent; background: var(--brass-wash, #eaf2ff); color: var(--brass-ink, #1a56b8); }
+.v-chip.is-warn { border-color: transparent; background: #fdf0e6; color: #9a4a17; }
+.v-chip.is-ok { border-color: transparent; background: #e7f5ee; color: #1d6b48; }
+button.v-chip { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-2, #fff); border-color: var(--ink); }
+.v-empty { padding: 28px 4px; font-size: 14px; line-height: 1.7; color: var(--ink-3); }
+.v-empty strong { display: block; margin-bottom: 4px; font-size: 15px; color: var(--ink-2); }
+.v-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.v-field input, .v-field textarea, .v-field select, .v-input {
+  width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--rule);
+  background: var(--paper-2, #fff); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400;
+}
+.v-field textarea, textarea.v-input { min-height: 120px; resize: vertical; line-height: 1.6; }
+.v-field input:focus, .v-field textarea:focus, .v-field select:focus, .v-input:focus {
+  outline: 2px solid color-mix(in srgb, var(--color-cyan) 45%, transparent); outline-offset: 1px; border-color: transparent;
+}
+.v-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; }
+.v-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+.v-hint { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+.v-surface { padding: 18px 20px; border-radius: 12px; background: var(--glass-fill); border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
+.v-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 859px) {
+  .v-split { grid-template-columns: minmax(0, 1fr); }
+  .v-page { padding-top: 18px; }
 }

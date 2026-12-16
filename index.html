@@ -7,18 +7,16 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-    <meta name="theme-color" content="#f4f6fa" />
+    <meta name="theme-color" content="#f7f7f7" />
     <title>Learning OS</title>
-    <meta name="description" content="读真实的英文文章和论文，点词查义，收藏生词，按间隔复习。" />
+    <meta name="description" content="一个同时装下英文阅读与课程学习的学习空间：读文章、查词复习，也跟进每门课的资料、章节、任务与期末冲刺。" />
     <script>
       try {
         var t = localStorage.getItem('lo.theme');
-        if (t === '' || t === 'study' || t === 'mist' || t === 'mint' || t === 'violet') {
-          document.documentElement.dataset.theme = t === 'study' ? '' : t;
-        } else {
-          document.documentElement.dataset.theme = 'mist';
-        }
-      } catch (e) {}
+        document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : 'auto';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'auto';
+      }
     </script>
   </head>
   <body>

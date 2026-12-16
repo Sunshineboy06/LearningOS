@@ -1,31 +1,106 @@
-import type { Article, ArticleSummary, NewArticle } from './types';
+import type {
+  Article,
+  ArticleSummary,
+  Block,
+  MaterialBlob,
+  MaterialPage,
+  MaterialSourceType,
+  MaterialStudyStatus,
+  NewArticle
+} from './types';
 import { db } from './db';
-import { createSignal, exercisesChanged } from './events';
+import { createSignal, exercisesChanged, timelineChanged, trashChanged } from './events';
 import { countWords } from './text';
 import { SAMPLE_ARTICLE } from './sample';
 
 const SAMPLE_SEEDED = 'sample-seeded';
+const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const changed = createSignal();
 export const onArticlesChanged = changed.subscribe;
+export const emitArticlesChanged = changed.emit;
 
-export async function listArticles(): Promise<ArticleSummary[]> {
-  return db.articleSummaries.orderBy('createdAt').reverse().toArray();
+export interface ListArticlesOptions {
+  spaceId?: string;
+  sourceType?: MaterialSourceType;
+  studyStatus?: MaterialStudyStatus;
+  includeDeleted?: boolean;
+}
+
+export interface CreateArticleAssets {
+  blob?: Omit<MaterialBlob, 'articleId' | 'updatedAt'>;
+  pages?: Array<Omit<MaterialPage, 'articleId'>>;
+}
+
+export type ArticleMetaPatch = Partial<
+  Pick<
+    ArticleSummary,
+    | 'spaceId'
+    | 'sourceType'
+    | 'studyStatus'
+    | 'lastPage'
+    | 'pageCount'
+    | 'title'
+    | 'sourceArticleId'
+    | 'translationDirection'
+    | 'alignedPages'
+    | 'rawMarkdown'
+  >
+> & {
+  blocks?: Block[];
+};
+
+export async function listArticles(opts: ListArticlesOptions = {}): Promise<ArticleSummary[]> {
+  const rows = await db.articleSummaries.orderBy('createdAt').reverse().toArray();
+  return rows.filter((item) => {
+    if (!opts.includeDeleted && item.deletedAt !== undefined) return false;
+    if (opts.spaceId !== undefined && item.spaceId !== opts.spaceId) return false;
+    if (opts.sourceType !== undefined && item.sourceType !== opts.sourceType) return false;
+    if (opts.studyStatus !== undefined && item.studyStatus !== opts.studyStatus) return false;
+    return true;
+  });
 }
 
 export async function getArticle(id: string): Promise<Article | undefined> {
   return db.transaction('r', db.articles, db.articleSummaries, async () => {
     const [content, summary] = await Promise.all([db.articles.get(id), db.articleSummaries.get(id)]);
-    return content && summary ? { ...summary, blocks: content.blocks } : undefined;
+    if (!content || !summary || summary.deletedAt !== undefined) return undefined;
+    return { ...summary, blocks: content.blocks };
   });
 }
 
+export async function getArticleBlob(id: string): Promise<MaterialBlob | undefined> {
+  let currentId: string | undefined = id;
+  const visited = new Set<string>();
+  for (let depth = 0; depth < 4 && currentId && !visited.has(currentId); depth++) {
+    visited.add(currentId);
+    const blob = await db.materialBlobs.get(currentId);
+    if (blob) return blob;
+    const summary: ArticleSummary | undefined = await db.articleSummaries.get(currentId);
+    currentId = summary?.sourceArticleId;
+  }
+  return undefined;
+}
+
+export async function getArticlePages(id: string): Promise<MaterialPage[]> {
+  const pages = await db.materialPages.where('articleId').equals(id).toArray();
+  return pages.sort((a, b) => a.page - b.page);
+}
+
+export async function getArticlePage(id: string, page: number): Promise<MaterialPage | undefined> {
+  return db.materialPages.get([id, page]);
+}
+
 // Called inside a write transaction shared with the summary and sample marker.
-async function insertArticle(a: NewArticle): Promise<Article> {
+async function insertArticle(a: NewArticle, assets?: CreateArticleAssets): Promise<Article> {
   const { blocks: inputBlocks, ...fields } = a;
   const blocks = inputBlocks.map(({ type, text }) => ({ type, text }));
   const now = Date.now();
+  const hasBlob = assets?.blob ? true : fields.hasBlob;
+  const pageCount = fields.pageCount ?? (assets?.pages?.length ? assets.pages.length : undefined);
   const summary: ArticleSummary = {
     ...fields,
+    ...(hasBlob !== undefined ? { hasBlob } : {}),
+    ...(pageCount !== undefined ? { pageCount } : {}),
     id: crypto.randomUUID(),
     wordCount: blocks.reduce((count, block) => count + countWords(block.text), 0),
     createdAt: now,
@@ -34,12 +109,35 @@ async function insertArticle(a: NewArticle): Promise<Article> {
   };
   await db.articles.add({ id: summary.id, blocks });
   await db.articleSummaries.add(summary);
+  if (assets?.blob) {
+    await db.materialBlobs.put({
+      articleId: summary.id,
+      mimeType: assets.blob.mimeType,
+      data: assets.blob.data,
+      size: assets.blob.size,
+      ...(assets.blob.fileName ? { fileName: assets.blob.fileName } : {}),
+      updatedAt: now
+    });
+  }
+  if (assets?.pages && assets.pages.length > 0) {
+    await db.materialPages.bulkPut(
+      assets.pages.map((p) => ({
+        articleId: summary.id,
+        page: p.page,
+        text: p.text,
+        ...(p.blocks ? { blocks: p.blocks.map(({ type, text }) => ({ type, text })) } : {})
+      }))
+    );
+  }
   if (summary.kind === 'sample') await db.metadata.put({ key: SAMPLE_SEEDED });
   return { ...summary, blocks };
 }
 
-export async function createArticle(a: NewArticle): Promise<Article> {
-  const article = await db.transaction('rw', db.articles, db.articleSummaries, db.metadata, () => insertArticle(a));
+export async function createArticle(a: NewArticle, assets?: CreateArticleAssets): Promise<Article> {
+  const tables = assets?.blob || assets?.pages?.length
+    ? [db.articles, db.articleSummaries, db.metadata, db.materialBlobs, db.materialPages]
+    : [db.articles, db.articleSummaries, db.metadata];
+  const article = await db.transaction('rw', tables, () => insertArticle(a, assets));
   changed.emit();
   return article;
 }
@@ -52,9 +150,122 @@ export async function updateProgress(id: string, progress: number): Promise<void
   });
 }
 
+export async function updateArticleMeta(
+  id: string,
+  patch: ArticleMetaPatch
+): Promise<ArticleSummary | undefined> {
+  const now = Date.now();
+  let recordedTimeline = false;
+
+  const updated = await db.transaction('rw', [db.articles, db.articleSummaries, db.timelineEvents], async () => {
+    const existing = await db.articleSummaries.get(id);
+    if (!existing || existing.deletedAt !== undefined) return undefined;
+
+    const nextTitle = patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
+    const nextLastPage =
+      patch.lastPage !== undefined && Number.isFinite(patch.lastPage)
+        ? Math.max(1, Math.round(patch.lastPage))
+        : existing.lastPage;
+    const nextPageCount =
+      patch.pageCount !== undefined && Number.isFinite(patch.pageCount)
+        ? Math.max(1, Math.round(patch.pageCount))
+        : existing.pageCount;
+
+    const nextBlocks = patch.blocks !== undefined
+      ? patch.blocks.map(({ type, text }) => ({ type, text }))
+      : undefined;
+    const nextWordCount = nextBlocks !== undefined
+      ? nextBlocks.reduce((count, block) => count + countWords(block.text), 0)
+      : existing.wordCount;
+
+    const next: ArticleSummary = {
+      ...existing,
+      title: nextTitle,
+      wordCount: nextWordCount,
+      ...(patch.spaceId !== undefined ? { spaceId: patch.spaceId || undefined } : {}),
+      ...(patch.sourceType !== undefined ? { sourceType: patch.sourceType } : {}),
+      ...(patch.studyStatus !== undefined ? { studyStatus: patch.studyStatus } : {}),
+      ...(nextLastPage !== undefined ? { lastPage: nextLastPage } : {}),
+      ...(nextPageCount !== undefined ? { pageCount: nextPageCount } : {}),
+      ...(patch.sourceArticleId !== undefined ? { sourceArticleId: patch.sourceArticleId || undefined } : {}),
+      ...(patch.translationDirection !== undefined ? { translationDirection: patch.translationDirection } : {}),
+      ...(patch.alignedPages !== undefined
+        ? { alignedPages: patch.alignedPages.map((record) => ({ ...record })) }
+        : {}),
+      ...(patch.rawMarkdown !== undefined ? { rawMarkdown: patch.rawMarkdown } : {}),
+      updatedAt: now
+    };
+    await db.articleSummaries.put(next);
+    if (nextBlocks !== undefined) {
+      await db.articles.put({ id, blocks: nextBlocks });
+    }
+
+    const statusChanged = patch.studyStatus !== undefined && patch.studyStatus !== existing.studyStatus;
+    const pageChanged = nextLastPage !== undefined && nextLastPage !== existing.lastPage;
+    if (statusChanged || pageChanged) {
+      await db.timelineEvents.add({
+        id: crypto.randomUUID(),
+        type: 'material_read',
+        title: statusChanged && patch.studyStatus === 'completed'
+          ? `完成学习：《${next.title}》`
+          : `阅读进度更新：《${next.title}》`,
+        ...(next.spaceId ? { spaceId: next.spaceId } : {}),
+        articleId: id,
+        entityId: id,
+        meta: {
+          ...(next.studyStatus ? { studyStatus: next.studyStatus } : {}),
+          ...(next.lastPage !== undefined ? { lastPage: next.lastPage } : {})
+        },
+        createdAt: now
+      });
+      recordedTimeline = true;
+    }
+
+    return next;
+  });
+
+  if (updated) changed.emit();
+  if (recordedTimeline) timelineChanged.emit();
+  return updated;
+}
+
 export async function deleteArticle(id: string): Promise<void> {
-  const tables = [db.articles, db.articleSummaries, db.exerciseSets, db.exerciseAttempts];
-  const { deleted, setIds } = await db.transaction('rw', tables, async () => {
+  const now = Date.now();
+  const tables = [
+    db.articles,
+    db.articleSummaries,
+    db.materialPages,
+    db.exerciseSets,
+    db.exerciseAttempts,
+    db.trashItems
+  ];
+  const { deleted, trashed, setIds } = await db.transaction('rw', tables, async () => {
+    const [summary, content, pages] = await Promise.all([
+      db.articleSummaries.get(id),
+      db.articles.get(id),
+      db.materialPages.where('articleId').equals(id).toArray()
+    ]);
+
+    let trashed = false;
+    if (summary && summary.deletedAt === undefined) {
+      // Preserve full snapshot for trash restore; keep db.materialBlobs intact until purge.
+      await db.trashItems.put({
+        id: `article:${id}`,
+        entityType: 'article',
+        entityId: id,
+        title: summary.title,
+        ...(summary.spaceId ? { spaceId: summary.spaceId } : {}),
+        snapshot: {
+          summary: { ...summary, deletedAt: now },
+          blocks: content?.blocks ?? [],
+          pages
+        },
+        deletedAt: now,
+        expiresAt: now + TRASH_TTL_MS
+      });
+      trashed = true;
+    }
+
     const sets = db.exerciseSets.where('articleId').equals(id);
     const setIds = await sets.primaryKeys();
     if (setIds.length) {
@@ -63,9 +274,16 @@ export async function deleteArticle(id: string): Promise<void> {
     }
     const count = await db.articleSummaries.where('id').equals(id).delete();
     await db.articles.delete(id);
-    return { deleted: count, setIds };
+    if (pages.length) {
+      await db.materialPages.where('articleId').equals(id).delete();
+    }
+    // Note: if `summary?.sourceArticleId` is set, deleting this aligned copy only removes
+    // its own rows and never touches the source article or the shared `materialBlobs` binary.
+    return { deleted: count, trashed, setIds };
   });
+
   if (deleted) changed.emit();
+  if (trashed) trashChanged.emit();
   if (setIds.length) exercisesChanged.emit();
 }
 

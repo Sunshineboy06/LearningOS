@@ -1208,7 +1208,7 @@
 
   .section-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 18px;
     font-weight: 600;
     color: var(--ink);
@@ -1550,7 +1550,7 @@
 
   .modal-title {
     margin: 0;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 18px;
     font-weight: 600;
     color: var(--ink);

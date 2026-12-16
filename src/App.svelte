@@ -1,65 +1,311 @@
 <script lang="ts">
-  import { flushSync } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import {
+    dueCount,
+    dueFlashcardCount,
     ensureSampleArticle,
     getCurrentUser,
-    getHomeStats,
     getSyncStatus,
     onAccountChanged,
+    onFlashcardsChanged,
+    onNotificationsChanged,
+    onPlannerChanged,
+    onProvidersChanged,
+    onSpacesChanged,
     onStatsChanged,
     onSyncStatus,
+    onTrashChanged,
     onWordsChanged,
+    recordPageView,
+    refreshNotifications,
+    saveSectionRoute,
+    unreadNotificationCount,
     type AccountUser,
     type SyncStatus
   } from './lib';
+  import CommandPalette from './components/CommandPalette.svelte';
   import { formatRelativeTime } from './components/format';
   import Icon, { type IconName } from './components/Icon.svelte';
   import { applyUpdate, offline } from './components/offline.svelte';
-  import LibraryView from './views/LibraryView.svelte';
+  import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
+  import TodayView from './views/TodayView.svelte';
 
+  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet';
+  type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
+  type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
+  type FootprintsTab = 'questions' | 'insights' | 'notes';
   type Route =
+    | { name: 'today' }
     | { name: 'library' }
-    | { name: 'read'; id: string }
+    | { name: 'read'; id: string; page?: number }
+    | { name: 'spaces'; create?: boolean }
+    | { name: 'space-detail'; id: string; tab?: string; mode?: 'sprint' }
+    | { name: 'lesson'; id: string }
+    | { name: 'english'; tab?: EnglishTab }
+    | { name: 'exam'; id?: string; create?: boolean }
+    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string }
+    | { name: 'review'; tab?: 'words' | 'cards' }
     | { name: 'words' }
-    | { name: 'review' }
-    | { name: 'settings' }
     | { name: 'sites' }
+    | { name: 'timeline' }
+    | { name: 'analytics' }
+    | { name: 'notifications' }
+    | { name: 'search' }
+    | { name: 'convert' }
+    | { name: 'settings'; focus?: SettingsFocus }
     | { name: 'import' }
     | { name: 'privacy' };
 
-  type LazyRouteName = Exclude<Route['name'], 'library'>;
+  type LazyRouteName = Exclude<Route['name'], 'today'>;
+
+  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet']);
+
+  function safeDecode(value: string): string {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+
+  function parseSettingsFocus(raw: string | null): SettingsFocus | undefined {
+    if (!raw) return undefined;
+    const normalized = raw.trim().toLowerCase() as SettingsFocus;
+    return VALID_SETTINGS_FOCUS.has(normalized) ? normalized : undefined;
+  }
 
   function parseHash(hash: string): Route {
-    const clean = hash.replace(/^#/, '') || '/';
-    if (clean === '/' || clean === '') return { name: 'library' };
-    if (clean === '/words') return { name: 'words' };
-    if (clean === '/review') return { name: 'review' };
-    if (clean === '/settings') return { name: 'settings' };
-    if (clean === '/import') return { name: 'import' };
-    if (clean === '/sites') return { name: 'sites' };
-    if (clean === '/privacy') return { name: 'privacy' };
-    if (clean.startsWith('/read/')) {
-      const id = decodeURIComponent(clean.slice('/read/'.length)).split('/')[0];
-      if (id) return { name: 'read', id };
+    const withoutHash = hash.replace(/^#/, '') || '/';
+    const qIndex = withoutHash.indexOf('?');
+    const rawPath = qIndex >= 0 ? withoutHash.slice(0, qIndex) : withoutHash;
+    const rawQuery = qIndex >= 0 ? withoutHash.slice(qIndex + 1) : '';
+    const params = new URLSearchParams(rawQuery);
+    const clean = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '') || '/';
+
+    if (clean === '/' || clean === '' || clean === '/home' || clean === '/today') {
+      return { name: 'today' };
     }
-    return { name: 'library' };
+    if (clean === '/reading' || clean === '/library') {
+      return { name: 'library' };
+    }
+    if (clean.startsWith('/read/')) {
+      const id = safeDecode(clean.slice('/read/'.length)).split('/')[0];
+      if (id) {
+        const rawPage = params.get('page');
+        const parsedPage = rawPage ? Number(rawPage) : NaN;
+        const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : undefined;
+        return page ? { name: 'read', id, page } : { name: 'read', id };
+      }
+    }
+    if (clean === '/spaces') return { name: 'spaces', create: params.has('new') };
+    if (clean.startsWith('/spaces/')) {
+      const id = safeDecode(clean.slice('/spaces/'.length)).split('/')[0];
+      // Older search results address a lesson as /spaces/<course>?tab=lessons&lesson=<id>.
+      const lessonParam = params.get('lesson')?.trim();
+      if (id && lessonParam) return { name: 'lesson', id: lessonParam };
+      if (id) {
+        const tab = params.get('tab')?.trim() || undefined;
+        const mode = params.get('mode')?.trim().toLowerCase() === 'sprint' ? 'sprint' : undefined;
+        if (tab && mode) return { name: 'space-detail', id, tab, mode };
+        if (tab) return { name: 'space-detail', id, tab };
+        if (mode) return { name: 'space-detail', id, mode };
+        return { name: 'space-detail', id };
+      }
+    }
+    if (clean.startsWith('/lessons/')) {
+      const id = safeDecode(clean.slice('/lessons/'.length)).split('/')[0];
+      if (id) return { name: 'lesson', id };
+    }
+    if (clean === '/english') {
+      const tab = params.get('tab');
+      return tab === 'writing' || tab === 'translate' || tab === 'speaking' || tab === 'listening' || tab === 'expressions'
+        ? { name: 'english', tab }
+        : { name: 'english' };
+    }
+    if (clean === '/exam') return params.has('new') ? { name: 'exam', create: true } : { name: 'exam' };
+    if (clean.startsWith('/exam/')) {
+      const id = safeDecode(clean.slice('/exam/'.length)).split('/')[0];
+      if (id) return { name: 'exam', id };
+    }
+    if (clean === '/footprints') {
+      const tab = params.get('tab');
+      const inquiryId = params.get('inquiry') || undefined;
+      const parsedTab: FootprintsTab | undefined =
+        tab === 'insights' || tab === 'notes' || tab === 'questions' ? tab : undefined;
+      return { name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}) };
+    }
+    if (clean.startsWith('/footprints/notes/')) {
+      const noteId = safeDecode(clean.slice('/footprints/notes/'.length)).split('/')[0];
+      if (noteId) return { name: 'footprints', tab: 'notes', noteId };
+    }
+    if (clean === '/review') {
+      const tab = params.get('tab');
+      return tab === 'words' || tab === 'cards' ? { name: 'review', tab } : { name: 'review' };
+    }
+    if (clean === '/words') return { name: 'words' };
+    if (clean === '/sites') return { name: 'sites' };
+    if (clean === '/timeline') return { name: 'timeline' };
+    if (clean === '/analytics') return { name: 'analytics' };
+    if (clean === '/notifications') return { name: 'notifications' };
+    if (clean === '/search') return { name: 'search' };
+    if (clean === '/convert') return { name: 'convert' };
+    if (clean === '/settings') {
+      const focus = parseSettingsFocus(params.get('tab') ?? params.get('focus'));
+      return focus ? { name: 'settings', focus } : { name: 'settings' };
+    }
+    if (clean === '/import') return { name: 'import' };
+    if (clean === '/privacy') return { name: 'privacy' };
+
+    return { name: 'today' };
   }
 
   function routeToHash(r: Route): string {
-    if (r.name === 'library') return '/';
-    if (r.name === 'read') return `/read/${encodeURIComponent(r.id)}`;
+    if (r.name === 'today') return '/';
+    if (r.name === 'library') return '/reading';
+    if (r.name === 'review' && r.tab) return `/review?tab=${r.tab}`;
+    if (r.name === 'read') {
+      const base = `/read/${encodeURIComponent(r.id)}`;
+      return r.page && r.page > 1 ? `${base}?page=${r.page}` : base;
+    }
+    if (r.name === 'spaces') return '/spaces';
+    if (r.name === 'space-detail') {
+      const base = `/spaces/${encodeURIComponent(r.id)}`;
+      const params = new URLSearchParams();
+      if (r.tab) params.set('tab', r.tab);
+      if (r.mode) params.set('mode', r.mode);
+      const query = params.toString();
+      return query ? `${base}?${query}` : base;
+    }
+    if (r.name === 'settings') {
+      return r.focus ? `/settings?tab=${r.focus}` : '/settings';
+    }
+    if (r.name === 'lesson') return `/lessons/${encodeURIComponent(r.id)}`;
+    if (r.name === 'english') return r.tab ? `/english?tab=${r.tab}` : '/english';
+    if (r.name === 'exam') return r.id ? `/exam/${encodeURIComponent(r.id)}` : '/exam';
+    if (r.name === 'footprints') {
+      if (r.noteId) return `/footprints/notes/${encodeURIComponent(r.noteId)}`;
+      const params = new URLSearchParams();
+      if (r.tab && r.tab !== 'questions') params.set('tab', r.tab);
+      if (r.inquiryId) params.set('inquiry', r.inquiryId);
+      const query = params.toString();
+      return query ? `/footprints?${query}` : '/footprints';
+    }
     return `/${r.name}`;
   }
 
-  let route = $state<Route>(parseHash(typeof window !== 'undefined' ? window.location.hash : '#/'));
-  let privacyBackHash = $state('/settings');
-  let due = $state(0);
-  let savedCount = $state(0);
-  let settingsFocus = $state<'ai' | 'account' | null>(null);
+  function routeToPathOnly(r: Route): string {
+    if (r.name === 'today') return '/';
+    if (r.name === 'library') return '/reading';
+    if (r.name === 'read') return `/read/${encodeURIComponent(r.id)}`;
+    if (r.name === 'space-detail') return `/spaces/${encodeURIComponent(r.id)}`;
+    if (r.name === 'lesson') return `/lessons/${encodeURIComponent(r.id)}`;
+    if (r.name === 'exam' && r.id) return `/exam/${encodeURIComponent(r.id)}`;
+    return `/${r.name}`;
+  }
 
+  function routeSection(r: Route): SectionKey | null {
+    if (r.name === 'today') return 'today';
+    if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'english') return 'english';
+    if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
+    if (r.name === 'exam') return 'exam';
+    if (r.name === 'footprints' || r.name === 'timeline' || r.name === 'analytics') return 'footprints';
+    if (r.name === 'review' || r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
+    if (r.name === 'settings' || r.name === 'privacy') return 'settings';
+    return null;
+  }
+
+  function routeTitle(r: Route): string {
+    switch (r.name) {
+      case 'today':
+        return '今天';
+      case 'library':
+        return '英语 · 书架';
+      case 'read':
+        return '沉浸阅读';
+      case 'spaces':
+        return '课程';
+      case 'space-detail':
+        return '课程详情';
+      case 'lesson':
+        return '课堂';
+      case 'english':
+        return '英语训练';
+      case 'exam':
+        return '备考';
+      case 'footprints':
+        return '足迹';
+      case 'review':
+        return '统一复习';
+      case 'words':
+        return '英语词本';
+      case 'sites':
+        return '发现文章';
+      case 'timeline':
+        return '学习足迹';
+      case 'analytics':
+        return '分析统计';
+      case 'notifications':
+        return '消息提醒';
+      case 'search':
+        return '全局检索';
+      case 'convert':
+        return '文档转换';
+      case 'settings':
+        return '系统设置';
+      case 'import':
+        return '导入文章';
+      case 'privacy':
+        return '隐私说明';
+    }
+  }
+
+  function normalizeHashTarget(hashPath: string): string {
+    const trimmed = hashPath.trim();
+    if (!trimmed || trimmed === '#') return '#/';
+    if (trimmed.startsWith('#/')) return trimmed;
+    if (trimmed.startsWith('#')) return `#/${trimmed.slice(1)}`;
+    if (trimmed.startsWith('/')) return `#${trimmed}`;
+    return `#/${trimmed}`;
+  }
+
+  const initialRoute = parseHash(typeof window !== 'undefined' ? window.location.hash : '#/');
+
+  let route = $state<Route>(initialRoute);
+
+  let readerOrigin = $state({ label: '书架', hash: '/reading' });
+  let privacyBackHash = $state('/settings');
+  let dueTotal = $state(0);
+  let unreadAlerts = $state(0);
+  let settingsFocus = $state<SettingsFocus | null>(
+    initialRoute.name === 'settings' ? (initialRoute.focus ?? null) : null
+  );
+  let paletteOpen = $state(false);
+  let moreDialog: HTMLDialogElement;
   let accountUser = $state<AccountUser | null>(null);
   let syncStatus = $state<SyncStatus>(getSyncStatus());
   let syncTickMs = $state(Date.now());
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const cmdShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
+
+  let currentSection = $derived(routeSection(route));
+  let isAirHome = $derived(route.name === 'today');
+  // The reader keeps its paper surface for long-form prose; every other view shares the glass language.
+  let isReader = $derived(route.name === 'read');
+  // A day in the study: English mornings, course middays, exam afternoons, footprints at dusk.
+  let solarPhase = $derived<SolarPhase>(
+    currentSection === 'english' ? 'dawn' : currentSection === 'footprints' || currentSection === 'utility' ? 'sunset' : 'noon'
+  );
+  let showSolarJourney = $derived(!isAirHome && !isReader && route.name !== 'lesson');
+  let showSolarSun = $derived(
+    currentSection === 'english' || currentSection === 'spaces' || currentSection === 'footprints'
+  );
+  let activeSpaceId = $derived(route.name === 'space-detail' ? route.id : '');
+  let activeSpaceTab = $derived(route.name === 'space-detail' ? route.tab : undefined);
+  let activeSpaceMode = $derived(route.name === 'space-detail' ? route.mode : undefined);
+  let activeArticleId = $derived(route.name === 'read' ? route.id : '');
+  let activeArticlePage = $derived(route.name === 'read' ? route.page : undefined);
 
   let syncIndicator = $derived.by(() => {
     if (!accountUser) return null;
@@ -106,25 +352,72 @@
     };
   });
 
+  // Dynamic lazy-loaded views (TodayView stays eager and lightweight)
+  let LoadedLibrary = $state<typeof import('./views/LibraryView.svelte').default | null>(null);
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
-  let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
+  let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
+  let LoadedSpaceDetail = $state<typeof import('./views/SpaceDetailView.svelte').default | null>(null);
   let LoadedReview = $state<typeof import('./views/ReviewView.svelte').default | null>(null);
+  let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
+  let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
+  let LoadedTimeline = $state<typeof import('./views/TimelineView.svelte').default | null>(null);
+  let LoadedAnalytics = $state<typeof import('./views/AnalyticsView.svelte').default | null>(null);
+  let LoadedNotifications = $state<typeof import('./views/NotificationsView.svelte').default | null>(null);
+  let LoadedSearch = $state<typeof import('./views/SearchView.svelte').default | null>(null);
+  let LoadedConvert = $state<typeof import('./views/ConvertView.svelte').default | null>(null);
   let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
   let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
-  let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
   let LoadedPrivacy = $state<typeof import('./views/PrivacyView.svelte').default | null>(null);
+  let LoadedLesson = $state<typeof import('./views/LessonView.svelte').default | null>(null);
+  let LoadedEnglish = $state<typeof import('./views/EnglishView.svelte').default | null>(null);
+  let LoadedExam = $state<typeof import('./views/ExamPrepView.svelte').default | null>(null);
+  let LoadedFootprints = $state<typeof import('./views/FootprintsView.svelte').default | null>(null);
 
   const inflightViews = new Map<LazyRouteName, Promise<void>>();
   let routeSeq = 0;
+  let lastRecordedVisitKey = '';
 
   function isViewLoaded(name: LazyRouteName): boolean {
-    if (name === 'read') return LoadedReader !== null;
-    if (name === 'words') return LoadedWords !== null;
-    if (name === 'review') return LoadedReview !== null;
-    if (name === 'settings') return LoadedSettings !== null;
-    if (name === 'sites') return LoadedSites !== null;
-    if (name === 'privacy') return LoadedPrivacy !== null;
-    return LoadedImport !== null;
+    switch (name) {
+      case 'library':
+        return LoadedLibrary !== null;
+      case 'read':
+        return LoadedReader !== null;
+      case 'spaces':
+        return LoadedSpaces !== null;
+      case 'space-detail':
+        return LoadedSpaceDetail !== null;
+      case 'review':
+        return LoadedReview !== null;
+      case 'words':
+        return LoadedWords !== null;
+      case 'sites':
+        return LoadedSites !== null;
+      case 'timeline':
+        return LoadedTimeline !== null;
+      case 'analytics':
+        return LoadedAnalytics !== null;
+      case 'notifications':
+        return LoadedNotifications !== null;
+      case 'search':
+        return LoadedSearch !== null;
+      case 'convert':
+        return LoadedConvert !== null;
+      case 'settings':
+        return LoadedSettings !== null;
+      case 'privacy':
+        return LoadedPrivacy !== null;
+      case 'import':
+        return LoadedImport !== null;
+      case 'lesson':
+        return LoadedLesson !== null;
+      case 'english':
+        return LoadedEnglish !== null;
+      case 'exam':
+        return LoadedExam !== null;
+      case 'footprints':
+        return LoadedFootprints !== null;
+    }
   }
 
   function preloadView(name: LazyRouteName): Promise<void> {
@@ -133,13 +426,65 @@
     if (existing) return existing;
 
     const p = (async () => {
-      if (name === 'read') LoadedReader = (await import('./views/ReaderView.svelte')).default;
-      else if (name === 'words') LoadedWords = (await import('./views/WordsView.svelte')).default;
-      else if (name === 'review') LoadedReview = (await import('./views/ReviewView.svelte')).default;
-      else if (name === 'settings') LoadedSettings = (await import('./views/SettingsView.svelte')).default;
-      else if (name === 'sites') LoadedSites = (await import('./views/SitesView.svelte')).default;
-      else if (name === 'privacy') LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
-      else LoadedImport = (await import('./views/ImportView.svelte')).default;
+      switch (name) {
+        case 'library':
+          LoadedLibrary = (await import('./views/LibraryView.svelte')).default;
+          break;
+        case 'read':
+          LoadedReader = (await import('./views/ReaderView.svelte')).default;
+          break;
+        case 'spaces':
+          LoadedSpaces = (await import('./views/SpacesView.svelte')).default;
+          break;
+        case 'space-detail':
+          LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
+          break;
+        case 'review':
+          LoadedReview = (await import('./views/ReviewView.svelte')).default;
+          break;
+        case 'words':
+          LoadedWords = (await import('./views/WordsView.svelte')).default;
+          break;
+        case 'sites':
+          LoadedSites = (await import('./views/SitesView.svelte')).default;
+          break;
+        case 'timeline':
+          LoadedTimeline = (await import('./views/TimelineView.svelte')).default;
+          break;
+        case 'analytics':
+          LoadedAnalytics = (await import('./views/AnalyticsView.svelte')).default;
+          break;
+        case 'notifications':
+          LoadedNotifications = (await import('./views/NotificationsView.svelte')).default;
+          break;
+        case 'search':
+          LoadedSearch = (await import('./views/SearchView.svelte')).default;
+          break;
+        case 'convert':
+          LoadedConvert = (await import('./views/ConvertView.svelte')).default;
+          break;
+        case 'settings':
+          LoadedSettings = (await import('./views/SettingsView.svelte')).default;
+          break;
+        case 'privacy':
+          LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
+          break;
+        case 'import':
+          LoadedImport = (await import('./views/ImportView.svelte')).default;
+          break;
+        case 'lesson':
+          LoadedLesson = (await import('./views/LessonView.svelte')).default;
+          break;
+        case 'english':
+          LoadedEnglish = (await import('./views/EnglishView.svelte')).default;
+          break;
+        case 'exam':
+          LoadedExam = (await import('./views/ExamPrepView.svelte')).default;
+          break;
+        case 'footprints':
+          LoadedFootprints = (await import('./views/FootprintsView.svelte')).default;
+          break;
+      }
     })().finally(() => {
       inflightViews.delete(name);
     });
@@ -154,9 +499,53 @@
   }
 
   async function refreshNavCounts() {
-    const stats = await getHomeStats();
-    due = stats.dueCount;
-    savedCount = stats.savedCount;
+    try {
+      const [wordsDue, flashcardsDue] = await Promise.all([dueCount(), dueFlashcardCount()]);
+      dueTotal = wordsDue + flashcardsDue;
+    } catch {
+      // Keep last known count on transient DB errors
+    }
+  }
+
+  let alertDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function refreshAlerts(recompute = false) {
+    try {
+      if (recompute) {
+        await refreshNotifications();
+      }
+      unreadAlerts = await unreadNotificationCount();
+    } catch {
+      // Ignore notification refresh failures
+    }
+  }
+
+  function scheduleAlertRefresh() {
+    if (alertDebounceTimer !== null) clearTimeout(alertDebounceTimer);
+    alertDebounceTimer = setTimeout(() => {
+      alertDebounceTimer = null;
+      void refreshAlerts(true);
+    }, 220);
+  }
+
+  function trackRouteVisit(next: Route) {
+    const hash = `#${routeToHash(next)}`;
+    const section = routeSection(next);
+    if (section && next.name !== 'privacy') {
+      saveSectionRoute(section, hash);
+    }
+
+    const visitKey = `${routeToPathOnly(next)}|${next.name === 'space-detail' ? `${next.tab ?? ''}|${next.mode ?? ''}` : ''}`;
+    if (visitKey === lastRecordedVisitKey) return;
+    lastRecordedVisitKey = visitKey;
+
+    void recordPageView(routeToPathOnly(next), {
+      title: routeTitle(next),
+      ...(next.name === 'space-detail' ? { spaceId: next.id } : {}),
+      ...(next.name === 'read' ? { articleId: next.id } : {})
+    }).catch(() => {
+      // Ignore page view tracking failure
+    });
   }
 
   interface ViewTransitionHandle {
@@ -169,9 +558,22 @@
   let activeTransition: ViewTransitionHandle | null = null;
 
   function commitRoute(next: Route) {
+    moreDialog?.close();
+    if (next.name === 'read' && route.name !== 'read') {
+      const ORIGIN_LABELS: Partial<Record<Route['name'], string>> = {
+        'space-detail': '课程', lesson: '课堂', review: '复习', words: '词本', today: '今天',
+        english: '英语训练', exam: '备考', footprints: '足迹', search: '检索'
+      };
+      const label = ORIGIN_LABELS[route.name];
+      readerOrigin = label ? { label, hash: routeToHash(route) } : { label: '书架', hash: '/reading' };
+    }
     if (route.name !== 'privacy' && next.name === 'privacy') {
       privacyBackHash = routeToHash(route);
     }
+    if (next.name === 'settings') {
+      settingsFocus = next.focus ?? null;
+    }
+
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -212,11 +614,13 @@
     } else {
       applyUpdate();
     }
+
+    trackRouteVisit(next);
   }
 
   async function applyRoute(next: Route) {
     const seq = ++routeSeq;
-    if (next.name !== 'library' && !isViewLoaded(next.name)) {
+    if (next.name !== 'today' && !isViewLoaded(next.name)) {
       await preloadView(next.name);
       if (seq !== routeSeq) return;
     }
@@ -224,7 +628,7 @@
   }
 
   function navigate(hashPath: string) {
-    const targetHash = hashPath.startsWith('#') ? hashPath : `#${hashPath}`;
+    const targetHash = normalizeHashTarget(hashPath);
     if (window.location.hash === targetHash) {
       void applyRoute(parseHash(targetHash));
     } else {
@@ -232,21 +636,151 @@
     }
   }
 
-  function goToAccountSettings() {
-    settingsFocus = 'account';
-    navigate('/settings');
+  function openArticle(id: string, page?: number) {
+    const base = `/read/${encodeURIComponent(id)}`;
+    navigate(page && page > 1 ? `${base}?page=${page}` : base);
   }
+
+  function openSpace(id: string, tab?: string, mode?: 'sprint') {
+    const base = `/spaces/${encodeURIComponent(id)}`;
+    const params = new URLSearchParams();
+    if (tab) params.set('tab', tab);
+    if (mode) params.set('mode', mode);
+    const query = params.toString();
+    navigate(query ? `${base}?${query}` : base);
+  }
+
+  function goToSettings(focus?: SettingsFocus) {
+    navigate(focus ? `/settings?tab=${focus}` : '/settings');
+  }
+
+  function updateSpaceRoute(spaceId: string, tab?: string, mode?: 'sprint') {
+    const cleanTab = tab?.trim();
+    const params = new URLSearchParams();
+    if (cleanTab) params.set('tab', cleanTab);
+    if (mode === 'sprint') params.set('mode', 'sprint');
+    const query = params.toString();
+    const targetHash = `#/spaces/${encodeURIComponent(spaceId)}${query ? `?${query}` : ''}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+    if (route.name === 'space-detail' && route.id === spaceId) {
+      route = {
+        name: 'space-detail',
+        id: spaceId,
+        ...(cleanTab ? { tab: cleanTab } : {}),
+        ...(mode === 'sprint' ? { mode: 'sprint' as const } : {})
+      };
+    }
+    saveSectionRoute('spaces', targetHash);
+  }
+
+  function handleSpaceTabChange(spaceId: string, tab: string) {
+    const mode = route.name === 'space-detail' && route.id === spaceId ? route.mode : undefined;
+    updateSpaceRoute(spaceId, tab, mode);
+  }
+
+  function handleSpaceModeChange(spaceId: string, mode: 'continuous' | 'sprint') {
+    const tab = route.name === 'space-detail' && route.id === spaceId ? route.tab : undefined;
+    updateSpaceRoute(spaceId, tab, mode === 'sprint' ? 'sprint' : undefined);
+  }
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return target.isContentEditable;
+  }
+
+  interface Destination {
+    name: Route['name'];
+    label: string;
+    icon: IconName;
+    hash: string;
+  }
+
+  interface SpaceDestination extends Destination {
+    section: SectionKey;
+  }
+
+  // Five spaces. Review, search and conversion stay in the background (utilities, ⌘K, in-context links).
+  const spacesNav: SpaceDestination[] = [
+    { name: 'today', section: 'today', label: '今天', icon: 'today', hash: '#/' },
+    { name: 'spaces', section: 'spaces', label: '课程', icon: 'spaces', hash: '#/spaces' },
+    { name: 'library', section: 'english', label: '英语', icon: 'english', hash: '#/reading' },
+    { name: 'exam', section: 'exam', label: '备考', icon: 'exam', hash: '#/exam' },
+    { name: 'footprints', section: 'footprints', label: '足迹', icon: 'footprints', hash: '#/footprints' }
+  ];
+
+  const utilityNav: Destination[] = [
+    { name: 'review', label: '复习', icon: 'review', hash: '#/review' },
+    { name: 'search', label: '检索', icon: 'search', hash: '#/search' },
+    { name: 'convert', label: '文档转换', icon: 'convert', hash: '#/convert' }
+  ];
+
+  interface SubTab {
+    key: string;
+    name: Route['name'];
+    label: string;
+    icon: IconName;
+    hash: string;
+  }
+
+  const englishTabs: SubTab[] = [
+    { key: 'library', name: 'library', label: '书架', icon: 'library', hash: '#/reading' },
+    { key: 'sites', name: 'sites', label: '发现', icon: 'compass', hash: '#/sites' },
+    { key: 'words', name: 'words', label: '词本', icon: 'words', hash: '#/words' },
+    { key: 'english', name: 'english', label: '训练', icon: 'pen', hash: '#/english' }
+  ];
+
+  const footprintTabs: SubTab[] = [
+    { key: 'questions', name: 'footprints', label: '我的问题', icon: 'question', hash: '#/footprints' },
+    { key: 'insights', name: 'footprints', label: '洞察与成长', icon: 'brain', hash: '#/footprints?tab=insights' },
+    { key: 'notes', name: 'footprints', label: '知识库', icon: 'note', hash: '#/footprints?tab=notes' },
+    { key: 'timeline', name: 'timeline', label: '时间线', icon: 'timeline', hash: '#/timeline' },
+    { key: 'analytics', name: 'analytics', label: '统计', icon: 'analytics', hash: '#/analytics' }
+  ];
+
+  let activeSubTabKey = $derived.by(() => {
+    if (route.name === 'footprints') return route.tab ?? 'questions';
+    return route.name;
+  });
+
+  let subTabs = $derived<SubTab[] | null>(
+    isReader ? null : currentSection === 'english' ? englishTabs : currentSection === 'footprints' ? footprintTabs : null
+  );
+
+  function warm(name: Route['name']) {
+    if (name !== 'today') void preloadView(name);
+  }
+
+  let dueBadgeText = $derived(dueTotal > 0 ? (dueTotal > 99 ? '99+' : String(dueTotal)) : null);
+  let alertBadgeText = $derived(
+    unreadAlerts > 0 ? (unreadAlerts > 99 ? '99+' : String(unreadAlerts)) : null
+  );
+
+  // Route-driven side effects: lazy-load the active view and remember the visit.
+  $effect(() => {
+    const activeRoute = route;
+    if (activeRoute.name !== 'today') {
+      void untrack(() => preloadView(activeRoute.name));
+    }
+    trackRouteVisit(activeRoute);
+  });
 
   $effect(() => {
     if ('scrollRestoration' in history) {
       history.scrollRestoration = 'manual';
     }
-    if (route.name !== 'library') {
-      void preloadView(route.name);
-    }
 
     let alive = true;
-    void ensureSampleArticle().then(() => refreshNavCounts());
+    void ensureSampleArticle()
+      .then(() => Promise.all([refreshNavCounts(), refreshAlerts(true)]))
+      .catch(() => {
+        void refreshNavCounts();
+        void refreshAlerts(false);
+      });
+
     void getCurrentUser()
       .then((u) => {
         if (alive) accountUser = u;
@@ -254,11 +788,33 @@
       .catch(() => {
         if (alive) accountUser = null;
       });
+
     const unsubWords = onWordsChanged(() => {
       void refreshNavCounts();
+      scheduleAlertRefresh();
+    });
+    const unsubFlashcards = onFlashcardsChanged(() => {
+      void refreshNavCounts();
+      scheduleAlertRefresh();
     });
     const unsubStats = onStatsChanged(() => {
       void refreshNavCounts();
+    });
+    const unsubSpaces = onSpacesChanged(() => {
+      scheduleAlertRefresh();
+    });
+    const unsubPlanner = onPlannerChanged(() => {
+      scheduleAlertRefresh();
+    });
+    const unsubProviders = onProvidersChanged(() => {
+      scheduleAlertRefresh();
+    });
+    const unsubTrash = onTrashChanged(() => {
+      void refreshNavCounts();
+      scheduleAlertRefresh();
+    });
+    const unsubNotifications = onNotificationsChanged(() => {
+      void refreshAlerts(false);
     });
     const unsubAccount = onAccountChanged((u) => {
       accountUser = u;
@@ -274,7 +830,53 @@
     const onHashChange = () => {
       void applyRoute(parseHash(window.location.hash));
     };
+
+    const onGlobalKeydown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (paletteOpen) {
+          e.preventDefault();
+          paletteOpen = false;
+          return;
+        }
+        if (isEditableTarget(e.target)) return;
+        e.preventDefault();
+        moreDialog?.close();
+        paletteOpen = true;
+        return;
+      }
+    };
+
+    // Global IME rule: Enter confirms candidates during composition and a browser may emit a
+    // stray Enter right after compositionend. Swallow that short window on every text control so
+    // forms, searches and chat send only after the user really intends to submit.
+    let imeComposing = false;
+    let imeEndedAt = 0;
+    const isImeTextTarget = (target: EventTarget | null): target is HTMLElement =>
+      target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    const onCompositionStart = (e: CompositionEvent) => {
+      if (isImeTextTarget(e.target)) imeComposing = true;
+    };
+    const onCompositionEnd = (e: CompositionEvent) => {
+      if (!isImeTextTarget(e.target)) return;
+      imeComposing = false;
+      imeEndedAt = Date.now();
+    };
+    const onImeKeyDownCapture = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !isImeTextTarget(e.target)) return;
+      if (e.isComposing || imeComposing) return;
+      if (Date.now() - imeEndedAt < 400) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('keydown', onGlobalKeydown);
+    window.addEventListener('compositionstart', onCompositionStart, true);
+    window.addEventListener('compositionend', onCompositionEnd, true);
+    window.addEventListener('keydown', onImeKeyDownCapture, true);
 
     // Preload reader and word card during browser idle time so first open/click feels instant
     const win = window as Window & {
@@ -292,52 +894,47 @@
     return () => {
       alive = false;
       unsubWords();
+      unsubFlashcards();
       unsubStats();
+      unsubSpaces();
+      unsubPlanner();
+      unsubProviders();
+      unsubTrash();
+      unsubNotifications();
       unsubAccount();
       unsubSync();
       clearInterval(syncClock);
+      if (alertDebounceTimer !== null) clearTimeout(alertDebounceTimer);
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('keydown', onGlobalKeydown);
+      window.removeEventListener('compositionstart', onCompositionStart, true);
+      window.removeEventListener('compositionend', onCompositionEnd, true);
+      window.removeEventListener('keydown', onImeKeyDownCapture, true);
       if (idleId && typeof win.cancelIdleCallback === 'function') {
         win.cancelIdleCallback(idleId);
       }
       if (timerId !== null) clearTimeout(timerId);
     };
   });
-
-  type NavId = 'library' | 'sites' | 'words' | 'review' | 'settings';
-
-  const NAV_ITEMS: { id: NavId; label: string; hash: string; icon: IconName }[] = [
-    { id: 'library', label: '书架', hash: '#/', icon: 'library' },
-    { id: 'sites', label: '发现', hash: '#/sites', icon: 'compass' },
-    { id: 'words', label: '词本', hash: '#/words', icon: 'words' },
-    { id: 'review', label: '复习', hash: '#/review', icon: 'review' },
-    { id: 'settings', label: '设置', hash: '#/settings', icon: 'settings' }
-  ];
-
-  function isNavActive(id: string): boolean {
-    if (id === 'library') return route.name === 'library' || route.name === 'read';
-    return route.name === id;
-  }
-
-  function badgeValue(id: NavId): string | null {
-    if (id === 'words' && savedCount > 0) {
-      return savedCount > 999 ? '999+' : String(savedCount);
-    }
-    if (id === 'review' && due > 0) {
-      return due > 99 ? '99+' : String(due);
-    }
-    return null;
-  }
 </script>
 
-<div class="app-shell">
-  {#if route.name !== 'read'}
+<div class="app-shell" class:is-reader={isReader}>
+  {#if showSolarJourney}
+    <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
+  {/if}
+
+  {#if !isReader}
     <header class="topbar">
-      <div class="topbar-in">
-        <div class="brand">
-          <a href="#/" class="logo" aria-label="Learning OS 首页">
-            Learning <span class="os">OS</span>
-          </a>
+      <div class="brand">
+        <a href="#/" class="logo" aria-label="Learning OS 首页">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#2362d8"/>
+            <path d="M6 9q5-1 9 2v13q-4-3-9-2Z" fill="white"/>
+            <path d="M17 11q4-3 9-2v13q-5-1-9 2Z" fill="#bcdcff"/>
+            <path d="M18 9q1-4 6-4-1 3-6 4" fill="white"/>
+          </svg>
+          Learning OS
+        </a>
           {#if syncIndicator}
             <button
               type="button"
@@ -348,7 +945,7 @@
               class:is-offline={syncIndicator.state === 'offline'}
               title={syncIndicator.label}
               aria-label={syncIndicator.label}
-              onclick={goToAccountSettings}
+              onclick={() => goToSettings('account')}
               onmouseenter={() => void preloadView('settings')}
               onfocusin={() => void preloadView('settings')}
             >
@@ -356,233 +953,367 @@
             </button>
           {/if}
           {#if !offline.online}
-            <span class="offline-badge" role="status" title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网">离线</span>
-          {/if}
-        </div>
-
-        <nav class="pill-nav" aria-label="主导航">
-          {#each NAV_ITEMS as item}
-            {@const active = isNavActive(item.id)}
-            {@const count = badgeValue(item.id)}
-            <a
-              href={item.hash}
-              class="nav-link"
-              class:on={active}
-              aria-current={active ? 'page' : undefined}
-              onmouseenter={() => {
-                if (item.id !== 'library') void preloadView(item.id);
-              }}
-              onfocusin={() => {
-                if (item.id !== 'library') void preloadView(item.id);
-              }}
+            <span
+              class="offline-badge"
+              role="status"
+              title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网"
             >
-              <Icon name={item.icon} size={16} />
-              <span>{item.label}</span>
-              {#if count}
-                <span class="count">{count}</span>
-              {/if}
+              离线
+            </span>
+          {/if}
+      </div>
+      <button class="jump" title="快速跳转与命令" aria-label="快速跳转与命令" onclick={() => (paletteOpen = true)}>
+        <Icon name="command" size={16} /><span>快速跳转</span><kbd>{cmdShortcutLabel}</kbd>
+      </button>
+      <nav class="side-nav" aria-label="主导航">
+        <div class="nav-group">
+          {#each spacesNav as item}
+            <a class="destination" href={item.hash} aria-current={currentSection === item.section ? 'page' : undefined}
+              onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
+              <Icon name={item.icon} size={18} />{item.label}
             </a>
           {/each}
-        </nav>
+        </div>
+        <div class="nav-group is-quiet">
+          {#each utilityNav as item}
+            <a class="destination" href={item.hash} aria-current={item.name === route.name ? 'page' : undefined}
+              onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
+              <Icon name={item.icon} size={16} />{item.label}
+              {#if item.name === 'review' && dueBadgeText}<b>{dueBadgeText}</b>{/if}
+            </a>
+          {/each}
+        </div>
+      </nav>
+      <div class="utilities">
+        <a class="destination" href="#/notifications" aria-label="消息提醒" aria-current={route.name === 'notifications' ? 'page' : undefined}>
+          <Icon name="bell" size={18} /><span>消息提醒</span>
+          {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+        </a>
+        <a class="destination" href="#/settings" aria-label="设置" aria-current={currentSection === 'settings' ? 'page' : undefined}>
+          <Icon name="settings" size={18} /><span>设置</span>
+        </a>
       </div>
     </header>
   {/if}
 
   <main class="main-area">
-    {#if route.name === 'library'}
-      <LibraryView
-        onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
+    {#if subTabs}
+      <nav class="reading-tabs" aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
+        {#each subTabs as tab (tab.key)}
+          <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
+            onmouseenter={() => warm(tab.name)} onfocus={() => warm(tab.name)}>
+            <Icon name={tab.icon} size={16} />{tab.label}
+          </a>
+        {/each}
+      </nav>
+    {/if}
+    {#if route.name === 'today'}
+      <TodayView
+        onOpenArticle={openArticle}
+        onOpenSpace={openSpace}
+        onNavigate={navigate}
         onGoReview={() => navigate('/review')}
-        onGoSettings={(focus) => {
-          settingsFocus = focus ?? null;
-          navigate('/settings');
-        }}
+        onPreloadReader={preloadReaderBundle}
+        onPreloadReview={() => void preloadView('review')}
+        onPreloadSpaces={() => void preloadView('spaces')}
+      />
+    {:else if route.name === 'library' && LoadedLibrary}
+      <LoadedLibrary
+        onOpenArticle={openArticle}
+        onOpenSpace={openSpace}
+        onGoReview={() => navigate('/review')}
+        onGoSettings={goToSettings}
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSettings={() => void preloadView('settings')}
       />
     {:else if route.name === 'read' && LoadedReader}
       <LoadedReader
-        articleId={route.id}
-        onBack={() => navigate('/')}
-        onGoSettings={(focus) => {
-          settingsFocus = focus ?? null;
-          navigate('/settings');
+        articleId={activeArticleId}
+        initialPage={activeArticlePage}
+        backLabel={readerOrigin.label}
+        onBack={() => navigate(readerOrigin.hash)}
+        onGoSettings={goToSettings}
+        onOpenSpace={openSpace}
+      />
+    {:else if route.name === 'spaces' && LoadedSpaces}
+      <LoadedSpaces onGoCards={() => navigate('/review?tab=cards')} onOpenSpace={openSpace} create={route.create} />
+    {:else if route.name === 'space-detail' && LoadedSpaceDetail}
+      <LoadedSpaceDetail
+        spaceId={activeSpaceId}
+        initialTab={activeSpaceTab}
+        initialMode={activeSpaceMode}
+        onBack={() => navigate('/spaces')}
+        onOpenArticle={openArticle}
+        onGoSettings={goToSettings}
+        onGoReview={() => navigate('/review?tab=cards')}
+        onTabChange={(tab: string) => handleSpaceTabChange(activeSpaceId, tab)}
+        onModeChange={(mode) => handleSpaceModeChange(activeSpaceId, mode)}
+        onOpenLesson={(id: string) => navigate(`/lessons/${encodeURIComponent(id)}`)}
+      />
+    {:else if route.name === 'review' && LoadedReview}
+      <LoadedReview
+        tab={route.tab}
+        onSwitch={(tab) => navigate(tab === 'all' ? '/review' : `/review?tab=${tab}`)}
+        onOpenArticle={openArticle}
+        onGoLibrary={() => navigate('/reading')}
+        onReviewed={() => {
+          void refreshNavCounts();
+          scheduleAlertRefresh();
         }}
       />
     {:else if route.name === 'words' && LoadedWords}
-      <LoadedWords onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)} />
-    {:else if route.name === 'review' && LoadedReview}
-      <LoadedReview
-        onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
-        onGoLibrary={() => navigate('/')}
-        onReviewed={() => void refreshNavCounts()}
-      />
-    {:else if route.name === 'settings' && LoadedSettings}
-      <LoadedSettings
-        focusSection={settingsFocus}
-        onFocusHandled={() => (settingsFocus = null)}
-      />
+      <LoadedWords onOpenArticle={(id) => openArticle(id)} />
     {:else if route.name === 'sites' && LoadedSites}
       <LoadedSites />
-    {:else if route.name === 'privacy' && LoadedPrivacy}
-      <LoadedPrivacy onBack={() => navigate(privacyBackHash)} />
+    {:else if route.name === 'timeline' && LoadedTimeline}
+      <LoadedTimeline onNavigate={navigate} />
+    {:else if route.name === 'analytics' && LoadedAnalytics}
+      <LoadedAnalytics onNavigate={navigate} onOpenSpace={openSpace} />
+    {:else if route.name === 'notifications' && LoadedNotifications}
+      <LoadedNotifications
+        onNavigate={navigate}
+        onUpdated={() => void refreshAlerts(false)}
+      />
+    {:else if route.name === 'search' && LoadedSearch}
+      <LoadedSearch onNavigate={navigate} />
+    {:else if route.name === 'convert' && LoadedConvert}
+      <LoadedConvert onOpenArticle={openArticle} onOpenSpace={openSpace} />
+    {:else if route.name === 'settings' && LoadedSettings}
+      <LoadedSettings
+        group={route.focus}
+        focusSection={settingsFocus}
+        onFocusHandled={() => (settingsFocus = null)}
+        onNavigate={navigate}
+      />
     {:else if route.name === 'import' && LoadedImport}
       <LoadedImport
-        onOpenArticle={(id) => navigate(`/read/${encodeURIComponent(id)}`)}
-        onGoLibrary={() => navigate('/')}
-        onGoSettings={() => navigate('/settings')}
+        onOpenArticle={(id) => openArticle(id)}
+        onGoLibrary={() => navigate('/reading')}
+        onGoSettings={() => goToSettings('bookmarklet')}
       />
+    {:else if route.name === 'privacy' && LoadedPrivacy}
+      <LoadedPrivacy onBack={() => navigate(privacyBackHash)} />
+    {:else if route.name === 'lesson' && LoadedLesson}
+      {#key route.id}
+        <LoadedLesson
+          lessonId={route.id}
+          onBack={(spaceId: string) => openSpace(spaceId, 'lessons')}
+          onOpenArticle={openArticle}
+          onGoSettings={goToSettings}
+          onNavigate={navigate}
+        />
+      {/key}
+    {:else if route.name === 'english' && LoadedEnglish}
+      <LoadedEnglish
+        tab={route.tab}
+        onTabChange={(tab: string) => navigate(`/english?tab=${tab}`)}
+        onOpenArticle={openArticle}
+        onGoSettings={goToSettings}
+      />
+    {:else if route.name === 'exam' && LoadedExam}
+      <LoadedExam
+        planId={route.id}
+        create={route.create}
+        onNavigate={navigate}
+        onOpenArticle={openArticle}
+        onOpenSpace={openSpace}
+        onGoSettings={goToSettings}
+      />
+    {:else if route.name === 'footprints' && LoadedFootprints}
+      <LoadedFootprints
+        tab={route.tab ?? 'questions'}
+        noteId={route.noteId}
+        inquiryId={route.inquiryId}
+        onNavigate={navigate}
+        onOpenArticle={openArticle}
+        onGoSettings={goToSettings}
+      />
+    {:else}
+      <div class="view-loading" role="status" aria-live="polite">
+        正在加载页面…
+      </div>
     {/if}
   </main>
+
+  <CommandPalette
+    open={paletteOpen}
+    onClose={() => (paletteOpen = false)}
+    onNavigate={navigate}
+  />
 
   {#if offline.updateReady}
     <div class="update-toast" role="status" aria-live="polite">
       <span>Learning OS 有新版本</span>
-      <button type="button" class="update-btn" onclick={applyUpdate}>刷新并更新</button>
-      <button type="button" class="update-later" aria-label="稍后更新" onclick={() => (offline.updateReady = false)}>
+      <button type="button" class="update-btn" onclick={applyUpdate} disabled={offline.updating}>
+        {offline.updating ? '正在更新…' : '刷新并更新'}
+      </button>
+      <button
+        type="button"
+        class="update-later"
+        aria-label="稍后更新"
+        onclick={() => (offline.updateReady = false)}
+      >
         <Icon name="close" size={14} />
       </button>
     </div>
   {/if}
 
+  <dialog bind:this={moreDialog} class="more-sheet" aria-label="更多功能">
+    <div class="sheet-title">
+      <strong>更多功能</strong>
+      <button class="icon-btn" aria-label="关闭" onclick={() => moreDialog.close()}><Icon name="close" /></button>
+    </div>
+    <div class="group-label">随手</div>
+    <div class="sheet-links">
+      {#each utilityNav as item}
+        <a class="destination" href={item.hash} onclick={() => moreDialog.close()}>
+          <Icon name={item.icon} />{item.label}
+          {#if item.name === 'review' && dueBadgeText}<b>{dueBadgeText}</b>{/if}
+        </a>
+      {/each}
+    </div>
+    <div class="group-label">个人</div>
+    <div class="sheet-links">
+      <a class="destination" href="#/notifications" onclick={() => moreDialog.close()}>
+        <Icon name="bell" />消息提醒{#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+      </a>
+      <a class="destination" href="#/settings" onclick={() => moreDialog.close()}><Icon name="settings" />设置</a>
+    </div>
+    <button class="btn" onclick={() => { moreDialog.close(); paletteOpen = true; }}>
+      <Icon name="command" size={16} />快速跳转与命令
+    </button>
+  </dialog>
+
   <nav class="bottom-tabs" aria-label="主导航">
-    {#each NAV_ITEMS as item}
-      {@const active = isNavActive(item.id)}
-      {@const count = badgeValue(item.id)}
+    {#each spacesNav as item}
       <a
         href={item.hash}
         class="tab-item"
-        class:is-active={active}
-        aria-current={active ? 'page' : undefined}
-        ontouchstart={() => {
-          if (item.id !== 'library') void preloadView(item.id);
-        }}
+        class:is-active={currentSection === item.section}
+        aria-current={currentSection === item.section ? 'page' : undefined}
+        ontouchstart={() => warm(item.name)}
       >
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
-          {#if count}
-            <span class="tab-badge" class:is-due={item.id === 'review'}>{count}</span>
-          {/if}
         </span>
         <span class="tab-label">{item.label}</span>
       </a>
     {/each}
+
+    <button
+      type="button"
+      class="tab-item"
+      class:is-active={currentSection === 'utility' || currentSection === 'settings'}
+      aria-haspopup="dialog"
+      onclick={() => moreDialog.showModal()}
+    >
+      <span class="tab-icon-wrap">
+        <Icon name="more" size={19} />
+        {#if dueBadgeText}
+          <span class="tab-badge is-due">{dueBadgeText}</span>
+        {:else if unreadAlerts > 0}
+          <span class="tab-dot" aria-hidden="true"></span>
+        {/if}
+      </span>
+      <span class="tab-label">更多</span>
+    </button>
   </nav>
 </div>
 
 <style>
   .app-shell {
-    position: relative;
+    --tabbar-height: 60px;
+    --side: clamp(208px, 16vw, 252px);
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
-    width: 100%;
+    position: relative;
+    isolation: isolate;
   }
-
+  .app-shell:not(.is-reader) {
+    padding-left: var(--side);
+    --content-max: 1280px;
+    --page-gutter: clamp(22px, 3.6vw, 58px);
+    --glass-fill: var(--paper-2);
+    --glass-fill-hover: var(--paper-2);
+    --glass-edge: color-mix(in srgb, var(--rule) 76%, transparent);
+    --glass-edge-hover: var(--rule-strong);
+    --glass-blur: 0px;
+    --radius-card: 16px;
+    background: color-mix(in srgb, var(--paper) 46%, var(--paper-2));
+  }
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 25;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper-2);
+    width: var(--side);
+    padding: 28px 16px 18px;
+    border-right: 1px solid var(--glass-edge);
+    gap: 25px;
   }
-
-  .topbar-in {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 12px 48px;
+  .brand, .logo, .destination, .jump, .reading-tabs, .reading-tabs a {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .logo {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--serif);
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--ink);
     text-decoration: none;
-    white-space: nowrap;
-  }
-
-  .logo:hover {
-    text-decoration: none;
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
     gap: 10px;
+  }
+  .brand { padding-left: 7px; gap: 3px; flex-wrap: wrap; }
+  .logo { font-size: 20px; font-weight: 750; letter-spacing: -0.75px; }
+  .sync-dot-btn { padding: 6px; }
+  .sync-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: #2ba882; }
+  .is-syncing .sync-dot { background: var(--accent); }
+  .is-offline .sync-dot { background: var(--ink-3); }
+  .is-error .sync-dot, .is-warn .sync-dot { background: var(--danger); }
+  .offline-badge { font-size: 11px; color: var(--ink-2); }
+  .jump {
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--ink-2);
+    background: color-mix(in srgb, var(--paper) 66%, var(--paper-2));
+    flex-shrink: 0;
+  }
+  kbd { font: 11px var(--sans); padding: 0 4px; background: var(--paper-2); border: 1px solid var(--rule); margin-left: auto; border-radius: 4px; }
+  .nav-group + .nav-group { margin-top: 24px; }
+  .nav-group.is-quiet { padding-top: 14px; border-top: 1px solid var(--glass-edge); }
+  .nav-group.is-quiet .destination { height: 36px; font-size: 13px; color: var(--ink-3); }
+  .nav-group.is-quiet .destination[aria-current] { color: var(--green-700); }
+  .group-label { color: var(--ink-3); font-size: 12px; padding: 0 13px 6px; }
+  .destination {
+    position: relative;
+    height: 42px;
+    padding: 0 13px;
+    gap: 13px;
+    font-size: 14px;
+    color: var(--ink-2);
+    border-radius: 9px;
+    margin-block: 2px;
+  }
+  .destination:hover, .jump:hover { background: var(--nav-hover); color: var(--ink); }
+  .destination[aria-current] { background: var(--primary-wash); color: var(--green-700); font-weight: 650; }
+  .destination b { margin-left: auto; padding: 0 7px; color: var(--btn-fg); background: var(--btn-bg); font-size: 11px; border-radius: 20px; }
+  .utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
+  .reading-tabs { width: 100%; max-width: var(--content-max); padding: 22px var(--page-gutter) 0; margin: auto; gap: 24px; }
+  .reading-tabs a { color: var(--ink-2); font-size: 14px; gap: 7px; padding: 10px 0; border-bottom: 2px solid transparent; }
+  .reading-tabs a[aria-current], .reading-tabs a:hover { color: var(--green-700); border-color: currentColor; font-weight: 600; }
+  .main-area {
+    position: relative;
+    flex: 1;
     min-width: 0;
   }
 
-  .sync-dot-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 99px;
-    flex-shrink: 0;
-    transition: background-color var(--duration-fast) ease;
-  }
-
-  .sync-dot-btn:hover {
-    background: var(--green-wash);
-  }
-
-  .sync-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--success);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 22%, transparent);
-  }
-
-  .sync-dot-btn.is-syncing .sync-dot {
-    width: 12px;
-    height: 12px;
-    background: transparent;
-    border: 2px solid color-mix(in srgb, var(--green-700) 28%, transparent);
-    border-top-color: var(--green-700);
-    box-shadow: none;
-    animation: sync-dot-spin 0.75s linear infinite;
-  }
-
-  .sync-dot-btn.is-error .sync-dot {
-    background: var(--danger);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 24%, transparent);
-  }
-
-  .sync-dot-btn.is-warn .sync-dot {
-    background: var(--brass);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--brass) 26%, transparent);
-  }
-
-  .sync-dot-btn.is-offline .sync-dot {
-    background: var(--ink-3);
-    box-shadow: none;
-  }
-
-  @keyframes sync-dot-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .offline-badge {
-    font-size: 12px;
-    font-weight: 600;
-    padding: 2px 9px;
-    border-radius: 99px;
-    background: var(--brass-wash);
-    color: var(--green-800);
-    box-shadow: inset 0 0 0 1px var(--brass-soft);
-    cursor: help;
+  .view-loading {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 64px 24px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--ink-3);
   }
 
   .update-toast {
@@ -593,12 +1324,12 @@
     z-index: 60;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 10px 10px 18px;
-    border-radius: 14px;
+    gap: 10px;
+    padding: 8px 8px 8px 18px;
+    border-radius: 16px;
     background: var(--card);
     color: var(--ink);
-    border: 1px solid var(--rule);
+    border: var(--hairline, 1px) solid var(--rule);
     box-shadow: 0 18px 40px -18px rgba(20, 20, 40, 0.45);
     font-size: 14px;
     white-space: nowrap;
@@ -606,7 +1337,7 @@
 
   .update-btn {
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 8px 14px;
     font: inherit;
     font-weight: 600;
@@ -617,6 +1348,11 @@
 
   .update-btn:hover {
     background: var(--btn-hover-bg);
+  }
+
+  .update-btn:disabled {
+    opacity: 0.7;
+    cursor: default;
   }
 
   .update-later {
@@ -635,122 +1371,59 @@
     background: var(--surface-subtle, var(--paper));
   }
 
-  @media (max-width: 719px) {
-    .update-toast {
-      bottom: calc(var(--tabbar-height, 58px) + 14px);
-    }
-  }
-
-  .logo .os {
-    position: relative;
-    color: var(--green-700);
-    font-style: italic;
-  }
-
-  .logo .os::after {
-    content: '';
-    position: absolute;
-    left: -2px;
-    right: -3px;
-    bottom: 1px;
-    height: 3px;
-    border-radius: 3px;
-    background: var(--brass);
-    transform: rotate(-2deg);
-  }
-
-  .pill-nav {
-    display: flex;
-    gap: 6px;
-    background: var(--nav-bg);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid var(--nav-border);
-    padding: 5px;
-    border-radius: 99px;
-    box-shadow: 0 8px 24px -16px rgba(40, 40, 80, 0.35);
-  }
-
-  .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 18px;
-    border-radius: 99px;
-    color: var(--ink-2);
-    text-decoration: none;
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .nav-link:hover {
+  .more-sheet {
+    margin: auto auto 0;
+    width: min(100%, 540px);
+    max-width: 100%;
+    border: none;
+    border-radius: 20px 20px 0 0;
+    background: var(--paper-2);
     color: var(--ink);
-    background: var(--nav-hover);
-    text-decoration: none;
+    padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
   }
-
-  .nav-link.on {
-    background: var(--nav-active-bg);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: var(--nav-active-shadow);
-  }
-
-  .nav-link.on :global(svg) {
-    color: var(--green-700);
-  }
-
-  .count {
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1.5;
-    color: var(--green-800);
-    background: var(--green-wash);
-    padding: 0 7px;
-    border-radius: 99px;
-  }
-
-  .main-area {
-    flex: 1;
-    min-width: 0;
-  }
-
+  .more-sheet::backdrop { background: #101e3466; }
+  .sheet-title { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+  .more-sheet .group-label { padding: 16px 0 4px; }
+  .sheet-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sheet-links .destination { padding-inline: 10px; gap: 8px; background: var(--paper); }
+  .sheet-links b { padding: 0 4px; }
+  .more-sheet .btn { margin-top: 20px; width: 100%; }
   .bottom-tabs {
     display: none;
   }
 
-  @media (max-width: 960px) {
-    .topbar-in {
-      padding: 12px 24px;
-    }
-
-    .nav-link {
-      padding: 7px 14px;
-    }
+  @media print {
+    .app-shell:not(.is-reader) { padding-left: 0; }
+    .reading-tabs { display: none; }
   }
-
-  @media (max-width: 719px) {
+  @media (min-width: 720px) {
+    .is-reader .bottom-tabs { display: none; }
+    .is-reader .main-area { padding-bottom: 0; }
+  }
+  @media (max-width: 900px) {
+    .app-shell:not(.is-reader) { padding-left: 0; --page-gutter: 18px; }
     .topbar {
-      position: static;
+      position: relative;
+      flex-direction: row;
+      align-items: center;
+      width: 100%;
+      border: none;
+      border-bottom: 1px solid var(--rule);
+      padding: 8px 12px;
+      gap: 2px;
+      overflow: visible;
     }
-
-    .topbar-in {
-      padding: 14px 16px 2px;
-    }
-
-    .pill-nav {
-      display: none;
-    }
-
-    .main-area {
-      padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
-    }
-
+    .logo { font-size: 17px; gap: 7px; }
+    .logo svg { width: 25px; height: 25px; }
+    .side-nav, .utilities span, .jump span, kbd { display: none; }
+    .utilities { display: flex; margin: 0; padding: 0; border: none; }
+    .jump { margin-left: auto; background: none; }
+    .destination { padding: 10px; height: 36px; margin: 0; }
+    .destination b { position: absolute; top: 0; right: -4px; font-size: 9px; padding: 0 4px; }
+    .main-area { padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom)); }
+    .update-toast { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
+    .reading-tabs { padding-top: 10px; justify-content: space-around; gap: 4px; }
+    .reading-tabs a { font-size: 13px; gap: 4px; }
     .bottom-tabs {
       position: fixed;
       left: 0;
@@ -759,12 +1432,12 @@
       z-index: 35;
       height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
       padding-bottom: env(safe-area-inset-bottom);
-      background: var(--nav-bg);
+      background: var(--paper-2);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid var(--rule);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
     }
 
     .tab-item {
@@ -812,6 +1485,17 @@
     .tab-badge.is-due {
       background: var(--btn-bg);
       color: var(--btn-fg);
+    }
+
+    .tab-dot {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 0 1.5px var(--paper);
     }
   }
 </style>

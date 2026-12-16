@@ -1,6 +1,7 @@
-import { abortIfNeeded, aiConfigured, complete, getAiSettings, parseAiJson } from './ai';
+import { resolveTierProvider } from './model-tiers';
+import { abortIfNeeded, aiConfigured, complete, parseAiJson } from './ai';
 import { db } from './db';
-import { AiError, type AiSettings, type TranslationEngines, type TranslationResult } from './types';
+import { AiError, type AiProviderConfig, type TranslationEngines, type TranslationResult } from './types';
 
 const MAX_SELECTION_LENGTH = 2000;
 const MAX_CACHE_ENTRIES = 2000;
@@ -109,12 +110,12 @@ async function saveCache(source: string, result: TranslationResult, signal?: Abo
   return result;
 }
 
-async function translateWithAi(settings: AiSettings, selection: string, context?: string, signal?: AbortSignal): Promise<TranslationResult> {
+async function translateWithAi(settings: AiProviderConfig, selection: string, context?: string, signal?: AbortSignal): Promise<TranslationResult> {
   const maxTokens = Math.min(1500, Math.max(200, Math.ceil(selection.length * 1.5)));
   const content = await complete(settings, [
     { role: 'system', content: TRANSLATION_PROMPT },
     { role: 'user', content: JSON.stringify({ text: selection, context }) }
-  ], maxTokens, signal);
+  ], maxTokens, signal, { feature: 'translate', providerId: settings.id });
   const result = parseAiJson(content);
   if (!result) throw new AiError('parse', 'AI 没有返回有效的 JSON 译文');
   const translation = result.translation;
@@ -171,7 +172,7 @@ export async function translateText(text: string, context?: string, signal?: Abo
   const source = selection.replace(/\s+/g, ' ');
 
   let aiError: AiError | undefined;
-  const settings = getAiSettings();
+  const settings = resolveTierProvider('light', 'translate');
   if (settings?.apiKey?.trim()) {
     const cached = await readCache(source, 'ai');
     abortIfNeeded(signal);

@@ -1,7 +1,72 @@
+import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
+import { getArticleBlob, getArticlePages, listArticles, updateArticleMeta } from '../articles';
+import { db } from '../db';
 import { bookmarkletSource, importFile, importHtml, importText, listenForBookmarklet } from './index';
 import { ImportError } from './errors';
 import articleHtml from './fixtures/article.html?raw';
+
+const textEncoder = new TextEncoder();
+
+function buildMinimalZip(entries: Array<{ name: string; content: string }>): ArrayBuffer {
+  const localParts: Uint8Array[] = [];
+  const cdParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const item of entries) {
+    const nameBytes = textEncoder.encode(item.name);
+    const raw = textEncoder.encode(item.content);
+    const compressed = new Uint8Array(deflateRawSync(raw));
+
+    const lfh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lfh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 8, true);
+    lv.setUint32(18, compressed.length, true);
+    lv.setUint32(22, raw.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lfh.set(nameBytes, 30);
+
+    const cdh = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cdh.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 8, true);
+    cv.setUint32(20, compressed.length, true);
+    cv.setUint32(24, raw.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cdh.set(nameBytes, 46);
+
+    localParts.push(lfh, compressed);
+    cdParts.push(cdh);
+    offset += lfh.length + compressed.length;
+  }
+
+  const cdOffset = offset;
+  let cdSize = 0;
+  for (const p of cdParts) cdSize += p.length;
+
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, cdOffset, true);
+
+  const out = new Uint8Array(cdOffset + cdSize + eocd.length);
+  let cursor = 0;
+  for (const p of [...localParts, ...cdParts, eocd]) {
+    out.set(p, cursor);
+    cursor += p.length;
+  }
+  return out.buffer;
+}
 
 const origin = 'https://field-notes.example';
 const url = origin + '/research/wetlands';
@@ -76,12 +141,14 @@ describe('HTML and file import', () => {
     expect(text).not.toMatch(/Ada Chen|3 hours ago|Share|分享|微信|View PDF|HTML \(experimental\)|Revision history|\[v1\]/);
   });
 
-  it('imports text and local HTML with their filenames as the source', async () => {
-    const text = await importFile(new File(['First line\ncontinues.\n\nSecond paragraph.'], 'Reading.MD'));
+  it('imports markdown, text and local HTML with their filenames as the source', async () => {
+    const mdSource = 'First line\ncontinues.\n\nSecond paragraph.';
+    const text = await importFile(new File([mdSource], 'Reading.MD'));
     expect(text).toMatchObject({
       title: 'Reading',
-      kind: 'text',
+      kind: 'markdown',
       source: 'Reading.MD',
+      rawMarkdown: mdSource,
       blocks: [
         { type: 'p', text: 'First line continues.' },
         { type: 'p', text: 'Second paragraph.' }
@@ -89,6 +156,162 @@ describe('HTML and file import', () => {
     });
     const html = await importFile(new File([articleHtml], 'wetlands.htm'));
     expect(html).toMatchObject({ title: 'How wetlands protect a coastline', source: 'wetlands.htm' });
+  });
+
+  it('imports docx, pptx, xlsx, and csv files with rawMarkdown, pages, and space metadata', async () => {
+    const docxZip = buildMinimalZip([
+      {
+        name: 'word/document.xml',
+        content:
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+          '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Docx Title</w:t></w:r></w:p>' +
+          '<w:p><w:r><w:t>Docx body paragraph.</w:t></w:r></w:p></w:body></w:document>'
+      }
+    ]);
+    const docxArticle = await importFile(new File([docxZip], 'notes.docx'), {
+      spaceId: 'space-1',
+      sourceType: 'notes'
+    });
+    expect(docxArticle).toMatchObject({
+      title: 'Docx Title',
+      kind: 'docx',
+      source: 'notes.docx',
+      spaceId: 'space-1',
+      sourceType: 'notes'
+    });
+    expect(docxArticle.rawMarkdown).toContain('# Docx Title');
+
+    const pptxZip = buildMinimalZip([
+      {
+        name: 'ppt/slides/slide1.xml',
+        content:
+          '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+          '<p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Deck Intro</a:t></a:r></a:p></p:txBody></p:sp>' +
+          '</p:spTree></p:cSld></p:sld>'
+      },
+      {
+        name: 'ppt/slides/slide2.xml',
+        content:
+          '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+          '<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Second slide text</a:t></a:r></a:p></p:txBody></p:sp>' +
+          '</p:spTree></p:cSld></p:sld>'
+      }
+    ]);
+    const pptxArticle = await importFile(new File([pptxZip], 'lecture.pptx'), { spaceId: 'space-1' });
+    expect(pptxArticle).toMatchObject({
+      title: 'Deck Intro',
+      kind: 'pptx',
+      sourceType: 'slides',
+      pageCount: 2,
+      lastPage: 1
+    });
+    const pptxPages = await getArticlePages(pptxArticle.id);
+    expect(pptxPages).toHaveLength(2);
+    expect(pptxPages[1].text).toContain('Second slide text');
+
+    const xlsxZip = buildMinimalZip([
+      {
+        name: 'xl/worksheets/sheet1.xml',
+        content:
+          '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+          '<row r="1"><c r="A1" t="inlineStr"><is><t>Topic</t></is></c><c r="B1" t="inlineStr"><is><t>Hours</t></is></c></row>' +
+          '<row r="2"><c r="A2" t="inlineStr"><is><t>Linear Algebra</t></is></c><c r="B2"><v>4</v></c></row>' +
+          '</sheetData></worksheet>'
+      }
+    ]);
+    const xlsxArticle = await importFile(new File([xlsxZip], 'plan.xlsx'));
+    expect(xlsxArticle).toMatchObject({ kind: 'xlsx', pageCount: 1 });
+    expect(xlsxArticle.rawMarkdown).toContain('| Linear Algebra | 4 |');
+
+    const csvArticle = await importFile(new File(['Term,Gloss\nEntropy,Uncertainty'], 'terms.csv'));
+    expect(csvArticle).toMatchObject({ title: 'terms', kind: 'csv' });
+    expect(csvArticle.rawMarkdown).toContain('| Entropy | Uncertainty |');
+
+    const filtered = await listArticles({ spaceId: 'space-1' });
+    expect(filtered.map((a) => a.id)).toEqual(expect.arrayContaining([docxArticle.id, pptxArticle.id]));
+
+    const updated = await updateArticleMeta(pptxArticle.id, { lastPage: 2, studyStatus: 'in_progress' });
+    expect(updated).toMatchObject({ lastPage: 2, studyStatus: 'in_progress' });
+  });
+
+  it('persists raw PDF binary blob, paginated text, and scanned PDFs via pdf.ts', async () => {
+    const mockGetDocument = vi.fn(({ data }: { data: Uint8Array }) => {
+      // Simulate worker buffer mutation to verify pdf.ts protects the stored original ArrayBuffer.
+      data.fill(0);
+      const isScanned = mockGetDocument.mock.calls.length === 2;
+      const pagesData = isScanned
+        ? [[], []]
+        : [
+            [{ str: 'Neural Reading Notes', transform: [18, 0, 0, 18, 72, 700], width: 180, height: 18 }],
+            [{ str: 'Second page content for study.', transform: [11, 0, 0, 11, 72, 680], width: 200, height: 11 }]
+          ];
+
+      return {
+        destroy: vi.fn(async () => {}),
+        promise: Promise.resolve({
+          numPages: pagesData.length,
+          getMetadata: async () => ({ info: isScanned ? {} : { Title: 'PDF Metadata Title' } }),
+          getPage: async (pageNum: number) => ({
+            getViewport: () => ({ width: 612, height: 792, transform: [1, 0, 0, -1, 0, 792] }),
+            getTextContent: async () => ({ items: pagesData[pageNum - 1] }),
+            cleanup: () => {}
+          })
+        })
+      };
+    });
+
+    vi.doMock('pdfjs-dist', () => ({
+      GlobalWorkerOptions: { workerSrc: '' },
+      getDocument: mockGetDocument
+    }));
+
+    try {
+      const originalBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a]);
+      const file = new File([originalBytes], 'paper.pdf', { type: 'application/pdf' });
+      const imported = await importFile(file, { spaceId: 'space-pdf' });
+
+      expect(imported).toMatchObject({
+        title: 'PDF Metadata Title',
+        kind: 'pdf',
+        source: 'paper.pdf',
+        spaceId: 'space-pdf',
+        pageCount: 2,
+        lastPage: 1,
+        hasBlob: true,
+        studyStatus: 'not_started'
+      });
+
+      const blob = await getArticleBlob(imported.id);
+      expect(blob).toBeDefined();
+      expect(blob!.size).toBe(originalBytes.byteLength);
+      // Original bytes remain intact even though pdfjs mutated its copy.
+      expect(new Uint8Array(blob!.data)).toEqual(originalBytes);
+
+      const pages = await getArticlePages(imported.id);
+      expect(pages).toHaveLength(2);
+      expect(pages[0].page).toBe(1);
+      expect(pages[0].text).toContain('Neural Reading Notes');
+      expect(pages[1].page).toBe(2);
+      expect(pages[1].text).toContain('Second page content for study.');
+
+      // Second call: scanned image-only PDF with 2 pages and 0 text is preserved for native PDF viewer.
+      const scannedFile = new File([originalBytes], 'scanned-notes.pdf', { type: 'application/pdf' });
+      const scanned = await importFile(scannedFile);
+      expect(scanned).toMatchObject({
+        title: 'scanned-notes',
+        kind: 'pdf',
+        pageCount: 2,
+        hasBlob: true,
+        lastPage: 1,
+        blocks: []
+      });
+      expect(await getArticleBlob(scanned.id)).toBeDefined();
+      expect(await getArticlePages(scanned.id)).toHaveLength(2);
+
+      await db.materialBlobs.bulkDelete([imported.id, scanned.id]);
+    } finally {
+      vi.doUnmock('pdfjs-dist');
+    }
   });
 
   it.each(['txt', 'md', 'html'])('rejects undecodable %s files before adding an article', async (extension) => {
@@ -123,7 +346,7 @@ describe('HTML and file import', () => {
     const large = new File([], 'paper.pdf');
     Object.defineProperty(large, 'size', { value: 50 * 1024 * 1024 + 1 });
     await expect(importFile(large)).rejects.toMatchObject({ code: 'too-large' });
-    await expect(importFile(new File([], 'paper.docx'))).rejects.toMatchObject({ code: 'unsupported' });
+    await expect(importFile(new File([], 'archive.zip'))).rejects.toMatchObject({ code: 'unsupported' });
   });
 });
 

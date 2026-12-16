@@ -2,39 +2,84 @@
   import { tick, untrack } from 'svelte';
   import {
     AiError,
+    continueAlignedTranslation,
     countWords,
+    detectBilingualDirection,
+    exportAlignedMarkdown,
     findFormRanges,
     getArticle,
+    getArticleBlob,
+    getArticlePages,
     getSavedWord,
+    listArticles,
+    listKnowledgePoints,
     logReading,
     lookup,
     onWordsChanged,
     readAloud,
+    reconstructAlignedSourceText,
+    retranslateAlignedPage,
     savedForms,
+    saveLastLearningLocation,
     sentenceAt,
     speakWord,
     translateText,
     ttsSupported,
+    updateArticleMeta,
     updateProgress,
     wordAtPoint,
     type AiErrorCode,
+    type AlignedPageRecord,
+    type AlignedParagraphPair,
+    type AlignedTranslationProgress,
     type Article,
+    type BilingualDirection,
+    type Block,
+    type KnowledgePoint,
     type LookupResult,
+    type MaterialBlob,
+    type MaterialPage,
+    type MaterialStudyStatus,
     type ReadAloudController,
     type TranslationResult
   } from '../lib';
   import Icon from '../components/Icon.svelte';
   import StateButton from '../components/StateButton.svelte';
+  import SafeMarkdown from '../components/SafeMarkdown.svelte';
+  import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
+  import ResizeHandle from '../components/reader/ResizeHandle.svelte';
+  import FloatingTools from '../components/reader/FloatingTools.svelte';
+  import FloatingPageBar from '../components/reader/FloatingPageBar.svelte';
+  import AlignedCopyModal from '../components/reader/AlignedCopyModal.svelte';
+  import {
+    alignedWindowPages,
+    buildAlignedPairs,
+    buildInlineAlignedRecords,
+    retranslateInlineAlignedPage,
+    runInlineAlignedTranslation
+  } from '../components/reader/alignedInline';
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
 
   interface Props {
     articleId: string;
+    initialPage?: number;
+    backLabel?: string;
     onBack: () => void;
-    onGoSettings: (focus?: 'ai') => void;
+    onGoSettings: (focus?: 'ai' | 'account') => void;
+    onOpenSpace?: (id: string, tab?: string) => void;
   }
 
-  let { articleId, onBack, onGoSettings }: Props = $props();
+  let { articleId, initialPage, backLabel = '书架', onBack, onGoSettings, onOpenSpace }: Props = $props();
+
+  interface PdfRectBox {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  }
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
   const FONT_FAMILY_KEY = 'lo.readerFont';
@@ -176,6 +221,36 @@
   let LoadedExercisesSection = $state<
     typeof import('../components/ExercisesSection.svelte').default | null
   >(null);
+  let LoadedBilingualPane = $state<
+    typeof import('../components/reader/BilingualPane.svelte').default | null
+  >(null);
+  let LoadedChatPanel = $state<
+    typeof import('../components/reader/ReaderChatPanel.svelte').default | null
+  >(null);
+  let chatLoadingPromise: Promise<void> | null = null;
+
+  function loadChatPanel(): Promise<void> {
+    if (LoadedChatPanel) return Promise.resolve();
+    if (!chatLoadingPromise) {
+      chatLoadingPromise = import('../components/reader/ReaderChatPanel.svelte')
+        .then((m) => {
+          LoadedChatPanel = m.default;
+        })
+        .catch(() => {
+          LoadedChatPanel = null;
+        })
+        .finally(() => {
+          chatLoadingPromise = null;
+        });
+    }
+    return chatLoadingPromise;
+  }
+
+  $effect(() => {
+    const wantChat = isNarrow ? mobileDrawer === 'chat' : rightOpen;
+    if (!wantChat) return;
+    void loadChatPanel();
+  });
 
   let wordCardLoadingPromise: Promise<void> | null = null;
   let toolbarLoadingPromise: Promise<void> | null = null;
@@ -436,7 +511,13 @@
     if (!articleEl || !article) return;
     const forms = await savedForms();
     if (!articleEl) return;
-    const ranges = findFormRanges(articleEl, forms);
+    const ranges = findFormRanges(articleEl, forms).filter((r) => {
+      const el =
+        r.startContainer.nodeType === Node.ELEMENT_NODE
+          ? (r.startContainer as HTMLElement)
+          : r.startContainer.parentElement;
+      return !el?.closest('[data-aligned-trans]');
+    });
     setHighlight('lo-saved', ranges);
   }
 
@@ -477,6 +558,1050 @@
     return article.blocks.findIndex((b) => b.type === 'p');
   });
 
+  // ---- R2 三栏工作台 ----
+  const PANEL_KEY_PREFIX = 'lo.readerPanels.';
+  const LEFT_WIDTH_DEFAULT = 232;
+  const LEFT_WIDTH_MIN = 168;
+  const LEFT_WIDTH_MAX = 420;
+  const RIGHT_WIDTH_DEFAULT = 380;
+  const RIGHT_WIDTH_MIN = 280;
+  const RIGHT_WIDTH_MAX = 620;
+  const BILINGUAL_WIDTH_DEFAULT = 0.5;
+  const BILINGUAL_RATIO_MIN = 0.25;
+  const BILINGUAL_RATIO_MAX = 0.85;
+  const BILINGUAL_COLLAPSE_AT = 0.8;
+  const NARROW_BREAKPOINT = 1080;
+
+  type ViewMode = 'aligned' | 'pdf' | 'text' | 'markdown';
+
+  function loadNumber(key: string, fallback: number, min: number, max: number): number {
+    try {
+      const raw = Number(localStorage.getItem(PANEL_KEY_PREFIX + key));
+      if (Number.isFinite(raw) && raw >= min && raw <= max) return raw;
+    } catch {
+      // Ignore storage errors
+    }
+    return fallback;
+  }
+
+  function loadFlag(key: string, fallback: boolean): boolean {
+    try {
+      const raw = localStorage.getItem(PANEL_KEY_PREFIX + key);
+      if (raw === '1') return true;
+      if (raw === '0') return false;
+    } catch {
+      // Ignore storage errors
+    }
+    return fallback;
+  }
+
+  function persistPanel(key: string, value: number | boolean) {
+    try {
+      localStorage.setItem(PANEL_KEY_PREFIX + key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  let leftOpen = $state(loadFlag('leftOpen', false));
+  let rightOpen = $state(loadFlag('rightOpen', false));
+  let leftWidth = $state(loadNumber('leftWidth', LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MIN, LEFT_WIDTH_MAX));
+  let rightWidth = $state(
+    loadNumber(
+      'rightWidth',
+      RIGHT_WIDTH_DEFAULT,
+      RIGHT_WIDTH_MIN,
+      Math.max(
+        RIGHT_WIDTH_MAX,
+        typeof window !== 'undefined'
+          ? Math.ceil(window.innerWidth * BILINGUAL_COLLAPSE_AT) + 1
+          : RIGHT_WIDTH_MAX
+      )
+    )
+  );
+  let bilingualRatio = $state(
+    loadNumber('bilingualRatio', BILINGUAL_WIDTH_DEFAULT, BILINGUAL_RATIO_MIN, BILINGUAL_RATIO_MAX)
+  );
+  let bilingualOn = $state(loadFlag('bilingualOn', false));
+  let isNarrow = $state(typeof window !== 'undefined' && window.innerWidth < NARROW_BREAKPOINT);
+  let mobileDrawer = $state<'none' | 'nav' | 'chat'>('none');
+  let workbenchEl = $state<HTMLElement | null>(null);
+  let dragBackup = $state<{ target: 'left' | 'right' | 'bilingual'; value: number } | null>(null);
+
+  $effect(() => {
+    const onResize = () => {
+      const narrow = window.innerWidth < NARROW_BREAKPOINT;
+      if (narrow !== isNarrow) {
+        isNarrow = narrow;
+        if (!narrow) mobileDrawer = 'none';
+      }
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  });
+
+  function setLeftOpen(next: boolean) {
+    leftOpen = next;
+    persistPanel('leftOpen', next);
+  }
+
+  function setRightOpen(next: boolean) {
+    rightOpen = next;
+    persistPanel('rightOpen', next);
+  }
+
+  function workbenchWidth(): number {
+    const width = workbenchEl?.getBoundingClientRect().width ?? 0;
+    return width > 0 ? width : typeof window !== 'undefined' ? window.innerWidth : 1200;
+  }
+
+  function resizeLeft(delta: number) {
+    leftWidth = Math.min(LEFT_WIDTH_MAX, Math.max(LEFT_WIDTH_MIN, Math.round(leftWidth + delta)));
+    persistPanel('leftWidth', leftWidth);
+  }
+
+  function resizeRight(delta: number) {
+    const maxWidth = Math.max(
+      RIGHT_WIDTH_MAX,
+      Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
+    );
+    rightWidth = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(rightWidth - delta)));
+    persistPanel('rightWidth', rightWidth);
+  }
+
+  function resizeBilingual(delta: number) {
+    const container = bilingualPaneEl?.parentElement ?? workbenchEl;
+    const width = container?.getBoundingClientRect().width ?? 0;
+    const ratio = Math.min(
+      BILINGUAL_RATIO_MAX,
+      Math.max(BILINGUAL_RATIO_MIN, bilingualRatio - delta / (width > 0 ? width : 900))
+    );
+    bilingualRatio = Math.round(ratio * 1000) / 1000;
+    persistPanel('bilingualRatio', bilingualRatio);
+  }
+
+  function beginResize(target: 'left' | 'right' | 'bilingual') {
+    const value = target === 'left' ? leftWidth : target === 'right' ? rightWidth : bilingualRatio;
+    dragBackup = { target, value };
+  }
+
+  function cancelResize() {
+    const backup = dragBackup;
+    dragBackup = null;
+    if (!backup) return;
+    if (backup.target === 'left') {
+      leftWidth = backup.value;
+      persistPanel('leftWidth', leftWidth);
+    } else if (backup.target === 'right') {
+      rightWidth = backup.value;
+      persistPanel('rightWidth', rightWidth);
+    } else {
+      bilingualRatio = backup.value;
+      persistPanel('bilingualRatio', bilingualRatio);
+    }
+  }
+
+  function finishResize() {
+    const backup = dragBackup;
+    dragBackup = null;
+    if (!backup) return;
+
+    // Dragging a preview/translation pane past ~80% of the workspace collapses it and hands the
+    // space back to the main reading column.
+    if (backup.target === 'bilingual' && bilingualRatio >= BILINGUAL_COLLAPSE_AT) {
+      if (viewMode !== 'aligned' && viewMode !== 'markdown') {
+        bilingualOn = false;
+        persistPanel('bilingualOn', false);
+        bilingualRatio = BILINGUAL_WIDTH_DEFAULT;
+        persistPanel('bilingualRatio', bilingualRatio);
+      }
+    } else if (backup.target === 'right' && rightOpen) {
+      const wbWidth = workbenchWidth();
+      if (wbWidth > 0 && rightWidth / wbWidth >= BILINGUAL_COLLAPSE_AT) {
+        setRightOpen(false);
+        rightWidth = RIGHT_WIDTH_DEFAULT;
+        persistPanel('rightWidth', rightWidth);
+      }
+    }
+  }
+
+  function resetRightToHalf() {
+    const wbWidth = workbenchWidth();
+    const leftPart = !isNarrow && leftOpen ? leftWidth + 9 : 0;
+    const available = Math.max(0, wbWidth - leftPart - 9);
+    const half = Math.round(available / 2);
+    const maxWidth = Math.max(
+      RIGHT_WIDTH_MAX,
+      Math.ceil(wbWidth * BILINGUAL_COLLAPSE_AT) + 1
+    );
+    rightWidth = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, half));
+    persistPanel('rightWidth', rightWidth);
+  }
+
+  function resetBilingualToHalf() {
+    bilingualRatio = BILINGUAL_WIDTH_DEFAULT;
+    persistPanel('bilingualRatio', bilingualRatio);
+  }
+
+  function toggleChat() {
+    if (isNarrow) {
+      mobileDrawer = mobileDrawer === 'chat' ? 'none' : 'chat';
+      return;
+    }
+    setRightOpen(!rightOpen);
+  }
+
+  function toggleNav() {
+    if (isNarrow) {
+      mobileDrawer = mobileDrawer === 'nav' ? 'none' : 'nav';
+      return;
+    }
+    setLeftOpen(!leftOpen);
+  }
+
+  // ---- R3 多视图 ----
+  let viewMode = $state<ViewMode>('text');
+  let pdfBlob = $state<MaterialBlob | null>(null);
+  let pdfData = $state<ArrayBuffer | null>(null);
+  let pages = $state<MaterialPage[]>([]);
+  let currentPage = $state(1);
+  let pageCount = $state(0);
+  let pdfNumPages = $state(0);
+  let pdfRestored = false;
+
+  let hasPdfView = $derived(pdfData !== null);
+  let hasMarkdownView = $derived(Boolean(article?.rawMarkdown));
+
+  // ---- 逐页对齐译文状态（原地开关，不跳转副本）----
+  let toolsOpen = $state(false);
+  let alignedModalOpen = $state(false);
+  let alignedAbsorbedOpen = $state(false);
+  let alignedCarriedOpen = $state(false);
+  let openingAligned = $state(false);
+  /** Text/markdown reading keeps the original layout and shows translations under each block. */
+  let inlineTranslationOn = $state(false);
+  let lastNonAlignedView: Exclude<ViewMode, 'aligned'> = 'text';
+  let lastNonAlignedPage = 1;
+
+  let continuingAligned = $state(false);
+  let continueProgress = $state<AlignedTranslationProgress | null>(null);
+  let continueError = $state('');
+  let continueAbort: AbortController | null = null;
+  let continueMode = $state<'window' | 'all'>('window');
+  let alignedWindowCenter = 1;
+  let alignedWindowTargets: number[] = [];
+  let alignedWindowPaused = false;
+
+  let retranslatingPage = $state<number | null>(null);
+  let retranslatingPartial = $state('');
+  let retranslateError = $state('');
+  let retranslateAbort: AbortController | null = null;
+
+  let isAlignedCopy = $derived(Boolean(article?.alignedPages?.length));
+  /** Legacy aligned copy created by the old "复制生成对齐译本" flow. */
+  let isDedicatedAlignedCopy = $derived(Boolean(article?.sourceArticleId && article?.alignedPages?.length));
+  let alignedPages = $derived<AlignedPageRecord[]>(article?.alignedPages ?? []);
+  let alignedDoneCount = $derived(alignedPages.filter((p) => p.status === 'done').length);
+  let alignedPendingOrErrorCount = $derived(
+    alignedPages.filter((p) => p.status === 'pending' || p.status === 'error').length
+  );
+  let currentAligned = $derived.by<AlignedPageRecord | null>(() => {
+    if (!isAlignedCopy) return null;
+    return alignedPages.find((p) => p.page === currentPage) ?? alignedPages[0] ?? null;
+  });
+  let currentAlignedOrigParagraphs = $derived.by<string[]>(() => {
+    const raw = currentAligned?.originalText?.trim() ?? '';
+    if (!raw) return [];
+    return raw
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  });
+  let activeAlignedSource = $derived.by<string>(() => {
+    if (!currentAligned) return '';
+    const reconstructed = reconstructAlignedSourceText(currentAligned);
+    return reconstructed || currentAligned.originalText.trim();
+  });
+  let activeAlignedTranslation = $derived.by<string>(() => {
+    if (!currentAligned) return '';
+    if (retranslatingPage === currentPage) {
+      return retranslatingPartial;
+    }
+    return currentAligned.translatedText;
+  });
+  let useAlignedPairGrid = $derived.by<boolean>(() => {
+    if (pdfData || !currentAligned) return false;
+    if (retranslatingPage === currentPage && Boolean(retranslatingPartial.trim())) return true;
+    if (currentAligned.status === 'done') return true;
+    return Boolean(currentAligned.translatedText.trim());
+  });
+  let alignedParagraphPairs = $derived.by<AlignedParagraphPair[]>(() => {
+    if (!useAlignedPairGrid || !currentAligned) return [];
+    return buildAlignedPairs(activeAlignedSource, activeAlignedTranslation);
+  });
+  let currentAlignedTranslationPairs = $derived.by<AlignedParagraphPair[]>(() => {
+    if (!currentAligned) return [];
+    const translation =
+      retranslatingPage === currentPage ? retranslatingPartial : currentAligned.translatedText;
+    if (!translation.trim()) return [];
+    return buildAlignedPairs(activeAlignedSource, translation);
+  });
+
+  // Map translated page paragraphs back onto the original article blocks so the text view
+  // keeps its original typography and simply appends the translation under each block.
+  let inlineTranslationByBlock = $derived.by<Record<number, string>>(() => {
+    if (!inlineTranslationOn || !article || isDedicatedAlignedCopy || hasPdfView) return {};
+    const blocks = article.blocks;
+    if (blocks.length === 0 || alignedPages.length === 0) return {};
+    const normalize = (value: string) =>
+      value.replace(/\s+/g, ' ').trim().toLowerCase();
+    const blockNorms = blocks.map((block) => normalize(block.text));
+    const map: Record<number, string> = {};
+    let cursor = 0;
+    const sorted = [...alignedPages].sort((a, b) => a.page - b.page);
+
+    for (const record of sorted) {
+      if (!record.translatedText.trim()) continue;
+      const source = reconstructAlignedSourceText(record);
+      const pairs = buildAlignedPairs(source, record.translatedText);
+      for (const pair of pairs) {
+        const translated = pair.translated.trim();
+        if (!translated) continue;
+        const origParas = (pair.original || '')
+          .split(/\n\s*\n/)
+          .map((part) => normalize(part))
+          .filter(Boolean);
+        let lastMatched = -1;
+        for (const pn of origParas) {
+          let matched = -1;
+          for (let j = cursor; j < blocks.length; j++) {
+            const bn = blockNorms[j];
+            if (!bn) continue;
+            if (bn === pn || bn.includes(pn) || pn.includes(bn)) {
+              matched = j;
+              break;
+            }
+          }
+          if (matched < 0) {
+            const from = Math.max(0, cursor - 2);
+            const to = Math.min(blocks.length, cursor + 4);
+            for (let j = from; j < to; j++) {
+              const bn = blockNorms[j];
+              if (bn && (bn === pn || bn.includes(pn) || pn.includes(bn))) {
+                matched = j;
+                break;
+              }
+            }
+          }
+          if (matched >= 0) {
+            lastMatched = matched;
+            cursor = matched + 1;
+          }
+        }
+        if (lastMatched < 0 && cursor < blocks.length) {
+          // Paragraph split mismatch fallback: attach to the next unassigned block.
+          lastMatched = cursor;
+          cursor++;
+        }
+        if (lastMatched >= 0) {
+          map[lastMatched] = map[lastMatched]
+            ? `${map[lastMatched]}\n\n${translated}`
+            : translated;
+        }
+      }
+    }
+    return map;
+  });
+
+  function splitPairOriginalBlocks(text: string): string[] {
+    return text
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  }
+
+  function stripHeadingHashes(text: string): string {
+    return text.replace(/^#{1,6}\s+/, '').trim();
+  }
+
+  let showPageBar = $derived(viewMode === 'aligned' || viewMode === 'pdf' || pageCount > 1);
+
+  let effectivePageCount = $derived(
+    viewMode === 'aligned'
+      ? Math.max(alignedPages.length, 1)
+      : viewMode === 'pdf'
+        ? Math.max(pdfNumPages, pageCount, 1)
+        : Math.max(pageCount, 1)
+  );
+
+  function abortAlignedTasks() {
+    if (continueAbort) {
+      continueAbort.abort();
+      continueAbort = null;
+    }
+    if (retranslateAbort) {
+      retranslateAbort.abort();
+      retranslateAbort = null;
+    }
+  }
+
+  $effect(() => {
+    void [article?.id, currentPage];
+    alignedAbsorbedOpen = false;
+    alignedCarriedOpen = false;
+    retranslateError = '';
+  });
+
+  $effect(() => {
+    if (viewMode !== 'aligned' || hasPdfView || !currentAligned) return;
+    void [
+      currentAligned.page,
+      currentAligned.status,
+      currentAligned.translatedText,
+      retranslatingPage,
+      useAlignedPairGrid
+    ];
+    void tick().then(() => refreshSavedHighlights());
+  });
+
+  function handleOpenAlignedCopy(copyId: string) {
+    alignedModalOpen = false;
+    toolsOpen = false;
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/read/${encodeURIComponent(copyId)}`;
+    }
+  }
+
+  function handleOpenSourceArticle() {
+    if (!article?.sourceArticleId) return;
+    toolsOpen = false;
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/read/${encodeURIComponent(article.sourceArticleId)}?page=${currentPage}`;
+    }
+  }
+
+  function handleExportAligned(mode: 'bilingual' | 'translation') {
+    if (!article) return;
+    const md = exportAlignedMarkdown(article, mode);
+    const safeName = article.title.replace(/[\\/:*?"<>|]+/g, '_').trim() || '对齐译本';
+    const suffix = mode === 'bilingual' ? '双语对齐' : '纯译文';
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}-${suffix}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toolsOpen = false;
+  }
+
+  function inlineAlignedDirection(a: Article): BilingualDirection {
+    if (a.translationDirection) return a.translationDirection;
+    const sample = a.blocks.slice(0, 12).map((b) => b.text).join(' ');
+    if (sample) {
+      try {
+        return detectBilingualDirection(sample);
+      } catch {
+        // Fall through to the UI direction state.
+      }
+    }
+    return bilingualDirection;
+  }
+
+  async function persistAlignedRecords(
+    articleId: string,
+    records: AlignedPageRecord[],
+    direction?: BilingualDirection
+  ): Promise<void> {
+    const cloned = records.map((record) => ({ ...record }));
+    await updateArticleMeta(articleId, {
+      alignedPages: cloned,
+      ...(direction ? { translationDirection: direction } : {})
+    }).catch(() => undefined);
+    if (article && article.id === articleId) {
+      article = {
+        ...article,
+        alignedPages: cloned,
+        ...(direction ? { translationDirection: direction } : {})
+      };
+    }
+  }
+
+  /** One-click toggle: show/hide the aligned translation version without leaving the article. */
+  async function toggleAlignedTranslation(): Promise<void> {
+    if (!article || openingAligned) return;
+    const inlineLayout = !isDedicatedAlignedCopy && !hasPdfView;
+
+    if (inlineLayout) {
+      if (viewMode === 'aligned') {
+        if (continuingAligned) handlePauseContinueAligned();
+        inlineTranslationOn = false;
+        const targetView: Exclude<ViewMode, 'aligned'> =
+          lastNonAlignedView === 'pdf' && !hasPdfView
+            ? 'text'
+            : lastNonAlignedView === 'markdown' && !hasMarkdownView
+              ? 'text'
+              : lastNonAlignedView;
+        switchView(targetView);
+        currentPage = Math.min(Math.max(1, lastNonAlignedPage), Math.max(pageCount, 1));
+        return;
+      }
+      if (inlineTranslationOn) {
+        inlineTranslationOn = false;
+        if (continuingAligned) handlePauseContinueAligned();
+        return;
+      }
+
+      const targetId = article.id;
+      if (viewMode === 'markdown') {
+        switchView('text');
+      }
+      if (!article.alignedPages?.length) {
+        openingAligned = true;
+        try {
+          const sourcePages =
+            pages.length > 0
+              ? pages
+              : await getArticlePages(targetId).catch(() => [] as MaterialPage[]);
+          if (!article || article.id !== targetId) return;
+          const records = buildInlineAlignedRecords(article, sourcePages);
+          const direction = inlineAlignedDirection(article);
+          await persistAlignedRecords(targetId, records, direction);
+        } finally {
+          openingAligned = false;
+        }
+      }
+      if (!article || article.id !== targetId) return;
+
+      closeCard(false);
+      closeToolbar();
+      closeTranslation();
+      inlineTranslationOn = true;
+      alignedWindowPaused = false;
+      scheduleAlignedWindow(currentPage);
+      return;
+    }
+
+    if (viewMode === 'aligned') {
+      if (continuingAligned) handlePauseContinueAligned();
+      const targetView: Exclude<ViewMode, 'aligned'> =
+        lastNonAlignedView === 'pdf' && !hasPdfView
+          ? 'text'
+          : lastNonAlignedView === 'markdown' && !hasMarkdownView
+            ? 'text'
+            : lastNonAlignedView;
+      switchView(targetView);
+      currentPage = Math.min(Math.max(1, lastNonAlignedPage), Math.max(pageCount, 1));
+      return;
+    }
+
+    const targetId = article.id;
+    lastNonAlignedView = viewMode === 'pdf' || viewMode === 'markdown' ? viewMode : 'text';
+    lastNonAlignedPage = currentPage;
+
+    if (!article.alignedPages?.length) {
+      openingAligned = true;
+      try {
+        const sourcePages =
+          pages.length > 0
+            ? pages
+            : await getArticlePages(targetId).catch(() => [] as MaterialPage[]);
+        if (!article || article.id !== targetId) return;
+        const records = buildInlineAlignedRecords(article, sourcePages);
+        const direction = inlineAlignedDirection(article);
+        await persistAlignedRecords(targetId, records, direction);
+      } finally {
+        openingAligned = false;
+      }
+    }
+    if (!article || article.id !== targetId) return;
+
+    closeCard(false);
+    closeToolbar();
+    closeTranslation();
+    stopReading();
+    inlineTranslationOn = false;
+    viewMode = 'aligned';
+    currentPage = Math.min(Math.max(1, currentPage), Math.max(alignedPages.length, 1));
+    alignedWindowPaused = false;
+    scheduleAlignedWindow(currentPage);
+  }
+
+  /**
+   * Windowed aligned-translation scheduler: translate a few pages around the page being read.
+   * Already translated pages are reused from `alignedPages`; revisiting a page in the window
+   * never triggers another API call.
+   */
+  function scheduleAlignedWindow(center: number) {
+    if (!article) return;
+    if (alignedWindowPaused) return;
+    if (!(inlineTranslationOn || viewMode === 'aligned')) return;
+    if (alignedPages.length === 0) return;
+    alignedWindowCenter = center;
+    const wanted = alignedWindowPages(alignedPages, center);
+    const merged = new Set<number>(
+      alignedWindowTargets.filter((p) => wanted.includes(p) || p === retranslatingPage)
+    );
+    for (const p of wanted) {
+      if (p === retranslatingPage) continue;
+      merged.add(p);
+    }
+    alignedWindowTargets = [...merged].sort(
+      (a, b) => Math.abs(a - center) - Math.abs(b - center) || a - b
+    );
+    if (alignedWindowTargets.length > 0 && !continuingAligned && retranslateAbort === null) {
+      void runAlignedWindowWorker();
+    }
+  }
+
+  function isFatalAlignedError(error: unknown): boolean {
+    if (!(error instanceof AiError)) return false;
+    if (error.code === 'no-key') return true;
+    if (error.code === 'http') {
+      if (error.status === 401 || error.status === 402 || error.status === 403) return true;
+      if (error.status === 429 && /上限|预算|额度|余额|quota|budget|limit/i.test(error.message)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function runAlignedWindowWorker() {
+    if (!article) return;
+    const targetId = article.id;
+    continuingAligned = true;
+    continueMode = 'window';
+    continueError = '';
+    const controller = new AbortController();
+    continueAbort = controller;
+    try {
+      while (!controller.signal.aborted) {
+        const fresh = await getArticle(targetId);
+        if (continueAbort !== controller || !fresh || article?.id !== targetId) break;
+        if (!fresh.alignedPages?.length) break;
+        const records = fresh.alignedPages.map((record) => ({ ...record }));
+        const wanted = alignedWindowPages(records, alignedWindowCenter);
+        alignedWindowTargets = alignedWindowTargets.filter((p) => wanted.includes(p));
+        for (const p of wanted) {
+          if (!alignedWindowTargets.includes(p)) alignedWindowTargets.push(p);
+        }
+        alignedWindowTargets.sort(
+          (a, b) => Math.abs(a - alignedWindowCenter) - Math.abs(b - alignedWindowCenter) || a - b
+        );
+        const nextPage = alignedWindowTargets.shift();
+        if (nextPage === undefined) break;
+
+        const direction = inlineAlignedDirection(fresh);
+        retranslatingPage = nextPage;
+        retranslatingPartial = '';
+        continueProgress = {
+          copyArticleId: targetId,
+          totalPages: records.length,
+          completedPages: records.filter((r) => r.status === 'done').length,
+          failedPages: records.filter((r) => r.status === 'error').length,
+          currentPage: nextPage,
+          stitchedCount: records.filter((r) => Boolean(r.carriedFromNext)).length,
+          cachedPages: 0,
+          status: 'running',
+          message: `正在翻译第 ${nextPage} 页附近`
+        };
+
+        const { record: updated, error } = await retranslateInlineAlignedPage(
+          fresh,
+          records,
+          nextPage,
+          {
+            direction,
+            // Reuse the locally cached translation when the source text is unchanged.
+            force: false,
+            signal: controller.signal,
+            onDelta: (partial) => {
+              if (continueAbort === controller && retranslatingPage === nextPage) {
+                retranslatingPartial = partial;
+              }
+            }
+          }
+        );
+        if (continueAbort !== controller || article?.id !== targetId) break;
+
+        const nextRecords = records.map((record) =>
+          record.page === nextPage ? updated : record
+        );
+        await persistAlignedRecords(targetId, nextRecords, direction);
+        retranslatingPage = null;
+        retranslatingPartial = '';
+
+        if (error) {
+          if (error instanceof AiError && error.code === 'aborted') break;
+          if (isFatalAlignedError(error)) {
+            continueError = error instanceof Error ? error.message : '对齐译文翻译失败';
+            break;
+          }
+        }
+      }
+    } catch (err) {
+      if (continueAbort === controller && !(err instanceof AiError && err.code === 'aborted')) {
+        continueError = err instanceof Error ? err.message : '对齐译文翻译失败，请稍后重试。';
+      }
+    } finally {
+      if (continueAbort === controller) {
+        continueAbort = null;
+        continuingAligned = false;
+        continueProgress = null;
+        if (retranslatingPage !== null) {
+          retranslatingPage = null;
+          retranslatingPartial = '';
+        }
+        // A page change may have happened while the last page was finishing.
+        setTimeout(() => {
+          if (continueAbort === null) scheduleAlignedWindow(alignedWindowCenter);
+        }, 0);
+      }
+    }
+  }
+
+  $effect(() => {
+    const active = Boolean(article) && (inlineTranslationOn || viewMode === 'aligned');
+    const page = currentPage;
+    const articleId = article?.id;
+    const count = alignedPages.length;
+    if (!active || !articleId || count === 0) return;
+    untrack(() => scheduleAlignedWindow(page));
+  });
+
+  async function handleContinueAligned() {
+    if (!article || continuingAligned || retranslatingPage !== null) return;
+    const targetId = article.id;
+    continuingAligned = true;
+    continueMode = 'all';
+    alignedWindowPaused = false;
+    alignedWindowTargets = [];
+    continueError = '';
+    continueProgress = null;
+    const controller = new AbortController();
+    continueAbort = controller;
+    try {
+      if (isDedicatedAlignedCopy) {
+        const updated = await continueAlignedTranslation(targetId, {
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (continueAbort !== controller || article?.id !== targetId) return;
+            continueProgress = p;
+            if (p.status === 'error' && p.message) {
+              continueError = p.message;
+            }
+            void getArticle(targetId).then((fresh) => {
+              if (fresh && article?.id === targetId && continueAbort === controller) {
+                article = fresh;
+              }
+            });
+          }
+        });
+        if (continueAbort === controller && article?.id === targetId) {
+          article = updated;
+        }
+        return;
+      }
+
+      const fresh = await getArticle(targetId);
+      if (continueAbort !== controller || !fresh || article?.id !== targetId) return;
+      if (!fresh.alignedPages?.length) throw new Error('还没有生成对齐译文');
+      const direction = inlineAlignedDirection(fresh);
+      const result = await runInlineAlignedTranslation({
+        article: fresh,
+        records: fresh.alignedPages,
+        direction,
+        signal: controller.signal,
+        onProgress: (p) => {
+          if (continueAbort !== controller || article?.id !== targetId) return;
+          continueProgress = p;
+          if (p.status === 'error' && p.message) {
+            continueError = p.message;
+          }
+          if (p.status === 'running' && retranslatingPage !== p.currentPage) {
+            retranslatingPage = p.currentPage;
+            retranslatingPartial = '';
+          }
+        },
+        onRecords: async (records, progress) => {
+          if (continueAbort !== controller || article?.id !== targetId) return;
+          await persistAlignedRecords(targetId, records, direction);
+          if (continueAbort !== controller || article?.id !== targetId) return;
+          const active = records.find((record) => record.page === progress.currentPage);
+          if (
+            retranslatingPage === progress.currentPage &&
+            (progress.status !== 'running' ||
+              !active ||
+              active.status === 'done' ||
+              active.status === 'error' ||
+              active.status === 'pending')
+          ) {
+            retranslatingPage = null;
+            retranslatingPartial = '';
+          }
+        },
+        onDelta: (page, partial) => {
+          if (continueAbort !== controller || article?.id !== targetId) return;
+          retranslatingPage = page;
+          retranslatingPartial = partial;
+        }
+      });
+      if (continueAbort === controller && article?.id === targetId) {
+        if (result.stopped === 'error' && result.errorMessage) {
+          continueError = result.errorMessage;
+        }
+      }
+    } catch (err) {
+      if (continueAbort === controller && !(err instanceof AiError && err.code === 'aborted')) {
+        continueError = err instanceof Error ? err.message : '继续补译失败，请稍后重试。';
+      }
+    } finally {
+      if (continueAbort === controller) {
+        continueAbort = null;
+        continuingAligned = false;
+        if (retranslatingPage !== null) {
+          retranslatingPage = null;
+          retranslatingPartial = '';
+        }
+        // After a full run the sliding window has nothing left to do.
+        if (continueMode === 'all') continueMode = 'window';
+      }
+    }
+  }
+
+  function handlePauseContinueAligned() {
+    alignedWindowTargets = [];
+    // A user pause must stick: stop the window from restarting itself.
+    alignedWindowPaused = true;
+    continueAbort?.abort();
+  }
+
+  async function handleRetranslatePage(targetPage: number) {
+    if (!article || continuingAligned) return;
+    const targetId = article.id;
+    retranslateAbort?.abort();
+    const controller = new AbortController();
+    retranslateAbort = controller;
+    retranslatingPage = targetPage;
+    retranslatingPartial = '';
+    retranslateError = '';
+    try {
+      if (isDedicatedAlignedCopy) {
+        const updatedRecord = await retranslateAlignedPage(targetId, targetPage, {
+          signal: controller.signal,
+          onDelta: (partial) => {
+            if (retranslateAbort === controller && retranslatingPage === targetPage) {
+              retranslatingPartial = partial;
+            }
+          }
+        });
+        if (retranslateAbort === controller && article?.id === targetId) {
+          const fresh = await getArticle(targetId);
+          if (retranslateAbort === controller && fresh && article?.id === targetId) {
+            article = fresh;
+          } else if (retranslateAbort === controller && article?.alignedPages) {
+            article = {
+              ...article,
+              alignedPages: article.alignedPages.map((p) =>
+                p.page === targetPage ? updatedRecord : p
+              )
+            };
+          }
+        }
+        return;
+      }
+
+      const fresh = await getArticle(targetId);
+      if (retranslateAbort !== controller || !fresh || article?.id !== targetId) return;
+      if (!fresh.alignedPages?.length) throw new Error('还没有生成对齐译文');
+      const records = fresh.alignedPages.map((record) => ({ ...record }));
+      const direction = inlineAlignedDirection(fresh);
+      const { record: updatedRecord, error: retranslateFailure } = await retranslateInlineAlignedPage(
+        fresh,
+        records,
+        targetPage,
+        {
+          direction,
+          signal: controller.signal,
+          onDelta: (partial) => {
+            if (retranslateAbort === controller && retranslatingPage === targetPage) {
+              retranslatingPartial = partial;
+            }
+          }
+        }
+      );
+      if (retranslateAbort === controller && article?.id === targetId) {
+        const next = records.map((record) => (record.page === targetPage ? updatedRecord : record));
+        await persistAlignedRecords(targetId, next, direction);
+        if (
+          retranslateFailure &&
+          !(retranslateFailure instanceof AiError && retranslateFailure.code === 'aborted')
+        ) {
+          retranslateError =
+            retranslateFailure instanceof Error
+              ? retranslateFailure.message
+              : '重译本页失败，请稍后重试。';
+        }
+      }
+    } catch (err) {
+      if (retranslateAbort === controller && !(err instanceof AiError && err.code === 'aborted')) {
+        retranslateError = err instanceof Error ? err.message : '重译本页失败，请稍后重试。';
+        const fresh = await getArticle(targetId).catch(() => undefined);
+        if (retranslateAbort === controller && fresh && article?.id === targetId) {
+          article = fresh;
+        }
+      }
+    } finally {
+      if (retranslateAbort === controller) {
+        retranslateAbort = null;
+        if (retranslatingPage === targetPage) {
+          retranslatingPage = null;
+          retranslatingPartial = '';
+        }
+      }
+    }
+  }
+
+  function handleAbortRetranslate() {
+    if (!retranslateAbort && continuingAligned && continueMode === 'window') {
+      handlePauseContinueAligned();
+      return;
+    }
+    retranslateAbort?.abort();
+  }
+
+  // ---- R9 双栏 ----
+  let visibleIndices = $state<number[]>([]);
+  let hoverBlockIndex = $state<number | null>(null);
+  let bilingualDirection = $state<BilingualDirection>('en-zh');
+  let bilingualMounted = $state(false);
+
+  $effect(() => {
+    if (!bilingualOn) {
+      bilingualMounted = false;
+      return;
+    }
+    let cancelled = false;
+    void import('../components/reader/BilingualPane.svelte').then((m) => {
+      if (cancelled) return;
+      LoadedBilingualPane = m.default;
+      bilingualMounted = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // ---- R6 摘录所需上下文 ----
+  let knowledgePoints = $state<KnowledgePoint[]>([]);
+  let selectionBlockIndex = $state<number | null>(null);
+  let selectionPage = $state<number | null>(null);
+
+  $effect(() => {
+    const spaceId = article?.spaceId;
+    if (!spaceId) {
+      knowledgePoints = [];
+      return;
+    }
+    let cancelled = false;
+    void listKnowledgePoints(spaceId)
+      .then((list) => {
+        if (!cancelled) knowledgePoints = list;
+      })
+      .catch(() => {
+        if (!cancelled) knowledgePoints = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // ---- R7 学习状态与续读 ----
+  let studyStatus = $state<MaterialStudyStatus | undefined>(undefined);
+  let studyBusy = $state(false);
+
+  function persistLocation(page?: number, progress?: number) {
+    if (!article) return;
+    try {
+      saveLastLearningLocation({
+        route: `#/read/${encodeURIComponent(article.id)}`,
+        label: article.title,
+        articleId: article.id,
+        spaceId: article.spaceId,
+        page,
+        scrollProgress: progress
+      });
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  // 每页首个段落在全文 blocks 中的索引（用于文本视图下按页跳转）
+  let pageStartIndex = $derived.by<number[]>(() => {
+    const out: number[] = [];
+    let cursor = 0;
+    for (const p of pages) {
+      out.push(cursor);
+      cursor += (p.blocks ?? [{ type: 'p' as const, text: p.text }]).length;
+    }
+    return out;
+  });
+
+  function goToPage(page: number, scroll = true) {
+    const safe = Math.max(1, Math.min(effectivePageCount, Math.round(page)));
+    currentPage = safe;
+    if (article) {
+      const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
+      if (!inlineAligned) {
+        void updateArticleMeta(article.id, { lastPage: safe }).catch(() => {});
+      }
+      persistLocation(safe);
+    }
+    if (!scroll || viewMode === 'pdf') return;
+    if (viewMode === 'aligned') {
+      if (typeof window !== 'undefined' && window.scrollY > 80) {
+        window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+      }
+      return;
+    }
+    const startIdx = pageCount > 1 ? (pageStartIndex[safe - 1] ?? 0) : safe - 1;
+    const el = articleEl?.querySelector<HTMLElement>(`[data-block-index="${startIdx}"]`);
+    el?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+  }
+
+  function jumpToBlock(blockIndex: number) {
+    if (viewMode === 'pdf') {
+      let cursor = 0;
+      for (const p of pages) {
+        const len = (p.blocks ?? [{ type: 'p' as const, text: p.text }]).length;
+        if (blockIndex < cursor + len) {
+          goToPage(p.page);
+          return;
+        }
+        cursor += len;
+      }
+      return;
+    }
+    const el = articleEl?.querySelector<HTMLElement>(`[data-block-index="${blockIndex}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+  }
+
+  async function setStudyStatus(next: MaterialStudyStatus) {
+    if (!article || studyBusy) return;
+    studyBusy = true;
+    try {
+      await updateArticleMeta(article.id, { studyStatus: next });
+      studyStatus = next;
+      article.studyStatus = next;
+    } catch {
+      // Ignore failures; the button stays available
+    } finally {
+      studyBusy = false;
+    }
+  }
+
   // Load article when articleId changes
   $effect(() => {
     const id = articleId;
@@ -491,6 +1616,32 @@
       kbAnnouncement = '';
       lastLookupViaKeyboard = false;
       skipAutoKbOnFocus = false;
+      pdfBlob = null;
+      pdfData = null;
+      pages = [];
+      currentPage = 1;
+      pageCount = 0;
+      pdfNumPages = 0;
+      pdfRestored = false;
+      viewMode = 'text';
+      studyStatus = undefined;
+      visibleIndices = [];
+      alignedModalOpen = false;
+      openingAligned = false;
+      inlineTranslationOn = false;
+      lastNonAlignedView = 'text';
+      lastNonAlignedPage = 1;
+      continuingAligned = false;
+      continueProgress = null;
+      continueError = '';
+      continueMode = 'window';
+      alignedWindowCenter = 1;
+      alignedWindowTargets = [];
+      alignedWindowPaused = false;
+      retranslatingPage = null;
+      retranslatingPartial = '';
+      retranslateError = '';
+      abortAlignedTasks();
       closeCard(false);
       closeToolbar();
       closeTranslation();
@@ -505,7 +1656,63 @@
         return;
       }
       article = loaded;
+      studyStatus = loaded.studyStatus;
       loading = false;
+
+      // R3: 探测原版 PDF / 分页文本 / Markdown 能力
+      const needsLinkedLookup = !loaded.alignedPages?.length && !loaded.sourceArticleId;
+      const [blob, loadedPages, summaries] = await Promise.all([
+        getArticleBlob(id).catch(() => undefined),
+        getArticlePages(id).catch(() => [] as MaterialPage[]),
+        needsLinkedLookup ? listArticles().catch(() => []) : Promise.resolve([])
+      ]);
+      if (cancelled) return;
+      if (needsLinkedLookup) {
+        // Adopt an existing aligned copy's pages onto the original so the inline
+        // translation toggle works without opening the copy.
+        const linked = summaries.find(
+          (item) => item.sourceArticleId === id && (item.alignedPages?.length ?? 0) > 0
+        );
+        if (linked?.alignedPages?.length) {
+          const records = linked.alignedPages.map((record) => ({ ...record }));
+          loaded.alignedPages = records;
+          if (linked.translationDirection) {
+            loaded.translationDirection = linked.translationDirection;
+          }
+          article = { ...loaded };
+          void updateArticleMeta(id, {
+            alignedPages: records,
+            ...(loaded.translationDirection
+              ? { translationDirection: loaded.translationDirection }
+              : {})
+          }).catch(() => {});
+        }
+      }
+      const isPdfBlob =
+        blob && (blob.mimeType === 'application/pdf' || /\.pdf$/i.test(blob.fileName ?? ''));
+      if (blob && isPdfBlob) {
+        pdfBlob = blob;
+        pdfData = blob.data;
+      }
+      pages = loadedPages ?? [];
+      const alignedCount = loaded.alignedPages?.length ?? 0;
+      const dedicatedCopy = Boolean(loaded.sourceArticleId && alignedCount > 0);
+      pageCount = Math.max(
+        loadedPages?.length ?? 0,
+        loaded.pageCount ?? 0,
+        dedicatedCopy ? alignedCount : 0
+      );
+      lastNonAlignedView = isPdfBlob ? 'pdf' : 'text';
+      viewMode = dedicatedCopy ? 'aligned' : isPdfBlob ? 'pdf' : 'text';
+      if (loaded.translationDirection) {
+        bilingualDirection = loaded.translationDirection;
+      }
+      const startPage = Math.max(
+        1,
+        Math.round(initialPage ?? loaded.lastPage ?? 1)
+      );
+      currentPage = Math.min(Math.max(startPage, 1), Math.max(pageCount, 1));
+
       await tick();
       if (cancelled) return;
       await (document.fonts?.ready ?? Promise.resolve());
@@ -521,6 +1728,10 @@
         restoreProgress(loaded.progress);
       }
       progressRestored = true;
+      persistLocation(currentPage, loaded.progress);
+      if (loaded.studyStatus !== 'completed' && (loaded.lastPage ?? 0) > 0) {
+        void setStudyStatus('in_progress');
+      }
       await refreshSavedHighlights();
       void loadExercisesSection();
     });
@@ -528,6 +1739,7 @@
     return () => {
       cancelled = true;
       untrack(() => {
+        abortAlignedTasks();
         closeToolbar();
         closeTranslation();
         stopReading();
@@ -567,7 +1779,8 @@
       if (!h || h === '#') return true;
       if (!h.startsWith('#/read/')) return false;
       try {
-        const idPart = decodeURIComponent(h.slice('#/read/'.length)).split('/')[0];
+        const rawRest = h.slice('#/read/'.length).split('?')[0];
+        const idPart = decodeURIComponent(rawRest).split('/')[0];
         return idPart === targetId;
       } catch {
         return false;
@@ -902,6 +2115,9 @@
       range.endContainer.nodeType === Node.ELEMENT_NODE
         ? (range.endContainer as HTMLElement)
         : range.endContainer.parentElement;
+    if (startEl?.closest('[data-aligned-trans]') || endEl?.closest('[data-aligned-trans]')) {
+      return null;
+    }
     const startBlock = startEl?.closest<HTMLElement>('[data-block-index]');
     const endBlock = endEl?.closest<HTMLElement>('[data-block-index]');
     const idxA = startBlock ? Number(startBlock.dataset.blockIndex) : -1;
@@ -917,9 +2133,16 @@
         .join('\n\n');
     } else if (idxA >= 0 && article.blocks[idxA]) {
       context = article.blocks[idxA].text;
+    } else {
+      const origPara = startEl?.closest<HTMLElement>('.aligned-orig-para, .aligned-orig-heading');
+      if (origPara?.textContent?.trim()) {
+        context = origPara.textContent.trim();
+      }
     }
 
     const known = [idxA, idxB].filter((n) => n >= 0);
+    selectionBlockIndex = known.length > 0 ? Math.min(...known) : null;
+    selectionPage = viewMode === 'pdf' || viewMode === 'aligned' ? currentPage : null;
     return {
       text,
       context,
@@ -929,10 +2152,16 @@
     };
   }
 
+  function isToolbarFormOrFocused(): boolean {
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest('.selection-toolbar')) return true;
+    return Boolean(document.querySelector('.selection-toolbar.is-form'));
+  }
+
   function syncSelectionToolbar() {
     const valid = getValidSelection();
     if (!valid) {
-      if (toolbarOpen) closeToolbar();
+      if (toolbarOpen && !isToolbarFormOrFocused()) closeToolbar();
       return;
     }
     if (cardOpen) closeCard(false);
@@ -1046,7 +2275,7 @@
     void article;
 
     function onSelectionChange() {
-      if (pointerSelecting) return;
+      if (pointerSelecting || isToolbarFormOrFocused()) return;
       if (selectionDebounceTimer) clearTimeout(selectionDebounceTimer);
       selectionDebounceTimer = setTimeout(() => {
         selectionDebounceTimer = null;
@@ -1304,8 +2533,11 @@
 
     const blockEl = node.parentElement?.closest<HTMLElement>('[data-block-index]');
     const blockIdx = blockEl ? Number(blockEl.dataset.blockIndex) : -1;
+    const origParaEl = node.parentElement?.closest<HTMLElement>('.aligned-orig-para, .aligned-orig-heading');
     const blockText =
-      blockIdx >= 0 && article.blocks[blockIdx] ? article.blocks[blockIdx].text : node.data;
+      blockIdx >= 0 && article.blocks[blockIdx]
+        ? article.blocks[blockIdx].text
+        : origParaEl?.textContent?.trim() || node.data;
 
     lookupBlockIndex = blockIdx >= 0 ? blockIdx : null;
     activeQuery = word;
@@ -1444,6 +2676,12 @@
     pointerPressedArticle = false;
     if (!articleEl || !article) return;
 
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('[data-aligned-trans]')) {
+      if (cardOpen) closeCard(false);
+      return;
+    }
+
     const selection = window.getSelection()?.toString().trim();
     if (selection) return;
 
@@ -1451,7 +2689,6 @@
     if (translationOpen) closeTranslation();
 
     if (ttsState === 'playing') {
-      const targetEl = e.target as HTMLElement | null;
       const blockEl = targetEl?.closest<HTMLElement>('[data-block-index]');
       if (blockEl) {
         const idx = Number(blockEl.dataset.blockIndex);
@@ -1492,7 +2729,9 @@
   async function scrollToExercises() {
     await loadExercisesSection();
     await tick();
-    const el = document.getElementById('reader-exercises');
+    const el =
+      document.getElementById('reader-exercises') ??
+      document.querySelector<HTMLElement>('.exercises-section');
     if (!el) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
@@ -1540,11 +2779,61 @@
   }
 
   function handleWindowKeyDown(e: KeyboardEvent) {
+    if (e.defaultPrevented || alignedModalOpen || dragBackup) return;
+
     if (e.key === 'Escape' && typePanelOpen) {
       e.preventDefault();
       typePanelOpen = false;
       (document.querySelector('.type-btn') as HTMLElement | null)?.focus();
       return;
+    }
+
+    if (
+      viewMode === 'pdf' &&
+      !cardOpen &&
+      !translationOpen &&
+      !toolbarOpen &&
+      !alignedModalOpen &&
+      !typePanelOpen &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !isTypingTarget(e.target as HTMLElement | null) &&
+      !(e.target as HTMLElement | null)?.closest('.exercises-section')
+    ) {
+      const pageKey =
+        e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+          ? e.key === 'ArrowRight'
+            ? 1
+            : -1
+          : e.key === 'PageDown' || e.key === 'ArrowDown'
+            ? 1
+            : e.key === 'PageUp' || e.key === 'ArrowUp'
+              ? -1
+              : 0;
+      if (pageKey !== 0) {
+        e.preventDefault();
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          goToPage(currentPage + pageKey);
+        } else {
+          const vp = document.querySelector<HTMLElement>('.pdf-viewport');
+          if (!vp) return;
+          const atEdge =
+            pageKey > 0
+              ? vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 2
+              : vp.scrollTop <= 2;
+          if (atEdge) {
+            goToPage(currentPage + pageKey);
+          } else {
+            const step =
+              e.key === 'PageDown' || e.key === 'PageUp'
+                ? Math.max(120, Math.round(vp.clientHeight * 0.85))
+                : 90;
+            vp.scrollBy({ top: pageKey * step, behavior: 'auto' });
+          }
+        }
+        return;
+      }
     }
 
     if (
@@ -1561,6 +2850,19 @@
     ) {
       e.preventDefault();
       focusStep(e.key === 'j' ? 1 : -1);
+      return;
+    }
+
+    if (
+      (e.key === 'b' || e.key === 'B') &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !isTypingTarget(e.target as HTMLElement | null) &&
+      !(e.target as HTMLElement | null)?.closest('.exercises-section')
+    ) {
+      e.preventDefault();
+      void toggleAlignedTranslation();
       return;
     }
 
@@ -1587,9 +2889,7 @@
     const target = e.target as HTMLElement | null;
     if (
       target &&
-      (target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
+      (isTypingTarget(target) ||
         target.tagName === 'BUTTON' ||
         target.tagName === 'A' ||
         target.closest('.exercises-section'))
@@ -1599,6 +2899,213 @@
     e.preventDefault();
     togglePlayPause();
   }
+
+  // ---- R9 可见段落追踪（IntersectionObserver + 向下预取 2–3 段）----
+  $effect(() => {
+    const root = articleEl;
+    const on = bilingualOn;
+    const mode = viewMode;
+    if (!root || !on || mode === 'pdf' || mode === 'aligned') {
+      visibleIndices = [];
+      return;
+    }
+    const seen = new Set<number>();
+    const apply = () => {
+      if (seen.size === 0) {
+        visibleIndices = [];
+        return;
+      }
+      const sorted = [...seen].sort((a, b) => a - b);
+      const max = sorted[sorted.length - 1];
+      const prefetch = [max + 1, max + 2, max + 3].filter(
+        (i) => article !== undefined && i < article.blocks.length
+      );
+      visibleIndices = [...new Set([...sorted, ...prefetch])].sort((a, b) => a - b);
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const idx = Number((entry.target as HTMLElement).dataset.blockIndex);
+          if (!Number.isInteger(idx)) continue;
+          if (entry.isIntersecting) seen.add(idx);
+          else seen.delete(idx);
+        }
+        apply();
+      },
+      { rootMargin: '0px 0px 25% 0px', threshold: 0.01 }
+    );
+    root.querySelectorAll('[data-block-index]').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  });
+
+  function toggleBilingual() {
+    bilingualOn = !bilingualOn;
+    persistPanel('bilingualOn', bilingualOn);
+  }
+
+  function handlePdfWordClick(word: string, sentence: string, rect: PdfRectBox) {
+    void openExternalLookup(word, sentence, rect, null);
+  }
+
+  function handlePdfTextSelect(text: string, rect: PdfRectBox) {
+    const trimmed = text.trim();
+    if (!trimmed || countWords(trimmed) <= 1) return;
+    if (cardOpen) closeCard(false);
+    closeTranslation();
+    toolbarText = trimmed;
+    toolbarContext = trimmed;
+    toolbarRect = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    toolbarRange = null;
+    toolbarCopied = false;
+    selectionSpan = null;
+    selectionBlockIndex = null;
+    selectionPage = currentPage;
+    toolbarOpen = true;
+    void loadSelectionToolbar();
+    void loadTranslationCard();
+  }
+
+  async function openExternalLookup(
+    word: string,
+    sentence: string,
+    rect: PdfRectBox,
+    blockIdx: number | null
+  ) {
+    if (!article) return;
+    lastLookupViaKeyboard = false;
+    if (toolbarOpen) closeToolbar();
+    if (translationOpen) closeTranslation();
+    activeRange = null;
+    activeRect = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    lookupBlockIndex = blockIdx;
+    activeQuery = word;
+    activeSentence = sentence.trim() || word;
+    activeResult = null;
+    activeSaved = false;
+    lookupLoading = true;
+    cardOpen = true;
+    void loadWordCard();
+    const seq = ++lookupSeq;
+    try {
+      const res = await lookup(word);
+      if (seq !== lookupSeq) return;
+      activeResult = res;
+      if (res.entry) {
+        const saved = await getSavedWord(res.entry.word);
+        if (seq !== lookupSeq) return;
+        activeSaved = Boolean(saved);
+      }
+    } finally {
+      if (seq === lookupSeq) lookupLoading = false;
+    }
+  }
+
+  // ---- R2 左栏导航条目 ----
+  let jumpInput = $state('1');
+  let bilingualPaneEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    jumpInput = String(currentPage);
+  });
+
+  function handleBlockPointerOver(e: PointerEvent) {
+    if (!bilingualOn) return;
+    const target = e.target as HTMLElement | null;
+    const blockEl = target?.closest<HTMLElement>('[data-block-index]');
+    hoverBlockIndex = blockEl ? Number(blockEl.dataset.blockIndex) : null;
+  }
+
+  // 双向高亮：把悬停段索引同步到左栏原文与右栏双语里同索引的段落。
+  $effect(() => {
+    const idx = hoverBlockIndex;
+    const articleRoot = articleEl;
+    const pane = bilingualPaneEl;
+    for (const root of [articleRoot, pane]) {
+      if (!root) continue;
+      root.querySelectorAll('.is-hover').forEach((el) => el.classList.remove('is-hover'));
+    }
+    if (idx === null || !Number.isInteger(idx)) return;
+    for (const root of [articleRoot, pane]) {
+      if (!root) continue;
+      root
+        .querySelectorAll<HTMLElement>(`[data-block-index="${idx}"]`)
+        .forEach((el) => el.classList.add('is-hover'));
+    }
+  });
+
+  interface NavItem {
+    index: number;
+    label: string;
+    level: number;
+  }
+
+  let navItems = $derived.by<NavItem[]>(() => {
+    if (!article) return [];
+    const out: NavItem[] = [];
+    article.blocks.forEach((b, i) => {
+      if (b.type === 'h1' || b.type === 'h2' || b.type === 'h3') {
+        out.push({ index: i, label: b.text.slice(0, 80), level: Number(b.type.slice(1)) });
+      }
+    });
+    if (out.length === 0) {
+      article.blocks.forEach((b, i) => {
+        if (b.text.trim()) out.push({ index: i, label: b.text.slice(0, 46), level: 3 });
+      });
+    }
+    return out;
+  });
+
+  function switchView(next: ViewMode) {
+    if (next === viewMode) return;
+    if (next === 'aligned' && alignedPages.length === 0) return;
+    if (next === 'pdf' && !hasPdfView) return;
+    if (next === 'markdown' && !hasMarkdownView) return;
+    closeCard(false);
+    closeToolbar();
+    closeTranslation();
+    stopReading();
+    if (next !== 'text') {
+      inlineTranslationOn = false;
+    }
+    if (next === 'aligned' && viewMode !== 'aligned') {
+      lastNonAlignedView = viewMode === 'pdf' || viewMode === 'markdown' ? viewMode : 'text';
+      lastNonAlignedPage = currentPage;
+    } else if (next !== 'aligned') {
+      lastNonAlignedView = next === 'pdf' || next === 'markdown' ? next : 'text';
+    }
+    viewMode = next;
+  }
+
+  function handlePdfPages(n: number) {
+    pdfNumPages = n;
+    if (!pdfRestored && article) {
+      pdfRestored = true;
+      const want = Math.max(1, Math.round(initialPage ?? article.lastPage ?? 1));
+      if (want > 1) currentPage = Math.min(want, n);
+    }
+  }
+
+  let bilingualBlocks = $derived<Block[]>(article?.blocks ?? []);
+
+  let currentPageBlocks = $derived.by<Block[]>(() => {
+    const page = pages.find((p) => p.page === currentPage);
+    if (!page) return [];
+    return page.blocks ?? [{ type: 'p', text: page.text }];
+  });
+
+  $effect(() => {
+    if (article?.translationDirection) {
+      bilingualDirection = article.translationDirection;
+      return;
+    }
+    const source = article?.blocks.slice(0, 12).map((b) => b.text).join(' ') ?? '';
+    if (!source) return;
+    try {
+      bilingualDirection = detectBilingualDirection(source);
+    } catch {
+      bilingualDirection = 'en-zh';
+    }
+  });
 
   function articleSourceText(a: Article): string {
     if (a.siteName) return a.siteName;
@@ -1611,6 +3118,19 @@
     }
     return '';
   }
+
+  const VIEW_LABELS: Record<ViewMode, string> = {
+    aligned: '逐页对齐对照',
+    pdf: '原版 PDF',
+    text: '精读文本',
+    markdown: 'Markdown 公式'
+  };
+
+  const STUDY_LABELS: Record<MaterialStudyStatus, string> = {
+    not_started: '未学习',
+    in_progress: '学习中',
+    completed: '已学习'
+  };
 </script>
 
 <svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
@@ -1620,17 +3140,179 @@
     <button
       type="button"
       class="btn btn-sm btn-ghost back-btn"
-      aria-label="返回书架"
+      aria-label="返回{backLabel}"
       onclick={onBack}
     >
       <Icon name="back" size={16} />
-      <span class="back-label">书架</span>
+      <span class="back-label">{backLabel}</span>
     </button>
 
     {#if article}
       <span class="topbar-title" class:is-shown={titleShown} aria-hidden={!titleShown}>{article.title}</span>
     {/if}
-    <span class="topbar-spacer" aria-hidden="true"></span>
+
+    <div class="topbar-tools">
+      {#if article}
+        {#if isAlignedCopy}
+          <span class="aligned-top-badge" title={isDedicatedAlignedCopy ? '逐页对齐翻译副本' : '原地对齐译文（可随时关闭）'}>
+            {isDedicatedAlignedCopy ? '对齐译本' : '对齐译文'} · {alignedDoneCount}/{alignedPages.length} 页
+          </span>
+        {/if}
+
+        <button
+          type="button"
+          class="topbar-btn"
+          class:is-on={isNarrow ? mobileDrawer === 'nav' : leftOpen}
+          aria-pressed={isNarrow ? mobileDrawer === 'nav' : leftOpen}
+          aria-label="目录与页码导航"
+          title="目录与页码导航"
+          onclick={toggleNav}
+        >
+          <Icon name="panel-left" size={16} />
+          <span class="topbar-btn-label">目录</span>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-btn"
+          class:is-on={viewMode === 'aligned' || inlineTranslationOn}
+          aria-pressed={viewMode === 'aligned' || inlineTranslationOn}
+          aria-label={viewMode === 'aligned' || inlineTranslationOn ? '关闭译文，返回原文' : '一键开启译文'}
+          title={viewMode === 'aligned' || inlineTranslationOn ? '关闭译文，返回原文 (B)' : '一键开启译文，保留原排版 (B)'}
+          onclick={() => void toggleAlignedTranslation()}
+        >
+          <Icon name="translate" size={16} />
+          <span class="topbar-btn-label">译文</span>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-btn"
+          class:is-on={isNarrow ? mobileDrawer === 'chat' : rightOpen}
+          aria-pressed={isNarrow ? mobileDrawer === 'chat' : rightOpen}
+          aria-label="边读边问 AI"
+          title="边读边问 AI"
+          onclick={toggleChat}
+        >
+          <Icon name="panel-right" size={16} />
+          <span class="topbar-btn-label">问答</span>
+        </button>
+
+        <FloatingTools
+          bind:open={toolsOpen}
+          label="学习工具"
+          badge={isAlignedCopy ? `${alignedDoneCount}/${alignedPages.length} 页` : studyStatus ? STUDY_LABELS[studyStatus] : ''}
+        >
+          <div class="tools-group" role="group" aria-label="视图切换">
+            {#each ['aligned', 'pdf', 'text', 'markdown'] as const as mode}
+              {#if mode === 'aligned' ? isAlignedCopy : mode === 'pdf' ? hasPdfView : mode === 'markdown' ? hasMarkdownView : true}
+                <button
+                  type="button"
+                  class="tools-chip"
+                  class:is-active={viewMode === mode}
+                  aria-pressed={viewMode === mode}
+                  onclick={() => {
+                    switchView(mode);
+                    toolsOpen = false;
+                  }}
+                >
+                  {VIEW_LABELS[mode]}
+                </button>
+              {/if}
+            {/each}
+            <button
+              type="button"
+              class="tools-chip"
+              class:is-active={bilingualOn}
+              aria-pressed={bilingualOn}
+              onclick={() => {
+                toggleBilingual();
+                toolsOpen = false;
+              }}
+            >
+              实时双语栏
+            </button>
+          </div>
+
+          <div class="tools-section">
+            <span class="tools-section-label">对齐译文</span>
+            <button
+              type="button"
+              class="tools-action-btn is-accent"
+              onclick={() => {
+                toolsOpen = false;
+                void toggleAlignedTranslation();
+              }}
+            >
+              <Icon name="columns" size={14} />
+              <span>
+                {viewMode === 'aligned' || inlineTranslationOn
+                  ? '关闭译文'
+                  : isAlignedCopy
+                    ? '开启译文'
+                    : '一键生成并开启译文'}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="tools-chip"
+              onclick={() => {
+                toolsOpen = false;
+                alignedModalOpen = true;
+              }}
+              title="保留原材料不动，按原文件分页生成一份独立的对齐译本副本"
+            >
+              复制生成独立译本副本…
+            </button>
+            {#if isAlignedCopy}
+              <div class="tools-group">
+                {#if article.sourceArticleId}
+                  <button type="button" class="tools-chip" onclick={handleOpenSourceArticle}>
+                    查看原版（第 {currentPage} 页）
+                  </button>
+                {/if}
+                <button type="button" class="tools-chip" onclick={() => handleExportAligned('bilingual')}>
+                  导出双语 .md
+                </button>
+                <button type="button" class="tools-chip" onclick={() => handleExportAligned('translation')}>
+                  导出纯译文 .md
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <div class="tools-group" role="group" aria-label="学习状态">
+            <button
+              type="button"
+              class="tools-chip"
+              class:is-active={studyStatus === 'completed'}
+              disabled={studyBusy}
+              onclick={() => void setStudyStatus('completed')}
+            >
+              标记已学习
+            </button>
+            <button
+              type="button"
+              class="tools-chip"
+              disabled={studyBusy}
+              onclick={() => void setStudyStatus('in_progress')}
+            >
+              重新学习
+            </button>
+          </div>
+
+          {#if article.spaceId && onOpenSpace}
+            <button
+              type="button"
+              class="tools-link"
+              onclick={() => onOpenSpace?.(article?.spaceId ?? '')}
+            >
+              打开所属课程
+            </button>
+          {/if}
+        </FloatingTools>
+      {/if}
+    </div>
   </header>
 
   {#if ttsError}
@@ -1650,91 +3332,1124 @@
   {:else if notFound || !article}
     <div class="reader-state">
       <p>找不到这篇文章，可能已被删除。</p>
-      <button type="button" class="btn" onclick={onBack}>返回书架</button>
+      <button type="button" class="btn" onclick={onBack}>返回{backLabel}</button>
     </div>
   {:else}
     {@const originSource = articleSourceText(article)}
     <div class="edge-fade edge-top" class:is-on={edgeFade} aria-hidden="true"></div>
     <div class="edge-fade edge-bottom" class:is-on={edgeFade} aria-hidden="true"></div>
-    <div class="reader-column" class:is-sans={fontFamily === 'sans'} style="--reader-font-size: {fontSize}px;">
-      <div class="reader-paper page">
-        <div class="article-header" bind:this={articleHeaderEl}>
-          <h1 class="article-title">{article.title}</h1>
-          {#if originSource || article.byline}
-            <div class="article-meta-bar">
-              {#if originSource}
-                <span class="article-origin">{originSource}</span>
-              {/if}
-              {#if article.byline}
-                <span class="article-byline">{article.byline}</span>
+
+    <div class="workbench" bind:this={workbenchEl} class:is-narrow={isNarrow}>
+      {#if !isNarrow && leftOpen}
+        <aside class="pane pane-left" style="width: {leftWidth}px;" aria-label="页码与章节导航">
+          <div class="pane-head">
+            <span class="pane-title">导航</span>
+            <button type="button" class="pane-close" aria-label="收起导航栏" onclick={() => setLeftOpen(false)}>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <div class="pane-body">
+            {#if viewMode === 'aligned' && isAlignedCopy && alignedPages.length > 0}
+              <form
+                class="nav-jump"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  const num = Number(jumpInput);
+                  if (Number.isFinite(num) && num >= 1) goToPage(num);
+                }}
+              >
+                <label class="sr-only" for="reader-nav-jump">跳转到页码</label>
+                <input id="reader-nav-jump" type="text" inputmode="numeric" bind:value={jumpInput} />
+                <button type="submit" class="btn btn-sm">跳转</button>
+              </form>
+              <ul class="nav-list">
+                {#each alignedPages as rec (rec.page)}
+                  <li>
+                    <button
+                      type="button"
+                      class="nav-item"
+                      class:is-active={rec.page === currentPage}
+                      onclick={() => goToPage(rec.page)}
+                    >
+                      <span class="nav-page-row">
+                        <span class="nav-page">第 {rec.page} 页</span>
+                        <span
+                          class="nav-status-dot is-{rec.status}"
+                          title={rec.status === 'done' ? '已译完' : rec.status === 'error' ? '翻译失败' : '待翻译'}
+                        ></span>
+                        {#if rec.carriedFromNext}
+                          <span class="nav-stitch-tag">跨页续句</span>
+                        {/if}
+                      </span>
+                      <span class="nav-text">
+                        {(rec.translatedText || rec.originalText || '（空白页）').slice(0, 40)}
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {:else if pageCount > 1}
+              <form
+                class="nav-jump"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  const num = Number(jumpInput);
+                  if (Number.isFinite(num) && num >= 1) goToPage(num);
+                }}
+              >
+                <label class="sr-only" for="reader-nav-jump">跳转到页码</label>
+                <input id="reader-nav-jump" type="text" inputmode="numeric" bind:value={jumpInput} />
+                <button type="submit" class="btn btn-sm">跳转</button>
+              </form>
+              <ul class="nav-list">
+                {#each pages as p (p.page)}
+                  <li>
+                    <button
+                      type="button"
+                      class="nav-item"
+                      class:is-active={p.page === currentPage}
+                      onclick={() => goToPage(p.page)}
+                    >
+                      <span class="nav-page">第 {p.page} 页</span>
+                      <span class="nav-text">{(p.blocks?.[0]?.text ?? p.text).slice(0, 40)}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <ul class="nav-list">
+                {#each navItems as item (item.index)}
+                  <li>
+                    <button
+                      type="button"
+                      class="nav-item level-{item.level}"
+                      onclick={() => jumpToBlock(item.index)}
+                    >
+                      <span class="nav-text">{item.label}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </aside>
+        <ResizeHandle
+          orientation="vertical"
+          label="调整导航栏宽度"
+          onDelta={resizeLeft}
+          onDragStart={() => beginResize('left')}
+          onDragCancel={cancelResize}
+          onDragEnd={finishResize}
+          onReset={() => {
+            leftWidth = LEFT_WIDTH_DEFAULT;
+            persistPanel('leftWidth', leftWidth);
+          }}
+        />
+      {/if}
+
+      <div class="pane-center">
+        <div
+          class="reader-column"
+          class:is-sans={fontFamily === 'sans'}
+          class:is-aligned-view={viewMode === 'aligned'}
+          class:is-pdf-view={viewMode === 'pdf' && !!pdfData}
+          class:is-split={bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned'}
+          style="--reader-font-size: {fontSize}px; --bilingual-ratio: {bilingualRatio};"
+        >
+        <div class="reader-main">
+          {#if viewMode === 'aligned' && currentAligned}
+            <div class="aligned-view-shell">
+              <div class="aligned-banner" bind:this={articleHeaderEl}>
+                <div class="aligned-banner-main">
+                  <div class="aligned-banner-badges">
+                    <span class="aligned-pill is-primary">
+                      {isDedicatedAlignedCopy ? '对齐译本' : '对齐译文'} · 已译 {alignedDoneCount}/{alignedPages.length} 页
+                    </span>
+                    <span class="aligned-pill">
+                      {article.translationDirection === 'zh-en' ? '中 → 英' : '英 → 中'}
+                    </span>
+                    <span class="aligned-pill">第 {currentPage} / {alignedPages.length} 页</span>
+                  </div>
+                  <h1 class="aligned-doc-title">{article.title}</h1>
+                </div>
+                <div class="aligned-banner-actions">
+                  {#if article.sourceArticleId}
+                    <button type="button" class="aligned-bar-btn" onclick={handleOpenSourceArticle}>
+                      <Icon name="external" size={13} />
+                      <span>查看原版</span>
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="aligned-bar-btn"
+                      onclick={() => void toggleAlignedTranslation()}
+                    >
+                      <Icon name="back" size={13} />
+                      <span>返回原文</span>
+                    </button>
+                  {/if}
+                  <button type="button" class="aligned-bar-btn" onclick={() => handleExportAligned('bilingual')}>
+                    <span>导出双语 .md</span>
+                  </button>
+                  <button type="button" class="aligned-bar-btn" onclick={() => handleExportAligned('translation')}>
+                    <span>导出纯译文 .md</span>
+                  </button>
+                </div>
+              </div>
+
+              {#if useAlignedPairGrid}
+                <section class="aligned-pair-sheet" aria-label={`第 ${currentPage} 页逐段双语对照`}>
+                  <header class="aligned-pair-head" class:is-stacked={isNarrow}>
+                    <div class="aligned-pair-head-orig">
+                      <span class="aligned-col-title">第 {currentPage} 页原文</span>
+                      <span class="aligned-col-hint">点击英文单词查词，划选句子可翻译或摘录</span>
+                    </div>
+
+                    <div class="aligned-pair-head-trans">
+                      <div class="aligned-trans-title-row">
+                        <span class="aligned-trans-icon" aria-hidden="true">
+                          <Icon name="translate" size={15} />
+                        </span>
+                        <span class="aligned-trans-title">第 {currentPage} 页对齐译文</span>
+                        {#if retranslatingPage === currentPage}
+                          <span class="aligned-status-tag is-running">重译中…</span>
+                        {:else if currentAligned.status === 'done'}
+                          <span class="aligned-status-tag is-done">已离线保存</span>
+                        {:else if currentAligned.status === 'error'}
+                          <span class="aligned-status-tag is-error">翻译失败</span>
+                        {:else}
+                          <span class="aligned-status-tag is-pending">待翻译</span>
+                        {/if}
+                      </div>
+
+                      <div class="aligned-trans-actions">
+                        {#if continuingAligned}
+                          <button
+                            type="button"
+                            class="aligned-action-btn is-warn"
+                            onclick={handlePauseContinueAligned}
+                          >
+                            <Icon name="pause" size={12} />
+                            <span>暂停补译</span>
+                          </button>
+                        {:else if alignedPendingOrErrorCount > 0}
+                          <button
+                            type="button"
+                            class="aligned-action-btn is-primary"
+                            disabled={retranslatingPage !== null}
+                            onclick={() => void handleContinueAligned()}
+                          >
+                            <Icon name="play" size={12} />
+                            <span>继续补译剩余 {alignedPendingOrErrorCount} 页</span>
+                          </button>
+                        {/if}
+
+                        {#if retranslatingPage === currentPage}
+                          <button
+                            type="button"
+                            class="aligned-action-btn is-warn"
+                            onclick={handleAbortRetranslate}
+                          >
+                            <Icon name="stop" size={12} />
+                            <span>停止重译</span>
+                          </button>
+                        {:else}
+                          <button
+                            type="button"
+                            class="aligned-action-btn"
+                            disabled={continuingAligned}
+                            onclick={() => void handleRetranslatePage(currentPage)}
+                            title="使用 AI 强制重新翻译并覆盖保存本页译文"
+                          >
+                            <Icon name="rotate" size={12} />
+                            <span>重译本页</span>
+                          </button>
+                        {/if}
+                      </div>
+                    </div>
+                  </header>
+
+                  {#if continuingAligned && continueProgress}
+                    {@const pct = Math.min(
+                      100,
+                      Math.round(
+                        ((continueProgress.completedPages + continueProgress.failedPages) /
+                          Math.max(1, continueProgress.totalPages)) *
+                          100
+                      )
+                    )}
+                    <div class="aligned-continue-bar" role="status" aria-live="polite">
+                      <div class="continue-bar-head">
+                        <span>
+                          {#if continueMode === 'window'}
+                            正在翻译第 {currentPage} 页附近 · 已完成 {continueProgress.completedPages} / {continueProgress.totalPages} 页
+                          {:else}
+                            正在补译第 {continueProgress.currentPage} / {continueProgress.totalPages} 页 · 已完成 {continueProgress.completedPages} 页
+                            {#if continueProgress.cachedPages > 0}· 缓存 {continueProgress.cachedPages} 页{/if}
+                          {/if}
+                        </span>
+                        <span class="continue-bar-pct">{pct}%</span>
+                      </div>
+                      <div class="continue-track">
+                        <div class="continue-fill" style="width: {pct}%"></div>
+                      </div>
+                    </div>
+                  {/if}
+
+                  {#if continueError}
+                    <div class="aligned-inline-alert is-error" role="alert">
+                      <span>{continueError}</span>
+                      <div class="inline-alert-btns">
+                        <button type="button" class="inline-alert-btn" onclick={() => onGoSettings('ai')}>
+                          前往设置
+                        </button>
+                        <button type="button" class="inline-alert-close" aria-label="关闭提示" onclick={() => (continueError = '')}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+
+                  {#if retranslateError}
+                    <div class="aligned-inline-alert is-error" role="alert">
+                      <span>{retranslateError}</span>
+                      <div class="inline-alert-btns">
+                        <button type="button" class="inline-alert-btn" onclick={() => onGoSettings('ai')}>
+                          前往设置
+                        </button>
+                        <button type="button" class="inline-alert-close" aria-label="关闭提示" onclick={() => (retranslateError = '')}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="aligned-pair-body">
+                    {#if currentAligned.absorbedFromStart}
+                      <div class="aligned-stitch-capsule is-absorbed">
+                        <button
+                          type="button"
+                          class="aligned-stitch-toggle"
+                          aria-expanded={alignedAbsorbedOpen}
+                          onclick={() => (alignedAbsorbedOpen = !alignedAbsorbedOpen)}
+                        >
+                          <span>开头残句已并入第 {Math.max(1, currentPage - 1)} 页完整译出</span>
+                          <Icon name={alignedAbsorbedOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+                        </button>
+                        {#if alignedAbsorbedOpen}
+                          <div class="aligned-stitch-excerpt">{currentAligned.absorbedFromStart}</div>
+                        {/if}
+                      </div>
+                    {/if}
+
+                    {#if retranslatingPage === currentPage && !retranslatingPartial}
+                      <div class="aligned-placeholder aligned-pair-stream-banner" role="status" aria-live="polite">
+                        <span class="aligned-pulse-dot" aria-hidden="true"></span>
+                        <span>正在流式重译第 {currentPage} 页…</span>
+                      </div>
+                    {/if}
+
+                    <!-- Keep native <article> landmark semantics while supporting click-to-lookup & text selection -->
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+                    <article
+                      bind:this={articleEl}
+                      class="reader-article aligned-pair-article"
+                      tabindex="0"
+                      aria-label={`第 ${currentPage} 页逐段对照正文`}
+                      onpointerdown={(e) => {
+                        if ((e.target as HTMLElement | null)?.closest('[data-aligned-trans]')) return;
+                        pointerPressedArticle = true;
+                        pointerSelecting = true;
+                        kbFocused = false;
+                        kbCursor = null;
+                        setHighlight('lo-kb-word', []);
+                      }}
+                      onkeydown={(e) => {
+                        if (e.key === 'Escape' && cardOpen) {
+                          e.preventDefault();
+                          closeCard(true);
+                        }
+                      }}
+                      onclick={handleArticleClick}
+                    >
+                      {#if alignedParagraphPairs.length > 0}
+                        {#each alignedParagraphPairs as pair (pair.index)}
+                          <div
+                            class="aligned-pair-row"
+                            class:is-heading={Boolean(pair.isHeading)}
+                            class:is-stacked={isNarrow}
+                          >
+                            <div class="aligned-pair-orig">
+                              {#if pair.original}
+                                {#if pair.isHeading}
+                                  <h3 class="reader-block aligned-orig-heading">
+                                    {stripHeadingHashes(pair.original)}
+                                  </h3>
+                                {:else}
+                                  {#each splitPairOriginalBlocks(pair.original) as para, pIdx (pIdx)}
+                                    <p class="reader-block block-p aligned-orig-para">{para}</p>
+                                  {/each}
+                                {/if}
+                              {:else}
+                                <span class="aligned-pair-dash" aria-hidden="true">—</span>
+                              {/if}
+                            </div>
+
+                            <div class="aligned-pair-trans" data-aligned-trans="1">
+                              {#if pair.translated}
+                                <SafeMarkdown source={pair.translated} />
+                              {:else if retranslatingPage === currentPage}
+                                <span class="aligned-pair-streaming">
+                                  <span class="aligned-pulse-dot" aria-hidden="true"></span>
+                                  <span>正在译出…</span>
+                                </span>
+                              {:else}
+                                <span class="aligned-pair-dash" aria-hidden="true">—</span>
+                              {/if}
+                            </div>
+                          </div>
+                        {/each}
+
+                        {#if retranslatingPage === currentPage && retranslatingPartial}
+                          <div class="aligned-pair-stream-foot" data-aligned-trans="1" role="status" aria-live="polite">
+                            <span class="aligned-pulse-dot" aria-hidden="true"></span>
+                            <span>正在流式重译第 {currentPage} 页</span>
+                            <span class="aligned-stream-caret" aria-hidden="true"></span>
+                          </div>
+                        {/if}
+                      {:else if currentAligned.status === 'done' && currentAligned.absorbedFromStart}
+                        <div class="aligned-empty-card" data-aligned-trans="1">
+                          <p class="aligned-empty-title">本页内容已并入第 {Math.max(1, currentPage - 1)} 页完整译出</p>
+                          <p class="aligned-empty-desc">跨页断句自动拼接已将本页残句完整归入上一页翻译。</p>
+                        </div>
+                      {:else}
+                        <p class="aligned-empty-note">本页暂无可显示的对照文本。</p>
+                      {/if}
+                    </article>
+
+                    {#if currentAligned.carriedFromNext}
+                      <div class="aligned-stitch-capsule is-carried">
+                        <button
+                          type="button"
+                          class="aligned-stitch-toggle"
+                          aria-expanded={alignedCarriedOpen}
+                          onclick={() => (alignedCarriedOpen = !alignedCarriedOpen)}
+                        >
+                          <span>
+                            已自动衔接第 {currentPage + 1} 页续句完成翻译{currentAligned.hyphenJoined ? '（含跨页连字符拼词）' : ''}
+                          </span>
+                          <Icon name={alignedCarriedOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+                        </button>
+                        {#if alignedCarriedOpen}
+                          <div class="aligned-stitch-excerpt">{currentAligned.carriedFromNext}</div>
+                        {/if}
+                      </div>
+                    {/if}
+
+                    {#if currentAligned.model}
+                      <div class="aligned-trans-foot">
+                        <span class="aligned-model-meta">模型：{currentAligned.model}</span>
+                      </div>
+                    {/if}
+                  </div>
+                </section>
+              {:else}
+                <div class="aligned-split" class:is-stacked={isNarrow}>
+                <section class="aligned-col aligned-col-source" aria-label={`第 ${currentPage} 页原文`}>
+                  {#if pdfData}
+                    <div class="pdf-stage">
+                      <PdfCanvasReader
+                        data={pdfData}
+                        page={currentPage}
+                        title={article.title}
+                        onNumPages={handlePdfPages}
+                        onWordClick={handlePdfWordClick}
+                        onTextSelect={handlePdfTextSelect}
+                        onPrevPage={() => goToPage(currentPage - 1)}
+                        onNextPage={() => goToPage(currentPage + 1)}
+                      />
+                    </div>
+                  {:else}
+                    <div class="reader-paper page aligned-orig-paper">
+                      <div class="aligned-col-head">
+                        <span class="aligned-col-title">第 {currentPage} 页原文</span>
+                        <span class="aligned-col-hint">点击英文单词可查词，划选句子可翻译或摘录</span>
+                      </div>
+                      <!-- Keep native <article> landmark semantics while supporting click-to-lookup & text selection -->
+                      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+                      <article
+                        bind:this={articleEl}
+                        class="reader-article"
+                        tabindex="0"
+                        aria-label={`第 ${currentPage} 页原文`}
+                        onpointerdown={() => {
+                          pointerPressedArticle = true;
+                          pointerSelecting = true;
+                          kbFocused = false;
+                          kbCursor = null;
+                          setHighlight('lo-kb-word', []);
+                        }}
+                        onkeydown={(e) => {
+                          if (e.key === 'Escape' && cardOpen) {
+                            e.preventDefault();
+                            closeCard(true);
+                          }
+                        }}
+                        onclick={handleArticleClick}
+                      >
+                        {#if currentAlignedOrigParagraphs.length > 0}
+                          {#each currentAlignedOrigParagraphs as para, pIdx (pIdx)}
+                            <p class="reader-block block-p aligned-orig-para">{para}</p>
+                          {/each}
+                        {:else}
+                          <p class="aligned-empty-note">本页暂无可显示的原文文本。</p>
+                        {/if}
+                      </article>
+                    </div>
+                  {/if}
+                </section>
+
+                {#if !isNarrow}
+                  <ResizeHandle
+                    orientation="vertical"
+                    label="调整对齐双栏宽度"
+                    onDelta={resizeBilingual}
+                    onDragStart={() => beginResize('bilingual')}
+                    onDragCancel={cancelResize}
+                    onDragEnd={finishResize}
+                    onReset={resetBilingualToHalf}
+                  />
+                {/if}
+
+                <section
+                  class="aligned-col aligned-col-trans"
+                  style="--bilingual-width: {Math.round(bilingualRatio * 100)}%;"
+                  aria-label={`第 ${currentPage} 页对齐译文`}
+                >
+                  <header class="aligned-trans-head">
+                    <div class="aligned-trans-title-row">
+                      <span class="aligned-trans-icon" aria-hidden="true">
+                        <Icon name="translate" size={15} />
+                      </span>
+                      <span class="aligned-trans-title">第 {currentPage} 页对齐译文</span>
+                      {#if retranslatingPage === currentPage}
+                        <span class="aligned-status-tag is-running">重译中…</span>
+                      {:else if currentAligned.status === 'done'}
+                        <span class="aligned-status-tag is-done">已离线保存</span>
+                      {:else if currentAligned.status === 'error'}
+                        <span class="aligned-status-tag is-error">翻译失败</span>
+                      {:else}
+                        <span class="aligned-status-tag is-pending">待翻译</span>
+                      {/if}
+                    </div>
+
+                    <div class="aligned-trans-actions">
+                      {#if continuingAligned}
+                        <button
+                          type="button"
+                          class="aligned-action-btn is-warn"
+                          onclick={handlePauseContinueAligned}
+                        >
+                          <Icon name="pause" size={12} />
+                          <span>暂停补译</span>
+                        </button>
+                      {:else if alignedPendingOrErrorCount > 0}
+                        <button
+                          type="button"
+                          class="aligned-action-btn is-primary"
+                          disabled={retranslatingPage !== null}
+                          onclick={() => void handleContinueAligned()}
+                        >
+                          <Icon name="play" size={12} />
+                          <span>继续补译剩余 {alignedPendingOrErrorCount} 页</span>
+                        </button>
+                      {/if}
+
+                      {#if retranslatingPage === currentPage}
+                        <button
+                          type="button"
+                          class="aligned-action-btn is-warn"
+                          onclick={handleAbortRetranslate}
+                        >
+                          <Icon name="stop" size={12} />
+                          <span>停止重译</span>
+                        </button>
+                      {:else}
+                        <button
+                          type="button"
+                          class="aligned-action-btn"
+                          disabled={continuingAligned}
+                          onclick={() => void handleRetranslatePage(currentPage)}
+                          title="使用 AI 强制重新翻译并覆盖保存本页译文"
+                        >
+                          <Icon name="rotate" size={12} />
+                          <span>重译本页</span>
+                        </button>
+                      {/if}
+                    </div>
+                  </header>
+
+                  {#if continuingAligned && continueProgress}
+                    {@const pct = Math.min(
+                      100,
+                      Math.round(
+                        ((continueProgress.completedPages + continueProgress.failedPages) /
+                          Math.max(1, continueProgress.totalPages)) *
+                          100
+                      )
+                    )}
+                    <div class="aligned-continue-bar" role="status" aria-live="polite">
+                      <div class="continue-bar-head">
+                        <span>
+                          {#if continueMode === 'window'}
+                            正在翻译第 {currentPage} 页附近 · 已完成 {continueProgress.completedPages} / {continueProgress.totalPages} 页
+                          {:else}
+                            正在补译第 {continueProgress.currentPage} / {continueProgress.totalPages} 页 · 已完成 {continueProgress.completedPages} 页
+                            {#if continueProgress.cachedPages > 0}· 缓存 {continueProgress.cachedPages} 页{/if}
+                          {/if}
+                        </span>
+                        <span class="continue-bar-pct">{pct}%</span>
+                      </div>
+                      <div class="continue-track">
+                        <div class="continue-fill" style="width: {pct}%"></div>
+                      </div>
+                    </div>
+                  {/if}
+
+                  {#if continueError}
+                    <div class="aligned-inline-alert is-error" role="alert">
+                      <span>{continueError}</span>
+                      <div class="inline-alert-btns">
+                        <button type="button" class="inline-alert-btn" onclick={() => onGoSettings('ai')}>
+                          前往设置
+                        </button>
+                        <button type="button" class="inline-alert-close" aria-label="关闭提示" onclick={() => (continueError = '')}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+
+                  {#if retranslateError}
+                    <div class="aligned-inline-alert is-error" role="alert">
+                      <span>{retranslateError}</span>
+                      <div class="inline-alert-btns">
+                        <button type="button" class="inline-alert-btn" onclick={() => onGoSettings('ai')}>
+                          前往设置
+                        </button>
+                        <button type="button" class="inline-alert-close" aria-label="关闭提示" onclick={() => (retranslateError = '')}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="aligned-trans-body">
+                    {#if currentAligned.absorbedFromStart}
+                      <div class="aligned-stitch-capsule is-absorbed">
+                        <button
+                          type="button"
+                          class="aligned-stitch-toggle"
+                          aria-expanded={alignedAbsorbedOpen}
+                          onclick={() => (alignedAbsorbedOpen = !alignedAbsorbedOpen)}
+                        >
+                          <span>开头残句已并入第 {Math.max(1, currentPage - 1)} 页完整译出</span>
+                          <Icon name={alignedAbsorbedOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+                        </button>
+                        {#if alignedAbsorbedOpen}
+                          <div class="aligned-stitch-excerpt">{currentAligned.absorbedFromStart}</div>
+                        {/if}
+                      </div>
+                    {/if}
+
+                    {#if retranslatingPage === currentPage}
+                      {#if retranslatingPartial}
+                        <div class="aligned-md-card">
+                          <SafeMarkdown source={retranslatingPartial} />
+                          <span class="aligned-stream-caret" aria-hidden="true"></span>
+                        </div>
+                      {:else}
+                        <div class="aligned-placeholder">
+                          <span class="aligned-pulse-dot" aria-hidden="true"></span>
+                          <span>正在流式重译第 {currentPage} 页…</span>
+                        </div>
+                      {/if}
+                    {:else if currentAlignedTranslationPairs.length > 0}
+                      <div class="aligned-md-card is-pairs">
+                        {#each currentAlignedTranslationPairs as pair (pair.index)}
+                          <div class="aligned-trans-row" class:is-heading={Boolean(pair.isHeading)}>
+                            {#if pair.original}
+                              <p class="aligned-trans-orig">{stripHeadingHashes(pair.original)}</p>
+                            {/if}
+                            {#if pair.translated}
+                              <SafeMarkdown source={pair.translated} compact={true} />
+                            {:else}
+                              <span class="aligned-pair-dash" aria-hidden="true">—</span>
+                            {/if}
+                          </div>
+                        {/each}
+                      </div>
+                    {:else if currentAligned.translatedText.trim()}
+                      <div class="aligned-md-card">
+                        <SafeMarkdown source={currentAligned.translatedText} />
+                      </div>
+                    {:else if currentAligned.status === 'done' && currentAligned.absorbedFromStart}
+                      <div class="aligned-empty-card">
+                        <p class="aligned-empty-title">本页内容已并入第 {Math.max(1, currentPage - 1)} 页完整译出</p>
+                        <p class="aligned-empty-desc">跨页断句自动拼接已将本页残句完整归入上一页翻译。</p>
+                      </div>
+                    {:else if currentAligned.status === 'error'}
+                      <div class="aligned-empty-card is-error">
+                        <p class="aligned-empty-title">第 {currentPage} 页翻译失败</p>
+                        <p class="aligned-empty-desc">{currentAligned.error || '服务请求失败，可点击下方按钮重试本页。'}</p>
+                        <div class="aligned-empty-btns">
+                          <button
+                            type="button"
+                            class="aligned-action-btn is-primary"
+                            disabled={continuingAligned}
+                            onclick={() => void handleRetranslatePage(currentPage)}
+                          >
+                            重试本页
+                          </button>
+                          <button type="button" class="aligned-action-btn" onclick={() => onGoSettings('ai')}>
+                            检查 AI 设置
+                          </button>
+                        </div>
+                      </div>
+                    {:else}
+                      <div class="aligned-empty-card">
+                        <p class="aligned-empty-title">第 {currentPage} 页尚未翻译</p>
+                        <p class="aligned-empty-desc">可单页即时翻译，或一键继续补译所有剩余未完成页面。</p>
+                        <div class="aligned-empty-btns">
+                          <button
+                            type="button"
+                            class="aligned-action-btn is-primary"
+                            disabled={continuingAligned}
+                            onclick={() => void handleRetranslatePage(currentPage)}
+                          >
+                            翻译本页
+                          </button>
+                          {#if alignedPendingOrErrorCount > 1}
+                            <button
+                              type="button"
+                              class="aligned-action-btn"
+                              disabled={retranslatingPage !== null}
+                              onclick={() => void handleContinueAligned()}
+                            >
+                              继续补译剩余 {alignedPendingOrErrorCount} 页
+                            </button>
+                          {/if}
+                        </div>
+                      </div>
+                    {/if}
+
+                    {#if currentAligned.carriedFromNext}
+                      <div class="aligned-stitch-capsule is-carried">
+                        <button
+                          type="button"
+                          class="aligned-stitch-toggle"
+                          aria-expanded={alignedCarriedOpen}
+                          onclick={() => (alignedCarriedOpen = !alignedCarriedOpen)}
+                        >
+                          <span>
+                            已自动衔接第 {currentPage + 1} 页续句完成翻译{currentAligned.hyphenJoined ? '（含跨页连字符拼词）' : ''}
+                          </span>
+                          <Icon name={alignedCarriedOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+                        </button>
+                        {#if alignedCarriedOpen}
+                          <div class="aligned-stitch-excerpt">{currentAligned.carriedFromNext}</div>
+                        {/if}
+                      </div>
+                    {/if}
+
+                    {#if currentAligned.model}
+                      <div class="aligned-trans-foot">
+                        <span class="aligned-model-meta">模型：{currentAligned.model}</span>
+                      </div>
+                    {/if}
+                  </div>
+                </section>
+              </div>
               {/if}
             </div>
+          {:else if viewMode === 'pdf' && pdfData}
+            <div class="pdf-stage">
+              <PdfCanvasReader
+                data={pdfData}
+                page={currentPage}
+                title={article.title}
+                onNumPages={handlePdfPages}
+                onWordClick={handlePdfWordClick}
+                onTextSelect={handlePdfTextSelect}
+                onPrevPage={() => goToPage(currentPage - 1)}
+                onNextPage={() => goToPage(currentPage + 1)}
+              />
+            </div>
+          {:else if viewMode === 'markdown' && article.rawMarkdown}
+            <div class="reader-paper page markdown-paper">
+              <div class="article-header" bind:this={articleHeaderEl}>
+                <h1 class="article-title">{article.title}</h1>
+                {#if originSource || article.byline}
+                  <div class="article-meta-bar">
+                    {#if originSource}
+                      <span class="article-origin">{originSource}</span>
+                    {/if}
+                    {#if article.byline}
+                      <span class="article-byline">{article.byline}</span>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+              <div class="markdown-body">
+                <SafeMarkdown source={article.rawMarkdown} />
+              </div>
+            </div>
+          {:else}
+            <div class="reader-paper page">
+              <div class="article-header" bind:this={articleHeaderEl}>
+                <h1 class="article-title">{article.title}</h1>
+                {#if originSource || article.byline}
+                  <div class="article-meta-bar">
+                    {#if originSource}
+                      <span class="article-origin">{originSource}</span>
+                    {/if}
+                    {#if article.byline}
+                      <span class="article-byline">{article.byline}</span>
+                    {/if}
+                  </div>
+                {/if}
+                {#if ttsState === 'playing'}
+                  <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+                {/if}
+              </div>
+
+              {#if inlineTranslationOn && !isDedicatedAlignedCopy && !hasPdfView}
+                {#if continuingAligned}
+                  {@const pct = continueProgress
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          ((continueProgress.completedPages + continueProgress.failedPages) /
+                            Math.max(1, continueProgress.totalPages)) *
+                            100
+                        )
+                      )
+                    : 0}
+                  <div class="inline-trans-status" role="status" aria-live="polite">
+                    <div class="inline-trans-status-head">
+                      <span>
+                        {#if continueProgress}
+                          {#if continueMode === 'window'}
+                            正在翻译第 {currentPage} 页附近 · 已完成 {continueProgress.completedPages} / {continueProgress.totalPages} 页
+                          {:else}
+                            正在翻译第 {continueProgress.currentPage} / {continueProgress.totalPages} 页 · 已完成 {continueProgress.completedPages} 页
+                            {#if continueProgress.cachedPages > 0}· 缓存 {continueProgress.cachedPages} 页{/if}
+                          {/if}
+                        {:else}
+                          正在准备对齐译文…
+                        {/if}
+                      </span>
+                      <button
+                        type="button"
+                        class="inline-trans-btn is-warn"
+                        onclick={handlePauseContinueAligned}
+                      >
+                        <Icon name="pause" size={12} />
+                        <span>暂停</span>
+                      </button>
+                    </div>
+                    <div class="continue-track">
+                      <div class="continue-fill" style="width: {pct}%"></div>
+                    </div>
+                  </div>
+                {:else if continueError}
+                  <div class="aligned-inline-alert is-error" role="alert">
+                    <span>{continueError}</span>
+                    <div class="inline-alert-btns">
+                      <button type="button" class="inline-alert-btn" onclick={() => onGoSettings('ai')}>
+                        前往设置
+                      </button>
+                      <button type="button" class="inline-alert-close" aria-label="关闭提示" onclick={() => (continueError = '')}>
+                        <Icon name="close" size={12} />
+                      </button>
+                    </div>
+                  </div>
+                {:else if alignedPendingOrErrorCount > 0}
+                  <div class="inline-trans-status">
+                    <div class="inline-trans-status-head">
+                      <span>对齐译文已完成 {alignedDoneCount}/{alignedPages.length} 页</span>
+                      <button
+                        type="button"
+                        class="inline-trans-btn"
+                        disabled={retranslatingPage !== null}
+                        onclick={() => void handleContinueAligned()}
+                      >
+                        继续补译剩余 {alignedPendingOrErrorCount} 页
+                      </button>
+                    </div>
+                  </div>
+                {/if}
+              {/if}
+
+              <!-- Keep native <article> landmark semantics for headings/paragraphs while enabling keyboard word navigation -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+              <article
+                bind:this={articleEl}
+                class="reader-article"
+                class:is-kb-focused={kbFocused}
+                class:is-focusing={readingFocus !== null}
+                class:is-soft-focus={readingFocus?.soft}
+                tabindex="0"
+                aria-label={article.title ? `正文：${article.title}` : '文章正文'}
+                onpointerdown={(e) => {
+                  if ((e.target as HTMLElement | null)?.closest('[data-aligned-trans]')) return;
+                  pointerPressedArticle = true;
+                  pointerSelecting = true;
+                  kbFocused = false;
+                  kbCursor = null;
+                  setHighlight('lo-kb-word', []);
+                }}
+                onpointerover={handleBlockPointerOver}
+                onpointerleave={() => (hoverBlockIndex = null)}
+                onfocus={handleArticleFocus}
+                onblur={handleArticleBlur}
+                onkeydown={handleArticleKeyDown}
+                onclick={handleArticleClick}
+              >
+                {#each article.blocks as block, idx}
+                  {#if block.type === 'h1'}
+                    <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h1>
+                  {:else if block.type === 'h2'}
+                    <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h2>
+                  {:else if block.type === 'h3'}
+                    <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h3>
+                  {:else if block.type === 'quote'}
+                    <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</blockquote>
+                  {:else if block.type === 'pre'}
+                    <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</pre>
+                  {:else if block.type === 'li'}
+                    <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</li></ul>
+                  {:else}
+                    <p
+                      class="reader-block block-p"
+                      class:is-dropcap={idx === firstParagraphIndex}
+                      class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)}
+                      data-block-index={idx}
+                    >{block.text}</p>
+                  {/if}
+                  {#if inlineTranslationOn && inlineTranslationByBlock[idx]}
+                    <div class="inline-translation" data-aligned-trans>
+                      <SafeMarkdown source={inlineTranslationByBlock[idx] ?? ''} />
+                    </div>
+                  {/if}
+                {/each}
+              </article>
+            </div>
           {/if}
-          {#if ttsState === 'playing'}
-            <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+
+          {#if LoadedExercisesSection}
+            <LoadedExercisesSection
+              {article}
+              {onGoSettings}
+              onLookupWord={handleExerciseLookupWord}
+              onBeforeSpeak={stopReading}
+            />
+          {:else}
+            <section id="reader-exercises" class="exercises-placeholder" aria-label="文章练习">
+              <span>正在加载练习模块…</span>
+            </section>
           {/if}
         </div>
 
-        <!-- Keep native <article> landmark semantics for headings/paragraphs while enabling keyboard word navigation -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-        <article
-          bind:this={articleEl}
-          class="reader-article"
-          class:is-kb-focused={kbFocused}
-          class:is-focusing={readingFocus !== null}
-          class:is-soft-focus={readingFocus?.soft}
-          tabindex="0"
-          aria-label={article.title ? `正文：${article.title}` : '文章正文'}
-          onpointerdown={() => {
-            pointerPressedArticle = true;
-            pointerSelecting = true;
-            kbFocused = false;
-            kbCursor = null;
-            setHighlight('lo-kb-word', []);
-          }}
-          onfocus={handleArticleFocus}
-          onblur={handleArticleBlur}
-          onkeydown={handleArticleKeyDown}
-          onclick={handleArticleClick}
-        >
-          {#each article.blocks as block, idx}
-            {#if block.type === 'h1'}
-              <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h1>
-            {:else if block.type === 'h2'}
-              <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h2>
-            {:else if block.type === 'h3'}
-              <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h3>
-            {:else if block.type === 'quote'}
-              <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</blockquote>
-            {:else if block.type === 'pre'}
-              <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</pre>
-            {:else if block.type === 'li'}
-              <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</li></ul>
-            {:else}
-              <p
-                class="reader-block block-p"
-                class:is-dropcap={idx === firstParagraphIndex}
-                class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)}
-                data-block-index={idx}
-              >{block.text}</p>
-            {/if}
-          {/each}
-        </article>
+        {#if bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned'}
+          <ResizeHandle
+            orientation="vertical"
+            label="调整双语栏宽度"
+            onDelta={resizeBilingual}
+            onDragStart={() => beginResize('bilingual')}
+            onDragCancel={cancelResize}
+            onDragEnd={finishResize}
+            onReset={resetBilingualToHalf}
+          />
+          <aside
+            class="pane pane-bilingual"
+            class:is-stacked={isNarrow}
+            bind:this={bilingualPaneEl}
+            style="--bilingual-width: {Math.round(bilingualRatio * 100)}%;"
+            aria-label="实时中英文对照"
+            data-hover-index={hoverBlockIndex ?? ''}
+            onpointerover={handleBlockPointerOver}
+            onpointerleave={() => (hoverBlockIndex = null)}
+          >
+            <LoadedBilingualPane
+              articleId={article.id}
+              spaceId={article.spaceId}
+              mode={viewMode === 'pdf' ? 'page' : 'blocks'}
+              page={currentPage}
+              {pages}
+              blocks={viewMode === 'pdf' ? currentPageBlocks : bilingualBlocks}
+              {visibleIndices}
+              direction={bilingualDirection}
+              autoPrefetch={true}
+              onDirectionChange={(d: BilingualDirection) => (bilingualDirection = d)}
+              {onGoSettings}
+              onRequestAlignedCopy={() => {
+                bilingualOn = false;
+                persistPanel('bilingualOn', false);
+                void toggleAlignedTranslation();
+              }}
+              onRequestAlignedCopyModal={() => {
+                bilingualOn = false;
+                persistPanel('bilingualOn', false);
+                alignedModalOpen = true;
+              }}
+            />
+          </aside>
+        {/if}
       </div>
-
-      {#if LoadedExercisesSection}
-        <LoadedExercisesSection
-          {article}
-          {onGoSettings}
-          onLookupWord={handleExerciseLookupWord}
-          onBeforeSpeak={stopReading}
-        />
-      {:else}
-        <section id="reader-exercises" class="exercises-placeholder" aria-label="文章练习">
-          <span>正在加载练习模块…</span>
-        </section>
-      {/if}
     </div>
+
+    {#if !isNarrow && rightOpen}
+      <ResizeHandle
+        orientation="vertical"
+        label="调整问答栏宽度"
+        onDelta={resizeRight}
+        onDragStart={() => beginResize('right')}
+        onDragCancel={cancelResize}
+        onDragEnd={finishResize}
+        onReset={resetRightToHalf}
+      />
+      <aside class="pane pane-right" style="width: {rightWidth}px;" aria-label="边读边问">
+        {#if LoadedChatPanel}
+          <LoadedChatPanel
+            articleId={article.id}
+            spaceId={article.spaceId}
+            currentPage={currentPage}
+            onJumpToPage={(p: number) => goToPage(p)}
+            onJumpToBlock={jumpToBlock}
+            onClose={() => setRightOpen(false)}
+            {onGoSettings}
+          />
+        {:else}
+          <div class="pane-empty">正在加载问答面板…</div>
+        {/if}
+      </aside>
+    {/if}
+    </div>
+
+    {#if isNarrow && mobileDrawer !== 'none'}
+      <div class="drawer-backdrop" role="presentation" onclick={() => (mobileDrawer = 'none')}></div>
+      <aside
+        class="pane pane-drawer"
+        class:is-chat={mobileDrawer === 'chat'}
+        aria-label={mobileDrawer === 'chat' ? '边读边问' : '页码与章节导航'}
+      >
+        <div class="pane-head">
+          <span class="pane-title">{mobileDrawer === 'chat' ? '边读边问' : '导航'}</span>
+          <button type="button" class="pane-close" aria-label="关闭面板" onclick={() => (mobileDrawer = 'none')}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+        <div class="pane-body">
+          {#if mobileDrawer === 'chat'}
+            {#if LoadedChatPanel}
+              <LoadedChatPanel
+                articleId={article.id}
+                spaceId={article.spaceId}
+                currentPage={currentPage}
+                onJumpToPage={(p: number) => {
+                  goToPage(p);
+                  mobileDrawer = 'none';
+                }}
+                onJumpToBlock={(i: number) => {
+                  jumpToBlock(i);
+                  mobileDrawer = 'none';
+                }}
+                onClose={() => (mobileDrawer = 'none')}
+                onGoSettings={(focus) => {
+                  mobileDrawer = 'none';
+                  onGoSettings(focus);
+                }}
+              />
+            {:else}
+              <div class="pane-empty">正在加载问答面板…</div>
+            {/if}
+          {:else if viewMode === 'aligned' && isAlignedCopy && alignedPages.length > 0}
+            <ul class="nav-list">
+              {#each alignedPages as rec (rec.page)}
+                <li>
+                  <button
+                    type="button"
+                    class="nav-item"
+                    class:is-active={rec.page === currentPage}
+                    onclick={() => {
+                      goToPage(rec.page);
+                      mobileDrawer = 'none';
+                    }}
+                  >
+                    <span class="nav-page-row">
+                      <span class="nav-page">第 {rec.page} 页</span>
+                      <span class="nav-status-dot is-{rec.status}"></span>
+                      {#if rec.carriedFromNext}
+                        <span class="nav-stitch-tag">跨页续句</span>
+                      {/if}
+                    </span>
+                    <span class="nav-text">
+                      {(rec.translatedText || rec.originalText || '（空白页）').slice(0, 40)}
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else if pageCount > 1}
+            <ul class="nav-list">
+              {#each pages as p (p.page)}
+                <li>
+                  <button
+                    type="button"
+                    class="nav-item"
+                    class:is-active={p.page === currentPage}
+                    onclick={() => {
+                      goToPage(p.page);
+                      mobileDrawer = 'none';
+                    }}
+                  >
+                    <span class="nav-page">第 {p.page} 页</span>
+                    <span class="nav-text">{(p.blocks?.[0]?.text ?? p.text).slice(0, 40)}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <ul class="nav-list">
+              {#each navItems as item (item.index)}
+                <li>
+                  <button
+                    type="button"
+                    class="nav-item level-{item.level}"
+                    onclick={() => {
+                      jumpToBlock(item.index);
+                      mobileDrawer = 'none';
+                    }}
+                  >
+                    <span class="nav-text">{item.label}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      </aside>
+    {/if}
+
+    {#if showPageBar && effectivePageCount > 1}
+      <FloatingPageBar
+        page={currentPage}
+        pageCount={effectivePageCount}
+        onPageChange={(p) => goToPage(p)}
+        storageKey="lo.floatingPageBar"
+      />
+    {/if}
 
     <!-- Floating reading dock: read aloud, focus, exercises in one pill; type settings on its own. -->
     <div class="reader-dock" role="group" aria-label="阅读工具">
@@ -1883,6 +4598,19 @@
   {/if}
 </div>
 
+{#if article}
+  <AlignedCopyModal
+    open={alignedModalOpen}
+    articleId={article.id}
+    articleTitle={article.title}
+    spaceId={article.spaceId}
+    defaultDirection={bilingualDirection}
+    onClose={() => (alignedModalOpen = false)}
+    onOpenCopy={handleOpenAlignedCopy}
+    {onGoSettings}
+  />
+{/if}
+
 {#if toolbarOpen && toolbarRect && article && LoadedSelectionToolbar}
   <LoadedSelectionToolbar
     anchorRect={toolbarRect}
@@ -1890,6 +4618,16 @@
     onTranslate={handleToolbarTranslate}
     onSpeak={handleToolbarSpeak}
     onCopy={handleToolbarCopy}
+    articleId={article.id}
+    articleTitle={article.title}
+    spaceId={article.spaceId}
+    page={selectionPage ?? undefined}
+    blockIndex={selectionBlockIndex ?? undefined}
+    {knowledgePoints}
+    onCaptured={() => {
+      closeToolbar();
+      window.getSelection()?.removeAllRanges();
+    }}
   />
 {/if}
 
@@ -1984,16 +4722,1250 @@
     padding-bottom: 120px;
   }
 
+  /* ---- R2 三栏工作台 ---- */
+  .workbench {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    min-height: calc(100dvh - 60px);
+  }
+
+  .pane-center {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pane {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 60px);
+    position: sticky;
+    top: 60px;
+    background: var(--card);
+    border-right: 1px solid var(--rule);
+  }
+
+  .pane-right {
+    border-right: none;
+    border-left: 1px solid var(--rule);
+  }
+
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pane-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .pane-close {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--ink-3);
+  }
+
+  .pane-close:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .pane-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .pane-empty {
+    padding: 24px 16px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .nav-jump {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 10px;
+  }
+
+  .nav-jump input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .nav-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 7px 9px;
+    border-radius: 8px;
+    text-align: left;
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .nav-item:hover,
+  .nav-item.is-active {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .nav-item.level-1 {
+    font-weight: 600;
+  }
+
+  .nav-item.level-2 {
+    padding-left: 18px;
+  }
+
+  .nav-item.level-3 {
+    padding-left: 28px;
+    font-size: 12.5px;
+  }
+
+  .nav-page {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .nav-text {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .reader-main {
+    min-width: 0;
+  }
+
+  .reader-column {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 922px;
+    margin: 0 auto;
+    padding: 40px 24px 24px;
+  }
+
+  .reader-column.is-split {
+    display: flex;
+    align-items: flex-start;
+    max-width: none;
+  }
+
+  .reader-column.is-aligned-view {
+    max-width: none;
+    padding: 20px 24px 28px;
+  }
+
+  .reader-column.is-pdf-view {
+    max-width: none;
+    width: 100%;
+    padding: 12px 16px 16px;
+  }
+
+  .reader-column.is-pdf-view .pdf-stage {
+    height: calc(100dvh - 82px);
+    min-height: 520px;
+  }
+
+  .reader-column.is-split .reader-main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* ---- 逐页对齐译本专属双栏视图 ---- */
+  .aligned-top-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    border: 1px solid color-mix(in srgb, var(--green-700) 30%, var(--rule));
+    color: var(--green-800);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tools-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .tools-section-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .tools-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .tools-action-btn.is-accent {
+    background: var(--brass-wash);
+    border-color: color-mix(in srgb, var(--brass) 45%, var(--rule));
+    color: var(--brass-ink);
+  }
+
+  .tools-action-btn.is-accent:hover {
+    background: var(--brass-soft);
+  }
+
+  .nav-page-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .nav-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    opacity: 0.45;
+  }
+
+  .nav-status-dot.is-done {
+    background: var(--success);
+    opacity: 1;
+  }
+
+  .nav-status-dot.is-error {
+    background: var(--danger);
+    opacity: 1;
+  }
+
+  .nav-stitch-tag {
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--brass-wash);
+    color: var(--brass-ink);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .aligned-view-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .aligned-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+
+  .aligned-banner-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .aligned-banner-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .aligned-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+  }
+
+  .aligned-pill.is-primary {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 32%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .aligned-doc-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(18px, 2.2vw, 22px);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .aligned-banner-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .aligned-bar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .aligned-bar-btn:hover {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  /* ---- 非 PDF 逐段同行 Grid 对齐画纸 ---- */
+  .aligned-pair-sheet {
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    box-shadow: var(--page-shadow);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .aligned-pair-head {
+    position: sticky;
+    top: 54px;
+    z-index: 8;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--aligned-trans-fr, 1fr));
+    gap: 28px;
+    align-items: center;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 12px 12px 0 0;
+    background: color-mix(in srgb, var(--card) 94%, var(--paper-2));
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .aligned-pair-head.is-stacked {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .aligned-pair-head-orig {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .aligned-pair-head-trans {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .aligned-pair-body {
+    padding: 18px 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .aligned-pair-article {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .aligned-pair-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--aligned-trans-fr, 1fr));
+    gap: 28px;
+    padding: 14px 12px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--rule) 55%, transparent);
+    border-radius: 10px;
+    align-items: start;
+    transition: background-color 140ms ease;
+  }
+
+  .aligned-pair-row:last-of-type {
+    border-bottom: none;
+  }
+
+  .aligned-pair-row:hover {
+    background: color-mix(in srgb, var(--primary-wash) 45%, transparent);
+  }
+
+  .aligned-pair-row.is-stacked {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px 8px;
+  }
+
+  .aligned-pair-row.is-heading {
+    padding-top: 18px;
+    padding-bottom: 12px;
+    border-bottom-style: solid;
+    border-bottom-color: color-mix(in srgb, var(--rule) 75%, transparent);
+  }
+
+  .aligned-pair-orig {
+    min-width: 0;
+  }
+
+  .aligned-pair-orig .aligned-orig-para {
+    margin: 0 0 0.78em;
+    padding: 0;
+    line-height: 1.72;
+  }
+
+  .aligned-pair-orig .aligned-orig-para:last-child {
+    margin-bottom: 0;
+  }
+
+  .aligned-orig-heading {
+    margin: 0;
+    padding: 0;
+    font-size: 1.18em;
+    font-weight: 600;
+    line-height: 1.38;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .aligned-pair-trans {
+    min-width: 0;
+    font-family: var(--sans);
+    font-size: calc(var(--reader-font-size, 19px) * 0.92);
+    line-height: 1.78;
+    color: var(--ink);
+  }
+
+  .aligned-pair-trans :global(.safe-md) {
+    font-size: calc(var(--reader-font-size, 19px) * 0.92);
+    line-height: 1.78;
+    color: var(--ink);
+  }
+
+  .aligned-pair-trans :global(.safe-md > *:first-child) {
+    margin-top: 0;
+  }
+
+  .aligned-pair-trans :global(.safe-md > *:last-child) {
+    margin-bottom: 0;
+  }
+
+  .aligned-pair-trans :global(.safe-md .md-p) {
+    margin: 0 0 0.78em;
+  }
+
+  .aligned-pair-trans :global(.safe-md .md-p:last-child) {
+    margin-bottom: 0;
+  }
+
+  .aligned-pair-row.is-heading .aligned-pair-trans :global(.safe-md) {
+    font-weight: 600;
+    line-height: 1.42;
+  }
+
+  .aligned-pair-row.is-heading .aligned-pair-trans :global(.md-h1),
+  .aligned-pair-row.is-heading .aligned-pair-trans :global(.md-h2),
+  .aligned-pair-row.is-heading .aligned-pair-trans :global(.md-h3),
+  .aligned-pair-row.is-heading .aligned-pair-trans :global(.md-h4) {
+    margin: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+    font-size: 1.14em;
+    line-height: 1.38;
+  }
+
+  .aligned-pair-dash {
+    color: var(--ink-3);
+    opacity: 0.5;
+    user-select: none;
+  }
+
+  .aligned-pair-streaming {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .aligned-pair-stream-banner {
+    padding: 10px 14px;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 25%, var(--rule));
+    background: var(--green-wash);
+  }
+
+  .aligned-pair-stream-foot {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 2px;
+    font-size: 12.5px;
+    color: var(--green-800);
+  }
+
+  .aligned-split {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .aligned-split.is-stacked {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .aligned-col {
+    min-width: 0;
+  }
+
+  .aligned-col-source {
+    flex: 1 1 0;
+  }
+
+  .aligned-split.is-stacked .aligned-col-source,
+  .aligned-split.is-stacked .aligned-col-trans {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+  }
+
+  .aligned-orig-paper {
+    padding: 26px 32px;
+  }
+
+  .aligned-col-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .aligned-col-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .aligned-col-hint {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .aligned-empty-note {
+    font-size: 13.5px;
+    color: var(--ink-3);
+    text-align: center;
+    padding: 32px 12px;
+  }
+
+  .aligned-col-trans {
+    flex: 0 0 var(--bilingual-width, 50%);
+    width: var(--bilingual-width, 50%);
+    max-width: 85%;
+    border-radius: 10px;
+    border: var(--hairline, 1px) solid var(--rule);
+    background: var(--card);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .aligned-trans-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--card) 94%, var(--paper-2));
+  }
+
+  .aligned-trans-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .aligned-trans-icon {
+    display: inline-flex;
+    color: var(--green-700);
+  }
+
+  .aligned-trans-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .aligned-status-tag {
+    padding: 1px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+  }
+
+  .aligned-status-tag.is-done {
+    background: var(--success-wash);
+    border-color: color-mix(in srgb, var(--success) 30%, var(--rule));
+    color: var(--success);
+  }
+
+  .aligned-status-tag.is-running {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .aligned-status-tag.is-error {
+    background: var(--danger-wash);
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--rule));
+    color: var(--danger);
+  }
+
+  .aligned-status-tag.is-pending {
+    background: var(--brass-wash);
+    border-color: color-mix(in srgb, var(--brass) 35%, var(--rule));
+    color: var(--brass-ink);
+  }
+
+  .aligned-trans-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .aligned-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .aligned-action-btn:hover:not(:disabled) {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .aligned-action-btn.is-primary {
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    border-color: transparent;
+  }
+
+  .aligned-action-btn.is-primary:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    color: var(--btn-fg);
+  }
+
+  .aligned-action-btn.is-warn {
+    background: var(--brass-wash);
+    border-color: color-mix(in srgb, var(--brass) 45%, var(--rule));
+    color: var(--brass-ink);
+  }
+
+  .aligned-continue-bar {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--green-wash);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .continue-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green-800);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .continue-bar-pct {
+    font-family: var(--font-mono);
+  }
+
+  .continue-track {
+    height: 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--green-700) 18%, var(--card));
+    overflow: hidden;
+  }
+
+  .continue-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--green-700);
+    transition: width 200ms ease;
+  }
+
+  .inline-trans-status {
+    margin: 0 0 18px;
+    padding: 9px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper-2, var(--card));
+    font-size: 12px;
+    color: var(--ink-2);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .inline-trans-status-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .inline-trans-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .inline-trans-btn.is-warn {
+    border-color: transparent;
+    background: var(--brass, var(--green-700));
+    color: #fff;
+  }
+
+  .inline-trans-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .inline-translation {
+    margin: -0.55em 0 1.35em;
+    padding: 0.5em 0 0.5em 0.9em;
+    border-left: 2px solid var(--brass, var(--green-700));
+    color: var(--ink-2);
+    font-size: calc(var(--reader-font-size, 19px) * 0.9);
+    line-height: 1.78;
+  }
+
+  .inline-translation :global(.safe-md) {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+  }
+
+  .inline-translation :global(.safe-md p) {
+    margin: 0;
+  }
+
+  .inline-translation :global(.safe-md p + p) {
+    margin-top: 0.55em;
+  }
+
+  .aligned-inline-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .aligned-inline-alert.is-error {
+    background: var(--danger-wash);
+    color: var(--danger);
+  }
+
+  .inline-alert-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .inline-alert-btn {
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid currentColor;
+    background: var(--card);
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .inline-alert-close {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    color: inherit;
+  }
+
+  .aligned-trans-body {
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .aligned-md-card {
+    padding: 14px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+  }
+
+  .aligned-md-card.is-pairs {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .aligned-trans-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--rule) 60%, transparent);
+  }
+
+  .aligned-trans-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .aligned-trans-row.is-heading {
+    padding-top: 4px;
+  }
+
+  .aligned-trans-orig {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: calc(var(--reader-font-size, 19px) * 0.72);
+    line-height: 1.5;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .aligned-col-trans .aligned-md-card :global(.safe-md) {
+    font-size: calc(var(--reader-font-size, 19px) * 0.9);
+    line-height: 1.78;
+  }
+
+  .aligned-stitch-capsule {
+    border-radius: 9px;
+    border: 1px solid var(--rule);
+    overflow: hidden;
+  }
+
+  .aligned-stitch-capsule.is-absorbed {
+    background: color-mix(in srgb, var(--brass-wash) 70%, var(--paper-2));
+    border-color: color-mix(in srgb, var(--brass) 35%, var(--rule));
+  }
+
+  .aligned-stitch-capsule.is-carried {
+    background: color-mix(in srgb, var(--green-wash) 75%, var(--paper-2));
+    border-color: color-mix(in srgb, var(--green-700) 30%, var(--rule));
+  }
+
+  .aligned-stitch-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .aligned-stitch-capsule.is-absorbed .aligned-stitch-toggle {
+    color: var(--brass-ink);
+  }
+
+  .aligned-stitch-capsule.is-carried .aligned-stitch-toggle {
+    color: var(--green-800);
+  }
+
+  .aligned-stitch-excerpt {
+    padding: 8px 12px 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--rule) 80%, transparent);
+    font-family: var(--serif);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .aligned-placeholder {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 20px 12px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .aligned-pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green-700);
+    animation: aligned-pulse 1s ease-in-out infinite;
+  }
+
+  .aligned-stream-caret {
+    display: inline-block;
+    width: 6px;
+    height: 13px;
+    margin-left: 3px;
+    vertical-align: text-bottom;
+    border-radius: 2px;
+    background: var(--green-700);
+    animation: aligned-pulse 0.8s ease-in-out infinite;
+  }
+
+  @keyframes aligned-pulse {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .aligned-empty-card {
+    padding: 24px 16px;
+    border-radius: 10px;
+    border: 1px dashed var(--rule);
+    background: var(--paper-2);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .aligned-empty-card.is-error {
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--rule));
+    background: var(--danger-wash);
+  }
+
+  .aligned-empty-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .aligned-empty-desc {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    max-width: 38ch;
+    line-height: 1.5;
+  }
+
+  .aligned-empty-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+
+  .aligned-trans-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .aligned-model-meta {
+    font-family: var(--font-mono);
+  }
+
+  @media (max-width: 1079px) {
+    .aligned-top-badge {
+      display: none;
+    }
+  }
+
+  .pane-bilingual {
+    flex: 0 0 var(--bilingual-width, 50%);
+    width: var(--bilingual-width, 50%);
+    max-width: 85%;
+    border-right: none;
+    border-left: 1px solid var(--rule);
+    max-height: none;
+    position: static;
+  }
+
+  .pane-bilingual.is-stacked {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    border-left: none;
+    border-top: 1px solid var(--rule);
+  }
+
+  .reader-block.is-hover {
+    background: var(--green-wash);
+    border-radius: 6px;
+  }
+
+  .pane-bilingual :global(.is-hover) {
+    background: var(--green-wash);
+    border-radius: 6px;
+  }
+
+  .pdf-stage {
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    overflow: hidden;
+  }
+
+  .markdown-body {
+    font-family: var(--serif);
+    font-size: var(--reader-font-size);
+    line-height: var(--reader-line-height);
+    color: var(--ink);
+  }
+
+  .topbar-tools {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .topbar-tools :global(.floating-tools-wrap),
+  .topbar-tools :global(.floating-tools-trigger) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .topbar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 99px;
+    border: 1px solid transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .topbar-btn:hover {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+
+  .topbar-btn.is-on {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .tools-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tools-chip {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .tools-chip:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+  }
+
+  .tools-chip.is-active {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .tools-chip:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .tools-link {
+    align-self: flex-start;
+    font-size: 12.5px;
+    color: var(--green-800);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: color-mix(in srgb, var(--ink) 32%, transparent);
+  }
+
+  .pane-drawer {
+    position: fixed;
+    z-index: 41;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 72dvh;
+    border-right: none;
+    border-top: 1px solid var(--rule);
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--shadow-card);
+  }
+
+  .pane-drawer.is-chat {
+    max-height: 86dvh;
+  }
+
   .reader-topbar {
     position: sticky;
     top: 0;
     z-index: 20;
-    display: grid;
-    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    min-width: 0;
     min-height: 54px;
-    padding: 10px 32px;
+    padding: 10px 24px;
     background: color-mix(in srgb, var(--paper) 88%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -2001,17 +5973,19 @@
   }
 
   .back-btn {
-    justify-self: start;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding-left: 8px;
     padding-right: 12px;
   }
 
   .topbar-title {
-    max-width: min(52vw, 560px);
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 15px;
     font-weight: 600;
     color: var(--ink);
@@ -2049,13 +6023,11 @@
 
   .dock-pill,
   .type-btn {
-    background: color-mix(in srgb, var(--card) 88%, transparent);
-    backdrop-filter: blur(16px) saturate(1.2);
-    -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    background: color-mix(in srgb, var(--paper-2) 92%, transparent);
+    backdrop-filter: blur(16px) saturate(1.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
     border: 1px solid var(--rule);
-    box-shadow:
-      var(--shadow-card),
-      0 1px 0 color-mix(in srgb, #fff 40%, transparent) inset;
+    box-shadow: var(--shadow-soft);
   }
 
   .dock-pill {
@@ -2146,7 +6118,7 @@
   }
 
   .type-aa {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.02em;
@@ -2365,13 +6337,13 @@
   }
 
   .reader-alert {
-    max-width: 820px;
+    max-width: 922px;
     margin: 16px auto 0;
     padding: 0 24px;
   }
 
   .reader-state {
-    max-width: 820px;
+    max-width: 922px;
     margin: 48px auto;
     padding: 0 24px;
     color: var(--ink-2);
@@ -2381,28 +6353,17 @@
     gap: 12px;
   }
 
-  .reader-column {
-    max-width: 820px;
-    margin: 0 auto;
-    padding: 32px 24px 24px;
-  }
-
   .reader-paper {
     background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    padding: 42px 54px;
-    box-shadow: var(--page-shadow);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 44px 56px 52px;
+    box-shadow: var(--shadow-soft);
     position: relative;
   }
 
   .reader-paper::before {
-    content: '';
-    position: absolute;
-    inset: 10px;
-    border: 1px solid var(--page-frame);
-    border-radius: 4px;
-    pointer-events: none;
+    display: none;
   }
 
   .article-header {
@@ -2413,12 +6374,11 @@
 
   .article-title {
     margin: 0;
-    font-family: var(--serif);
-    font-size: clamp(24px, 3.5vw, 32px);
-    font-weight: 600;
-    font-variation-settings: 'opsz' 36;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: clamp(28px, 3.6vw, 42px);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
     color: var(--ink);
     word-break: break-word;
   }
@@ -2490,6 +6450,7 @@
     margin-left: -4px;
     margin-right: -4px;
     overflow-wrap: anywhere;
+    scroll-margin-top: 76px;
   }
 
   .block-p.is-dropcap::first-letter {
@@ -2593,7 +6554,14 @@
 
     .topbar-title {
       font-size: 14px;
-      max-width: 62vw;
+    }
+
+    .aligned-pair-body {
+      padding: 12px 12px 16px;
+    }
+
+    .aligned-pair-head {
+      top: 50px;
     }
 
     /* Sits above the app's bottom tab bar; labels collapse except 朗读. */
@@ -2640,6 +6608,14 @@
 
     .reader-column {
       padding: 16px 12px 24px;
+    }
+
+    .reader-column.is-pdf-view {
+      padding: 8px 8px 12px;
+    }
+
+    .reader-column.is-pdf-view .pdf-stage {
+      height: calc(100dvh - 78px);
     }
 
     .reader-paper {
@@ -2707,7 +6683,7 @@
   }
 
   .skel-hw {
-    font-family: var(--serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-size: 26px;
     font-weight: 600;

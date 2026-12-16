@@ -1,0 +1,598 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import {
+    collectExamScope,
+    createExamPlan,
+    deleteExamPlan,
+    deleteExamSheet,
+    EXAM_SHEET_TITLES,
+    generateExamSheet,
+    getExamPlan,
+    listExamPlans,
+    listExamSheets,
+    listLessons,
+    listSpaces,
+    onExamPlansChanged,
+    onInquiriesChanged,
+    onLessonsChanged,
+    onNotesChanged,
+    updateExamPlan,
+    type ExamPlan,
+    type ExamPlanStage,
+    type ExamScope,
+    type ExamSheet,
+    type ExamSheetKind,
+    type Lesson,
+    type StudySpace
+  } from '../lib';
+  import { aiReady } from '../components/aiReady';
+  import CompanionPanel from '../components/CompanionPanel.svelte';
+  import Icon from '../components/Icon.svelte';
+  import SafeMarkdown from '../components/SafeMarkdown.svelte';
+
+  interface Props {
+    planId?: string;
+    create?: boolean;
+    onNavigate: (hash: string) => void;
+    onOpenArticle: (id: string, page?: number) => void;
+    onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
+    onGoSettings: (focus?: 'ai') => void;
+  }
+
+  let { planId, create = false, onNavigate, onOpenArticle, onOpenSpace, onGoSettings }: Props = $props();
+
+  const KIND_LABEL: Record<ExamPlan['kind'], string> = { quiz: '小测', midterm: '期中', final: '期末', other: '其他' };
+  const STAGES: { id: ExamPlanStage; label: string; hint: string }[] = [
+    { id: 'outline', label: '考点梳理', hint: '看清范围里这学期都留下了什么' },
+    { id: 'diagnose', label: '诊断测试', hint: '先测一轮，找出真正的薄弱点' },
+    { id: 'drill', label: '专项训练', hint: '错题和薄弱知识点逐个击破' },
+    { id: 'mock', label: '限时模考', hint: '按真实时长做一套' },
+    { id: 'final', label: '考前冲刺', hint: '考前一晚清单、当天早晨速记、完整讲义' }
+  ];
+  const SHEET_KINDS: ExamSheetKind[] = ['night_before', 'morning', 'review_pdf'];
+
+  let plans = $state<ExamPlan[]>([]);
+  let spaces = $state<StudySpace[]>([]);
+  let plan = $state<ExamPlan | null>(null);
+  let scope = $state<ExamScope | null>(null);
+  let sheets = $state<ExamSheet[]>([]);
+  let allLessons = $state<Lesson[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+  let busySheet = $state<ExamSheetKind | null>(null);
+  let streamingSheet = $state('');
+  let openSheetId = $state<string | null>(null);
+  let showCompanion = $state(false);
+  let editing = $state(false);
+  let sheetEl = $state<HTMLElement | null>(null);
+
+  // Create / edit form
+  let showForm = $state(false);
+  let fTitle = $state('');
+  let fDate = $state('');
+  let fTime = $state('');
+  let fKind = $state<ExamPlan['kind']>('final');
+  let fSpaces = $state<string[]>([]);
+  let fScope = $state('');
+  let fGoal = $state('');
+  let fLessons = $state<string[]>([]);
+
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  function daysLeft(date: string): number {
+    return Math.round((Date.parse(date) - Date.parse(todayStr)) / 86_400_000);
+  }
+
+  async function refresh() {
+    const [list, sp] = await Promise.all([listExamPlans(), listSpaces()]);
+    plans = list;
+    spaces = sp;
+    if (planId) {
+      const p = (await getExamPlan(planId)) ?? null;
+      plan = p;
+      if (p) {
+        const [sc, sh, ls] = await Promise.all([
+          collectExamScope(p.id).catch(() => null),
+          listExamSheets(p.id),
+          listLessons()
+        ]);
+        scope = sc;
+        sheets = sh;
+        allLessons = ls;
+      }
+    } else {
+      plan = null;
+    }
+    loading = false;
+  }
+
+  $effect(() => {
+    void planId;
+    loading = true;
+    editing = false;
+    void refresh();
+    // Questions, lessons and notes asked or written elsewhere change the scope counts; coalesce bursts.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, 120);
+    };
+    const unsubs = [onExamPlansChanged(schedule), onInquiriesChanged(schedule), onLessonsChanged(schedule), onNotesChanged(schedule)];
+    return () => {
+      for (const u of unsubs) u();
+      if (timer) clearTimeout(timer);
+    };
+  });
+
+  // Open the form once when arriving at #/exam?new (after courses have loaded), never again on refreshes.
+  let createOpened = false;
+  $effect(() => {
+    if (!create || planId || loading || createOpened) return;
+    createOpened = true;
+    untrack(openCreate);
+  });
+
+  let spaceName = $derived(Object.fromEntries(spaces.map((s) => [s.id, s.name])) as Record<string, string>);
+  let upcoming = $derived(plans.filter((p) => p.date >= todayStr));
+  let past = $derived(plans.filter((p) => p.date < todayStr));
+  let latestSheet = $derived.by(() => {
+    const map: Partial<Record<ExamSheetKind, ExamSheet>> = {};
+    for (const s of sheets) if (!map[s.kind]) map[s.kind] = s;
+    return map;
+  });
+  let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
+
+  function openCreate() {
+    fTitle = '';
+    fDate = '';
+    fTime = '';
+    fKind = 'final';
+    fSpaces = spaces.length === 1 ? [spaces[0].id] : [];
+    fScope = '';
+    fGoal = '';
+    fLessons = [];
+    showForm = true;
+  }
+
+  function startEdit() {
+    if (!plan) return;
+    fTitle = plan.title;
+    fDate = plan.date;
+    fTime = plan.time ?? '';
+    fKind = plan.kind;
+    fSpaces = [...plan.spaceIds];
+    fScope = plan.scopeText;
+    fGoal = plan.goal ?? '';
+    fLessons = [...plan.lessonIds];
+    editing = true;
+  }
+
+  function toggle(list: string[], id: string): string[] {
+    return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  }
+
+  // The lesson choices follow the courses ticked in the form right now, not the saved plan.
+  let formLessons = $derived(allLessons.filter((l) => fSpaces.includes(l.spaceId)));
+  let formLessonIds = $derived(fLessons.filter((id) => formLessons.some((l) => l.id === id)));
+
+  function toggleSpace(id: string) {
+    fSpaces = toggle(fSpaces, id);
+    // Drop lessons of a course that was just unticked so they cannot leak into the saved scope.
+    fLessons = fLessons.filter((lid) => allLessons.some((l) => l.id === lid && fSpaces.includes(l.spaceId)));
+  }
+
+  async function submitCreate(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    if (!fTitle.trim() || !fDate) {
+      error = '至少填考试名称和日期。';
+      return;
+    }
+    try {
+      const created = await createExamPlan({
+        title: fTitle.trim(),
+        date: fDate,
+        time: fTime || undefined,
+        kind: fKind,
+        spaceIds: fSpaces,
+        scopeText: fScope.trim(),
+        goal: fGoal.trim() || undefined
+      });
+      showForm = false;
+      onNavigate(`/exam/${encodeURIComponent(created.id)}`);
+    } catch (err) {
+      error = err instanceof Error ? err.message : '创建失败';
+    }
+  }
+
+  async function submitEdit(e: SubmitEvent) {
+    e.preventDefault();
+    if (!plan) return;
+    await updateExamPlan(plan.id, {
+      title: fTitle.trim() || plan.title,
+      date: fDate || plan.date,
+      time: fTime || undefined,
+      kind: fKind,
+      spaceIds: fSpaces,
+      scopeText: fScope.trim(),
+      goal: fGoal.trim() || undefined,
+      lessonIds: formLessonIds
+    });
+    editing = false;
+  }
+
+  async function setStage(stage: ExamPlanStage) {
+    if (plan && plan.stage !== stage) await updateExamPlan(plan.id, { stage });
+  }
+
+  async function makeSheet(kind: ExamSheetKind) {
+    if (!plan || busySheet) return;
+    busySheet = kind;
+    streamingSheet = '';
+    error = '';
+    try {
+      const sheet = await generateExamSheet(plan.id, kind, {
+        useAi: aiReady(),
+        onDelta: (_d, full) => (streamingSheet = full)
+      });
+      openSheetId = sheet.id;
+    } catch (err) {
+      error = err instanceof Error ? err.message : '生成失败';
+    } finally {
+      busySheet = null;
+      streamingSheet = '';
+    }
+  }
+
+  function printSheet() {
+    if (!sheetEl || !openSheet) return;
+    const win = window.open('', '_blank', 'width=900,height=1000');
+    if (!win) return;
+    const doc = win.document;
+    doc.title = openSheet.title;
+    const style = doc.createElement('style');
+    style.textContent = `body{font:15px/1.75 "Literata","Noto Serif SC",serif;max-width:760px;margin:32px auto;padding:0 24px;color:#1b2230}
+      h1,h2,h3{font-family:system-ui,"Microsoft YaHei",sans-serif;line-height:1.3}math{font-size:1.05em}
+      table{border-collapse:collapse}td,th{border:1px solid #ccd;padding:4px 8px}@page{margin:18mm}`;
+    doc.head.appendChild(style);
+    doc.body.appendChild(doc.importNode(sheetEl, true));
+    win.setTimeout(() => win.print(), 300);
+  }
+
+  async function removePlan() {
+    if (!plan) return;
+    await deleteExamPlan(plan.id);
+    onNavigate('/exam');
+  }
+</script>
+
+{#snippet planForm(onsubmit: (e: SubmitEvent) => void, submitLabel: string, onCancel: () => void, withLessons: boolean)}
+  <form class="v-surface plan-form" {onsubmit}>
+    <div class="v-form-grid">
+      <label class="v-field">考试名称<input bind:value={fTitle} placeholder="比如：概率论期末" required /></label>
+      <label class="v-field">日期<input type="date" bind:value={fDate} required /></label>
+      <label class="v-field">时间（可不填）<input type="time" bind:value={fTime} /></label>
+      <label class="v-field">类型
+        <select bind:value={fKind}>
+          {#each Object.entries(KIND_LABEL) as [id, label] (id)}<option value={id}>{label}</option>{/each}
+        </select>
+      </label>
+    </div>
+    <fieldset class="v-field courses">
+      <legend>涉及的课程</legend>
+      {#if spaces.length === 0}
+        <span class="v-hint">还没有课程。可以先建考试，之后再关联；或者先去「课程」建一门。</span>
+      {/if}
+      <div class="chips">
+        {#each spaces as s (s.id)}
+          <button type="button" class="v-chip" aria-pressed={fSpaces.includes(s.id)} onclick={() => toggleSpace(s.id)}>{s.name}</button>
+        {/each}
+      </div>
+    </fieldset>
+    {#if withLessons && formLessons.length > 0}
+      <fieldset class="v-field courses">
+        <legend>范围内的课堂（不选就是所选课程的全部课堂）</legend>
+        <div class="chips">
+          {#each formLessons as l (l.id)}
+            <button type="button" class="v-chip" aria-pressed={formLessonIds.includes(l.id)} onclick={() => (fLessons = toggle(fLessons, l.id))}>
+              {#if fSpaces.length > 1}{spaceName[l.spaceId] ?? '课程'} · {/if}{l.title}
+            </button>
+          {/each}
+        </div>
+      </fieldset>
+    {/if}
+    <label class="v-field">老师划的范围<textarea bind:value={fScope} rows="3" placeholder="比如：第 1–6 章，4.3 节不考；大题偏重随机变量函数的分布"></textarea></label>
+    <label class="v-field">目标（可不填）<input bind:value={fGoal} placeholder="比如：85 分以上 / 先保证及格" /></label>
+    <div class="v-actions">
+      <button type="submit" class="btn btn-primary">{submitLabel}</button>
+      <button type="button" class="btn btn-ghost" onclick={onCancel}>取消</button>
+    </div>
+  </form>
+{/snippet}
+
+{#if loading}
+  <div class="v-page"><p class="v-empty" role="status">正在加载…</p></div>
+{:else if planId && !plan}
+  <div class="v-page">
+    <div class="v-empty"><strong>找不到这场考试</strong>它可能已经被删除了。</div>
+    <button type="button" class="btn" onclick={() => onNavigate('/exam')}>返回备考</button>
+  </div>
+{:else if plan}
+  {@const left = daysLeft(plan.date)}
+  <div class="exam-layout" class:with-side={showCompanion}>
+    <div class="v-page exam-main">
+      <button type="button" class="back" onclick={() => onNavigate('/exam')}><Icon name="back" size={14} />全部考试</button>
+      <header class="v-head">
+        <div class="v-head-row">
+          <div>
+            <h1 class="v-title">{plan.title}</h1>
+            <p class="v-sub">
+              {plan.date}{plan.time ? ` ${plan.time}` : ''} · {KIND_LABEL[plan.kind]}
+              {#each plan.spaceIds as id (id)}{#if spaceName[id]} · {spaceName[id]}{/if}{/each}
+            </p>
+          </div>
+          <div class="countdown" class:is-near={left >= 0 && left <= 7}>
+            {#if left > 0}<strong>{left}</strong><span>天后</span>{:else if left === 0}<strong>今天</strong>{:else}<span>已结束</span>{/if}
+          </div>
+        </div>
+        {#if plan.scopeText}<p class="scope-text">{plan.scopeText}</p>{/if}
+        {#if plan.goal}<p class="v-hint">目标：{plan.goal}</p>{/if}
+        <div class="v-actions">
+          <button type="button" class="btn btn-sm" onclick={startEdit}><Icon name="pen" size={13} />改范围</button>
+          <button type="button" class="btn btn-sm" aria-pressed={showCompanion} onclick={() => (showCompanion = !showCompanion)}>
+            <Icon name="sparkles" size={13} />{showCompanion ? '收起 AI' : '问 AI'}
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={removePlan}><Icon name="trash" size={13} />删除</button>
+        </div>
+      </header>
+
+      {#if editing}
+        {@render planForm(submitEdit, '保存', () => (editing = false), true)}
+      {/if}
+      {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
+
+      <ol class="stages" aria-label="备考阶段">
+        {#each STAGES as s, i (s.id)}
+          {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
+          <li>
+            <button type="button" class="stage" class:is-current={s.id === plan.stage} class:is-done={i < idx} onclick={() => setStage(s.id)}>
+              <span class="stage-n">{i + 1}</span>
+              <span class="stage-label">{s.label}</span>
+            </button>
+          </li>
+        {/each}
+      </ol>
+      <p class="v-hint stage-hint">{STAGES.find((s) => s.id === plan!.stage)?.hint}</p>
+
+      {#if plan.stage === 'outline'}
+        <section class="v-section">
+          <h2 class="v-section-title">这学期在范围里留下的 <small>来自课堂、提问、错题和笔记</small></h2>
+          {#if !scope}
+            <p class="v-hint">正在收集…</p>
+          {:else}
+            {@const openInq = scope.inquiries.filter((q) => q.status === 'open')}
+            {@const openMarks = scope.marks.filter((m) => !m.resolved)}
+            <ul class="v-list">
+              <li class="scope-row"><span class="scope-n">{scope.lessons.length}</span>节课堂
+                <span class="scope-items">{#each scope.lessons.slice(0, 8) as l (l.id)}<a href={`#/lessons/${encodeURIComponent(l.id)}`}>{l.title}</a>{/each}</span></li>
+              <li class="scope-row"><span class="scope-n">{openMarks.length}</span>处课上标了「回头再看」还没解决
+                <span class="scope-items">{#each openMarks.slice(0, 5) as m (m.id)}<span>{m.text}</span>{/each}</span></li>
+              <li class="scope-row"><span class="scope-n">{openInq.length}</span>个问过但还没验证的问题
+                <span class="scope-items">{#each openInq.slice(0, 5) as q (q.id)}<a href={`#/footprints?inquiry=${encodeURIComponent(q.id)}`}>{q.text}</a>{/each}</span></li>
+              <li class="scope-row"><span class="scope-n">{scope.wrongQuestions.length}</span>道没掌握的错题</li>
+              <li class="scope-row"><span class="scope-n">{scope.weakPoints.length}</span>个薄弱知识点
+                <span class="scope-items">{#each scope.weakPoints.slice(0, 8) as k (k.id)}<span>{k.name}</span>{/each}</span></li>
+              <li class="scope-row"><span class="scope-n">{scope.notes.length}</span>篇笔记 · <span class="scope-n">{scope.materials.length}</span>份资料
+                <span class="scope-items">
+                  {#each scope.notes.slice(0, 5) as n (n.id)}<a href={`#/footprints/notes/${encodeURIComponent(n.id)}`}>{n.title}</a>{/each}
+                  {#each scope.materials.slice(0, 5) as m (m.id)}<button type="button" class="link-like" onclick={() => onOpenArticle(m.id)}>{m.title}</button>{/each}
+                </span></li>
+            </ul>
+            {#if scope.lessons.length + scope.inquiries.length + scope.wrongQuestions.length === 0}
+              <p class="v-hint">范围里还几乎没有积累。没关系——可以直接从诊断测试开始，或者先把往年卷导进课程资料。</p>
+            {/if}
+          {/if}
+          <div class="v-actions">
+            <button type="button" class="btn btn-primary" disabled={busySheet !== null} onclick={() => makeSheet('outline')}>
+              <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : latestSheet.outline ? '重新梳理考点与题型' : '梳理考点与题型'}
+            </button>
+            {#if latestSheet.outline}<button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = latestSheet.outline!.id)}>查看上次的梳理</button>{/if}
+          </div>
+        </section>
+      {:else if plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock'}
+        {@const tab = plan.stage === 'diagnose' ? 'diagnostic' : plan.stage === 'drill' ? 'wrongs' : 'mock'}
+        <section class="v-section">
+          <h2 class="v-section-title">{STAGES.find((s) => s.id === plan!.stage)?.label}</h2>
+          {#if plan.spaceIds.length === 0}
+            <p class="v-hint">这场考试还没关联课程。点「改范围」选上课程，就能用课程里的题库做{plan.stage === 'mock' ? '模考' : '练习'}。</p>
+          {:else}
+            <ul class="v-list">
+              {#each plan.spaceIds as id (id)}
+                <li>
+                  <button type="button" class="v-row" onclick={() => onOpenSpace(id, tab, 'sprint')}>
+                    <Icon name={plan.stage === 'mock' ? 'award' : plan.stage === 'drill' ? 'review' : 'brain'} size={16} />
+                    <span class="v-row-main">
+                      <span class="v-row-title">{spaceName[id] ?? '课程'}</span>
+                      <span class="v-row-meta">
+                        {#if plan.stage === 'drill' && scope}<span>{scope.wrongQuestions.filter((w) => w.spaceId === id).length} 道错题待练</span>{/if}
+                        {#if plan.stage === 'diagnose'}<span>自适应诊断，十几道题测出薄弱点</span>{/if}
+                        {#if plan.stage === 'mock'}<span>从题库组卷，限时作答</span>{/if}
+                      </span>
+                    </span>
+                    <Icon name="external" size={14} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {:else}
+        <section class="v-section">
+          <h2 class="v-section-title">考前资料 <small>{aiReady() ? '有 AI 时由强推理模型撰写，没有时本地整理' : '没配 AI，按你的积累本地整理'}</small></h2>
+          <ul class="v-list">
+            {#each SHEET_KINDS as kind (kind)}
+              <li class="sheet-row">
+                <span class="v-row-main">
+                  <span class="v-row-title">{EXAM_SHEET_TITLES[kind]}</span>
+                  <span class="v-row-meta">
+                    {#if latestSheet[kind]}<span>上次生成于 {new Date(latestSheet[kind]!.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>{/if}
+                  </span>
+                </span>
+                {#if latestSheet[kind]}
+                  <button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = latestSheet[kind]!.id)}>查看</button>
+                {/if}
+                <button type="button" class="btn btn-sm" disabled={busySheet !== null} onclick={() => makeSheet(kind)}>
+                  {busySheet === kind ? '生成中…' : latestSheet[kind] ? '重新生成' : '生成'}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      {#if busySheet && streamingSheet}
+        <article class="sheet"><SafeMarkdown source={streamingSheet} /></article>
+      {:else if openSheet}
+        <section class="v-section">
+          <div class="sheet-head">
+            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}</small></h2>
+            <div class="v-actions">
+              <button type="button" class="btn btn-sm" onclick={printSheet}><Icon name="external" size={13} />打印 / 存为 PDF</button>
+              <button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = null)}>收起</button>
+              <button type="button" class="icon-btn" aria-label="删除这份资料" onclick={async () => { await deleteExamSheet(openSheet!.id); openSheetId = null; }}>
+                <Icon name="trash" size={13} />
+              </button>
+            </div>
+          </div>
+          <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} /></article>
+          {#if openSheet.sources.length > 0}
+            <p class="v-hint">依据：{openSheet.sources.map((s) => s.label).join('、')}</p>
+          {/if}
+        </section>
+      {/if}
+    </div>
+
+    {#if showCompanion}
+      <aside class="exam-side">
+        <CompanionPanel
+          title="备考问答"
+          spaceId={plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined}
+          examPlanId={plan.id}
+          sessionTitle={`${plan.title} · 备考`}
+          emptyHint="AI 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
+          allowImages={true}
+          onGoSettings={() => onGoSettings('ai')}
+          onClose={() => (showCompanion = false)}
+        />
+      </aside>
+    {/if}
+  </div>
+{:else}
+  <div class="v-page is-narrow">
+    <header class="v-head">
+      <div class="v-head-row">
+        <div>
+          <h1 class="v-title">备考</h1>
+          <p class="v-sub">小测、期中、期末都在这里。填好范围，系统会把这学期范围内的课堂、提问和错题串起来，一步步带你到考场。</p>
+        </div>
+        {#if !showForm}
+          <button type="button" class="btn btn-primary" onclick={openCreate}><Icon name="plus" size={15} />新建一场考试</button>
+        {/if}
+      </div>
+    </header>
+
+    {#if showForm}
+      {@render planForm(submitCreate, '创建', () => (showForm = false), false)}
+    {/if}
+    {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
+
+    {#if plans.length === 0 && !showForm}
+      <div class="v-empty">
+        <strong>还没有要准备的考试</strong>
+        平时不用来这里。等老师说了考试时间和范围，建一场考试，剩下的交给它。
+      </div>
+    {/if}
+
+    {#if upcoming.length > 0}
+      <ul class="v-list">
+        {#each upcoming as p (p.id)}
+          {@const left = daysLeft(p.date)}
+          <li>
+            <a class="v-row" href={`#/exam/${encodeURIComponent(p.id)}`}>
+              <span class="mini-count" class:is-near={left <= 7}>{left === 0 ? '今天' : `${left}天`}</span>
+              <span class="v-row-main">
+                <span class="v-row-title">{p.title}</span>
+                <span class="v-row-meta">
+                  <span>{p.date}</span><span>{KIND_LABEL[p.kind]}</span>
+                  {#each p.spaceIds as id (id)}{#if spaceName[id]}<span>{spaceName[id]}</span>{/if}{/each}
+                </span>
+              </span>
+              <span class="v-chip">{STAGES.find((s) => s.id === p.stage)?.label}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if past.length > 0}
+      <details class="past">
+        <summary>已经考完的（{past.length}）</summary>
+        <ul class="v-list">
+          {#each past as p (p.id)}
+            <li><a class="v-row" href={`#/exam/${encodeURIComponent(p.id)}`}><span class="v-row-main"><span class="v-row-title">{p.title}</span><span class="v-row-meta"><span>{p.date}</span></span></span></a></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .exam-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .exam-layout.with-side { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 8px; }
+  .exam-main { max-width: 920px; }
+  .exam-side { position: sticky; top: 16px; height: calc(100vh - 32px); margin: 16px 16px 16px 0; padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
+  .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; margin: 0 0 8px -6px; border-radius: 6px; }
+  .back:hover { background: var(--nav-hover); }
+  .countdown { text-align: right; color: var(--ink-2); }
+  .countdown strong { display: block; font-family: var(--font-display); font-size: 44px; line-height: 1; color: var(--ink); }
+  .countdown span { font-size: 13px; }
+  .countdown.is-near strong { color: var(--phase-sunset-accent, #d9705a); }
+  .scope-text { margin: 12px 0 0; padding-left: 12px; border-left: 3px solid var(--rule); font-size: 14px; line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
+  .plan-form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 22px; }
+  .courses { border: 0; padding: 0; margin: 0; }
+  .courses legend { padding: 0; margin-bottom: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stages { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .stage { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 10px; border-radius: 10px; border: 1px solid var(--rule);
+    background: transparent; color: var(--ink-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
+  .stage:hover { border-color: var(--glass-edge-hover); color: var(--ink); }
+  .stage-n { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
+  .stage.is-done { color: var(--ink-3); }
+  .stage.is-done .stage-n { background: var(--success, #2ba882); border-color: transparent; color: #fff; }
+  .stage.is-current { border-color: var(--ink); color: var(--ink); background: var(--paper-2); }
+  .stage.is-current .stage-n { background: var(--ink); color: var(--paper-2); border-color: var(--ink); }
+  .stage-hint { margin: 0; }
+  .scope-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 12px 2px; font-size: 14px; color: var(--ink-2); }
+  .scope-n { font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); min-width: 1.4em; }
+  .scope-items { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-left: 2.2em; font-size: 13px; color: var(--ink-3); }
+  .scope-items a { color: var(--ink-2); }
+  .link-like { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+  .sheet-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .sheet-head .v-actions { margin: 0; }
+  .sheet { padding: 24px 28px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); font-size: 15px; line-height: 1.75; }
+  .mini-count { flex: none; min-width: 48px; padding: 4px 0; text-align: center; border-radius: 8px; font-weight: 700; font-size: 13px; background: var(--paper-2); border: 1px solid var(--rule); color: var(--ink-2); }
+  .mini-count.is-near { color: #9a4a17; background: #fdf0e6; border-color: transparent; }
+  .past { margin-top: 28px; }
+  .past summary { cursor: pointer; font-size: 13.5px; color: var(--ink-3); margin-bottom: 8px; }
+  @media (max-width: 1000px) {
+    .exam-layout.with-side { grid-template-columns: minmax(0, 1fr); }
+    .exam-side { position: static; height: 520px; margin: 0 16px 24px; }
+    .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

@@ -1,0 +1,260 @@
+<script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import {
+    classifyInquiryGap,
+    deleteInquiry,
+    listChatMessages,
+    listInquiries,
+    listLessons,
+    listSpaces,
+    onInquiriesChanged,
+    updateInquiry,
+    type ChatMessage,
+    type GapKind,
+    type Inquiry,
+    type InquiryStatus,
+    type Lesson,
+    type StudySpace
+  } from '../../lib';
+  import { aiReady } from '../aiReady';
+  import Icon from '../Icon.svelte';
+  import SafeMarkdown from '../SafeMarkdown.svelte';
+  import { thinkingModeMeta } from '../thinkingModes';
+  import { GAP_LABELS, shortDate, STATUS_LABELS } from './labels';
+
+  interface Props {
+    focusId?: string;
+    onOpenArticle: (id: string, page?: number) => void;
+    onNavigate: (hash: string) => void;
+  }
+
+  let { focusId, onOpenArticle, onNavigate }: Props = $props();
+
+  let items = $state<Inquiry[]>([]);
+  let spaces = $state<StudySpace[]>([]);
+  let lessons = $state<Record<string, Lesson>>({});
+  let loading = $state(true);
+  let spaceFilter = $state('');
+  let statusFilter = $state<InquiryStatus | ''>('');
+  let gapFilter = $state<GapKind | ''>('');
+  let query = $state('');
+  let expanded = $state<string | null>(null);
+  let answer = $state<ChatMessage | null>(null);
+  let answerState = $state<'none' | 'loading' | 'found' | 'missing'>('none');
+  let busy = $state<Record<string, boolean>>({});
+  let error = $state('');
+
+  async function refresh() {
+    const [list, sp, ls] = await Promise.all([listInquiries(), listSpaces(), listLessons()]);
+    items = list;
+    spaces = sp;
+    lessons = Object.fromEntries(ls.map((l) => [l.id, l]));
+    loading = false;
+  }
+
+  $effect(() => {
+    void refresh();
+    return onInquiriesChanged(() => void refresh());
+  });
+
+  let focusedOnce: string | null = null;
+
+  $effect(() => {
+    const id = focusId;
+    if (!id || loading || focusedOnce === id) return;
+    focusedOnce = id;
+    untrack(() => {
+      void open(id, true).then(async () => {
+        await tick();
+        document.getElementById(`inq-${id}`)?.scrollIntoView({ block: 'center' });
+      });
+    });
+  });
+
+  let spaceName = $derived(Object.fromEntries(spaces.map((s) => [s.id, s.name])) as Record<string, string>);
+
+  let filtered = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((i) =>
+      (!spaceFilter || i.spaceId === spaceFilter) &&
+      (!statusFilter || i.status === statusFilter) &&
+      (!gapFilter || i.gapKind === gapFilter) &&
+      (!q || i.text.toLowerCase().includes(q))
+    );
+  });
+
+  let openCount = $derived(items.filter((i) => i.status === 'open').length);
+
+  async function open(id: string, keepOpen = false) {
+    if (expanded === id && !keepOpen) {
+      expanded = null;
+      return;
+    }
+    expanded = id;
+    answer = null;
+    answerState = 'none';
+    const item = items.find((i) => i.id === id);
+    if (!item?.sessionId) return;
+    answerState = 'loading';
+    const all = await listChatMessages(item.sessionId);
+    if (expanded !== id) return;
+    const at = item.messageId
+      ? all.findIndex((m) => m.id === item.messageId)
+      : all.findIndex((m) => m.role === 'user' && m.createdAt >= item.createdAt);
+    // Only the message right after the question, and only if the AI wrote it, is the answer.
+    // A failed request leaves the next user question there instead.
+    const next = at >= 0 ? all[at + 1] : undefined;
+    if (next?.role === 'assistant' && next.content.trim()) {
+      answer = next;
+      answerState = 'found';
+    } else {
+      answerState = 'missing';
+    }
+  }
+
+  async function setStatus(item: Inquiry, status: InquiryStatus) {
+    await updateInquiry(item.id, { status });
+  }
+
+  async function setGap(item: Inquiry, event: Event) {
+    const value = (event.currentTarget as HTMLSelectElement).value as GapKind | '';
+    if (value) await updateInquiry(item.id, { gapKind: value });
+  }
+
+  async function classify(item: Inquiry) {
+    if (!aiReady()) {
+      error = '让 AI 判断需要先配置 AI；你也可以直接手动选一个类型。';
+      return;
+    }
+    busy = { ...busy, [item.id]: true };
+    error = '';
+    try {
+      await classifyInquiryGap(item.id);
+    } catch (e) {
+      error = e instanceof Error ? e.message : '判断失败';
+    } finally {
+      busy = { ...busy, [item.id]: false };
+    }
+  }
+
+  function origin(item: Inquiry): { label: string; go: () => void } | null {
+    if (item.lessonId && lessons[item.lessonId]) {
+      const l = lessons[item.lessonId];
+      return { label: l.title, go: () => onNavigate(`/lessons/${encodeURIComponent(l.id)}`) };
+    }
+    if (item.articleId) {
+      return { label: item.page ? `原文第 ${item.page} 页` : '回到原文', go: () => onOpenArticle(item.articleId!, item.page) };
+    }
+    if (item.examPlanId) return { label: '备考', go: () => onNavigate(`/exam/${encodeURIComponent(item.examPlanId!)}`) };
+    return null;
+  }
+</script>
+
+<div class="filters">
+  <input class="v-input search" type="search" bind:value={query} placeholder="搜我问过的问题" aria-label="搜索问题" />
+  <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">
+    <option value="">全部课程</option>
+    {#each spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+  </select>
+  <div class="chips" role="group" aria-label="按状态筛选">
+    <button type="button" class="v-chip" aria-pressed={statusFilter === ''} onclick={() => (statusFilter = '')}>全部</button>
+    {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
+      <button type="button" class="v-chip" aria-pressed={statusFilter === id} onclick={() => (statusFilter = id as InquiryStatus)}>{label}</button>
+    {/each}
+  </div>
+  <select class="v-input narrow" bind:value={gapFilter} aria-label="按卡点类型筛选">
+    <option value="">全部卡点</option>
+    {#each Object.entries(GAP_LABELS) as [id, label] (id)}<option value={id}>{label}</option>{/each}
+  </select>
+</div>
+
+{#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
+{#if focusId && !loading && !items.some((i) => i.id === focusId)}
+  <p class="alert alert-error" role="status">要找的那个问题已经不存在了（可能已删除）。</p>
+{/if}
+
+{#if loading}
+  <p class="v-empty" role="status">正在加载…</p>
+{:else if items.length === 0}
+  <div class="v-empty">
+    <strong>还没有问题记录</strong>
+    在课堂、阅读或备考里问 AI 的每一个问题都会自动记在这里，按课程和时间归档，点开能回到当时的页面和对话。
+  </div>
+{:else}
+  <p class="v-hint count">共 {items.length} 个问题，{openCount} 个还没验证。</p>
+  {#if filtered.length === 0}
+    <p class="v-empty">没有符合筛选的问题。</p>
+  {/if}
+  <ul class="v-list">
+    {#each filtered as item (item.id)}
+      {@const from = origin(item)}
+      <li id={`inq-${item.id}`} class:is-focus={item.id === focusId}>
+        <button type="button" class="v-row" aria-expanded={expanded === item.id} onclick={() => open(item.id)}>
+          <span class="v-row-main">
+            <span class="v-row-title">{item.text}</span>
+            <span class="v-row-meta">
+              <span>{shortDate(item.createdAt)}</span>
+              {#if item.spaceId && spaceName[item.spaceId]}<span>{spaceName[item.spaceId]}</span>{/if}
+              {#if item.lessonId && lessons[item.lessonId]}<span>{lessons[item.lessonId].title}</span>{/if}
+              {#if item.gapKind}<span>{GAP_LABELS[item.gapKind]}{item.gapSource === 'ai' ? '（AI 判断）' : ''}</span>{/if}
+            </span>
+          </span>
+          <span class="v-chip" class:is-ok={item.status !== 'open'} class:is-warn={item.status === 'open'}>{STATUS_LABELS[item.status]}</span>
+        </button>
+        {#if expanded === item.id}
+          <div class="detail">
+            {#if answerState === 'found' && answer}
+              <div class="answer">
+                {#if answer.thinkingMode}<span class="v-hint">当时用的是「{thinkingModeMeta(answer.thinkingMode).label}」</span>{/if}
+                <SafeMarkdown source={answer.content} compact={true} />
+              </div>
+            {:else if answerState === 'missing'}
+              <p class="v-hint">当时没有收到 AI 的回复（请求可能失败了）。问题本身已经记下，可以重新去问一次。</p>
+            {:else if answerState === 'loading'}
+              <p class="v-hint" role="status">正在找当时的回答…</p>
+            {/if}
+            <div class="detail-actions">
+              {#if item.status !== 'understood'}
+                <button type="button" class="btn btn-sm" onclick={() => setStatus(item, 'understood')}>懂了</button>
+              {/if}
+              {#if item.status !== 'verified'}
+                <button type="button" class="btn btn-sm btn-primary" onclick={() => setStatus(item, 'verified')}>能独立做对了</button>
+              {/if}
+              {#if item.status !== 'open'}
+                <button type="button" class="btn btn-sm btn-ghost" onclick={() => setStatus(item, 'open')}>还没懂</button>
+              {/if}
+              <select class="v-input gap-select" value={item.gapKind ?? ''} onchange={(e) => setGap(item, e)} aria-label="卡点类型">
+                <option value="" disabled>卡在哪？</option>
+                {#each Object.entries(GAP_LABELS) as [id, label] (id)}<option value={id}>{label}</option>{/each}
+              </select>
+              {#if item.gapSource !== 'user'}
+                <button type="button" class="btn btn-sm btn-ghost" disabled={busy[item.id]} onclick={() => classify(item)}>
+                  <Icon name="sparkles" size={13} />{busy[item.id] ? '判断中…' : '让 AI 判断'}
+                </button>
+              {/if}
+              {#if from}
+                <button type="button" class="btn btn-sm btn-ghost" onclick={from.go}><Icon name="external" size={13} />{from.label}</button>
+              {/if}
+              <button type="button" class="icon-btn" aria-label="删除这个问题" onclick={() => deleteInquiry(item.id)}>
+                <Icon name="trash" size={13} />
+              </button>
+            </div>
+          </div>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+{/if}
+
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 16px; }
+  .search { flex: 1 1 220px; max-width: 340px; }
+  .narrow { width: auto; min-width: 120px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .count { margin: 0 0 8px; }
+  li.is-focus { background: color-mix(in srgb, var(--brass-wash, #eaf2ff) 60%, transparent); }
+  .detail { padding: 4px 4px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .answer { padding: 12px 14px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule); font-size: 14px; line-height: 1.7; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .gap-select { width: auto; padding: 5px 8px; font-size: 13px; }
+</style>

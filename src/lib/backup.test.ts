@@ -1,0 +1,279 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { onArticlesChanged } from './articles';
+import {
+  applyBackupRetention,
+  BACKUP_SCHEMA_VERSION,
+  createLocalBackupSnapshot,
+  deleteBackupSnapshot,
+  exportBackupJson,
+  importBackupJson,
+  listBackupSnapshots,
+  previewBackupRetention,
+  restoreBackupSnapshot
+} from './backup';
+import { db } from './db';
+
+beforeEach(async () => {
+  await Promise.all([
+    db.backups.clear(),
+    db.spaces.clear(),
+    db.articleSummaries.clear(),
+    db.articles.clear(),
+    db.materialBlobs.clear(),
+    db.knowledgePoints.clear(),
+    db.dictEnCache.clear()
+  ]);
+});
+
+describe('local backup & retention policy (G3)', () => {
+  it('exports with Base64 blobs, imports with automatic pre_restore snapshot and restores cleanly', async () => {
+    const now = Date.now();
+    await db.spaces.put({
+      id: 'sp-1',
+      name: '操作系统',
+      category: 'programming',
+      description: '进程与内存管理',
+      status: 'active',
+      isFavorite: true,
+      createdAt: now,
+      updatedAt: now
+    });
+    const rawBytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]); // %PDF-1.7
+    await db.materialBlobs.put({
+      articleId: 'art-pdf',
+      mimeType: 'application/pdf',
+      data: rawBytes.buffer,
+      size: rawBytes.byteLength,
+      updatedAt: now,
+      fileName: 'os.pdf'
+    });
+
+    const exported = await exportBackupJson({ includeBlobs: true });
+    expect(exported.counts.spaces).toBe(1);
+    expect(exported.counts.materialBlobs).toBe(1);
+    expect(exported.sizeBytes).toBeGreaterThan(0);
+
+    // Mutate current DB before importing.
+    await db.spaces.clear();
+    await db.materialBlobs.clear();
+    await db.spaces.put({
+      id: 'sp-temp',
+      name: '临时数据',
+      category: 'general',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now + 1000,
+      updatedAt: now + 1000
+    });
+
+    const imported = await importBackupJson(exported.json, { mode: 'replace' });
+    expect(imported.safetySnapshotId).toBeTruthy();
+    expect(imported.restoredCounts.spaces).toBe(1);
+    expect(imported.restoredCounts.materialBlobs).toBe(1);
+
+    const restoredSpace = await db.spaces.get('sp-1');
+    expect(restoredSpace?.name).toBe('操作系统');
+    expect(await db.spaces.get('sp-temp')).toBeUndefined();
+
+    const restoredBlob = await db.materialBlobs.get('art-pdf');
+    expect(restoredBlob?.fileName).toBe('os.pdf');
+    expect(Array.from(new Uint8Array(restoredBlob!.data))).toEqual(Array.from(rawBytes));
+
+    // Verify pre_restore safety snapshot exists and can restore the previous state back!
+    const snapshots = await listBackupSnapshots();
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].reason).toBe('pre_restore');
+
+    await restoreBackupSnapshot(imported.safetySnapshotId!, { mode: 'replace' });
+    expect((await db.spaces.get('sp-temp'))?.name).toBe('临时数据');
+    expect(await db.spaces.get('sp-1')).toBeUndefined();
+    expect((await listBackupSnapshots())).toHaveLength(2);
+  });
+
+  it('supports manual snapshots, merge import and deletion', async () => {
+    const now = Date.now();
+    await db.spaces.put({
+      id: 'sp-a',
+      name: '空间 A',
+      category: 'general',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now,
+      updatedAt: now
+    });
+    const snap = await createLocalBackupSnapshot('手动快照 1');
+
+    await db.spaces.clear();
+    await db.spaces.put({
+      id: 'sp-b',
+      name: '空间 B',
+      category: 'general',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now + 10,
+      updatedAt: now + 10
+    });
+
+    await importBackupJson(snap.payload, { mode: 'merge' });
+    const allSpaces = await db.spaces.toArray();
+    expect(allSpaces.map((s) => s.id).sort()).toEqual(['sp-a', 'sp-b']);
+
+    expect(await deleteBackupSnapshot(snap.id)).toBe(true);
+    expect(await deleteBackupSnapshot('non-existent')).toBe(false);
+  });
+
+  it('enforces dual retention rule (>10 snapshots AND >30 days) while never pruning protected safety snapshots', async () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = new Date(2026, 5, 1, 12, 0, 0).getTime();
+
+    // 1. Create 1 protected pre_restore snapshot from 90 days ago (must NEVER be pruned).
+    const protectedSnap = await createLocalBackupSnapshot('重要恢复前快照', {
+      reason: 'pre_restore',
+      createdAt: now - 90 * dayMs
+    });
+
+    // 2. Create 8 recent regular snapshots (within 10 days) and 4 old regular snapshots (40–60 days ago).
+    // Total regular = 12. Latest 10 are kept (8 recent + 2 newest of the old ones); only the 2 oldest (>10th AND >30d) can be pruned!
+    for (let i = 0; i < 8; i++) {
+      await createLocalBackupSnapshot(`recent-${i}`, {
+        reason: 'manual',
+        createdAt: now - (i + 1) * dayMs
+      });
+    }
+    const oldSnaps = [];
+    for (let i = 0; i < 4; i++) {
+      oldSnaps.push(
+        await createLocalBackupSnapshot(`old-${i}`, {
+          reason: 'auto',
+          createdAt: now - (40 + i * 5) * dayMs
+        })
+      );
+    }
+
+    const preview = await previewBackupRetention({ keepCount: 10, keepDays: 30, now });
+    expect(preview.totalCount).toBe(13);
+    expect(preview.pruneIds).toHaveLength(2);
+    expect(preview.pruneIds).not.toContain(protectedSnap.id);
+    // old-2 (50d) and old-3 (55d) are beyond top 10 AND older than 30 days.
+    expect(preview.pruneIds.sort()).toEqual([oldSnaps[2].id, oldSnaps[3].id].sort());
+    expect(preview.keepCount).toBe(11);
+    expect(preview.reclaimBytes).toBeGreaterThan(0);
+
+    // Even if caller maliciously passes protectedSnap.id in pruneIds, applyBackupRetention refuses to delete it.
+    const applied = await applyBackupRetention({
+      keepCount: 10,
+      keepDays: 30,
+      now,
+      pruneIds: [protectedSnap.id, ...preview.pruneIds]
+    });
+    expect(applied.deletedIds).toHaveLength(2);
+    expect(applied.deletedIds).not.toContain(protectedSnap.id);
+    expect(applied.remainingCount).toBe(11);
+    expect(await db.backups.get(protectedSnap.id)).toBeDefined();
+  });
+
+  it('keeps snapshots exceeding keepCount when they are all within 30 days', async () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = new Date(2026, 5, 1, 12, 0, 0).getTime();
+
+    for (let i = 0; i < 15; i++) {
+      await createLocalBackupSnapshot(`fresh-${i}`, {
+        reason: 'manual',
+        createdAt: now - (i + 1) * dayMs
+      });
+    }
+
+    const preview = await previewBackupRetention({ keepCount: 10, keepDays: 30, now });
+    expect(preview.pruneIds).toHaveLength(0);
+    expect(preview.keepCount).toBe(15);
+  });
+
+  it('skips corrupted Base64 blob entries safely without aborting import and notifies articles signal', async () => {
+    const now = Date.now();
+    const articlesSpy = vi.fn();
+    const unsub = onArticlesChanged(articlesSpy);
+
+    const payload = JSON.stringify({
+      format: 'learningos-backup',
+      schemaVersion: 6,
+      exportedAt: now,
+      includeBlobs: true,
+      counts: { spaces: 1, materialBlobs: 1 },
+      tables: {
+        spaces: [
+          {
+            id: 'sp-ok',
+            name: '正常空间',
+            category: 'general',
+            description: '',
+            status: 'active',
+            isFavorite: false,
+            createdAt: now,
+            updatedAt: now
+          }
+        ],
+        materialBlobs: [
+          {
+            articleId: 'art-corrupt',
+            mimeType: 'application/pdf',
+            dataBase64: '!!!not-valid-base64###',
+            size: 10,
+            updatedAt: now
+          }
+        ]
+      }
+    });
+
+    const result = await importBackupJson(payload, { mode: 'replace' });
+    expect(result.restoredCounts.spaces).toBe(1);
+    expect(result.restoredCounts.materialBlobs).toBe(0);
+    expect(result.restoredCounts.dictEnCache).toBe(0);
+    expect((await db.spaces.get('sp-ok'))?.name).toBe('正常空间');
+    expect(articlesSpy).toHaveBeenCalled();
+    unsub();
+  });
+
+  it('includes dictEnCache records in backup export and import', async () => {
+    const now = 1_700_000_000_000;
+    const record = {
+      word: 'serendipity',
+      enSenses: [{ pos: '', meaning: 'finding something good by accident' }],
+      source: 'ai' as const,
+      model: 'test-model',
+      updatedAt: now
+    };
+    await db.dictEnCache.put(record);
+
+    const exported = await exportBackupJson();
+    expect(exported.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
+    expect(exported.schemaVersion).toBe(8);
+    expect(exported.counts.dictEnCache).toBe(1);
+    const parsed = JSON.parse(exported.json) as { tables: { dictEnCache: unknown[] } };
+    expect(parsed.tables.dictEnCache).toEqual([record]);
+
+    await db.dictEnCache.clear();
+    const imported = await importBackupJson(exported.json, {
+      mode: 'replace',
+      skipPreRestoreSnapshot: true
+    });
+    expect(imported.restoredCounts.dictEnCache).toBe(1);
+    expect(await db.dictEnCache.get('serendipity')).toEqual(record);
+
+    // Merge mode keeps both existing and imported cache entries.
+    await db.dictEnCache.put({
+      word: 'local-only',
+      enSenses: [{ pos: '', meaning: 'kept during merge' }],
+      source: 'ai',
+      updatedAt: now + 1
+    });
+    const merged = await importBackupJson(exported.json, { mode: 'merge', skipPreRestoreSnapshot: true });
+    expect(merged.restoredCounts.dictEnCache).toBe(1);
+    expect((await db.dictEnCache.toArray()).map((entry) => entry.word).sort()).toEqual([
+      'local-only',
+      'serendipity'
+    ]);
+  });
+});
