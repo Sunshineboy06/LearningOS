@@ -790,6 +790,10 @@ export interface BankQuestion {
   difficulty: 1 | 2 | 3 | 4 | 5;
   tags?: string[];
   sourceType?: 'manual' | 'ai' | 'import';
+  /** W1: the lesson this question belongs to; exam scopes that pick lessons use it. */
+  lessonId?: string;
+  /** W1: course material the question was generated from (AI exam questions). */
+  sources?: NoteSource[];
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -841,6 +845,10 @@ export interface MockExam {
   score?: number;
   startedAt?: number;
   submittedAt?: number;
+  /** W1: set when assembled for an exam plan (may mix courses). */
+  examPlanId?: string;
+  /** W1: questions without a lesson were counted into the plan's scope. */
+  includeUnassigned?: boolean;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -908,6 +916,61 @@ export interface DiagnosticSession {
   startedAt: number;
   completedAt?: number;
   updatedAt: number;
+  /** W1: set when the diagnosis covers an exam plan's scope. */
+  examPlanId?: string;
+  includeUnassigned?: boolean;
+}
+
+// ---------- exam-scoped practice (W1) ----------
+
+/** Kept for existing callers: BankQuestion itself now carries `lessonId` / `sources`. */
+export type ScopedQuestion = BankQuestion;
+
+export interface ExamWeakSpot {
+  kind: 'knowledge_point' | 'lesson';
+  id: string;
+  label: string;
+  /** 0..1，来自最近一次范围诊断及之后的作答 */
+  accuracy: number;
+  attempts: number;
+}
+
+export interface ExamPracticeOverview {
+  planId: string;
+  /** 范围内可用的题目数 */
+  questionCount: number;
+  /** 课程里没有标课堂、默认不算进范围的题目数（界面可让学生选择一起用） */
+  unassignedCount: number;
+  byLesson: { lessonId: string; title: string; questions: number }[];
+  latestDiagnostic?: { sessionId: string; completedAt: number; accuracy: number; weak: ExamWeakSpot[] };
+  openWrong: number;
+  masteredWrong: number;
+  latestMock?: { examId: string; submittedAt: number; score: number; totalPoints: number };
+}
+
+export interface ExamDrillItem {
+  question: BankQuestion;
+  reason: 'wrong' | 'weak_spot';
+  wrongQuestionId?: string;
+  weakSpot?: ExamWeakSpot;
+}
+
+export interface ExamScopeOptions {
+  /** 把课程里未标课堂的题也算进范围；默认 false */
+  includeUnassigned?: boolean;
+}
+
+export interface GenerateExamQuestionsOptions {
+  count?: number;              // 默认 8，上限 20
+  lessonIds?: string[];        // 只从这些课堂出题；默认整个考试范围
+  signal?: AbortSignal;
+}
+
+export interface GenerateExamQuestionsResult {
+  planId: string;
+  source: 'ai' | 'local';
+  fallbackReason?: string;
+  questions: BankQuestion[];
 }
 
 // ---------- long-term memory (C8) ----------

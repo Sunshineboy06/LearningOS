@@ -6,6 +6,7 @@
     chatMessageToFlashcard,
     getMonthlyAiUsage,
     getOrCreateArticleChatSession,
+    isMemoryEnabled,
     isProviderUsable,
     listAiProviders,
     listChatMessages,
@@ -19,6 +20,7 @@
     type ChatMessage,
     type ChatSession,
     type ChatSourceMode,
+    type LongTermMemory,
     type ThinkingMode
   } from '../../lib';
   import Icon from '../Icon.svelte';
@@ -64,6 +66,16 @@
   let budgetBlocked = $state(false);
   let budgetBlockedMsg = $state('');
   let confirmedMemoryCount = $state(0);
+  // W4: the user's memory switch, and which memories each answer was given (shown as they are now).
+  let memoryEnabled = $state(isMemoryEnabled());
+  let memoryById = $state<Map<string, LongTermMemory>>(new Map());
+  let usesMemories = $derived(messages.some((m) => m.memoryIds?.length));
+  $effect(() => {
+    if (!usesMemories) return;
+    const loadMemories = async () => { memoryById = new Map((await listMemories()).map((m) => [m.id, m])); };
+    void loadMemories();
+    return onMemoryChanged(() => void loadMemories());
+  });
 
   let inputText = $state('');
   let sending = $state(false);
@@ -207,6 +219,7 @@
       }
     });
     const unsubMemory = onMemoryChanged(() => {
+      memoryEnabled = isMemoryEnabled();
       void refreshMemoryCount(spaceId);
     });
     return () => {
@@ -439,16 +452,19 @@
       </span>
       <h2 class="chat-title">边读边问</h2>
       {#if spaceId}
-        <span
+        <a
           class="memory-pill"
-          class:has-items={confirmedMemoryCount > 0}
-          title={confirmedMemoryCount > 0
-            ? `已自动注入 ${confirmedMemoryCount} 条已确认的长期学习记忆`
-            : '已关联当前课程，确认后的长期记忆将自动注入对话'}
+          class:has-items={memoryEnabled && confirmedMemoryCount > 0}
+          href="#/footprints?tab=memory"
+          title={!memoryEnabled
+            ? '学习记忆已关闭，AI 不会读取任何记忆。点此管理'
+            : confirmedMemoryCount > 0
+              ? `已自动注入 ${confirmedMemoryCount} 条已确认的长期学习记忆。点此查看或修改`
+              : '已关联当前课程，确认后的长期记忆将自动注入对话'}
         >
           <Icon name="brain" size={12} />
-          <span>{confirmedMemoryCount > 0 ? `记忆已注入 (${confirmedMemoryCount})` : '课程记忆已就绪'}</span>
-        </span>
+          <span>{!memoryEnabled ? '学习记忆已关闭' : confirmedMemoryCount > 0 ? `记忆已注入 (${confirmedMemoryCount})` : '课程记忆已就绪'}</span>
+        </a>
       {/if}
     </div>
     {#if onClose}
@@ -622,6 +638,25 @@
                   </div>
                 {/if}
 
+                {#if msg.memoryIds?.length}
+                  <details class="mem-used">
+                    <summary>参考了 {msg.memoryIds.length} 条学习记忆</summary>
+                    <ul>
+                      {#each msg.memoryIds as id (id)}
+                        {@const m = memoryById.get(id)}
+                        <li>
+                          {#if m}
+                            <a href={`#/footprints?tab=memory&memory=${encodeURIComponent(id)}`}>{m.content}</a>
+                          {:else}
+                            <span class="gone">这条记忆已删除</span>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ul>
+                    <a class="mem-manage" href="#/footprints?tab=memory">管理学习记忆</a>
+                  </details>
+                {/if}
+
                 <div class="msg-actions">
                   {#if flashcardSaved[msg.id]}
                     <span class="card-saved-badge">
@@ -791,12 +826,27 @@
     background: var(--paper-2);
     color: var(--ink-2);
     white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .memory-pill:hover {
+    color: var(--ink);
   }
 
   .memory-pill.has-items {
     background: var(--green-wash);
     color: var(--green-800);
   }
+
+  .mem-used { margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+  .mem-used summary { cursor: pointer; width: fit-content; }
+  .mem-used summary:hover { color: var(--ink-2); }
+  .mem-used ul { margin: 4px 0 2px; padding-left: 18px; }
+  .mem-used li { margin: 2px 0; overflow-wrap: anywhere; }
+  .mem-used a { color: var(--ink-2); }
+  .mem-used a:hover { color: var(--green-700); }
+  .mem-used .mem-manage { color: var(--green-700); }
+  .gone { font-style: italic; }
 
   .icon-btn {
     display: inline-grid;

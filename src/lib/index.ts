@@ -679,12 +679,5 @@ export {
   getExamDrillQueue, // (planId, opts?) => Promise<ExamDrillItem[]>   then submitQuestionAttempt
   assembleExamMock // (planId, opts?) => Promise<MockExam>   then startMockExam / saveExamDraft / submitMockExam
 } from './exam-practice';
-export type {
-  ExamWeakSpot,
-  ExamPracticeOverview,
-  ExamDrillItem,
-  ExamScopeOptions,
-  GenerateExamQuestionsOptions,
-  GenerateExamQuestionsResult,
-  ScopedQuestion
-} from './exam-practice';
+// Its types (ExamWeakSpot, ExamPracticeOverview, ExamDrillItem, ExamScopeOptions,
+// GenerateExamQuestionsOptions, GenerateExamQuestionsResult, ScopedQuestion) are in types.ts.
