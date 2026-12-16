@@ -18,8 +18,74 @@
         document.documentElement.dataset.theme = 'auto';
       }
     </script>
+    <style>
+      /* Launch animation: the sun rises from behind the page of the L, then fades into the app. */
+      #lo-splash { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center;
+        background: #f3f6fb; transition: opacity 200ms ease; }
+      html[data-theme="dark"] #lo-splash { background: #0e192b; }
+      @media (prefers-color-scheme: dark) { html[data-theme="auto"] #lo-splash { background: #0e192b; } }
+      #lo-splash.is-leaving { opacity: 0; pointer-events: none; }
+      /* One tile, a damped spring pop, the sun rising inside it, a quick exit. */
+      #lo-splash .ls-tile { position: relative; width: 104px; height: 104px; border-radius: 24px;
+        box-shadow: 0 20px 25px -5px rgb(13 42 122 / .22), 0 8px 10px -6px rgb(13 42 122 / .22);
+        animation: ls-pop 720ms cubic-bezier(.22,1,.36,1) both; }
+      #lo-splash .ls-tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+        border: 1px solid rgb(255 255 255 / .16); pointer-events: none; }
+      #lo-splash svg { display: block; width: 100%; height: 100%; }
+      #lo-splash .ls-sun { animation: ls-rise 640ms cubic-bezier(.22,1,.36,1) 140ms both; }
+      #lo-splash .ls-glow { animation: ls-fade 640ms ease-out 260ms both; }
+      @keyframes ls-pop { 0% { opacity: 0; transform: scale(.72); } 38% { opacity: 1; transform: scale(1.045); }
+        58% { transform: scale(.985); } 76% { transform: scale(1.008); } 100% { opacity: 1; transform: scale(1); } }
+      @keyframes ls-rise { from { transform: translateY(240px); } to { transform: none; } }
+      @keyframes ls-fade { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        #lo-splash .ls-tile, #lo-splash .ls-sun, #lo-splash .ls-glow { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="lo-splash" aria-hidden="true">
+      <div class="ls-tile">
+        <svg viewBox="0 0 1024 1024">
+          <defs>
+            <linearGradient id="ls-sky" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#173fb4"/><stop offset="0.55" stop-color="#2d6bf0"/><stop offset="1" stop-color="#7db3ff"/></linearGradient>
+            <radialGradient id="ls-glowg" cx="610" cy="600" r="380" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe6a0" stop-opacity="0.75"/><stop offset="0.45" stop-color="#ffd27a" stop-opacity="0.22"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+            <radialGradient id="ls-sung" cx="570" cy="540" r="230" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff4c4"/><stop offset="0.5" stop-color="#ffcf5c"/><stop offset="1" stop-color="#ff9c38"/></radialGradient>
+            <linearGradient id="ls-frame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e2edff"/></linearGradient>
+            <filter id="ls-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter>
+            <clipPath id="ls-tile"><rect width="1024" height="1024" rx="232"/></clipPath>
+            <clipPath id="ls-above-page"><rect width="1024" height="800"/></clipPath>
+          </defs>
+          <g clip-path="url(#ls-tile)">
+            <rect width="1024" height="1024" fill="url(#ls-sky)"/>
+            <circle class="ls-glow" cx="610" cy="600" r="380" fill="url(#ls-glowg)"/>
+            <g clip-path="url(#ls-above-page)"><circle class="ls-sun" cx="610" cy="600" r="172" fill="url(#ls-sung)"/></g>
+            <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="#0d2a7a" opacity="0.28" filter="url(#ls-soft)" transform="translate(0 26)"/>
+            <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="url(#ls-frame)"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <script>
+      // Hide the launch animation once the app has mounted and the animation has played (≥0.9 s).
+      (function () {
+        var el = document.getElementById('lo-splash');
+        var start = Date.now();
+        var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var minMs = reduce ? 300 : 900;
+        var done = false;
+        function hide() {
+          if (done || !el) return;
+          done = true;
+          setTimeout(function () {
+            el.classList.add('is-leaving');
+            setTimeout(function () { el.remove(); }, 240);
+          }, Math.max(0, minMs - (Date.now() - start)));
+        }
+        document.addEventListener('lo:app-ready', hide, { once: true });
+        setTimeout(hide, 10000); // never block the app if something goes wrong
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

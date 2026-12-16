@@ -15,4 +15,10 @@ void restoreGateways();
 
 const app = mount(App, { target: document.getElementById('app')! });
 
+// Let the launch animation in index.html fade out once the first frame of the app is painted.
+// rAF does not run in a hidden window, so a timer backs it up (the listener runs only once).
+const appReady = () => document.dispatchEvent(new Event('lo:app-ready'));
+requestAnimationFrame(appReady);
+setTimeout(appReady, 120);
+
 export default app;
