@@ -1,5 +1,6 @@
 import { formatLocalDate, parseIsoDate, addDaysToDateStr } from './planner';
 import { aiConfigured, complete, getAiSettings, parseAiJson } from './ai';
+import { listArticles } from './articles';
 import { db } from './db';
 import { plannerChanged, timelineChanged, trashChanged } from './events';
 import { getSpaceWeakPoints, listKnowledgePoints } from './knowledge';
@@ -545,7 +546,7 @@ export async function generateStudyPlan(
   const [weakPoints, allPoints, allArticles, allWrongs, allCards, memoryContext, existingTasks] = await Promise.all([
     getSpaceWeakPoints(spaceId, 8),
     listKnowledgePoints(spaceId),
-    db.articleSummaries.where('spaceId').equals(spaceId).toArray(),
+    listArticles({ spaceId }),
     db.wrongQuestions.where('spaceId').equals(spaceId).toArray(),
     db.flashcards.where('spaceId').equals(spaceId).toArray(),
     buildMemoryPromptContext(spaceId, { maxItems: 8, maxChars: 600 }),
@@ -553,7 +554,7 @@ export async function generateStudyPlan(
   ]);
 
   const unreadArticles = allArticles
-    .filter((a) => a.deletedAt === undefined && a.studyStatus !== 'completed' && a.progress < 0.95)
+    .filter((a) => a.readability === 'ok' && a.studyStatus !== 'completed' && a.progress < 0.95)
     .sort((a, b) => {
       const aProg = a.studyStatus === 'in_progress' ? 0 : 1;
       const bProg = b.studyStatus === 'in_progress' ? 0 : 1;
@@ -565,9 +566,10 @@ export async function generateStudyPlan(
   const dueFlashcardCount = allCards.filter((c) => c.deletedAt === undefined && c.srs.due <= now).length;
 
   let daysUntilExam: number | null = null;
-  if (space.examDate) {
+  const target = (await (await import('./course-exams')).schedule()).forCourse(space).find(p => p.date >= startDate);
+  if (target) {
     try {
-      const exam = parseIsoDate(space.examDate);
+      const exam = parseIsoDate(target.date);
       const start = parseIsoDate(startDate);
       daysUntilExam = Math.round((exam.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
     } catch {
@@ -597,8 +599,9 @@ export async function generateStudyPlan(
           name: space.name,
           category: space.category,
           description: space.description,
-          targetScore: space.targetScore ?? null,
-          examDate: space.examDate ?? null,
+          targetScore: target?.targetScore ?? null,
+          examTitle: target?.title, scopeText: target?.scopeText,
+          examDate: target?.date ?? null,
           daysUntilExam
         },
         days,

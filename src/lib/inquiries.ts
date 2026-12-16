@@ -30,7 +30,7 @@ export interface ListInquiriesFilter {
   limit?: number;
 }
 
-export type UpdateInquiryPatch = Partial<Pick<Inquiry, 'text' | 'status' | 'gapKind' | 'tags'>>;
+export type UpdateInquiryPatch = Partial<Pick<Inquiry, 'text' | 'status' | 'gapKind' | 'tags' | 'kind'>>;
 
 export async function createInquiry(input: CreateInquiryInput): Promise<Inquiry> {
   return (await import('./inquiries-store')).createInquiry(input);

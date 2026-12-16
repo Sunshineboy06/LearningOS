@@ -102,3 +102,16 @@ export async function reviewSpeaking(id: string, signal?: AbortSignal): Promise<
 export async function listSpeakingReviews(): Promise<SpeakingReview[]> {
   return (await import('./english-store')).listSpeakingReviews();
 }
+
+type Prompt = import('./types').PracticePrompt;
+export async function nextPracticePrompt(opts: { kind: Prompt['kind']; level: Prompt['level']; excludeIds?: string[] }): Promise<Prompt> {
+  return (await import('./practice-prompts')).next(opts);
+}
+export async function generatePracticePrompt(opts: {
+  kind: Prompt['kind']; level: Prompt['level']; focus?: string; signal?: AbortSignal
+}): Promise<Prompt> {
+  return (await import('./practice-prompts')).generate(opts);
+}
+export async function savePassageToShelf(prompt: Prompt): Promise<import('./types').Article> {
+  return (await import('./practice-prompts')).save(prompt);
+}

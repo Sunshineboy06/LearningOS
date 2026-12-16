@@ -6,7 +6,7 @@ import { listArticles } from './articles';
 import { createSignal } from './events';
 import { getHomeStats } from './stats';
 import type {
-  ArticleDifficulty, DifficultyBand, TodayPlan, VocabLevel, VocabProfile, WordStatus
+  ExamTag, Rating, SavedWord, VocabPlan, VocabToday, ArticleDifficulty, DifficultyBand, TodayPlan, VocabLevel, VocabProfile, WordStatus
 } from './types';
 
 const LEVEL_KEY = 'lo.vocabLevel';
@@ -85,7 +85,8 @@ export async function articleDifficulty(articleId: string): Promise<ArticleDiffi
 }
 
 export async function getTodayPlan(now = Date.now()): Promise<TodayPlan> {
-  const [stats, articles] = await Promise.all([getHomeStats(now), listArticles()]);
+  const [stats, rows] = await Promise.all([getHomeStats(now), listArticles()]);
+  const articles = rows.filter(a => a.readability === 'ok');
   const half = articles
     .filter((a) => a.progress >= 0.05 && a.progress < 0.9)
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -104,4 +105,17 @@ export async function getTodayPlan(now = Date.now()): Promise<TodayPlan> {
     streakDays: stats.streakDays,
     done: { review: stats.dueCount === 0, reading: stats.todayWordsRead >= stats.dailyGoal }
   };
+}
+
+export async function getVocabPlan(): Promise<VocabPlan | null> {
+  return (await import('./vocab-store')).getVocabPlan();
+}
+export async function setVocabPlan(input: { tag: ExamTag; dailyNew: number }): Promise<VocabPlan> {
+  return (await import('./vocab-store')).setVocabPlan(input);
+}
+export async function getVocabToday(): Promise<VocabToday> {
+  return (await import('./vocab-store')).getVocabToday();
+}
+export async function markNewWordLearned(word: string, rating: Rating): Promise<SavedWord> {
+  return (await import('./vocab-store')).markNewWordLearned(word,rating);
 }

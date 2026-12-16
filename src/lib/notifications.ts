@@ -118,23 +118,27 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
   }
 
   // 3. Upcoming exam countdown within 14 days.
+  const {forCourse} = await (await import('./course-exams')).schedule();
   for (const space of activeSpaces.values()) {
-    if (space.status === 'archived' || !space.examDate) continue;
-    const examStart = parseIsoDateStart(space.examDate);
+    if (space.status === 'archived') continue;
+    const next = forCourse(space).find(p => p.date >= todayStr);
+    if (!next) continue;
+    const legacy = next.id.startsWith('legacy-space:');
+    const examStart = parseIsoDateStart(next.date);
     if (examStart === null) continue;
     const daysLeft = Math.round((examStart - todayStart) / DAY_MS);
     if (daysLeft < 0 || daysLeft > EXAM_LOOKAHEAD_DAYS) continue;
     const level: NotificationLevel = daysLeft <= 3 ? 'urgent' : daysLeft <= 7 ? 'warning' : 'info';
     candidates.push({
-      dedupeKey: `exam_upcoming:${space.id}:${space.examDate}`,
+      dedupeKey: `exam_upcoming:${space.id}:${next.date}`,
       type: 'exam_upcoming',
       level,
       title: daysLeft === 0
         ? `【${space.name}】今日考试`
         : `【${space.name}】距考试还有 ${daysLeft} 天`,
-      message: `考试日期：${space.examDate}。建议重点回看错题本并完成考前模拟。`,
+      message: `${next.title} · ${next.date}。建议重点回看错题本并完成考前模拟。`,
       spaceId: space.id,
-      actionRoute: `#/spaces/${space.id}`
+      actionRoute: legacy ? `#/spaces/${space.id}` : `#/exam/${next.id}`
     });
   }
 

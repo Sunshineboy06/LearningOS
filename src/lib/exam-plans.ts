@@ -10,6 +10,7 @@ export const EXAM_SHEET_TITLES: Record<ExamSheetKind, string> = {
 };
 
 export interface CreateExamPlanInput {
+  targetScore?: number;
   title: string;
   date: string;
   time?: string;
@@ -69,4 +70,18 @@ export async function listExamSheets(planId: string): Promise<ExamSheet[]> {
 
 export async function deleteExamSheet(id: string): Promise<void> {
   return (await import('./exam-plans-store')).deleteExamSheet(id);
+}
+
+export async function listExamPlansForSpace(spaceId: string): Promise<ExamPlan[]> {
+  return (await import('./course-exams')).listExamPlansForSpace(spaceId);
+}
+
+export async function previewSpaceExamMigration(): Promise<{
+  spaceId: string; spaceName: string; examDate: string; targetScore?: number
+}[]> {
+  return (await import('./course-exams')).previewSpaceExamMigration();
+}
+
+export async function migrateSpaceExamDates(): Promise<{ created: ExamPlan[]; skipped: string[] }> {
+  return (await import('./course-exams')).migrateSpaceExamDates();
 }

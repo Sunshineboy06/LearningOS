@@ -1,3 +1,4 @@
+import { getArticleReadability } from './articles';
 import { db } from './db';
 import type { LearningLocationRecord, PageViewRecord } from './types';
 
@@ -182,7 +183,7 @@ export async function validateLastLearningLocation(
 
   if (articleId) {
     const article = await db.articleSummaries.get(articleId);
-    if (!article || article.deletedAt) {
+    if (!article || article.deletedAt || (await getArticleReadability(articleId)) !== 'ok') {
       return { valid: false, location: null, reason: 'article_missing' };
     }
   }

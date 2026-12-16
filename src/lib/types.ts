@@ -27,7 +27,13 @@ export type MaterialSourceType = 'textbook' | 'slides' | 'notes' | 'exercise' | 
 
 export type MaterialStudyStatus = 'not_started' | 'in_progress' | 'completed';
 
+export type MaterialRole = 'english-reading' | 'course-material';
+export type ArticleReadability = 'ok' | 'missing-original';
+
 export interface Article {
+  role?: MaterialRole;
+  roleOverride?: MaterialRole;
+  readability?: ArticleReadability;
   id: string;
   title: string;
   kind: ArticleKind;
@@ -162,7 +168,14 @@ export interface SrsState {
   lastReview?: number;
 }
 
+export interface DictionaryWordPage {
+  items: { word: string; entry: DictEntry; saved: boolean }[];
+  total: number;
+  offset: number;
+}
+
 export interface SavedWord {
+  lastMarkedAt?: number;
   /** Primary key: the dictionary headword, lower case. */
   word: string;
   entry: DictEntry;
@@ -1492,10 +1505,13 @@ export type GapKind =
   | 'fluency' // 熟练度不足
   | 'curiosity'; // 主动追问原理
 
+export type InquiryKind = 'knowledge' | 'general';
 export type InquirySource = 'chat' | 'lesson' | 'reader' | 'manual';
 
 /** One question the user asked anywhere. Created automatically from user chat messages. */
 export interface Inquiry {
+  kind?: InquiryKind;
+  kindSource?: 'rule' | 'ai' | 'user';
   id: string;
   text: string;
   source: InquirySource;
@@ -1624,6 +1640,7 @@ export interface MarkdownExportFile {
 export type ExamPlanStage = 'outline' | 'diagnose' | 'drill' | 'mock' | 'final';
 
 export interface ExamPlan {
+  targetScore?: number;
   id: string;
   title: string;
   /** YYYY-MM-DD */
@@ -1832,4 +1849,28 @@ export interface MigrationReport {
   startedAt: number;
   finishedAt: number;
   error?: string;
+}
+
+export interface VocabPlan {
+  id: string;
+  tag: ExamTag;
+  dailyNew: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface VocabToday {
+  plan: VocabPlan | null;
+  newWords: { word: string; entry: DictEntry; example?: { sentence: string; articleId: string; articleTitle: string } }[];
+  learnedToday: number;
+  dueCount: number;
+}
+
+export interface PracticePrompt {
+  id: string;
+  kind: 'cet_writing' | 'zh_to_en' | 'passage';
+  level: 'cet4' | 'cet6';
+  title: string;
+  body: string;
+  source: 'builtin' | 'ai';
 }

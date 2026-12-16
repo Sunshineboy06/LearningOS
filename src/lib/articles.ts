@@ -12,7 +12,6 @@ import { db } from './db';
 import { createSignal, exercisesChanged, timelineChanged, trashChanged } from './events';
 import { countWords } from './text';
 import { getDataBackendStatus } from './data-backend';
-import { SAMPLE_ARTICLE } from './sample';
 
 const SAMPLE_SEEDED = 'sample-seeded';
 const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -37,6 +36,7 @@ export type ArticleMetaPatch = Partial<
     ArticleSummary,
     | 'spaceId'
     | 'sourceType'
+    | 'roleOverride'
     | 'studyStatus'
     | 'lastPage'
     | 'pageCount'
@@ -52,13 +52,20 @@ export type ArticleMetaPatch = Partial<
 
 export async function listArticles(opts: ListArticlesOptions = {}): Promise<ArticleSummary[]> {
   const rows = await db.articleSummaries.orderBy('createdAt').reverse().toArray();
-  return rows.filter((item) => {
+  const filtered = rows.filter((item) => {
     if (!opts.includeDeleted && item.deletedAt !== undefined) return false;
     if (opts.spaceId !== undefined && item.spaceId !== opts.spaceId) return false;
     if (opts.sourceType !== undefined && item.sourceType !== opts.sourceType) return false;
     if (opts.studyStatus !== undefined && item.studyStatus !== opts.studyStatus) return false;
     return true;
   });
+  return (await import('./article-facts')).describe(filtered, rows);
+}
+
+export async function getArticleReadability(id: string): Promise<import('./types').ArticleReadability> {
+  const summary = await db.articleSummaries.get(id);
+  if (!summary) return 'missing-original';
+  return (await (await import('./article-facts')).describe([summary]))[0].readability;
 }
 
 export async function getArticle(id: string): Promise<Article | undefined> {
@@ -185,6 +192,7 @@ export async function updateArticleMeta(
 
     const next: ArticleSummary = {
       ...existing,
+      ...('roleOverride' in patch ? { roleOverride: patch.roleOverride } : {}),
       title: nextTitle,
       wordCount: nextWordCount,
       ...(patch.spaceId !== undefined ? { spaceId: patch.spaceId || undefined } : {}),
@@ -293,11 +301,17 @@ export async function deleteArticle(id: string): Promise<void> {
 }
 
 export async function ensureSampleArticle(): Promise<void> {
-  if ((await getDataBackendStatus()).kind === 'local-service') return;
+  if ((await getDataBackendStatus()).kind === 'local-service' || await db.metadata.get(SAMPLE_SEEDED)) return;
+  // Load the sample only for a fresh library and outside the IndexedDB transaction.
+  const { SAMPLE_ARTICLE } = await import('./sample');
   const seeded = await db.transaction('rw', db.articles, db.articleSummaries, db.metadata, async () => {
     if (await db.metadata.get(SAMPLE_SEEDED)) return false;
     await insertArticle(SAMPLE_ARTICLE);
     return true;
   });
   if (seeded) changed.emit();
+}
+
+export async function attachArticleOriginal(articleId: string, file: File): Promise<{ article: Article; warnings: string[] }> {
+  return (await import('./import/attach')).attach(articleId, file);
 }

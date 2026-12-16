@@ -1,3 +1,4 @@
+import { fillKind } from './inquiry-kind';
 import { selected } from './storage/api';
 import { backfill, type Paragraph } from './translation-paragraphs';
 import type { MeaningEntry } from './context-cache';
@@ -49,6 +50,11 @@ const LEGACY_LOG_KEY = 'lo.readingLog';
 const LEGACY_LOG_MIGRATED = 'reading-log-migrated';
 export const DEVICE_KEY = 'device-id';
 
+export function fillMarked(word: StoredWord) {
+  word.lastMarkedAt ??= word.contexts?.reduce((at, c) => Math.max(at, c.addedAt), -Infinity);
+  if (!Number.isFinite(word.lastMarkedAt)) word.lastMarkedAt = word.savedAt;
+}
+
 export function wordTimestamp(word: StoredWord): number {
   return word.updatedAt ?? word.contexts.reduce(
     (latest, context) => Math.max(latest, context.addedAt),
@@ -73,6 +79,7 @@ type StoredSkills = WordSkills & {
 };
 
 class LearningDatabase extends Dexie {
+  vocabPlans!: Table<import('./vocab-store').StoredPlan, string>;
   lessons!: Table<Lesson, string>;
   lessonAssets!: Table<LessonAsset, string>;
   objects!: Table<LessonObject, string>;
@@ -219,6 +226,10 @@ class LearningDatabase extends Dexie {
       translationParagraphs: '[lookup+owner], lookup, owner, articleId',
       contextMeanings: 'key, lastUsed'
     }).upgrade(tx => backfill(tx.table('translationParagraphs'), tx.table('bilingualTranslations')));
+    this.version(10).stores({vocabPlans:'id, updatedAt'}).upgrade(async tx => {
+      await tx.table<Inquiry>('inquiries').toCollection().modify(fillKind);
+      await tx.table<StoredWord>('words').toCollection().modify(fillMarked);
+    });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }
 }

@@ -4,6 +4,14 @@ import { describe, expect, it } from 'vitest';
 import * as lib from './index';
 
 const FUNCTIONS = [
+  'attachArticleOriginal',
+  'nextPracticePrompt', 'generatePracticePrompt', 'savePassageToShelf',
+  'getVocabPlan', 'setVocabPlan', 'getVocabToday', 'markNewWordLearned',
+  'listExamPlansForSpace', 'previewSpaceExamMigration', 'migrateSpaceExamDates',
+  'classifyMaterial',
+  'listDictionaryWords',
+  'classifyInquiryKind',
+  'getArticleReadability',
   'listArticles', 'getArticle', 'createArticle', 'updateProgress', 'deleteArticle', 'ensureSampleArticle', 'onArticlesChanged',
   'importText', 'importHtml', 'importFile', 'listenForBookmarklet', 'bookmarkletSource',
   'lookup',

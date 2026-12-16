@@ -255,13 +255,14 @@ async function collectCandidates(
   const articleMap = new Map<string, ArticleSummary>(articleSummaries.map((a) => [a.id, a]));
 
   if (typeSet.has('space')) {
+    const {forCourse} = await (await import('./course-exams')).schedule();
     const spaces = activeSpaces.filter((s) => !spaceId || s.id === spaceId);
     for (const sp of spaces) {
       candidates.push({
         id: `space:${sp.id}`,
         type: 'space',
         title: sp.name,
-        body: [sp.description, sp.category, sp.examDate ?? ''].filter(Boolean).join(' '),
+        body: [sp.description, sp.category, ...forCourse(sp).map(p => [p.title,p.date,p.time,p.scopeText,p.targetScore].join(' '))].filter(Boolean).join(' '),
         spaceId: sp.id,
         route: `#/spaces/${sp.id}`,
         updatedAt: sp.updatedAt

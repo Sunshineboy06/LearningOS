@@ -1,5 +1,6 @@
 import Dexie, { type IndexableType } from 'dexie';
-import { db } from '../db';
+import { fillKind } from '../inquiry-kind';
+import { db, fillMarked } from '../db';
 import { api, internalPrefix, preference, selected } from './api';
 import { binaryField, digest, download, upload } from './binary';
 import { localCache, mute, pending, queueKey, watch, type Entry } from './outbox';
@@ -92,6 +93,8 @@ async function apply(name:string,data:Page) {
       if (change.removed) {
         if (local) deletes.push(key);
       } else if (row) {
+        if (name === 'inquiries') fillKind(row as unknown as import('../types').Inquiry);
+        if (name === 'words') fillMarked(row as unknown as import('../db').StoredWord);
         const field = binaryField(name);
         if (field && local?.[field] instanceof ArrayBuffer) {
           // Keep a cached binary only when its content address is known to match.

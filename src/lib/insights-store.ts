@@ -22,7 +22,7 @@ function wrongEvidence(w: WrongQuestion): InsightEvidence {
 async function collectEvidence() {
   const rows: InsightEvidence[] = [];
   for (const i of await listInquiries()) {
-    if (i.gapKind) rows.push({ type: 'inquiry', id: i.id, text: i.gapKind + ' · ' + i.text, spaceId: i.spaceId, at: i.createdAt });
+    if (i.kind !== 'general' && i.gapKind) rows.push({ type: 'inquiry', id: i.id, text: i.gapKind + ' · ' + i.text, spaceId: i.spaceId, at: i.createdAt });
   }
   for (const w of await db.wrongQuestions.toArray()) {
     if (active(w) && (w.errorReason?.trim() || w.wrongCount >= 2)) rows.push(wrongEvidence(w));
@@ -93,7 +93,7 @@ export async function setInsightStatus(id: string, status: InsightStatus): Promi
 
 export async function getGrowthStories(limit = 10): Promise<GrowthStory[]> {
   const stories: GrowthStory[] = [];
-  const questions = await listInquiries();
+  const questions = (await listInquiries()).filter(q => q.kind !== 'general');
   for (const q of questions) {
     if (q.status !== 'verified' || !q.resolvedAt) continue;
     const ref: InsightEvidence = { type: 'inquiry', id: q.id, text: q.text, at: q.createdAt, spaceId: q.spaceId };

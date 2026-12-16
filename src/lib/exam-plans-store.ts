@@ -76,7 +76,7 @@ export async function collectExamScope(planId: string): Promise<ExamScope> {
   const articleIds = new Set([...plan.referenceArticleIds, ...lessons.flatMap(l => l.articleIds)]);
   const [marks, inquiries, wrongQuestions, points, notes, materials] = await Promise.all([
     db.lessonMarks.where('lessonId').anyOf([...ids]).and(active).toArray(),
-    db.inquiries.filter(q => active(q) && (!q.spaceId || courses.has(q.spaceId)) &&
+    db.inquiries.filter(q => q.kind !== 'general' && active(q) && (!q.spaceId || courses.has(q.spaceId)) &&
       (ids.has(q.lessonId ?? '') || (q.examPlanId === planId && !q.lessonId))).toArray(),
     db.wrongQuestions.where('spaceId').anyOf([...courses]).and(w => active(w) && w.status !== 'mastered').toArray(),
     Promise.all([...courses].map(id => getSpaceWeakPoints(id, Number.MAX_SAFE_INTEGER))),

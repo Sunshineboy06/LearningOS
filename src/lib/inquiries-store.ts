@@ -4,11 +4,14 @@ import type { CreateInquiryInput, ListInquiriesFilter, UpdateInquiryPatch } from
 import type { GapKind, Inquiry, InquiryStatus } from './types';
 import { active, findActive, patchActive } from './study-utils';
 import { db } from './db';
+import { classifyInquiryKind } from './inquiry-kind';
 import { recordTimelineEvent } from './timeline';
 
 export async function createInquiry(input: CreateInquiryInput): Promise<Inquiry> {
   const now = Date.now();
   const row: Inquiry = { id: crypto.randomUUID(), status: 'open', createdAt: now, updatedAt: now, ...input, tags: input.tags?.slice() };
+  row.kind = classifyInquiryKind(row.text);
+  row.kindSource = 'rule';
   await db.inquiries.add(row);
   changed.emit();
   return row;
@@ -23,7 +26,7 @@ export async function listInquiries(filter: ListInquiriesFilter = {}): Promise<I
     .filter((r) => (!filter.spaceId || r.spaceId === filter.spaceId) &&
       (!filter.lessonId || r.lessonId === filter.lessonId) &&
       (!filter.articleId || r.articleId === filter.articleId) &&
-      (!statuses || statuses.includes(r.status)) &&
+      (!statuses || (r.kind !== 'general' && statuses.includes(r.status))) &&
       (!filter.gapKind || r.gapKind === filter.gapKind) &&
       (filter.from === undefined || r.createdAt >= filter.from) &&
       (filter.to === undefined || r.createdAt <= filter.to) &&
@@ -40,6 +43,7 @@ export async function getInquiry(id: string): Promise<Inquiry | undefined> {
 export async function updateInquiry(id: string, patch: UpdateInquiryPatch): Promise<Inquiry | undefined> {
   const now = Date.now();
   const extra: Partial<Inquiry> = { updatedAt: now };
+  if (patch.kind) extra.kindSource = 'user';
   if (patch.tags) extra.tags = [...patch.tags];
   if ('gapKind' in patch) extra.gapSource = patch.gapKind ? 'user' : undefined;
   if (patch.status && patch.status !== 'open') extra.resolvedAt = now;
@@ -67,16 +71,25 @@ export async function classifyInquiryGap(id: string, signal?: AbortSignal): Prom
   const index = context.findIndex(m => m.id === row.messageId);
   const turns = context.slice(Math.max(index - 4, 0), index < 0 ? 6 : index + 3).map(m => [m.role, m.content]);
   const { ask, parseResult } = await import('./study-ai');
-  const result = await ask('light', 'insight', '按问题和对话分类，只返回 JSON {"gapKind":"分类"}，可选 ' + gaps.join(', '),
+  const result = await ask('light', 'insight', '按问题和对话分类，只返回 JSON {"kind":"knowledge","gapKind":"分类"}。概览、操作或闲聊用 general，知识卡点用 knowledge。gapKind 可选 ' + gaps.join(', '),
     JSON.stringify({ text: row.text, turns }), { signal, spaceId: row.spaceId });
   const raw = result.text.trim();
-  const gapKind = isGap(raw) ? raw : parseResult<{gapKind: unknown}>(raw)?.gapKind;
-  if (!isGap(gapKind)) throw new Error('未识别的问题类别');
+  const { gapKind, kind } = isGap(raw) ? { gapKind: raw, kind: undefined }
+    : parseResult<{gapKind?: unknown; kind?: unknown}>(raw) ?? {};
+  if (!isGap(gapKind) && kind !== 'general') throw new Error('未识别的问题类别');
   const next = await db.transaction('rw', db.inquiries, async () => {
     const latest = await getInquiry(id);
     if (!latest) throw new Error('问题已删除');
     if (latest.gapSource === 'user') return latest;
-    const updated: Inquiry = { ...latest, gapKind, gapSource: 'ai', updatedAt: Date.now() };
+    const updated: Inquiry = { ...latest, updatedAt: Date.now() };
+    if (isGap(gapKind)) {
+      updated.gapKind = gapKind;
+      updated.gapSource = 'ai';
+    }
+    if (latest.kindSource !== 'user' && (kind === 'general' || kind === 'knowledge')) {
+      updated.kind = kind;
+      updated.kindSource = 'ai';
+    }
     await db.inquiries.put(updated);
     return updated;
   });

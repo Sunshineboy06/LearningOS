@@ -210,3 +210,9 @@ export async function lookup(word: string): Promise<LookupResult> {
   }
   return miss;
 }
+
+export async function exactEntry(word: string): Promise<DictEntry> {
+  const entry = getEntry(await loadShard(word), word);
+  if (!entry) throw new Error('词库索引与词典不一致，请更新词典');
+  return entry;
+}

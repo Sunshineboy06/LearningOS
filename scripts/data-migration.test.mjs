@@ -180,3 +180,19 @@ it('rejects count mismatch returned by mock fetch and leaves the source intact',
   expect(await db.lessons.get('keep')).toBeTruthy();
   expect(service.store.meta('migratedAt')).toBeUndefined();
 });
+
+it('synchronizes daily vocabulary batches as user data', async () => {
+  const row = { id:'daily', tag:'cet4', dailyNew:5, createdAt:1, updatedAt:2,
+    batch:{day:'2026-12-17',items:[{word:'test'}],learned:[]} };
+  await db.vocabPlans.put(row);
+  expect((await migrateToLocalService()).tables.vocabPlans).toEqual({source:1,target:1});
+  expect(service.store.row('vocabPlans','daily')).toEqual(row);
+  await setDataBackend('indexeddb');
+  await db.delete();
+  await db.open();
+  await setDataBackend('local-service');
+  expect(await db.vocabPlans.get('daily')).toEqual(row);
+  await db.vocabPlans.update('daily',{'batch.learned':['test'],updatedAt:3});
+  await synchronize();
+  expect(service.store.row('vocabPlans','daily').batch.learned).toEqual(['test']);
+});

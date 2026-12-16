@@ -88,6 +88,9 @@ describe('study planner & weekly calendar (C6)', () => {
     const kp1 = await createKnowledgePoint({ spaceId: space.id, name: '正交矩阵', masteryScore: 30 });
     const kp2 = await createKnowledgePoint({ spaceId: space.id, name: '二次型', masteryScore: 45 });
     const now = Date.now();
+    await db.articles.add({id: 'art-la-1', blocks: [{type:'p', text:'对角化'}]});
+    await db.articleSummaries.add({id:'missing', title:'缺失', kind:'pdf', progress:0, wordCount:0,
+      createdAt:now, updatedAt:now, spaceId:space.id});
     await db.articleSummaries.add({
       id: 'art-la-1',
       title: '矩阵对角化讲义',
@@ -112,6 +115,7 @@ describe('study planner & weekly calendar (C6)', () => {
     expect(result.tasks.some((t) => t.knowledgePointId === kp1.id)).toBe(true);
     expect(result.tasks.some((t) => t.knowledgePointId === kp2.id)).toBe(true);
     expect(result.tasks.some((t) => t.articleId === 'art-la-1')).toBe(true);
+    expect(result.tasks.some((t) => t.articleId === 'missing')).toBe(false);
 
     const cal = await listWeekCalendar(space.id, '2026-05-04');
     // Every day of the 7-day plan has at least one scheduled task

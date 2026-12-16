@@ -8,6 +8,14 @@ import type { Article, ConvertOutput, ConvertTarget } from './types';
 import type { ConvertedDocument, ImportConvertedOptions } from './convert';
 
 export * from './types';
+export { attachArticleOriginal } from './articles';
+export { nextPracticePrompt, generatePracticePrompt, savePassageToShelf } from './english';
+export { getVocabPlan, setVocabPlan, getVocabToday, markNewWordLearned } from './vocab';
+export { listExamPlansForSpace, previewSpaceExamMigration, migrateSpaceExamDates } from './exam-plans';
+export { classifyMaterial } from './material-role';
+export { listDictionaryWords } from './words';
+export { classifyInquiryKind } from './inquiry-kind';
+export { getArticleReadability } from './articles';
 
 // Articles: the library ("书架") & paginated material assets.
 export {

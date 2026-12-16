@@ -47,7 +47,7 @@ async function materials(planId: string, filter?: string[]) {
   const [assets, inquiries, notes] = await Promise.all([
     db.lessonAssets.where('lessonId').anyOf(ids).and(active).toArray(),
     (allowCourse ? db.inquiries.where('spaceId').anyOf(scope.ids) : db.inquiries.where('lessonId').anyOf(ids))
-      .and(q => active(q) && q.status === 'open').toArray(),
+      .and(q => active(q) && q.kind !== 'general' && q.status === 'open').toArray(),
     (allowCourse ? db.knowledgeNotes.where('spaceId').anyOf(scope.ids) : db.knowledgeNotes.where('lessonId').anyOf(ids))
       .and(n => active(n) && n.layer !== 'raw').toArray()
   ]);

@@ -116,6 +116,17 @@ async function readTextFile(file: File): Promise<string> {
 }
 
 export async function importFile(file: File, opts?: ImportOptions): Promise<Article> {
+  const { article, assets } = await parseFile(file, opts);
+  const saved = await createArticle(article, assets);
+  await recordImportTimeline(saved);
+  return saved;
+}
+
+function prepared(article: NewArticle, assets?: import('../articles').CreateArticleAssets) {
+  return { article, assets };
+}
+
+export async function parseFile(file: File, opts?: ImportOptions) {
   if (file.size > MAX_FILE_BYTES) {
     throw new ImportError('too-large', '文件超过 50 MB，请拆分后再导入');
   }
@@ -125,7 +136,7 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
   if (extension === 'pdf') {
     const { extractPdfWithAssets } = await import('./pdf');
     const extracted = await extractPdfWithAssets(file, { allowScanned: true });
-    const article = await createArticle(
+    return prepared(
       {
         ...extracted.article,
         ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
@@ -133,8 +144,6 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
       },
       { blob: extracted.blob, pages: extracted.pages }
     );
-    await recordImportTimeline(article);
-    return article;
   }
 
   if (extension === 'docx' || extension === 'pptx' || extension === 'xlsx' || extension === 'csv') {
@@ -156,7 +165,7 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
       const defaultSourceType: MaterialSourceType | undefined =
         opts?.sourceType ?? (extension === 'pptx' ? 'slides' : undefined);
 
-      const article = await createArticle(
+      return prepared(
         {
           title: parsed.title || baseTitle || file.name,
           kind: extension,
@@ -170,8 +179,6 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
         },
         parsed.pages?.length ? { pages: parsed.pages } : undefined
       );
-      await recordImportTimeline(article);
-      return article;
     } catch (error) {
       if (error instanceof ImportError) throw error;
       throw new ImportError('parse', `无法解析 ${extension.toUpperCase()} 文件，请检查文件是否损坏`);
@@ -188,7 +195,7 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
     const { markdownToBlocks } = await import('../markdown');
     const blocks = normalizeMarkdownBlocks(markdownToBlocks(text));
     if (blocks.length === 0) throw new ImportError('empty', '没有可导入的文字');
-    const article = await createArticle({
+    return prepared({
       title: baseTitle.trim() || blocks[0].text.slice(0, 60),
       kind: 'markdown',
       source: file.name,
@@ -198,24 +205,18 @@ export async function importFile(file: File, opts?: ImportOptions): Promise<Arti
       ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
       ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
     });
-    await recordImportTimeline(article);
-    return article;
   }
 
   if (extension === 'txt') {
-    const article = await createArticle(textArticle(text, baseTitle, file.name, opts));
-    await recordImportTimeline(article);
-    return article;
+    return prepared(textArticle(text, baseTitle, file.name, opts));
   }
 
   const { extractHtml } = await import('./html');
   const extracted = await extractHtml(text, undefined, baseTitle);
-  const article = await createArticle({
+  return prepared({
     ...extracted,
     source: file.name,
     ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
     ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
   });
-  await recordImportTimeline(article);
-  return article;
 }

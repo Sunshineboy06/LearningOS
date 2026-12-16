@@ -106,11 +106,11 @@ it('preserves all v3 stores, FSRS, the legacy preference and daily totals throug
   } finally { v3.close(); }
   localStorage.setItem('lo.dailyGoal', '875');
   await db.open();
-  expect(db.verno).toBe(9);
+  expect(db.verno).toBe(10);
   for (const [table, row] of Object.entries(contents)) expect(await db.table(table).toArray()).toContainEqual(
-    table === 'words' ? { ...row, updatedAt: baseSrs.lastReview } : row
+    table === 'words' ? { ...row, lastMarkedAt: 200, updatedAt: baseSrs.lastReview } : row
   );
-  expect(await getSavedWord('memory')).toEqual(contents.words);
+  expect(await getSavedWord('memory')).toEqual({...contents.words, lastMarkedAt:200});
   expect(getDailyGoal()).toBe(875);
   const deviceId = (await db.metadata.get(DEVICE_KEY))?.value;
   expect(deviceId).toMatch(/^[0-9a-f]{32}$/);

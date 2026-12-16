@@ -1,5 +1,5 @@
 import { createEmptyCard, type Card } from 'ts-fsrs';
-import { db, wordTimestamp, type StoredWord } from './db';
+import { db, fillMarked, wordTimestamp, type StoredWord } from './db';
 import { createSignal } from './events';
 import { nextUpdatedAt, type StoredSrsState } from './sync-types';
 import type { DictEntry, SavedWord, SrsState, WordContext } from './types';
@@ -9,6 +9,7 @@ export const onWordsChanged = changed.subscribe;
 export const emitWordsChanged = changed.emit;
 
 export function publicWord({ updatedAt: _updatedAt, ...word }: StoredWord): SavedWord {
+  fillMarked(word);
   return word;
 }
 
@@ -56,25 +57,23 @@ function plainEntry(entry: DictEntry): DictEntry {
 
 export async function saveWord(entry: DictEntry, ctx: Omit<WordContext, 'addedAt'>): Promise<SavedWord> {
   const key = entry.word.toLowerCase();
-  const { saved, updated } = await db.transaction('rw', db.words, db.wordTombstones, async () => {
+  const saved = await db.transaction('rw', db.words, db.wordTombstones, async () => {
     const existing = await db.words.get(key);
-    if (existing?.contexts.some((context) => context.sentence === ctx.sentence)) {
-      return { saved: existing, updated: false };
-    }
-
+    const duplicate = existing?.contexts.some(context => context.sentence === ctx.sentence);
     const now = Date.now();
     const context = { ...ctx, addedAt: now };
     const saved: SavedWord = existing
-      ? { ...existing, contexts: [context, ...existing.contexts] }
+      ? { ...existing, contexts: duplicate ? existing.contexts : [context, ...existing.contexts] }
       : { word: key, entry: plainEntry(entry), contexts: [context], savedAt: now, srs: createEmptyCard(now, srsFromCard) };
     const tombstone = existing ? undefined : await db.wordTombstones.get(key);
     const updatedAt = nextUpdatedAt(existing ? wordTimestamp(existing) : tombstone?.updatedAt);
-    const stored: StoredWord = { ...saved, updatedAt };
+    const lastMarkedAt = Math.max(now, (existing?.lastMarkedAt ?? 0) + 1);
+    const stored: StoredWord = { ...saved, lastMarkedAt, updatedAt };
     await db.words.put(stored);
     if (tombstone) await db.wordTombstones.delete(key);
-    return { saved: stored, updated: true };
+    return stored;
   });
-  if (updated) changed.emit();
+  changed.emit();
   return publicWord(saved);
 }
 
@@ -96,7 +95,8 @@ export async function getSavedWord(word: string): Promise<SavedWord | undefined>
 }
 
 export async function listSavedWords(): Promise<SavedWord[]> {
-  return (await db.words.orderBy('savedAt').reverse().toArray()).map(publicWord);
+  return (await db.words.toArray()).map(publicWord).sort((a,b) =>
+    (b.lastMarkedAt ?? b.savedAt) - (a.lastMarkedAt ?? a.savedAt));
 }
 
 export async function savedForms(): Promise<Set<string>> {
@@ -118,4 +118,10 @@ export async function updateWordSrs(word: string, update: (state: SrsState) => S
   });
   changed.emit();
   return publicWord(saved);
+}
+
+export async function listDictionaryWords(opts: {
+  tag?: import('./types').ExamTag; query?: string; offset?: number; limit?: number
+} = {}): Promise<import('./types').DictionaryWordPage> {
+  return (await import('./dict/catalog')).page(opts);
 }

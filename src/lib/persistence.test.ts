@@ -116,7 +116,8 @@ describe('saved words and review', () => {
     core.onWordsChanged(listener);
     const saved = await core.saveWord(entry, context);
     const duplicate = await core.saveWord({ ...entry, word: 'study' }, { ...context, articleId: 'another' });
-    expect(duplicate).toEqual(saved);
+    expect(duplicate).toEqual({...saved, lastMarkedAt:expect.any(Number)});
+    expect(duplicate.lastMarkedAt!).toBeGreaterThan(saved.lastMarkedAt!);
 
     await Promise.all([
       core.saveWord(entry, { ...context, sentence: 'We study quietly.' }),
@@ -133,7 +134,7 @@ describe('saved words and review', () => {
 
     await core.unsaveWord('STUDY');
     expect(await core.savedForms()).toEqual(new Set());
-    expect(listener).toHaveBeenCalledTimes(4);
+    expect(listener).toHaveBeenCalledTimes(5);
   });
 
   it('previews Chinese intervals and persists FSRS ratings, including the learning step', async () => {

@@ -70,6 +70,8 @@ describe('location memory & local PV stats (A4 + G3)', () => {
       spaceId: 'sp-1',
       page: 2
     });
+    expect((await validateLastLearningLocation()).valid).toBe(false);
+    await db.articles.put({id:'art-1',blocks:[{type:'p',text:'随机变量'}]});
     const ok = await validateLastLearningLocation();
     expect(ok.valid).toBe(true);
     expect(ok.location?.articleId).toBe('art-1');

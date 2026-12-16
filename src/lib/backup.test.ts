@@ -249,7 +249,7 @@ describe('local backup & retention policy (G3)', () => {
 
     const exported = await exportBackupJson();
     expect(exported.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
-    expect(exported.schemaVersion).toBe(9);
+    expect(exported.schemaVersion).toBe(10);
     expect(exported.counts.dictEnCache).toBe(1);
     const parsed = JSON.parse(exported.json) as { tables: { dictEnCache: unknown[] } };
     expect(parsed.tables.dictEnCache).toEqual([record]);

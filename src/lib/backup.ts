@@ -6,7 +6,8 @@ import { mergeExpressions, mergeNotes } from './backup-merge';
 import { sha256Hex } from './study-utils';
 import type { Table } from 'dexie';
 import { emitArticlesChanged } from './articles';
-import { db } from './db';
+import { fillKind } from './inquiry-kind';
+import { db, fillMarked } from './db';
 import {
   capturesChanged,
   chatChanged,
@@ -26,7 +27,7 @@ import {
 import type { BackupRetentionPreview, LocalBackupSnapshot, MaterialBlob } from './types';
 
 export const BACKUP_FORMAT = 'learningos-backup';
-export const BACKUP_SCHEMA_VERSION = 9;
+export const BACKUP_SCHEMA_VERSION = 10;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_KEEP_COUNT = 10;
@@ -83,7 +84,8 @@ const DATA_TABLE_NAMES = [
   'skillEvidence',
   'speakingReviews',
   'translationParagraphs',
-  'contextMeanings'
+  'contextMeanings',
+  'vocabPlans'
 ] as const;
 
 type DataTableName = (typeof DATA_TABLE_NAMES)[number];
@@ -329,7 +331,7 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     throw new Error('备份文件结构无效：根节点必须是对象');
   }
   const obj = parsed as Partial<BackupPayloadEnvelope>;
-  if (obj.format !== BACKUP_FORMAT || ![6,7,8,9].includes(obj.schemaVersion ?? 0)) {
+  if (obj.format !== BACKUP_FORMAT || ![6,7,8,9,10].includes(obj.schemaVersion ?? 0)) {
     throw new Error('无法识别的备份格式或版本');
   }
   const { tables, counts, schemaVersion } = obj;
@@ -341,7 +343,8 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
   // Keep compatibility with existing partial v6 fixtures. Omitted tables are never cleared.
   const firstUnsupported = schemaVersion === 6 ? DATA_TABLE_NAMES.indexOf('dictEnCache')
     : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons')
-    : schemaVersion === 8 ? DATA_TABLE_NAMES.indexOf('translationParagraphs') : DATA_TABLE_NAMES.length;
+    : schemaVersion === 8 ? DATA_TABLE_NAMES.indexOf('translationParagraphs')
+    : schemaVersion === 9 ? DATA_TABLE_NAMES.indexOf('vocabPlans') : DATA_TABLE_NAMES.length;
   const required = schemaVersion === 6 ? [] : DATA_TABLE_NAMES.slice(0, firstUnsupported);
   for (const name of new Set([...required, ...Object.keys(counts), ...Object.keys(tables)])) {
     const rows = tables[name];
@@ -458,6 +461,10 @@ export async function importBackupJson(
         continue;
       }
 
+      if (envelope.schemaVersion < 10) {
+        if (name === 'inquiries') (rawRows as import('./types').Inquiry[]).forEach(fillKind);
+        if (name === 'words') (rawRows as import('./db').StoredWord[]).forEach(fillMarked);
+      }
       if (name === 'materialBlobs') {
         const blobs = rawRows
           .map(deserializeBlob)
