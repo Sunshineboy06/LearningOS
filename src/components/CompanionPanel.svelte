@@ -7,13 +7,16 @@
     createChatSession,
     listChatMessages,
     listChatSessions,
+    listMemories,
     onChatChanged,
+    onMemoryChanged,
     sendChatMessageStream,
     type AiContextHint,
     type ChatAttachment,
     type ChatCitation,
     type ChatMessage,
     type ChatSession,
+    type LongTermMemory,
     type ThinkingMode
   } from '../lib';
   import { aiReady } from './aiReady';
@@ -76,6 +79,17 @@
   let listEl = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
   let abort: AbortController | null = null;
+
+  // W4: which learning memories each answer was given. Shown as they are now (edited or deleted
+  // since then is visible), loaded only when some answer used memories.
+  let memoryById = $state<Map<string, LongTermMemory>>(new Map());
+  let usesMemories = $derived(messages.some((m) => m.memoryIds?.length));
+  $effect(() => {
+    if (!usesMemories) return;
+    const loadMemories = async () => { memoryById = new Map((await listMemories()).map((m) => [m.id, m])); };
+    void loadMemories();
+    return onMemoryChanged(() => void loadMemories());
+  });
 
   function matches(s: ChatSession): boolean {
     if (lessonId) return s.lessonId === lessonId;
@@ -234,6 +248,24 @@
               {/each}
             </div>
           {/if}
+          {#if msg.memoryIds?.length}
+            <details class="mem-used">
+              <summary>参考了 {msg.memoryIds.length} 条学习记忆</summary>
+              <ul>
+                {#each msg.memoryIds as id (id)}
+                  {@const m = memoryById.get(id)}
+                  <li>
+                    {#if m}
+                      <a href={`#/footprints?tab=memory&memory=${encodeURIComponent(id)}`}>{m.content}</a>
+                    {:else}
+                      <span class="gone">这条记忆已删除</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+              <a class="mem-manage" href="#/footprints?tab=memory">管理学习记忆</a>
+            </details>
+          {/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
         {/if}
       </div>
@@ -314,6 +346,15 @@
     cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .source:hover { border-color: var(--color-cyan, #4aa3c7); color: var(--ink); }
   .source-num { color: var(--green-700); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .mem-used { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+  .mem-used summary { cursor: pointer; width: fit-content; }
+  .mem-used summary:hover { color: var(--ink-2); }
+  .mem-used ul { margin: 4px 0 2px; padding-left: 18px; }
+  .mem-used li { margin: 2px 0; overflow-wrap: anywhere; }
+  .mem-used a { color: var(--ink-2); }
+  .mem-used a:hover { color: var(--green-700); }
+  .mem-used .mem-manage { color: var(--green-700); }
+  .gone { font-style: italic; }
   .err { margin: 0; font-size: 13px; }
   .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
   .attach-row { display: flex; gap: 6px; flex-wrap: wrap; }

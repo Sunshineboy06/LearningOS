@@ -2,6 +2,7 @@ import { getAiSettings, streamComplete, type AiMessage } from './ai';
 import { providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { timelineChanged } from './events';
+import { isMemoryEnabled } from './memory';
 import {
   AiError,
   type AiSettings,
@@ -80,6 +81,8 @@ function resolveBilingualAi(preferredProviderId?: string): {
 }
 
 async function loadConfirmedMemoryHints(spaceId?: string): Promise<string[]> {
+  // W4: memory switched off by the user.
+  if (!isMemoryEnabled()) return [];
   try {
     const all = await db.memories.toArray();
     const relevant = all

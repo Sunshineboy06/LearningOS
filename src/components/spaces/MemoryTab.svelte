@@ -11,6 +11,7 @@
     onMemoryChanged,
     rejectMemory,
     toggleMemoryLock,
+    updateMemory,
     type LongTermMemory,
     type MemoryCategory,
     type MemoryConflictDetail,
@@ -70,6 +71,11 @@
   // Per-item busy & delete confirm
   let busyIds = $state<Set<string>>(new Set());
   let confirmingDeleteId = $state<string | null>(null);
+
+  // W4: in-place correction
+  let editingId = $state<string | null>(null);
+  let editText = $state('');
+  let editCategory = $state<MemoryCategory>('preference');
 
   let loadSeq = 0;
 
@@ -208,6 +214,29 @@
       errorMsg = err instanceof Error ? err.message : '添加记忆失败';
     } finally {
       creating = false;
+    }
+  }
+
+  function startEdit(m: LongTermMemory) {
+    editingId = m.id;
+    editText = m.content;
+    editCategory = m.category;
+    confirmingDeleteId = null;
+  }
+
+  async function saveEdit(m: LongTermMemory) {
+    setBusy(m.id, true);
+    errorMsg = '';
+    try {
+      await updateMemory(m.id, { content: editText, category: editCategory });
+      editingId = null;
+      noticeMsg = '已更新这条记忆。';
+      await refresh();
+      onChanged?.();
+    } catch (err) {
+      errorMsg = err instanceof Error ? err.message : '保存失败';
+    } finally {
+      setBusy(m.id, false);
     }
   }
 
@@ -641,7 +670,20 @@
               {/if}
             </div>
 
-            <p class="memory-content">{m.content}</p>
+            {#if editingId === m.id}
+              <div class="memory-edit">
+                <textarea class="v-input" rows="3" aria-label="记忆内容" bind:value={editText}></textarea>
+                <div class="memory-edit-row">
+                  <select class="v-input" aria-label="记忆分类" bind:value={editCategory}>
+                    {#each CATEGORY_OPTIONS as opt (opt.value)}<option value={opt.value}>{opt.label}</option>{/each}
+                  </select>
+                  <button type="button" class="btn btn-primary btn-sm" disabled={busy || !editText.trim()} onclick={() => saveEdit(m)}>保存</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick={() => (editingId = null)}>取消</button>
+                </div>
+              </div>
+            {:else}
+              <p class="memory-content">{m.content}</p>
+            {/if}
 
             {#if m.evidence}
               <p class="memory-evidence">依据：{m.evidence}</p>
@@ -667,6 +709,9 @@
           </div>
 
           <div class="memory-actions">
+            {#if editingId !== m.id}
+              <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={() => startEdit(m)}>编辑</button>
+            {/if}
             {#if m.status !== 'confirmed'}
               <button
                 type="button"
@@ -1099,6 +1144,20 @@
     color: var(--brass-ink);
   }
 
+  .memory-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .memory-edit-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .memory-edit-row select {
+    width: auto;
+  }
   .memory-content {
     margin: 0;
     font-size: 14.5px;

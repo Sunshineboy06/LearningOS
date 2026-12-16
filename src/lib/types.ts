@@ -627,6 +627,8 @@ export interface ChatMessage {
   thinkingMode?: ThinkingMode;
   /** V1: stored image attachments (assetId only, never dataUrl). */
   attachments?: ChatAttachment[];
+  /** W4: confirmed long-term memories that were given to the AI for this answer. */
+  memoryIds?: string[];
   model?: string;
   providerId?: string;
   createdAt: number;

@@ -42,7 +42,9 @@ const FUNCTIONS = [
   // V2
   'getDataBackendStatus', 'migrateToLocalService', 'setDataBackend', 'onDataBackendChanged',
   // W1
-  'getExamPracticeOverview', 'generateExamQuestions', 'startExamDiagnostic', 'getExamDrillQueue', 'assembleExamMock'
+  'getExamPracticeOverview', 'generateExamQuestions', 'startExamDiagnostic', 'getExamDrillQueue', 'assembleExamMock',
+  // W4
+  'updateMemory', 'isMemoryEnabled', 'setMemoryEnabled'
 ] as const;
 
 describe('public contract', () => {

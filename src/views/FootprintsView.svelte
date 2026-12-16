@@ -1,18 +1,21 @@
 <script lang="ts">
   import InquiryPane from '../components/footprints/InquiryPane.svelte';
   import InsightsPane from '../components/footprints/InsightsPane.svelte';
+  import MemoriesPane from '../components/footprints/MemoriesPane.svelte';
   import NotesPane from '../components/footprints/NotesPane.svelte';
 
   interface Props {
-    tab: 'questions' | 'insights' | 'notes';
+    tab: 'questions' | 'insights' | 'notes' | 'memory';
     noteId?: string;
     inquiryId?: string;
+    /** W4: memory to highlight when coming from an AI answer. */
+    memoryId?: string;
     onNavigate: (hash: string) => void;
     onOpenArticle: (id: string, page?: number) => void;
     onGoSettings: (focus?: 'ai') => void;
   }
 
-  let { tab, noteId, inquiryId, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
+  let { tab, noteId, inquiryId, memoryId, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
 
   const COPY = {
     questions: {
@@ -26,6 +29,10 @@
     notes: {
       title: '知识库',
       sub: '我已经沉淀下来的东西。'
+    },
+    memory: {
+      title: '学习记忆',
+      sub: 'AI 记住的关于你的偏好、易混点和目标。每一条都能看、能改、能删，也可以整个关掉。'
     }
   } as const;
 </script>
@@ -42,6 +49,8 @@
     <InquiryPane focusId={inquiryId} {onOpenArticle} {onNavigate} />
   {:else if tab === 'insights'}
     <InsightsPane {onNavigate} onGoSettings={() => onGoSettings('ai')} />
+  {:else if tab === 'memory'}
+    <MemoriesPane focusId={memoryId} />
   {:else}
     <NotesPane {noteId} {onNavigate} />
   {/if}

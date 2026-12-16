@@ -4,6 +4,7 @@ import { providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { chatChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
+import { isMemoryEnabled } from './memory';
 import {
   AiError,
   type AiContextHint,
@@ -14,6 +15,7 @@ import {
   type ChatSession,
   type ChatSourceMode,
   type Flashcard,
+  type LongTermMemory,
   type ThinkingMode
 } from './types';
 
@@ -365,7 +367,9 @@ function resolveChatAi(preferredProviderId?: string): {
   throw new AiError('no-key', '还没有设置 AI 服务商或 API Key，无法发起伴读对话');
 }
 
-async function loadConfirmedMemories(spaceId?: string): Promise<string[]> {
+/** Confirmed memories for this course (plus global ones); none when the user switched memory off (W4). */
+async function loadConfirmedMemories(spaceId?: string): Promise<LongTermMemory[]> {
+  if (!isMemoryEnabled()) return [];
   try {
     const all = await db.memories.toArray();
     return all
@@ -375,12 +379,13 @@ async function loadConfirmedMemories(spaceId?: string): Promise<string[]> {
         return spaceId !== undefined && m.spaceId === spaceId;
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 8)
-      .map((m) => `[${m.category}] ${m.content.trim()}`);
+      .slice(0, 8);
   } catch {
     return [];
   }
 }
+
+const memoryLine = (m: LongTermMemory) => `[${m.category}] ${m.content.trim()}`;
 
 function buildSystemPrompt(
   sourceMode: ChatSourceMode,
@@ -546,7 +551,8 @@ export async function sendChatMessageStream(
       : companion
         ? await (await import('./evidence')).retrieveCompanionEvidence(content, { lessonId, examPlanId, articleId, page })
         : [];
-  const memories = await loadConfirmedMemories(spaceId);
+  const usedMemories = await loadConfirmedMemories(spaceId);
+  const memories = usedMemories.map(memoryLine);
   const systemPrompt = (companion
     ? buildCompanionPrompt(citations, memories)
     : buildSystemPrompt(params.sourceMode, articleSummary?.title, citations, memories)
@@ -578,14 +584,17 @@ export async function sendChatMessageStream(
     ...(examScope ? { examScope } : {}),
     sourceMode: params.sourceMode,
     ...(citations.length > 0 ? { citations } : {}),
+    ...(usedMemories.length > 0 ? { memoryIds: usedMemories.map((m) => m.id) } : {}),
     model: settings.model,
     ...(providerId ? { providerId } : {}),
     createdAt: assistantNow
   };
 
-  await db.transaction('rw', db.chatSessions, db.chatMessages, db.timelineEvents, async () => {
+  await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories], async () => {
     await db.chatMessages.add(assistantMessage);
     await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
+    // W4: the memory page shows when each memory was last given to the AI.
+    for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
     await db.timelineEvents.add({
       id: crypto.randomUUID(),
       type: 'chat_asked',

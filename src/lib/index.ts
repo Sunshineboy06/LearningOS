@@ -402,6 +402,9 @@ export {
   textSimilarity,
   listMemories,
   createMemory,
+  updateMemory,
+  isMemoryEnabled,
+  setMemoryEnabled,
   confirmMemory,
   rejectMemory,
   toggleMemoryLock,
@@ -413,6 +416,7 @@ export {
 } from './memory';
 export type {
   CreateMemoryInput,
+  UpdateMemoryPatch,
   MemoryConflictDetail,
   AnalyzeSpaceMemoriesResult
 } from './memory';

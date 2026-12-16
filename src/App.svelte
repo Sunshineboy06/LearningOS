@@ -35,7 +35,7 @@
   type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet';
   type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
   type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
-  type FootprintsTab = 'questions' | 'insights' | 'notes';
+  type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory';
   type Route =
     | { name: 'today' }
     | { name: 'library' }
@@ -45,7 +45,7 @@
     | { name: 'lesson'; id: string }
     | { name: 'english'; tab?: EnglishTab }
     | { name: 'exam'; id?: string; create?: boolean }
-    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string }
+    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string; memoryId?: string }
     | { name: 'review'; tab?: 'words' | 'cards' }
     | { name: 'words' }
     | { name: 'sites' }
@@ -132,9 +132,13 @@
     if (clean === '/footprints') {
       const tab = params.get('tab');
       const inquiryId = params.get('inquiry') || undefined;
+      const memoryId = params.get('memory') || undefined;
       const parsedTab: FootprintsTab | undefined =
-        tab === 'insights' || tab === 'notes' || tab === 'questions' ? tab : undefined;
-      return { name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}) };
+        tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' ? tab : undefined;
+      return {
+        name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}),
+        ...(memoryId ? { memoryId } : {})
+      };
     }
     if (clean.startsWith('/footprints/notes/')) {
       const noteId = safeDecode(clean.slice('/footprints/notes/'.length)).split('/')[0];
@@ -189,6 +193,7 @@
       const params = new URLSearchParams();
       if (r.tab && r.tab !== 'questions') params.set('tab', r.tab);
       if (r.inquiryId) params.set('inquiry', r.inquiryId);
+      if (r.memoryId) params.set('memory', r.memoryId);
       const query = params.toString();
       return query ? `/footprints?${query}` : '/footprints';
     }
@@ -746,6 +751,7 @@
     { key: 'questions', name: 'footprints', label: '我的问题', icon: 'question', hash: '#/footprints' },
     { key: 'insights', name: 'footprints', label: '洞察与成长', icon: 'brain', hash: '#/footprints?tab=insights' },
     { key: 'notes', name: 'footprints', label: '知识库', icon: 'note', hash: '#/footprints?tab=notes' },
+    { key: 'memory', name: 'footprints', label: '学习记忆', icon: 'bookmark', hash: '#/footprints?tab=memory' },
     { key: 'timeline', name: 'timeline', label: '时间线', icon: 'timeline', hash: '#/timeline' },
     { key: 'analytics', name: 'analytics', label: '统计', icon: 'analytics', hash: '#/analytics' }
   ];
@@ -1140,6 +1146,7 @@
         tab={route.tab ?? 'questions'}
         noteId={route.noteId}
         inquiryId={route.inquiryId}
+        memoryId={route.memoryId}
         onNavigate={navigate}
         onOpenArticle={openArticle}
         onGoSettings={goToSettings}

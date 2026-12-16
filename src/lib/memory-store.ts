@@ -1,4 +1,4 @@
-import { LOCKED_MEMORY_TAG, isMemoryLocked, buildBilingualBag, cosineSimilarity, textSimilarity } from './memory';
+import { LOCKED_MEMORY_TAG, isMemoryEnabled, isMemoryLocked, buildBilingualBag, cosineSimilarity, textSimilarity } from './memory';
 import { aiConfigured, complete, getAiSettings, parseAiJson } from './ai';
 import { db } from './db';
 import { memoryChanged, timelineChanged, trashChanged } from './events';
@@ -60,6 +60,13 @@ export interface CreateMemoryInput {
   status?: MemoryStatus;
   tags?: string[];
   locked?: boolean;
+}
+
+/** W4: what the user may correct on a memory. `spaceId: null` makes it global. */
+export interface UpdateMemoryPatch {
+  content?: string;
+  category?: MemoryCategory;
+  spaceId?: string | null;
 }
 
 export interface MemoryConflictDetail extends MemoryConflict {
@@ -252,6 +259,39 @@ export async function createMemory(input: CreateMemoryInput): Promise<LongTermMe
   await db.memories.add(memory);
   memoryChanged.emit();
   return memory;
+}
+
+/**
+ * W4: the user corrects a memory in place. Status, lock and evidence are kept; an edited
+ * candidate still waits for confirmation. Locked memories can be edited by the user (the lock
+ * only guards against deletion and AI clean-ups).
+ */
+export async function updateMemory(id: string, patch: UpdateMemoryPatch): Promise<LongTermMemory | undefined> {
+  const existing = await db.memories.get(id);
+  if (!existing || existing.deletedAt !== undefined) return undefined;
+  const content = patch.content !== undefined ? patch.content.trim() : existing.content;
+  if (!content) throw new Error('记忆内容不能为空');
+  if (patch.category !== undefined && !VALID_CATEGORIES.has(patch.category)) {
+    throw new Error(`不支持的记忆分类：${String(patch.category)}`);
+  }
+  let spaceId = existing.spaceId ?? null;
+  if (patch.spaceId !== undefined) {
+    spaceId = patch.spaceId && patch.spaceId.trim() ? patch.spaceId : null;
+    if (spaceId) {
+      const space = await db.spaces.get(spaceId);
+      if (!space || space.deletedAt !== undefined) throw new Error('找不到这门课程');
+    }
+  }
+  const updated: LongTermMemory = {
+    ...existing,
+    content,
+    category: patch.category ?? existing.category,
+    spaceId,
+    updatedAt: Date.now()
+  };
+  await db.memories.put(updated);
+  memoryChanged.emit();
+  return updated;
 }
 
 export async function confirmMemory(id: string): Promise<LongTermMemory | undefined> {
@@ -603,6 +643,8 @@ export async function buildMemoryPromptContext(
   spaceId?: string | null,
   opts: { includeGlobal?: boolean; maxItems?: number; maxChars?: number; touchLastUsed?: boolean } = {}
 ): Promise<string> {
+  // W4: the master switch is off, so no AI feature gets long-term memories.
+  if (!isMemoryEnabled()) return '';
   const includeGlobal = opts.includeGlobal ?? true;
   const maxItems = Math.max(1, opts.maxItems ?? 20);
   const maxChars = Math.max(200, opts.maxChars ?? 1600);

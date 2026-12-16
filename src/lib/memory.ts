@@ -3,11 +3,34 @@ import { memoryChanged } from './events';
 
 export type {
   CreateMemoryInput,
+  UpdateMemoryPatch,
   MemoryConflictDetail,
   AnalyzeSpaceMemoriesResult
 } from './memory-store';
 
 export const onMemoryChanged = memoryChanged.subscribe;
+
+// W4: the user's master switch. Off = no AI feature receives long-term memories; the memories
+// themselves stay untouched and can still be viewed, edited and deleted.
+const MEMORY_SWITCH_KEY = 'lo.memoryEnabled';
+
+export function isMemoryEnabled(): boolean {
+  try {
+    return localStorage.getItem(MEMORY_SWITCH_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function setMemoryEnabled(enabled: boolean): void {
+  try {
+    if (enabled) localStorage.removeItem(MEMORY_SWITCH_KEY);
+    else localStorage.setItem(MEMORY_SWITCH_KEY, 'off');
+  } catch {
+    /* storage unavailable: the default (on) applies */
+  }
+  memoryChanged.emit();
+}
 
 export const LOCKED_MEMORY_TAG = 'locked';
 
@@ -75,6 +98,9 @@ export const listMemories: Store['listMemories'] = async (...args) =>
 
 export const createMemory: Store['createMemory'] = async (...args) =>
   (await load()).createMemory(...args);
+
+export const updateMemory: Store['updateMemory'] = async (...args) =>
+  (await load()).updateMemory(...args);
 
 export const confirmMemory: Store['confirmMemory'] = async (...args) =>
   (await load()).confirmMemory(...args);
