@@ -19,6 +19,8 @@
         "minWidth": 900,
         "minHeight": 620,
         "decorations": false,
+        "transparent": true,
+        "backgroundColor": "#00000000",
         "dragDropEnabled": true,
         "visible": true
       }
