@@ -17,7 +17,8 @@ Claude). **Only touch files you own.**
 | **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**`, `server/**` (local data service, new in core-V2), `src-tauri/**` (when core-V3 is approved) |
 
 The product vision is `docs/design/vision.md`. Current core tasks: `docs/tasks/core-V1.md`,
-`docs/tasks/core-V2.md`.
+`docs/tasks/core-V2.md`, `docs/tasks/core-V3.md` (approved 2026-12-16: Tauri shell, local
+semantic search, local speech-to-text; its new dependencies are pre-approved there).
 - The UI imports core functionality **only** from `src/lib/index.ts` (`import { lookup } from '../lib'`). Never deep-import `src/lib/dict/...` etc.
 - The contract is `src/lib/types.ts` + the exports of `src/lib/index.ts`. **Do not change it.** If you need a change, write it in `docs/requests/<your-role>.md` (what, why, proposed signature) and work around it until the coordinator decides.
 - **Do not install, remove or upgrade dependencies** and do not edit `package.json`. Ask in `docs/requests/` instead. Everything planned is already installed: svelte 5, vite 7, dexie, ts-fsrs, @mozilla/readability, pdfjs-dist 5, @fontsource-variable/literata, @fontsource-variable/instrument-sans, vitest 3, happy-dom, fake-indexeddb.
