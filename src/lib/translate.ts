@@ -1,3 +1,4 @@
+import { isProviderUsable } from './gateway';
 import { resolveTierProvider } from './model-tiers';
 import { abortIfNeeded, aiConfigured, complete, parseAiJson } from './ai';
 import { db } from './db';
@@ -173,7 +174,7 @@ export async function translateText(text: string, context?: string, signal?: Abo
 
   let aiError: AiError | undefined;
   const settings = resolveTierProvider('light', 'translate');
-  if (settings?.apiKey?.trim()) {
+  if (isProviderUsable(settings)) {
     const cached = await readCache(source, 'ai');
     abortIfNeeded(signal);
     if (cached) return cached;

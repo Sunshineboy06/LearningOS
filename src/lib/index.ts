@@ -109,7 +109,13 @@ export {
 } from './tts';
 
 // AI (user's own OpenAI-compatible key, called directly from the browser).
-export { FREE_AI } from './ai-hosts'; // free signup option shown under the AI settings
+export type { GatewayProvider, GatewayAccount, GatewayCredits, GatewayModel, GatewayCheckinResult, GatewayReward, GatewayRequestLog } from './types';
+export {
+  restoreGateways, gatewayAvailable, listGatewayAccounts, startGatewayLogin, pollGatewayLogin, logoutGateway,
+  getGatewayCredits, claimGatewayCheckin, listGatewayModels, listGatewayRewards, takeGatewayReward, listGatewayLogs,
+  isProviderUsable, gatewayLoggedIn, chooseGatewayModel, gatewayNames, getGatewayModel, getGatewayOrder, setGatewayOrder
+} from './gateway';
+export { resolveLegacyAiSettings as getManualAiSettings } from './ai-providers';
 export {
   AI_PRESETS, // AiPreset[]
   getAiSettings, // () => AiSettings | null

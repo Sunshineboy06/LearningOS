@@ -45,6 +45,6 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) {
   $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 }
-& $csc /nologo /target:winexe /optimize+ "/out:$exePath" "/win32icon:$icoPath" /r:System.dll $csPath
+& $csc /nologo /target:winexe /optimize+ "/out:$exePath" "/win32icon:$icoPath" /r:System.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $csPath (Join-Path $PSScriptRoot 'Gateway.cs') (Join-Path $PSScriptRoot 'RequestLog.cs') (Join-Path $PSScriptRoot 'WorkBuddyCommon.cs') (Join-Path $PSScriptRoot 'WorkBuddy.cs') (Join-Path $PSScriptRoot 'WorkBuddyIntl.cs') (Join-Path $PSScriptRoot 'Trae.cs') (Join-Path $PSScriptRoot 'CodeArts.cs')
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 Write-Output "Built $exePath"

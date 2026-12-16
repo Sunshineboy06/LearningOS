@@ -43,6 +43,11 @@ npm run build    # vite build
 - No network calls at runtime except: the user's own AI endpoint (from settings) and the
   page itself. No analytics, no CDN, no Google Fonts (blocked in mainland China): fonts come
   from the installed `@fontsource-variable/*` packages.
+- Exception (model-account gateway, `docs/tasks/gateway-accounts.md`): the local launcher
+  (`launcher/Gateway.cs` and the per-platform files) may call WorkBuddy / WorkBuddy 国际版 /
+  Trae / CodeArts, and only for an account the user logged in to themselves. The browser
+  never talks to those platforms directly and never holds their tokens or keys; it only
+  reaches the launcher through same-origin `/gw/*`, which must keep its Host/Origin checks.
 - Article content is untrusted. Never put imported text into `{@html}` / `innerHTML`. Blocks are
   plain text and render as text nodes.
 - Keep the first-load bundle small: pdf.js and Readability must be lazy (`await import(...)`).

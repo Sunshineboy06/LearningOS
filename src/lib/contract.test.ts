@@ -10,6 +10,8 @@ const FUNCTIONS = [
   'saveWord', 'unsaveWord', 'getSavedWord', 'listSavedWords', 'savedForms', 'onWordsChanged',
   'dueWords', 'dueCount', 'reviewWord', 'previewIntervals',
   'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'readAloud',
+  'gatewayAvailable', 'listGatewayAccounts', 'startGatewayLogin', 'pollGatewayLogin', 'logoutGateway',
+  'getGatewayCredits', 'claimGatewayCheckin', 'listGatewayModels', 'isProviderUsable',
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',
   'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges',
   'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged',

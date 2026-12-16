@@ -203,7 +203,45 @@ export interface ReadAloudCallbacks {
 
 // ---------- AI ----------
 
+export type GatewayProvider = 'workbuddy' | 'workbuddy-intl' | 'trae' | 'codearts';
+export interface GatewayAccount {
+  provider: GatewayProvider;
+  loggedIn: boolean;
+  nickname?: string;
+  enterprise?: boolean;
+  expiresAt?: number;
+}
+export interface GatewayCredits {
+  available: number | null;
+  unlimited?: boolean;
+  unit: string;
+  wallets: { name: string; remain: number; total: number; unit: string }[];
+  subscription?: string;
+}
+export interface GatewayModel { id: string; name: string; fallback?: boolean }
+export interface GatewayCheckinResult { ok: boolean; already: boolean; points: number; message: string }
+export interface GatewayReward { code: string; name: string; claimable: boolean }
+export interface GatewayRequestLog {
+  id: number;
+  provider: GatewayProvider;
+  model: string;
+  stream: boolean;
+  startedAt: number;
+  durationMs: number;
+  firstTokenMs?: number | null;
+  status: number;
+  error?: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  tokensPerSecond?: number | null;
+  requestMessages: string;
+  response?: string;
+  reasoning?: string;
+}
+
 export interface AiSettings {
+  gateway?: GatewayProvider;
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -1140,6 +1178,7 @@ export interface ConvertOutput {
 // ---------- multi-AI providers, budget, backup, trash, page views & location (G3) ----------
 
 export interface AiProviderConfig {
+  gateway?: GatewayProvider;
   id: string;
   label: string;
   baseUrl: string;

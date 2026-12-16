@@ -1,3 +1,4 @@
+import { gatewayProviders, isProviderUsable } from './gateway';
 import { db } from './db';
 import { providersChanged } from './events';
 import type {
@@ -191,8 +192,8 @@ function sortProviders(list: AiProviderConfig[]): AiProviderConfig[] {
 
 function pickActiveDefault(list: AiProviderConfig[]): AiProviderConfig | null {
   return (
-    list.find((p) => p.isDefault && p.enabled && p.apiKey.trim()) ??
-    list.find((p) => p.enabled && p.apiKey.trim()) ??
+    list.find((p) => p.isDefault && isProviderUsable(p)) ??
+    list.find(p => isProviderUsable(p)) ??
     list.find((p) => p.isDefault && p.enabled) ??
     list.find((p) => p.enabled) ??
     null
@@ -220,6 +221,7 @@ function writeStoredProviders(list: AiProviderConfig[], syncLegacy = true): void
 
 export function providerToAiSettings(provider: AiProviderConfig): AiSettings {
   return {
+    ...(provider.gateway ? { gateway: provider.gateway } : {}),
     baseUrl: provider.baseUrl,
     apiKey: provider.apiKey,
     model: provider.model
@@ -227,6 +229,10 @@ export function providerToAiSettings(provider: AiProviderConfig): AiSettings {
 }
 
 export function listAiProviders(): AiProviderConfig[] {
+  return [...gatewayProviders(), ...manualProviders()];
+}
+
+function manualProviders(): AiProviderConfig[] {
   const stored = readStoredProviders();
   if (stored !== null) return sortProviders(stored);
 
@@ -249,7 +255,7 @@ export function listAiProviders(): AiProviderConfig[] {
 }
 
 export function saveAiProvider(input: SaveAiProviderInput): AiProviderConfig {
-  const current = listAiProviders();
+  const current = manualProviders();
   const now = Date.now();
   const id = input.id?.trim() || crypto.randomUUID();
   const existingIndex = current.findIndex((p) => p.id === id);
@@ -310,7 +316,7 @@ export function saveAiProvider(input: SaveAiProviderInput): AiProviderConfig {
 }
 
 export function deleteAiProvider(id: string): boolean {
-  const current = listAiProviders();
+  const current = manualProviders();
   const target = current.find((p) => p.id === id);
   if (!target) return false;
 
@@ -327,7 +333,7 @@ export function deleteAiProvider(id: string): boolean {
 }
 
 export function setDefaultAiProvider(id: string): AiProviderConfig | null {
-  const current = listAiProviders();
+  const current = manualProviders();
   const target = current.find((p) => p.id === id);
   if (!target) return null;
 
@@ -346,8 +352,7 @@ export function setDefaultAiProvider(id: string): AiProviderConfig | null {
 
 export function resolveAiProvider(preferredId?: string, feature?: AiFeatureKind): AiProviderConfig | null {
   const providers = listAiProviders();
-  const usable = (p: AiProviderConfig | undefined): p is AiProviderConfig =>
-    Boolean(p && p.enabled && p.apiKey.trim());
+  const usable = isProviderUsable;
 
   if (preferredId) {
     const matched = providers.find((p) => p.id === preferredId);
@@ -360,6 +365,9 @@ export function resolveAiProvider(preferredId?: string, feature?: AiFeatureKind)
       return preferred.find((p) => p.isDefault) ?? preferred[0];
     }
   }
+
+  const gateway = providers.find(p => p.gateway && usable(p));
+  if (gateway) return gateway;
 
   const defaultProvider = providers.find((p) => p.isDefault && usable(p));
   if (defaultProvider) return defaultProvider;

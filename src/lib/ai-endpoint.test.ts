@@ -27,6 +27,12 @@ describe('chatEndpoint', () => {
     expect(chatEndpoint('https://chat.intern-ai.org.cn/api/v1')).toBe('https://chat.intern-ai.org.cn/api/v1/chat/completions');
   });
 
+  it('keeps a gateway on the page origin even when the configured port differs', () => {
+    setPage('http://localhost:5173/');
+    expect(chatEndpoint('http://127.0.0.1:5180/gw/workbuddy/v1')).toBe(
+      'http://localhost:5173/gw/workbuddy/v1/chat/completions');
+  });
+
   it('leaves local services alone when the app is not served locally', () => {
     setPage('https://learningos.example.test/');
     expect(chatEndpoint('http://127.0.0.1:7863/v1')).toBe('http://127.0.0.1:7863/v1/chat/completions');

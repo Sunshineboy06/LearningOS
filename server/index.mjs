@@ -56,7 +56,30 @@ function staticApp(app,token) {
   };
 }
 
-export async function startService({ data, port = 5181, app }) {
+// Only relay to an explicitly selected local launcher. No cookies, data token or user API keys.
+function forwardGateway(req, res, route, port, fail) {
+  const host = '127.0.0.1:' + port;
+  const headers = { origin:'http://' + host };
+  for (const key of ['content-length','content-type','accept','x-lo-gateway','sec-fetch-site']) {
+    if (req.headers[key] !== undefined) headers[key] = req.headers[key];
+  }
+  const upstream = http.request({ host:'127.0.0.1', port, path:route, method:req.method, headers }, incoming => {
+    const type = incoming.headers['content-type'] ?? '';
+    if (!/^(application\/json|text\/event-stream)(;|$)/i.test(type)) {
+      incoming.resume();
+      fail();
+      return;
+    }
+    res.writeHead(incoming.statusCode, { 'Content-Type':type });
+    incoming.on('error', () => res.destroy()).pipe(res);
+  });
+  upstream.setTimeout(60000, () => upstream.destroy(new Error('timeout')));
+  upstream.on('error',fail);
+  res.on('close', () => upstream.destroy());
+  req.pipe(upstream);
+}
+
+export async function startService({ data, port = 5181, app, gatewayPort = process.env.LO_GATEWAY_PORT }) {
   const root = path.resolve(data);
   fs.mkdirSync(root,{recursive:true});
   if (app) {
@@ -87,6 +110,17 @@ export async function startService({ data, port = 5181, app }) {
       const url = new URL('http://' + host + req.url);
       const params = url.searchParams;
       const route = url.pathname;
+      if (route.startsWith('/gw/') && gatewayPort) {
+        const target = integer(gatewayPort,0,65535);
+        requireValid(target && target !== port,'网关端口配置无效');
+        requireValid((get && !req.headers.origin || req.headers.origin === 'http://' + host) &&
+          (get || req.method === 'POST') && !req.headers['transfer-encoding'],'请求来源无效',403,'ORIGIN');
+        return forwardGateway(req,res,route,target,() => {
+          if (res.headersSent || res.destroyed) return;
+          res.statusCode = 503;
+          json({error:{code:'NO_GATEWAY',message:'需要启动 Learning OS 客户端'}});
+        });
+      }
       if (!route.startsWith('/api/v1/')) {
         if (!get || route.startsWith('/api/')) missing();
         return serve(decodeURIComponent(route),res);

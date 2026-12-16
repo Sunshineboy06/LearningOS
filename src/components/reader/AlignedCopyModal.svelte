@@ -5,6 +5,7 @@
     aiConfigured,
     cloneAndAlignTranslateArticle,
     getMonthlyAiUsage,
+    isProviderUsable,
     listAiProviders,
     onProvidersChanged,
     type AiProviderConfig,
@@ -57,7 +58,7 @@
   let abortCtrl: AbortController | null = null;
   let wasOpen = false;
 
-  let usableProviders = $derived(providers.filter((p) => p.enabled && p.apiKey.trim().length > 0));
+  let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
 
   let progressPercent = $derived.by(() => {
@@ -346,8 +347,8 @@
             >
               <option value="">默认模型（自动选择已配置服务商）</option>
               {#each providers as p (p.id)}
-                <option value={p.id} disabled={!p.enabled || !p.apiKey.trim()}>
-                  {p.label} · {p.model}{!p.apiKey.trim() ? '（未填 Key）' : !p.enabled ? '（已停用）' : ''}
+                <option value={p.id} disabled={!isProviderUsable(p)}>
+                  {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
                 </option>
               {/each}
             </select>

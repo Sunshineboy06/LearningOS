@@ -172,7 +172,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || /(?:^|\/)api(?:\/|$)/.test(url.pathname)) return;
+  if (url.origin !== self.location.origin || /(?:^|\/)(?:api|gw)(?:\/|$)/.test(url.pathname)) return;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(request, path));

@@ -12,6 +12,7 @@ namespace LearningOSLauncher
     static class Program
     {
         const int DefaultPort = 5180;
+        static int gatewayPort = -1;
         const string Host = "localhost";
 
         sealed class ClientState
@@ -72,6 +73,10 @@ namespace LearningOSLauncher
                     serveRoot = args[i + 1];
                     i++;
                 }
+                else if (arg == "--gateway-port" && i + 1 < args.Length)
+                {
+                    if (!Int32.TryParse(args[++i], out gatewayPort) || gatewayPort < 0 || gatewayPort > 65535) return 2;
+                }
                 else if (arg == "--no-browser")
                 {
                     noBrowser = true;
@@ -111,6 +116,7 @@ namespace LearningOSLauncher
                 {
                     server.Arguments = "--serve \"" + appDir + "\"";
                 }
+                if (gatewayPort >= 0) server.Arguments += " --gateway-port " + gatewayPort;
                 server.UseShellExecute = false;
                 server.CreateNoWindow = true;
                 server.WindowStyle = ProcessWindowStyle.Hidden;
@@ -217,6 +223,9 @@ namespace LearningOSLauncher
                 return 1;
             }
             string fullRoot = Path.GetFullPath(root);
+            // The framework compiler may otherwise negotiate only obsolete TLS versions.
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+            ServicePointManager.DefaultConnectionLimit = 12;
 
             TcpListener v4;
             try
@@ -228,6 +237,24 @@ namespace LearningOSLauncher
             {
                 // Another instance is already serving this port.
                 return 0;
+            }
+
+            if (gatewayPort < 0) gatewayPort = port == DefaultPort ? 5181 : 0;
+            if (gatewayPort > 0 && gatewayPort != port)
+            {
+                Thread gateway = new Thread(delegate()
+                {
+                    try
+                    {
+                        TcpListener api = new TcpListener(IPAddress.Loopback, gatewayPort);
+                        api.Start(32);
+                        while (true)
+                            ThreadPool.QueueUserWorkItem(HandleClient, new ClientState(api.AcceptTcpClient(), null));
+                    }
+                    catch (SocketException) { /* The data service may already own this port. */ }
+                });
+                gateway.IsBackground = true;
+                gateway.Start();
             }
 
             Thread v6Thread = new Thread(delegate()
@@ -314,6 +341,23 @@ namespace LearningOSLauncher
                     catch
                     {
                         path = rawUrl;
+                    }
+                    if (path.StartsWith("/gw/", StringComparison.Ordinal) ||
+                        path.StartsWith("/local-ai/", StringComparison.Ordinal))
+                    {
+                        Gateway.Handle(stream, ((IPEndPoint)client.Client.LocalEndPoint).Port,
+                            method, path, requestText, buffer, total);
+                        return;
+                    }
+                    if (method != "GET" && method != "HEAD")
+                    {
+                        new Gateway.Reply(stream).Error(404,"route","没有对应的服务接口，请检查 API 地址和端口");
+                        return;
+                    }
+                    if (cs.Root == null || path.IndexOf("accounts.json", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        WriteSimple(stream, "404 Not Found", "Not found");
+                        return;
                     }
                     if (path == "" || path == "/")
                     {

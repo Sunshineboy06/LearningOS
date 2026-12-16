@@ -3,6 +3,7 @@
 import {
   buildVirtualPagesFromBlocks,
   getAiSettings,
+  isProviderUsable,
   getArticle,
   getArticleBlob,
   getArticlePages,
@@ -261,7 +262,7 @@ function cleanSummary(raw: string): string {
 async function requestSummary(article: ArticleSummary, blocks: Block[]): Promise<string> {
   const fallback = fallbackSummary(article, blocks);
   const settings = getAiSettings();
-  if (!settings?.apiKey?.trim()) return fallback;
+  if (!isProviderUsable(settings)) return fallback;
   const excerpt =
     blocks
       .map((block) => block.text.replace(/\s+/g, ' ').trim())

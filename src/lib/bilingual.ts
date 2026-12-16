@@ -1,4 +1,5 @@
 import { getAiSettings, streamComplete, type AiMessage } from './ai';
+import { isProviderUsable } from './gateway';
 import { providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { timelineChanged } from './events';
@@ -70,11 +71,11 @@ function resolveBilingualAi(preferredProviderId?: string): {
   providerId?: string;
 } | null {
   const provider = resolveAiProvider(preferredProviderId, 'bilingual');
-  if (provider && provider.apiKey.trim()) {
+  if (isProviderUsable(provider)) {
     return { settings: providerToAiSettings(provider), providerId: provider.id };
   }
   const legacy = getAiSettings();
-  if (legacy?.apiKey.trim()) {
+  if (isProviderUsable(legacy)) {
     return { settings: legacy, providerId: preferredProviderId };
   }
   return null;

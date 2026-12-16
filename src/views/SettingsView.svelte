@@ -3,7 +3,7 @@
   import {
     AI_PRESETS,
     AiError,
-    FREE_AI,
+    getManualAiSettings,
     applyBackupRetention,
     bookmarkletSource,
     createLocalBackupSnapshot,
@@ -12,7 +12,7 @@
     emptyTrash,
     exportBackupJson,
     getAiBudget,
-    getAiSettings,
+
     getDailyGoal,
     getMonthlyAiUsage,
     getPageViewStats,
@@ -60,6 +60,7 @@
   } from '../components/offline.svelte';
   import AccountSettingsCard from '../components/AccountSettingsCard.svelte';
   import BackupAttachments from '../components/settings/BackupAttachments.svelte';
+  import GatewayAccountCard from '../components/GatewayAccountCard.svelte';
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import FileName from '../components/FileName.svelte';
@@ -188,7 +189,7 @@
   }
 
   // Legacy quick AI settings form state (preserved 100% + synced with multi-providers)
-  const existingAi = getAiSettings();
+  const existingAi = getManualAiSettings();
   let baseUrl = $state(existingAi?.baseUrl ?? AI_PRESETS[0].baseUrl);
   let apiKey = $state(existingAi?.apiKey ?? '');
   let model = $state(existingAi?.model ?? AI_PRESETS[0].model);
@@ -230,17 +231,6 @@
     aiNotice = null;
   }
 
-  function useFreeAi() {
-    if (!isCustom) customDraft = { baseUrl: FREE_AI.baseUrl, model: FREE_AI.model };
-    baseUrl = FREE_AI.baseUrl;
-    model = FREE_AI.model;
-    aiNotice = {
-      kind: 'success',
-      text: `已填入${FREE_AI.name}的接口地址和模型，粘贴你申请的 API Key 后点「测试连接」。`
-    };
-    apiKeyInputEl?.focus();
-  }
-
   function useCustom() {
     aiNotice = null;
     if (!isCustom) {
@@ -251,7 +241,7 @@
   }
 
   function syncQuickFormFromStorage() {
-    const latest = getAiSettings();
+    const latest = getManualAiSettings();
     if (latest) {
       baseUrl = latest.baseUrl;
       apiKey = latest.apiKey;
@@ -339,7 +329,7 @@
   }
 
   // ==================== 1. Multi-AI Providers ====================
-  let providers = $state<AiProviderConfig[]>(listAiProviders());
+  let providers = $state<AiProviderConfig[]>(listAiProviders().filter(p => !p.gateway));
   let providerFormOpen = $state(false);
   let editingProviderId = $state<string | null>(null);
   let pfLabel = $state('');
@@ -357,7 +347,7 @@
   let confirmDeleteProviderId = $state<string | null>(null);
 
   function refreshProvidersState() {
-    providers = listAiProviders();
+    providers = listAiProviders().filter(p => !p.gateway);
     syncPricingFromDefaultProvider();
   }
 
@@ -596,7 +586,7 @@
           ...(inRaw !== undefined ? { inputPricePerMillion: Math.round((inRaw / div) * 10000) / 10000 } : {}),
           ...(outRaw !== undefined ? { outputPricePerMillion: Math.round((outRaw / div) * 10000) / 10000 } : {})
         });
-        providers = listAiProviders();
+        providers = listAiProviders().filter(p => !p.gateway);
       }
     }
 
@@ -1378,22 +1368,7 @@
         {/if}
       </form>
 
-      <div class="free-ai">
-        <p class="free-ai-title">没有付费 API？可以先用免费的{FREE_AI.name}</p>
-        <ol class="free-ai-steps">
-          <li>
-            打开
-            <a href={FREE_AI.signupUrl} target="_blank" rel="noopener noreferrer">书生·端砚 API 密钥页面</a>
-            ，注册登录后新建一个 API Token（sk 开头的密钥只显示一次，记得复制保存）。
-          </li>
-          <li>点下面的按钮填入接口地址和模型，再把密钥粘贴到 API Key。</li>
-          <li>点「测试连接」，成功后保存。</li>
-        </ol>
-        <button type="button" class="btn" onclick={useFreeAi}>填入{FREE_AI.name}配置</button>
-        <p class="free-ai-note">
-          免费额度和调用频率以书生·端砚平台的规定为准。该接口不允许浏览器直接调用，需要通过本机启动的 Learning OS 使用。
-        </p>
-      </div>
+      {#if group === 'ai'}<GatewayAccountCard />{/if}
     </section>
 
     <!-- NEW 1: Multi-AI Providers & Priority -->
@@ -2650,42 +2625,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 7px;
-  }
-
-  .free-ai {
-    margin-top: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rule);
-  }
-
-  .free-ai-title {
-    margin: 0 0 8px;
-    font-weight: 600;
-    font-size: 14.5px;
-    color: var(--ink);
-  }
-
-  .free-ai-steps {
-    margin: 0 0 14px;
-    padding-left: 1.3em;
-    display: grid;
-    gap: 4px;
-    font-size: 13.5px;
-    line-height: 1.6;
-    color: var(--ink-2);
-  }
-
-  .free-ai-steps a {
-    color: var(--ink);
-    text-decoration: underline;
-    text-decoration-color: var(--accent);
-    text-underline-offset: 3px;
-  }
-
-  .free-ai-note {
-    margin: 12px 0 0;
-    font-size: 12.5px;
-    color: var(--ink-2);
   }
 
   .custom-hint {

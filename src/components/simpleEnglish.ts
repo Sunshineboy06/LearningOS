@@ -1,6 +1,7 @@
 import {
   AiError,
   getAiSettings,
+  isProviderUsable,
   getCachedEnSenses,
   providerToAiSettings,
   resolveAiProvider,
@@ -106,11 +107,11 @@ export function cleanSimpleEnglish(raw: string, word: string): string {
 
 function resolveSimpleEnglishTarget(): { settings: AiSettings; providerId?: string } | null {
   const provider = resolveAiProvider(undefined, 'explain');
-  if (provider?.apiKey?.trim()) {
+  if (isProviderUsable(provider)) {
     return { settings: providerToAiSettings(provider), providerId: provider.id };
   }
   const legacy = getAiSettings();
-  if (legacy?.apiKey?.trim()) {
+  if (isProviderUsable(legacy)) {
     return { settings: legacy };
   }
   return null;

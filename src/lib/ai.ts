@@ -1,3 +1,4 @@
+import { isProviderUsable, gatewayProviders, forgetGateway } from './gateway';
 import { resolveTierProvider } from './model-tiers';
 import { CORS_PROXY_HOSTS } from './ai-hosts';
 import { accountProxySession, handleAccountFailure } from './account';
@@ -60,14 +61,14 @@ export const AI_PRESETS: AiPreset[] = [
 // under 「第三方」 in Settings.
 
 export function getAiSettings(): AiSettings | null {
-  return resolveLegacyAiSettings();
+  return gatewayProviders()[0] ?? resolveLegacyAiSettings();
 }
 
 export function setAiSettings(s: AiSettings | null): void {
   syncFromLegacyAiSettings(s);
 }
 
-export const aiConfigured = (): boolean => Boolean(getAiSettings()?.apiKey?.trim());
+export const aiConfigured = (): boolean => isProviderUsable(getAiSettings());
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' ? value as Record<string, unknown> : undefined;
@@ -124,6 +125,10 @@ export function chatEndpoint(baseUrl: string): string {
   try {
     const target = new URL(clean);
     const here = new URL(location.href);
+    if (target.protocol === 'http:' && isLoopback(target.hostname) && isLoopback(here.hostname) &&
+      /^\/gw\/(workbuddy|trae|codearts)\/v1$/.test(target.pathname)) {
+      return new URL(target.pathname + '/chat/completions', here.origin).href;
+    }
     if (target.protocol === 'https:' && CORS_PROXY_HOSTS.includes(target.hostname) && isLoopback(here.hostname)) {
       const path = target.pathname.replace(/\/+$/, '');
       return new URL(`ai-proxy/${target.hostname}${path}/chat/completions`, document.baseURI).href;
@@ -500,10 +505,10 @@ async function runComplete(
   meta?: CompleteMeta,
   internalOpts: InternalCompleteOptions = {}
 ): Promise<string> {
-  const apiKey = settings.apiKey.trim();
-  if (!apiKey) throw new AiError('no-key', '还没有设置 API Key');
+  const apiKey = settings.gateway ? '' : settings.apiKey.trim();
+  if (!isProviderUsable(settings)) throw new AiError('no-key', '请登录模型账号或设置 API Key');
   abortIfNeeded(signal);
-  const baseUrl = validateBaseUrl(settings.baseUrl);
+  const baseUrl = settings.gateway ? location.origin + '/gw/' + settings.gateway + '/v1' : validateBaseUrl(settings.baseUrl);
 
   if (!meta?.skipBudgetCheck) {
     const budget = getAiBudget();
@@ -545,10 +550,11 @@ async function runComplete(
       response = await fetch(proxySession ? hosted! : chatEndpoint(baseUrl), {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+          ...(settings.gateway ? { 'X-LO-Gateway': '1' } : { Authorization: `Bearer ${apiKey}` }), 'Content-Type': 'application/json',
           ...(proxySession ? { 'X-LO-Client': '1' } : {})
         },
-        credentials: proxySession ? 'same-origin' : undefined,
+        ...(settings.gateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
+        credentials: settings.gateway ? 'omit' : proxySession ? 'same-origin' : undefined,
         body: JSON.stringify({
           model: settings.model,
           messages,
@@ -595,6 +601,7 @@ async function runComplete(
     signal?.removeEventListener('abort', cancel);
   }
 
+  if (settings.gateway && response.status === 401) forgetGateway(settings.gateway);
   if (!response.ok) {
     const httpErr = buildHttpError(response, body, apiKey, proxySession);
     logError(`http_${response.status}`);
@@ -765,10 +772,10 @@ export async function streamComplete(
       opts = { ...opts, providerId: provider.id };
     }
   }
-  const apiKey = settings.apiKey.trim();
-  if (!apiKey) throw new AiError('no-key', '还没有设置 API Key');
+  const apiKey = settings.gateway ? '' : settings.apiKey.trim();
+  if (!isProviderUsable(settings)) throw new AiError('no-key', '请登录模型账号或设置 API Key');
   abortIfNeeded(opts.signal);
-  const baseUrl = validateBaseUrl(settings.baseUrl);
+  const baseUrl = settings.gateway ? location.origin + '/gw/' + settings.gateway + '/v1' : validateBaseUrl(settings.baseUrl);
 
   const budget = getAiBudget();
   if (hasActiveBudgetLimits(budget) && budget.hardStop) {
@@ -824,12 +831,13 @@ export async function streamComplete(
       response = await fetch(proxySession ? hosted! : chatEndpoint(baseUrl), {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          ...(settings.gateway ? { 'X-LO-Gateway': '1' } : { Authorization: `Bearer ${apiKey}` }),
           'Content-Type': 'application/json',
           Accept: 'text/event-stream, application/json',
           ...(proxySession ? { 'X-LO-Client': '1' } : {})
         },
-        credentials: proxySession ? 'same-origin' : undefined,
+        ...(settings.gateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
+        credentials: settings.gateway ? 'omit' : proxySession ? 'same-origin' : undefined,
         body: JSON.stringify({
           model: settings.model,
           messages,
@@ -857,6 +865,7 @@ export async function streamComplete(
       throw err;
     }
 
+    if (settings.gateway && response.status === 401) forgetGateway(settings.gateway);
     if (!response.ok) {
       let errBody = '';
       try {
@@ -1077,7 +1086,7 @@ export async function streamComplete(
 
 export async function explainInContext(word: string, sentence: string, signal?: AbortSignal): Promise<ContextMeaning> {
   const settings = getAiSettings();
-  if (!settings?.apiKey?.trim()) throw new AiError('no-key', '还没有设置 API Key');
+  if (!isProviderUsable(settings)) throw new AiError('no-key', '还没有设置 API Key');
   const content = await complete(settings, [
     { role: 'system', content: CONTEXT_PROMPT },
     { role: 'user', content: JSON.stringify({ word, sentence }) }

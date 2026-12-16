@@ -1,5 +1,6 @@
 import { resolveTierProvider } from './model-tiers';
 import { abortIfNeeded, getAiSettings, streamComplete, type AiMessage } from './ai';
+import { isProviderUsable } from './gateway';
 import { providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { chatChanged, timelineChanged } from './events';
@@ -357,11 +358,11 @@ function resolveChatAi(preferredProviderId?: string): {
   providerId?: string;
 } {
   const provider = resolveAiProvider(preferredProviderId, 'chat');
-  if (provider && provider.apiKey.trim()) {
+  if (isProviderUsable(provider)) {
     return { settings: providerToAiSettings(provider), providerId: provider.id };
   }
   const legacy = getAiSettings();
-  if (legacy?.apiKey.trim()) {
+  if (isProviderUsable(legacy)) {
     return { settings: legacy, providerId: preferredProviderId };
   }
   throw new AiError('no-key', '还没有设置 AI 服务商或 API Key，无法发起伴读对话');

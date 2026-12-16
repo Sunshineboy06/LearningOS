@@ -233,7 +233,25 @@ function localDataToken(): Plugin {
 }
 
 const accountProxy = localAccountProxy();
-const devProxy = { ...localDataProxy(), ...(accountProxy ?? {}) };
+function localGatewayProxy(): Record<string, ProxyOptions> {
+  const port = Number(process.env.LO_GATEWAY_PORT ?? (process.env.LO_DATA_DIR ? 5180 : 5181));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('LO_GATEWAY_PORT must be a port number');
+  const target = 'http://127.0.0.1:' + port;
+  return { '^/gw/': {
+    target, changeOrigin: true,
+    configure(proxy) {
+      proxy.on('proxyReq', (out, req) => {
+        const host = req.headers.host ?? '';
+        const local = /^(127\.0\.0\.1|localhost):\d+$/.test(host);
+        const allowed = local && ((req.method === 'GET' && !req.headers.origin) || req.headers.origin === 'http://' + host);
+        out.setHeader('Origin', allowed ? target : 'null');
+        out.removeHeader('cookie');
+        out.removeHeader('authorization');
+      });
+    }
+  } };
+}
+const devProxy = { ...localGatewayProxy(), ...localDataProxy(), ...(accountProxy ?? {}) };
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',

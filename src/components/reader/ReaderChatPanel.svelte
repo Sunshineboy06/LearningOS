@@ -6,6 +6,7 @@
     chatMessageToFlashcard,
     getMonthlyAiUsage,
     getOrCreateArticleChatSession,
+    isProviderUsable,
     listAiProviders,
     listChatMessages,
     listMemories,
@@ -85,7 +86,7 @@
   let activeAbort: AbortController | null = null;
   let sessionLoadSeq = 0;
 
-  let usableProviders = $derived(providers.filter((p) => p.enabled && p.apiKey.trim().length > 0));
+  let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
 
   function goSettings(focus: 'ai' | 'account' = 'ai') {
@@ -496,8 +497,8 @@
       >
         <option value="">默认模型（自动）</option>
         {#each providers as p (p.id)}
-          <option value={p.id} disabled={!p.enabled || !p.apiKey.trim()}>
-            {p.label} · {p.model}{!p.apiKey.trim() ? '（未填 Key）' : ''}
+          <option value={p.id} disabled={!isProviderUsable(p)}>
+            {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
           </option>
         {/each}
       </select>
