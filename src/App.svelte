@@ -965,12 +965,7 @@
     <header class="topbar">
       <div class="brand">
         <a href="#/" class="logo" aria-label="Learning OS 首页">
-          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" fill="#2362d8"/>
-            <path d="M6 9q5-1 9 2v13q-4-3-9-2Z" fill="white"/>
-            <path d="M17 11q4-3 9-2v13q-5-1-9 2Z" fill="#bcdcff"/>
-            <path d="M18 9q1-4 6-4-1 3-6 4" fill="white"/>
-          </svg>
+          <img src="favicon.svg" width="30" height="30" alt="" aria-hidden="true" />
           Learning OS
         </a>
           {#if syncIndicator}
@@ -1480,7 +1475,7 @@
       overflow: visible;
     }
     .logo { font-size: 17px; gap: 7px; }
-    .logo svg { width: 25px; height: 25px; }
+    .logo img { width: 25px; height: 25px; }
     .side-nav, .utilities span, .jump span, kbd { display: none; }
     .utilities { display: flex; margin: 0; padding: 0; border: none; }
     .jump { margin-left: auto; background: none; }

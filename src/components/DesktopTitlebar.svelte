@@ -35,11 +35,7 @@
 <div class="titlebar">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="drag" onmousedown={onBarMouseDown}>
-    <svg width="14" height="14" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="#2362d8" />
-      <path d="M6 9q5-1 9 2v13q-4-3-9-2Z" fill="white" />
-      <path d="M17 11q4-3 9-2v13q-5-1-9 2Z" fill="#bcdcff" />
-    </svg>
+    <img src="favicon.svg" width="16" height="16" alt="" aria-hidden="true" />
     <span>Learning OS</span>
   </div>
   <div class="controls">

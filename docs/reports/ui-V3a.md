@@ -49,3 +49,15 @@
 - 弹窗和遮罩层（`inset: 0`）会盖住标题栏。这是有意为之：弹窗打开时窗口按钮暂时不可点，按 Esc 关闭弹窗即可。
 - 若吸顶元素其实在内部滚动容器里，桌面壳下会多出 32px 空隙。只影响外观，浏览器里不受影响。
 - 设置页的「桌面端状态」（端口、快捷键是否注册成功）没做，需要时再导出 `getDesktopConfig`。
+
+## 补充：新 logo（同一轮）
+
+- 设计：白色 L（书房窗框，底边像书页卷起）加从书页后升起的金色太阳 O，合读「Lo」；晨空蓝渐变底。
+  - 源文件在 `docs/design/logo/`：`learningos-mark.svg`（圆角版）、`learningos-mark-fullbleed.svg`（满版，图案缩到 86%，给可裁切图标和苹果触屏图标用）、`preview.html`（各尺寸预览）。
+- 替换位置：
+  - `public/favicon.svg`；
+  - `public/icons/` 下 4 张 PNG（512、192、可裁切 512、苹果 180），用 Edge 无界面模式按原尺寸渲染；
+  - `src-tauri/icons/` 整套图标，用 `npx tauri icon` 由 1024 PNG 重新生成；
+  - `launcher/LearningOS.ico`，复制自新的 `icon.ico`，重新编译启动器后生效；
+  - 侧边栏和桌面标题栏的 logo 改为 `<img src="favicon.svg">`，不再内联旧图形。
+- 检查：check 0/0；测试 624 项全部通过；构建通过，入口 gzip 123.43 kB。浏览器里侧边栏显示新 logo，测试数据已清理。
