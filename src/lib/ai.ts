@@ -1175,6 +1175,11 @@ export async function streamComplete(
 }
 
 export async function explainInContext(word: string, sentence: string, signal?: AbortSignal): Promise<ContextMeaning> {
+  abortIfNeeded(signal);
+  const { meaningCache } = await import('./context-cache');
+  const cached = await meaningCache(word, sentence, undefined, signal);
+  abortIfNeeded(signal);
+  if (cached) return cached;
   const settings = getAiSettings();
   if (!isProviderUsable(settings)) throw new AiError('no-key', '还没有设置 API Key');
   const content = await complete(settings, [
@@ -1189,6 +1194,9 @@ export async function explainInContext(word: string, sentence: string, signal?: 
   const meaning: ContextMeaning = { meaning: result.meaning.trim() };
   if (typeof result.pos === 'string' && result.pos.trim()) meaning.pos = result.pos.trim();
   if (typeof result.note === 'string' && result.note.trim()) meaning.note = result.note.trim();
+  abortIfNeeded(signal);
+  await meaningCache(word, sentence, meaning, signal);
+  abortIfNeeded(signal);
   return meaning;
 }
 

@@ -14,8 +14,8 @@ it('opens a populated v7 database without changing any old table or index', asyn
   await old.table('dictEnCache').put({word:'test',updatedAt:1});
   old.close();
   await db.open();
-  expect(db.verno).toBe(8);
-  expect(db.tables.length).toBe(tables.length + 15);
+  expect(db.verno).toBe(9);
+  expect(db.tables.length).toBe(tables.length + 17);
   for (const [name, expected] of Object.entries(schema)) {
     const actual = db.table(name).schema;
     expect([actual.primKey,...actual.indexes].map(k=>k.src).join(',')).toBe(expected);

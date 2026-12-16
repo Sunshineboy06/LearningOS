@@ -2,8 +2,9 @@ import Dexie, { type IndexableType } from 'dexie';
 import { db } from '../db';
 import { api, internalPrefix, preference, selected } from './api';
 import { binaryField, digest, download, upload } from './binary';
-import { mute, pending, queueKey, watch, type Entry } from './outbox';
-import type { DataBackendStatus, MigrationReport } from '../types';
+import { localCache, mute, pending, queueKey, watch, type Entry } from './outbox';
+import { indexSegments } from '../translation-paragraphs';
+import type { BilingualSegment, DataBackendStatus, MigrationReport } from '../types';
 import type { MigrateOptions } from '../data-backend';
 
 type Counts = Record<string,number>;
@@ -76,7 +77,9 @@ async function flush() {
 async function apply(name:string,data:Page) {
   const table = db.table(name);
   let dirty = false;
-  await db.transaction('rw',[table,db.metadata],async tx => {
+  const bilingual = name === 'bilingualTranslations';
+  const tables = bilingual ? [table, db.metadata, db.translationParagraphs] : [table, db.metadata];
+  await db.transaction('rw', tables, async tx => {
     mute(tx);
     const keys = data.rows.map(change => primaryKey(name,change.id));
     const queued = await db.metadata.bulkGet(keys.map(k => queueKey(name,k)));
@@ -102,6 +105,9 @@ async function apply(name:string,data:Page) {
     }
     if (deletes.length) await table.bulkDelete(deletes);
     if (writes.length) await table.bulkPut(writes);
+    if (bilingual) {
+      await indexSegments(db.translationParagraphs, writes as unknown as BilingualSegment[], deletes as string[]);
+    }
     dirty = !!(writes.length || deletes.length);
     const key = cursorKey(name);
     const previous = Number((await db.metadata.get(key))?.value ?? 0);
@@ -116,7 +122,7 @@ async function pull(publish:Publish) {
   let dirty = false;
   for (const table of db.tables) {
     const name = table.name;
-    if (!changes[name]) continue;
+    if (localCache(name) || !changes[name]) continue;
     let since = Number((await db.metadata.get(cursorKey(name)))?.value ?? 0);
     while (since < changes[name]) {
       const data = await page(name,since);
@@ -175,7 +181,7 @@ export function synchronize() {
 
 async function emptyDatabase() {
   for (const table of db.tables) {
-    if (['metadata','pageViews','dictEnCache','timelineEvents','notifications'].includes(table.name)) continue;
+    if (localCache(table.name) || ['metadata','pageViews','dictEnCache','timelineEvents','notifications'].includes(table.name)) continue;
     if (await table.count()) return false;
   }
   return true;
@@ -228,7 +234,8 @@ export function migrate(opts:MigrateOptions,report:MigrationReport,publish:Publi
         signal?.throwIfAborted();
         const name = table.name;
         onProgress?.({phase:'export',table:name,done:i,total:tables.length});
-        const keys = (await table.toCollection().primaryKeys()).filter(key=>!localOnly(name,key));
+        // Report all tables, counting only transferable rows (as for internal metadata).
+        const keys = localCache(name) ? [] : (await table.toCollection().primaryKeys()).filter(key=>!localOnly(name,key));
         const signatures = new Map<string,string>();
         expected.set(name,signatures);
         report.tables[name] = {source:keys.length,target:0};

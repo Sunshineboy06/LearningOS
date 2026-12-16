@@ -339,7 +339,7 @@ describe('translation input and cache', () => {
     expect(await db.translations.get(['source-3', 'browser'])).toBeDefined();
   });
 
-  it('upgrades v2 through v8 with the existing data intact', async () => {
+  it('upgrades v2 through v9 with the existing data intact', async () => {
     const oldDb = new Dexie(db.name);
     oldDb.version(1).stores({
       articles: 'id', articleSummaries: 'id, createdAt', words: 'word, savedAt, srs.due', metadata: 'key'
@@ -369,7 +369,7 @@ describe('translation input and cache', () => {
     }
 
     await db.open();
-    expect(db.backendDB().version).toBe(80);
+    expect(db.backendDB().version).toBe(90);
     for (const [name, record] of Object.entries(fixtures)) {
       const expected = name === 'words' ? { ...record, updatedAt: fixtures.words.savedAt } : record;
       if (name === 'metadata') expect(await db.metadata.get(fixtures.metadata.key)).toEqual(expected);

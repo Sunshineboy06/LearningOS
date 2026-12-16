@@ -385,6 +385,7 @@ async function purgeEntityData(item: TrashItem): Promise<void> {
         db.materialBlobs,
         db.materialPages,
         db.bilingualTranslations,
+        db.translationParagraphs,
         db.captures,
         db.exerciseSets,
         db.exerciseAttempts,
@@ -402,6 +403,7 @@ async function purgeEntityData(item: TrashItem): Promise<void> {
         await db.materialBlobs.delete(entityId);
         await db.materialPages.where('articleId').equals(entityId).delete();
         await db.bilingualTranslations.where('articleId').equals(entityId).delete();
+        await db.translationParagraphs.where('articleId').equals(entityId).delete();
         await db.captures.where('articleId').equals(entityId).delete();
         await db.trashItems.delete(item.id);
       }

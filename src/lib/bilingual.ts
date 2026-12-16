@@ -4,6 +4,7 @@ import { providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { timelineChanged } from './events';
 import { isMemoryEnabled } from './memory';
+import { detectBilingualDirection, hashBilingualSource, indexSegments, readParagraphs } from './translation-paragraphs';
 import {
   AiError,
   type AiSettings,
@@ -12,8 +13,7 @@ import {
   type BilingualStreamEvent
 } from './types';
 
-const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
-const LATIN_CHAR_RE = /[A-Za-z]/g;
+export { detectBilingualDirection, hashBilingualSource };
 
 export interface TranslateBilingualParams {
   articleId: string;
@@ -31,29 +31,6 @@ export interface TranslateBilingualParams {
 
 export interface BilingualQueueEnqueueOptions {
   priority?: number;
-}
-
-/** Detects whether text should be translated English→Chinese (`en-zh`) or Chinese→English (`zh-en`). */
-export function detectBilingualDirection(text: string): BilingualDirection {
-  const cjkCount = text.match(CJK_CHAR_RE)?.length ?? 0;
-  const latinCount = text.match(LATIN_CHAR_RE)?.length ?? 0;
-  if (cjkCount === 0) return 'en-zh';
-  return cjkCount * 2.5 >= latinCount ? 'zh-en' : 'en-zh';
-}
-
-/** Stable, fast 64-bit FNV-1a hex hash of normalized source text for translation caching. */
-export function hashBilingualSource(text: string): string {
-  const normalized = text.replace(/\r\n?/g, '\n').trim();
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < normalized.length; i++) {
-    const code = normalized.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 ^= (code + i) & 0xffff;
-    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
-  }
-  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
 function buildCacheKey(
@@ -119,12 +96,13 @@ export async function getCachedBilingual(
   direction: BilingualDirection,
   model?: string
 ): Promise<BilingualSegment | undefined> {
+  sourceText = sourceText.replace(/\r\n?/g, '\n').trim();
   const sourceHash = hashBilingualSource(sourceText);
   if (model) {
     const direct = await db.bilingualTranslations.get(
       buildCacheKey(articleId, scope, direction, sourceHash, model)
     );
-    if (direct) return direct;
+    if (direct?.sourceText === sourceText) return direct;
   }
 
   const scoped = await db.bilingualTranslations
@@ -132,9 +110,23 @@ export async function getCachedBilingual(
     .equals([articleId, scope])
     .toArray();
   const candidates = scoped
-    .filter((seg) => seg.direction === direction && seg.sourceHash === sourceHash && (!model || seg.model === model))
+    .filter(seg => seg.direction === direction && seg.sourceHash === sourceHash &&
+      seg.sourceText === sourceText)
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  return candidates[0];
+  const sameModel = candidates.find(row => row.model === model);
+  if (sameModel || (!model && candidates.length)) return sameModel ?? candidates[0];
+
+  const shared = await readParagraphs(db.translationParagraphs, sourceText, direction, model);
+  if (!shared || (candidates.length && shared.model !== model)) return candidates[0];
+  const key = buildCacheKey(articleId, scope, direction, sourceHash, shared.model);
+  // The page pane also reads here directly, without starting a stream.
+  return db.transaction('rw', db.bilingualTranslations, async () => {
+    const existing = await db.bilingualTranslations.get(key);
+    if (existing?.sourceText === sourceText) return existing;
+    const segment = { key, articleId, scope, sourceText, direction, sourceHash, ...shared, updatedAt: Date.now() };
+    await db.bilingualTranslations.put(segment);
+    return segment;
+  });
 }
 
 export async function listBilingualSegments(
@@ -148,7 +140,10 @@ export async function listBilingualSegments(
 }
 
 export async function clearBilingualCache(articleId: string): Promise<number> {
-  return db.bilingualTranslations.where('articleId').equals(articleId).delete();
+  return db.transaction('rw', db.bilingualTranslations, db.translationParagraphs, async () => {
+    await db.translationParagraphs.where('articleId').equals(articleId).delete();
+    return db.bilingualTranslations.where('articleId').equals(articleId).delete();
+  });
 }
 
 function buildBilingualMessages(
@@ -314,7 +309,10 @@ export async function translateBilingualStream(
       translatedText,
       updatedAt: now
     };
-    await db.bilingualTranslations.put(segment);
+    await db.transaction('rw', db.bilingualTranslations, db.translationParagraphs, async () => {
+      await db.bilingualTranslations.put(segment);
+      await indexSegments(db.translationParagraphs, [segment]);
+    });
 
     try {
       await db.timelineEvents.add({

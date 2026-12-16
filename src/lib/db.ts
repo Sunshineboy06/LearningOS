@@ -1,4 +1,6 @@
 import { selected } from './storage/api';
+import { backfill, type Paragraph } from './translation-paragraphs';
+import type { MeaningEntry } from './context-cache';
 import Dexie, { type Table } from 'dexie';
 import type {
   Lesson, LessonAsset, LessonMark, Inquiry, BlindSpotInsight, KnowledgeNote, NoteProposal,
@@ -93,6 +95,8 @@ class LearningDatabase extends Dexie {
   readingRecords!: Table<ReadingRecord, [string, string]>;
   readingDays!: Table<ReadingDay, string>;
   translations!: Table<Translation, [string, TranslationResult['engine']]>;
+  translationParagraphs!: Table<Paragraph, [string, string]>;
+  contextMeanings!: Table<MeaningEntry, string>;
   wordTombstones!: Table<{ word: string; updatedAt: number }, string>;
   deviceReadingDays!: Table<DeviceReadingDay, [string, string]>;
   syncCheckpoints!: Table<SyncCheckpoint, string>;
@@ -211,6 +215,10 @@ class LearningDatabase extends Dexie {
       skillEvidence: 'term, updatedAt',
       speakingReviews: 'id, articleId, createdAt, deletedAt'
     });
+    this.version(9).stores({
+      translationParagraphs: '[lookup+owner], lookup, owner, articleId',
+      contextMeanings: 'key, lastUsed'
+    }).upgrade(tx => backfill(tx.table('translationParagraphs'), tx.table('bilingualTranslations')));
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }
 }

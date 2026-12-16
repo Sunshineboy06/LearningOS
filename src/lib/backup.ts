@@ -1,4 +1,7 @@
 import { internalPrefix } from './storage/api';
+import { indexSegments } from './translation-paragraphs';
+import { trimMeanings } from './context-cache';
+import type { BilingualSegment } from './types';
 import { mergeExpressions, mergeNotes } from './backup-merge';
 import { sha256Hex } from './study-utils';
 import type { Table } from 'dexie';
@@ -23,7 +26,7 @@ import {
 import type { BackupRetentionPreview, LocalBackupSnapshot, MaterialBlob } from './types';
 
 export const BACKUP_FORMAT = 'learningos-backup';
-export const BACKUP_SCHEMA_VERSION = 8;
+export const BACKUP_SCHEMA_VERSION = 9;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_KEEP_COUNT = 10;
@@ -78,7 +81,9 @@ const DATA_TABLE_NAMES = [
   'writingAttempts',
   'expressions',
   'skillEvidence',
-  'speakingReviews'
+  'speakingReviews',
+  'translationParagraphs',
+  'contextMeanings'
 ] as const;
 
 type DataTableName = (typeof DATA_TABLE_NAMES)[number];
@@ -324,7 +329,7 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     throw new Error('备份文件结构无效：根节点必须是对象');
   }
   const obj = parsed as Partial<BackupPayloadEnvelope>;
-  if (obj.format !== BACKUP_FORMAT || ![6,7,8].includes(obj.schemaVersion ?? 0)) {
+  if (obj.format !== BACKUP_FORMAT || ![6,7,8,9].includes(obj.schemaVersion ?? 0)) {
     throw new Error('无法识别的备份格式或版本');
   }
   const { tables, counts, schemaVersion } = obj;
@@ -334,12 +339,12 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     throw new Error('备份缺少表、计数或导出信息');
   }
   // Keep compatibility with existing partial v6 fixtures. Omitted tables are never cleared.
-  const required = schemaVersion === 8 ? DATA_TABLE_NAMES :
-    schemaVersion === 7 ? DATA_TABLE_NAMES.slice(0, DATA_TABLE_NAMES.indexOf('lessons')) : [];
+  const firstUnsupported = schemaVersion === 6 ? DATA_TABLE_NAMES.indexOf('dictEnCache')
+    : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons')
+    : schemaVersion === 8 ? DATA_TABLE_NAMES.indexOf('translationParagraphs') : DATA_TABLE_NAMES.length;
+  const required = schemaVersion === 6 ? [] : DATA_TABLE_NAMES.slice(0, firstUnsupported);
   for (const name of new Set([...required, ...Object.keys(counts), ...Object.keys(tables)])) {
     const rows = tables[name];
-    const firstUnsupported = schemaVersion === 6 ? DATA_TABLE_NAMES.indexOf('dictEnCache')
-      : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons') : DATA_TABLE_NAMES.length;
     const position = DATA_TABLE_NAMES.indexOf(name as DataTableName);
     if (position < 0 || position >= firstUnsupported || !Array.isArray(rows) || counts[name] !== rows.length ||
         rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
@@ -473,6 +478,11 @@ export async function importBackupJson(
         restoredCounts[name] = rawRows.length;
       }
     }
+    if (envelope.schemaVersion < 9 && envelope.tables.bilingualTranslations) {
+      if (mode === 'replace') await db.translationParagraphs.clear();
+      await indexSegments(db.translationParagraphs, envelope.tables.bilingualTranslations as BilingualSegment[]);
+    }
+    if (envelope.tables.contextMeanings) await trimMeanings();
     const refs = new Map<string, number>();
     await db.lessonAssets.each(({ sha256 }) => { refs.set(sha256, (refs.get(sha256) ?? 0) + 1); });
     await db.objects.toCollection().modify((obj) => { obj.refCount = refs.get(obj.sha256) ?? 0; });

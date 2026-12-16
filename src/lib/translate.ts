@@ -2,6 +2,7 @@ import { isProviderUsable } from './gateway';
 import { resolveTierProvider } from './model-tiers';
 import { abortIfNeeded, aiConfigured, complete, parseAiJson } from './ai';
 import { db } from './db';
+import { detectBilingualDirection, pairs, paragraphs, readParagraphs, wholeSelection, type Paragraph } from './translation-paragraphs';
 import { AiError, type AiProviderConfig, type TranslationEngines, type TranslationResult } from './types';
 
 const MAX_SELECTION_LENGTH = 2000;
@@ -92,14 +93,17 @@ async function readCache(source: string, engine: TranslationEngine): Promise<Tra
   }
 }
 
-async function saveCache(source: string, result: TranslationResult, signal?: AbortSignal): Promise<TranslationResult> {
+async function saveCache(
+  source: string, result: TranslationResult, signal?: AbortSignal, shared: Paragraph[] = []
+): Promise<TranslationResult> {
   abortIfNeeded(signal);
-  const { translations } = db;
+  const { translations, translationParagraphs } = db;
   try {
-    await db.transaction('rw', translations, async () => {
+    await db.transaction('rw', translations, translationParagraphs, async () => {
       const lastUsed = await nextCacheUse();
       abortIfNeeded(signal);
       await translations.put({ ...result, source, lastUsed });
+      if (shared.length) await translationParagraphs.bulkPut(shared);
       const excess = await translations.count() - MAX_CACHE_ENTRIES;
       if (excess > 0) await translations.orderBy('lastUsed').limit(excess).delete();
       abortIfNeeded(signal);
@@ -114,7 +118,9 @@ async function saveCache(source: string, result: TranslationResult, signal?: Abo
 async function translateWithAi(settings: AiProviderConfig, selection: string, context?: string, signal?: AbortSignal): Promise<TranslationResult> {
   const maxTokens = Math.min(1500, Math.max(200, Math.ceil(selection.length * 1.5)));
   const content = await complete(settings, [
-    { role: 'system', content: TRANSLATION_PROMPT },
+    { role: 'system', content: (detectBilingualDirection(selection) === 'zh-en'
+      ? '只把选中的中文翻译成通顺的英文，上下文仅供参考。只输出 JSON：{"translation":"英文译文","notes":[]}。'
+      : TRANSLATION_PROMPT) + '译文保留原文的空行分段。' },
     { role: 'user', content: JSON.stringify({ text: selection, context }) }
   ], maxTokens, signal, { feature: 'translate', providerId: settings.id });
   const result = parseAiJson(content);
@@ -170,24 +176,42 @@ export async function translateText(text: string, context?: string, signal?: Abo
   if (text.length > MAX_SELECTION_LENGTH) throw new AiError('parse', '选中的内容太长，请分段翻译');
   const selection = text.trim();
   if (!selection) throw new AiError('parse', '没有选中要翻译的文字');
-  const source = selection.replace(/\s+/g, ' ');
+  // Keep the selection cache's line-wrap tolerance, but never flatten paragraph boundaries.
+  const source = paragraphs(selection).map(part => part.replace(/\s+/g, ' ')).join('\n\n');
+  const direction = detectBilingualDirection(selection);
+  const whole = wholeSelection(selection, context);
 
   let aiError: AiError | undefined;
   const settings = resolveTierProvider('light', 'translate');
-  if (isProviderUsable(settings)) {
+  const useAI = isProviderUsable(settings);
+  if (useAI) {
     const cached = await readCache(source, 'ai');
     abortIfNeeded(signal);
     if (cached) return cached;
+  }
+
+  // Preserve the browser availability deadline even when reading offline.
+  const [hit, available] = await Promise.all([
+    whole ? readParagraphs(db.translationParagraphs, selection, direction, settings?.model).catch(() => undefined) : undefined,
+    useAI ? undefined : browserEngine(signal)
+  ]);
+  abortIfNeeded(signal);
+  if (hit) return { text: hit.translatedText, notes: [], engine: 'ai', cached: true };
+
+  if (useAI) {
     try {
       const result = await translateWithAi(settings, selection, context, signal);
-      return await saveCache(source, result, signal);
+      const entries = whole ? pairs({
+        sourceText: selection, translatedText: result.text, direction, model: settings.model, updatedAt: Date.now()
+      }) : [];
+      return await saveCache(source, result, signal, entries);
     } catch (error) {
       if (!(error instanceof AiError) || error.code === 'aborted') throw error;
       aiError = error;
     }
   }
 
-  const browser = await browserEngine(signal);
+  const browser = useAI ? await browserEngine(signal) : available;
   abortIfNeeded(signal);
   if (browser && (
     browser.availability === 'available' || browser.availability === 'downloadable' || browser.availability === 'downloading'
