@@ -1,5 +1,6 @@
 <script lang="ts">
   import MissingOriginal from '../components/MissingOriginal.svelte';
+  import Guide from '../components/Guide.svelte';
   let repairId = $state('');
   import { untrack } from 'svelte';
   import {
@@ -592,6 +593,7 @@
           </h1>
         {/if}
         <span class="v-hint">{lesson.date}</span>
+        <Guide id="lesson"/>
         {#if lesson.status === 'live'}
           <span class="v-chip is-accent">上课中</span>
         {:else if lesson.status === 'pending'}

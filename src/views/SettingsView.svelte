@@ -66,6 +66,7 @@
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
+  import GlassSwitch from '../components/glass/GlassSwitch.svelte';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash';
   const groups = [
@@ -1513,14 +1514,8 @@
           </div>
 
           <div class="checkbox-row">
-            <label class="check-label">
-              <input type="checkbox" bind:checked={pfEnabled} />
-              <span>启用该服务商</span>
-            </label>
-            <label class="check-label">
-              <input type="checkbox" bind:checked={pfIsDefault} />
-              <span>设为最高优先级默认服务商</span>
-            </label>
+            <GlassSwitch size="sm" label="启用该服务商" bind:checked={pfEnabled}>启用该服务商</GlassSwitch>
+            <GlassSwitch size="sm" label="设为最高优先级默认服务商" bind:checked={pfIsDefault}>设为最高优先级默认服务商</GlassSwitch>
           </div>
 
           <div class="form-actions">
@@ -1734,14 +1729,8 @@
 
       <form class="form-grid" onsubmit={handleSaveBudget}>
         <div class="checkbox-row">
-          <label class="check-label">
-            <input type="checkbox" bind:checked={budgetEnabled} />
-            <span>启用 AI 预算监控与限额</span>
-          </label>
-          <label class="check-label">
-            <input type="checkbox" bind:checked={budgetHardStop} />
-            <span>达到 100% 上限时自动阻断新的 AI 请求</span>
-          </label>
+          <GlassSwitch size="sm" label="启用 AI 预算监控与限额" bind:checked={budgetEnabled}>启用 AI 预算监控与限额</GlassSwitch>
+          <GlassSwitch size="sm" label="达到 100% 上限时自动阻断新的 AI 请求" bind:checked={budgetHardStop}>达到 100% 上限时自动阻断新的 AI 请求</GlassSwitch>
         </div>
 
         <div class="two-field-row">
@@ -2762,16 +2751,12 @@
   .checkbox-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px 24px;
   }
 
-  .check-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
+  .checkbox-row :global(.sw-text) {
     font-size: 13.5px;
     color: var(--ink);
-    cursor: pointer;
   }
 
   .mini-chips,

@@ -56,6 +56,9 @@
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
   import FloatingTools from '../components/reader/FloatingTools.svelte';
   import FloatingPageBar from '../components/reader/FloatingPageBar.svelte';
+  import GlassSlider from '../components/glass/GlassSlider.svelte';
+  import GlassSwitch from '../components/glass/GlassSwitch.svelte';
+  import { liquid } from '../components/glass/liquid';
   import AlignedCopyModal from '../components/reader/AlignedCopyModal.svelte';
   import {
     alignedWindowPages,
@@ -90,6 +93,12 @@
   }
 
   const FONT_SIZE_KEY = 'lo.readerFontSize';
+  const LINE_HEIGHT_KEY = 'lo.readerLineHeight';
+  /** Liquid glass for the round dock buttons (Aa, and the folded dock). */
+  const BALL_GLASS = { bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true };
+  const DEFAULT_LINE_HEIGHT = 1.75;
+  const MIN_LINE_HEIGHT = 1.4;
+  const MAX_LINE_HEIGHT = 2.2;
   const FONT_FAMILY_KEY = 'lo.readerFont';
 
   const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.';
@@ -139,6 +148,18 @@
     return DEFAULT_FONT_SIZE;
   }
 
+  function loadLineHeight(): number {
+    try {
+      const raw = Number(localStorage.getItem(LINE_HEIGHT_KEY));
+      if (Number.isFinite(raw) && raw >= MIN_LINE_HEIGHT && raw <= MAX_LINE_HEIGHT) {
+        return Math.round(raw * 20) / 20;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_LINE_HEIGHT;
+  }
+
   type FontFamily = 'serif' | 'sans';
   const FONT_FAMILIES: { id: FontFamily; label: string; hint: string }[] = [
     { id: 'serif', label: '衬线', hint: 'Literata' },
@@ -173,6 +194,7 @@
   let progressRestored = $state(false);
   let fontSize = $state(loadFontSize());
   let fontStepDir = $state<1 | -1>(1);
+  let lineHeight = $state(loadLineHeight());
   let fontFamily = $state<FontFamily>(loadFontFamily());
   let typePanelOpen = $state(false);
 
@@ -370,13 +392,24 @@
     CSS.highlights.delete('lo-kb-word');
   }
 
-  function adjustFontSize(delta: 1 | -1) {
-    const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize + delta));
+  function setFontSize(value: number) {
+    const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value)));
     if (next === fontSize) return;
-    fontStepDir = delta;
+    fontStepDir = next > fontSize ? 1 : -1;
     fontSize = next;
     try {
       localStorage.setItem(FONT_SIZE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function setLineHeight(value: number) {
+    const next = Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, Math.round(value * 20) / 20));
+    if (next === lineHeight) return;
+    lineHeight = next;
+    try {
+      localStorage.setItem(LINE_HEIGHT_KEY, String(next));
     } catch {
       // Ignore storage errors
     }
@@ -3237,7 +3270,7 @@
     <div class="exit-focus" class:visible={showExit}>
       <button class="btn btn-sm" onclick={toggleFocusMode}>退出专注 · Esc</button>
       {#if viewMode === 'text'}
-        <label><input type="checkbox" bind:checked={dimParagraphs} onchange={(e) => persistPanel('dimParagraphs', e.currentTarget.checked)} /> 段落调淡</label>
+        <GlassSwitch size="sm" label="段落调淡" bind:checked={dimParagraphs} onchange={(on) => persistPanel('dimParagraphs', on)}>段落调淡</GlassSwitch>
       {/if}
     </div>
     {#if isNarrow ? mobileDrawer === 'none' : !rightOpen}
@@ -3580,7 +3613,7 @@
           class:is-aligned-view={viewMode === 'aligned'}
           class:is-pdf-view={viewMode === 'pdf' && !!pdfData}
           class:is-split={!focusMode && bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned'}
-          style="--reader-font-size: {fontSize}px; --bilingual-ratio: {bilingualRatio};"
+          style="--reader-font-size: {fontSize}px; --reader-line-height: {lineHeight}; --bilingual-ratio: {bilingualRatio};"
         >
         <div class="reader-main">
           {#if viewMode === 'aligned' && currentAligned}
@@ -4589,16 +4622,16 @@
     <div class="reader-dock" role="group" aria-label="阅读工具">
       {#if dockFolded}
         {#if ttsState === 'idle'}
-          <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)}>•••</button>
+          <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)} use:liquid={BALL_GLASS}>•••</button>
         {:else}
-          <button class="type-btn" title="点击暂停或继续，右键展开工具" aria-label={ttsState === 'playing' ? '暂停朗读' : '继续朗读'}
+          <button class="type-btn" title="点击暂停或继续，右键展开工具" aria-label={ttsState === 'playing' ? '暂停朗读' : '继续朗读'} use:liquid={BALL_GLASS}
             onclick={togglePlayPause} oncontextmenu={(e) => {e.preventDefault(); foldDock(false);}}>
             <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={18}/>
           </button>
           <button class="unfold" aria-label="展开阅读工具" onclick={() => foldDock(false)}>＋</button>
         {/if}
       {:else}
-      <div class="dock-pill">
+      <div class="dock-pill" use:liquid={{ bezel: 16, refraction: 22, blur: 2 }}>
         {#if !courseMode && hasTts}
           <StateButton
             class="dock-tts"
@@ -4692,6 +4725,7 @@
           aria-label="字号与字体"
           title="字号与字体"
           onclick={() => (typePanelOpen = !typePanelOpen)}
+          use:liquid={BALL_GLASS}
         >
           <span class="type-aa" aria-hidden="true">Aa</span>
         </button>
@@ -4699,30 +4733,32 @@
         {#if typePanelOpen}
           <div id="reader-type-panel" class="type-panel" role="group" aria-label="字号与字体">
             <div class="type-row">
-              <span class="type-row-label" id="type-size-label">字号</span>
-              <div class="stepper" role="group" aria-labelledby="type-size-label">
-                <button
-                  type="button"
-                  class="stepper-btn"
-                  aria-label="减小字号"
-                  disabled={fontSize <= MIN_FONT_SIZE}
-                  onclick={() => adjustFontSize(-1)}
-                >
-                  <Icon name="minus" size={14} />
-                </button>
-                <span class="stepper-value" aria-live="polite" aria-atomic="true">
+              <div class="type-row-head">
+                <span class="type-row-label">字号</span>
+                <span class="stepper-value" aria-hidden="true">
                   <span class="stepper-num" bind:this={stepperNumEl}>{fontSize}</span>
                 </span>
-                <button
-                  type="button"
-                  class="stepper-btn"
-                  aria-label="增大字号"
-                  disabled={fontSize >= MAX_FONT_SIZE}
-                  onclick={() => adjustFontSize(1)}
-                >
-                  <Icon name="plus" size={14} />
-                </button>
               </div>
+              <GlassSlider
+                label="字号"
+                min={MIN_FONT_SIZE}
+                max={MAX_FONT_SIZE}
+                step={1}
+                bind:value={() => fontSize, setFontSize}
+              />
+            </div>
+            <div class="type-row">
+              <div class="type-row-head">
+                <span class="type-row-label">行距</span>
+                <span class="stepper-value" aria-hidden="true">{lineHeight.toFixed(2)}</span>
+              </div>
+              <GlassSlider
+                label="行距"
+                min={MIN_LINE_HEIGHT}
+                max={MAX_LINE_HEIGHT}
+                step={0.05}
+                bind:value={() => lineHeight, setLineHeight}
+              />
             </div>
 
             <div class="type-fonts" role="group" aria-label="正文字体">
@@ -6179,13 +6215,11 @@
     }
   }
 
+  /* Clear liquid glass (use:liquid → .lg in styles/glass.css): no hue of its own, only a thin
+     veil of the theme's glass fill so the labels stay readable over the article. */
   .dock-pill,
   .type-btn {
-    background: color-mix(in srgb, var(--paper-2) 92%, transparent);
-    backdrop-filter: blur(16px) saturate(1.15);
-    -webkit-backdrop-filter: blur(16px) saturate(1.15);
-    border: 1px solid var(--rule);
-    box-shadow: var(--shadow-soft);
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
   }
 
   .dock-pill {
@@ -6215,13 +6249,13 @@
   }
 
   .dock-btn:hover {
-    background: var(--paper-2);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
     color: var(--ink);
   }
 
   .dock-btn.is-on {
-    background: var(--green-wash);
-    color: var(--green-800);
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+    color: var(--ink);
     box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 14%, transparent);
   }
 
@@ -6267,12 +6301,11 @@
     height: 52px;
     border-radius: 50%;
     color: var(--ink);
-    transition: background-color var(--duration-fast) ease;
   }
 
   .type-btn:hover,
   .type-btn.is-open {
-    background: var(--green-wash);
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent);
   }
 
   .type-aa {
@@ -6309,6 +6342,12 @@
 
   .type-row {
     display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .type-row-head {
+    display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
@@ -6319,39 +6358,11 @@
     color: var(--ink-2);
   }
 
-  .stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 99px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-  }
-
-  .stepper-btn {
-    display: inline-grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--ink);
-  }
-
-  .stepper-btn:hover:not(:disabled) {
-    background: var(--card);
-  }
-
-  .stepper-btn:disabled {
-    color: var(--ink-3);
-    cursor: not-allowed;
-  }
-
   .stepper-value {
     display: inline-grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    min-width: 30px;
+    height: 24px;
     overflow: hidden;
     font-size: 14px;
     font-weight: 600;

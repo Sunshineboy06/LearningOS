@@ -1,0 +1,80 @@
+/* ---------- Liquid glass material ----------
+ * Applied by the `use:liquid` action (src/components/glass/liquid.ts), which sets --lg-filter
+ * to an SVG filter that refracts the backdrop along the rounded rim. Until that filter exists,
+ * and in browsers that cannot render it (.lg-fallback), the element is plain frosted glass.
+ * Colours derive from the theme's glass tokens, so the night themes need no extra values. */
+
+.lg {
+  --lg-tint: color-mix(in srgb, var(--glass-fill) 28%, transparent);
+  --lg-hi: color-mix(in srgb, #ffffff 78%, var(--glass-edge));
+  --lg-lo: color-mix(in srgb, #ffffff 26%, transparent);
+  --lg-shadow: 0 8px 26px rgba(16, 32, 54, 0.14), 0 1px 3px rgba(16, 32, 54, 0.1);
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  backdrop-filter: var(--lg-filter, blur(var(--glass-blur)) saturate(1.5));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  box-shadow:
+    inset 1.2px 1.2px 0 -0.2px var(--lg-hi),
+    inset -1px -1px 0 -0.2px var(--lg-lo),
+    inset 0 0 0 1px color-mix(in srgb, #ffffff 16%, transparent),
+    var(--lg-shadow);
+  transform: translate(var(--lg-dx, 0), var(--lg-dy, 0)) scale(var(--lg-sx, 1), var(--lg-sy, 1));
+  transition:
+    transform 0.55s cubic-bezier(0.18, 1.35, 0.35, 1),
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Light from the upper left: a soft sheen inside the rim. Sits under the content. */
+.lg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 12% 0%, color-mix(in srgb, #ffffff 30%, transparent), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 10%, transparent), transparent 40%);
+  opacity: 0.9;
+}
+
+.lg.lg-pressed {
+  transition: transform 0.08s linear;
+}
+
+/* Tinted glass: a coloured lens, still refracting at the rim. */
+.lg.lg-tinted {
+  --lg-tint: color-mix(in srgb, var(--lg-color, var(--green-800)) 78%, transparent);
+  color: var(--paper);
+}
+
+/* Frosted: more cover, for panels that hold reading text. */
+.lg.lg-frosted {
+  --lg-tint: color-mix(in srgb, var(--glass-fill) 70%, transparent);
+}
+
+.lg-fallback {
+  --lg-tint: var(--glass-fill);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+}
+
+.lg-fallback.lg-tinted {
+  --lg-tint: var(--lg-color, var(--green-800));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg {
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg {
+    --lg-tint: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

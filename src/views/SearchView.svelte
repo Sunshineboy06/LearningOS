@@ -14,6 +14,7 @@
   } from '../lib';
   import { formatRelativeTime } from '../components/format';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
 
   interface Props {
     onNavigate: (hash: string) => void;
@@ -341,7 +342,7 @@
 <div class="page">
   <header class="page-head">
     <div class="head-main">
-      <h1 class="page-title">全局检索</h1>
+      <h1 class="page-title">全局检索 <Guide id="search"/></h1>
       <p class="page-subtitle">
         本地即时搜索全部资料、分页文本、摘录笔记、知识点、闪卡、生词本、错题与长期记忆。
       </p>

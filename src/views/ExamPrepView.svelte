@@ -30,6 +30,7 @@
   import ExamPractice from '../components/exam/ExamPractice.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
@@ -494,7 +495,7 @@
     <header class="v-head">
       <div class="v-head-row">
         <div>
-          <h1 class="v-title">备考</h1>
+          <h1 class="v-title">备考 <Guide id="exam"/></h1>
           <p class="v-sub">小测、期中、期末都在这里。填好范围，系统会把这学期范围内的课堂、提问和错题串起来，一步步带你到考场。</p>
         </div>
         {#if !showForm}

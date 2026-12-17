@@ -74,7 +74,8 @@
     | { name: 'convert' }
     | { name: 'settings'; focus?: SettingsFocus }
     | { name: 'import' }
-    | { name: 'privacy' };
+    | { name: 'privacy' }
+    | { name: 'glass-lab' };
 
   type LazyRouteName = Exclude<Route['name'], 'today'>;
 
@@ -179,6 +180,7 @@
     }
     if (clean === '/import') return { name: 'import' };
     if (clean === '/privacy') return { name: 'privacy' };
+    if (clean === '/lab/glass') return { name: 'glass-lab' };
 
     return { name: 'today' };
   }
@@ -203,6 +205,7 @@
     if (r.name === 'settings') {
       return r.focus ? `/settings?tab=${r.focus}` : '/settings';
     }
+    if (r.name === 'glass-lab') return '/lab/glass';
     if (r.name === 'lesson') return `/lessons/${encodeURIComponent(r.id)}`;
     if (r.name === 'english') return r.tab ? `/english?tab=${r.tab}` : '/english';
     if (r.name === 'exam') return r.id ? `/exam/${encodeURIComponent(r.id)}` : '/exam';
@@ -281,6 +284,8 @@
         return '导入文章';
       case 'privacy':
         return '隐私说明';
+      case 'glass-lab':
+        return '液态玻璃组件';
     }
   }
 
@@ -401,6 +406,7 @@
   let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
   let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
   let LoadedPrivacy = $state<typeof import('./views/PrivacyView.svelte').default | null>(null);
+  let LoadedGlassLab = $state<typeof import('./views/GlassLabView.svelte').default | null>(null);
   let LoadedLesson = $state<typeof import('./views/LessonView.svelte').default | null>(null);
   let LoadedEnglish = $state<typeof import('./views/EnglishView.svelte').default | null>(null);
   let LoadedExam = $state<typeof import('./views/ExamPrepView.svelte').default | null>(null);
@@ -440,6 +446,8 @@
         return LoadedSettings !== null;
       case 'privacy':
         return LoadedPrivacy !== null;
+      case 'glass-lab':
+        return LoadedGlassLab !== null;
       case 'import':
         return LoadedImport !== null;
       case 'lesson':
@@ -501,6 +509,9 @@
           break;
         case 'privacy':
           LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
+          break;
+        case 'glass-lab':
+          LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
           break;
         case 'import':
           LoadedImport = (await import('./views/ImportView.svelte')).default;
@@ -1135,6 +1146,8 @@
       />
     {:else if route.name === 'privacy' && LoadedPrivacy}
       <LoadedPrivacy onBack={() => navigate(privacyBackHash)} />
+    {:else if route.name === 'glass-lab' && LoadedGlassLab}
+      <LoadedGlassLab />
     {:else if route.name === 'lesson' && LoadedLesson}
       {#key route.id}
         <LoadedLesson

@@ -21,6 +21,7 @@
   } from '../../lib';
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
+  import GlassSwitch from '../glass/GlassSwitch.svelte';
 
   interface Props {
     /** Opens a memory id coming from an AI answer ("参考了 N 条学习记忆"). */
@@ -160,10 +161,7 @@
       {/if}
     </p>
   </div>
-  <label class="switch">
-    <input type="checkbox" role="switch" checked={enabled} onchange={toggleEnabled} aria-label="让 AI 使用学习记忆" />
-    <span>{enabled ? '开' : '关'}</span>
-  </label>
+  <GlassSwitch size="sm" label="让 AI 使用学习记忆" checked={enabled} onchange={toggleEnabled}>{enabled ? '开' : '关'}</GlassSwitch>
 </section>
 
 <div class="toolbar">
@@ -291,14 +289,7 @@
   .switch-text { flex: 1; min-width: 0; }
   .switch-text strong { font-size: 15px; }
   .switch-text p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
-  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-  .switch input { appearance: none; width: 40px; height: 22px; border-radius: 999px; background: var(--rule); position: relative;
-    cursor: pointer; transition: background 0.15s; margin: 0; }
-  .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
-    background: #fff; transition: transform 0.15s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
-  .switch input:checked { background: var(--green-700, #1d6b48); }
-  .switch input:checked::after { transform: translateX(18px); }
-  .switch input:focus-visible { outline: 2px solid var(--color-cyan, #4aa3c7); outline-offset: 2px; }
+  .switch-card :global(.sw-text) { font-size: 13px; color: var(--ink-2); }
 
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .toolbar .v-tabs { flex: 1 1 auto; }

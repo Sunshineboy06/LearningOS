@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Guide from '../Guide.svelte';
   import {
     getModelDownloadSource,
     getSemanticIndexStatus,
@@ -126,7 +127,7 @@
 
 <section class="tile-card settings-card" aria-labelledby="local-models-heading">
   <div class="section-head">
-    <h2 id="local-models-heading" class="section-title">本地功能包</h2>
+    <h2 id="local-models-heading" class="section-title">本地功能包 <Guide id="localModels"/></h2>
     <p class="section-desc">
       装在本机的小模型。装好以后断网也能用，笔记和录音都不会发给任何服务器。只有你点「安装」时才会下载模型文件。
     </p>

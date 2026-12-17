@@ -3,6 +3,7 @@ import '@fontsource-variable/literata/opsz.css';
 import '@fontsource-variable/literata/opsz-italic.css';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/glass.css';
 import { restoreGateways } from './lib';
 import { mount } from 'svelte';
 import { initTheme } from './components/theme';

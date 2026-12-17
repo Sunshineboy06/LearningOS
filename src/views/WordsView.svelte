@@ -12,6 +12,7 @@
   import { EXAM_LABELS } from '../components/format';
   import DictionaryBrowser from '../components/english/DictionaryBrowser.svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
 
   interface Props {
@@ -126,7 +127,7 @@
 <div class="page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">词本 {#if words.length > 0}<small>{words.length} 词</small>{/if}</h1>
+      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词</small>{/if}</h1>
       <p class="page-subtitle">
         {#if words.length > 0}
           已收藏的单词在阅读所有文章时都会自动标出点缀色下划线。
