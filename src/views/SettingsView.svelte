@@ -63,13 +63,14 @@
   import GatewayAccountCard from '../components/GatewayAccountCard.svelte';
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
+  import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
 
-  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'backup' | 'trash';
+  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash';
   const groups = [
     ['account', '通用与账号'], ['reading', '阅读与朗读'], ['bookmarklet', '网页导入'],
-    ['ai', 'AI 服务与预算'], ['backup', '数据备份'], ['trash', '回收站']
+    ['ai', 'AI 服务与预算'], ['local', '本地功能包'], ['backup', '数据备份'], ['trash', '回收站']
   ] as const;
 
   interface Props {
@@ -1857,6 +1858,9 @@
       </form>
     </section>
     <a href="#/analytics">查看学情与 AI 报表</a>
+  </div>
+  <div class="sections" hidden={group !== 'local'}>
+    <LocalModelsCard />
   </div>
   <div class="sections" hidden={group !== 'backup'}>
     <DataBackendCard />

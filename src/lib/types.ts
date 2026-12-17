@@ -1234,6 +1234,8 @@ export interface SearchResult {
   total: number;
   tookMs: number;
   usedSemantic: boolean;
+  /** V3b: which engine produced the semantic hits. 'embedding' = the installed local model. */
+  semanticEngine?: 'embedding' | 'tfidf';
 }
 
 // ---------- document conversion (G2) ----------
@@ -1470,6 +1472,8 @@ export interface LessonAsset {
   processError?: string;
   /** True once the user has checked recognised text against the original. */
   verified: boolean;
+  /** V3c: a transcript made locally from an audio asset points back at that recording. */
+  sourceAssetId?: string;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -1873,4 +1877,66 @@ export interface PracticePrompt {
   title: string;
   body: string;
   source: 'builtin' | 'ai';
+}
+
+// ---------- local model packs (V3b semantic search, V3c speech-to-text) ----------
+
+/** Optional packs the user installs from Settings. Nothing is downloaded until they click install. */
+export type LocalModelPack = 'embedding' | 'asr-base' | 'asr-small';
+export type LocalModelState = 'not-installed' | 'downloading' | 'installed' | 'failed' | 'unsupported';
+/** 'mirror' = hf-mirror.com (default, reachable in mainland China); 'official' = huggingface.co. */
+export type ModelDownloadSource = 'mirror' | 'official';
+
+export interface LocalModelStatus {
+  pack: LocalModelPack;
+  state: LocalModelState;
+  /** Hugging Face model id, e.g. 'Xenova/multilingual-e5-small'. */
+  modelId: string;
+  /** Approximate download size in bytes, known before installing. */
+  sizeBytes: number;
+  /** Bytes actually on disk once installed. */
+  installedBytes?: number;
+  installedAt?: number;
+  /** Where the files live: the local data service folder (desktop) or this browser's storage. */
+  location?: 'data-service' | 'browser';
+  /** User-facing Chinese text: why the install failed, or why this pack cannot run here. */
+  error?: string;
+}
+
+export interface ModelInstallProgress {
+  pack: LocalModelPack;
+  loadedBytes: number;
+  totalBytes: number;
+  /** File currently downloading, for display only. */
+  file?: string;
+}
+
+export interface SemanticIndexStatus {
+  /** True when the embedding pack is installed and loads. False: search and evidence use keywords only. */
+  available: boolean;
+  indexed: number;
+  pending: number;
+  running: boolean;
+  lastRunAt?: number;
+  error?: string;
+}
+
+export type TranscriptionStage = 'loading-model' | 'decoding' | 'transcribing' | 'saving';
+
+export interface TranscriptionProgress {
+  stage: TranscriptionStage;
+  /** Seconds of audio processed so far / total seconds (0 / 0 while loading the model). */
+  done: number;
+  total: number;
+}
+
+export interface TranscribeOptions {
+  /** Defaults to the installed ASR pack, preferring 'asr-small' when both are installed. */
+  pack?: 'asr-base' | 'asr-small';
+  /** Default 'zh': mostly Chinese with English terms. */
+  language?: 'zh' | 'en' | 'auto';
+  /** Replace an earlier local transcript of the same recording instead of refusing. */
+  replace?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (p: TranscriptionProgress) => void;
 }

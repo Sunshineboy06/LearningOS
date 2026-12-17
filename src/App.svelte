@@ -50,7 +50,7 @@
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
 
-  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet';
+  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local';
   type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
   type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
   type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory';
@@ -78,7 +78,7 @@
 
   type LazyRouteName = Exclude<Route['name'], 'today'>;
 
-  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet']);
+  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local']);
 
   function safeDecode(value: string): string {
     try {

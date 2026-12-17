@@ -701,3 +701,21 @@ export {
   onWindowMaximizedChanged, // (cb) => Promise<unsubscribe>
   onDesktopOpenCompanion // (cb) => unsubscribe   global Ctrl+Shift+J
 } from './desktop-api';
+
+// Local model packs (V3b semantic search, V3c speech-to-text). Installed only on a user click.
+export {
+  listLocalModels, // () => Promise<LocalModelStatus[]>
+  installLocalModel, // (pack, { signal?, onProgress? }) => Promise<LocalModelStatus>
+  removeLocalModel, // (pack) => Promise<void>
+  getModelDownloadSource, // () => 'mirror' | 'official'
+  setModelDownloadSource, // (source) => void
+  onLocalModelsChanged, // (cb) => unsubscribe
+  getSemanticIndexStatus, // () => Promise<SemanticIndexStatus>
+  rebuildSemanticIndex, // (opts?) => Promise<SemanticIndexStatus>
+  onSemanticIndexChanged, // (cb) => unsubscribe
+  transcribeLessonAudio // (assetId, opts?) => Promise<LessonAsset>   new 'transcript' asset
+} from './local-ai';
+export type {
+  LocalModelPack, LocalModelState, ModelDownloadSource, LocalModelStatus, ModelInstallProgress,
+  SemanticIndexStatus, TranscriptionStage, TranscriptionProgress, TranscribeOptions
+} from './types';

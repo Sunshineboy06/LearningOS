@@ -575,7 +575,15 @@
           {/if}
         </span>
         <span class="results-stats">
-          耗时 {result.tookMs} ms · {result.usedSemantic ? '已启用语义召回' : '仅关键词匹配'}
+          耗时 {result.tookMs} ms ·
+          {#if !result.usedSemantic}
+            仅关键词匹配
+          {:else if result.semanticEngine === 'embedding'}
+            语义召回：本地语义模型
+          {:else}
+            语义召回：近似匹配
+            {#if result.mode !== 'keyword'}<a class="engine-tip" href="#/settings?tab=local" title="在设置里安装「语义检索」功能包，按意思找得更准">安装语义检索包</a>{/if}
+          {/if}
           {#if searching}
             · 更新中…
           {/if}
@@ -1054,6 +1062,11 @@
   .results-stats {
     font-size: 12.5px;
     color: var(--ink-3);
+  }
+
+  .engine-tip {
+    margin-left: 6px;
+    color: var(--accent);
   }
 
   .hit-list {

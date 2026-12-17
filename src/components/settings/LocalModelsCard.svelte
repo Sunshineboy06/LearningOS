@@ -1,0 +1,234 @@
+<script lang="ts">
+  import {
+    getModelDownloadSource,
+    getSemanticIndexStatus,
+    installLocalModel,
+    listLocalModels,
+    onLocalModelsChanged,
+    onSemanticIndexChanged,
+    rebuildSemanticIndex,
+    removeLocalModel,
+    setModelDownloadSource,
+    type LocalModelPack,
+    type LocalModelStatus,
+    type ModelDownloadSource,
+    type ModelInstallProgress,
+    type SemanticIndexStatus
+  } from '../../lib';
+
+  const INFO: Record<LocalModelPack, { title: string; hint: string }> = {
+    embedding: { title: '语义检索', hint: '按意思找笔记、板书、转写和资料，边读边问引用的出处更准。' },
+    'asr-base': { title: '语音转写 · 标准', hint: '把课堂录音转成带时间点的文字。速度快，适合日常使用。' },
+    'asr-small': { title: '语音转写 · 高精度', hint: '识别更准，专业术语更少出错，但更慢、更占空间。' }
+  };
+
+  let packs = $state<LocalModelStatus[]>([]);
+  let source = $state<ModelDownloadSource>(getModelDownloadSource());
+  let progress = $state<Partial<Record<LocalModelPack, ModelInstallProgress>>>({});
+  let errors = $state<Partial<Record<LocalModelPack, string>>>({});
+  let confirmRemove = $state<LocalModelPack | null>(null);
+  let index = $state<SemanticIndexStatus | null>(null);
+  let rebuilding = $state(false);
+  const controllers = new Map<LocalModelPack, AbortController>();
+
+  async function refresh() {
+    packs = await listLocalModels();
+    index = await getSemanticIndexStatus();
+  }
+
+  $effect(() => {
+    void refresh();
+    const offModels = onLocalModelsChanged(() => void refresh());
+    const offIndex = onSemanticIndexChanged(async () => {
+      index = await getSemanticIndexStatus();
+    });
+    return () => {
+      offModels();
+      offIndex();
+      for (const c of controllers.values()) c.abort();
+    };
+  });
+
+  function mb(bytes: number): string {
+    return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+  }
+
+  function pct(p: ModelInstallProgress): number {
+    return p.totalBytes > 0 ? Math.min(100, Math.round((p.loadedBytes / p.totalBytes) * 100)) : 0;
+  }
+
+  function stateLabel(p: LocalModelStatus): string {
+    if (progress[p.pack] !== undefined || p.state === 'downloading') return '下载中';
+    if (p.state === 'installed') return p.location === 'browser' ? '已安装（存在浏览器里）' : '已安装';
+    if (p.state === 'failed') return '安装失败';
+    if (p.state === 'unsupported') return '当前环境不支持';
+    return '未安装';
+  }
+
+  async function install(pack: LocalModelPack) {
+    if (controllers.has(pack)) return;
+    const controller = new AbortController();
+    controllers.set(pack, controller);
+    errors = { ...errors, [pack]: undefined };
+    progress = { ...progress, [pack]: { pack, loadedBytes: 0, totalBytes: 0 } };
+    try {
+      await installLocalModel(pack, {
+        signal: controller.signal,
+        onProgress: (p) => {
+          progress = { ...progress, [pack]: p };
+        }
+      });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        errors = { ...errors, [pack]: err instanceof Error ? err.message : '安装失败，请稍后再试。' };
+      }
+    } finally {
+      controllers.delete(pack);
+      progress = { ...progress, [pack]: undefined };
+      await refresh();
+    }
+  }
+
+  function cancel(pack: LocalModelPack) {
+    controllers.get(pack)?.abort();
+  }
+
+  async function remove(pack: LocalModelPack) {
+    if (confirmRemove !== pack) {
+      confirmRemove = pack;
+      return;
+    }
+    confirmRemove = null;
+    try {
+      await removeLocalModel(pack);
+    } catch (err) {
+      errors = { ...errors, [pack]: err instanceof Error ? err.message : '删除失败，请重试。' };
+    }
+    await refresh();
+  }
+
+  function changeSource(value: string) {
+    source = value === 'official' ? 'official' : 'mirror';
+    setModelDownloadSource(source);
+  }
+
+  async function rebuild() {
+    rebuilding = true;
+    try {
+      index = await rebuildSemanticIndex();
+    } finally {
+      rebuilding = false;
+    }
+  }
+
+  const busy = (pack: LocalModelPack) => progress[pack] !== undefined;
+</script>
+
+<section class="tile-card settings-card" aria-labelledby="local-models-heading">
+  <div class="section-head">
+    <h2 id="local-models-heading" class="section-title">本地功能包</h2>
+    <p class="section-desc">
+      装在本机的小模型。装好以后断网也能用，笔记和录音都不会发给任何服务器。只有你点「安装」时才会下载模型文件。
+    </p>
+  </div>
+
+  <label class="source">
+    <span>下载来源</span>
+    <select class="v-input" value={source} onchange={(e) => changeSource(e.currentTarget.value)}>
+      <option value="mirror">国内镜像 hf-mirror.com（推荐）</option>
+      <option value="official">官方 huggingface.co</option>
+    </select>
+  </label>
+
+  <ul class="packs">
+    {#each packs as p (p.pack)}
+      {@const prog = progress[p.pack]}
+      {@const err = errors[p.pack] ?? (p.state === 'failed' || p.state === 'unsupported' ? p.error : undefined)}
+      <li class="pack">
+        <div class="pack-head">
+          <div class="pack-text">
+            <strong>{INFO[p.pack].title}</strong>
+            <span>{INFO[p.pack].hint}</span>
+          </div>
+          <span class="state" class:on={p.state === 'installed'}>{stateLabel(p)}</span>
+        </div>
+
+        <div class="pack-meta">
+          <span>约 {mb(p.state === 'installed' && p.installedBytes ? p.installedBytes : p.sizeBytes)}</span>
+          <span class="model-id">{p.modelId}</span>
+        </div>
+
+        {#if prog}
+          <div class="bar" role="progressbar" aria-label={`${INFO[p.pack].title}下载进度`}
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct(prog)}>
+            <i style:width="{pct(prog)}%"></i>
+          </div>
+          <p class="prog-line">
+            {prog.totalBytes > 0 ? `${mb(prog.loadedBytes)} / ${mb(prog.totalBytes)}（${pct(prog)}%）` : '正在连接下载来源…'}
+          </p>
+        {/if}
+
+        {#if err}<p class="err" role="alert">{err}</p>{/if}
+
+        <div class="actions">
+          {#if busy(p.pack)}
+            <button type="button" class="btn btn-sm" onclick={() => cancel(p.pack)}>取消下载</button>
+          {:else if p.state === 'installed'}
+            <button type="button" class="btn btn-sm" class:btn-danger={confirmRemove === p.pack}
+              onclick={() => void remove(p.pack)}>
+              {confirmRemove === p.pack ? '确认删除' : '删除'}
+            </button>
+            {#if confirmRemove === p.pack}
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmRemove = null)}>不删了</button>
+            {/if}
+          {:else if p.state !== 'unsupported'}
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => void install(p.pack)}>
+              {p.state === 'failed' ? '重新安装' : '安装'}
+            </button>
+          {/if}
+        </div>
+
+        {#if p.pack === 'embedding' && p.state === 'installed' && index}
+          <div class="index-line">
+            <span>
+              {#if !index.available}
+                模型没有加载成功，搜索和问答暂时只按关键词匹配。
+              {:else if index.running}
+                正在建立索引：已完成 {index.indexed} 条，还剩 {index.pending} 条（只在空闲时进行）
+              {:else}
+                已索引 {index.indexed} 条{index.pending ? `，还有 ${index.pending} 条等空闲时处理` : ''}
+              {/if}
+            </span>
+            <button type="button" class="btn btn-ghost btn-sm" disabled={rebuilding || index.running} onclick={() => void rebuild()}>
+              {rebuilding ? '正在重建…' : '重建索引'}
+            </button>
+          </div>
+          {#if index.error}<p class="err" role="alert">{index.error}</p>{/if}
+        {/if}
+      </li>
+    {/each}
+  </ul>
+</section>
+
+<style>
+  .source { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); }
+  .source select { max-width: 300px; }
+  .packs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .pack { border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; background: var(--card); }
+  .pack-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .pack-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .pack-text strong { font-size: 14.5px; color: var(--ink); }
+  .pack-text span { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+  .state { flex: none; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--rule); color: var(--ink-2); white-space: nowrap; }
+  .state.on { background: color-mix(in srgb, var(--success, #1d6b48) 14%, transparent); color: var(--success, #1d6b48); }
+  .pack-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+  .model-id { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+  .bar { height: 4px; border-radius: 2px; overflow: hidden; margin-top: 10px; background: var(--rule); }
+  .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s ease; }
+  .prog-line { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+  .err { margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #b42318); line-height: 1.6; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .index-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule); font-size: 12.5px; color: var(--ink-2); }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>

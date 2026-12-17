@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import * as lib from './index';
 
 const FUNCTIONS = [
+  // V3b / V3c local model packs
+  'listLocalModels', 'installLocalModel', 'removeLocalModel', 'getModelDownloadSource', 'setModelDownloadSource',
+  'onLocalModelsChanged', 'getSemanticIndexStatus', 'rebuildSemanticIndex', 'onSemanticIndexChanged',
+  'transcribeLessonAudio',
   'attachArticleOriginal',
   'nextPracticePrompt', 'generatePracticePrompt', 'savePassageToShelf',
   'getVocabPlan', 'setVocabPlan', 'getVocabToday', 'markNewWordLearned',

@@ -18,7 +18,9 @@ Claude). **Only touch files you own.**
 
 The product vision is `docs/design/vision.md`. Current core tasks: `docs/tasks/core-V1.md`,
 `docs/tasks/core-V2.md`, `docs/tasks/core-V3.md` (approved 2026-12-16: Tauri shell, local
-semantic search, local speech-to-text; its new dependencies are pre-approved there).
+semantic search, local speech-to-text; its new dependencies are pre-approved there). V3a is done;
+V3b and V3c are specified in `docs/tasks/core-V3bc.md` (2026-12-17), which supersedes the V3b/V3c
+sections of core-V3.md where they differ.
 - The UI imports core functionality **only** from `src/lib/index.ts` (`import { lookup } from '../lib'`). Never deep-import `src/lib/dict/...` etc.
 - The contract is `src/lib/types.ts` + the exports of `src/lib/index.ts`. **Do not change it.** If you need a change, write it in `docs/requests/<your-role>.md` (what, why, proposed signature) and work around it until the coordinator decides.
 - **Do not install, remove or upgrade dependencies** and do not edit `package.json`. Ask in `docs/requests/` instead. Everything planned is already installed: svelte 5, vite 7, dexie, ts-fsrs, @mozilla/readability, pdfjs-dist 5, @fontsource-variable/literata, @fontsource-variable/instrument-sans, vitest 3, happy-dom, fake-indexeddb.
@@ -49,6 +51,11 @@ npm run build    # vite build
   Trae / CodeArts, and only for an account the user logged in to themselves. The browser
   never talks to those platforms directly and never holds their tokens or keys; it only
   reaches the launcher through same-origin `/gw/*`, which must keep its Host/Origin checks.
+- Exception (local model packs, `docs/tasks/core-V3bc.md`): when the user clicks 「安装」 for a pack
+  in Settings, its model files may be downloaded from `hf-mirror.com` (default) or `huggingface.co`
+  (if the user switched the source). Nothing else: no automatic or background download, no CDN for
+  the ONNX/WASM runtime (it ships with the app), and inference never touches the network. On the
+  desktop the download goes through the local data service, so the page CSP stays local-only.
 - Article content is untrusted. Never put imported text into `{@html}` / `innerHTML`. Blocks are
   plain text and render as text nodes.
 - Keep the first-load bundle small: pdf.js and Readability must be lazy (`await import(...)`).

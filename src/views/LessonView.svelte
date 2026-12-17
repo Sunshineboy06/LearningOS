@@ -16,9 +16,13 @@
     listLessonAssets,
     listLessonMarks,
     listLessons,
+    listLocalModels,
     onArticlesChanged,
     onInquiriesChanged,
     onLessonsChanged,
+    onLocalModelsChanged,
+    transcribeLessonAudio,
+    type TranscriptionProgress,
     organizeLesson,
     processLessonAsset,
     saveLastLearningLocation,
@@ -406,6 +410,70 @@
     }
   }
 
+  // V3c: local speech-to-text for recordings, available once an ASR pack is installed.
+  let asrReady = $state(false);
+  let transcribing = $state<Record<string, TranscriptionProgress>>({});
+  const transcribeAborts = new Map<string, AbortController>();
+
+  async function refreshAsr() {
+    try {
+      asrReady = (await listLocalModels()).some((m) => m.pack !== 'embedding' && m.state === 'installed');
+    } catch {
+      asrReady = false;
+    }
+  }
+
+  $effect(() => {
+    void refreshAsr();
+    const off = onLocalModelsChanged(() => void refreshAsr());
+    return () => {
+      off();
+      for (const c of transcribeAborts.values()) c.abort();
+    };
+  });
+
+  function localTranscriptOf(audio: LessonAsset): LessonAsset | undefined {
+    return assets.find((x) => x.kind === 'transcript' && x.sourceAssetId === audio.id);
+  }
+
+  function clock(seconds: number): string {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600);
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function transcribeLabel(p: TranscriptionProgress): string {
+    if (p.stage === 'loading-model') return '正在加载模型…';
+    if (p.stage === 'decoding') return '正在读取录音…';
+    if (p.stage === 'saving') return '正在保存…';
+    return p.total > 0 ? `转写中 ${clock(p.done)} / ${clock(p.total)}` : '转写中…';
+  }
+
+  async function transcribe(audio: LessonAsset) {
+    if (transcribeAborts.has(audio.id)) return;
+    const controller = new AbortController();
+    transcribeAborts.set(audio.id, controller);
+    transcribing = { ...transcribing, [audio.id]: { stage: 'loading-model', done: 0, total: 0 } };
+    error = '';
+    try {
+      await transcribeLessonAudio(audio.id, {
+        replace: localTranscriptOf(audio) !== undefined,
+        signal: controller.signal,
+        onProgress: (p) => {
+          if (!controller.signal.aborted) transcribing = { ...transcribing, [audio.id]: p };
+        }
+      });
+    } catch (e) {
+      if (!controller.signal.aborted) error = e instanceof Error ? e.message : '转写失败，请重试。';
+    } finally {
+      transcribeAborts.delete(audio.id);
+      const { [audio.id]: _done, ...rest } = transcribing;
+      transcribing = rest;
+    }
+  }
+
   async function saveBoard(verified?: boolean) {
     if (!selectedBoard) return;
     // A plain save never clears the "unsure" marks: the core moves them along with the edit.
@@ -706,7 +774,7 @@
             class:is-over={dragging}
             role="button"
             tabindex="0"
-            aria-label="添加板书照片、录音转写或课件"
+            aria-label="添加板书照片、录音、转写文本或课件"
             ondragover={(e) => { e.preventDefault(); dragging = true; }}
             ondragleave={() => (dragging = false)}
             ondrop={onDrop}
@@ -714,8 +782,8 @@
             onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && assetInput?.click()}
           >
             <Icon name="upload" size={22} />
-            <strong>{uploading ? '正在保存…' : '把板书照片、录音转写（txt / srt / vtt）、课件拖到这里'}</strong>
-            <span class="v-hint">原图原样保存，重复的文件只存一份。录音的本地转写之后会作为功能包提供。</span>
+            <strong>{uploading ? '正在保存…' : '把板书照片、录音、转写文本（txt / srt / vtt）、课件拖到这里'}</strong>
+            <span class="v-hint">原图原样保存，重复的文件只存一份。录音也可以拖进来，装了语音转写功能包就能在本机转成文字。</span>
             <input
               bind:this={assetInput}
               type="file"
@@ -740,6 +808,8 @@
                       {#if a.processState === 'done'}<span>已识别{a.verified ? ' · 已核对' : ''}</span>{/if}
                       {#if a.processState === 'failed'}<span class="bad">识别失败：{a.processError}</span>{/if}
                       {#if a.lowConfidence?.length}<span>{a.lowConfidence.length} 处看不清</span>{/if}
+                      {#if a.kind === 'audio' && localTranscriptOf(a)}<span>已有本地转写</span>{/if}
+                      {#if a.kind === 'transcript' && a.sourceAssetId}<span>本机转写{a.verified ? ' · 已核对' : ' · 待核对'}</span>{/if}
                     </span>
                   </span>
                   {#if a.kind === 'board' || a.kind === 'photo'}
@@ -750,6 +820,18 @@
                     <button type="button" class="btn btn-sm btn-ghost" onclick={() => { boardId = a.id; pane = 'board'; }}>对照</button>
                   {:else if a.kind === 'transcript'}
                     <button type="button" class="btn btn-sm btn-ghost" disabled={processing[a.id]} onclick={() => processAsset(a)}>整理分段</button>
+                  {:else if a.kind === 'audio'}
+                    {@const job = transcribing[a.id]}
+                    {#if job}
+                      <span class="transcribe-status" role="status">{transcribeLabel(job)}</span>
+                      <button type="button" class="btn btn-sm btn-ghost" onclick={() => transcribeAborts.get(a.id)?.abort()}>取消</button>
+                    {:else if asrReady}
+                      <button type="button" class="btn btn-sm" onclick={() => void transcribe(a)}>
+                        {localTranscriptOf(a) ? '重新转写' : '本地转写'}
+                      </button>
+                    {:else}
+                      <a class="btn btn-sm btn-ghost" href="#/settings?tab=local" title="在设置里安装语音转写功能包后，可以在本机把录音转成文字">安装转写功能包</a>
+                    {/if}
                   {/if}
                   <button type="button" class="icon-btn tiny" aria-label="删除素材" onclick={() => deleteLessonAsset(a.id)}>
                     <Icon name="trash" size={12} />
@@ -976,6 +1058,7 @@
     border-radius: 12px; text-align: center; color: var(--ink-2); cursor: pointer; background: var(--glass-fill); }
   .drop.is-over, .drop:hover { border-color: var(--color-cyan); color: var(--ink); }
   .asset-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; }
+  .transcribe-status { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .bad { color: var(--danger, #b42318); }
 
   .board-picker { display: flex; gap: 6px; flex-wrap: wrap; }
