@@ -25,10 +25,10 @@
 
   interface Props {
     /** Opens a memory id coming from an AI answer ("参考了 N 条学习记忆"). */
-    focusId?: string;
+    focusId?: string; spaceId?: string;
   }
 
-  let { focusId }: Props = $props();
+  let { focusId, spaceId }: Props = $props();
 
   const CATEGORY: Record<MemoryCategory, string> = {
     preference: '学习偏好', confusion: '易混概念', terminology: '专业术语', habit: '学习习惯', goal: '学习目标'
@@ -44,7 +44,8 @@
   let enabled = $state(isMemoryEnabled());
   let loading = $state(true);
   let status = $state<MemoryStatus>('confirmed');
-  let scope = $state<'all' | 'global' | string>('all');
+  let scope = $state('all');
+  $effect(() => { scope = spaceId || 'all'; });
   let query = $state('');
   let notice = $state('');
   let error = $state('');

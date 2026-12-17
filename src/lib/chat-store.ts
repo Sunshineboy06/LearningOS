@@ -382,6 +382,7 @@ function rankCitations(
 }
 
 const PAGE_BUDGET = 6000;
+const QUESTION_BUDGET = 8000;
 
 function questionNumber(value: string): number {
   if (/^\d+$/.test(value)) return Number(value);
@@ -461,7 +462,16 @@ async function readerContext(articleId: string, query: string, page?: number): P
     return { citations: rankCitations(mergePageFragments(blocks), query, page, 4) };
   }
 
-  const question = findQuestion(blocks, query, page);
+  const range = findQuestion(blocks, query, page);
+  const question: RetrievalChunk[] = [];
+  let chars = 0;
+  for (const block of range) {
+    chars += block.text.length + (question.length ? 1 : 0);
+    if (block.page! > range[0].page! + 1 || chars > QUESTION_BUDGET) break;
+    question.push(block);
+  }
+  const cut = question.length < range.length;
+  const cutNote = cut ? `（题目较长，已截取到第 ${question.at(-1)?.page ?? range[0].page} 页）` : '';
   const focus = new Set(question);
   const sources = new Map<number, RetrievalChunk[]>();
   const others: RetrievalChunk[] = [];
@@ -473,7 +483,7 @@ async function readerContext(articleId: string, query: string, page?: number): P
     if (number === page) {
       // A single oversized paragraph is indivisible. Once clipped, only the
       // explicitly requested exercise can extend the page budget.
-      if (length && length + 1 + block.text.length > PAGE_BUDGET) clipped = true;
+      if (length + (length ? 1 : 0) + block.text.length > PAGE_BUDGET && (length || cut)) clipped = true;
       if (clipped && !focus.has(block)) continue;
       length += block.text.length + (length ? 1 : 0);
     } else if (!focus.has(block)) {
@@ -488,7 +498,7 @@ async function readerContext(articleId: string, query: string, page?: number): P
   // duplicate excerpt when a question is already in the current page text.
   const citations = rankCitations(mergePageFragments(others), query, undefined, 4, true);
   const hitCount = citations.length;
-  const pages: string[] = [];
+  const pages: string[] = cut && !question.length ? [cutNote] : [];
   for (const [number, source] of sources) {
     const label = formatCitationLabel(number);
     const excerpt = source.map(b => b.text).join('\n');
@@ -500,7 +510,7 @@ async function readerContext(articleId: string, query: string, page?: number): P
     for (const block of source) {
       if (block === question[0]) lines.push('【用户指定题目开始】');
       lines.push(block.text);
-      if (block === question.at(-1)) lines.push('【用户指定题目结束】');
+      if (block === question.at(-1)) lines.push('【用户指定题目结束】' + cutNote);
     }
     pages.push(lines.join('\n'));
   }

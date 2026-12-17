@@ -169,7 +169,7 @@
   type FontFamily = 'serif' | 'sans';
   const FONT_FAMILIES: { id: FontFamily; label: string; hint: string }[] = [
     { id: 'serif', label: '衬线', hint: 'Literata' },
-    { id: 'sans', label: '无衬线', hint: 'Instrument Sans' }
+    { id: 'sans', label: '无衬线', hint: 'Nunito' }
   ];
 
   function loadFontFamily(): FontFamily {

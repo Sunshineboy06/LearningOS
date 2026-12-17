@@ -26,11 +26,13 @@
     type SyncStatus
   } from './lib';
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
+  let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
   $effect(() => {
     if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
   });
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
+  import { readOnboarding, shouldOfferOnboarding } from './components/onboarding/onboarding';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
 
   // Desktop shell (Tauri): the window has no native frame, so we draw a title bar and reserve
@@ -50,10 +52,10 @@
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
 
-  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local';
+  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local' | 'appearance';
   type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
   type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
-  type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory';
+  type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
   type Route =
     | { name: 'today' }
     | { name: 'library' }
@@ -63,12 +65,10 @@
     | { name: 'lesson'; id: string }
     | { name: 'english'; tab?: EnglishTab }
     | { name: 'exam'; id?: string; create?: boolean }
-    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string; memoryId?: string }
+    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string; memoryId?: string; spaceId?: string }
     | { name: 'review'; tab?: 'words' | 'cards' }
     | { name: 'words' }
     | { name: 'sites' }
-    | { name: 'timeline' }
-    | { name: 'analytics' }
     | { name: 'notifications' }
     | { name: 'search' }
     | { name: 'convert' }
@@ -79,7 +79,7 @@
 
   type LazyRouteName = Exclude<Route['name'], 'today'>;
 
-  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local']);
+  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local', 'appearance']);
 
   function safeDecode(value: string): string {
     try {
@@ -127,6 +127,7 @@
       if (id) {
         const tab = params.get('tab')?.trim() || undefined;
         const mode = params.get('mode')?.trim().toLowerCase() === 'sprint' ? 'sprint' : undefined;
+        if (tab === 'memory') return {name:'footprints',tab:'memory',spaceId:id};
         if (tab && mode) return { name: 'space-detail', id, tab, mode };
         if (tab) return { name: 'space-detail', id, tab };
         if (mode) return { name: 'space-detail', id, mode };
@@ -153,10 +154,10 @@
       const inquiryId = params.get('inquiry') || undefined;
       const memoryId = params.get('memory') || undefined;
       const parsedTab: FootprintsTab | undefined =
-        tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' ? tab : undefined;
+        tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' || tab === 'timeline' || tab === 'stats' ? tab : undefined;
       return {
         name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}),
-        ...(memoryId ? { memoryId } : {})
+        ...(memoryId ? { memoryId } : {}), spaceId: params.get('space') || undefined
       };
     }
     if (clean.startsWith('/footprints/notes/')) {
@@ -169,8 +170,9 @@
     }
     if (clean === '/words') return { name: 'words' };
     if (clean === '/sites') return { name: 'sites' };
-    if (clean === '/timeline') return { name: 'timeline' };
-    if (clean === '/analytics') return { name: 'analytics' };
+    if (clean === '/timeline') return { name: 'footprints', tab:'timeline' };
+    // B6: the statistics page moved into 足迹 › 成长 › 学习数据; old links land there.
+    if (clean === '/analytics') return { name: 'footprints', tab: 'stats' };
     if (clean === '/notifications') return { name: 'notifications' };
     if (clean === '/search') return { name: 'search' };
     if (clean === '/convert') return { name: 'convert' };
@@ -214,6 +216,7 @@
       const params = new URLSearchParams();
       if (r.tab && r.tab !== 'questions') params.set('tab', r.tab);
       if (r.inquiryId) params.set('inquiry', r.inquiryId);
+      if (r.spaceId) params.set('space', r.spaceId);
       if (r.memoryId) params.set('memory', r.memoryId);
       const query = params.toString();
       return query ? `/footprints?${query}` : '/footprints';
@@ -236,7 +239,7 @@
     if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'review' || r.name === 'english') return 'english';
     if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
     if (r.name === 'exam') return 'exam';
-    if (r.name === 'footprints' || r.name === 'timeline' || r.name === 'analytics') return 'footprints';
+    if (r.name === 'footprints') return 'footprints';
     if (r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
     if (r.name === 'settings' || r.name === 'privacy') return 'settings';
     return null;
@@ -268,10 +271,6 @@
         return '英语词本';
       case 'sites':
         return '发现文章';
-      case 'timeline':
-        return '学习足迹';
-      case 'analytics':
-        return '分析统计';
       case 'notifications':
         return '消息提醒';
       case 'search':
@@ -398,8 +397,6 @@
   let LoadedReview = $state<typeof import('./views/VocabView.svelte').default | null>(null);
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
-  let LoadedTimeline = $state<typeof import('./views/TimelineView.svelte').default | null>(null);
-  let LoadedAnalytics = $state<typeof import('./views/AnalyticsView.svelte').default | null>(null);
   let LoadedNotifications = $state<typeof import('./views/NotificationsView.svelte').default | null>(null);
   let LoadedSearch = $state<typeof import('./views/SearchView.svelte').default | null>(null);
   let LoadedConvert = $state<typeof import('./views/ConvertView.svelte').default | null>(null);
@@ -432,10 +429,6 @@
         return LoadedWords !== null;
       case 'sites':
         return LoadedSites !== null;
-      case 'timeline':
-        return LoadedTimeline !== null;
-      case 'analytics':
-        return LoadedAnalytics !== null;
       case 'notifications':
         return LoadedNotifications !== null;
       case 'search':
@@ -488,12 +481,6 @@
           break;
         case 'sites':
           LoadedSites = (await import('./views/SitesView.svelte')).default;
-          break;
-        case 'timeline':
-          LoadedTimeline = (await import('./views/TimelineView.svelte')).default;
-          break;
-        case 'analytics':
-          LoadedAnalytics = (await import('./views/AnalyticsView.svelte')).default;
           break;
         case 'notifications':
           LoadedNotifications = (await import('./views/NotificationsView.svelte')).default;
@@ -758,9 +745,7 @@
   ];
 
   const utilityNav: Destination[] = [
-    { name: 'review', label: '复习', icon: 'review', hash: '#/review' },
-    { name: 'search', label: '检索', icon: 'search', hash: '#/search' },
-    { name: 'convert', label: '文档转换', icon: 'convert', hash: '#/convert' }
+    { name: 'search', label: '检索', icon: 'search', hash: '#/search' }
   ];
 
   interface SubTab {
@@ -772,24 +757,21 @@
   }
 
   const englishTabs: SubTab[] = [
-    { key: 'library', name: 'library', label: '书架', icon: 'library', hash: '#/reading' },
-    { key: 'sites', name: 'sites', label: '发现', icon: 'compass', hash: '#/sites' },
-    { key: 'words', name: 'words', label: '词本', icon: 'words', hash: '#/words' },
-    { key: 'review', name: 'review', label: '背单词', icon: 'review', hash: '#/review' },
-    { key: 'english', name: 'english', label: '训练', icon: 'pen', hash: '#/english' }
+    { key: 'read', name:'library', label:'读', icon:'library', hash:'#/reading' },
+    { key: 'vocab', name:'words', label:'词', icon:'words', hash:'#/words' },
+    { key: 'english', name:'english', label:'练', icon:'pen', hash:'#/english' }
   ];
 
   const footprintTabs: SubTab[] = [
-    { key: 'questions', name: 'footprints', label: '我的问题', icon: 'question', hash: '#/footprints' },
-    { key: 'insights', name: 'footprints', label: '洞察与成长', icon: 'brain', hash: '#/footprints?tab=insights' },
-    { key: 'notes', name: 'footprints', label: '知识库', icon: 'note', hash: '#/footprints?tab=notes' },
-    { key: 'memory', name: 'footprints', label: '学习记忆', icon: 'bookmark', hash: '#/footprints?tab=memory' },
-    { key: 'timeline', name: 'timeline', label: '时间线', icon: 'timeline', hash: '#/timeline' },
-    { key: 'analytics', name: 'analytics', label: '统计', icon: 'analytics', hash: '#/analytics' }
+    { key:'questions', name:'footprints', label:'问题', icon:'question', hash:'#/footprints' },
+    { key:'notes', name:'footprints', label:'知识库', icon:'note', hash:'#/footprints?tab=notes' },
+    { key:'insights', name:'footprints', label:'成长', icon:'brain', hash:'#/footprints?tab=insights' }
   ];
 
   let activeSubTabKey = $derived.by(() => {
-    if (route.name === 'footprints') return route.tab ?? 'questions';
+    if (route.name === 'footprints') return !route.tab || route.tab === 'questions' ? 'questions' : route.tab === 'notes' ? 'notes' : 'insights';
+    if (route.name === 'library' || route.name === 'sites') return 'read';
+    if (route.name === 'review' || route.name === 'words') return 'vocab';
     return route.name;
   });
 
@@ -826,7 +808,16 @@
       .catch(() => {
         void refreshNavCounts();
         void refreshAlerts(false);
-      });
+      })
+      .then(() => {
+        // Ask only on the home page: a deep link (import, a shared article) goes straight there.
+        if (readOnboarding() || untrack(() => route.name) !== 'today') return false;
+        return import('./components/onboarding/existing').then((m) => shouldOfferOnboarding(m.existingData));
+      })
+      .then((offer) => {
+        if (alive && offer) onboardingModule = import('./components/onboarding/Onboarding.svelte');
+      })
+      .catch(() => {});
 
     void getCurrentUser()
       .then((u) => {
@@ -1057,6 +1048,17 @@
           </a>
         {/each}
       </nav>
+      {#if currentSection === 'english' && activeSubTabKey !== 'english'}
+        <nav class="reading-tabs inner-tabs" aria-label="英语功能">
+          {#if activeSubTabKey === 'read'}
+            <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>书架</a>
+            <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>发现</a>
+          {:else}
+            <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>词本</a>
+            <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>背单词</a>
+          {/if}
+        </nav>
+      {/if}
     {/if}
     {#if route.name === 'today'}
       <TodayView
@@ -1118,10 +1120,6 @@
       <LoadedWords onOpenArticle={(id) => openArticle(id)} />
     {:else if route.name === 'sites' && LoadedSites}
       <LoadedSites />
-    {:else if route.name === 'timeline' && LoadedTimeline}
-      <LoadedTimeline onNavigate={navigate} />
-    {:else if route.name === 'analytics' && LoadedAnalytics}
-      <LoadedAnalytics onNavigate={navigate} onOpenSpace={openSpace} />
     {:else if route.name === 'notifications' && LoadedNotifications}
       <LoadedNotifications
         onNavigate={navigate}
@@ -1179,7 +1177,7 @@
         tab={route.tab ?? 'questions'}
         noteId={route.noteId}
         inquiryId={route.inquiryId}
-        memoryId={route.memoryId}
+        memoryId={route.memoryId} spaceId={route.spaceId}
         onNavigate={navigate}
         onOpenArticle={openArticle}
         onGoSettings={goToSettings}
@@ -1199,6 +1197,14 @@
       {#if paletteOpen}
         <button class="companion-hint" onclick={() => {paletteOpen = false; paletteModule = undefined;}}>快速跳转加载失败，点击关闭后重试</button>
       {/if}
+    {/await}
+  {/if}
+
+  {#if onboardingModule}
+    <!-- C1/C2: first-run guide, only for someone with no courses, own materials or AI yet. -->
+    {#await onboardingModule then module}
+      {@const Onboarding = module.default}
+      <Onboarding onNavigate={navigate} onDone={() => (onboardingModule = undefined)} />
     {/await}
   {/if}
 
@@ -1588,4 +1594,7 @@
       box-shadow: 0 0 0 1.5px var(--paper);
     }
   }
+  .reading-tabs.inner-tabs { padding-top:10px; gap:6px; justify-content:flex-start; }
+  .inner-tabs a { padding:5px 14px; border:0; border-radius:10px; }
+  .inner-tabs a[aria-current] { background:var(--green-wash); }
 </style>

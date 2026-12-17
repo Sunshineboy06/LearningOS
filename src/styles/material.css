@@ -1,0 +1,140 @@
+/* ---------- Material layer (user, 2026-12-18: 简洁、透明、一体、少线条、圆角圆滑) ----------
+ * One frosted sheet over a soft sky wash, on every view except the reader:
+ * - the page is a quiet blue gradient, so translucent panels have something to show through;
+ * - the sidebar and panels are frosted white with a white hairline instead of grey borders,
+ *   and the sidebar has no dividing line, so the side and the content read as one surface;
+ * - separators inside panels (everything drawn with --rule) fade to a whisper, so sections
+ *   are told apart by spacing rather than lines;
+ * - panels and controls get larger radii, with continuous (squircle-like) corners where the
+ *   engine supports corner-shape.
+ * The reader keeps its solid paper for long-form prose.
+ *
+ * App.svelte paints the sidebar with an opaque fill in scoped CSS. The overrides here raise their
+ * specificity with `html .app-shell:not(.is-reader) …` so they win over the component's rule.
+ */
+
+:root,
+[data-theme='light'] {
+  --mat-wash: linear-gradient(130deg, #dbe9f8 0%, #f1f5fb 48%, #e0eafa 100%);
+  --mat-glow: radial-gradient(ellipse 55% 45% at 88% -5%, rgba(155, 209, 248, 0.42), transparent 70%);
+  --mat-fill: rgba(255, 255, 255, 0.62);
+  --mat-fill-hover: rgba(255, 255, 255, 0.78);
+  --mat-edge: rgba(255, 255, 255, 0.92);
+  --mat-side: rgba(255, 255, 255, 0.42);
+  --mat-rule: rgba(19, 57, 106, 0.075);
+  --mat-rule-strong: rgba(19, 57, 106, 0.14);
+  /* Inputs and quiet controls sit in a soft well instead of a drawn box. */
+  --mat-well: rgba(19, 57, 106, 0.05);
+  --mat-active: rgba(255, 255, 255, 0.9);
+  --mat-lift: 0 1px 2px rgba(19, 57, 106, 0.03), 0 12px 32px -16px rgba(19, 57, 106, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --mat-wash: linear-gradient(130deg, #0c1728 0%, #122239 50%, #0e1b30 100%);
+    --mat-glow: radial-gradient(ellipse 55% 45% at 88% -5%, rgba(64, 112, 180, 0.28), transparent 70%);
+    --mat-fill: rgba(24, 40, 66, 0.58);
+    --mat-fill-hover: rgba(28, 46, 76, 0.74);
+    --mat-edge: rgba(143, 179, 227, 0.16);
+    --mat-side: rgba(16, 28, 48, 0.5);
+    --mat-rule: rgba(143, 179, 227, 0.1);
+    --mat-rule-strong: rgba(143, 179, 227, 0.2);
+    --mat-well: rgba(143, 179, 227, 0.08);
+    --mat-active: rgba(52, 80, 122, 0.7);
+    --mat-lift: 0 1px 2px rgba(0, 0, 0, 0.2), 0 14px 34px -18px rgba(0, 0, 0, 0.55);
+  }
+}
+
+[data-theme='dark'] {
+  --mat-wash: linear-gradient(130deg, #0c1728 0%, #122239 50%, #0e1b30 100%);
+  --mat-glow: radial-gradient(ellipse 55% 45% at 88% -5%, rgba(64, 112, 180, 0.28), transparent 70%);
+  --mat-fill: rgba(24, 40, 66, 0.58);
+  --mat-fill-hover: rgba(28, 46, 76, 0.74);
+  --mat-edge: rgba(143, 179, 227, 0.16);
+  --mat-side: rgba(16, 28, 48, 0.5);
+  --mat-rule: rgba(143, 179, 227, 0.1);
+  --mat-rule-strong: rgba(143, 179, 227, 0.2);
+  --mat-well: rgba(143, 179, 227, 0.08);
+  --mat-active: rgba(52, 80, 122, 0.7);
+  --mat-lift: 0 1px 2px rgba(0, 0, 0, 0.2), 0 14px 34px -18px rgba(0, 0, 0, 0.55);
+}
+
+/* The shell: gradient wash, translucent glass, faint separators, rounder corners. */
+html .app-shell.app-shell:not(.is-reader) {
+  --glass-fill: var(--mat-fill);
+  --glass-fill-hover: var(--mat-fill-hover);
+  --glass-edge: var(--mat-edge);
+  --glass-edge-hover: var(--mat-edge);
+  --glass-blur: 22px;
+  --rule: var(--mat-rule);
+  --rule-strong: var(--mat-rule-strong);
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-sm: 10px;
+  background: var(--mat-glow), var(--mat-wash);
+  background-attachment: fixed;
+}
+
+/* Sidebar: frosted, no dividing line, no inner rules; the current page is a white pill. */
+html .app-shell:not(.is-reader) .topbar.topbar {
+  background: var(--mat-side);
+  backdrop-filter: blur(24px) saturate(1.15);
+  -webkit-backdrop-filter: blur(24px) saturate(1.15);
+  border-right-color: transparent;
+}
+html .app-shell:not(.is-reader) .topbar :is(.nav-group.is-quiet, .utilities) {
+  border-top-color: transparent;
+}
+html .app-shell:not(.is-reader) .topbar .jump.jump {
+  background: var(--mat-well);
+  border-radius: var(--radius-control);
+}
+html .app-shell:not(.is-reader) .topbar .destination.destination {
+  border-radius: var(--radius-control);
+}
+html .app-shell:not(.is-reader) .topbar .destination.destination[aria-current] {
+  background: var(--mat-active);
+  box-shadow: 0 1px 2px rgba(19, 57, 106, 0.06), 0 6px 16px -10px rgba(19, 57, 106, 0.22);
+}
+
+/* Panels float a little instead of being outlined. */
+html .app-shell:not(.is-reader) .tile-card.tile-card {
+  box-shadow: var(--mat-lift);
+}
+
+/* Inputs sit in a soft well instead of a drawn box; focus lights them up. */
+html .app-shell:not(.is-reader) :is(.field-input, .field-textarea, .field-select) {
+  background: var(--mat-well);
+  border-color: transparent;
+  border-radius: var(--radius-control);
+}
+html .app-shell:not(.is-reader) :is(.field-input, .field-textarea, .field-select):focus {
+  background: var(--paper-2);
+  border-color: var(--color-cyan);
+}
+
+/* Secondary buttons: a whisper of lift so they stay findable on frosted panels. */
+html .app-shell:not(.is-reader) .btn:not(.btn-primary, .btn-ghost, .btn-danger) {
+  background: var(--mat-fill-hover);
+  box-shadow: 0 1px 2px rgba(19, 57, 106, 0.08);
+}
+
+/* Continuous corners where supported: the curve eases into the straight edge instead of
+   meeting it at a seam, which is what makes a corner read as 圆滑. A squircle at the same
+   radius looks tighter, so the radius grows with it. */
+@supports (corner-shape: squircle) {
+  html .app-shell.app-shell:not(.is-reader) {
+    --radius-card: 26px;
+  }
+  html .app-shell:not(.is-reader) :is(.tile-card, .today-head) {
+    corner-shape: superellipse(1.6);
+  }
+  /* The sky stage and the shade inherit the radius but not the shape. */
+  html .app-shell:not(.is-reader) .today-page .today-head :is(.air-stage, .air-stage *),
+  html .app-shell:not(.is-reader) .today-page .today-head::before {
+    corner-shape: superellipse(1.6);
+  }
+  html .app-shell:not(.is-reader) :is(.btn, .field-input, .field-textarea, .field-select, .destination, .jump) {
+    corner-shape: superellipse(1.6);
+  }
+}

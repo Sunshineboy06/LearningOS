@@ -1,10 +1,13 @@
 <script lang="ts">
   // Context-aware AI study companion used beside lessons and exam plans. Every question is also
   // filed as an Inquiry by the core layer, so it shows up later in 足迹.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     AiError,
     createChatSession,
+    getArticle,
+    getExamPlan,
+    getLesson,
     listChatMessages,
     listChatSessions,
     listMemories,
@@ -20,6 +23,11 @@
     type ThinkingMode
   } from '../lib';
   import { aiReady } from './aiReady';
+  import ChatWelcome, {
+    quickGroupForArticle,
+    type QuickGroup,
+    type WelcomeSpec
+  } from './ChatWelcome.svelte';
   import Icon from './Icon.svelte';
   import SafeMarkdown from './SafeMarkdown.svelte';
   import ThinkingModePicker from './ThinkingModePicker.svelte';
@@ -59,7 +67,6 @@
     contextLabel,
     onOpenCitation,
     sessionTitle,
-    emptyHint,
     allowImages = false,
     onGoSettings,
     onClose,
@@ -68,6 +75,12 @@
 
   let session = $state<ChatSession | null>(null);
   let messages = $state<ChatMessage[]>([]);
+  // Welcome line: shown above an empty conversation and kept once the first message is sent.
+  let showWelcome = $state(false);
+  let welcomeFrozen = $state<WelcomeSpec | null>(null);
+  let welcomeSeq = 0;
+  let loadedTitle = $state('');
+  let loadedArticle = $state<{ title: string; group: QuickGroup } | null>(null);
   let thinkingMode = $state<ThinkingMode>(loadThinkingMode());
   let input = $state('');
   let sending = $state(false);
@@ -91,25 +104,94 @@
     return onMemoryChanged(() => void loadMemories());
   });
 
-  function matches(s: ChatSession): boolean {
-    if (lessonId) return s.lessonId === lessonId;
-    if (examPlanId) return s.examPlanId === examPlanId;
-    return false;
-  }
-
-  async function load() {
-    const sessions = await listChatSessions(spaceId ? { spaceId } : {});
-    const found = sessions.filter(matches).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+  async function load(
+    sid: string | undefined,
+    lid: string | undefined,
+    eid: string | undefined
+  ) {
+    const seq = ++welcomeSeq;
+    const sessions = await listChatSessions(sid ? { spaceId: sid } : {});
+    const found = sessions
+      .filter((s) => (lid ? s.lessonId === lid : eid ? s.examPlanId === eid : false))
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+    const rows = found ? await listChatMessages(found.id) : [];
+    if (seq !== welcomeSeq) return;
     session = found;
-    messages = found ? await listChatMessages(found.id) : [];
+    messages = rows;
+    showWelcome = rows.length === 0;
+    welcomeFrozen = null;
     await tick();
     scrollDown();
   }
 
+  // Re-run only when the actual target changes; parent refreshes with the same ids must not reset the chat.
+  let targetKey = $derived(`${spaceId ?? ''}\u0000${lessonId ?? ''}\u0000${examPlanId ?? ''}`);
+  let resourceKey = $derived(`${lessonId ?? ''}\u0000${examPlanId ?? ''}\u0000${articleId ?? ''}`);
+
+  // Load the lesson / exam / material name for the welcome line.
   $effect(() => {
-    void lessonId;
-    void examPlanId;
-    void load();
+    void resourceKey;
+    const lid = untrack(() => lessonId);
+    const eid = untrack(() => examPlanId);
+    const aid = untrack(() => articleId);
+    let cancelled = false;
+    loadedTitle = '';
+    loadedArticle = null;
+    if (!lid && !eid && !aid) return;
+    void (async () => {
+      try {
+        if (lid) {
+          const lesson = await getLesson(lid);
+          if (!cancelled && lesson) loadedTitle = lesson.title;
+        } else if (eid) {
+          const plan = await getExamPlan(eid);
+          if (!cancelled && plan) loadedTitle = plan.title;
+        } else if (aid) {
+          const article = await getArticle(aid);
+          if (!cancelled && article) loadedArticle = { title: article.title, group: quickGroupForArticle(article) };
+        }
+      } catch {
+        // Fall back to the title carried by sessionTitle.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function fallbackTitle(): string {
+    const raw = sessionTitle ?? '';
+    if (examPlanId) return raw.replace(/\s*·\s*备考\s*$/, '').trim();
+    const parts = raw.split('·').map((s) => s.trim()).filter(Boolean);
+    return parts[parts.length - 1] ?? '';
+  }
+
+  let liveWelcome: WelcomeSpec | null = $derived.by(() => {
+    if (!showWelcome) return null;
+    if (lessonId) {
+      return { kind: 'lesson', title: loadedTitle || fallbackTitle(), materialGroup: 'textbook' };
+    }
+    if (examPlanId) {
+      return { kind: 'exam', title: loadedTitle || fallbackTitle(), materialGroup: 'exam' };
+    }
+    if (articleId) {
+      return {
+        kind: 'reader',
+        title: loadedArticle?.title || fallbackTitle(),
+        page,
+        materialGroup: loadedArticle?.group ?? 'textbook'
+      };
+    }
+    return { kind: 'free', materialGroup: 'free' };
+  });
+  let welcomeSpec: WelcomeSpec | null = $derived(welcomeFrozen ?? liveWelcome);
+
+  $effect(() => {
+    void targetKey;
+    const sid = untrack(() => spaceId);
+    const lid = untrack(() => lessonId);
+    const eid = untrack(() => examPlanId);
+    void load(sid, lid, eid);
     return onChatChanged(() => {
       if (!sending && session) void listChatMessages(session.id).then((m) => (messages = m));
     });
@@ -133,8 +215,8 @@
     if (fileInput) fileInput.value = '';
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(custom?: string) {
+    const text = (custom ?? input).trim();
     if (!text || sending) return;
     ready = aiReady();
     if (!ready) {
@@ -152,8 +234,12 @@
         return;
       }
     }
+    // Once the user speaks, the opening line and its quick questions stay as they were.
+    if (showWelcome && !welcomeFrozen && liveWelcome) {
+      welcomeFrozen = liveWelcome;
+    }
     const sentAttachments = attachments;
-    input = '';
+    if (custom === undefined) input = '';
     attachments = [];
     pendingText = text;
     streaming = '';
@@ -228,8 +314,13 @@
   {#if tools}<div class="tools">{@render tools()}</div>{/if}
 
   <div class="log" bind:this={listEl}>
-    {#if messages.length === 0 && !pendingText}
-      <p class="v-hint empty">{emptyHint}</p>
+    {#if welcomeSpec}
+      <ChatWelcome
+        spec={welcomeSpec}
+        speaker={title}
+        disabled={sending}
+        onAsk={(question) => void send(question)}
+      />
     {/if}
     {#each messages as msg (msg.id)}
       <div class="msg" class:is-user={msg.role === 'user'}>
@@ -237,7 +328,7 @@
           <p class="user-text">{msg.content}</p>
           {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
         {:else}
-          <SafeMarkdown source={msg.content} compact={true} />
+          <div class="font-talk"><SafeMarkdown source={msg.content} compact={true} /></div>
           {#if msg.citations?.length}
             <div class="sources" aria-label="出处">
               <span class="sources-label">出处</span>
@@ -273,7 +364,7 @@
     {#if pendingText}
       <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
       <div class="msg">
-        {#if streaming}<SafeMarkdown source={streaming} compact={true} />{:else}<p class="v-hint">正在思考…</p>{/if}
+        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} /></div>{:else}<p class="v-hint">正在思考…</p>{/if}
       </div>
     {/if}
   </div>
@@ -322,7 +413,7 @@
       {#if sending}
         <button type="button" class="btn btn-sm" onclick={() => abort?.abort()}><Icon name="stop" size={12} />停止</button>
       {:else}
-        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim()} onclick={send}>发送</button>
+        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim()} onclick={() => void send()}>发送</button>
       {/if}
     </div>
   </footer>
@@ -334,7 +425,6 @@
   .head strong { font-size: 14.5px; color: var(--ink); margin-right: auto; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; }
   .log { flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-  .empty { margin: 6px 0; }
   .msg { font-size: 14px; line-height: 1.65; color: var(--ink); }
   .msg.is-user { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
   .user-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

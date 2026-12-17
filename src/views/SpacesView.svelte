@@ -503,8 +503,8 @@
                   type="button"
                   class="goal-pill is-sprint"
                   class:is-urgent={daysLeft <= 14}
-                  title="进入考试冲刺总览"
-                  onclick={() => onOpenSpace(sp.id, 'overview', 'sprint')}
+                  title="查看课程总览与考试"
+                  onclick={() => onOpenSpace(sp.id, 'overview')}
                 >
                   <Icon name="calendar" size={12} />
                   {#if daysLeft > 0}
@@ -715,9 +715,9 @@
 
         <div class="form-field">
           {#if editingSpace}
-            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview', 'sprint')}>设置考试</button>
+            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview')}>设置考试</button>
           {:else}
-            <p>创建后，在课程的「考试冲刺」中设置考试。</p>
+            <p>创建后，在课程总览里添加考试。</p>
           {/if}
         </div>
 

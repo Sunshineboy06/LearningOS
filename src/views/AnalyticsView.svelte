@@ -19,11 +19,27 @@
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
-    onNavigate: (hash: string) => void;
-    onOpenSpace: (id: string, tab?: string) => void;
+    onNavigate?: (hash: string) => void;
+    onOpenSpace?: (id: string, tab?: string) => void;
+    /**
+     * B6: the standalone statistics page is gone. Its parts live elsewhere:
+     * - 'growth' → 足迹 › 成长 (trend and accuracy, course mastery, weekly report);
+     * - 'ai'     → 设置 › AI › 高级 (AI usage and performance).
+     * 'all' keeps the old full page for any caller that still mounts it directly.
+     */
+    part?: 'all' | 'growth' | 'ai';
   }
 
-  let { onNavigate, onOpenSpace }: Props = $props();
+  let {
+    onNavigate = (hash: string) => { location.hash = hash; },
+    onOpenSpace = (id: string, tab?: string) => {
+      location.hash = `#/spaces/${encodeURIComponent(id)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`;
+    },
+    part = 'all'
+  }: Props = $props();
+  let embedded = $derived(part !== 'all');
+  let showGrowth = $derived(part !== 'ai');
+  let showAi = $derived(part !== 'growth');
 
   const WINDOWS: Array<{ days: 7 | 30 | 90; label: string }> = [
     { days: 7, label: '近 7 天' },
@@ -357,14 +373,21 @@
   }
 </script>
 
-<div class="page">
+<div class="page" class:is-embedded={embedded}>
   <header class="page-head">
-    <div class="head-main">
-      <h1 class="page-title">分析统计</h1>
-      <p class="page-subtitle">
-        汇总各课程掌握度、每日学习趋势、错题分布与本地 AI 用量成本，一键生成学习周报。
-      </p>
-    </div>
+    {#if !embedded}
+      <div class="head-main">
+        <h1 class="page-title">分析统计</h1>
+        <p class="page-subtitle">
+          汇总各课程掌握度、每日学习趋势、错题分布与本地 AI 用量成本，一键生成学习周报。
+        </p>
+      </div>
+    {:else if part === 'growth'}
+      <h2 class="embedded-title">学习数据</h2>
+    {:else}
+      <!-- part="ai": the card below carries the heading; only the window picker sits above it. -->
+      <span class="embedded-title is-label">统计范围</span>
+    {/if}
 
     <div class="head-controls">
       <div class="window-tabs" role="group" aria-label="统计时间窗口">
@@ -380,9 +403,11 @@
           </button>
         {/each}
       </div>
-      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/timeline')}>
-        学习足迹
-      </button>
+      {#if !embedded}
+        <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/timeline')}>
+          学习足迹
+        </button>
+      {/if}
     </div>
   </header>
 
@@ -393,6 +418,7 @@
   {#if loading && !overview}
     <div class="tile-card loading-box" role="status">正在统计近 {windowDays} 天学习数据…</div>
   {:else if overview}
+    {#if part === 'all'}
     <!-- Top KPI cards -->
     <section class="kpi-grid" aria-label="核心学情指标">
       <article class="kpi-card">
@@ -443,7 +469,9 @@
         <span class="kpi-sub">资料 {overview.materialsCount} 份 · 摘录 {overview.capturesCount} 条</span>
       </article>
     </section>
+    {/if}
 
+    {#if showGrowth}
     <!-- Dual-axis SVG trend chart -->
     <section class="tile-card section-card" aria-labelledby="trend-heading">
       <div class="card-head">
@@ -582,7 +610,7 @@
     </section>
 
     <!-- Two-column middle row: Spaces mastery & Wrong question distribution -->
-    <div class="two-col">
+    <div class="two-col" class:is-single={part !== 'all'}>
       <!-- Spaces mastery & weak points -->
       <section class="tile-card section-card" aria-labelledby="spaces-heading">
         <div class="card-head">
@@ -648,6 +676,7 @@
         {/if}
       </section>
 
+      {#if part === 'all'}
       <!-- Wrong question distribution -->
       <section class="tile-card section-card" aria-labelledby="wrong-heading">
         <div class="card-head">
@@ -730,8 +759,11 @@
           {/if}
         {/if}
       </section>
+      {/if}
     </div>
+    {/if}
 
+    {#if showAi}
     <!-- AI usage analytics by model & feature -->
     <section class="tile-card section-card" aria-labelledby="ai-usage-heading">
       <div class="card-head">
@@ -843,7 +875,9 @@
         </div>
       {/if}
     </section>
+    {/if}
 
+    {#if showGrowth}
     <!-- One-click Weekly Report generator -->
     <section class="tile-card section-card report-card" aria-labelledby="report-heading">
       <div class="card-head">
@@ -942,6 +976,7 @@
         </div>
       {/if}
     </section>
+    {/if}
   {/if}
 </div>
 
@@ -954,6 +989,29 @@
     display: flex;
     flex-direction: column;
     gap: 20px;
+  }
+
+  /* Embedded in 足迹 › 成长 or 设置 › AI › 高级: the host page owns the gutter and the title. */
+  .page.is-embedded {
+    max-width: none;
+    padding: 0;
+    gap: 16px;
+  }
+
+  .page.is-embedded .page-head {
+    align-items: center;
+  }
+
+  .embedded-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .embedded-title.is-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
   }
 
   .page-head {
@@ -1254,6 +1312,10 @@
   }
 
   /* Two column grid */
+  .two-col.is-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .two-col {
     display: grid;
     grid-template-columns: 1.35fr 1fr;

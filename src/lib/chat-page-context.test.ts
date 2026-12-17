@@ -118,3 +118,32 @@ it('merges short fragments only within a page and keeps the first block index', 
   expect(chunks.slice(3).map(c => c.page)).toEqual([2, 2]);
   expect(chunks.every(c => c.text.length <= 600)).toBe(true);
 });
+
+it('limits a 42-page Methods section to the starting and following pages', async () => {
+  const pages = Array.from({ length: 42 }, (_, i) => [
+    i === 0 ? '3. Methods' : i === 41 ? '4. Results' : 'chapter-page-' + (i + 1) + ':',
+    'material '.repeat(78)
+  ]);
+  const a = await pdf(...pages);
+  const { prompt, citations } = await ask(a.id, '第3题怎么做', 1);
+  expect(prompt.length).toBeLessThan(15000);
+  expect(prompt).toContain('chapter-page-2:');
+  expect(prompt).toContain('（题目较长，已截取到第 2 页）');
+  expect(prompt).not.toMatch(/chapter-page-(?!2:)|4\. Results/);
+  expect(citations.map(c => c.page)).toEqual([1, 2]);
+});
+
+it('stops at a whole paragraph before the 8000-character question limit', async () => {
+  const a = await pdf(['1.条件', '甲'.repeat(5500)], ['乙'.repeat(2400), '丙'.repeat(200), '2.新题']);
+  const { prompt } = await ask(a.id, '第一题', 1);
+  expect(prompt).toContain('乙'.repeat(2400));
+  expect(prompt).not.toContain('丙');
+  expect(prompt).toContain('（题目较长，已截取到第 2 页）');
+});
+
+it('does not mark a complete question ending before page three as truncated', async () => {
+  const a = await pdf(['1.条件'], ['求期望'], ['2.新题']);
+  const { prompt } = await ask(a.id, '第一题', 1);
+  expect(prompt).toContain('求期望');
+  expect(prompt).not.toContain('题目较长');
+});

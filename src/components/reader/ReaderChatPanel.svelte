@@ -4,6 +4,7 @@
     AiError,
     aiConfigured,
     chatMessageToFlashcard,
+    getArticle,
     getMonthlyAiUsage,
     getOrCreateArticleChatSession,
     isMemoryEnabled,
@@ -23,6 +24,11 @@
     type LongTermMemory,
     type ThinkingMode
   } from '../../lib';
+  import ChatWelcome, {
+    quickGroupForArticle,
+    type QuickGroup,
+    type WelcomeSpec
+  } from '../ChatWelcome.svelte';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
@@ -47,15 +53,19 @@
     onGoSettings
   }: Props = $props();
 
-  const QUICK_PROMPTS = [
-    '用中文概括本段或本页的核心观点',
-    '解释文中关键学术术语与概念关系',
-    '帮我梳理作者的论证结构并提炼要点'
-  ];
-
   let session = $state<ChatSession | null>(null);
   let messages = $state<ChatMessage[]>([]);
   let loadingSession = $state(true);
+
+  // Welcome line: only shown in the UI (never stored or sent), built locally from the scene.
+  interface WelcomeArticleMeta {
+    title: string;
+    group: QuickGroup;
+  }
+  let welcomeArticle = $state<WelcomeArticleMeta | null>(null);
+  let welcomeArticleSeq = 0;
+  let showWelcome = $state(false);
+  let welcomeFrozen = $state<WelcomeSpec | null>(null);
 
   let sourceMode = $state<ChatSourceMode>('material_assisted');
   let thinkingMode = $state<ThinkingMode>(loadThinkingMode());
@@ -99,6 +109,40 @@
 
   let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
+
+  // Re-run only when the actual target changes; parent re-renders with the same ids must not reset the chat.
+  let sessionKey = $derived(`${articleId}\u0000${spaceId ?? ''}`);
+  let welcomeArticleKey = $derived(articleId);
+
+  // Load the material's title/type for the welcome line alongside the session.
+  $effect(() => {
+    const targetId = welcomeArticleKey;
+    const seq = ++welcomeArticleSeq;
+    welcomeArticle = null;
+    if (!targetId) return;
+    void getArticle(targetId)
+      .then((article) => {
+        if (seq !== welcomeArticleSeq) return;
+        welcomeArticle = article
+          ? { title: article.title, group: quickGroupForArticle(article) }
+          : null;
+      })
+      .catch(() => {
+        if (seq === welcomeArticleSeq) welcomeArticle = null;
+      });
+  });
+
+  let liveWelcome: WelcomeSpec | null = $derived.by(() => {
+    if (!showWelcome) return null;
+    if (sourceMode === 'chat') return { kind: 'free', materialGroup: 'free' };
+    return {
+      kind: 'reader',
+      title: welcomeArticle?.title ?? '',
+      page: currentPage,
+      materialGroup: welcomeArticle?.group ?? 'textbook'
+    };
+  });
+  let welcomeSpec: WelcomeSpec | null = $derived(welcomeFrozen ?? liveWelcome);
 
   // Chips in the composer bar: a long label, plus a short one for a narrow panel.
   let materialLabel = $derived(
@@ -251,8 +295,9 @@
 
   // Load or switch session when articleId / spaceId changes
   $effect(() => {
-    const targetArticleId = articleId;
-    const targetSpaceId = spaceId;
+    void sessionKey;
+    const targetArticleId = untrack(() => articleId);
+    const targetSpaceId = untrack(() => spaceId);
     const seq = ++sessionLoadSeq;
 
     untrack(() => {
@@ -265,6 +310,8 @@
       loadingSession = true;
       autoFollow = true;
       showJump = false;
+      showWelcome = false;
+      welcomeFrozen = null;
     });
 
     void refreshMemoryCount(targetSpaceId);
@@ -280,6 +327,8 @@
         const rows = await listChatMessages(s.id);
         if (seq !== sessionLoadSeq) return;
         messages = rows;
+        showWelcome = rows.length === 0;
+        welcomeFrozen = null;
         loadingSession = false;
         await tick();
         scrollToBottom(true);
@@ -340,6 +389,11 @@
         errorBanner = err instanceof Error ? err.message : '无法创建对话会话';
         return;
       }
+    }
+
+    // Once the user speaks, the opening line and its quick questions stay as they were.
+    if (showWelcome && !welcomeFrozen && liveWelcome) {
+      welcomeFrozen = liveWelcome;
     }
 
     if (!customPrompt) {
@@ -551,31 +605,15 @@
         <div class="empty-state">
           <p class="empty-desc">正在加载伴读会话…</p>
         </div>
-      {:else if messages.length === 0 && !sending}
-        <div class="empty-state">
-          <div class="empty-icon" aria-hidden="true">
-            <Icon name="sparkles" size={20} />
-          </div>
-          <p class="empty-title">随时提问，边读边消化</p>
-          <p class="empty-desc">
-            {sourceMode === 'material_assisted'
-              ? '已开启「结合当前材料」：回答会自动检索本文片段并附上可跳转的页码与段落引用。'
-              : '当前为「自由问答」：适合延伸概念、跨课程对比与通用答疑。'}
-          </p>
-          <div class="quick-prompts">
-            {#each QUICK_PROMPTS as prompt (prompt)}
-              <button
-                type="button"
-                class="quick-chip"
-                disabled={!hasUsableAi || budgetBlocked}
-                onclick={() => void handleSend(prompt)}
-              >
-                {prompt}
-              </button>
-            {/each}
-          </div>
-        </div>
       {:else}
+        {#if welcomeSpec}
+          <ChatWelcome
+            spec={welcomeSpec}
+            speaker="伴读助手"
+            disabled={!hasUsableAi || budgetBlocked || sending}
+            onAsk={(question) => void handleSend(question)}
+          />
+        {/if}
         {#each messages as msg (msg.id)}
           <article class="msg-item" class:is-user={msg.role === 'user'} class:is-assistant={msg.role === 'assistant'}>
             <div class="msg-meta">
@@ -976,54 +1014,11 @@
     gap: 8px;
   }
 
-  .empty-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    background: var(--green-wash);
-    color: var(--green-800);
-  }
-
-  .empty-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
   .empty-desc {
     font-size: 12.5px;
     color: var(--ink-3);
     line-height: 1.55;
     max-width: 28ch;
-  }
-
-  .quick-prompts {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 100%;
-    margin-top: 6px;
-  }
-
-  .quick-chip {
-    text-align: left;
-    padding: 8px 11px;
-    border-radius: 9px;
-    border: 0;
-    background: var(--paper-2);
-    color: var(--ink-2);
-    font-size: 12.5px;
-    line-height: 1.4;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .quick-chip:hover:not(:disabled) {
-    background: var(--green-wash);
-    color: var(--green-800);
   }
 
   .msg-item {

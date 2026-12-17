@@ -145,7 +145,6 @@
   let pasteTitle = $state('');
   let showAdvancedImport = $state(false);
   let demoOpen = $state(false);
-  let showStats = $state(false);
   let showFilters = $state(false);
   let importing = $state(false);
   let importStatus = $state('');
@@ -173,8 +172,6 @@
 
   // Study spaces, material classification & filters (R7 / R8)
   let spaces = $state<StudySpace[]>([]);
-  let importSpaceId = $state('');
-  let importSourceType = $state<MaterialSourceType | ''>('');
   let filterSpaceId = $state('');
   let filterSourceType = $state<MaterialSourceType | ''>('');
   let filterStudyStatus = $state<MaterialStudyStatus | ''>('');
@@ -235,7 +232,7 @@
     return null;
   }
 
-  let group = $state<'english-reading' | 'course-material'>('english-reading');
+  const group = 'english-reading';
 
   async function regroup(id: string, value: string) {
     try {
@@ -274,13 +271,6 @@
     } finally {
       assigningId = null;
     }
-  }
-
-  function importOptions(): { spaceId?: string; sourceType?: MaterialSourceType } {
-    return {
-      ...(importSpaceId ? { spaceId: importSpaceId } : {}),
-      ...(importSourceType ? { sourceType: importSourceType } : {})
-    };
   }
 
   // Delete confirmation state
@@ -659,41 +649,6 @@
     };
   });
 
-  let weekComparisonText = $derived.by(() => {
-    const cur = stats.weekWordsRead;
-    const prev = stats.lastWeekWordsRead;
-    if (prev > 0) {
-      const diffPct = Math.round(((cur - prev) / prev) * 100);
-      if (diffPct > 0) return `，比上周多 ${diffPct}%。`;
-      if (diffPct < 0) return `，上周读了 ${prev.toLocaleString()} 词。`;
-      return `，与上周持平。`;
-    }
-    if (cur > 0) return `，保持良好的阅读节奏。`;
-    return `，打开一篇文章开始今天的阅读吧。`;
-  });
-
-  // Goal ring calculations
-  const RING_CIRC = 94.25;
-  let goalPct = $derived(
-    Math.min(100, Math.round((stats.todayWordsRead / Math.max(1, stats.dailyGoal)) * 100))
-  );
-  let ringDash = $derived(`${((goalPct / 100) * RING_CIRC).toFixed(1)} ${RING_CIRC}`);
-
-  // Review estimate (20 seconds per word)
-  let reviewEstimateText = $derived.by(() => {
-    if (stats.dueCount <= 0) return '今日已完成';
-    const mins = Math.max(1, Math.ceil((stats.dueCount * 20) / 60));
-    return `约 ${mins} 分钟`;
-  });
-
-  function heatLevel(words: number): '' | 'a' | 'b' | 'c' {
-    if (words <= 0) return '';
-    const goal = Math.max(100, stats.dailyGoal);
-    if (words < goal * 0.4) return 'a';
-    if (words < goal * 0.85) return 'b';
-    return 'c';
-  }
-
   function hashArticleId(id: string): number {
     let h = 2166136261;
     for (let i = 0; i < id.length; i++) {
@@ -755,7 +710,7 @@
     importing = true;
     importStatus = '正在导入文本…';
     try {
-      const article = await importText(rawText, pasteTitle.trim() || undefined, importOptions());
+      const article = await importText(rawText, pasteTitle.trim() || undefined);
       quickInput = '';
       pastedMultiline = '';
       pasteTitle = '';
@@ -776,7 +731,7 @@
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file, importOptions());
+      const article = await importFile(file);
       onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文件导入失败，请检查文件格式。';
@@ -976,8 +931,9 @@
           </button>
         {/if}
 
-        <button type="button" class="sub-link" aria-expanded={showStats} onclick={() => (showStats = !showStats)}>
-          <Icon name="analytics" size={14} />阅读数据
+        <a class="sub-link" href="#/convert">转换格式</a>
+        <button type="button" class="sub-link" onmouseenter={() => onPreloadReview?.()} onfocus={() => onPreloadReview?.()} onclick={onGoReview}>
+          开始复习（{stats.dueCount}）
         </button>
         <button type="button" class="sub-link" aria-expanded={demoOpen} onclick={() => (demoOpen = !demoOpen)}>
           <Icon name="play" size={14} />查词演示
@@ -1023,24 +979,7 @@
           </div>
 
         </details>
-        <div class="import-target">
-          {#if spaces.length}
-          <label class="sr-only" for="import-space">目标课程</label>
-          <select id="import-space" bind:value={importSpaceId} disabled={importing}>
-            <option value="">不归属课程</option>
-            {#each spaces as space (space.id)}
-              <option value={space.id}>{space.name}</option>
-            {/each}
-          </select>
-          {/if}
-          <label class="sr-only" for="import-source-type">资料类型</label>
-          <select id="import-source-type" bind:value={importSourceType} disabled={importing}>
-            <option value="">资料类型：自动</option>
-            {#each MATERIAL_TYPE_OPTIONS as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </div>
+        <span>课件和讲义请到<a class="sub-link" href="#/spaces">课程</a>里导入</span>
       </div>
 
       {#if importStatus}
@@ -1093,78 +1032,6 @@
     </div>
 
   {/if}
-  {#if showStats}
-    <p class="stats-title">本周已读 {stats.weekWordsRead.toLocaleString()} 词{weekComparisonText}</p>
-    <section class="tiles" aria-label="学习数据概览">
-      <div class="tile">
-        <h2>今日目标</h2>
-        <div class="ring">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4" />
-            <circle
-              class="val"
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke-width="4"
-              stroke-dasharray={ringDash}
-              stroke-linecap="round"
-              transform="rotate(-90 18 18)"
-            />
-          </svg>
-          <div>
-            <div class="num">{goalPct}%</div>
-            <div class="sub">
-              {stats.todayWordsRead.toLocaleString()} / {stats.dailyGoal.toLocaleString()} 词
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="tile">
-        <h2>连续阅读</h2>
-        <div class="num tile-num-spaced">{stats.streakDays} 天</div>
-        <div class="heat" aria-label="最近 14 天阅读热力">
-          {#each stats.last14Days as dayWords}
-            <i class={heatLevel(dayWords)} title={`${dayWords} 词`}></i>
-          {/each}
-        </div>
-      </div>
-
-      <div class="tile">
-        <h2>待复习</h2>
-        <div class="row">
-          <div>
-            <div class="num">{stats.dueCount}</div>
-            <div class="sub">{reviewEstimateText}</div>
-          </div>
-          <button
-            type="button"
-            class="go"
-            onmouseenter={() => onPreloadReview?.()}
-            onfocusin={() => onPreloadReview?.()}
-            onclick={onGoReview}
-          >
-            开始复习
-          </button>
-        </div>
-      </div>
-
-      <div class="tile">
-        <h2>本周新词</h2>
-        <div class="num tile-num-spaced">{stats.weekNewWords}</div>
-        <div class="tagline">
-          <span>四级 <b>{stats.weekNewByTag.cet4 ?? 0}</b></span>
-          <span>六级 <b>{stats.weekNewByTag.cet6 ?? 0}</b></span>
-          <span>考研 <b>{stats.weekNewByTag.ky ?? 0}</b></span>
-        </div>
-      </div>
-    </section>
-
-  {/if}
-
-  <!-- Resume the most recently opened article -->
   {#if lastLocation?.articleId && articles.some(a => a.id === lastLocation?.articleId && a.readability === 'ok' && a.role === group)}
     {@const loc = lastLocation}
     {@const resumeId = lastLocation.articleId}
@@ -1173,37 +1040,19 @@
       <div class="resume-card">
         <div class="resume-info">
           <span class="resume-label">{loc.label}</span>
-          <span class="resume-meta">
-            {#if loc.page}第 {loc.page} 页 · {/if}{formatRelativeTime(loc.updatedAt)}
-            {#if loc.spaceId} · {spaceName(loc.spaceId)}{/if}
-          </span>
+          <span class="resume-meta">{#if loc.page}第 {loc.page} 页 · {/if}{formatRelativeTime(loc.updatedAt)}
+            {#if loc.spaceId} · {spaceName(loc.spaceId)}{/if}</span>
         </div>
         <div class="resume-actions">
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            onmouseenter={() => onPreloadReader?.()}
-            onfocusin={() => onPreloadReader?.()}
-            onclick={() => onOpenArticle(resumeId, loc.page)}
-          >
-            继续阅读
-          </button>
+          <button type="button" class="btn btn-primary btn-sm" onmouseenter={() => onPreloadReader?.()}
+            onfocusin={() => onPreloadReader?.()} onclick={() => onOpenArticle(resumeId, loc.page)}>继续阅读</button>
         </div>
       </div>
     </section>
   {/if}
-
-  <!-- Bookshelf -->
   <section aria-label="我的书架">
     <div class="list-head">
-      <div class="space-chips" style="margin-right:auto" role="group" aria-label="书架分组">
-      {#each ['english-reading','course-material'] as const as role}
-        <button class="chip" class:is-on={group === role} aria-pressed={group === role} onclick={() => {group = role; filterSpaceId = ''; filterStudyStatus = ''; filterSourceType = '';}}>
-          {role === 'english-reading' ? '英文阅读' : '课程资料'} · {articles.filter(a => a.role === role).length}
-        </button>
-      {/each}
-    </div>
-    <h2 class:sr-only={!hasActiveFilters}>{hasActiveFilters ? `筛选结果 · ${filteredArticles.length} 篇` : '当前分组'}</h2>
+    <h2 class:sr-only={!hasActiveFilters}>{hasActiveFilters ? `筛选结果 · ${filteredArticles.length} 篇` : '英文阅读'}</h2>
       <button type="button" class="sub-link" aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}>
         {showFilters ? '收起筛选' : '筛选'} <Icon name={showFilters ? 'chevron-up' : 'chevron-down'} size={15} />
       </button>
@@ -1270,8 +1119,8 @@
       </div>
     {:else if filteredArticles.length === 0}
       <div class="empty-state tile">
-        <p class="empty-title">{hasActiveFilters ? '没有符合筛选条件的资料' : group === 'course-material' ? '还没有课程资料' : '还没有英文读物'}</p>
-        <p class="empty-desc">{hasActiveFilters ? '试着放宽课程、资料类型或学习状态筛选。' : '可以导入文件，或在另一组的资料卡片上更改分组。'}</p>
+        <p class="empty-title">{hasActiveFilters ? '没有符合筛选条件的资料' : '还没有英文读物'}</p>
+        <p class="empty-desc">{hasActiveFilters ? '试着放宽课程、资料类型或学习状态筛选。' : '导入一篇英文文章开始阅读。'}</p>
       </div>
     {:else}
       <div class="shelf">
@@ -1394,7 +1243,7 @@
   </section>
 
   <!-- 4. Continue reading: an excerpt of the article to pick up, and a 词条 card for one word in it -->
-  {#if group === 'english-reading' && continueArticle}
+  {#if continueArticle}
     {@const targetId = continueArticle.id}
     {@const targetPage = continueArticle.lastPage}
     {@const copy = CONTINUE_COPY[continueMode]}
@@ -1766,11 +1615,9 @@
   .shelf-head small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
   .list-head { margin: 28px 0 14px; }
   .list-head h2 { font-size: 18px; margin-right: auto; }
-  .stats-title { margin-top: 18px; color: var(--ink-2); font-size: 14px; }
   summary { font-size: 13px; color: var(--ink-2); cursor: pointer; }
   details[open] { order: 2; width: 100%; }
   .web-import, .resume-card, .stage { margin-top: 16px; }
-  .import-target { margin-left: auto; min-width: 0; max-width: 100%; }
   .stage { max-width: 600px; }
   .stage {
     position: relative;
@@ -1803,8 +1650,7 @@
     border-radius: 3px;
     padding: 0 2px;
     transition:
-      background 0.25s,
-      box-shadow 0.25s;
+      background 0.25s, box-shadow 0.25s;
   }
 
   .demo .w::after {
@@ -2160,178 +2006,16 @@
     }
   }
 
-  /* 4 Data Tiles */
-  .tiles {
-    margin-top: 44px;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 20px;
-  }
-
-  .tile {
-    background: var(--card);
-    border: 1px solid transparent;
-    border-radius: var(--radius-card, 11px);
-    padding: 22px 24px;
-    box-shadow: var(--shadow);
-  }
-
-  .tile h2 {
-    font-size: 12px;
-    color: var(--ink-3);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .ring {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: 10px;
-  }
-
-  .ring svg {
-    width: 58px;
-    height: 58px;
-    flex: none;
-  }
-
-  .ring circle.track {
-    stroke: var(--ring-track);
-  }
-
-  .ring circle.val {
-    stroke: var(--green-700);
-    transition: stroke-dasharray 0.4s ease;
-  }
-
-  .num {
-    font-family: var(--font-display);
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-    line-height: 1.1;
-  }
-
-  .tile-num-spaced {
-    margin-top: 8px;
-  }
-
-  .sub {
-    font-size: 12px;
-    color: var(--ink-2);
-    margin-top: 2px;
-  }
-
-  .heat {
-    display: grid;
-    grid-template-columns: repeat(14, 1fr);
-    gap: 3px;
-    margin-top: 10px;
-  }
-
-  .heat i {
-    aspect-ratio: 1;
-    border-radius: 3px;
-    background: var(--h0);
-  }
-
-  .heat i.a {
-    background: var(--h1);
-  }
-
-  .heat i.b {
-    background: var(--h2);
-  }
-
-  .heat i.c {
-    background: var(--brass);
-  }
-
-  .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    margin-top: 8px;
-    gap: 8px;
-  }
-
-  .go {
-    border-radius: 30px;
-    padding: 9px 16px 7px;
-    font-weight: 700;
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: var(--ink);
-    background: var(--surface-subtle);
-    border: 1px solid var(--rule);
-    white-space: nowrap;
-    transition:
-      transform 0.24s var(--ease-out-spring),
-      border-color var(--duration-fast) ease;
-  }
-
-  .go:hover {
-    border-color: var(--color-cyan, #00b2ff);
-    transform: scale(1.02);
-  }
-
-  .tagline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--ink-2);
-  }
-
-  .tagline b {
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  /* Bookshelf */
-  .shelf {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-    gap: 22px;
-  }
-
-  .book {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .cover-wrap {
-    position: relative;
-  }
-
+  .shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(185px,1fr)); gap:22px; }
+  .book { display:flex; flex-direction:column; min-width:0; }
+  .cover-wrap { position:relative; }
   .cover {
-    width: 100%;
-    aspect-ratio: 3 / 4;
-    border-radius: var(--radius-card, 11px);
-    position: relative;
-    overflow: hidden;
-    color: var(--color-inverse, #f0f0f0);
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    text-align: left;
-    box-shadow: var(--shadow-soft);
-    transition:
-      transform 0.24s var(--ease-out-spring),
-      box-shadow var(--duration-fast) ease;
+    width:100%; aspect-ratio:3 / 4; border-radius:var(--radius-card, 11px); position:relative;
+    overflow:hidden; color:var(--color-inverse, #f0f0f0); padding:20px; display:flex;
+    flex-direction:column; justify-content:flex-end; text-align:left; box-shadow:var(--shadow-soft);
+    transition:transform .24s var(--ease-out-spring),box-shadow var(--duration-fast) ease;
   }
-
-  .cover.is-file-cover {
-    padding: 0;
-    background: #ffffff;
-    color: var(--ink);
-  }
+  .cover.is-file-cover { padding:0; background:#fff; color:var(--ink); }
 
   .book:hover .cover {
     transform: translateY(-4px);
@@ -2450,15 +2134,6 @@
     background: var(--green-500);
   }
 
-  /* Import target (space / material type) */
-  .import-target {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .import-target select,
   .filter-row select,
   .book-actions select {
     font: inherit;
@@ -2936,10 +2611,6 @@
       padding: 24px 24px 48px;
     }
 
-    .tiles {
-      grid-template-columns: repeat(2, 1fr);
-    }
-
     .shelf {
       grid-template-columns: repeat(3, 1fr);
     }
@@ -2963,8 +2634,6 @@
   }
 
   @media (max-width: 719px) {
-    .import-target { margin-left: 0; }
-    .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
     .import input { padding: 0 5px; }
     .import button { padding: 8px; }
     .cover { padding: 12px; }
@@ -2972,37 +2641,13 @@
       padding: 18px 16px 36px;
     }
 
-    .stage {
-      height: 215px;
-    }
-
+    .stage { height:215px; }
     .demo .pg {
       left: 18px;
       right: 18px;
       top: 24px;
       font-size: 16.5px;
       line-height: 1.75;
-    }
-
-    .tiles {
-      gap: 12px;
-    }
-
-    .tile {
-      padding: 14px;
-    }
-
-    .ring {
-      gap: 10px;
-    }
-
-    .ring svg {
-      width: 46px;
-      height: 46px;
-    }
-
-    .num {
-      font-size: 23px;
     }
 
     .shelf {

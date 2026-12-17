@@ -132,8 +132,13 @@
   --backdrop: rgba(11, 28, 54, 0.48);
 
   /* Typography */
-  --sans: 'Instrument Sans Variable', 'Source Sans 3', system-ui, -apple-system, 'PingFang SC',
+  /* Interface: rounded Nunito for Latin and digits, Noto Sans SC (思源黑体) for Chinese — softer than
+     the system YaHei. Both ship with the app (@fontsource-variable/*), split by unicode-range. */
+  --sans: 'Nunito Variable', 'Noto Sans SC Variable', system-ui, -apple-system, 'PingFang SC',
     'Microsoft YaHei', sans-serif;
+  /* What the AI says to the user (greetings, chat openers, answers): LXGW WenKai GB Screen (霞鹜文楷),
+     so the assistant's voice reads like a person talking. Latin stays in Nunito next to it. */
+  --font-talk: 'Nunito Variable', 'LXGW WenKai Screen', 'KaiTi', 'STKaiti', var(--sans);
   --serif: 'Literata Variable', 'Literata', 'Source Serif 4', Georgia, 'Songti SC', serif;
   --font-display: var(--sans);
   --font-sans: var(--sans);

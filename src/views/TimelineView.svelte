@@ -382,8 +382,8 @@
     </div>
 
     <div class="head-actions">
-      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/analytics')}>
-        查看学情报表
+      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/footprints?tab=stats')}>
+        学习数据
       </button>
       {#if events.length > 0}
         <button

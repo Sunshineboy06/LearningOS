@@ -16,6 +16,12 @@ Claude). **Only touch files you own.**
 | **Coordinator + UI** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`**; UI: `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**`, `launcher/**` |
 | **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**`, `server/**` (local data service, new in core-V2), `src-tauri/**` (when core-V3 is approved) |
 
+**Temporary handoff (2026-12-18, until the coordinator closes it):** the user handed every item in
+`docs/tasks/roadmap-2026-12.md` to **Codex and DeepSeek**. Codex decides who does what and records
+it in section 1 of `docs/tasks/handoff-2026-12-18.md`. That file's section 2 lists the files both
+of them may edit in this round, including the UI. Contract files stay additive-only. Two agents
+must never edit the same file at the same time. The coordinator still reviews and commits.
+
 The product vision is `docs/design/vision.md`. Current core tasks: `docs/tasks/core-V1.md`,
 `docs/tasks/core-V2.md`, `docs/tasks/core-V3.md` (approved 2026-12-16: Tauri shell, local
 semantic search, local speech-to-text; its new dependencies are pre-approved there). V3a is done;

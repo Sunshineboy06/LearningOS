@@ -176,9 +176,9 @@
       id: 'page-exam',
       group: 'pages',
       title: '备考',
-      subtitle: '设置考试范围，进行诊断、模考与考试冲刺',
+      subtitle: '建考试，一步步准备到考场',
       meta: '#/exam',
-      keywords: 'exam prep final sprint 备考 考试 期末 冲刺 复习清单',
+      keywords: 'exam prep final sprint 备考 考试 期末 冲刺 复习清单 考场',
       icon: 'exam',
       run: () => go('#/exam')
     },
@@ -204,12 +204,12 @@
     {
       id: 'page-analytics',
       group: 'pages',
-      title: '分析统计',
-      subtitle: '课程掌握度排行、学习趋势图表、AI 用量与周报生成',
-      meta: '#/analytics',
-      keywords: 'analytics stats report chart 分析 统计 报表 周报 图表 用量',
+      title: '学习数据',
+      subtitle: '足迹 › 成长：正确率趋势、课程掌握度、生成学习周报（AI 用量在设置 › AI › 高级）',
+      meta: '#/footprints?tab=stats',
+      keywords: 'analytics stats report chart 分析 统计 报表 周报 图表 用量 学习数据 成长',
       icon: 'analytics',
-      run: () => go('#/analytics')
+      run: () => go('#/footprints?tab=stats')
     },
     {
       id: 'page-notifications',

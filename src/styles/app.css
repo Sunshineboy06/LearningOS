@@ -606,6 +606,22 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
   .v-page { padding-top: 18px; }
 }
 
+/* ---------- The assistant's voice (霞鹜文楷) ----------
+   Text the AI says to the user reads in --font-talk; buttons, labels and hints stay in --sans.
+   Put the class `font-talk` on such text. `.assistant-bubble` (reader Q&A) and `.welcome-bubble`
+   (chat opener) are covered here by name. Formulas keep their math font (MathML UA style) and code
+   keeps --font-mono. */
+.font-talk,
+.assistant-bubble,
+.welcome-bubble {
+  font-family: var(--font-talk);
+  letter-spacing: 0.02em;
+}
+:is(.font-talk, .assistant-bubble) :is(code, pre, kbd) {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
 /* pdf.js attaches its text measurement canvas to body, outside the reader. */
 body > canvas.hiddenCanvasElement {
   display: none;

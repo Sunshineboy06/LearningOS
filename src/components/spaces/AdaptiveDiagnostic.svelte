@@ -22,9 +22,11 @@
     spaceId: string;
     onChanged?: () => void;
     onExit?: () => void;
+    /** History-only mode: no start / resume / retry entries, reports stay readable. */
+    readOnly?: boolean;
   }
 
-  let { spaceId, onChanged, onExit }: Props = $props();
+  let { spaceId, onChanged, onExit, readOnly = false }: Props = $props();
 
   const TIER_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
     1: 'L1 入门',
@@ -305,7 +307,7 @@
     </div>
   {/if}
 
-  {#if activeSession && (currentQuestion || lastGraded)}
+  {#if !readOnly && activeSession && (currentQuestion || lastGraded)}
     <!-- 诊断作答进行中 -->
     {@const totalTarget = activeSession.targetQuestionCount}
     {@const progressPct = totalTarget > 0 ? Math.round((currentStepNumber / totalTarget) * 100) : 0}
@@ -489,10 +491,12 @@
           <button type="button" class="btn btn-sm" onclick={() => (viewingResult = null)}>
             关闭报告
           </button>
-          <button type="button" class="btn btn-primary btn-sm" onclick={handleStart} disabled={starting || questions.length === 0}>
-            <Icon name="rotate" size={14} />
-            再次诊断
-          </button>
+          {#if !readOnly}
+            <button type="button" class="btn btn-primary btn-sm" onclick={handleStart} disabled={starting || questions.length === 0}>
+              <Icon name="rotate" size={14} />
+              再次诊断
+            </button>
+          {/if}
         </div>
       </div>
 
@@ -563,15 +567,15 @@
         </div>
       {/if}
 
-      {#if onExit}
+      {#if onExit && !readOnly}
         <div class="report-foot">
           <button type="button" class="btn btn-sm" onclick={onExit}>
-            返回题库与模拟考试
+            返回题库与错题
           </button>
         </div>
       {/if}
     </section>
-  {:else}
+  {:else if !readOnly}
     <!-- 启动引导面板 -->
     <section class="intro-card tile-card" aria-label="启动自适应摸底诊断">
       <div class="intro-main">
@@ -629,7 +633,9 @@
     </div>
 
     {#if sessions.length === 0}
-      <p class="muted-note">还没有诊断记录，完成一次自适应摸底即可追踪能力成长轨迹。</p>
+      <p class="muted-note">
+        {readOnly ? '还没有诊断记录。需要新诊断时，请去备考里做。' : '还没有诊断记录，完成一次自适应摸底即可追踪能力成长轨迹。'}
+      </p>
     {:else}
       <ul class="history-list">
         {#each sessions as s (s.id)}
@@ -664,7 +670,7 @@
                 >
                   查看报告
                 </button>
-              {:else if s.status === 'in_progress' && activeSession?.id !== s.id}
+              {:else if !readOnly && s.status === 'in_progress' && activeSession?.id !== s.id}
                 <button
                   type="button"
                   class="btn btn-primary btn-sm"

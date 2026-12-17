@@ -1,18 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import MissingOriginal from './MissingOriginal.svelte';
-import CourseExam from './spaces/CourseExam.svelte';
 import Guide from './Guide.svelte';
 
 const api = vi.hoisted(() => ({
   getArticleReadability: vi.fn(),
   deleteArticle: vi.fn(),
-  attachArticleOriginal: vi.fn(),
-  createExamPlan: vi.fn(),
-  updateExamPlan: vi.fn(),
-  listLessons: vi.fn(async () => []),
-  previewSpaceExamMigration: vi.fn(),
-  migrateSpaceExamDates: vi.fn()
+  attachArticleOriginal: vi.fn()
 }));
 vi.mock('../lib', () => api);
 
@@ -24,45 +18,12 @@ const button = (label: string) => {
   flushSync();
 };
 const body = () => document.body.textContent;
-const oldExam = { spaceName: '代数', spaceId: 'a', examDate: '2031-03-04' };
 beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.setItem('lo.guide.sprint', '1');
-  api.previewSpaceExamMigration.mockResolvedValue([oldExam]);
-  api.migrateSpaceExamDates.mockResolvedValue({created:[{}], skipped:[]});
 });
 afterEach(async () => {
   await unmount(app);
-  localStorage.removeItem('lo.guide.sprint');
   localStorage.removeItem('lo.guide.inquiry');
-});
-
-function preview() {
-  app = mount(CourseExam, {target:document.body, props:{
-    name:'代数',spaceId:'a',plans:[],choose:vi.fn()
-  }});
-  return vi.waitFor(() => expect(body()).toContain('确认迁移'));
-}
-
-describe('course migration', () => {
-  it('does not migrate on preview or on editing a plan', async () => {
-    await preview();
-    expect(body()).toContain(oldExam.examDate);
-    button('设置考试');
-    button('取消');
-    expect(api.migrateSpaceExamDates).not.toHaveBeenCalled();
-    button('确认迁移');
-    await vi.waitFor(() => expect(api.migrateSpaceExamDates).toHaveBeenCalledTimes(1));
-  });
-
-  it('requires fresh confirmation if the candidate list changed', async () => {
-    await preview();
-    api.previewSpaceExamMigration.mockResolvedValue([oldExam, {...oldExam, spaceId:'b',spaceName:'分析'}]);
-    button('确认迁移');
-    await vi.waitFor(() => expect(body()).toContain('请重新核对'));
-    expect(body()).toContain('分析');
-    expect(api.migrateSpaceExamDates).not.toHaveBeenCalled();
-  });
 });
 
 describe('missing original', () => {
@@ -104,8 +65,12 @@ it('does not open a first-use tour inside a hidden container (it would lock the 
   hidden.remove();
 });
 
-it('records only the current tour and allows replay', async () => {
+it('opens only on demand, records only the current tour and allows replay', async () => {
   app = mount(Guide, {target:document.body,props:{id:'inquiry'}});
+  flushSync();
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(localStorage.getItem('lo.guide.inquiry')).toBeNull();
+  button('怎么用');
   await vi.waitFor(() => expect(body()).toContain('跳过'));
   button('跳过');
   expect(localStorage.getItem('lo.guide.inquiry')).toBe('1');

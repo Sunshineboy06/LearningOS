@@ -2,7 +2,6 @@
   import { untrack } from 'svelte';
   import {
     collectExamScope,
-    createExamPlan,
     deleteExamPlan,
     deleteExamSheet,
     EXAM_SHEET_TITLES,
@@ -12,10 +11,13 @@
     listExamSheets,
     listLessons,
     listSpaces,
+    migrateSpaceExamDates,
     onExamPlansChanged,
     onInquiriesChanged,
     onLessonsChanged,
     onNotesChanged,
+    onSpacesChanged,
+    previewSpaceExamMigration,
     updateExamPlan,
     type ExamPlan,
     type ExamPlanStage,
@@ -28,6 +30,7 @@
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
   import ExamPractice from '../components/exam/ExamPractice.svelte';
+  import QuickExamForm from '../components/exam/QuickExamForm.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
@@ -75,7 +78,7 @@
   let editing = $state(false);
   let sheetEl = $state<HTMLElement | null>(null);
 
-  // Create / edit form
+  // Create (QuickExamForm) / edit ("改范围") form
   let showForm = $state(false);
   let fTitle = $state('');
   let fDate = $state('');
@@ -86,6 +89,12 @@
   let fGoal = $state('');
   let fLessons = $state<string[]>([]);
 
+  // Legacy course exam-date migration prompt, only on the exam list page.
+  let migrationCandidates = $state<Awaited<ReturnType<typeof previewSpaceExamMigration>>>([]);
+  let migrationBusy = $state(false);
+  let migrationNotice = $state('');
+  let migrationError = $state('');
+
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
@@ -94,9 +103,14 @@
   }
 
   async function refresh() {
-    const [list, sp] = await Promise.all([listExamPlans(), listSpaces()]);
+    const [list, sp, preview] = await Promise.all([
+      listExamPlans(),
+      listSpaces(),
+      planId ? Promise.resolve([]) : previewSpaceExamMigration()
+    ]);
     plans = list;
     spaces = sp;
+    migrationCandidates = preview;
     if (planId) {
       const p = (await getExamPlan(planId)) ?? null;
       plan = p;
@@ -130,7 +144,13 @@
         void refresh();
       }, 120);
     };
-    const unsubs = [onExamPlansChanged(schedule), onInquiriesChanged(schedule), onLessonsChanged(schedule), onNotesChanged(schedule)];
+    const unsubs = [
+      onExamPlansChanged(schedule),
+      onSpacesChanged(schedule),
+      onInquiriesChanged(schedule),
+      onLessonsChanged(schedule),
+      onNotesChanged(schedule)
+    ];
     return () => {
       for (const u of unsubs) u();
       if (timer) clearTimeout(timer);
@@ -156,14 +176,6 @@
   let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
 
   function openCreate() {
-    fTitle = '';
-    fDate = '';
-    fTime = '';
-    fKind = 'final';
-    fSpaces = spaces.length === 1 ? [spaces[0].id] : [];
-    fScope = '';
-    fGoal = '';
-    fLessons = [];
     showForm = true;
   }
 
@@ -194,27 +206,33 @@
     fLessons = fLessons.filter((lid) => allLessons.some((l) => l.id === lid && fSpaces.includes(l.spaceId)));
   }
 
-  async function submitCreate(e: SubmitEvent) {
-    e.preventDefault();
+  function handleQuickCreated(plan: ExamPlan, goToExam: boolean) {
+    showForm = false;
     error = '';
-    if (!fTitle.trim() || !fDate) {
-      error = '至少填考试名称和日期。';
-      return;
-    }
+    if (goToExam) onNavigate(`/exam/${encodeURIComponent(plan.id)}`);
+    else void refresh();
+  }
+
+  async function migrateCandidates() {
+    if (migrationBusy || !migrationCandidates.length) return;
+    migrationBusy = true;
+    migrationError = '';
+    migrationNotice = '';
     try {
-      const created = await createExamPlan({
-        title: fTitle.trim(),
-        date: fDate,
-        time: fTime || undefined,
-        kind: fKind,
-        spaceIds: fSpaces,
-        scopeText: fScope.trim(),
-        goal: fGoal.trim() || undefined
-      });
-      showForm = false;
-      onNavigate(`/exam/${encodeURIComponent(created.id)}`);
+      const current = await previewSpaceExamMigration();
+      if (JSON.stringify(current) !== JSON.stringify(migrationCandidates)) {
+        migrationCandidates = current;
+        migrationNotice = '课程日期有变化，请重新核对后确认。';
+        return;
+      }
+      const { created } = await migrateSpaceExamDates();
+      migrationCandidates = await previewSpaceExamMigration();
+      migrationNotice = `已迁移 ${created.length} 场考试，原课程日期已保留。`;
+      await refresh();
     } catch (err) {
-      error = err instanceof Error ? err.message : '创建失败';
+      migrationError = err instanceof Error ? err.message : '迁移失败，请重试。';
+    } finally {
+      migrationBusy = false;
     }
   }
 
@@ -423,7 +441,7 @@
               {plan}
               stage={plan.stage}
               {spaceName}
-              onOpenSpace={(id, tab) => onOpenSpace(id, tab, 'sprint')}
+              onOpenSpace={(id, tab) => onOpenSpace(id, tab)}
               onGoSettings={() => onGoSettings('ai')}
             />
           {/if}
@@ -504,8 +522,36 @@
       </div>
     </header>
 
+    {#if migrationCandidates.length > 0}
+      <section class="migration-card" aria-label="迁移课程考试日期">
+        <div>
+          <strong>将以下课程的旧日期转为期末考试？</strong>
+          <p>确认后会在备考中创建考试，原日期和目标分数会保留。</p>
+          <ul>
+            {#each migrationCandidates as c (c.spaceId)}
+              <li>
+                {c.spaceName} · {c.examDate}{c.targetScore != null ? ` · 目标 ${c.targetScore} 分` : ''}
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <button type="button" class="btn btn-sm" disabled={migrationBusy} onclick={migrateCandidates}>
+          {migrationBusy ? '正在迁移…' : `确认迁移全部 ${migrationCandidates.length} 门课程`}
+        </button>
+      </section>
+    {/if}
+    {#if migrationNotice}<p class="v-hint" role="status">{migrationNotice}</p>{/if}
+    {#if migrationError}<p class="alert alert-error" role="alert">{migrationError}</p>{/if}
+
     {#if showForm}
-      {@render planForm(submitCreate, '创建', () => (showForm = false), false)}
+      <div class="quick-create">
+        <QuickExamForm
+          courses={spaces}
+          initialSpaceIds={spaces.length === 1 ? [spaces[0].id] : []}
+          onCreated={handleQuickCreated}
+          onCancel={() => (showForm = false)}
+        />
+      </div>
     {/if}
     {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
@@ -563,6 +609,12 @@
   .countdown.is-near strong { color: var(--phase-sunset-accent, #d9705a); }
   .scope-text { margin: 12px 0 0; padding-left: 12px; border-left: 3px solid var(--rule); font-size: 14px; line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; }
   .plan-form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 22px; }
+  .quick-create { margin-bottom: 22px; }
+  .migration-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px; margin-bottom: 18px; border-radius: 12px; background: var(--green-wash); border: 1px solid var(--rule); }
+  .migration-card strong { display: block; font-size: 14.5px; color: var(--ink); }
+  .migration-card p { margin: 6px 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+  .migration-card ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); line-height: 1.7; }
+  .migration-card .btn { flex: 0 0 auto; }
   .courses { border: 0; padding: 0; margin: 0; }
   .courses legend { padding: 0; margin-bottom: 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -326,6 +326,7 @@
         </p>
       </div>
       <div class="stats-actions">
+        <a href="#/convert" class="btn btn-sm btn-ghost">转换格式</a>
         <button type="button" class="btn btn-sm" onclick={openLinkModal}>
           <Icon name="library" size={15} />
           从书架关联材料

@@ -2,8 +2,6 @@
   import { tick, untrack } from 'svelte';
   import {
     AI_PRESETS,
-    AiError,
-    getManualAiSettings,
     applyBackupRetention,
     bookmarkletSource,
     createLocalBackupSnapshot,
@@ -13,9 +11,7 @@
     exportBackupJson,
     getAiBudget,
 
-    getDailyGoal,
     getMonthlyAiUsage,
-    getPageViewStats,
     getTrashStats,
     getVoiceId,
     importBackupJson,
@@ -31,20 +27,16 @@
     restoreTrashItem,
     saveAiProvider,
     setAiBudget,
-    setAiSettings,
-    setDailyGoal,
     setDefaultAiProvider,
     setVoiceId,
     speakWord,
     testAiConnection,
     ttsSupported,
     type AiFeatureKind,
-    type AiPreset,
     type AiProviderConfig,
     type BackupRetentionPreview,
     type LocalBackupSnapshot,
     type MonthlyAiUsage,
-    type PageViewStats,
     type TrashEntityType,
     type TrashItem,
     type TrashStats,
@@ -60,7 +52,7 @@
   } from '../components/offline.svelte';
   import AccountSettingsCard from '../components/AccountSettingsCard.svelte';
   import BackupAttachments from '../components/settings/BackupAttachments.svelte';
-  import GatewayAccountCard from '../components/GatewayAccountCard.svelte';
+  import AiSetup from '../components/settings/AiSetup.svelte';
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
@@ -68,11 +60,8 @@
   import Icon from '../components/Icon.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
 
-  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash';
-  const groups = [
-    ['account', '通用与账号'], ['reading', '阅读与朗读'], ['bookmarklet', '网页导入'],
-    ['ai', 'AI 服务与预算'], ['local', '本地功能包'], ['backup', '数据备份'], ['trash', '回收站']
-  ] as const;
+  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance';
+  const groups = [['ai','AI'],['reading','阅读与语音'],['backup','数据'],['appearance','外观']] as const;
 
   interface Props {
     group?: Group;
@@ -81,7 +70,12 @@
     onNavigate?: (hash: string) => void;
   }
 
-  let { group = 'account', focusSection = null, onFocusHandled, onNavigate }: Props = $props();
+  let { group = 'ai', focusSection = null, onFocusHandled }: Props = $props();
+
+  import { nickname, greetingEnabled, saveNickname, setGreetingEnabled } from '../components/greeting';
+  let displayName = $state(nickname());
+  let aiGreeting = $state(greetingEnabled());
+  let advancedOpen = $state(false);
 
   const CURRENCY_STORAGE_KEY = 'lo.settings.currency';
   const USD_TO_CNY = 7.2;
@@ -118,7 +112,8 @@
     TRASH_TYPE_META.map((item) => [item.type, item.label])
   );
 
-  let apiKeyInputEl = $state<HTMLInputElement | null>(null);
+  let active = $derived(group === 'appearance' || group === 'ai' ? group :
+    group === 'reading' || group === 'bookmarklet' ? 'reading' : 'backup');
 
   // Offline & install
   let installMessage = $state('');
@@ -138,9 +133,9 @@
   // Keep the category navigation in view when opening a settings deep link.
   $effect(() => {
     if (focusSection && focusSection !== 'account') {
-      const focusAI = focusSection === 'ai';
+      const target = focusSection;
       void tick().then(() => {
-        if (focusAI && !apiKey.trim()) apiKeyInputEl?.focus({ preventScroll: true });
+        document.getElementById(target + '-section')?.scrollIntoView({block:'nearest'});
         onFocusHandled?.();
       });
     }
@@ -153,52 +148,6 @@
     currentTheme = id;
     setTheme(id);
   }
-
-  // Daily goal state
-  const GOAL_PRESETS = [500, 1000, 2000] as const;
-  const initialGoal = getDailyGoal();
-  let dailyGoal = $state(initialGoal);
-  let customMode = $state(!GOAL_PRESETS.includes(initialGoal as (typeof GOAL_PRESETS)[number]));
-  let customGoalInput = $state(String(initialGoal));
-  let goalNotice = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
-
-  function selectGoalPreset(val: number) {
-    customMode = false;
-    dailyGoal = val;
-    customGoalInput = String(val);
-    setDailyGoal(val);
-    goalNotice = { kind: 'success', text: `每日阅读目标已设为 ${val.toLocaleString()} 词。` };
-  }
-
-  function enableCustomGoal() {
-    customMode = true;
-    customGoalInput = String(dailyGoal);
-    goalNotice = null;
-  }
-
-  function applyCustomGoal(e: SubmitEvent) {
-    e.preventDefault();
-    const parsed = Math.round(Number(customGoalInput));
-    if (!Number.isFinite(parsed) || parsed < 100) {
-      goalNotice = { kind: 'error', text: '请输入不小于 100 的每日目标词数。' };
-      return;
-    }
-    dailyGoal = parsed;
-    customGoalInput = String(parsed);
-    setDailyGoal(parsed);
-    customMode = !GOAL_PRESETS.includes(parsed as (typeof GOAL_PRESETS)[number]);
-    goalNotice = { kind: 'success', text: `每日阅读目标已设为 ${parsed.toLocaleString()} 词。` };
-  }
-
-  // Legacy quick AI settings form state (preserved 100% + synced with multi-providers)
-  const existingAi = getManualAiSettings();
-  let baseUrl = $state(existingAi?.baseUrl ?? AI_PRESETS[0].baseUrl);
-  let apiKey = $state(existingAi?.apiKey ?? '');
-  let model = $state(existingAi?.model ?? AI_PRESETS[0].model);
-  let showKey = $state(false);
-  let aiNotice = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
-  let testing = $state(false);
-  let testAbort: AbortController | null = null;
 
   // Voice settings state
   const hasBrowserTts = ttsSupported();
@@ -213,104 +162,6 @@
   let bookmarkletHint = $state('');
   let appUrl = $derived(typeof window !== 'undefined' ? window.location.href.split('#')[0] : '');
   let bookmarkletHref = $derived(appUrl ? bookmarkletSource(appUrl) : 'javascript:void(0)');
-
-  const DEEPSEEK = AI_PRESETS[0];
-  let isCustom = $derived(baseUrl.trim() !== DEEPSEEK.baseUrl);
-  let customDraft = {
-    baseUrl: isCustomUrl(existingAi?.baseUrl) ? existingAi!.baseUrl : '',
-    model: isCustomUrl(existingAi?.baseUrl) ? existingAi!.model : ''
-  };
-  let baseUrlInputEl = $state<HTMLInputElement | null>(null);
-
-  function isCustomUrl(url?: string) {
-    return Boolean(url?.trim()) && url!.trim() !== DEEPSEEK.baseUrl;
-  }
-
-  function applyPreset(preset: AiPreset) {
-    if (isCustom) customDraft = { baseUrl, model };
-    baseUrl = preset.baseUrl;
-    model = preset.model;
-    aiNotice = null;
-  }
-
-  function useCustom() {
-    aiNotice = null;
-    if (!isCustom) {
-      baseUrl = customDraft.baseUrl;
-      model = customDraft.model;
-    }
-    baseUrlInputEl?.focus();
-  }
-
-  function syncQuickFormFromStorage() {
-    const latest = getManualAiSettings();
-    if (latest) {
-      baseUrl = latest.baseUrl;
-      apiKey = latest.apiKey;
-      model = latest.model;
-    } else {
-      apiKey = '';
-      baseUrl = AI_PRESETS[0].baseUrl;
-      model = AI_PRESETS[0].model;
-    }
-  }
-
-  function saveAi(e: SubmitEvent) {
-    e.preventDefault();
-    const cleanUrl = baseUrl.trim();
-    const cleanKey = apiKey.trim();
-    const cleanModel = model.trim();
-    if (!cleanUrl || !cleanModel) {
-      aiNotice = { kind: 'error', text: '请填写完整的接口地址和模型名称。' };
-      return;
-    }
-    setAiSettings({ baseUrl: cleanUrl, apiKey: cleanKey, model: cleanModel });
-    refreshProvidersState();
-    aiNotice = {
-      kind: 'success',
-      text: cleanKey
-        ? 'AI 设置已保存到本地浏览器，并已与默认服务商同步。'
-        : '已保存，但 API Key 为空，查词时暂无法请求语境释义。'
-    };
-  }
-
-  async function runAiTest() {
-    if (testing) return;
-    testAbort?.abort();
-    const controller = new AbortController();
-    testAbort = controller;
-    testing = true;
-    aiNotice = null;
-    try {
-      await testAiConnection(
-        { baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), model: model.trim() },
-        controller.signal
-      );
-      if (testAbort === controller) {
-        aiNotice = { kind: 'success', text: '连接测试成功，AI 语境释义已可用。' };
-      }
-    } catch (err) {
-      if (err instanceof AiError && err.code === 'aborted') return;
-      aiNotice = {
-        kind: 'error',
-        text: err instanceof Error ? err.message : '连接测试失败。'
-      };
-    } finally {
-      if (testAbort === controller) {
-        testing = false;
-      }
-    }
-  }
-
-  function clearAi() {
-    testAbort?.abort();
-    setAiSettings(null);
-    apiKey = '';
-    baseUrl = AI_PRESETS[0].baseUrl;
-    model = AI_PRESETS[0].model;
-    refreshProvidersState();
-    aiNotice = { kind: 'success', text: '已清除本机保存的 AI 设置。' };
-  }
 
   function onVoiceChange(e: Event) {
     const val = (e.currentTarget as HTMLSelectElement).value;
@@ -351,22 +202,6 @@
   function refreshProvidersState() {
     providers = listAiProviders().filter(p => !p.gateway);
     syncPricingFromDefaultProvider();
-  }
-
-  function openNewProviderForm() {
-    editingProviderId = null;
-    pfLabel = '';
-    pfBaseUrl = AI_PRESETS[0].baseUrl;
-    pfApiKey = '';
-    pfShowKey = false;
-    pfModel = AI_PRESETS[0].model;
-    pfEnabled = true;
-    pfIsDefault = providers.length === 0;
-    pfInputPrice = '';
-    pfOutputPrice = '';
-    pfPreferredFor = [];
-    providerFormOpen = true;
-    providerNotice = null;
   }
 
   function openEditProviderForm(p: AiProviderConfig) {
@@ -425,7 +260,6 @@
     providerFormOpen = false;
     editingProviderId = null;
     refreshProvidersState();
-    syncQuickFormFromStorage();
     void refreshBudgetUsage();
     providerNotice = { kind: 'success', text: `已保存 AI 服务商「${saved.label}」，并已同步默认配置。` };
   }
@@ -438,7 +272,6 @@
       enabled: !p.enabled
     });
     refreshProvidersState();
-    syncQuickFormFromStorage();
     providerNotice = {
       kind: 'success',
       text: `已${p.enabled ? '停用' : '启用'}服务商「${p.label}」。`
@@ -448,7 +281,6 @@
   function handleSetDefaultProvider(p: AiProviderConfig) {
     setDefaultAiProvider(p.id);
     refreshProvidersState();
-    syncQuickFormFromStorage();
     providerNotice = { kind: 'success', text: `已将「${p.label}」设为最高优先级默认服务商。` };
   }
 
@@ -474,7 +306,6 @@
     deleteAiProvider(id);
     confirmDeleteProviderId = null;
     refreshProvidersState();
-    syncQuickFormFromStorage();
     providerNotice = { kind: 'success', text: `已删除服务商「${target?.label ?? id}」。` };
   }
 
@@ -927,20 +758,7 @@
     }
   }
 
-  // ==================== 5. Local 14-day Page View Ranking ====================
-  let pageViewStats = $state<PageViewStats | null>(null);
-  let loadingPageViews = $state(true);
-
-  async function refreshPageViews() {
-    loadingPageViews = true;
-    try {
-      pageViewStats = await getPageViewStats(14);
-    } finally {
-      loadingPageViews = false;
-    }
-  }
-
-  // Effects: voices, providers, trash, backup, page views
+  // Effects: voices, providers, trash, backup
   $effect(() => {
     let cancelled = false;
     let refreshVoices: (() => void) | null = null;
@@ -959,12 +777,11 @@
 
     untrack(() => {
       syncPricingFromDefaultProvider();
-      void Promise.all([refreshBudgetUsage(), refreshSnapshots(), refreshPageViews()]);
+      void Promise.all([refreshBudgetUsage(), refreshSnapshots()]);
     });
 
     const unsubProviders = onProvidersChanged(() => {
       refreshProvidersState();
-      syncQuickFormFromStorage();
       void refreshBudgetUsage();
     });
 
@@ -974,7 +791,6 @@
 
     return () => {
       cancelled = true;
-      testAbort?.abort();
       if (hasBrowserTts && refreshVoices) {
         window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
       }
@@ -997,20 +813,34 @@
 <div class="page">
   <header class="page-head">
     <h1 class="page-title">设置</h1>
+    <section class="tile-card settings-card" aria-label="称呼与问候">
+      <div class="field-group">
+        <label class="field-label" for="nickname">怎么称呼你</label>
+        <input id="nickname" class="field-input" placeholder="比如：小田" autocomplete="nickname"
+          maxlength="12" bind:value={displayName}
+          oninput={e => saveNickname(e.currentTarget.value)}
+          onblur={() => displayName = saveNickname(displayName)} />
+      </div>
+      <div class="greeting-setting">
+        <div>
+          <strong>用 AI 生成首页问候</strong>
+          <p class="section-desc">每次打开调用一次轻量模型</p>
+        </div>
+        <GlassSwitch label="用 AI 生成首页问候" bind:checked={aiGreeting} onchange={setGreetingEnabled} />
+      </div>
+    </section>
+
     <nav class="quick-anchors" aria-label="设置分区">
       {#each groups as [id, label]}
-        <a class="anchor-chip" href={id === 'account' ? '#/settings' : `#/settings?tab=${id}`}
-          aria-current={group === id ? 'page' : undefined}>
-          {label}{#if id === 'trash' && trashStats.total > 0} ({trashStats.total}){/if}
+        <a class="anchor-chip" href={`#/settings?tab=${id}`}
+          aria-current={active === id ? 'page' : undefined}>
+          {label}
         </a>
       {/each}
     </nav>
   </header>
 
-  <div class="sections" hidden={group !== 'account'}>
-    <!-- Account & Sync Section -->
-    <AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} />
-
+  <div class="sections" hidden={active !== 'appearance'}>
     <!-- Appearance / Theme Section -->
     <section class="tile-card settings-card" aria-labelledby="theme-heading">
       <div class="section-head">
@@ -1107,123 +937,46 @@
         {/if}
       {/if}
     </section>
-    <a href="#/privacy">隐私说明</a>
+    <p class="privacy-note"><a href="#/privacy">隐私说明</a></p>
   </div>
-  <div class="sections" hidden={group !== 'reading'}>
-    <!-- Daily Goal Section -->
-    <section class="tile-card settings-card" aria-labelledby="goal-heading">
-      <div class="section-head">
-        <h2 id="goal-heading" class="section-title">每日阅读目标</h2>
-        <p class="section-desc">
-          用于书架的阅读目标与最近 14 天热力图，当前目标为 <b>{dailyGoal.toLocaleString()}</b> 词/天。
-        </p>
-      </div>
-
-      <div class="goal-chips" role="group" aria-label="每日目标词数">
-        {#each GOAL_PRESETS as preset}
-          <button
-            type="button"
-            class="preset-chip"
-            class:is-active={!customMode && dailyGoal === preset}
-            onclick={() => selectGoalPreset(preset)}
-          >
-            {preset.toLocaleString()} 词
-          </button>
-        {/each}
-        <button
-          type="button"
-          class="preset-chip"
-          class:is-active={customMode}
-          onclick={enableCustomGoal}
-        >
-          自定义
-        </button>
-      </div>
-
-      {#if customMode}
-        <form class="custom-goal-form" onsubmit={applyCustomGoal}>
-          <label class="sr-only" for="custom-daily-goal">自定义每日词数目标</label>
-          <input
-            id="custom-daily-goal"
-            type="number"
-            min="100"
-            max="50000"
-            step="50"
-            class="field-input custom-goal-input"
-            placeholder="输入每日目标词数（≥ 100）"
-            bind:value={customGoalInput}
-          />
-          <button type="submit" class="btn btn-primary">应用</button>
-        </form>
-      {/if}
-
-      {#if goalNotice}
-        <div
-          class="alert"
-          class:alert-success={goalNotice.kind === 'success'}
-          class:alert-error={goalNotice.kind === 'error'}
-          role={goalNotice.kind === 'error' ? 'alert' : 'status'}
-        >
-          {goalNotice.text}
-        </div>
-      {/if}
-    </section>
-
-    <!-- Voice Section (Preserved 100%) -->
+  <div class="sections" hidden={active !== 'reading'}>
     <section class="tile-card settings-card" aria-labelledby="voice-heading">
       <div class="section-head">
         <h2 id="voice-heading" class="section-title">朗读语音</h2>
         <p class="section-desc">已内置离线英语语音（Piper），下载即可使用、无需配置，也不会把阅读内容上传到网络。</p>
       </div>
-
       {#if !hasTts}
         <p class="muted-note">当前浏览器不支持本地语音朗读。</p>
       {:else}
         <div class="voice-controls">
           <div class="voice-select-wrap">
             <label class="sr-only" for="voice-select">选择朗读语音</label>
-            <select
-              id="voice-select"
-              class="field-select"
-              value={voices.some((v) => v.id === selectedVoiceId) ? selectedVoiceId : ''}
-              disabled={loadingVoices && voices.length === 0}
-              onchange={onVoiceChange}
-            >
+            <select id="voice-select" class="field-select" disabled={loadingVoices && !voices.length}
+              value={voices.some(v => v.id === selectedVoiceId) ? selectedVoiceId : ''} onchange={onVoiceChange}>
               <option value="">内置离线英语语音（推荐）</option>
-              {#if voices.length > 0}
+              {#if voices.length}
                 <optgroup label="系统语音（备选）">
                   {#each voices as v (v.id)}
-                    <option value={v.id}>
-                      {v.name} ({v.lang}){v.natural ? ' · 自然语音' : ''}
-                    </option>
+                    <option value={v.id}>{v.name} ({v.lang}){v.natural ? ' · 自然语音' : ''}</option>
                   {/each}
                 </optgroup>
               {/if}
             </select>
           </div>
-          <button
-            type="button"
-            class="btn btn-accent"
-            disabled={loadingVoices && voices.length === 0}
-            onclick={() => speakWord('Reading makes a full person.')}
-          >
-            <Icon name="volume" size={16} />
-            <span>试听</span>
-          </button>
+          <button type="button" class="btn btn-accent" disabled={loadingVoices && !voices.length}
+            onclick={() => speakWord('Reading makes a full person.')}><Icon name="volume" size={16}/> 试听</button>
         </div>
-        {#if voices.length > 0}
-          <p class="muted-note">
-            默认使用内置离线英语语音；如需改用系统语音，可在上方下拉框中选择具体系统语音。
-          </p>
-        {:else if !loadingVoices && hasBrowserTts}
+        {#if voices.length}
+          <p class="muted-note">默认使用内置离线英语语音；如需改用系统语音，可在上方下拉框中选择具体系统语音。</p>
+        {:else if !loadingVoices && hasPiper}
           <p class="muted-note">当前系统没有可用的本机语音，内置离线英语语音仍可正常使用。</p>
         {/if}
       {/if}
     </section>
   </div>
-  <div class="sections" hidden={group !== 'bookmarklet'}>
+  <div class="sections" hidden={active !== 'reading'}>
     <!-- Bookmarklet Section -->
-    <section class="tile-card settings-card bookmarklet-card" aria-labelledby="bookmarklet-heading">
+    <section id="bookmarklet-section" class="tile-card settings-card bookmarklet-card" aria-labelledby="bookmarklet-heading">
       <div class="section-head">
         <h2 id="bookmarklet-heading" class="section-title">网页一键导入小书签</h2>
         <p class="section-desc">
@@ -1270,129 +1023,19 @@
       </div>
     </section>
   </div>
-  <div class="sections" hidden={group !== 'ai'}>
-    <!-- AI Section (Preserved Quick Config + Upgraded Multi-Provider Management) -->
-    <section
-      id="ai-section"
-      class="tile-card settings-card"
-      aria-labelledby="ai-heading"
-    >
-      <div class="section-head">
-        <h2 id="ai-heading" class="section-title">语境释义 AI（快捷默认配置）</h2>
-        <p class="section-desc">
-          配置 OpenAI 兼容接口后，点词卡片上会出现「看语境释义」，并自动与下方多 AI 服务商默认项双向同步。
-        </p>
-      </div>
-
-      <div class="preset-row" role="group" aria-label="选择服务商">
-        <button
-          type="button"
-          class="preset-chip"
-          class:is-active={!isCustom}
-          onclick={() => applyPreset(DEEPSEEK)}
-        >
-          {DEEPSEEK.label}
-        </button>
-        <button type="button" class="preset-chip" class:is-active={isCustom} onclick={useCustom}>
-          第三方
-        </button>
-      </div>
-
-      {#if isCustom}
-        <p class="custom-hint">
-          支持任何兼容 OpenAI 接口的服务，例如中转站、自建网关或其他厂商。接口地址填服务商给的 Base URL，一般以 /v1 结尾；模型名按服务商后台显示的填写。本机运行的服务（如 wb2api）直接填 http://127.0.0.1:端口/v1，应用会自动绕过跨域限制。如果在线服务测试提示无法访问，多半是它不允许浏览器直接调用（跨域）。
-        </p>
-      {/if}
-
-      <form class="form-grid" onsubmit={saveAi}>
-        <div class="field-group">
-          <label class="field-label" for="ai-base-url">Base URL</label>
-          <input
-            bind:this={baseUrlInputEl}
-            id="ai-base-url"
-            type="url"
-            class="field-input"
-            placeholder={isCustom ? 'https://你的服务商地址/v1' : DEEPSEEK.baseUrl}
-            bind:value={baseUrl}
-          />
-        </div>
-
-        <div class="field-group">
-          <label class="field-label" for="ai-api-key">API Key</label>
-          <div class="password-wrap">
-            <input
-              bind:this={apiKeyInputEl}
-              id="ai-api-key"
-              type={showKey ? 'text' : 'password'}
-              class="field-input password-input"
-              placeholder="sk-..."
-              autocomplete="off"
-              bind:value={apiKey}
-            />
-            <button
-              type="button"
-              class="icon-btn toggle-key-btn"
-              aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
-              onclick={() => (showKey = !showKey)}
-            >
-              <Icon name={showKey ? 'eye-off' : 'eye'} size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div class="field-group">
-          <label class="field-label" for="ai-model">Model</label>
-          <input
-            id="ai-model"
-            type="text"
-            class="field-input"
-            placeholder={isCustom ? '按服务商提供的模型名填写' : DEEPSEEK.model}
-            bind:value={model}
-          />
-        </div>
-
-        <p class="privacy-note">
-          API Key 仅保存在当前浏览器的本地存储中，请求直接从浏览器发往你配置的服务商，不经过任何第三方服务器。
-        </p>
-
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">保存</button>
-          <button type="button" class="btn" disabled={testing} onclick={runAiTest}>
-            {testing ? '正在测试…' : '测试连接'}
-          </button>
-          <button type="button" class="btn btn-ghost" onclick={clearAi}>清除</button>
-        </div>
-
-        {#if aiNotice}
-          <div
-            class="alert"
-            class:alert-success={aiNotice.kind === 'success'}
-            class:alert-error={aiNotice.kind === 'error'}
-            role={aiNotice.kind === 'error' ? 'alert' : 'status'}
-          >
-            {aiNotice.text}
-          </div>
-        {/if}
-      </form>
-
-      {#if group === 'ai'}<GatewayAccountCard />{/if}
-    </section>
-
+  <div class="sections" hidden={active !== 'ai'}>
+    {#if active === 'ai'}<AiSetup />{/if}
+    <details class="advanced" bind:open={advancedOpen}>
+      <summary>高级</summary>
+    <ModelTiersCard />
     <!-- NEW 1: Multi-AI Providers & Priority -->
     <section class="tile-card settings-card" aria-labelledby="multi-ai-heading">
       <div class="section-head-row">
         <div class="section-head">
-          <h2 id="multi-ai-heading" class="section-title">多 AI 服务商与优先级管理</h2>
-          <p class="section-desc">
-            支持维护多个模型接口、独立配置每百万 Token 单价与任务路由偏好；按「默认 → 已启用 → 创建顺序」自动路由，并与上方默认配置双向同步。
-          </p>
+          <h2 id="multi-ai-heading" class="section-title">多服务商优先级</h2>
+          <p class="section-desc">设置默认服务商、任务偏好与单价。新增服务商请使用上方的「自己填 API Key」。</p>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" onclick={openNewProviderForm}>
-          <Icon name="plus" size={14} />
-          <span>新增服务商</span>
-        </button>
       </div>
-
       {#if providerNotice}
         <div
           class="alert"
@@ -1533,7 +1176,7 @@
       {/if}
 
       {#if providers.length === 0}
-        <p class="muted-note">暂未添加 AI 服务商。点击「新增服务商」或在上方快捷表单中保存配置。</p>
+        <p class="muted-note">暂未添加 AI 服务商。请在上方填写 API Key。</p>
       {:else}
         <ul class="item-list">
           {#each providers as p, idx (p.id)}
@@ -1643,8 +1286,6 @@
         </ul>
       {/if}
     </section>
-
-    <ModelTiersCard />
 
     <!-- NEW 2: AI Token Budget & Cost Estimation -->
     <section class="tile-card settings-card" aria-labelledby="budget-heading">
@@ -1851,13 +1492,20 @@
         {/if}
       </form>
     </section>
-    <a href="#/analytics">查看学情与 AI 报表</a>
+    <!-- B6: AI usage and performance, moved here from the old statistics page. Loaded only when 高级 is opened. -->
+    {#if advancedOpen}
+      {#await import('./AnalyticsView.svelte') then view}
+        <view.default part="ai" />
+      {/await}
+    {/if}
+    </details>
   </div>
-  <div class="sections" hidden={group !== 'local'}>
+  <div class="sections" id="local-section" hidden={active !== 'backup'}>
     <LocalModelsCard />
   </div>
-  <div class="sections" hidden={group !== 'backup'}>
+  <div class="sections" hidden={active !== 'backup'}>
     <DataBackendCard />
+    <AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} />
     <!-- NEW 3: Local Data Backup & Retention Policy -->
     <section
       id="backup-section"
@@ -2153,89 +1801,14 @@
       </div>
     </section>
 
-    <!-- NEW 5: Local 14-day Page View Ranking -->
-    <section class="tile-card settings-card" aria-labelledby="pageviews-heading">
-      <div class="section-head">
-        <h2 id="pageviews-heading" class="section-title">近 14 天本地页面访问排行</h2>
-        <p class="section-desc">
-          帮助你了解近期的学习重心分布。<strong>隐私声明：仅在本地浏览器记录路由分类与访问频次，绝不采集任何正文内容或上传外部服务器。</strong>
-        </p>
-      </div>
-
-      {#if loadingPageViews}
-        <p class="muted-note">正在统计近 14 天本地访问记录…</p>
-      {:else if !pageViewStats || pageViewStats.totalViews === 0}
-        <p class="muted-note">近 14 天暂无本地访问统计记录。</p>
-      {:else}
-        <div class="trash-stats-bar">
-          <span class="pill pill-primary">总访问 {pageViewStats.totalViews} 次</span>
-          <span class="pill pill-muted">覆盖 {pageViewStats.uniqueRoutes} 个页面路径</span>
-        </div>
-
-        {#if pageViewStats.byCategory.length > 0}
-          <div class="cat-pills">
-            {#each pageViewStats.byCategory as cat (cat.category)}
-              <span class="pill pill-muted">{cat.label} · {cat.views} 次</span>
-            {/each}
-          </div>
-        {/if}
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>页面名称</th>
-                <th>路由路径</th>
-                <th class="num">访问次数</th>
-                <th>最近访问</th>
-                {#if onNavigate}
-                  <th class="num">操作</th>
-                {/if}
-              </tr>
-            </thead>
-            <tbody>
-              {#each pageViewStats.topRoutes.slice(0, 12) as item, idx (item.route)}
-                <tr>
-                  <td>{idx + 1}</td>
-                  <td><strong>{item.title}</strong></td>
-                  <td><code>{item.route}</code></td>
-                  <td class="num"><strong>{item.views}</strong></td>
-                  <td>{formatRelativeTime(item.lastVisitedAt)}</td>
-                  {#if onNavigate}
-                    <td class="num">
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-ghost"
-                        onclick={() => onNavigate?.(`#${item.route}`)}
-                      >
-                        打开
-                      </button>
-                    </td>
-                  {/if}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-    </section>
   </div>
-  <div class="sections" hidden={group !== 'trash'}>
-    <!-- NEW 4: Trash Bin (30-day recovery) -->
-    <section
-      id="trash-section"
-      class="tile-card settings-card"
-      aria-labelledby="trash-heading"
-    >
+  <div class="sections" hidden={active !== 'backup'}>
+    <section id="trash-section" class="tile-card settings-card" aria-labelledby="trash-heading">
       <div class="section-head-row">
         <div class="section-head">
           <h2 id="trash-heading" class="section-title">回收站（30 天误删保护）</h2>
-          <p class="section-desc">
-            删除的资料、课程、闪卡、知识点、任务与错题会先保留 30 天，可随时一键还原或彻底清理。
-          </p>
+          <p class="section-desc">删除的资料、课程、闪卡、知识点、任务与错题会先保留 30 天，可随时一键还原或彻底清理。</p>
         </div>
-
         {#if trashItems.length > 0}
           <button
             type="button"
@@ -2390,6 +1963,9 @@
 </div>
 
 <style>
+  .greeting-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .greeting-setting strong { font-size: 15px; font-weight: 600; }
+  #nickname { max-width: 22rem; }
   .page {
     max-width: var(--content-max, 1680px);
     width: 100%;
@@ -2427,7 +2003,7 @@
   .anchor-chip[aria-current] { background: var(--btn-bg); color: var(--btn-fg); }
   .sections[hidden] { display: none; }
   @media (max-width: 600px) {
-    .quick-anchors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .quick-anchors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .anchor-chip { text-align: center; padding: 8px 1px; font-size: 12px; }
   }
 
@@ -2467,10 +2043,6 @@
     line-height: 1.55;
   }
 
-  .section-desc strong {
-    color: var(--ink);
-    font-weight: 600;
-  }
 
   .offline-status {
     list-style: none;
@@ -2529,10 +2101,6 @@
     color: var(--ink-2);
   }
 
-  .section-desc b {
-    color: var(--green-800);
-    font-weight: 600;
-  }
 
   /* Theme grid */
   .theme-grid {
@@ -2624,74 +2192,15 @@
     display: inline-flex;
   }
 
-  /* Daily goal & AI presets */
-  .goal-chips,
-  .preset-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-  }
-
-  .custom-hint {
-    margin: 0 0 14px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--ink-2);
-  }
-
-  .preset-chip {
-    padding: 5px 13px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 99px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-    color: var(--ink-2);
-    transition:
-      border-color var(--duration-fast) ease,
-      color var(--duration-fast) ease,
-      background-color var(--duration-fast) ease;
-  }
-
-  .preset-chip:hover {
-    border-color: var(--rule-strong);
-    color: var(--ink);
-  }
-
-  .preset-chip.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 40%, transparent);
-    color: var(--green-800);
-    font-weight: 600;
-  }
-
-  .custom-goal-form {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .custom-goal-input {
-    max-width: 240px;
-  }
-
+  .advanced > summary { cursor:pointer; font-weight:600; padding:16px; }
+  .advanced > section, .sections + .sections { margin-top:16px; }
   .form-grid {
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
-
-  .two-field-row {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-  }
-
-  .three-field-row {
-    display: grid;
-    grid-template-columns: 0.8fr 1.1fr 1.1fr;
-    gap: 12px;
-  }
+  .two-field-row { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .three-field-row { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
 
   .field-group {
     display: flex;
@@ -2773,7 +2282,6 @@
 
   .mini-chips,
   .mode-radio-row,
-  .cat-pills,
   .trash-stats-bar,
   .pref-tags {
     display: flex;
@@ -3026,45 +2534,6 @@
   }
 
   /* Page view table */
-  .table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--rule);
-    border-radius: 12px;
-    background: var(--card);
-  }
-
-  .data-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-
-  .data-table th,
-  .data-table td {
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--rule);
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .data-table tbody tr:last-child td {
-    border-bottom: none;
-  }
-
-  .data-table th {
-    background: var(--paper-2);
-    color: var(--ink-3);
-    font-weight: 600;
-    font-size: 12px;
-  }
-
-  .data-table th.num,
-  .data-table td.num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
   /* Voice & Bookmarklet (Preserved 100%) */
   .voice-controls {
     display: flex;

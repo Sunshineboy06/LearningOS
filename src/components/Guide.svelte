@@ -2,33 +2,7 @@
   import type { Feature } from './HowTo.svelte';
   let { id, trigger = true }: { id?: Feature; trigger?: boolean } = $props();
   let active = $state<Feature>();
-  let anchor = $state<HTMLElement>();
   const key = (feature:Feature) => 'lo.guide.' + feature;
-
-  // A tour opens as a modal dialog, which makes the rest of the page inert. Inside a hidden
-  // settings group or tab it would be invisible yet still lock the whole app, so the first-use
-  // tour only opens once this spot is actually shown.
-  function shown(el: HTMLElement) {
-    for (let n: HTMLElement | null = el; n; n = n.parentElement) {
-      if (n.hidden || getComputedStyle(n).display === 'none') return false;
-    }
-    return true;
-  }
-
-  $effect(() => {
-    const feature = id;
-    const el = anchor;
-    if (!feature || !el) return;
-    try { if (localStorage.getItem(key(feature))) return; } catch { return; }
-    if (shown(el)) { active = feature; return; }
-    if (typeof IntersectionObserver === 'undefined') return;
-    // A huge margin turns "in the viewport" into "rendered at all": display:none never intersects.
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting) && shown(el)) { io.disconnect(); active = feature; }
-    }, { rootMargin: '100000px' });
-    io.observe(el);
-    return () => io.disconnect();
-  });
 
   export function replay(feature: Feature) { active = feature; }
   function close() {
@@ -41,9 +15,11 @@
   function abandon() { active = undefined; }
 </script>
 
-<span class="guide-anchor" bind:this={anchor} aria-hidden="true"></span>
 {#if trigger && id}
-  <button type="button" class="btn btn-sm btn-ghost" onclick={() => id && replay(id)}>怎么用</button>
+  <button type="button" class="guide-btn" onclick={() => id && replay(id)}>
+    <span class="guide-q" aria-hidden="true">?</span>
+    <span>怎么用</span>
+  </button>
 {/if}
 {#if active}
   {#await import('./HowTo.svelte') then module}
@@ -55,6 +31,47 @@
 {/if}
 
 <style>
-  /* Out of flow: an inline box would open a line box and push the page down by a line height. */
-  .guide-anchor { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
+  .guide-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding: 2px 8px 2px 3px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-3);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    vertical-align: middle;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .guide-btn:hover {
+    background: var(--green-wash);
+    color: var(--ink);
+  }
+
+  .guide-btn:focus-visible {
+    outline: 2px solid var(--green-700);
+    outline-offset: 1px;
+  }
+
+  .guide-q {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1;
+  }
 </style>

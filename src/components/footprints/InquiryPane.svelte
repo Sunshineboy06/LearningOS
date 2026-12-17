@@ -212,7 +212,7 @@
             {#if answerState === 'found' && answer}
               <div class="answer">
                 {#if answer.thinkingMode}<span class="v-hint">当时用的是「{thinkingModeMeta(answer.thinkingMode).label}」</span>{/if}
-                <SafeMarkdown source={answer.content} compact={true} />
+                <div class="font-talk"><SafeMarkdown source={answer.content} compact={true} /></div>
               </div>
             {:else if answerState === 'missing'}
               <p class="v-hint">当时没有收到 AI 的回复（请求可能失败了）。问题本身已经记下，可以重新去问一次。</p>

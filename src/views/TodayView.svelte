@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
+  import { onboardingDirection } from '../components/onboarding/onboarding';
 
   let repairId = $state('');
   import {
     dueFlashcardCount,
     getHomeStats,
     getLastLearningLocation,
-    getSpaceStats,
+    listStudyTasks,
     getTodayDigest,
     listArticles,
+    listExamPlans,
     onExamPlansChanged,
     onInquiriesChanged,
     listSpaces,
@@ -20,14 +23,12 @@
     type ArticleSummary,
     type HomeStats,
     type LearningLocationRecord,
-    type SpaceStats,
-    type StudySpace,
+    type StudyTask,
+
     type TodayDigest
   } from '../lib';
   import AirSkyStage, { type AirSkyMood } from '../components/AirSkyStage.svelte';
   import Icon from '../components/Icon.svelte';
-  import { readingProgress } from '../components/format';
-  import StudyArt from '../components/StudyArt.svelte';
 
   const AIR_SKY_STORAGE_KEY = 'learningos.airSky';
   const AIR_SKY_OPTIONS: { id: AirSkyMood; label: string }[] = [
@@ -94,23 +95,20 @@
   }: Props = $props();
 
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  interface CourseNext {
-    label: string;
-    detail: string;
-    open: () => void;
-  }
-
   interface TodayData {
     home: HomeStats;
     flashcardsDue: number;
     lastLocation: LearningLocationRecord | null;
     readingArticle: ArticleSummary | null;
     readingPage?: number;
-    course: StudySpace | null;
-    courseStats: SpaceStats | null;
-    courseNext: CourseNext | null;
-    examDays: number | null;
+    task?: StudyTask;
+    exam?: {id:string; title:string; days:number};
   }
+
+  const name = nickname();
+  const period = greetingPeriod(new Date().getHours());
+  let greeting = $state(initialGreeting(localDateStr(), period));
+  let greetingStarted = false;
 
   let loading = $state(true);
   let errorMsg = $state('');
@@ -145,10 +143,6 @@
     return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   }
 
-  function clampProgress(value: number): number {
-    return Math.max(0, Math.min(1, value));
-  }
-
   function daysUntil(dateStr: string | null | undefined, todayStr: string): number | null {
     if (!dateStr) return null;
     try {
@@ -158,30 +152,6 @@
     } catch {
       return null;
     }
-  }
-
-  function courseRank(a: StudySpace, b: StudySpace, todayStr: string): number {
-    const fav = Number(b.isFavorite) - Number(a.isFavorite);
-    if (fav !== 0) return fav;
-    const aDays = daysUntil(a.examDate, todayStr);
-    const bDays = daysUntil(b.examDate, todayStr);
-    const rankExam = (days: number | null): number => {
-      if (days === null) return 9999;
-      if (days < 0) return 9000 + Math.abs(days);
-      return days;
-    };
-    const examDiff = rankExam(aDays) - rankExam(bDays);
-    if (examDiff !== 0) return examDiff;
-    return b.updatedAt - a.updatedAt;
-  }
-
-  function pickCourse(spaces: StudySpace[], last: LearningLocationRecord | null, todayStr: string): StudySpace | null {
-    if (spaces.length === 0) return null;
-    if (last?.spaceId) {
-      const current = spaces.find((space) => space.id === last.spaceId);
-      if (current) return current;
-    }
-    return [...spaces].sort((a, b) => courseRank(a, b, todayStr))[0] ?? null;
   }
 
   function pickReadingArticle(
@@ -199,69 +169,54 @@
     return unfinished[0] ?? [...articles].sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
   }
 
-  function buildCourseNext(
-    course: StudySpace,
-    stats: SpaceStats | null,
-    articles: ArticleSummary[]
-  ): CourseNext {
-    if (stats?.pendingTasksCount) {
-      return { label: '查看计划', detail: `${stats.pendingTasksCount} 项任务待完成`, open: () => onOpenSpace(course.id, 'plan') };
-    }
-    const material = articles
-      .filter(a => a.readability === 'ok' && a.spaceId === course.id && (a.studyStatus ? a.studyStatus !== 'completed' : a.progress < 0.95))
-      .sort((a, b) => Number(b.progress > 0) - Number(a.progress > 0) || b.updatedAt - a.updatedAt)[0];
-    if (material) {
-      return { label: material.progress ? '继续学习' : '阅读资料', detail: material.title, open: () => onOpenArticle(material.id, material.lastPage) };
-    }
-    if (stats?.weakKnowledgeCount) {
-      return { label: '查看章节', detail: `${stats.weakKnowledgeCount} 个知识点需要巩固`, open: () => onOpenSpace(course.id, 'knowledge') };
-    }
-    if (stats?.dueFlashcardsCount) {
-      return { label: '去复习', detail: `${stats.dueFlashcardsCount} 张课程闪卡到期`, open: () => onNavigate('/review?tab=cards') };
-    }
-    return stats?.materialsTotal
-      ? { label: '安排任务', detail: '资料已读完，可以安排下一步计划。', open: () => onOpenSpace(course.id, 'plan') }
-      : { label: '添加资料', detail: '从第一份课件或笔记开始。', open: () => onOpenSpace(course.id, 'materials') };
-  }
-
   let unavailable = $state<ArticleSummary[]>([]);
   async function refresh(): Promise<void> {
     const seq = ++loadSeq;
     try {
       const todayStr = localDateStr(new Date());
-      const [home, articles, spaces, flashcardsDue] = await Promise.all([
+      const [home, articles, spaces, flashcardsDue, plans] = await Promise.all([
         getHomeStats(),
         listArticles(),
         listSpaces().then(scheduledCourses),
-        dueFlashcardCount()
+        dueFlashcardCount(),
+        listExamPlans()
       ]);
       if (seq !== loadSeq) return;
 
       const lastLocation = getLastLearningLocation();
       unavailable = articles.filter(a => a.readability === 'missing-original');
-      const readingArticle = pickReadingArticle(articles.filter(a => a.role === 'english-reading' && a.readability === 'ok'), lastLocation);
-      const course = pickCourse(spaces, lastLocation, todayStr);
-      const courseStats = course ? await getSpaceStats(course.id) : null;
+      const readingArticle = pickReadingArticle(articles.filter(a => a.progress < 0.98 && a.readability === 'ok'), lastLocation);
+      const tasks = (await Promise.all(spaces.map(s => listStudyTasks(s.id)))).flat();
       if (seq !== loadSeq) return;
-
-      let courseNext: CourseNext | null = null;
-      let examDays: number | null = null;
-      if (course) {
-        examDays = daysUntil(course.examDate, todayStr);
-        courseNext = buildCourseNext(course, courseStats, articles);
+      const end = new Date();
+      end.setDate(end.getDate() + (7 - (end.getDay() || 7)));
+      const until = localDateStr(end);
+      const task = tasks.filter(t => (t.status === 'doing' || t.status === 'todo') && (!t.dueDate || t.dueDate <= until))
+        .sort((a,b) => (a.dueDate || 'z').localeCompare(b.dueDate || 'z'))[0];
+      const upcoming = plans.filter(p => p.date >= todayStr).sort((a,b) =>
+        (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+      if (!greetingStarted && greetingEnabled()) {
+        greetingStarted = true;
+        const last = articles.find(a => a.id === lastLocation?.articleId) ??
+          articles.filter(a => a.progress > 0).sort((a,b) => b.updatedAt - a.updatedAt)[0];
+        const next = upcoming[0];
+        void import('../components/generateGreeting').then(m => m.generateGreeting({
+          day: todayStr, name, period, weekday: WEEKDAYS[new Date().getDay()],
+          due: home.dueCount + flashcardsDue,
+          exam: next ? { title: next.title, days: daysUntil(next.date, todayStr)! } : undefined,
+          reading: last ? { title: last.title, page: (lastLocation?.articleId === last.id ? lastLocation.page : undefined) ?? last.lastPage } : undefined,
+          direction: onboardingDirection()
+        })).then(line => { if (line) greeting = line; }).catch(() => {});
       }
-
       data = {
+        task,
+        exam: upcoming[0] ? {id:upcoming[0].id, title:upcoming[0].title, days:daysUntil(upcoming[0].date,todayStr)!} : undefined,
         home,
         flashcardsDue,
         lastLocation,
         readingArticle,
         readingPage:
           readingArticle && lastLocation?.articleId === readingArticle.id ? lastLocation.page ?? readingArticle.lastPage : readingArticle?.lastPage,
-        course,
-        courseStats,
-        courseNext,
-        examDays
       };
       errorMsg = '';
     } catch (err) {
@@ -300,27 +255,28 @@
     };
   });
 
-  let readingProgressPct = $derived.by(() => {
-    const article = data?.readingArticle;
-    return article ? Math.round(clampProgress(readingProgress(article)) * 100) : 0;
+  type Action = { title:string; label:string; open:()=>void; warm?:()=>void };
+  let actions = $derived.by(() => {
+    if (!data) return [];
+    const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
+    const due = home.dueCount + flashcardsDue;
+    const result: Action[] = [];
+    if (exam && exam.days >= 0 && exam.days <= 14) result.push({
+      title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
+      label: '继续备考', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
+    });
+    if (due) result.push({ title: '待复习 ' + due + ' 项', label: '开始复习', open: onGoReview, warm: onPreloadReview });
+    const read = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
+      label: '继续阅读', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
+    if (!result.length) result.push(read || { title:'从一篇文章或一份讲义开始', label:'导入第一份资料', open:()=>onNavigate('/reading') });
+    const question = digest?.revisit[0];
+    if (question) result.push({title:'这几个问题，现在能独立讲清楚吗？',label:'试着讲讲',
+      open:()=>onNavigate('/footprints?inquiry=' + encodeURIComponent(question.id))});
+    if (task) result.push({title:'本周任务 · ' + task.title, label:'打开任务', open:()=>onOpenSpace(task.spaceId,'plan'), warm:onPreloadSpaces});
+    if (read && result[0] !== read) result.push(read);
+    if (!due && result.length < 4) result.push({title:'暂无到期复习',label:'查看复习',open:onGoReview,warm:onPreloadReview});
+    return result.slice(0,4);
   });
-
-  let courseTaskDone = $derived(data?.courseStats?.completedTasksCount ?? 0);
-  let courseTaskTotal = $derived(courseTaskDone + (data?.courseStats?.pendingTasksCount ?? 0));
-
-  let resumeCourse = $derived.by(() => {
-    const last = data?.lastLocation;
-    if (!data?.course || last?.spaceId !== data.course.id || last.articleId) return null;
-    const prefix = `#/spaces/${encodeURIComponent(data.course.id)}?tab=`;
-    if (!last.route.startsWith(prefix) || last.route === prefix + 'overview') return null;
-    return last.route;
-  });
-
-  let reviewTotal = $derived((data?.home.dueCount ?? 0) + (data?.flashcardsDue ?? 0));
-
-  let examUrgent = $derived(
-    data?.examDays !== null && data?.examDays !== undefined && data.examDays >= 0 && data.examDays <= 27
-  );
 </script>
 
 <div class="today-page">
@@ -335,7 +291,10 @@
 
     <div class="heading">
       <p><Icon name="calendar" size={16} />{dateLabel}</p>
-      <h1>今天的学习</h1>
+      <h1>{period}{name ? '，' + name : ''}</h1>
+      {#if !airIntroActive}
+        {#key greeting}<p class="greeting font-talk">{greeting}</p>{/key}
+      {/if}
     </div>
     <aside class="air-sky-rail" aria-label="主页天空时辰切换">
       {#each AIR_SKY_OPTIONS as opt (opt.id)}
@@ -405,134 +364,23 @@
       <button type="button" class="btn btn-sm" onclick={() => void refresh()}>重试</button>
     </div>
   {:else if loading || !data}
-    <div class="today-lines" aria-label="正在加载今天的学习安排" aria-busy="true">
-      <div class="line-card skeleton"></div>
-      <div class="line-card skeleton"></div>
-    </div>
+    <p aria-busy="true">正在加载今天的学习安排…</p>
   {:else}
-    {@const book = data.readingArticle}
-    {@const course = data.course}
+    <section class="next tile-card">
+      <h2>接着来</h2>
+      {#each actions as action, i}
+        <div class="action" class:lead={i === 0}>
+          <span>{action.title}</span>
+          <button class="btn" class:btn-primary={i === 0} class:btn-ghost={i !== 0}
+            onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}>{action.label}</button>
+        </div>
+      {/each}
     {#if unavailable.length}
       <details class="tile-card" style="padding:12px 18px;margin-bottom:16px">
         <summary>缺原件 · {unavailable.length} 份资料未加入阅读安排</summary>
         {#each unavailable as a}<button class="btn btn-sm" onclick={() => repairId = a.id}>{a.title} · 补回原件</button>{/each}
       </details>
     {/if}
-    <section class="today-lines" aria-label="学习主线">
-      <article class="line-card">
-        <header>
-          <h2><Icon name="library" />英语阅读</h2>
-          <a href="#/reading">我的书架 <span>→</span></a>
-        </header>
-        <div class="content">
-          <div>
-            <h3 class="book" title={book?.title}>{book?.title ?? '添加第一篇读物'}</h3>
-            {#if book}
-              <p>{book.wordCount.toLocaleString()} 词 · {readingProgressPct ? `已读 ${readingProgressPct}%` : '未开始'}</p>
-            {:else}
-              <p>导入英文正文、网页或 PDF。</p>
-            {/if}
-          </div>
-          <StudyArt kind="reading" />
-        </div>
-        <footer>
-          <button class="btn btn-primary" onmouseenter={() => onPreloadReader?.()} onfocus={() => onPreloadReader?.()}
-            onclick={() => book ? onOpenArticle(book.id, data?.readingPage) : onNavigate('/reading')}>
-            {book ? (readingProgressPct >= 98 ? '打开原文' : readingProgressPct ? '继续阅读' : '开始阅读') : '导入文章'}
-          </button>
-          <a href="#/words">英语词本</a>
-        </footer>
-      </article>
-      <article class="line-card course">
-        <header>
-          <h2><Icon name="spaces" />课程学习</h2>
-          <a href="#/spaces" onmouseenter={() => onPreloadSpaces?.()} onfocus={() => onPreloadSpaces?.()}>全部课程 <span>→</span></a>
-        </header>
-        <div class="content">
-          <div>
-            <h3 title={course?.name}>
-              {#if course}
-                <button onclick={() => onOpenSpace(course.id)}>{course.name}</button>
-              {:else}
-                开始一门新课程
-              {/if}
-            </h3>
-            <p title={data.courseNext?.detail}>{data.courseNext?.detail ?? '按课程整理资料、规划任务和准备考试。'}</p>
-          </div>
-          <StudyArt kind="course" />
-        </div>
-        <footer>
-          {#if course && data.courseNext}
-            <button class="btn btn-primary" onclick={data.courseNext.open}>{data.courseNext.label}</button>
-            {#if resumeCourse}
-              <a href={resumeCourse} title={data.lastLocation?.label}>回到上次</a>
-            {:else}
-              <button class="link" onclick={() => onOpenSpace(course.id)}>课程总览</button>
-            {/if}
-            {#if examUrgent}
-              <button class="exam" onclick={() => onOpenSpace(course.id, 'overview', 'sprint')}>
-                {data.examDays ? `冲刺 · 剩 ${data.examDays} 天` : '今天考试'}
-              </button>
-            {/if}
-          {:else}
-            <button class="btn btn-primary" onclick={() => onNavigate('/spaces?new')}><Icon name="plus" size={16} />新建课程</button>
-          {/if}
-        </footer>
-      </article>
-    </section>
-    {#if digest && (digest.suggestion || digest.revisit.length > 0 || digest.resume?.lessonId)}
-      {@const sug = digest.suggestion}
-      <section class="thread" class:is-sprint={sug?.mode === 'sprint'} aria-label="今天的提示">
-        {#if sug}
-          <div class="thread-lead">
-            <Icon name={sug.mode === 'sprint' ? 'exam' : 'sparkles'} size={18} />
-            <p>{sug.text}</p>
-            {#if sug.route}
-              <a class="btn btn-sm" class:btn-primary={sug.mode === 'sprint'} href={sug.route.startsWith('#') ? sug.route : `#${sug.route}`}>
-                {sug.mode === 'sprint' ? '去备考' : '去看看'}
-              </a>
-            {:else if sug.examPlanId}
-              <a class="btn btn-sm btn-primary" href={`#/exam/${encodeURIComponent(sug.examPlanId)}`}>去备考</a>
-            {/if}
-          </div>
-        {/if}
-        {#if digest.resume?.lessonId}
-          <p class="thread-resume">
-            <Icon name="lesson" size={15} />
-            上次停在<a href={`#/lessons/${encodeURIComponent(digest.resume.lessonId)}`}>{digest.resume.location.label}</a>
-          </p>
-        {/if}
-        {#if digest.revisit.length > 0}
-          <div class="thread-revisit">
-            <h3>这几个问题，现在能独立讲清楚吗？</h3>
-            <ul>
-              {#each digest.revisit as q (q.id)}
-                <li><a href={`#/footprints?inquiry=${encodeURIComponent(q.id)}`}>{q.text}</a></li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-      </section>
-    {/if}
-    <section class="review-band">
-      <div class="review-mark"><Icon name={reviewTotal ? 'review' : 'check'} size={21} /></div>
-      <div>
-        <h2>{reviewTotal ? `待复习 ${reviewTotal} 项` : '暂无到期复习'}</h2>
-        <p>英语生词 {data.home.dueCount} 个 · 课程闪卡 {data.flashcardsDue} 张</p>
-      </div>
-      <button class="btn" class:btn-primary={reviewTotal > 0} onmouseenter={() => onPreloadReview?.()}
-        onfocus={() => onPreloadReview?.()} onclick={onGoReview}>
-        {reviewTotal ? '开始复习' : '查看复习'}
-      </button>
-    </section>
-    <section class="week">
-      <header><h2>学习概览</h2><a href="#/analytics">查看统计 <span>→</span></a></header>
-      <div class="numbers">
-        <div>本周阅读<strong>{data.home.weekWordsRead.toLocaleString()} <small>词</small></strong></div>
-        <div>连续阅读<strong>{data.home.streakDays} <small>天</small></strong></div>
-        <div>本周新词<strong>{data.home.weekNewWords} <small>个</small></strong></div>
-        <div title={data.course?.name}>当前课程任务<strong>{data.course ? courseTaskDone : '—'}{#if data.course} <small>/ {courseTaskTotal} 项</small>{/if}</strong></div>
-      </div>
     </section>
   {/if}
 </div>
@@ -545,24 +393,14 @@
 {/if}
 
 <style>
-  .thread {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 18px 22px;
-    border-radius: 16px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-  }
-  .thread.is-sprint { border-color: color-mix(in srgb, var(--phase-sunset-accent, #d9705a) 45%, var(--rule)); }
-  .thread-lead { display: flex; align-items: center; gap: 12px; color: var(--ink); }
-  .thread-lead p { flex: 1; margin: 0; font-size: 15px; line-height: 1.6; }
-  .thread.is-sprint .thread-lead :global(svg) { color: var(--phase-sunset-accent, #d9705a); }
-  .thread-resume { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--ink-2); }
-  .thread-resume a { color: var(--ink); font-weight: 600; }
-  .thread-revisit h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
-  .thread-revisit ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-  .thread-revisit a { color: var(--ink); }
+  .next { padding:clamp(18px,3vw,32px); }
+  .next h2 { color:var(--green-700); font-size:16px; }
+  .action { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:16px 0; border-top:1px solid var(--rule); }
+  .action span { overflow-wrap:anywhere; }
+  .action button { flex:none; }
+  .lead { border:0; font-size:clamp(19px,2.5vw,25px); font-weight:600; padding-bottom:24px; }
+  .action:last-child { padding-bottom:0; }
+  @media(max-width:600px){ .lead { flex-direction:column; align-items:stretch; } }
   .today-page {
     max-width: 1180px;
     margin: auto;
@@ -576,7 +414,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: 20px;
+    border-radius: var(--radius-card, 20px);
     background: #235394;
     color: white;
     padding: 32px 4%;
@@ -591,7 +429,12 @@
     background: linear-gradient(95deg, #082550b8, #153f8122 70%, #153f8100);
     pointer-events: none;
   }
-  .heading { position: relative; z-index: 2; }
+  .heading { position: relative; z-index: 2; max-width: min(45rem, 64%); overflow-wrap: anywhere; }
+  .greeting { margin-top: 8px; color: #ffffffeb; line-height: 1.55; }
+  @media (prefers-reduced-motion: no-preference) {
+    .greeting { animation: greet-in .35s ease-out; }
+    @keyframes greet-in { from { opacity: 0; } to { opacity: 1; } }
+  }
   .heading p { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
   h1 { font-size: clamp(30px, 3vw, 42px); margin-top: 6px; line-height: 1.3; letter-spacing: -1px; }
   .air-sky-rail {
@@ -611,70 +454,10 @@
   .air-sky-btn:hover { background: #ffffff30; }
   .air-sky-btn.is-active { background: white; color: #1a56aa; }
   .air-sky-sep { height: 16px; width: 1px; margin: 0 3px; background: #ffffff60; }
-  .today-lines { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
-  .line-card, .review-band, .week {
-    background: var(--paper-2);
-    border-radius: 17px;
-    border: 1px solid var(--glass-edge);
-    padding: 23px 26px;
-    box-shadow: 0 3px 12px #25395904;
-  }
-  .line-card { display: flex; flex-direction: column; min-height: 238px; }
-  header, footer, h2, .review-band, .content { display: flex; align-items: center; gap: 10px; }
-  header, .content { justify-content: space-between; }
-  h2 { font-size: 17px; font-weight: 650; }
-  .line-card h2 :global(svg) { color: var(--green-700); }
-  .course h2 :global(svg) { color: #279783; }
-  /* Plain text links only: a link styled as a button keeps the button's own colours. */
-  a:not(.btn), .link { font-size: 13px; color: var(--ink-2); text-decoration: none; }
-  a:not(.btn) span { font-size: 16px; margin-left: 3px; }
-  a:not(.btn):hover, .link:hover { color: var(--green-700); text-decoration: underline; }
-  .content { flex: 1; padding-block: 20px; gap: 14px; }
-  .content :global(svg) { width: 28%; height: auto; flex-shrink: 0; max-width: 138px; }
-  h3, .content p {
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  h3 button { text-align: left; overflow-wrap: anywhere; }
-  h3 button:hover { color: var(--green-700); }
-  h3 { font-size: 22px; line-height: 1.38; }
-  .book { font-family: var(--serif); font-size: 21px; font-weight: 600; }
-  .content p, .review-band p { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
-  footer { gap: 16px; flex-wrap: wrap; }
-  .exam { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--brass-ink); }
-  .review-band { gap: 16px; padding-block: 18px; }
-  .review-mark { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--green-700); background: var(--primary-wash); }
-  .review-band p { margin-top: 2px; font-size: 13px; }
-  .review-band button { margin-left: auto; }
-  .week { padding-block: 19px 24px; }
-  .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 18px; }
-  .numbers div { color: var(--ink-2); font-size: 13px; }
-  .numbers div + div { padding-left: 14%; border-left: 1px solid var(--rule); }
-  strong { display: block; font-size: 25px; color: var(--ink); line-height: 1.3; margin-top: 4px; }
-  small { font-size: 13px; color: var(--ink-2); font-weight: 400; }
-  @media (max-width: 1050px) {
-    .line-card, .week, .review-band { padding: 18px; }
-    .today-lines, .today-page { gap: 14px; }
-    .book, h3 { font-size: 19px; }
-  }
-  @media (max-width: 740px) {
-    .today-page { padding-block: 16px 24px; }
-    .today-lines { grid-template-columns: minmax(0,1fr); }
-    .today-head { min-height: 146px; align-items: flex-start; padding: 18px 22px; }
+  @media(max-width:740px) {
+    .today-page { padding-block:16px 24px; }
+    .today-head { min-height: 146px; align-items: flex-start; padding: 18px 22px 64px; }
+    .heading { max-width: 100%; }
     .air-sky-rail { bottom: 10px; right: 12px; }
-    .line-card { min-height: 0; }
-    .content { padding-block: 14px; }
-    .content :global(svg) { width: 24%; }
-    .numbers { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 20px; }
-    .numbers div:nth-child(3) { padding: 0; border: 0; }
-    .review-band { gap: 8px; padding: 16px 14px; }
-    .review-band h2 { font-size: 15px; }
-    .review-band p { font-size: 12px; }
-    .review-mark { display: none; }
-    .review-band button { padding-inline: 10px; }
   }
 </style>

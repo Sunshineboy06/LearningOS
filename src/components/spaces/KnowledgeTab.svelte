@@ -18,9 +18,11 @@
 
   interface Props {
     spaceId: string;
+    /** Inside the course "知识与练习" page: the course status bar already shows mastery. */
+    embedded?: boolean;
   }
 
-  let { spaceId }: Props = $props();
+  let { spaceId, embedded = false }: Props = $props();
 
   interface TreeRow {
     kp: KnowledgePoint;
@@ -448,61 +450,87 @@
 </script>
 
 <div class="knowledge-tab">
-  <!-- 综合掌握度仪表横幅 -->
-  <section class="mastery-banner tile-card" aria-label="课程知识掌握度概览">
-    <div class="banner-left">
-      <div class="ring-wrap" aria-label="综合掌握度 {summary.overall}%">
-        <svg viewBox="0 0 88 88" class="mastery-ring" aria-hidden="true">
-          <circle cx="44" cy="44" r="36" fill="none" stroke="var(--ring-track)" stroke-width="8" />
-          <circle
-            cx="44"
-            cy="44"
-            r="36"
-            fill="none"
-            stroke={summary.overall >= 85 ? 'var(--success)' : summary.overall >= 60 ? 'var(--green-500)' : 'var(--brass)'}
-            stroke-width="8"
-            stroke-linecap="round"
-            stroke-dasharray={2 * Math.PI * 36}
-            stroke-dashoffset={2 * Math.PI * 36 * (1 - summary.overall / 100)}
-            transform="rotate(-90 44 44)"
-          />
-        </svg>
-        <div class="ring-center">
-          <strong>{summary.overall}%</strong>
-          <span>掌握度</span>
-        </div>
-      </div>
-
-      <div class="banner-stats">
-        <h2 class="section-title">知识图谱与掌握度</h2>
+  {#if embedded}
+    <div class="embedded-head">
+      <div>
+        <h2 class="section-title">章节知识</h2>
         <p class="section-desc">
-          共 {summary.total} 个知识点，融合练习正确率与关联闪卡 FSRS 稳定性自动计算。
+          共 {summary.total} 个知识点 · 已掌握 {summary.mastered} · 学习中 {summary.learning} · 薄弱 {summary.weak} · 未开始 {summary.unstarted}
         </p>
-        <div class="mini-counts">
-          <span class="mc is-mastered">已掌握 {summary.mastered}</span>
-          <span class="mc is-learning">学习中 {summary.learning}</span>
-          <span class="mc is-weak">薄弱 {summary.weak}</span>
-          <span class="mc is-unstarted">未开始 {summary.unstarted}</span>
-        </div>
+      </div>
+      <div class="banner-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={recalculating || points.length === 0}
+          onclick={handleRecalculate}
+        >
+          <Icon name="sync" size={14} />
+          {recalculating ? '计算中…' : '重算掌握度'}
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={() => openCreateModal('')}>
+          <Icon name="plus" size={15} />
+          新建知识点
+        </button>
       </div>
     </div>
+  {:else}
+    <!-- 综合掌握度仪表横幅 -->
+    <section class="mastery-banner tile-card" aria-label="课程知识掌握度概览">
+      <div class="banner-left">
+        <div class="ring-wrap" aria-label="综合掌握度 {summary.overall}%">
+          <svg viewBox="0 0 88 88" class="mastery-ring" aria-hidden="true">
+            <circle cx="44" cy="44" r="36" fill="none" stroke="var(--ring-track)" stroke-width="8" />
+            <circle
+              cx="44"
+              cy="44"
+              r="36"
+              fill="none"
+              stroke={summary.overall >= 85 ? 'var(--success)' : summary.overall >= 60 ? 'var(--green-500)' : 'var(--brass)'}
+              stroke-width="8"
+              stroke-linecap="round"
+              stroke-dasharray={2 * Math.PI * 36}
+              stroke-dashoffset={2 * Math.PI * 36 * (1 - summary.overall / 100)}
+              transform="rotate(-90 44 44)"
+            />
+          </svg>
+          <div class="ring-center">
+            <strong>{summary.overall}%</strong>
+            <span>掌握度</span>
+          </div>
+        </div>
 
-    <div class="banner-actions">
-      <button
-        type="button"
-        class="btn btn-sm"
-        disabled={recalculating || points.length === 0}
-        onclick={handleRecalculate}
-      >
-        <Icon name="sync" size={14} />
-        {recalculating ? '计算中…' : '重算掌握度'}
-      </button>
-      <button type="button" class="btn btn-primary btn-sm" onclick={() => openCreateModal('')}>
-        <Icon name="plus" size={15} />
-        新建知识点
-      </button>
-    </div>
-  </section>
+        <div class="banner-stats">
+          <h2 class="section-title">知识图谱与掌握度</h2>
+          <p class="section-desc">
+            共 {summary.total} 个知识点，融合练习正确率与关联闪卡 FSRS 稳定性自动计算。
+          </p>
+          <div class="mini-counts">
+            <span class="mc is-mastered">已掌握 {summary.mastered}</span>
+            <span class="mc is-learning">学习中 {summary.learning}</span>
+            <span class="mc is-weak">薄弱 {summary.weak}</span>
+            <span class="mc is-unstarted">未开始 {summary.unstarted}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="banner-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={recalculating || points.length === 0}
+          onclick={handleRecalculate}
+        >
+          <Icon name="sync" size={14} />
+          {recalculating ? '计算中…' : '重算掌握度'}
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={() => openCreateModal('')}>
+          <Icon name="plus" size={15} />
+          新建知识点
+        </button>
+      </div>
+    </section>
+  {/if}
 
   {#if feedback}
     <div class="alert alert-success" role="status">
@@ -1026,6 +1054,19 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .embedded-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 2px 2px 0;
+  }
+
+  .embedded-head .section-desc {
+    margin: 4px 0 0;
   }
 
   .mastery-banner {

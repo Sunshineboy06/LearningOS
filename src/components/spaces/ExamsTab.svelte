@@ -1,28 +1,27 @@
 <script lang="ts">
   import {
     aiConfigured,
-    assembleMockExam,
     createQuestion,
     deleteQuestion,
     generateSpaceQuestions,
     getExam,
     getSpace,
     listArticles,
+    listExamPlansForSpace,
     listExams,
     listKnowledgePoints,
     listQuestions,
     listWrongQuestions,
+    onExamPlansChanged,
     onExamsChanged,
     onKnowledgeChanged,
     resolveWrongQuestion,
-    saveExamDraft,
-    startMockExam,
-    submitMockExam,
     submitQuestionAttempt,
     type ArticleSummary,
     type BankQuestion,
     type BankQuestionType,
     type DetailedMockExamReport,
+    type ExamPlan,
     type KnowledgePoint,
     type MockExam,
     type MockExamErrorDistribution,
@@ -36,7 +35,9 @@
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import QuickExamForm from '../exam/QuickExamForm.svelte';
   import AdaptiveDiagnostic from './AdaptiveDiagnostic.svelte';
+  import { nearest } from './examDates';
 
   interface Props {
     pane?: string;
@@ -48,7 +49,6 @@
 
   let { spaceId, pane, onPaneChange, onChanged, onOpenArticle }: Props = $props();
 
-  type SubTab = 'bank' | 'mock' | 'diagnostic';
   type BankPane = 'questions' | 'wrongs';
 
   const TYPE_LABELS: Record<BankQuestionType, string> = {
@@ -64,11 +64,10 @@
     mastered: '已掌握'
   };
 
-  let subTab = $derived<SubTab>(pane === 'mock' || pane === 'diagnostic' ? pane : 'bank');
+  // mock / diagnostic are no longer panes here; old links land on 题库与错题.
   let bankPane = $derived<BankPane>(pane === 'wrongs' ? 'wrongs' : 'questions');
 
-  function selectPane(next: 'exams' | 'wrongs' | 'mock' | 'diagnostic') {
-    subTab = next === 'mock' || next === 'diagnostic' ? next : 'bank';
+  function selectPane(next: 'exams' | 'wrongs') {
     bankPane = next === 'wrongs' ? 'wrongs' : 'questions';
     onPaneChange?.(next);
   }
@@ -77,6 +76,9 @@
   let questions = $state<BankQuestion[]>([]);
   let wrongQuestions = $state<WrongQuestion[]>([]);
   let exams = $state<MockExam[]>([]);
+  let examPlans = $state<ExamPlan[]>([]);
+  let addingExam = $state(false);
+  let nearestExam = $derived(nearest(examPlans));
   let knowledgePoints = $state<KnowledgePoint[]>([]);
   let articles = $state<ArticleSummary[]>([]);
   let loading = $state(true);
@@ -119,25 +121,7 @@
   let practicingIds = $state<Set<string>>(new Set());
   let confirmingDeleteId = $state<string | null>(null);
 
-  // Mock exam assembly form
-  let examTitle = $state('');
-  let examDuration = $state(30);
-  let examCount = $state(10);
-  let examRangeDays = $state(0);
-  let examIncludeWrong = $state(true);
-  let examType = $state<'mock' | 'practice' | 'diagnostic'>('mock');
-  let assembling = $state(false);
-
-  // Active exam taking state
-  let activeExam = $state<MockExam | null>(null);
-  let examAnswers = $state<Record<string, string>>({});
-  let examRemainingSec = $state(0);
-  let draftState = $state<'idle' | 'saving' | 'saved'>('idle');
-  let submittingExam = $state(false);
-  let confirmSubmitEarly = $state(false);
-  let draftTimer: ReturnType<typeof setTimeout> | null = null;
-
-  // Exam report state
+  // Historical mock exam report (read-only)
   let viewingExam = $state<MockExam | null>(null);
   let viewingReport = $state<DetailedMockExamReport | null>(null);
 
@@ -151,13 +135,14 @@
   async function refresh() {
     const seq = ++loadSeq;
     try {
-      const [sp, qs, wrongs, exs, kps, arts] = await Promise.all([
+      const [sp, qs, wrongs, exs, kps, arts, plans] = await Promise.all([
         getSpace(spaceId),
         listQuestions(spaceId),
         listWrongQuestions(spaceId),
         listExams(spaceId),
         listKnowledgePoints(spaceId),
-        listArticles({ spaceId })
+        listArticles({ spaceId }),
+        listExamPlansForSpace(spaceId)
       ]);
       if (seq !== loadSeq) return;
       space = sp;
@@ -166,6 +151,7 @@
       exams = exs;
       knowledgePoints = kps;
       articles = arts;
+      examPlans = plans;
     } catch (err) {
       if (seq === loadSeq) {
         errorMsg = err instanceof Error ? err.message : '加载题库与考试数据失败';
@@ -183,34 +169,16 @@
     const unsubExams = onExamsChanged(() => {
       void refresh();
     });
+    const unsubPlans = onExamPlansChanged(() => {
+      void refresh();
+    });
     const unsubKp = onKnowledgeChanged(() => {
       void refresh();
     });
     return () => {
       unsubExams();
+      unsubPlans();
       unsubKp();
-    };
-  });
-
-  // Countdown timer during active exam
-  $effect(() => {
-    const exam = activeExam;
-    if (!exam || exam.status === 'submitted') return;
-    const startedAt = exam.startedAt ?? Date.now();
-    const endAt = startedAt + exam.durationMinutes * 60_000;
-
-    const tick = () => {
-      examRemainingSec = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  });
-
-  // Clear pending draft timer on unmount
-  $effect(() => {
-    return () => {
-      if (draftTimer) clearTimeout(draftTimer);
     };
   });
 
@@ -237,26 +205,11 @@
     });
   });
 
-  let activeExamAnsweredCount = $derived.by(() => {
-    if (!activeExam) return 0;
-    return activeExam.items.filter((item) => (examAnswers[item.questionId] ?? '').trim().length > 0).length;
-  });
-
   function setPracticing(id: string, busy: boolean) {
     const next = new Set(practicingIds);
     if (busy) next.add(id);
     else next.delete(id);
     practicingIds = next;
-  }
-
-  function formatCountdown(totalSec: number): string {
-    const h = Math.floor(totalSec / 3600);
-    const m = Math.floor((totalSec % 3600) / 60);
-    const s = totalSec % 60;
-    if (h > 0) {
-      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
   function formatDurationLabel(sec: number): string {
@@ -407,125 +360,7 @@
     }
   }
 
-  // ---------- Mock exam workflows ----------
-
-  async function handleAssembleAndStart(e: SubmitEvent) {
-    e.preventDefault();
-    if (assembling || questions.length === 0) return;
-    assembling = true;
-    errorMsg = '';
-    noticeMsg = '';
-    try {
-      const assembled = await assembleMockExam(spaceId, {
-        title: examTitle.trim() || undefined,
-        durationMinutes: Math.max(5, Math.min(240, Math.round(Number(examDuration) || 30))),
-        questionCount: Math.max(1, Math.min(questions.length, Math.round(Number(examCount) || 10))),
-        rangeDays: examRangeDays > 0 ? examRangeDays : undefined,
-        includeWrong: examIncludeWrong,
-        examType
-      });
-      const started = await startMockExam(assembled.id);
-      openExamForTaking(started);
-      examTitle = '';
-      await refresh();
-      onChanged?.();
-    } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '组卷失败';
-    } finally {
-      assembling = false;
-    }
-  }
-
-  function openExamForTaking(exam: MockExam) {
-    viewingExam = null;
-    viewingReport = null;
-    confirmSubmitEarly = false;
-    draftState = 'idle';
-    activeExam = exam;
-    const initAnswers: Record<string, string> = {};
-    for (const item of exam.items) {
-      if (item.userAnswer) initAnswers[item.questionId] = item.userAnswer;
-    }
-    examAnswers = initAnswers;
-  }
-
-  async function handleContinueExam(exam: MockExam) {
-    errorMsg = '';
-    try {
-      const fresh = (await getExam(exam.id)) ?? exam;
-      const ready = fresh.status === 'draft' ? await startMockExam(fresh.id) : fresh;
-      openExamForTaking(ready);
-      await refresh();
-    } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '无法进入考试';
-    }
-  }
-
-  function handleExamAnswerChange(questionId: string, value: string) {
-    examAnswers = { ...examAnswers, [questionId]: value };
-    const current = activeExam;
-    if (!current || current.status === 'submitted') return;
-    draftState = 'saving';
-    if (draftTimer) clearTimeout(draftTimer);
-    const snapshot = { ...examAnswers };
-    const examId = current.id;
-    draftTimer = setTimeout(async () => {
-      try {
-        await saveExamDraft(examId, snapshot);
-        if (activeExam?.id === examId) {
-          draftState = 'saved';
-        }
-      } catch {
-        // Ignore background draft error if already submitted
-      }
-    }, 450);
-  }
-
-  async function handlePauseExitExam() {
-    if (draftTimer) {
-      clearTimeout(draftTimer);
-      draftTimer = null;
-    }
-    if (activeExam && activeExam.status !== 'submitted') {
-      try {
-        await saveExamDraft(activeExam.id, examAnswers);
-      } catch {
-        // ignore
-      }
-    }
-    activeExam = null;
-    confirmSubmitEarly = false;
-    await refresh();
-  }
-
-  async function handleSubmitActiveExam() {
-    if (!activeExam || submittingExam) return;
-    const unanswered = activeExam.items.length - activeExamAnsweredCount;
-    if (unanswered > 0 && !confirmSubmitEarly) {
-      confirmSubmitEarly = true;
-      return;
-    }
-    if (draftTimer) {
-      clearTimeout(draftTimer);
-      draftTimer = null;
-    }
-    submittingExam = true;
-    errorMsg = '';
-    try {
-      const report = await submitMockExam(activeExam.id, examAnswers);
-      const saved = await getExam(activeExam.id);
-      activeExam = null;
-      confirmSubmitEarly = false;
-      viewingReport = report;
-      viewingExam = saved ?? null;
-      await refresh();
-      onChanged?.();
-    } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '交卷失败';
-    } finally {
-      submittingExam = false;
-    }
-  }
+  // ---------- Historical mock exam reports (read-only) ----------
 
   function buildHistoricalReport(exam: MockExam): DetailedMockExamReport {
     const totalQuestions = exam.items.length;
@@ -652,9 +487,17 @@
 
   async function handleViewHistoryReport(exam: MockExam) {
     const fresh = (await getExam(exam.id)) ?? exam;
-    activeExam = null;
     viewingExam = fresh;
     viewingReport = buildHistoricalReport(fresh);
+  }
+
+  function handleExamCreated(plan: ExamPlan, goToExam: boolean) {
+    addingExam = false;
+    if (goToExam && typeof window !== 'undefined') {
+      window.location.hash = `#/exam/${encodeURIComponent(plan.id)}`;
+      return;
+    }
+    void refresh();
   }
 
   let reportScorePercent = $derived.by(() => {
@@ -671,42 +514,10 @@
 </script>
 
 <div class="exams-tab">
-  <!-- 顶部三子视图切换 -->
-  <div class="subtab-bar" role="tablist" aria-label="测验与题库功能切换">
-    <button
-      type="button"
-      role="tab"
-      aria-selected={subTab === 'bank'}
-      class="subtab-btn"
-      class:is-active={subTab === 'bank'}
-      onclick={() => selectPane('exams')}
-    >
-      <span>题库与错题</span>
-      <span class="subtab-count">{questions.length}</span>
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={subTab === 'mock'}
-      class="subtab-btn"
-      class:is-active={subTab === 'mock'}
-      onclick={() => selectPane('mock')}
-    >
-      <span>模拟考试</span>
-      <span class="subtab-count">{exams.length}</span>
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={subTab === 'diagnostic'}
-      class="subtab-btn"
-      class:is-active={subTab === 'diagnostic'}
-      onclick={() => selectPane('diagnostic')}
-    >
-      <span>自适应诊断</span>
-    </button>
+  <div class="bank-intro">
+    <h2 class="section-title">题库与错题</h2>
+    <p class="section-desc">题库刷题、错题本和 AI 出题；模考和诊断统一在备考里做。</p>
   </div>
-
   {#if noticeMsg}
     <div class="alert alert-success" role="status">
       <span>{noticeMsg}</span>
@@ -724,9 +535,169 @@
     </div>
   {/if}
 
-  {#if subTab === 'diagnostic'}
-    <AdaptiveDiagnostic {spaceId} {onChanged} onExit={() => selectPane('exams')} />
-  {:else if subTab === 'bank'}
+  {#if viewingReport}
+      <!-- 考后完整分析报告 -->
+      <section class="exam-report tile-card" aria-label="模拟考试分析报告">
+        <div class="report-head">
+          <div>
+            <h3 class="section-title">{viewingReport.title} · 分析报告</h3>
+            <p class="section-desc">
+              用时 {formatDurationLabel(viewingReport.durationSeconds)} · 交卷于 {formatRelativeTime(viewingReport.generatedAt)}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm"
+            onclick={() => {
+              viewingReport = null;
+              viewingExam = null;
+            }}
+          >
+            返回题库与错题
+          </button>
+        </div>
+
+        <div class="report-kpis">
+          <div class="kpi-box is-primary">
+            <span class="kpi-label">总分 / 满分</span>
+            <strong class="kpi-val">{viewingReport.score} / {viewingReport.totalPoints}</strong>
+            <span class="kpi-sub">得分率 {reportScorePercent}%</span>
+          </div>
+
+          <div class="kpi-box">
+            <span class="kpi-label">与课程目标对比</span>
+            {#if space?.targetScore != null}
+              {@const delta = Math.round((viewingReport.score - space.targetScore) * 10) / 10}
+              <strong class="kpi-val" class:is-good={delta >= 0} class:is-weak={delta < 0}>
+                {delta >= 0 ? `超目标 +${delta}` : `距目标 ${delta}`}
+              </strong>
+              <span class="kpi-sub">课程目标分 {space.targetScore} 分</span>
+            {:else}
+              <strong class="kpi-val">{viewingReport.accuracy}%</strong>
+              <span class="kpi-sub">未设定目标分（显示正确率）</span>
+            {/if}
+          </div>
+
+          <div class="kpi-box">
+            <span class="kpi-label">错题率 & 答题统计</span>
+            <strong class="kpi-val">{reportErrorRate}%</strong>
+            <span class="kpi-sub">
+              对 {viewingReport.correctCount} · 错 {viewingReport.wrongCount} · 未答 {viewingReport.unansweredCount}
+            </span>
+          </div>
+        </div>
+
+        {#if viewingReport.knowledgePerformance.length > 0}
+          <div class="report-section">
+            <h4 class="sub-heading">知识点掌握度分布</h4>
+            <div class="kp-bars">
+              {#each viewingReport.knowledgePerformance as kp (kp.knowledgePointId)}
+                <div class="kp-bar-row">
+                  <div class="kp-bar-head">
+                    <span>{kp.knowledgePointName ?? kp.knowledgePointId}</span>
+                    <span class:is-weak-text={kp.accuracy < 70}>{kp.accuracy}%（{kp.correct}/{kp.total}）</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div
+                      class="bar-fill"
+                      class:is-good={kp.accuracy >= 80}
+                      class:is-mid={kp.accuracy >= 60 && kp.accuracy < 80}
+                      class:is-weak={kp.accuracy < 60}
+                      style="width: {Math.max(4, kp.accuracy)}%"
+                    ></div>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if viewingReport.typePerformance.length > 0}
+          <div class="report-section">
+            <h4 class="sub-heading">题型得分分布</h4>
+            <div class="type-grid">
+              {#each viewingReport.typePerformance as tp (tp.type)}
+                <div class="type-card">
+                  <div class="type-card-top">
+                    <strong>{tp.label}</strong>
+                    <span>{tp.accuracy}%</span>
+                  </div>
+                  <div class="type-card-sub">
+                    答对 {tp.correct}/{tp.total} 题 · 得 {tp.earnedPoints}/{tp.totalPoints} 分
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        <div class="report-section">
+          <h4 class="sub-heading">错因分布</h4>
+          <div class="err-chips">
+            <span class="err-chip">客观错题 {viewingReport.errorDistribution.wrongObjective} 题</span>
+            <span class="err-chip">简答低分 {viewingReport.errorDistribution.lowScoreSubjective} 题</span>
+            <span class="err-chip">未作答 {viewingReport.errorDistribution.unanswered} 题</span>
+          </div>
+        </div>
+
+        {#if viewingReport.suggestions.length > 0}
+          <div class="report-section">
+            <h4 class="sub-heading">学习改进建议</h4>
+            <ul class="suggestion-list">
+              {#each viewingReport.suggestions as tip, i (i)}
+                <li>{tip}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        {#if viewingExam}
+          <div class="report-section">
+            <h4 class="sub-heading">逐题复盘</h4>
+            <ol class="review-items">
+              {#each viewingExam.items as item, idx (item.questionId)}
+                {@const q = questionMap.get(item.questionId)}
+                <li class="review-item" class:is-correct={item.correct} class:is-wrong={!item.correct}>
+                  <div class="exam-item-head">
+                    <span class="exam-item-num">第 {idx + 1} 题</span>
+                    {#if q}<span class="q-badge">{TYPE_LABELS[q.type]}</span>{/if}
+                    <span class="review-score">{item.earnedPoints ?? 0} / {item.points} 分</span>
+                  </div>
+                  {#if q}
+                    <div class="q-stem"><SafeMarkdown source={q.prompt} compact /></div>
+                  {/if}
+                  <div class="wrong-diff-box">
+                    <div><span class="diff-label">你的作答：</span>{item.userAnswer || '（未作答）'}</div>
+                    {#if q}
+                      <div><span class="diff-label">参考答案：</span>{q.answer}</div>
+                    {/if}
+                    {#if item.feedback}
+                      <div class="wrong-reason">{item.feedback}</div>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ol>
+          </div>
+        {/if}
+      </section>
+  {:else}
+    <div class="exam-moved tile-card">
+      <span>模考和诊断在备考里做</span>
+      {#if nearestExam}
+        <a class="btn btn-sm btn-primary" href={`#/exam/${encodeURIComponent(nearestExam.id)}`}>去备考</a>
+      {:else}
+        <button type="button" class="btn btn-sm" onclick={() => (addingExam = true)}>添加考试</button>
+      {/if}
+    </div>
+    {#if !nearestExam && addingExam}
+      <QuickExamForm
+        spaceId={spaceId}
+        spaceName={space?.name ?? ''}
+        onCreated={handleExamCreated}
+        onCancel={() => (addingExam = false)}
+      />
+    {/if}
     <!-- ============ 题库与错题 ============ -->
     <div class="pane-switch-row">
       <div class="pane-switch" role="tablist" aria-label="题库与错题本切换">
@@ -1305,384 +1276,13 @@
         </ul>
       {/if}
     {/if}
-  {:else}
-    <!-- ============ 模拟考试 ============ -->
-    {#if activeExam}
-      <!-- 正在考试作答态 -->
-      <section class="exam-runner tile-card" aria-label="模拟考试作答">
-        <header class="exam-sticky-bar">
-          <div>
-            <h3 class="section-title">{activeExam.title}</h3>
-            <div class="exam-runner-meta">
-              <span>已答 {activeExamAnsweredCount} / {activeExam.items.length} 题</span>
-              <span>满分 {activeExam.totalPoints} 分</span>
-              <span class="draft-indicator">
-                {#if draftState === 'saving'}
-                  正在保存草稿…
-                {:else if draftState === 'saved'}
-                  已自动保存草稿
-                {:else}
-                  实时草稿保护中
-                {/if}
-              </span>
-            </div>
-          </div>
-
-          <div class="exam-runner-right">
-            <div class="countdown-box" class:is-urgent={examRemainingSec <= 300}>
-              <span>剩余时间</span>
-              <strong>{formatCountdown(examRemainingSec)}</strong>
-            </div>
-
-            <button type="button" class="btn btn-sm" onclick={handlePauseExitExam}>
-              暂存退出
-            </button>
-
-            {#if confirmSubmitEarly}
-              <button
-                type="button"
-                class="btn btn-danger btn-sm"
-                disabled={submittingExam}
-                onclick={handleSubmitActiveExam}
-              >
-                {submittingExam ? '交卷阅卷中…' : `仍有 ${activeExam.items.length - activeExamAnsweredCount} 题未答，确认交卷`}
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmSubmitEarly = false)}>
-                继续作答
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                disabled={submittingExam}
-                onclick={handleSubmitActiveExam}
-              >
-                {submittingExam ? '交卷阅卷中…' : '提交交卷'}
-              </button>
-            {/if}
-          </div>
-        </header>
-
-        <ol class="exam-items">
-          {#each activeExam.items as item, idx (item.questionId)}
-            {@const q = questionMap.get(item.questionId)}
-            {@const val = examAnswers[item.questionId] ?? ''}
-            <li class="exam-item-card">
-              <div class="exam-item-head">
-                <span class="exam-item-num">第 {idx + 1} 题</span>
-                {#if q}
-                  <span class="q-badge">{TYPE_LABELS[q.type]}</span>
-                  <span class="q-badge is-diff">难度 {q.difficulty}/5</span>
-                {/if}
-                <span class="exam-item-pts">{item.points} 分</span>
-              </div>
-
-              {#if q}
-                <div class="q-stem">
-                  <SafeMarkdown source={q.prompt} compact />
-                </div>
-
-                {#if q.type === 'choice' && q.options}
-                  <div class="inline-options">
-                    {#each q.options as opt, oIdx (oIdx)}
-                      {@const letter = String.fromCharCode(65 + oIdx)}
-                      <button
-                        type="button"
-                        class="opt-chip"
-                        class:is-selected={val === opt || val === letter}
-                        onclick={() => handleExamAnswerChange(item.questionId, opt)}
-                      >
-                        <span class="opt-key">{letter}</span>
-                        <span>{opt.replace(/^[A-Za-z][.)、:]\s*/, '')}</span>
-                      </button>
-                    {/each}
-                  </div>
-                {:else if q.type === 'true_false'}
-                  <div class="tf-inline">
-                    <button
-                      type="button"
-                      class="opt-chip"
-                      class:is-selected={val === 'true'}
-                      onclick={() => handleExamAnswerChange(item.questionId, 'true')}
-                    >
-                      正确
-                    </button>
-                    <button
-                      type="button"
-                      class="opt-chip"
-                      class:is-selected={val === 'false'}
-                      onclick={() => handleExamAnswerChange(item.questionId, 'false')}
-                    >
-                      错误
-                    </button>
-                  </div>
-                {:else if q.type === 'fill_blank'}
-                  <input
-                    type="text"
-                    class="field-input"
-                    placeholder="填写本题答案…"
-                    value={val}
-                    oninput={(e) => handleExamAnswerChange(item.questionId, e.currentTarget.value)}
-                  />
-                {:else}
-                  <textarea
-                    class="field-textarea"
-                    rows="3"
-                    placeholder="请写下简答要点…"
-                    value={val}
-                    oninput={(e) => handleExamAnswerChange(item.questionId, e.currentTarget.value)}
-                  ></textarea>
-                {/if}
-              {:else}
-                <p class="muted-note">题目已被删除（ID: {item.questionId}）</p>
-              {/if}
-            </li>
-          {/each}
-        </ol>
-      </section>
-    {:else if viewingReport}
-      <!-- 考后完整分析报告 -->
-      <section class="exam-report tile-card" aria-label="模拟考试分析报告">
-        <div class="report-head">
-          <div>
-            <h3 class="section-title">{viewingReport.title} · 分析报告</h3>
-            <p class="section-desc">
-              用时 {formatDurationLabel(viewingReport.durationSeconds)} · 交卷于 {formatRelativeTime(viewingReport.generatedAt)}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="btn btn-sm"
-            onclick={() => {
-              viewingReport = null;
-              viewingExam = null;
-            }}
-          >
-            返回模拟考试列表
-          </button>
-        </div>
-
-        <div class="report-kpis">
-          <div class="kpi-box is-primary">
-            <span class="kpi-label">总分 / 满分</span>
-            <strong class="kpi-val">{viewingReport.score} / {viewingReport.totalPoints}</strong>
-            <span class="kpi-sub">得分率 {reportScorePercent}%</span>
-          </div>
-
-          <div class="kpi-box">
-            <span class="kpi-label">与课程目标对比</span>
-            {#if space?.targetScore != null}
-              {@const delta = Math.round((viewingReport.score - space.targetScore) * 10) / 10}
-              <strong class="kpi-val" class:is-good={delta >= 0} class:is-weak={delta < 0}>
-                {delta >= 0 ? `超目标 +${delta}` : `距目标 ${delta}`}
-              </strong>
-              <span class="kpi-sub">课程目标分 {space.targetScore} 分</span>
-            {:else}
-              <strong class="kpi-val">{viewingReport.accuracy}%</strong>
-              <span class="kpi-sub">未设定目标分（显示正确率）</span>
-            {/if}
-          </div>
-
-          <div class="kpi-box">
-            <span class="kpi-label">错题率 & 答题统计</span>
-            <strong class="kpi-val">{reportErrorRate}%</strong>
-            <span class="kpi-sub">
-              对 {viewingReport.correctCount} · 错 {viewingReport.wrongCount} · 未答 {viewingReport.unansweredCount}
-            </span>
-          </div>
-        </div>
-
-        {#if viewingReport.knowledgePerformance.length > 0}
-          <div class="report-section">
-            <h4 class="sub-heading">知识点掌握度分布</h4>
-            <div class="kp-bars">
-              {#each viewingReport.knowledgePerformance as kp (kp.knowledgePointId)}
-                <div class="kp-bar-row">
-                  <div class="kp-bar-head">
-                    <span>{kp.knowledgePointName ?? kp.knowledgePointId}</span>
-                    <span class:is-weak-text={kp.accuracy < 70}>{kp.accuracy}%（{kp.correct}/{kp.total}）</span>
-                  </div>
-                  <div class="bar-track" aria-hidden="true">
-                    <div
-                      class="bar-fill"
-                      class:is-good={kp.accuracy >= 80}
-                      class:is-mid={kp.accuracy >= 60 && kp.accuracy < 80}
-                      class:is-weak={kp.accuracy < 60}
-                      style="width: {Math.max(4, kp.accuracy)}%"
-                    ></div>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        {#if viewingReport.typePerformance.length > 0}
-          <div class="report-section">
-            <h4 class="sub-heading">题型得分分布</h4>
-            <div class="type-grid">
-              {#each viewingReport.typePerformance as tp (tp.type)}
-                <div class="type-card">
-                  <div class="type-card-top">
-                    <strong>{tp.label}</strong>
-                    <span>{tp.accuracy}%</span>
-                  </div>
-                  <div class="type-card-sub">
-                    答对 {tp.correct}/{tp.total} 题 · 得 {tp.earnedPoints}/{tp.totalPoints} 分
-                  </div>
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        <div class="report-section">
-          <h4 class="sub-heading">错因分布</h4>
-          <div class="err-chips">
-            <span class="err-chip">客观错题 {viewingReport.errorDistribution.wrongObjective} 题</span>
-            <span class="err-chip">简答低分 {viewingReport.errorDistribution.lowScoreSubjective} 题</span>
-            <span class="err-chip">未作答 {viewingReport.errorDistribution.unanswered} 题</span>
-          </div>
-        </div>
-
-        {#if viewingReport.suggestions.length > 0}
-          <div class="report-section">
-            <h4 class="sub-heading">学习改进建议</h4>
-            <ul class="suggestion-list">
-              {#each viewingReport.suggestions as tip, i (i)}
-                <li>{tip}</li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-
-        {#if viewingExam}
-          <div class="report-section">
-            <h4 class="sub-heading">逐题复盘</h4>
-            <ol class="review-items">
-              {#each viewingExam.items as item, idx (item.questionId)}
-                {@const q = questionMap.get(item.questionId)}
-                <li class="review-item" class:is-correct={item.correct} class:is-wrong={!item.correct}>
-                  <div class="exam-item-head">
-                    <span class="exam-item-num">第 {idx + 1} 题</span>
-                    {#if q}<span class="q-badge">{TYPE_LABELS[q.type]}</span>{/if}
-                    <span class="review-score">{item.earnedPoints ?? 0} / {item.points} 分</span>
-                  </div>
-                  {#if q}
-                    <div class="q-stem"><SafeMarkdown source={q.prompt} compact /></div>
-                  {/if}
-                  <div class="wrong-diff-box">
-                    <div><span class="diff-label">你的作答：</span>{item.userAnswer || '（未作答）'}</div>
-                    {#if q}
-                      <div><span class="diff-label">参考答案：</span>{q.answer}</div>
-                    {/if}
-                    {#if item.feedback}
-                      <div class="wrong-reason">{item.feedback}</div>
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ol>
-          </div>
-        {/if}
-      </section>
-    {:else}
-      <!-- 组卷表单 + 历史试卷 -->
-      <form class="assemble-card tile-card" onsubmit={handleAssembleAndStart}>
-        <div class="assemble-head">
-          <div>
-            <h3 class="section-title">智能组卷模拟考试</h3>
-            <p class="section-desc">
-              按知识点均衡抽题，支持优先纳入未掌握错题；考中实时自动保存草稿，交卷生成多维学情报告。
-            </p>
-          </div>
-        </div>
-
-        {#if questions.length === 0}
-          <div class="empty-inline">
-            <span>当前课程题库为空，请先切到「题库与错题」添加或生成题目。</span>
-            <button type="button" class="btn btn-primary btn-sm" onclick={() => selectPane('exams')}>
-              前往题库
-            </button>
-          </div>
-        {:else}
-          <div class="form-grid">
-            <div class="form-field is-wide">
-              <label for="exam-title">试卷标题（留空自动命名）</label>
-              <input
-                id="exam-title"
-                type="text"
-                class="field-input"
-                placeholder="例如：期中综合全真模拟卷"
-                bind:value={examTitle}
-              />
-            </div>
-
-            <div class="form-field">
-              <label for="exam-type">试卷类型</label>
-              <select id="exam-type" class="field-select" bind:value={examType}>
-                <option value="mock">模拟考试</option>
-                <option value="practice">专项练习</option>
-                <option value="diagnostic">摸底测试</option>
-              </select>
-            </div>
-
-            <div class="form-field">
-              <label for="exam-count">题数（最多 {questions.length} 题）</label>
-              <input
-                id="exam-count"
-                type="number"
-                class="field-input"
-                min="1"
-                max={questions.length}
-                bind:value={examCount}
-              />
-            </div>
-
-            <div class="form-field">
-              <label for="exam-duration">考试时长（分钟）</label>
-              <input
-                id="exam-duration"
-                type="number"
-                class="field-input"
-                min="5"
-                max="240"
-                step="5"
-                bind:value={examDuration}
-              />
-            </div>
-
-            <div class="form-field">
-              <label for="exam-range">抽题时间范围</label>
-              <select id="exam-range" class="field-select" bind:value={examRangeDays}>
-                <option value={0}>全部题目</option>
-                <option value={7}>近 7 天新题优先</option>
-                <option value={30}>近 30 天新题优先</option>
-              </select>
-            </div>
-
-            <div class="form-field check-field">
-              <label class="checkbox-label">
-                <input type="checkbox" bind:checked={examIncludeWrong} />
-                <span>优先抽选未掌握错题（占比约 40%）</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary" disabled={assembling}>
-              <Icon name="play" size={14} />
-              {assembling ? '组卷中…' : '立即组卷并开始考试'}
-            </button>
-          </div>
-        {/if}
-      </form>
-
-      <!-- 历史试卷列表 -->
-      <section class="history-card tile-card" aria-label="历史模拟考试">
+    <!-- ============ 历史模考与诊断（只读） ============ -->
+    <details class="history-card tile-card" aria-label="历史模考与诊断">
+      <summary class="sub-heading">历史模考与诊断</summary>
+      <section class="history-section" aria-label="历史模拟考试">
         <h4 class="sub-heading">历史试卷记录（{exams.length}）</h4>
         {#if exams.length === 0}
-          <p class="muted-note">还没有模拟考试记录，组一套试卷检验阶段学习成果吧。</p>
+          <p class="muted-note">还没有模拟考试记录。模考和诊断在备考里做。</p>
         {:else}
           <ul class="history-list">
             {#each exams as ex (ex.id)}
@@ -1702,15 +1302,10 @@
                     <span>· {formatRelativeTime(ex.createdAt)}</span>
                   </div>
                 </div>
-
                 <div class="history-actions">
                   {#if ex.status === 'submitted'}
                     <button type="button" class="btn btn-sm" onclick={() => handleViewHistoryReport(ex)}>
                       回看分析报告
-                    </button>
-                  {:else}
-                    <button type="button" class="btn btn-primary btn-sm" onclick={() => handleContinueExam(ex)}>
-                      {ex.status === 'in_progress' ? '继续作答' : '开始考试'}
                     </button>
                   {/if}
                 </div>
@@ -1719,7 +1314,8 @@
           </ul>
         {/if}
       </section>
-    {/if}
+      <AdaptiveDiagnostic {spaceId} readOnly {onChanged} />
+    </details>
   {/if}
 </div>
 
@@ -1728,6 +1324,16 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .bank-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bank-intro .section-desc {
+    margin: 0;
   }
 
   .subtab-bar {
@@ -2297,35 +1903,6 @@
     flex-wrap: wrap;
   }
 
-  .countdown-box {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
-    border-radius: 9px;
-    background: var(--card);
-    border: 1px solid var(--rule);
-    font-size: 12.5px;
-    color: var(--ink-2);
-  }
-
-  .countdown-box strong {
-    font-family: var(--font-mono);
-    font-size: 15px;
-    color: var(--ink);
-  }
-
-  .countdown-box.is-urgent {
-    background: var(--danger-wash);
-    border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-    color: var(--danger);
-  }
-
-  .countdown-box.is-urgent strong {
-    color: var(--danger);
-  }
-
-  .exam-items,
   .review-items {
     list-style: none;
     margin: 0;
@@ -2561,10 +2138,41 @@
     color: var(--ink-2);
   }
 
+  .exam-moved {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .exam-moved .btn {
+    flex: 0 0 auto;
+    text-decoration: none;
+  }
+
   .history-card {
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .history-card > summary {
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .history-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
   }
 
   .history-list {

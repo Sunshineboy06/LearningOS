@@ -3,7 +3,6 @@
   import { listExamPlansForSpace, onExamPlansChanged, type ExamPlan } from '../lib';
   import {
     aiConfigured,
-    formatLocalDate,
     getSpace,
     getSpaceStats,
     onArticlesChanged,
@@ -13,7 +12,6 @@
     onMemoryChanged,
     onPlannerChanged,
     onSpacesChanged,
-    parseIsoDate,
     recalculateSpaceMastery,
     saveLastLearningLocation,
     toggleSpaceFavorite,
@@ -23,12 +21,11 @@
   } from '../lib';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import KnowledgeTab from '../components/spaces/KnowledgeTab.svelte';
-  import MemoryTab from '../components/spaces/MemoryTab.svelte';
   import PlannerTab from '../components/spaces/PlannerTab.svelte';
   import SpaceMaterialsTab from '../components/spaces/SpaceMaterialsTab.svelte';
-  import SpaceOverviewTab from '../components/spaces/SpaceOverviewTab.svelte';
   import ExamsTab from '../components/spaces/ExamsTab.svelte';
   import LessonsTab from '../components/spaces/LessonsTab.svelte';
+  import CourseStatus from '../components/spaces/CourseStatus.svelte';
 
   interface Props {
     spaceId: string;
@@ -46,18 +43,15 @@
   let {
     spaceId,
     initialTab,
-    initialMode,
     onBack,
     onOpenArticle,
     onGoSettings,
-    onGoReview,
     onTabChange,
-    onModeChange,
     onOpenLesson
   }: Props = $props();
 
-  type DetailTab = 'overview' | 'lessons' | 'materials' | 'knowledge' | 'plan' | 'exams' | 'memory';
-  type StudyMode = 'continuous' | 'sprint';
+  type DetailTab = 'lessons' | 'materials' | 'knowledge';
+  type InitialRoute = DetailTab | 'plan';
 
   interface TabMeta {
     id: DetailTab;
@@ -66,16 +60,10 @@
   }
 
   const TABS: TabMeta[] = [
-    { id: 'overview', label: '总览', icon: 'today' },
     { id: 'lessons', label: '课堂', icon: 'lesson' },
-    { id: 'materials', label: '学习资料', icon: 'library' },
-    { id: 'knowledge', label: '章节知识', icon: 'brain' },
-    { id: 'plan', label: '学习规划', icon: 'calendar' },
-    { id: 'exams', label: '题库与模考', icon: 'award' },
-    { id: 'memory', label: '长期记忆', icon: 'sparkles' }
+    { id: 'materials', label: '资料', icon: 'library' },
+    { id: 'knowledge', label: '知识与练习', icon: 'brain' }
   ];
-
-  const VALID_TABS = new Set<DetailTab>(TABS.map((t) => t.id));
 
   const CATEGORY_LABELS: Record<SpaceCategory, string> = {
     general: '综合课程',
@@ -86,19 +74,31 @@
     custom: '自定义'
   };
 
-  type ExamTab = 'wrongs' | 'mock' | 'diagnostic';
-  function normalizeTab(raw?: string): DetailTab {
-    if (raw === 'wrongs' || raw === 'mock' || raw === 'diagnostic') return 'exams';
-    const clean = raw?.trim().toLowerCase() as DetailTab | undefined;
-    return clean && VALID_TABS.has(clean) ? clean : 'overview';
+  function normalizeRoute(raw?: string): InitialRoute {
+    const clean = raw?.trim().toLowerCase();
+    if (clean === 'plan') return 'plan';
+    if (clean === 'materials') return 'materials';
+    if (
+      clean === 'knowledge' ||
+      clean === 'exams' ||
+      clean === 'practice' ||
+      clean === 'wrongs' ||
+      clean === 'mock' ||
+      clean === 'diagnostic'
+    ) {
+      return 'knowledge';
+    }
+    // lessons, overview, memory (App redirects memory to footprints), unknown -> 课堂
+    return 'lessons';
   }
 
-  const todayStr = formatLocalDate(new Date());
-
   let selectedTab = $state<DetailTab | null>(null);
-  let activeTab = $derived<DetailTab>(selectedTab ?? normalizeTab(initialTab));
-  let selectedMode = $state<StudyMode | null>(null);
-  let mode = $derived<StudyMode>(selectedMode ?? (initialMode === 'sprint' ? 'sprint' : 'continuous'));
+  let plannerOpen = $state(false);
+  let initialTabKey = $derived((initialTab ?? '').trim().toLowerCase());
+  let initialRoute = $derived(normalizeRoute(initialTab));
+  let activeTab = $derived<DetailTab>(
+    selectedTab ?? (initialRoute === 'plan' ? 'lessons' : initialRoute)
+  );
   let plans = $state<ExamPlan[]>([]);
   let selectedId = $state('');
   let selected = $derived(plans.find(p => p.id === selectedId) ?? nearest(plans));
@@ -113,15 +113,11 @@
 
   let hasAi = $derived(aiConfigured());
 
-  // Reset local tab override whenever external initialTab prop updates
+  // Reset local overrides whenever the external route tab changes; ?tab=plan opens the planner editor.
   $effect(() => {
-    initialTab;
+    const route = initialRoute;
     selectedTab = null;
-  });
-
-  $effect(() => {
-    initialMode;
-    selectedMode = null;
+    plannerOpen = route === 'plan';
   });
 
   async function refresh(runRecalc = false) {
@@ -179,39 +175,41 @@
     };
   });
 
-  // Record last learning location whenever space or tab changes
+  // Record last learning location whenever space, tab or planner state changes
   $effect(() => {
     if (!space) return;
     const tabMeta = TABS.find((t) => t.id === activeTab);
     saveLastLearningLocation({
-      route: `#/spaces/${encodeURIComponent(space.id)}?tab=${initialTab ?? activeTab}${mode === 'sprint' ? '&mode=sprint' : ''}`,
-      label: `${space.name} · ${tabMeta?.label ?? '学习资料'}`,
+      route: `#/spaces/${encodeURIComponent(space.id)}?tab=${plannerOpen ? 'plan' : activeTab}`,
+      label: `${space.name} · ${plannerOpen ? '学习规划' : tabMeta?.label ?? '课堂'}`,
       spaceId: space.id
     });
   });
 
-  let examCountdown = $derived.by(() => {
-    if (!selected) return null;
-    try {
-      const target = parseIsoDate(selected.date);
-      const today = parseIsoDate(todayStr);
-      const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-      return { date: selected.date, diffDays };
-    } catch {
-      return null;
+  function switchTab(next: DetailTab | string) {
+    const route = normalizeRoute(next);
+    if (route === 'plan') {
+      openPlanner();
+      return;
     }
-  });
-
-  function switchTab(tab: DetailTab | ExamTab) {
-    if (tab === activeTab) return;
-    selectedTab = normalizeTab(tab);
-    onTabChange?.(tab);
+    const target: DetailTab = route;
+    const needsRoute = target !== activeTab || plannerOpen || initialTabKey === 'plan' ||
+      (initialTabKey !== '' && initialTabKey !== target);
+    plannerOpen = false;
+    selectedTab = target;
+    if (needsRoute) onTabChange?.(target);
   }
 
-  function switchMode(next: StudyMode) {
-    selectedMode = next;
-    onModeChange?.(next);
-    if (activeTab !== 'overview') switchTab('overview');
+  function openPlanner() {
+    plannerOpen = true;
+    onTabChange?.('plan');
+  }
+
+  function closePlanner() {
+    const target = activeTab;
+    plannerOpen = false;
+    selectedTab = target;
+    onTabChange?.(target);
   }
 
   async function handleRecalculateMastery() {
@@ -264,30 +262,6 @@
         </button>
 
         <div class="header-right-actions">
-          {#if activeTab === 'overview'}
-            <div class="mode-switch" role="tablist" aria-label="学习阶段">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'continuous'}
-                class="mode-btn"
-                class:is-active={mode === 'continuous'}
-                onclick={() => switchMode('continuous')}
-              >
-                持续学习
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'sprint'}
-                class="mode-btn"
-                class:is-active={mode === 'sprint'}
-                onclick={() => switchMode('sprint')}
-              >
-                考试冲刺
-              </button>
-            </div>
-          {/if}
           <button
             type="button"
             class="btn btn-sm"
@@ -310,22 +284,6 @@
             {#if space.status === 'archived'}
               <span class="archived-badge">已归档</span>
             {/if}
-            {#if examCountdown}
-              <span
-                class="countdown-badge"
-                class:is-urgent={examCountdown.diffDays >= 0 && examCountdown.diffDays <= 14}
-                class:is-past={examCountdown.diffDays < 0}
-              >
-                <Icon name="calendar" size={12} />
-                {#if examCountdown.diffDays > 0}
-                  距考试 {examCountdown.diffDays} 天（{examCountdown.date}）
-                {:else if examCountdown.diffDays === 0}
-                  今天考试（{examCountdown.date}）
-                {:else}
-                  考试已过 {Math.abs(examCountdown.diffDays)} 天
-                {/if}
-              </span>
-            {/if}
             {#if (selected?.targetScore ?? space.targetScore) != null}
               <span class="score-badge">
                 <Icon name="award" size={12} />
@@ -335,23 +293,13 @@
           </div>
 
           <h1 class="space-name">{space.name}</h1>
-          {#if space.description && activeTab === 'overview'}
+          {#if space.description}
             <p class="space-desc">{space.description}</p>
           {/if}
         </div>
-
-        {#if activeTab === 'overview'}
-        <div class="mastery-badge" aria-label="综合掌握度 {overallMastery}%">
-          <div class="mastery-value" class:is-good={overallMastery >= 80} class:is-mid={overallMastery >= 50 && overallMastery < 80}>
-            {overallMastery}%
-          </div>
-          <div class="mastery-label">综合掌握度</div>
-          <div class="mastery-sub">{stats?.knowledgeCount ?? 0} 个知识点</div>
-        </div>
-        {/if}
       </div>
 
-      {#if stats && activeTab === 'overview'}
+      {#if stats}
         <details class="summary">
           <summary>课程数据与工具</summary>
           <div class="kpi-strip">
@@ -386,15 +334,27 @@
       {/if}
     </header>
 
-    <!-- 子标签页导航 -->
+    <!-- 顶部课程状态条：掌握度 + 考试卡 + 本周任务入口 -->
+    <CourseStatus
+      {spaceId}
+      spaceName={space.name}
+      mastery={overallMastery}
+      {stats}
+      {plans}
+      {selected}
+      choose={(id) => (selectedId = id)}
+      onOpenPlanner={openPlanner}
+    />
+
+    <!-- 三个分页导航：课堂 / 资料 / 知识与练习 -->
     <div class="tab-nav" role="tablist" aria-label="课程模块导航">
       {#each TABS as tab (tab.id)}
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === tab.id}
+          aria-selected={!plannerOpen && activeTab === tab.id}
           class="tab-btn"
-          class:is-active={activeTab === tab.id}
+          class:is-active={!plannerOpen && activeTab === tab.id}
           onclick={() => switchTab(tab.id)}
         >
           <Icon name={tab.icon} size={15} />
@@ -403,43 +363,36 @@
             <span class="tab-badge">{stats.materialsTotal}</span>
           {:else if tab.id === 'knowledge' && stats && stats.knowledgeCount > 0}
             <span class="tab-badge">{stats.knowledgeCount}</span>
-          {:else if tab.id === 'plan' && stats && stats.pendingTasksCount > 0}
-            <span class="tab-badge">{stats.pendingTasksCount}</span>
-          {:else if tab.id === 'exams' && stats && stats.openWrongQuestionsCount > 0}
-            <span class="tab-badge is-warn">{stats.openWrongQuestionsCount}</span>
           {/if}
         </button>
       {/each}
     </div>
 
-    <!-- 标签页内容区 -->
+    <!-- 分页内容 / 学习规划编辑页 -->
     <section class="tab-body" role="tabpanel">
-      {#if activeTab === 'overview'}
-        <SpaceOverviewTab
-          {spaceId}
-          {space}
-          {stats}
-          {mode}
-          {onOpenArticle}
-          {onGoReview}
-          onOpenTab={(tab) => switchTab(tab)}
-          onSwitchMode={(next) => switchMode(next)}
-          {plans}
-          {selected}
-          choose={id => selectedId = id}
-        />
+      {#if plannerOpen}
+        <div class="planner-shell tile-card" aria-label="学习规划编辑页">
+          <div class="planner-head">
+            <div>
+              <h2 class="planner-title">学习规划</h2>
+              <p class="v-hint">本周任务也会出现在首页「接着来」；从课程状态条的「本周任务」可随时回到这里。</p>
+            </div>
+            <button type="button" class="btn btn-sm" onclick={closePlanner}>
+              <Icon name="back" size={13} />
+              返回课程
+            </button>
+          </div>
+          <PlannerTab {spaceId} onChanged={handleChildChanged} />
+        </div>
       {:else if activeTab === 'lessons'}
         <LessonsTab {spaceId} spaceName={space.name} onOpenLesson={(id) => onOpenLesson?.(id)} />
       {:else if activeTab === 'materials'}
         <SpaceMaterialsTab {spaceId} {onOpenArticle} />
       {:else if activeTab === 'knowledge'}
-        <KnowledgeTab {spaceId} />
-      {:else if activeTab === 'plan'}
-        <PlannerTab {spaceId} onChanged={handleChildChanged} />
-      {:else if activeTab === 'exams'}
-        <ExamsTab {spaceId} pane={initialTab} onPaneChange={onTabChange} onChanged={handleChildChanged} {onOpenArticle} />
-      {:else if activeTab === 'memory'}
-        <MemoryTab {spaceId} onChanged={handleChildChanged} />
+        <div class="practice-sections">
+          <KnowledgeTab {spaceId} embedded />
+          <ExamsTab {spaceId} pane={initialTab} onPaneChange={onTabChange} onChanged={handleChildChanged} {onOpenArticle} />
+        </div>
       {/if}
     </section>
   {/if}
@@ -546,7 +499,6 @@
 
   .cat-badge,
   .archived-badge,
-  .countdown-badge,
   .score-badge {
     display: inline-flex;
     align-items: center;
@@ -566,21 +518,6 @@
     background: var(--paper-2);
     border: 1px solid var(--rule);
     color: var(--ink-3);
-  }
-
-  .countdown-badge {
-    background: var(--paper-2);
-    color: var(--ink-2);
-  }
-
-  .countdown-badge.is-urgent {
-    background: var(--brass-wash);
-    color: var(--brass-ink);
-  }
-
-  .countdown-badge.is-past {
-    background: var(--danger-wash);
-    color: var(--danger);
   }
 
   .score-badge {
@@ -604,82 +541,10 @@
     line-height: 1.55;
   }
 
-  .mastery-badge {
-    min-width: 124px;
-    padding: 12px 16px;
-    border-radius: 14px;
-    border: 1px solid color-mix(in srgb, var(--green-700) 30%, var(--rule));
-    background: var(--green-wash);
-    text-align: center;
-    flex-shrink: 0;
-  }
-
-  .mastery-value {
-    font-family: var(--font-display);
-    font-size: 26px;
-    font-weight: 700;
-    color: var(--green-800);
-    line-height: 1.1;
-  }
-
-  .mastery-value.is-good {
-    color: var(--success);
-  }
-
-  .mastery-value.is-mid {
-    color: var(--brass-ink);
-  }
-
-  .mastery-label {
-    margin-top: 4px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  .mastery-sub {
-    margin-top: 2px;
-    font-size: 11px;
-    color: var(--ink-2);
-  }
-
   .summary { font-size: 13px; color: var(--ink-2); }
   .summary summary { cursor: pointer; width: fit-content; }
   .kpi-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 0; }
   .space-name { overflow-wrap: anywhere; }
-  .mode-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 9999px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-  }
-
-  .mode-btn {
-    padding: 7px 16px;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--ink-2);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .mode-btn:hover {
-    color: var(--ink);
-    background: var(--surface-hover);
-  }
-
-  .mode-btn.is-active {
-    background: var(--ink);
-    color: var(--paper-2);
-  }
-
   .tab-nav {
     display: flex;
     align-items: center;
@@ -722,13 +587,39 @@
     color: var(--green-800);
   }
 
-  .tab-badge.is-warn {
-    background: var(--danger-wash);
-    color: var(--danger);
-  }
-
   .tab-body {
     min-height: 300px;
+  }
+
+  .practice-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .planner-shell {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .planner-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .planner-title {
+    margin: 0 0 4px;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
   }
 
   @media (max-width: 760px) {
@@ -738,14 +629,11 @@
 
     .space-header { padding: 16px; gap: 12px; }
     .header-main { gap: 8px; }
-    .mastery-badge { display: flex; gap: 9px; align-items: center; padding: 7px 10px; }
-    .mastery-value { font-size: 16px; }
-    .mastery-sub, .mastery-label { margin-top: 0; }
     .space-name { font-size: 22px; }
-    .mode-btn { padding: 6px 10px; }
-    .tab-nav { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+    .tab-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
     .tab-btn { padding: 8px 2px; gap: 4px; justify-content: center; font-size: 12px; }
     .tab-btn :global(svg) { display: none; }
     .tab-badge { padding-inline: 3px; }
+    .planner-shell { padding: 14px; }
   }
 </style>
