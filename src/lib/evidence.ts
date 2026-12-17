@@ -192,6 +192,16 @@ export async function retrieveCompanionEvidence(
     return { chunk, score: score * chunk.boost };
   });
 
+  const embedding = await import('./local/semantic').then(m=>m.rank(query)).catch(()=>undefined);
+  if (embedding?.chunks.size) {
+    // Reciprocal rank fusion within the current lesson / exam pool only.
+    const lexical = scored.filter(s=>s.score>0).sort((a,b)=>b.score-a.score);
+    const semantic = scored.map(s=>({s, similarity:embedding.chunks.get(s.chunk.doc+'\0'+s.chunk.text) ?? 0}))
+      .filter(hit=>hit.similarity>0).sort((a,b)=>b.similarity-a.similarity);
+    lexical.forEach((s,i)=>{s.score=1/(20+i);});
+    semantic.forEach(({s},i)=>{s.score+=1/(20+i);});
+  }
+
   const picked: Chunk[] = [];
   const perDoc = new Map<string, number>();
   const seenText = new Set<string>();

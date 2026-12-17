@@ -33,7 +33,7 @@ const gatewayDest = join(binariesDir, `LearningOS-${targetTriple}.exe`);
 syncFile(gatewaySrc, gatewayDest);
 
 mkdirSync(serverOutDir, { recursive: true });
-const serverFiles = ['index.mjs', 'store.mjs', 'files.mjs', 'knowledge.mjs'];
+const serverFiles = ['index.mjs', 'store.mjs', 'files.mjs', 'knowledge.mjs', 'models.mjs', 'packs.json'];
 for (const existing of readdirSync(serverOutDir)) {
   if (!serverFiles.includes(existing)) {
     rmSync(join(serverOutDir, existing), { recursive: true, force: true });

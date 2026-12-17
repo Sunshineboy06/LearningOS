@@ -1,0 +1,110 @@
+{
+  "embedding": {
+    "modelId": "Xenova/multilingual-e5-small",
+    "revision": "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 658,
+        "hash": "4104f38273cc595fd9500fd243124e9f6cf383dc"
+      },
+      {
+        "name": "onnx/model_quantized.onnx",
+        "size": 118308185,
+        "hash": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 17082730,
+        "hash": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 443,
+        "hash": "059214673d9d6d2ee319411e2ffec8c024b816d5"
+      }
+    ]
+  },
+  "asr-base": {
+    "modelId": "Xenova/whisper-base",
+    "revision": "64da57285918e20ea79ea5c88eed7197933abaa8",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 2248,
+        "hash": "1b9048005c9f52ee7aa93c2e57bc99cf92b014b4"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 3776,
+        "hash": "70fc9361d8f658414e36505ebeb58a95cd11e73c"
+      },
+      {
+        "name": "onnx/decoder_model_merged_quantized.onnx",
+        "size": 53707539,
+        "hash": "a6beb6baabb66f00b6a686d828c95ffca6146d51900cbad0266cad38f64cf861"
+      },
+      {
+        "name": "onnx/encoder_model_quantized.onnx",
+        "size": 23200850,
+        "hash": "3e345e977b55620a37c0c2b2af0644e019afdfad562dcf71eb929bb7274285f9"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 339,
+        "hash": "91876762a536a746d268353c5cba57286e76b058"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 2480466,
+        "hash": "1e95340ff836fad1b5932e800fb7b8c5e6d78a74"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 282683,
+        "hash": "d13b786c04765fb1a06492b53587752cd67665ea"
+      }
+    ]
+  },
+  "asr-small": {
+    "modelId": "Xenova/whisper-small",
+    "revision": "2d67713f236afa48a18992566e7647f6ca848e13",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 2232,
+        "hash": "a239fdd538b77d3c496d13d085848eca67fe993a"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 3837,
+        "hash": "66f96818620f7b67c276aed4a35bedc4f6986dc3"
+      },
+      {
+        "name": "onnx/decoder_model_merged_quantized.onnx",
+        "size": 156780950,
+        "hash": "fcfc6100dc7339e7507e10f8b274350be7c4f8d8b575f0293f94cc0e156d6d24"
+      },
+      {
+        "name": "onnx/encoder_model_quantized.onnx",
+        "size": 92324809,
+        "hash": "969f5ac12974340386bf7a02ea6626003e5e2dee396ffc6ab0eec282bf55ba06"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 339,
+        "hash": "91876762a536a746d268353c5cba57286e76b058"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 2480466,
+        "hash": "1e95340ff836fad1b5932e800fb7b8c5e6d78a74"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 282683,
+        "hash": "d13b786c04765fb1a06492b53587752cd67665ea"
+      }
+    ]
+  }
+}

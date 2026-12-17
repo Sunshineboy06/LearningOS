@@ -4,7 +4,7 @@ import { internalPrefix } from './api';
 
 export const pending = internalPrefix + 'send:';
 // Derived translations and local usage order are absent from the service schema.
-export const localCache = (name: string) => name === 'translationParagraphs' || name === 'contextMeanings';
+export const localCache = (name: string) => name === 'semanticVectors' || name === 'translationParagraphs' || name === 'contextMeanings';
 export const queueKey = (table: string, key: unknown) => pending + JSON.stringify([table,key]);
 export type Entry = { table: string; key: IndexableType; time: number; nonce: string };
 const muted = new WeakSet<IDBTransaction>();

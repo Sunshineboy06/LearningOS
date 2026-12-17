@@ -5,7 +5,7 @@ import {db} from './db';
 it('backfills v9 classifications and last marks without replacing manual or study data',async()=>{
   await db.delete();
   const old = new Dexie(db.name);
-  old.version(9).stores(Object.fromEntries(db.tables.filter(t=>t.name!=='vocabPlans').map(t=>[t.name,
+  old.version(9).stores(Object.fromEntries(db.tables.filter(t=>!['vocabPlans','semanticVectors'].includes(t.name)).map(t=>[t.name,
     [t.schema.primKey,...t.schema.indexes].map(index=>index.src).join(',')])));
   await old.open();
   await old.table('inquiries').bulkPut([{id:'a',text:'总结本页'},{id:'b',text:'你好',kind:'knowledge',kindSource:'user'}]);

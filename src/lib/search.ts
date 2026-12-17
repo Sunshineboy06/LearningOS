@@ -584,20 +584,22 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
     return dot / (queryNorm * Math.sqrt(docNormSq));
   };
 
+  const embedding = useSemantic
+    ? await import('./local/semantic').then(m=>m.rank(query)).catch(()=>undefined) : undefined;
   const SEMANTIC_THRESHOLD = 0.14;
   const scoredHits: SearchHit[] = [];
 
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
     const kwScore = mode !== 'semantic' ? scoreKeywordMatch(queryLower, terms, c.title, c.body) : 0;
-    const semScore = useSemantic && docVectors[i] ? semanticCosine(docVectors[i]) : 0;
+    const semScore = embedding?.scores.get(c.id) ?? (useSemantic && docVectors[i] ? semanticCosine(docVectors[i]) : 0);
 
     let finalScore = 0;
     let matchMode: 'keyword' | 'semantic' = 'keyword';
 
     const remoteHit = ranked.get(c.id);
     if (remoteHit) {
-      finalScore = remoteHit.score;
+      finalScore = remoteHit.score + (embedding?.scores.get(c.id) ?? 0) * 10;
     } else if (mode === 'keyword') {
       if (kwScore <= 0) continue;
       finalScore = kwScore;
@@ -618,7 +620,7 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
       }
     }
 
-    const snippetSource = c.body.trim() || c.title;
+    const snippetSource = embedding?.snippets.get(c.id) || c.body.trim() || c.title;
     scoredHits.push({
       id: c.id,
       type: c.type,
@@ -644,6 +646,7 @@ export async function globalSearch(opts: GlobalSearchOptions): Promise<SearchRes
     hits: scoredHits.slice(0, topK),
     total: scoredHits.length,
     tookMs: Math.max(0, Date.now() - startedAt),
+    ...(embedding && {semanticEngine:'embedding' as const}),
     usedSemantic: useSemantic
   };
 }

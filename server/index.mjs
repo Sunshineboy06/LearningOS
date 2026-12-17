@@ -6,6 +6,7 @@ import https from 'node:https';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { modelRoutes, vectors } from './models.mjs';
 import { Store } from './store.mjs';
 import { listFiles, scanNotes } from './knowledge.mjs';
 import { setup, inside, requireValid, putObject, collectObjects, backup, hash } from './files.mjs';
@@ -148,6 +149,7 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
   const token = setup(root);
   const serve = staticApp(app,token);
   const store = new Store(root);
+  const models = modelRoutes(root);
   const server = http.createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -208,6 +210,8 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         if (req.method === 'POST' && endpoint === '/ai-forward') return forwardAi(req,res,port);
         requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
       }
+      if (endpoint === '/models' || endpoint.startsWith('/models/')) return await models(req,res,endpoint,body,json);
+      if (req.method === 'POST' && endpoint === '/vectors') return json(vectors(root,await body(req)));
       if (get && endpoint === '/counts') return json(store.counts());
       if (get && endpoint === '/changes') return json(store.revisions());
       const table = endpoint.match(/^\/tables\/([a-zA-Z]\w{0,63})(?:\/([^/]+))?$/);

@@ -23,14 +23,18 @@ async function cascade(id: string, op: Operation, at: number) {
   const assets = db.lessonAssets.where('lessonId').equals(id);
   const marks = db.lessonMarks.where('lessonId').equals(id);
   if (op === 'purge') {
-    for (const asset of await assets.toArray()) await releaseObject(asset.sha256);
+    for (const asset of await assets.toArray()) {
+      await releaseObject(asset.sha256);
+      if (asset.sourceAssetId) await db.trashItems.delete('transcript:'+asset.id);
+    }
     await assets.delete();
     await marks.delete();
     await db.lessons.delete(id);
     return;
   }
   const deletedAt = op === 'hide' ? at : undefined;
-  await assets.modify({ deletedAt });
+  // Replaced transcripts have independent retention, even if their lesson is later restored.
+  await assets.filter(a=>op==='hide' ? a.deletedAt===undefined : a.deletedAt===at).modify({ deletedAt });
   await marks.modify({ deletedAt });
   await db.lessons.update(id, { deletedAt, updatedAt: Date.now() });
 }
@@ -51,6 +55,24 @@ export async function courseLessons(spaceId: string, op: Operation, at: number, 
 export async function changeTrash(kind: Kind, id: string, op: Operation, item?: TrashItem, retention = 30) {
   const table = stores[kind];
   const result = await db.transaction('rw', [...lessonTables, db.spaces, db.knowledgeNotes, db.noteProposals, db.examPlans, db.examSheets, db.trashItems], async () => {
+    if (kind==='lesson' && item?.id==='transcript:'+id && op!=='hide') {
+      const asset=await db.lessonAssets.get(id);
+      if (!asset || asset.kind!=='transcript' || !asset.sourceAssetId || asset.deletedAt!==item.deletedAt) return;
+      if (op==='purge') {
+        await db.lessonAssets.delete(id);
+        await releaseObject(asset.sha256);
+      } else {
+        const parent=await db.lessons.get(asset.lessonId);
+        if (!parent || parent.deletedAt!==undefined) return;
+        const newer=await db.lessonAssets.where('lessonId').equals(parent.id)
+          .and(a=>a.deletedAt===undefined && a.sourceAssetId===asset.sourceAssetId).first();
+        // Restoring an old version must not silently replace the current transcript.
+        await db.lessonAssets.update(id,{deletedAt:undefined,updatedAt:Date.now(),
+          ...(newer ? {sourceAssetId:undefined,name:asset.name+'（恢复）'} : {})});
+      }
+      await db.trashItems.delete(item.id);
+      return item;
+    }
     const row = await table.get(id);
     const at = item?.deletedAt ?? Date.now();
     if (!row || (op === 'hide' && row.deletedAt !== undefined)) return;

@@ -203,7 +203,7 @@ it('C evicts the least recently used meaning at 2000, including reads in the rec
 });
 
 it('upgrades populated v8 data once, skipping unpaired translations, across multiple batches', async () => {
-  const tables = db.tables.filter(t => !['translationParagraphs', 'contextMeanings','vocabPlans'].includes(t.name));
+  const tables = db.tables.filter(t => !['translationParagraphs', 'contextMeanings','vocabPlans','semanticVectors'].includes(t.name));
   const schema = Object.fromEntries(tables.map(t => [t.name, [t.schema.primKey, ...t.schema.indexes].map(i => i.src).join(',')]));
   const sample = await run(page);
   await db.delete();

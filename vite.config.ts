@@ -6,6 +6,28 @@ import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
+function ortStaticAssets(): Plugin {
+  const files = ['ort-wasm-simd-threaded.jsep.wasm', 'ort-wasm-simd-threaded.jsep.mjs'];
+  const source = (file: string) => resolve('node_modules/onnxruntime-web/dist', file);
+  let outDir: string;
+  return {
+    name: 'learningos-ort-assets',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir, 'ort'); },
+    configureServer(server) {
+      server.middlewares.use('/ort', (req, res, next) => {
+        const file = req.url?.split('?')[0].slice(1);
+        if (!file || !files.includes(file)) return next();
+        res.setHeader('Content-Type', file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
+        res.end(readFileSync(source(file)));
+      });
+    },
+    writeBundle() {
+      mkdirSync(outDir, { recursive: true });
+      for (const file of files) cpSync(source(file), join(outDir, file));
+    }
+  };
+}
+
 // Pin the offline shell to the bytes of this build, including lazy chunks and the PDF worker.
 // Dictionary shards are versioned and downloaded separately.
 function precacheManifest(): Plugin {
@@ -27,12 +49,12 @@ function precacheManifest(): Plugin {
       // Vite rewrites dynamic-import preload lists in its own generateBundle hook.
       order: 'post',
       handler(_options, bundle) {
-        const built = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.startsWith('pdfjs/'));
+        const built = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.startsWith('ort/') && !f.startsWith('pdfjs/'));
         const fromPublic = publicDir
           ? listPublic(publicDir).filter(
               (f) =>
                 !f.startsWith('dict/') &&
-                !f.startsWith('pdfjs/') &&
+                !f.startsWith('ort/') && !f.startsWith('pdfjs/') &&
                 !f.startsWith('tts/') &&
                 f !== 'sw.js'
             )
@@ -255,7 +277,7 @@ const devProxy = { ...localGatewayProxy(), ...localDataProxy(), ...(accountProxy
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
-  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), localAiForwarder(), localDataToken()],
+  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), ortStaticAssets(), localAiForwarder(), localDataToken()],
   // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   server: { proxy: devProxy },

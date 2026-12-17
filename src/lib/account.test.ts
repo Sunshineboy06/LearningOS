@@ -106,7 +106,7 @@ it('preserves all v3 stores, FSRS, the legacy preference and daily totals throug
   } finally { v3.close(); }
   localStorage.setItem('lo.dailyGoal', '875');
   await db.open();
-  expect(db.verno).toBe(10);
+  expect(db.verno).toBe(11);
   for (const [table, row] of Object.entries(contents)) expect(await db.table(table).toArray()).toContainEqual(
     table === 'words' ? { ...row, lastMarkedAt: 200, updatedAt: baseSrs.lastReview } : row
   );

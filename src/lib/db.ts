@@ -133,15 +133,23 @@ class LearningDatabase extends Dexie {
   pageViews!: Table<PageViewRecord, string>;
   dictEnCache!: Table<DictEnCacheRecord, string>;
 
+  semanticVectors!: Table<{ id: string; value: Float32Array }, string>;
+  vectorSources?: ReadonlySet<string>;
   journaling = false;
 
   constructor() {
     super('learningos');
     this.use({ stack: 'dbcore', name: 'local-outbox', create: core => ({
       ...core,
-      transaction: (names, mode, opts) => core.transaction(
-        this.journaling && mode === 'readwrite' && !names.includes('metadata') ? [...names,'metadata'] : names,
-        mode, opts)
+      transaction: (names, mode, opts) => {
+        if (mode === 'readwrite') {
+          if (this.journaling && !names.includes('metadata')) names = [...names,'metadata'];
+          if (this.vectorSources && names.some(n=>this.vectorSources!.has(n)) && !names.includes('semanticVectors')) {
+            names = [...names,'semanticVectors'];
+          }
+        }
+        return core.transaction(names,mode,opts);
+      }
     }) });
     this.on('ready', async () => {
       if (selected() === 'local-service') (await import('./storage/outbox')).restoreJournal();
@@ -230,6 +238,7 @@ class LearningDatabase extends Dexie {
       await tx.table<Inquiry>('inquiries').toCollection().modify(fillKind);
       await tx.table<StoredWord>('words').toCollection().modify(fillMarked);
     });
+    this.version(11).stores({ semanticVectors:'id' });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }
 }
@@ -291,3 +300,12 @@ async function migrateLegacyReading(database: LearningDatabase): Promise<void> {
 }
 
 export const db = new LearningDatabase();
+db.on('ready', () => {
+  if (typeof Worker !== 'undefined') {
+    setTimeout(() => void import('./local/packs').then(async m => {
+      if ((await m.list()).some(p=>p.pack==='embedding' && p.state==='installed')) {
+        await (await import('./local/semantic')).getStatus();
+      }
+    }).catch(() => {}), 0);
+  }
+});

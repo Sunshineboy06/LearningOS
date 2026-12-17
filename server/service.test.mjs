@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { beforeEach, afterEach, it, expect } from 'vitest';
+import { vi, beforeEach, afterEach, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
+import { download } from './models.mjs';
 import { startService } from './index.mjs';
 import { scanNotes } from './knowledge.mjs';
 import { hash, backup, collectObjects } from './files.mjs';
@@ -36,6 +37,91 @@ async function json(...args) {
   expect(r.status, JSON.stringify(body)).toBe(200);
   return body;
 }
+it('keeps model downloads authenticated, pinned, atomic and constrained on redirects',async()=>{
+  const url='/models/embedding/install';
+  expect((await api(url,'POST',{source:'official'},{authorization:''})).status).toBe(401);
+  expect((await api(url,'POST',{source:'official'},{origin:'http://other.test'})).status).toBe(403);
+  expect((await api(url,'POST',{source:'mirror',url:'https://outside.test'})).status).toBe(400);
+  expect((await api('/models/unknown/install','POST',{source:'mirror'})).status).toBe(400);
+  expect((await api('/models/embedding/private')).status).toBe(404);
+  const native=fetch;
+  let response;
+  const calls=[];
+  vi.stubGlobal('fetch',(target,init)=>{
+    if (String(target).startsWith(base+'/')) return native(target,init);
+    calls.push([target.hostname,init.redirect]);
+    return Promise.resolve(response);
+  });
+  try {
+    response=Response.redirect('https://outside.test/');
+    expect(await (await api(url,'POST',{source:'mirror'})).text()).toContain('未获允许');
+    response=Response.redirect('https://us.aws.cdn.hf.co/xet-bridge-us/aa/bb?Signature=x');
+    expect(await (await api(url,'POST',{source:'official'})).text()).toContain('未获允许');
+    response=new Response(new Uint8Array(658));
+    expect(await (await api(url,'POST',{source:'official'})).text()).toContain('哈希');
+    expect(calls).toEqual([['hf-mirror.com','manual'],['huggingface.co','manual'],['huggingface.co','manual']]);
+    expect(await json('/models')).toEqual([]);
+    expect(readdirSync(path.join(data,'models')).some(n=>n.startsWith('.partial'))).toBe(false);
+    expect(readdirSync(path.join(data,'models/embedding'))).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('only follows one signed LFS hop from the official host, never a mirror or a fourth host',async()=>{
+  const target='https://us.aws.cdn.hf.co/xet-bridge-us/abc/def?Expires=4102444800&Signature=x&Policy=y&Key-Pair-Id=z';
+  const hub=new URL('https://huggingface.co/file');
+  const mock=vi.fn().mockImplementation(async()=>Response.redirect(target));
+  vi.stubGlobal('fetch',mock);
+  try {
+    await expect(download(new URL('https://hf-mirror.com/file'),undefined,true)).rejects.toThrow('未获允许');
+    await expect(download(hub,undefined,false)).rejects.toThrow('未获允许');
+    await expect(download(hub,undefined,true)).rejects.toThrow('再次跳转');
+    mock.mockResolvedValueOnce(Response.redirect(target.replace('4102444800','100')));
+    await expect(download(hub,undefined,true)).rejects.toThrow('未获允许');
+    mock.mockResolvedValueOnce(Response.redirect(target)).mockResolvedValueOnce(new Response('data'));
+    expect(await new Response(await download(hub,undefined,true)).text()).toBe('data');
+    expect(mock.mock.calls.every(([url,opts])=>url.protocol==='https:' && opts.redirect==='manual')).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('aborts the upstream and removes partial files when the client cancels',async()=>{
+  const native=fetch;
+  let stopped=false;
+  vi.stubGlobal('fetch',async(target,init)=>{
+    if (String(target).startsWith(base+'/')) return native(target,init);
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(42));
+        init.signal.addEventListener('abort',()=>{ stopped=true; controller.error(init.signal.reason); });
+      }
+    }));
+  });
+  try {
+    const result=await api('/models/embedding/install','POST',{source:'mirror'});
+    const reader=result.body.getReader();
+    let received='';
+    while (!received.includes('"loadedBytes":42')) {
+      const {value,done}=await reader.read();
+      if (done) throw Error('下载意外结束');
+      received+=new TextDecoder().decode(value);
+    }
+    await reader.cancel();
+    await vi.waitFor(()=>{
+      expect(stopped).toBe(true);
+      expect(readdirSync(path.join(data,'models')).some(n=>n.startsWith('.partial'))).toBe(false);
+    });
+    expect(await json('/models')).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('stores derived vectors outside the study database and supports removal',async()=>{
+  const row={id:'e5:test',value:Buffer.alloc(384*4).toString('base64')};
+  expect(await json('/vectors','POST',{put:[row]})).toEqual({ok:true});
+  expect(await json('/vectors','POST',{after:''})).toEqual([row]);
+  expect(await json('/vectors','POST',{drop:[row.id]})).toEqual({ok:true});
+  expect(await json('/vectors','POST',{after:''})).toEqual([]);
+  expect(readdirSync(path.join(data,'database'))).toContain('vectors.db');
+});
+
 const put = (tbl,...rows) => json('/tables/'+tbl,'PUT',{rows});
 it('isolates loopback credentials and patches shell integrity',async () => {
   const invalidHost = await new Promise((resolve,reject) => http.get(base,{headers:{host:'outside.test'}},
