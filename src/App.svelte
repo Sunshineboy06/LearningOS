@@ -1476,6 +1476,8 @@
   .more-sheet .btn { margin-top: 20px; width: 100%; }
   .is-reader:has(:global(.reader-page.immersive)) .bottom-tabs { display:none; }
   .is-reader:has(:global(.reader-page.immersive)) .main-area { padding-bottom:0; }
+  /* Focus mode never scrolls the page itself, so give the reserved scrollbar track back to the reader. */
+  :global(html:has(.reader-page.immersive)) { scrollbar-gutter:auto; }
   .bottom-tabs {
     display: none;
   }

@@ -100,6 +100,8 @@
   const BALL_GLASS = { bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true };
   // The immersive-mode chat handle: the same clear glass as the left ball, as a half-sphere.
   const EDGE_GLASS = { bezel: 12, refraction: 24, dispersion: 0.08, blur: 1.5, elastic: true };
+  // The top capsules use the same glass as the left dock pill.
+  const TOP_GLASS = { bezel: 16, refraction: 22, blur: 2 };
   const DEFAULT_LINE_HEIGHT = 1.75;
   const MIN_LINE_HEIGHT = 1.4;
   const MAX_LINE_HEIGHT = 2.2;
@@ -672,6 +674,40 @@
   let courseChat = $state(false);
   let rightOpen = $state(false);
   let dockFolded = $state(loadFlag('dockFolded', false));
+  // The top capsules: folded into glass balls (remembered), and faded out while reading downward.
+  let topFolded = $state(loadFlag('topFolded', false));
+  let topHidden = $state(false);
+  function foldTop(fold: boolean) {
+    topFolded = fold;
+    toolsOpen = false;
+    topHidden = false;
+    persistPanel('topFolded', fold);
+  }
+  $effect(() => {
+    if (focusMode) return;
+    const last = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const el = e.target === document ? document.scrollingElement : (e.target as Element | null);
+      if (!el || !('scrollTop' in el)) return;
+      const top = (el as Element).scrollTop;
+      const prev = last.get(el) ?? top;
+      last.set(el, top);
+      if (top < 60) topHidden = false;
+      else if (top - prev > 6) topHidden = true;
+      else if (prev - top > 6) topHidden = false;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!topHidden || e.pointerType === 'touch') return;
+      const titlebar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h')) || 0;
+      if (e.clientY < titlebar + 72) topHidden = false;
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('pointermove', onMove);
+    };
+  });
   let dimParagraphs = $state(loadFlag('dimParagraphs', true));
   let leftWidth = $state(loadNumber('leftWidth', LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MIN, LEFT_WIDTH_MAX));
   let rightWidth = $state(
@@ -763,7 +799,10 @@
     const start = pendingWidth ?? (dragBackup?.target === 'right' ? dragStartWidth : Math.min(rightWidth, maxWidth));
     const next = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(start - delta)));
     if (dragBackup?.target === 'right') {
+      // The layout follows the pointer live; the frosted glass only marks the side being squeezed.
+      // Saving waits for the drop, and Esc restores the width from before the drag.
       pendingWidth = next;
+      rightWidth = next;
       return;
     }
     rightWidth = next;
@@ -3318,22 +3357,52 @@
       {/if}
     {/if}
   {:else}
-  <header class="reader-topbar">
-    <button
-      type="button"
-      class="btn btn-sm btn-ghost back-btn"
-      aria-label="返回{directCourse ? '课程' : backLabel}"
-      onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
-    >
-      <Icon name="back" size={16} />
-      <span class="back-label">{directCourse ? '课程' : backLabel}</span>
-    </button>
-
-    {#if article}
-      <span class="topbar-title" class:is-shown={titleShown} aria-hidden={!titleShown}>{article.title}</span>
+  <!-- No bar of its own: two floating glass capsules over the material column, like the left dock. -->
+  <header
+    class="reader-topbar"
+    class:is-hidden={topHidden && !toolsOpen}
+    style:--top-right={!isNarrow && rightOpen ? rightWidth + 9 + 'px' : '0px'}
+    onfocusin={() => (topHidden = false)}
+  >
+    {#if topFolded}
+      <button
+        type="button"
+        class="top-ball top-left"
+        aria-label="返回{directCourse ? '课程' : backLabel}"
+        title="返回{directCourse ? '课程' : backLabel}"
+        onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
+        use:liquid={BALL_GLASS}
+      >
+        <Icon name="back" size={16} />
+      </button>
+    {:else}
+      <div class="top-pill top-left" use:liquid={TOP_GLASS}>
+        <button
+          type="button"
+          class="topbar-btn back-btn"
+          aria-label="返回{directCourse ? '课程' : backLabel}"
+          onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
+        >
+          <Icon name="back" size={16} />
+          <span class="back-label">{directCourse ? '课程' : backLabel}</span>
+        </button>
+        {#if article && titleShown}
+          <span class="topbar-title">{article.title}</span>
+        {/if}
+      </div>
     {/if}
 
-    <div class="topbar-tools">
+    {#if article && topFolded}
+      <button
+        type="button"
+        class="top-ball top-right"
+        aria-label="展开顶部工具"
+        title="展开顶部工具（目录、问答、学习工具）"
+        onclick={() => foldTop(false)}
+        use:liquid={BALL_GLASS}
+      >•••</button>
+    {:else}
+    <div class="top-pill top-right topbar-tools" use:liquid={TOP_GLASS}>
       {#if article}
         {#if !courseMode && isAlignedCopy}
           <span class="aligned-top-badge" title={isDedicatedAlignedCopy ? '逐页对齐翻译副本' : '原地对齐译文（可随时关闭）'}>
@@ -3506,8 +3575,13 @@
             {/each}
           </div>
         </FloatingTools>
+        <button type="button" class="dock-fold top-fold" aria-label="收起顶部工具" title="收起顶部工具" onclick={() => foldTop(true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
       {/if}
     </div>
+    {/if}
   </header>
   {/if}
 
@@ -4953,7 +5027,7 @@
 
 <style>
   .reader-page {
-    --reader-topbar-h: 58px;
+    --reader-topbar-h: 0px;
     --reader-top: calc(var(--titlebar-h, 0px) + var(--reader-topbar-h));
     --reader-room: calc(100dvh - var(--reader-top));
     min-height: calc(100dvh - var(--titlebar-h, 0px));
@@ -6197,51 +6271,128 @@
     max-height: min(86dvh, var(--reader-room));
   }
 
+  /* The top row is not a bar: it takes no room. Two glass capsules float over the material column
+     (left: back and title; right: tools), styled like the left reading dock, and fold into balls. */
   .reader-topbar {
-    position: sticky;
-    top: var(--titlebar-h, 0px);
+    position: fixed;
+    top: calc(var(--titlebar-h, 0px) + 10px);
+    left: calc(var(--dock-left) + 12px);
+    right: calc(var(--top-right, 0px) + 12px);
     z-index: 20;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
+    justify-content: space-between;
     gap: 12px;
     min-width: 0;
-    height: var(--reader-topbar-h);
-    padding: 10px 24px;
-    background: color-mix(in srgb, var(--paper) 88%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--rule);
+    height: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease, translate 220ms ease;
+  }
+
+  .reader-topbar.is-hidden {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+
+  .reader-topbar.is-hidden > * {
+    pointer-events: none !important;
+  }
+
+  .top-pill,
+  .top-ball {
+    pointer-events: auto;
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
+  }
+
+  .top-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 4px;
+    border-radius: 99px;
+  }
+
+  .top-left {
+    flex: 0 1 auto;
+    max-width: min(52%, 420px);
+  }
+
+  .top-right {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .top-ball {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--ink);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .top-ball.top-right {
+    margin-left: auto;
+  }
+
+  .top-ball:hover {
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent);
   }
 
   .back-btn {
     flex-shrink: 0;
-    white-space: nowrap;
-    padding-left: 8px;
-    padding-right: 12px;
   }
 
   .topbar-title {
-    flex: 1 1 auto;
     min-width: 0;
+    padding: 0 10px 0 2px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
     font-family: var(--font-display);
-    font-size: 15px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--ink);
-    opacity: 0;
-    transform: translateY(6px);
-    transition:
-      opacity 220ms ease,
-      transform 220ms ease;
+    animation: title-in 220ms ease;
   }
 
-  .topbar-title.is-shown {
-    opacity: 1;
-    transform: none;
+  @keyframes title-in {
+    from { opacity: 0; translate: 0 4px; }
   }
 
+  .top-fold {
+    width: 24px;
+    height: 28px;
+    margin: 0;
+  }
+
+  /* Inside the glass the tools trigger is a plain button like its neighbours. */
+  .topbar-tools :global(.floating-tools-trigger) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* Room under the capsules at the very top of the material (scrolls away with it). */
+  .reader-page:not(.immersive) .reader-column:not(.is-pdf-view) {
+    padding-top: 64px;
+  }
+  .reader-page:not(.immersive) .reader-column.is-pdf-view .pdf-stage :global(.pdf-viewport) {
+    padding-top: 62px;
+  }
+  .reader-page:not(.immersive) .reader-column.is-pdf-view .pdf-stage :global(.pdf-zoom-capsule) {
+    top: 62px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-topbar { transition: none; }
+    .topbar-title { animation: none; }
+  }
   /* Reading dock */
   .reader-dock {
     position: fixed;
@@ -6984,6 +7135,10 @@
   }
   .original-note span { flex:1 1 260px; }
   .immersive .original-note { display:none; }
+  /* Focus mode: the PDF stage takes the whole room, edge to edge, with no card frame around it. */
+  .immersive .reader-column.is-pdf-view { padding:0; }
+  .immersive .reader-column.is-pdf-view .pdf-stage { height:var(--reader-room); border:0; border-radius:0; }
+  .immersive .pdf-stage :global(.pdf-reader-shell) { border-radius:0; }
   .drag-glass {
     pointer-events:none; position:fixed; inset:var(--reader-top) var(--preview) 0 var(--dock-left);
     z-index:35; background:color-mix(in srgb,var(--paper) 68%,transparent);
@@ -6991,7 +7146,8 @@
   }
   .drag-glass.chat-glass { inset:var(--reader-top) 0 0 auto; width:var(--preview); border:0; border-left:3px solid var(--green-800); }
   @supports (backdrop-filter:blur(1px)) {
-    .drag-glass { backdrop-filter:blur(9px) saturate(145%); background:linear-gradient(125deg,#fffa,#fff2 36%,#fff6 72%,#fff3); }
+    /* Light enough that the live reflow underneath stays readable while dragging. */
+    .drag-glass { backdrop-filter:blur(2.5px) saturate(135%); background:linear-gradient(125deg,#fff8,#fff1 36%,#fff4 72%,#fff1); }
   }
   .dock-fold {
     display:inline-flex; align-items:center; justify-content:center; align-self:center;
@@ -7018,8 +7174,11 @@
     .reader-dock .type-btn { width:48px; height:48px; }
   }
   @media (max-width:719px) {
-    .reader-page:not(.immersive) { padding-bottom:120px; --reader-topbar-h:50px; }
-    .topbar-btn-label, .aligned-top-badge { display:none; }
+    .reader-page:not(.immersive) { padding-bottom:120px; }
+    .topbar-btn-label, .aligned-top-badge, .topbar-title { display:none; }
+    .topbar-tools :global(.floating-tools-trigger > span:not(.trigger-badge)) { display:none; }
+    .top-fold { width:24px; height:28px; margin:0; }
+    .top-fold svg { rotate:none; }
     .topbar-tools { gap:2px; }
     .reader-dock { gap:4px; max-width:calc(100vw - 12px); }
     .dock-btn { padding:4px; }

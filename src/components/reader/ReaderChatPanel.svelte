@@ -25,8 +25,7 @@
   } from '../../lib';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
-  import ThinkingModePicker from '../ThinkingModePicker.svelte';
-  import { loadThinkingMode, thinkingModeMeta } from '../thinkingModes';
+  import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
 
   interface Props {
     articleId: string;
@@ -100,6 +99,27 @@
 
   let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
+
+  // Chips in the composer bar: a long label, plus a short one for a narrow panel.
+  let materialLabel = $derived(
+    sourceMode === 'material_assisted'
+      ? currentPage !== undefined ? `结合材料 · 第 ${currentPage} 页` : '结合材料'
+      : '自由问答'
+  );
+  let materialShort = $derived(
+    sourceMode === 'material_assisted' ? (currentPage !== undefined ? `p${currentPage}` : '材料') : '自由'
+  );
+  let selectedProvider = $derived(providers.find((p) => p.id === selectedProviderId));
+  let providerShort = $derived(selectedProvider ? selectedProvider.label : '自动');
+  let providerTitle = $derived(
+    selectedProvider ? `${selectedProvider.label} · ${selectedProvider.model}` : '默认模型（自动选择已配置的服务商）'
+  );
+
+  function pickThinking(event: Event) {
+    const mode = (event.currentTarget as HTMLSelectElement).value as ThinkingMode;
+    storeThinkingMode(mode);
+    thinkingMode = mode;
+  }
 
   function goSettings(focus: 'ai' | 'account' = 'ai') {
     if (onGoSettings) {
@@ -480,51 +500,6 @@
     {/if}
   </header>
 
-  <div class="chat-controls">
-    <div class="mode-switch" role="group" aria-label="问答模式">
-      <button
-        type="button"
-        class="mode-btn"
-        class:is-active={sourceMode === 'material_assisted'}
-        aria-pressed={sourceMode === 'material_assisted'}
-        onclick={() => (sourceMode = 'material_assisted')}
-      >
-        结合当前材料
-      </button>
-      <button
-        type="button"
-        class="mode-btn"
-        class:is-active={sourceMode === 'chat'}
-        aria-pressed={sourceMode === 'chat'}
-        onclick={() => (sourceMode = 'chat')}
-      >
-        自由问答
-      </button>
-    </div>
-
-    <div class="provider-row">
-      <label class="sr-only" for="reader-chat-provider">选择 AI 服务商</label>
-      <select
-        id="reader-chat-provider"
-        class="provider-select"
-        bind:value={selectedProviderId}
-        disabled={sending}
-        title="切换 AI 模型服务商"
-      >
-        <option value="">默认模型（自动）</option>
-        {#each providers as p (p.id)}
-          <option value={p.id} disabled={!isProviderUsable(p)}>
-            {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
-          </option>
-        {/each}
-      </select>
-      <ThinkingModePicker value={thinkingMode} disabled={sending} onChange={(m) => (thinkingMode = m)} />
-      {#if currentPage !== undefined && sourceMode === 'material_assisted'}
-        <span class="page-ctx-tag" title="检索时会优先参考当前阅读页">第 {currentPage} 页</span>
-      {/if}
-    </div>
-  </div>
-
   {#if !hasUsableAi}
     <div class="notice-bar is-warn" role="status">
       <div class="notice-text">尚未配置 AI 服务商或 API Key，配置后即可边读边问。</div>
@@ -731,6 +706,7 @@
   </div>
 
   <footer class="chat-composer">
+    <div class="composer-card">
     <label class="sr-only" for="reader-chat-input">输入你的问题</label>
     <textarea
       id="reader-chat-input"
@@ -748,27 +724,77 @@
       oncompositionstart={handleCompositionStart}
       oncompositionend={handleCompositionEnd}
     ></textarea>
-    {#if sending}
+    <div class="composer-bar">
       <button
         type="button"
-        class="send-btn is-stop"
-        aria-label="停止生成"
-        title="停止生成"
-        onclick={stopStreaming}
+        class="chip mat-chip"
+        class:is-on={sourceMode === 'material_assisted'}
+        aria-pressed={sourceMode === 'material_assisted'}
+        disabled={sending}
+        title={sourceMode === 'material_assisted'
+          ? '结合当前材料回答（检索时优先参考当前阅读页），点一下切到自由问答'
+          : '自由问答，不检索本文。点一下改为结合当前材料'}
+        onclick={() => (sourceMode = sourceMode === 'material_assisted' ? 'chat' : 'material_assisted')}
       >
-        <Icon name="stop" size={13} />
-        <span>停止</span>
+        <Icon name="note" size={13} />
+        <span class="chip-long">{materialLabel}</span>
+        <span class="chip-short" aria-hidden="true">{materialShort}</span>
       </button>
-    {:else}
-      <button
-        type="button"
-        class="send-btn"
-        disabled={!hasUsableAi || budgetBlocked || !inputText.trim()}
-        onclick={() => void handleSend()}
-      >
-        发送
-      </button>
-    {/if}
+
+      <span class="chip chip-select" class:is-disabled={sending} title={`模型：${providerTitle}`}>
+        <Icon name="sparkles" size={13} />
+        <span class="chip-long" aria-hidden="true">{providerShort}</span>
+        <Icon name="chevron-down" size={11} />
+        <label class="sr-only" for="reader-chat-provider">选择 AI 服务商</label>
+        <select id="reader-chat-provider" class="chip-native" bind:value={selectedProviderId} disabled={sending}>
+          <option value="">默认模型（自动）</option>
+          {#each providers as p (p.id)}
+            <option value={p.id} disabled={!isProviderUsable(p)}>
+              {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
+            </option>
+          {/each}
+        </select>
+      </span>
+
+      <span class="chip chip-select" class:is-disabled={sending} title={`思考方式：${thinkingModeMeta(thinkingMode).label}——${thinkingModeMeta(thinkingMode).hint}`}>
+        <Icon name="brain" size={13} />
+        <span class="chip-long" aria-hidden="true">{thinkingModeMeta(thinkingMode).label}</span>
+        <Icon name="chevron-down" size={11} />
+        <label class="sr-only" for="reader-chat-thinking">思考方式</label>
+        <select id="reader-chat-thinking" class="chip-native" value={thinkingMode} disabled={sending} onchange={pickThinking}>
+          {#each THINKING_MODES as mode (mode.id)}
+            <option value={mode.id}>{mode.label}</option>
+          {/each}
+        </select>
+      </span>
+
+      <span class="bar-spacer"></span>
+
+      {#if sending}
+        <button
+          type="button"
+          class="send-btn is-stop"
+          aria-label="停止生成"
+          title="停止生成"
+          onclick={stopStreaming}
+        >
+          <Icon name="stop" size={13} />
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="send-btn"
+          aria-label="发送"
+          title="发送（Enter）"
+          disabled={!hasUsableAi || budgetBlocked || !inputText.trim()}
+          onclick={() => void handleSend()}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+        </button>
+      {/if}
+    </div>
+    </div>
   </footer>
 </section>
 
@@ -862,82 +888,6 @@
   .icon-btn:hover {
     background: var(--green-wash);
     color: var(--green-800);
-  }
-
-  .chat-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--rule);
-    background: var(--paper-2);
-    flex-shrink: 0;
-  }
-
-  .mode-switch {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 9px;
-    background: var(--paper);
-  }
-
-  .mode-btn {
-    height: 27px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--ink-2);
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .mode-btn:hover {
-    color: var(--ink);
-  }
-
-  .mode-btn.is-active {
-    background: var(--card);
-    color: var(--green-800);
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  }
-
-  .provider-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .provider-select {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 7px;
-    border: 0;
-    background: var(--card);
-    color: var(--ink);
-    font-size: 12px;
-    text-overflow: ellipsis;
-  }
-
-  .provider-select:focus {
-    outline: none;
-    box-shadow: inset 0 0 0 2px var(--green-700);
-  }
-
-  .page-ctx-tag {
-    flex-shrink: 0;
-    padding: 2px 7px;
-    border-radius: 99px;
-    font-size: 11px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    background: var(--brass-wash);
-    color: var(--brass-ink);
   }
 
   .notice-bar {
@@ -1301,25 +1251,36 @@
 
   .chat-composer {
     flex: 0 0 auto;
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    padding: 10px 12px;
+    padding: 8px 10px 10px;
     border-top: 1px solid var(--rule);
     background: var(--card);
-    flex-shrink: 0;
+    container-type: inline-size;
+  }
+
+  .composer-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--rule-strong, var(--rule));
+    border-radius: 14px;
+    background: var(--paper-2);
+    transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  }
+
+  .composer-card:focus-within {
+    border-color: var(--green-700);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-700) 14%, transparent);
+    background: var(--card);
   }
 
   .composer-input {
-    flex: 1 1 auto;
-    min-width: 0;
+    display: block;
+    width: 100%;
     min-height: 40px;
     max-height: 132px;
     resize: none;
-    padding: 9px 10px;
-    border-radius: 10px;
+    padding: 10px 12px 4px;
     border: 0;
-    background: var(--paper-2);
+    background: transparent;
     color: var(--ink);
     font-size: 13px;
     line-height: 1.45;
@@ -1327,8 +1288,6 @@
 
   .composer-input:focus {
     outline: none;
-    background: var(--card);
-    box-shadow: inset 0 0 0 2px var(--green-700);
   }
 
   .composer-input:disabled {
@@ -1336,23 +1295,111 @@
     cursor: not-allowed;
   }
 
-  .send-btn {
-    flex-shrink: 0;
-    height: 38px;
-    padding: 0 14px;
-    border-radius: 10px;
-    background: var(--btn-bg);
-    color: var(--btn-fg);
-    font-size: 13px;
-    font-weight: 600;
+  .composer-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px 6px 7px;
+    min-width: 0;
+  }
+
+  .bar-spacer {
+    flex: 1 1 auto;
+  }
+
+  .chip {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    transition: background-color var(--duration-fast) ease;
+    gap: 3px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease;
+  }
+
+  .chip:hover:not(:disabled):not(.is-disabled) {
+    border-color: var(--rule-strong, var(--rule));
+    color: var(--ink);
+  }
+
+  .chip:focus-within,
+  .chip:focus-visible {
+    outline: 2px solid var(--green-700);
+    outline-offset: 1px;
+  }
+
+  .chip:disabled,
+  .chip.is-disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .chip.is-on {
+    background: var(--primary-wash, var(--green-wash));
+    border-color: color-mix(in srgb, var(--green-700) 35%, transparent);
+    color: var(--green-700);
+  }
+
+  /* Only the material chip gives way when space runs short; model and thinking chips keep their names. */
+  .mat-chip {
+    flex-shrink: 1;
+  }
+
+  .chip-long {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chip-short {
+    display: none;
+  }
+
+  /* The real <select> lies invisibly over the chip, so the chip shows a short name and the menu stays native. */
+  .chip-native {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .chip-native:disabled {
+    cursor: default;
+  }
+
+  .send-btn {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    display: inline-grid;
+    place-items: center;
+    transition: background-color var(--duration-fast) ease, opacity var(--duration-fast) ease;
   }
 
   .send-btn:hover:not(:disabled) {
     background: var(--btn-hover-bg);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .send-btn.is-stop {
@@ -1362,5 +1409,22 @@
 
   .send-btn.is-stop:hover {
     opacity: 0.9;
+  }
+
+  /* A narrow panel keeps one row: chips drop to icons (the page shrinks to "p3"). */
+  @container (max-width: 330px) {
+    .mat-chip .chip-long {
+      display: none;
+    }
+    .mat-chip .chip-short {
+      display: inline;
+    }
+    .chip-select .chip-long,
+    .chip-select :global(svg:nth-of-type(2)) {
+      display: none;
+    }
+    .chip {
+      padding: 0 7px;
+    }
   }
 </style>

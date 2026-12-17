@@ -625,9 +625,10 @@
   h2 { font-size: 17px; font-weight: 650; }
   .line-card h2 :global(svg) { color: var(--green-700); }
   .course h2 :global(svg) { color: #279783; }
-  a, .link { font-size: 13px; color: var(--ink-2); text-decoration: none; }
-  a span { font-size: 16px; margin-left: 3px; }
-  a:hover, .link:hover { color: var(--green-700); text-decoration: underline; }
+  /* Plain text links only: a link styled as a button keeps the button's own colours. */
+  a:not(.btn), .link { font-size: 13px; color: var(--ink-2); text-decoration: none; }
+  a:not(.btn) span { font-size: 16px; margin-left: 3px; }
+  a:not(.btn):hover, .link:hover { color: var(--green-700); text-decoration: underline; }
   .content { flex: 1; padding-block: 20px; gap: 14px; }
   .content :global(svg) { width: 28%; height: auto; flex-shrink: 0; max-width: 138px; }
   h3, .content p {

@@ -55,5 +55,6 @@
 {/if}
 
 <style>
-  .guide-anchor { display:inline-block; width:0; height:0; overflow:hidden; vertical-align:middle; }
+  /* Out of flow: an inline box would open a line box and push the page down by a line height. */
+  .guide-anchor { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
 </style>
