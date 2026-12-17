@@ -56,6 +56,11 @@ npm run build    # vite build
   (if the user switched the source). Nothing else: no automatic or background download, no CDN for
   the ONNX/WASM runtime (it ships with the app), and inference never touches the network. On the
   desktop the download goes through the local data service, so the page CSP stays local-only.
+  Two narrow additions, approved by the user on 2026-12-17 (`server/models.mjs`): the service may
+  follow exactly one signed, unexpired LFS redirect from `huggingface.co` to `us.aws.cdn.hf.co`
+  (`/xet-bridge-us/...`, never a further hop; every file is still checked against its pinned
+  SHA-256), and only after a failed connection it may use the user's already-enabled Windows
+  system proxy if that proxy is on 127.0.0.1. The plain browser build refuses all redirects.
 - Article content is untrusted. Never put imported text into `{@html}` / `innerHTML`. Blocks are
   plain text and render as text nodes.
 - Keep the first-load bundle small: pdf.js and Readability must be lazy (`await import(...)`).
