@@ -1,13 +1,13 @@
 import { internalPrefix } from './storage/api';
 import { indexSegments } from './translation-paragraphs';
 import { trimMeanings } from './context-cache';
-import type { BilingualSegment } from './types';
+import type { ArticleSummary, BilingualSegment, LessonAsset } from './types';
 import { mergeExpressions, mergeNotes } from './backup-merge';
 import { sha256Hex } from './study-utils';
 import type { Table } from 'dexie';
 import { emitArticlesChanged } from './articles';
 import { fillKind } from './inquiry-kind';
-import { db, fillMarked } from './db';
+import { db, fillMarked, storeBinary } from './db';
 import {
   capturesChanged,
   chatChanged,
@@ -108,7 +108,10 @@ interface BackupPayloadEnvelope {
   tables: Record<string, unknown[]>;
 }
 
+type SkippedOriginal = { articleId?: string; title: string; size: number };
+
 export interface ExportBackupResult {
+  skippedOriginals?: SkippedOriginal[];
   json: string;
   schemaVersion: number;
   counts: Record<string, number>;
@@ -155,47 +158,39 @@ function getTable(name: DataTableName): Table<unknown, unknown> {
 }
 
 function utf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).byteLength;
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + 1024 * 1024, text.length);
+    // Don't split a surrogate pair across encoder calls.
+    if (end < text.length && /[\ud800-\udbff]/.test(text[end - 1])) end--;
+    bytes += encoder.encode(text.slice(start, end)).length;
+    start = end;
+  }
+  return bytes;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
+  const bytes = new Uint8Array(buffer) as Uint8Array & { toBase64?: () => string };
+  if (bytes.toBase64) return bytes.toBase64();
+  // Only the last chunk may need padding. Avoid a binary string as large as the PDF.
+  const chunkSize = 3 * 8192;
   const chunks: string[] = [];
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-    let binary = '';
-    for (let j = 0; j < slice.length; j++) {
-      binary += String.fromCharCode(slice[j]);
-    }
-    chunks.push(binary);
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + chunkSize))));
   }
-  return btoa(chunks.join(''));
+  return chunks.join('');
 }
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const native = Uint8Array as typeof Uint8Array & { fromBase64?: (value: string) => Uint8Array<ArrayBuffer> };
+  if (native.fromBase64) return native.fromBase64(base64).buffer;
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes.buffer;
-}
-
-function serializeBlob(blob: MaterialBlob): SerializedMaterialBlob {
-  const buf = blob.data instanceof ArrayBuffer
-    ? blob.data
-    : (blob.data as unknown as ArrayBufferView)?.buffer instanceof ArrayBuffer
-      ? ((blob.data as unknown as ArrayBufferView).buffer as ArrayBuffer)
-      : new ArrayBuffer(0);
-  return {
-    articleId: blob.articleId,
-    mimeType: blob.mimeType,
-    dataBase64: arrayBufferToBase64(buf),
-    size: blob.size,
-    updatedAt: blob.updatedAt,
-    ...(blob.fileName ? { fileName: blob.fileName } : {})
-  };
 }
 
 function deserializeBlob(raw: unknown): MaterialBlob | null {
@@ -250,55 +245,74 @@ export function emitAllDataSignals(): void {
   for (const signal of [lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged]) signal.emit();
 }
 
+async function exportOriginals(envelope: BackupPayloadEnvelope): Promise<SkippedOriginal[]> {
+  const { tables, counts } = envelope;
+  const titles = new Map((tables.articleSummaries as ArticleSummary[]).map(a => [a.id, a.title]));
+  const names = new Map((tables.lessonAssets as LessonAsset[]).map(a => [a.sha256, a.name]));
+  const candidates: { table: 'materialBlobs' | 'objects'; key: string; title: string; size: number; chars: number }[] = [];
+  // Keep only metadata during selection. A skipped service reference must never be downloaded.
+  await db.materialBlobs.each(({ articleId, fileName, size, mimeType, updatedAt }) => {
+    const chars = JSON.stringify({ articleId, fileName, size, mimeType, updatedAt, dataBase64: '' }).length + 1;
+    candidates.push({ table: 'materialBlobs', key: articleId, size, chars,
+      title: titles.get(articleId) || fileName || '资料原件' });
+  });
+  await db.objects.each(({ blob: _blob, ...meta }) => {
+    if (meta.refCount <= 0) return;
+    const chars = JSON.stringify({ ...meta, dataBase64: '' }).length + 1;
+    candidates.push({ table: 'objects', key: meta.sha256, size: meta.size, chars,
+      title: names.get(meta.sha256) || '课堂原件（' + meta.mime + '）' });
+  });
+
+  // Bound both the Base64 portion and the full JSON, including large text collections.
+  const maxJson = 512 * 1024 * 1024 - 1024;
+  let remaining = maxJson - JSON.stringify(envelope).length;
+  let encoded = 0;
+  for (const item of candidates) {
+    encoded += 4 * Math.ceil(item.size / 3);
+    remaining -= item.chars;
+  }
+  const skipped: SkippedOriginal[] = [];
+  candidates.sort((a, b) => a.size - b.size);
+  while (candidates.length && encoded > Math.min(remaining, 500_000_000)) {
+    const { table, key, size, chars, title } = candidates.pop()!;
+    encoded -= 4 * Math.ceil(size / 3);
+    remaining += chars;
+    skipped.push({ ...(table === 'materialBlobs' ? { articleId: key } : {}), title, size });
+  }
+
+  for (const { table, key, size } of candidates) {
+    const row = await db[table].get(key);
+    if (!row) continue;
+    const value = 'data' in row ? row.data : row.blob;
+    const data = value instanceof ArrayBuffer ? value :
+      await (await import('./storage/binary')).resolveBinary(table, key, value);
+    if (data.byteLength !== size || row.size !== size) throw new Error('原件大小已变化，请重新备份');
+    const dataBase64 = arrayBufferToBase64(data);
+    if ('data' in row) {
+      const { articleId, fileName, mimeType, updatedAt } = row;
+      tables.materialBlobs.push({ articleId, fileName, mimeType, updatedAt, size, dataBase64 });
+    } else {
+      const { blob: _blob, ...meta } = row;
+      tables.objects.push({ ...meta, dataBase64 });
+    }
+    counts[table]++;
+  }
+  return skipped;
+}
+
 export async function exportBackupJson(opts: { includeBlobs?: boolean } = {}): Promise<ExportBackupResult> {
   const includeBlobs = Boolean(opts.includeBlobs);
   const exportedAt = Date.now();
   const tables: Record<string, unknown[]> = {};
   const counts: Record<string, number> = {};
-  if (includeBlobs) {
-    // Reserve headroom for the JSON envelope on engines with a 512 Mi-character string limit.
-    let encoded = 0;
-    for (const table of [db.materialBlobs, db.objects]) {
-      await table.each(row => {
-        if ('refCount' in row && !row.refCount) return;
-        encoded += 4 * Math.ceil(row.size / 3);
-        if (encoded > 500_000_000) throw new Error('附件体积超过单个 JSON 备份的容量，请保留原库并另行保存原件。');
-      });
-    }
-  }
-
   for (const name of DATA_TABLE_NAMES) {
-    if ((name === 'materialBlobs' || name === 'objects') && !includeBlobs) {
+    if (name === 'materialBlobs' || name === 'objects') {
       tables[name] = [];
-      counts[name] = 0;
-      continue;
-    }
-    if (name === 'objects') {
-      const objects: unknown[] = [];
-      tables[name] = objects;
-      for (const {blob,...rest} of await db.objects.filter(o => o.refCount > 0).toArray()) {
-        const data = blob instanceof ArrayBuffer ? blob :
-          await (await import('./storage/binary')).resolveBinary('objects',rest.sha256,blob);
-        objects.push({ ...rest, dataBase64:arrayBufferToBase64(data) });
-      }
-      counts[name] = tables[name].length;
-      continue;
-    }
-    const rows = name === 'metadata' ? await db.metadata.filter(r=>!r.key.startsWith(internalPrefix)).toArray() :
-      await getTable(name).toArray();
-    if (name === 'materialBlobs') {
-      const serialized = [];
-      for (const row of rows as MaterialBlob[]) {
-        const data = row.data instanceof ArrayBuffer ? row.data :
-          await (await import('./storage/binary')).resolveBinary(name,row.articleId,row.data);
-        serialized.push(serializeBlob({...row,data}));
-      }
-      tables[name] = serialized;
-      counts[name] = serialized.length;
     } else {
-      tables[name] = rows;
-      counts[name] = rows.length;
+      tables[name] = name === 'metadata' ? await db.metadata.filter(r=>!r.key.startsWith(internalPrefix)).toArray() :
+        await getTable(name).toArray();
     }
+    counts[name] = tables[name].length;
   }
 
   const envelope: BackupPayloadEnvelope = {
@@ -310,8 +324,10 @@ export async function exportBackupJson(opts: { includeBlobs?: boolean } = {}): P
     tables
   };
 
+  const skippedOriginals = includeBlobs ? await exportOriginals(envelope) : [];
   const json = JSON.stringify(envelope);
   return {
+    ...(skippedOriginals.length ? { skippedOriginals } : {}),
     json,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     counts,
@@ -469,7 +485,7 @@ export async function importBackupJson(
         const blobs = rawRows
           .map(deserializeBlob)
           .filter((b): b is MaterialBlob => b !== null);
-        if (blobs.length > 0) await db.materialBlobs.bulkPut(blobs);
+        if (blobs.length > 0) await db.materialBlobs.bulkPut(blobs.map(blob => ({ ...blob, data: storeBinary(blob.data) })));
         restoredCounts[name] = blobs.length;
       } else {
         if (mode === 'merge' && name === 'knowledgeNotes') {
@@ -479,7 +495,7 @@ export async function importBackupJson(
         } else if (name === 'objects') {
           await table.bulkPut(rawRows.map((row) => {
             const { dataBase64, ...meta } = row as Record<string, string>;
-            return { ...meta, blob: base64ToArrayBuffer(dataBase64) };
+            return { ...meta, blob: storeBinary(base64ToArrayBuffer(dataBase64)) };
           }));
         } else await table.bulkPut(rawRows);
         restoredCounts[name] = rawRows.length;

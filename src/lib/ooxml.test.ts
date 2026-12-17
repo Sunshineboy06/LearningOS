@@ -211,6 +211,11 @@ describe('ZIP reader & DEFLATE decompressor', () => {
     const cdOffset = new DataView(oversizedZip.buffer).getUint32(oversizedZip.length - 6, true);
     new DataView(oversizedZip.buffer).setUint32(cdOffset + 24, 65 * 1024 * 1024, true);
     await expect(readZip(oversizedZip)).rejects.toMatchObject({ code: 'corrupted' });
+    const { importFile } = await import('./import');
+    const { convertFile } = await import('./convert');
+    const file = new File([oversizedZip], 'lecture.pptx');
+    await expect(importFile(file)).rejects.toThrow('文件里的单个内容过大（例如视频），请删除后再导入');
+    await expect(convertFile(file, 'markdown')).rejects.toMatchObject({ code: 'too-large' });
 
     // 3. Multiple entries whose cumulative declared uncompressedSize exceeds 128 MB
     const cumulativeZip = new Uint8Array(

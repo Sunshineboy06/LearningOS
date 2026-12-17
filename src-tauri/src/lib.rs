@@ -11,7 +11,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 const DEFAULT_DATA_PORT: u16 = 5181;
 const DEFAULT_GATEWAY_PORT: u16 = 5180;
-const MAX_DROPPED_FILE_BYTES: u64 = 50 * 1024 * 1024;
+// Keep in sync with MAX_IMPORT_BYTES in src/lib/import/limits.ts.
+const MAX_DROPPED_FILE_BYTES: u64 = 200 * 1024 * 1024;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,7 +210,7 @@ fn read_dropped_file(
         return Err("不支持直接拖入文件夹，请拖入具体文件".to_string());
     }
     if meta.len() > MAX_DROPPED_FILE_BYTES {
-        return Err("文件超过 50 MB，请拆分后再导入".to_string());
+        return Err("文件超过 200 MB，请压缩或拆分后再导入".to_string());
     }
     let bytes = fs::read(&canonical).map_err(|_| "读取文件内容失败".to_string())?;
     Ok(tauri::ipc::Response::new(bytes))

@@ -3,7 +3,7 @@ import '../study-fixture';
 import { attachArticleOriginal, createArticle, getArticleReadability, listArticles, updateProgress } from '../articles';
 import { db } from '../db';
 
-it('checks file type, fills a parsed PDF in place and protects existing learning records',async()=>{
+it('checks file type, fills a 60 MB PDF in place and protects existing learning records',async()=>{
   const a = await createArticle({kind:'pdf',title:'讲义',spaceId:'s',pageCount:5,lastPage:3,blocks:[],
     alignedPages:[{page:1,originalText:'one',translatedText:'一',status:'done',updatedAt:1}]});
   await updateProgress(a.id,0.6);
@@ -18,6 +18,7 @@ it('checks file type, fills a parsed PDF in place and protects existing learning
   })}));
   try {
     const file = new File(['%PDF-'],'new.pdf');
+    Object.defineProperty(file, 'size', { value: 60 * 1024 * 1024 });
     const {article,warnings} = await attachArticleOriginal(a.id,file);
     expect(warnings[0]).toMatch(/5.*2/);
     expect(article).toMatchObject({id:a.id,title:a.title,spaceId:'s',alignedPages:a.alignedPages,progress:0.6,

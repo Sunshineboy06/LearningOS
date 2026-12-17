@@ -11,6 +11,55 @@ function page(...items: PdfTextItem[]): PdfTextPage {
 }
 
 describe('PDF text reconstruction', () => {
+  it('keeps the exponent in a wrapped sentence about information and entropy', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('Information can be conveyed with', 50, 120),
+      line('n', 59, 127, 7),
+      line('2', 50, 132, 10, 8),
+      line('outcomes with n bits.', 66, 132)
+    )]);
+    expect(blocks).toEqual([{ type: 'p', text: 'Information can be conveyed with 2ⁿ outcomes with n bits.' }]);
+  });
+
+  it('attaches subscripts and superscripts with Unicode or a plain-text fallback', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('H', 50, 120), line('2', 55, 123, 7), line('O', 59, 120),
+      line('x', 70, 120), line('2', 77, 115, 7),
+      line('a', 85, 120), line('i+1', 90, 122, 8),
+      line('b', 110, 120), line('Δ', 115, 115, 7),
+      line('c', 125, 120), line('Q', 130, 125, 7)
+    )]);
+    expect(blocks).toEqual([{ type: 'p', text: 'H₂O x² aᵢ₊₁ b^(Δ) c_(Q)' }]);
+  });
+
+  it('keeps a footnote number with the note and out of nearby prose', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('A normal line of prose.', 50, 650),
+      line('More prose on this page.', 50, 662),
+      line('The text ends here.', 50, 674, 10, 100),
+      line('1', 151, 679, 7),
+      line('Footnote text.', 158, 679, 7)
+    )]);
+    expect(blocks.map(b => b.text)).toEqual([
+      'A normal line of prose. More prose on this page. The text ends here.', '1 Footnote text.'
+    ]);
+  });
+
+  it('keeps scripts within their columns and filters running headers and page numbers', async () => {
+    const sample = (num: number) => page(
+      line('Entropy notes', 55, 40), line(String(num), 295, 770),
+      line('Left column starts with x', 50, 120, 10, 117),
+      line('2', 167, 115, 7),
+      line('Right column starts with H', 320, 120, 10, 120),
+      line('2', 440, 124, 7), line('O.', 444, 120),
+      line('Left column ends here.', 50, 132),
+      line('Right column ends here.', 320, 132)
+    );
+    const { blocks } = await reconstructPdf([sample(1), sample(2)]);
+    const columns = ['Left column starts with x² Left column ends here.', 'Right column starts with H₂O. Right column ends here.'];
+    expect(blocks.map(b => b.text)).toEqual([...columns, ...columns]);
+  });
+
   it('sorts single-column items, restores words and separates the title and references', async () => {
     expect(await reconstructPdf([page(
       line('A field study', 160, 90, 20),

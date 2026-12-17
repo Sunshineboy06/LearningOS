@@ -48,6 +48,8 @@ export {
   ImportError // class ImportError extends Error { code: 'empty'|'unsupported'|'parse'|'too-large' }
 } from './import';
 export type { ImportOptions, ImportErrorCode } from './import';
+// Largest single file for import, re-attaching an original and conversion (200 MB).
+export { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './import/limits';
 
 // Safe Markdown + LaTeX→MathML AST parser (zero {@html}).
 export {

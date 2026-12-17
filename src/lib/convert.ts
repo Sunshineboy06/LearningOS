@@ -1,6 +1,7 @@
 import { createArticle } from './articles';
 import { db } from './db';
 import { timelineChanged } from './events';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './import/limits';
 import { ImportError } from './import/errors';
 import type {
   Article,
@@ -12,7 +13,6 @@ import type {
   MaterialSourceType
 } from './types';
 
-const MAX_CONVERT_BYTES = 50 * 1024 * 1024;
 const textEncoder = new TextEncoder();
 
 export interface PrintablePdfPayload {
@@ -120,8 +120,8 @@ interface ExtractedSource {
 }
 
 async function extractSource(file: File): Promise<ExtractedSource> {
-  if (file.size > MAX_CONVERT_BYTES) {
-    throw new ImportError('too-large', '文件超过 50 MB，请拆分后再转换');
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new ImportError('too-large', `文件超过 ${MAX_IMPORT_LABEL}，请压缩或拆分后再转换`);
   }
 
   const { baseName, extension } = stripExtension(file.name);
@@ -176,6 +176,7 @@ async function extractSource(file: File): Promise<ExtractedSource> {
       };
     } catch (error) {
       if (error instanceof ImportError) throw error;
+      if (error instanceof ooxml.OoxmlSizeError) throw new ImportError('too-large', error.message);
       throw new ImportError('parse', `无法解析 ${extension.toUpperCase()} 文件，请检查文件是否损坏`);
     }
   }

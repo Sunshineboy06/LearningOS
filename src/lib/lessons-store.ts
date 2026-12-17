@@ -10,7 +10,7 @@ import { active, findActive, patchActive, localDate, sha256Hex } from './study-u
 import { ask, compose, imageUrl } from './study-ai';
 import { captureDate, recognition, rebaseSpans, subtitles } from './lesson-media';
 import { changeTrash, releaseObject } from './study-trash';
-import { db } from './db';
+import { db, storeBinary } from './db';
 import { recordTimelineEvent } from './timeline';
 
 /** Lessons of a course, newest first (by date, then index). */
@@ -109,7 +109,7 @@ export async function addLessonAssets(lessonId: string, files: File[]): Promise<
         if (await db.objects.where('sha256').equals(sha256).count()) return false;
         const refCount = await db.lessonAssets.where('sha256').equals(sha256).count();
         if (!refCount) return false;
-        await db.objects.add({ sha256, blob, mime: duplicate.mime, size: blob.byteLength, refCount });
+        await db.objects.add({ sha256, blob: storeBinary(blob), mime: duplicate.mime, size: blob.byteLength, refCount });
         return true;
       });
       if (restored) changed.emit();
@@ -138,7 +138,7 @@ export async function addLessonAssets(lessonId: string, files: File[]): Promise<
       if (obj) await db.objects.update(sha256, { refCount: obj.refCount + 1 });
       else {
         const refs = await db.lessonAssets.where('sha256').equals(sha256).count();
-        await db.objects.add({ sha256, blob, size: asset.size, mime: asset.mime, refCount: refs + 1 });
+        await db.objects.add({ sha256, blob: storeBinary(blob), size: asset.size, mime: asset.mime, refCount: refs + 1 });
       }
       await db.lessonAssets.add(asset);
       await db.lessons.update(lessonId, {

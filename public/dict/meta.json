@@ -5,10 +5,10 @@
   "licence": "MIT",
   "licenceFile": "LICENSE-ECDICT.txt",
   "entryCount": 58226,
-  "buildDate": "2026-12-15",
+  "buildDate": "2026-12-17",
   "rankLimit": 60000,
   "shardHashes": {
-    "a.json": "cc74c79f0c14d1538e6d987157fd1797a818917238f21a188d1cde986397b97e",
+    "a.json": "7b8706ad5165ce882ffb4332cef62e5e89b6e11b2bd53da61f29b4f5d287e8a0",
     "b.json": "eec1ea987b73ce387211d272d1f59c82bdcd9cfe90a2bc49efe6ba90665236c0",
     "c.json": "36b937bd8f7941484b04cf125f28033c7b0eca3157632099487b63c144686eac",
     "d.json": "4292e0273bcc99e2810d872a34b9f8ddd3c5fec9237d3179ed7c37ef5c1fe504",

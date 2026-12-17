@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { onArticlesChanged } from './articles';
+import { createArticle, getArticleBlob, getArticleReadability, onArticlesChanged } from './articles';
 import {
   applyBackupRetention,
   BACKUP_SCHEMA_VERSION,
@@ -19,6 +19,7 @@ beforeEach(async () => {
     db.spaces.clear(),
     db.articleSummaries.clear(),
     db.articles.clear(),
+    db.objects.clear(),
     db.materialBlobs.clear(),
     db.knowledgePoints.clear(),
     db.dictEnCache.clear()
@@ -76,7 +77,7 @@ describe('local backup & retention policy (G3)', () => {
     expect(restoredSpace?.name).toBe('操作系统');
     expect(await db.spaces.get('sp-temp')).toBeUndefined();
 
-    const restoredBlob = await db.materialBlobs.get('art-pdf');
+    const restoredBlob = await getArticleBlob('art-pdf');
     expect(restoredBlob?.fileName).toBe('os.pdf');
     expect(Array.from(new Uint8Array(restoredBlob!.data))).toEqual(Array.from(rawBytes));
 
@@ -89,6 +90,50 @@ describe('local backup & retention policy (G3)', () => {
     expect((await db.spaces.get('sp-temp'))?.name).toBe('临时数据');
     expect(await db.spaces.get('sp-1')).toBeUndefined();
     expect((await listBackupSnapshots())).toHaveLength(2);
+  });
+
+  it('drops just the largest file when the other original fits, including Base64 padding', async () => {
+    await db.materialBlobs.bulkPut([
+      { articleId: 'big', fileName: 'big.pdf', data: { $blob: 'b'.repeat(64) },
+        size: 374_999_997, mimeType: 'application/pdf', updatedAt: 1 },
+      { articleId: 'small', data: new Uint8Array([1, 2, 3, 4]).buffer, size: 4,
+        mimeType: 'application/pdf', updatedAt: 1 }
+    ]);
+    const result = await exportBackupJson({ includeBlobs: true });
+    expect(result.skippedOriginals).toEqual([{ articleId: 'big', title: 'big.pdf', size: 374_999_997 }]);
+    expect(result.counts.materialBlobs).toBe(1);
+    expect(JSON.parse(result.json).tables.materialBlobs[0].dataBase64).toBe('AQIDBA==');
+    expect(result.sizeBytes).toBe(new TextEncoder().encode(result.json).length);
+  });
+
+  it('skips the largest original across both tables and restores the rest', async () => {
+    const scanned = await createArticle({ title: '扫描讲义', kind: 'pdf', blocks: [], hasBlob: true });
+    const bytes = new Uint8Array(24577).fill(8);
+    const large = 375_000_000;
+    // Simulate service references. Neither oversized item should be fetched.
+    const ref = { $blob: 'a'.repeat(64) };
+    await db.materialBlobs.bulkPut([
+      { articleId: scanned.id, data: ref, size: large, mimeType: 'application/pdf', updatedAt: 1 },
+      { articleId: 'small', data: bytes.buffer, size: bytes.length, mimeType: 'application/pdf', updatedAt: 1 }
+    ]);
+    await db.objects.put({ sha256: 'a'.repeat(64), blob: ref, size: large - 2, mime: 'audio/wav', refCount: 1 });
+    await db.objects.put({ sha256: 'b'.repeat(64), blob: ref, size: large, mime: 'audio/wav', refCount: 0 });
+    const { sha256Hex } = await import('./study-utils');
+    const sha256 = await sha256Hex(bytes.buffer);
+    await db.objects.put({ sha256, blob: bytes.buffer, size: bytes.length, mime: 'audio/wav', refCount: 1 });
+
+    const exported = await exportBackupJson({ includeBlobs: true });
+    expect(exported.skippedOriginals).toEqual([
+      { articleId: scanned.id, title: '扫描讲义', size: large },
+      { title: '课堂原件（audio/wav）', size: large - 2 }
+    ]);
+    expect(exported.counts).toMatchObject({ materialBlobs: 1, objects: 1 });
+    await db.objects.clear();
+    await db.materialBlobs.clear();
+    await importBackupJson(exported.json, { mode: 'replace', skipPreRestoreSnapshot: true });
+    expect(await getArticleReadability(scanned.id)).toBe('missing-original');
+    expect(new Uint8Array((await getArticleBlob('small'))!.data)).toEqual(bytes);
+    expect((await db.objects.get(sha256))!.blob).toEqual(bytes.buffer);
   });
 
   it('supports manual snapshots, merge import and deletion', async () => {

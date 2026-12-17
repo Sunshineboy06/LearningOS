@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { download } from './models.mjs';
 import { startService } from './index.mjs';
@@ -129,7 +130,7 @@ it('isolates loopback credentials and patches shell integrity',async () => {
   expect(invalidHost).toBe(403);
   const large = await new Promise((resolve,reject) => {
     const req = http.request(base+'/api/v1/tables/words',{method:'PUT',headers:{
-      origin:base,authorization:'Bearer '+token,connection:'close','content-length':64*1024*1024+1
+      origin:base,authorization:'Bearer '+token,connection:'close','content-length':65*1024*1024
     }},res=>{res.resume();resolve(res.statusCode);});
     req.on('error',reject);
     req.end();
@@ -162,6 +163,52 @@ it('paginates ties, compound keys, tombstones, LWW and physical deletions',async
   expect(bad.status).toBe(400);
   expect((await json('/counts')).lessons).toBe(1);
 });
+it('rejects oversized declared originals and cleans up interrupted chunked uploads', async () => {
+  const url = base + '/api/v1/objects/' + '0'.repeat(64);
+  const headers = { origin:base, authorization:'Bearer '+token, connection:'close' };
+  const response = await new Promise((resolve,reject) => {
+    const request = http.request(url, { method:'PUT', headers:{...headers,'content-length':210*1024*1024+1} },
+      res => { res.resume(); resolve(res.statusCode); });
+    request.on('error', reject);
+    request.end();
+  });
+  expect(response).toBe(413);
+  const temporary = () => readdirSync(path.join(data, 'cache/temporary'));
+  expect(temporary()).toEqual([]);
+  const upload = http.request(url, { method:'PUT', headers });
+  upload.on('error', () => {});
+  try {
+    upload.write('partial');
+    await vi.waitFor(() => expect(temporary()).toHaveLength(1));
+  } finally {
+    upload.destroy();
+  }
+  await vi.waitFor(() => expect(temporary()).toEqual([]));
+});
+
+it('streams large originals and cleans up rejected uploads before responding', async () => {
+  const chunk = Buffer.alloc(1024*1024, 7);
+  const digest = createHash('sha256');
+  for (let i = 0; i < 70; i++) digest.update(chunk);
+  const sha = digest.digest('hex');
+  const route = '/objects/' + sha;
+  const upload = (mb, extra = 0) => fetch(base + '/api/v1' + route, {
+    method:'PUT', headers:{origin:base, authorization:'Bearer '+token}, duplex:'half',
+    body:Readable.from([...Array(mb).fill(chunk), Buffer.alloc(extra)])
+  });
+  const temporary = () => readdirSync(path.join(data, 'cache/temporary'));
+  expect((await upload(1)).status).toBe(422);
+  expect(temporary()).toEqual([]);
+  expect((await api(route)).status).toBe(404);
+  expect((await upload(70)).status).toBe(200);
+  expect(temporary()).toEqual([]);
+  expect((await upload(210, 1)).status).toBe(413);
+  expect(temporary()).toEqual([]);
+  const saved = createHash('sha256');
+  for await (const part of (await api(route)).body) saved.update(part);
+  expect(saved.digest('hex')).toBe(sha);
+}, 30000);
+
 it('validates, deduplicates and delays garbage collection for seven days',async () => {
   const bytes = Buffer.from('one');
   const sha = hash(bytes), route = '/objects/'+sha;

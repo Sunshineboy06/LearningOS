@@ -8,13 +8,12 @@ import type {
 import { createArticle } from '../articles';
 import { db } from '../db';
 import { timelineChanged } from '../events';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './limits';
 import { ImportError } from './errors';
 
 export { ImportError } from './errors';
 export type { ImportErrorCode } from './errors';
 export { bookmarkletSource, listenForBookmarklet } from './bookmarklet';
-
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 export interface ImportOptions {
   spaceId?: string;
@@ -127,8 +126,8 @@ function prepared(article: NewArticle, assets?: import('../articles').CreateArti
 }
 
 export async function parseFile(file: File, opts?: ImportOptions) {
-  if (file.size > MAX_FILE_BYTES) {
-    throw new ImportError('too-large', '文件超过 50 MB，请拆分后再导入');
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new ImportError('too-large', `文件超过 ${MAX_IMPORT_LABEL}，请压缩或拆分后再导入`);
   }
   const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase();
   const baseTitle = extension ? file.name.slice(0, -(extension.length + 1)) : file.name;
@@ -181,6 +180,7 @@ export async function parseFile(file: File, opts?: ImportOptions) {
       );
     } catch (error) {
       if (error instanceof ImportError) throw error;
+      if (error instanceof ooxml.OoxmlSizeError) throw new ImportError('too-large', error.message);
       throw new ImportError('parse', `无法解析 ${extension.toUpperCase()} 文件，请检查文件是否损坏`);
     }
   }

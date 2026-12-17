@@ -116,8 +116,10 @@ function normalizeMeaning(meaning) {
   });
 }
 
+const SENSE_BREAK = /\\r\\n|\\n|\\r|\r\n|\n|\r/;
+
 export function splitSenses(translation) {
-  const lines = translation.split(/\\n|\r\n|\n|\r/).map((line) => line.trim()).filter(Boolean);
+  const lines = translation.split(SENSE_BREAK).map((line) => line.trim()).filter(Boolean);
   const parsed = lines.map((line) => {
     const label = line.match(PART_OF_SPEECH)?.[0].toLowerCase() ?? '';
     return { pos: NORMALIZED_POS[label] ?? label, meaning: normalizeMeaning(line.slice(label.length).trim()) };
@@ -134,7 +136,7 @@ export function splitSenses(translation) {
 
 export function splitEnSenses(definition) {
   if (!definition?.trim()) return [];
-  const lines = definition.split(/\\n|\r\n|\n|\r/).map((line) => line.trim()).filter(Boolean);
+  const lines = definition.split(SENSE_BREAK).map((line) => line.trim()).filter(Boolean);
   const parsed = [];
   const seen = new Set();
   for (const line of lines) {

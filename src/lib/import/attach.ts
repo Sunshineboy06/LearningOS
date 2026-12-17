@@ -1,5 +1,5 @@
 import { parseFile } from './index';
-import { db } from '../db';
+import { db, storeBinary } from '../db';
 import { emitArticlesChanged } from '../articles';
 import { countWords } from '../text';
 import type { ArticleSummary } from '../types';
@@ -29,7 +29,7 @@ export async function attach(articleId: string, file: File) {
     const summary: ArticleSummary = { ...latest, hasBlob:true, updatedAt,
       pageCount:parsed.pageCount ?? latest.pageCount,
       wordCount: keep ? latest.wordCount : blocks.reduce((sum,b)=>sum+countWords(b.text),0) };
-    await db.materialBlobs.add({...blob,articleId,updatedAt});
+    await db.materialBlobs.add({...blob,data:storeBinary(blob.data),articleId,updatedAt});
     if (!keep) await db.articles.put({id:articleId,blocks});
     if (assets?.pages?.length) {
       const prior = await db.materialPages.bulkGet(assets.pages.map(p=>[articleId,p.page]));

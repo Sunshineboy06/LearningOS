@@ -14,6 +14,15 @@ describe('ECDICT build', () => {
     ]);
   });
 
+  it.each(['\\r\\n', '\\n', '\\r', '\r\n', '\n', '\r'])('splits literal and actual line breaks %j in both languages', (separator) => {
+    expect(splitSenses('第一的' + separator + 'art. [计] 累加器')).toEqual([
+      { pos: '', meaning: '第一的' }, { pos: 'art.', meaning: '[计] 累加器' }
+    ]);
+    expect(splitEnSenses('n. a letter' + separator + 'n. a symbol')).toEqual([
+      { pos: 'n.', meaning: 'a letter' }, { pos: 'n.', meaning: 'a symbol' }
+    ]);
+  });
+
   it('separates leading parts of speech and drops duplicate web glosses', () => {
     const [, gadget] = [...parseCsv(fixture)];
     expect(splitSenses(gadget[3])).toEqual([

@@ -8,7 +8,8 @@
     type ConvertTarget,
     type ConvertedDocument,
     type MaterialSourceType,
-    type StudySpace
+    type StudySpace,
+    MAX_IMPORT_LABEL
   } from '../lib';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
@@ -329,7 +330,7 @@
       </p>
       <p class="drop-sub">
         支持 <code>.pdf</code> <code>.docx</code> <code>.pptx</code> <code>.xlsx</code>
-        <code>.csv</code> <code>.html</code> <code>.txt</code> <code>.md</code>（单文件上限 50 MB，支持批量选择）
+        <code>.csv</code> <code>.html</code> <code>.txt</code> <code>.md</code>（单文件上限 {MAX_IMPORT_LABEL}，支持批量选择）
       </p>
     </div>
 

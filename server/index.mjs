@@ -17,7 +17,7 @@ function integer(value, fallback, max = Number.MAX_SAFE_INTEGER) {
   requireValid(Number.isSafeInteger(n) && n >= 0 && n <= max,'数字参数无效');
   return n;
 }
-async function body(req, binary = false) {
+async function body(req) {
   const chunks = [];
   let size = 0;
   requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
@@ -27,7 +27,6 @@ async function body(req, binary = false) {
     chunks.push(part);
   }
   const bytes = Buffer.concat(chunks);
-  if (binary) return bytes;
   try { return JSON.parse(bytes.toString('utf8')); }
   catch { requireValid(false,'无法解析 JSON'); }
 }
@@ -205,8 +204,11 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       if (get && endpoint === '/health') return json({ ok:true, version:'1.0.0', schema:1,
         dataDir:auth ? root : null, ...(auth ? { migratedAt:Number(store.meta('migratedAt')) || undefined } : {}) });
       requireValid(auth,'本地服务令牌无效',401,'TOKEN');
+      const sha = endpoint.match(/^\/objects\/([a-f0-9]{64})$/)?.[1];
       if (!get) {
         requireValid(allowedOrigin,'请求来源无效',403,'ORIGIN');
+        if (sha && req.method === 'PUT') return json(await putObject(store,sha,params.get('kind') ?? 'documents',
+          params.get('mime') ?? 'application/octet-stream',req));
         if (req.method === 'POST' && endpoint === '/ai-forward') return forwardAi(req,res,port);
         requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
       }
@@ -225,9 +227,6 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
           return json({ deleted });
         }
       }
-      const sha = endpoint.match(/^\/objects\/([a-f0-9]{64})$/)?.[1];
-      if (sha && req.method === 'PUT') return json(putObject(store,sha,params.get('kind') ?? 'documents',
-        params.get('mime') ?? 'application/octet-stream',await body(req,true)));
       if (sha && get) {
         const obj = store.db.prepare('SELECT * FROM blobs WHERE sha256=?').get(sha);
         if (!obj) missing();

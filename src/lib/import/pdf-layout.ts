@@ -62,13 +62,64 @@ function makePart(item: PdfTextItem, page: PdfTextPage): Line | undefined {
   return { text, x, y, size, right: x + item.width };
 }
 
+// Keys come from Unicode compatibility decompositions, including the mathematical minus.
+function scriptMap(glyphs: string) {
+  return new Map(Array.from(glyphs, glyph => [glyph.normalize('NFKC'), glyph]));
+}
+const superscripts = scriptMap('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂᵅᵝᵞᵟᵋᶿᶥᶲᵠᵡ');
+const subscripts = scriptMap('₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓᵦᵧᵨᵩᵪ');
+
+function scriptText(text: string, above: boolean): string {
+  const alphabet = above ? superscripts : subscripts;
+  let converted = '';
+  for (const char of text) {
+    const glyph = alphabet.get(char === '-' ? '−' : char);
+    if (!glyph) return (above ? '^(' : '_(') + text + ')';
+    converted += glyph;
+  }
+  return converted;
+}
+
+// Work on viewport coordinates before row grouping. Keep the base's baseline and
+// size so scripts cannot change the typical line pitch or column evidence.
+function attachScripts(parts: Line[], height: number): Line[] {
+  const anchors = new Map<Line, Line>();
+  for (const [index, base] of parts.entries()) {
+    const radius = base.size * 0.7;
+    for (const direction of [-1, 1]) {
+      for (let i = index + direction; i >= 0 && i < parts.length; i += direction) {
+        const part = parts[i];
+        const offset = Math.abs(base.y - part.y);
+        if (offset > radius) break;
+        if (offset < base.size * 0.2 || part.size > base.size * 0.8) continue;
+        const gap = part.x - base.right;
+        if (gap < -base.size * 0.1 || gap > base.size * 0.3) continue;
+        const text = part.text.trim();
+        if (/\s/.test(text) || text.length > 16) continue;
+        // A note label at the foot of the page or a running page number is not an exponent.
+        if (/^(?:\d+|[†‡*])$/.test(text)) {
+          if (part.y >= height * 0.84 || part.y <= height * 0.1 || /[.!?。！？]$/.test(base.text.trimEnd())) continue;
+        }
+        const old = anchors.get(part);
+        if (!old || Math.abs(gap) < Math.abs(part.x - old.right)) anchors.set(part, base);
+      }
+    }
+  }
+  // Resolve a nested exponent before its parent, so neither fragment disappears.
+  for (const [part, base] of [...anchors].sort(([a], [b]) => a.size - b.size || a.x - b.x)) {
+    base.text = base.text.trimEnd() + scriptText(part.text.trim(), part.y < base.y);
+    base.right = Math.max(base.right, part.right);
+  }
+  return parts.filter(part => !anchors.has(part));
+}
+
 function buildRows(page: PdfTextPage): Row[] {
   const parts = page.items
     .map((item) => makePart(item, page))
     .filter((part): part is Line => part !== undefined)
     .sort((a, b) => a.y - b.y || a.x - b.x);
   const rows: Row[] = [];
-  for (const part of parts) {
+  for (const part of attachScripts(parts, page.height)) {
     const last = rows.at(-1);
     if (last && part.y - last.y <= Math.max(1, Math.min(last.size, part.size) * 0.33)) {
       last.parts.push(part);

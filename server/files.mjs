@@ -42,19 +42,45 @@ cache 是可清空的缓存，models 为可选本地模型预留。
 
 const extensions = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif',
   'audio/mpeg':'mp3','audio/mp4':'m4a','audio/wav':'wav','audio/ogg':'ogg','application/pdf':'pdf' };
-export function putObject({ root, db }, sha, kind, mime, bytes) {
+// Allow a little headroom above the 200 MiB import limit only for original uploads.
+const maxObjectBytes = 210 * 1024 * 1024;
+function checkSize(size) {
+  requireValid(size <= maxObjectBytes, '原件不能超过 210 MB', 413, 'TOO_LARGE');
+}
+
+async function matchesFile(file, sha) {
+  const digest = createHash('sha256');
+  for await (const part of fs.createReadStream(file)) digest.update(part);
+  return digest.digest('hex') === sha;
+}
+
+export async function putObject({ root, db }, sha, kind, mime, req) {
   requireValid(['images','audio','documents'].includes(kind) && /^[\w.+-]+\/[\w.+-]+$/.test(mime), '对象类型无效');
+  checkSize(Number(req.headers['content-length'] ?? 0));
   const tmp = inside(root, 'cache/temporary/' + randomUUID());
+  const digest = createHash('sha256');
+  let size = 0;
+  const handle = await fs.promises.open(tmp, 'wx');
   try {
-    fs.writeFileSync(tmp, bytes, { flag: 'wx' });
-    requireValid(hash(fs.readFileSync(tmp)) === sha, '文件校验失败', 422, 'SHA_MISMATCH');
+    try {
+      // Keep the socket alive on overflow so the caller receives the 413 response.
+      for await (const part of req.iterator({ destroyOnReturn: false })) {
+        size += part.length;
+        checkSize(size);
+        digest.update(part);
+        await handle.writeFile(part);
+      }
+    } finally {
+      await handle.close();
+    }
+    requireValid(digest.digest('hex') === sha, '文件校验失败', 422, 'SHA_MISMATCH');
     const old = db.prepare('SELECT * FROM blobs WHERE sha256=?').get(sha);
     const relative = old?.path ?? `objects/${kind}/${sha.slice(0,2)}/${sha}.${extensions[mime] ?? 'bin'}`;
     const file = inside(root, relative, true);
-    const exists = fs.existsSync(file) && hash(fs.readFileSync(file)) === sha;
+    const exists = fs.existsSync(file) && await matchesFile(file, sha) && fs.existsSync(file);
     if (!exists) fs.renameSync(tmp, file);
     const now = Date.now();
-    db.prepare('INSERT OR IGNORE INTO blobs VALUES (?,?,?,?,?,0,?,?)').run(sha, kind, mime, bytes.length, relative, now, now);
+    db.prepare('INSERT OR IGNORE INTO blobs VALUES (?,?,?,?,?,0,?,?)').run(sha, kind, mime, size, relative, now, now);
     db.prepare('UPDATE blobs SET unused_at=? WHERE sha256=? AND ref_count=0').run(now, sha);
     return { sha256: sha, deduplicated: exists };
   } finally { fs.rmSync(tmp, { force: true }); }

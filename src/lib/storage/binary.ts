@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { db, storeBinary, type StoredBinary } from '../db';
 import { sha256Hex } from '../study-utils';
 import { api, request } from './api';
 import { mute } from './outbox';
@@ -7,7 +7,9 @@ import type { MigrationReport } from '../types';
 export function binaryField(tbl: string) {
   return tbl === 'objects' ? 'blob' : tbl === 'materialBlobs' ? 'data' : undefined;
 }
-export const digest = sha256Hex;
+export async function digest(value: ArrayBuffer | Blob) {
+  return sha256Hex(value instanceof Blob ? await value.arrayBuffer() : value);
+}
 
 export async function download(sha: string, signal?: AbortSignal) {
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error('附件引用无效');
@@ -16,7 +18,8 @@ export async function download(sha: string, signal?: AbortSignal) {
   return bytes;
 }
 
-export async function resolveBinary(tbl: string, key: string, data: ArrayBuffer) {
+export async function resolveBinary(tbl: string, key: string, data: StoredBinary) {
+  if (data instanceof Blob) return data.arrayBuffer();
   if (!isReference(data)) return data;
   const field = binaryField(tbl)!;
   const bytes = await download(data.$blob);
@@ -24,7 +27,7 @@ export async function resolveBinary(tbl: string, key: string, data: ArrayBuffer)
   await db.transaction('rw',table,async tx => {
     mute(tx);
     const row = await table.get(key);
-    if (row?.[field]?.$blob === data.$blob) await table.put({ ...row, [field]:bytes });
+    if (row?.[field]?.$blob === data.$blob) await table.put({ ...row, [field]:storeBinary(bytes) });
   });
   return bytes;
 }
@@ -41,17 +44,16 @@ export async function upload(tbl: string, row: Record<string,unknown>, signal?: 
     hashes?.add(value.$blob);
     return row;
   }
-  const bytes = value instanceof Blob ? await value.arrayBuffer() : value;
-  if (!(bytes instanceof ArrayBuffer)) throw new Error('无法读取附件原件');
-  const sha = await digest(bytes);
+  if (!(value instanceof ArrayBuffer || value instanceof Blob)) throw new Error('无法读取附件原件');
+  const sha = await digest(value);
   const mime = String(row.mime ?? row.mimeType ?? '').split(';')[0].trim() || 'application/octet-stream';
   const kind = mime.startsWith('image/') ? 'images' : mime.startsWith('audio/') ? 'audio' : 'documents';
   const result = await api<{ deduplicated: boolean }>('/objects/'+sha+'?'+new URLSearchParams({ kind,mime }),
-    { method:'PUT',body:bytes,signal });
+    { method:'PUT',body:value,signal });
   hashes?.add(sha);
   if (stats) {
     stats.files++;
-    stats.bytes += bytes.byteLength;
+    stats.bytes += value instanceof Blob ? value.size : value.byteLength;
     if (result.deduplicated) stats.deduplicated++;
   }
   return { ...row, [field]:{ $blob:sha } };

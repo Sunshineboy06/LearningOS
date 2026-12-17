@@ -41,6 +41,14 @@ export class OoxmlError extends Error {
   }
 }
 
+export class OoxmlSizeError extends OoxmlError {
+  constructor(total = false) {
+    super('corrupted', total
+      ? '文件解压后内容过大，请删除大文件或拆分后再导入'
+      : '文件里的单个内容过大（例如视频），请删除后再导入');
+  }
+}
+
 const SIG_EOCD = 0x06054b50;
 const SIG_ZIP64_LOCATOR = 0x07064b50;
 const SIG_ZIP64_EOCD = 0x06064b50;
@@ -132,7 +140,7 @@ export function inflateRaw(compressed: Uint8Array, maxBytes = MAX_ENTRY_BYTES): 
   function ensureCapacity(extra: number): void {
     const needed = outLen + extra;
     if (needed > maxBytes) {
-      throw new OoxmlError('corrupted', 'Decompressed entry exceeds maximum allowed size');
+      throw new OoxmlSizeError();
     }
     if (needed <= out.length) return;
     let nextSize = out.length;
@@ -332,7 +340,7 @@ async function decompressDeflateRaw(compressed: Uint8Array, maxBytes = MAX_ENTRY
                 limitExceeded = true;
                 void writer.abort().catch(() => {});
                 await reader.cancel().catch(() => {});
-                throw new OoxmlError('corrupted', 'Decompressed entry exceeds maximum allowed size');
+                throw new OoxmlSizeError();
               }
               chunks.push(value);
             }
@@ -350,7 +358,7 @@ async function decompressDeflateRaw(compressed: Uint8Array, maxBytes = MAX_ENTRY
         return result;
       } catch (err) {
         if (limitExceeded) {
-          throw new OoxmlError('corrupted', 'Decompressed entry exceeds maximum allowed size');
+          throw new OoxmlSizeError();
         }
         if (err instanceof OoxmlError) throw err;
         // Fall through to pure-TS RFC 1951 decompressor only when native stream fails unexpectedly.
@@ -536,11 +544,11 @@ export async function readZip(
   let totalDeclaredUncompressed = 0;
   for (const entry of entries) {
     if (entry.uncompressedSize > maxEntryBytes) {
-      throw new OoxmlError('corrupted', `Entry "${entry.name}" declared size exceeds maximum allowed size`);
+      throw new OoxmlSizeError();
     }
     totalDeclaredUncompressed += entry.uncompressedSize;
     if (totalDeclaredUncompressed > maxTotalBytes) {
-      throw new OoxmlError('corrupted', 'Total declared archive size exceeds limit');
+      throw new OoxmlSizeError(true);
     }
   }
 
@@ -550,14 +558,14 @@ export async function readZip(
   for (const entry of entries) {
     const remainingTotal = maxTotalBytes - totalDecompressed;
     if (remainingTotal <= 0) {
-      throw new OoxmlError('corrupted', 'Total decompressed archive size exceeds limit');
+      throw new OoxmlSizeError(true);
     }
     const entryBudget = Math.min(maxEntryBytes, remainingTotal);
 
     let content: Uint8Array;
     if (entry.compressionMethod === 0) {
       if (entry.compressedData.byteLength > entryBudget) {
-        throw new OoxmlError('corrupted', `Entry "${entry.name}" exceeds maximum allowed size`);
+        throw new OoxmlSizeError();
       }
       content = entry.compressedData.slice();
     } else if (entry.compressionMethod === 8) {
@@ -571,7 +579,7 @@ export async function readZip(
 
     totalDecompressed += content.byteLength;
     if (totalDecompressed > maxTotalBytes) {
-      throw new OoxmlError('corrupted', 'Total decompressed archive size exceeds limit');
+      throw new OoxmlSizeError(true);
     }
     files.set(entry.name, content);
   }

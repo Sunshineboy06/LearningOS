@@ -71,7 +71,16 @@ export async function deviceId(metadata: Table<Metadata, string>): Promise<strin
 }
 
 type SoftDelete = { deletedAt?: number };
-export type LessonObject = { sha256: string; blob: ArrayBuffer; size: number; mime: string; refCount: number };
+export type StoredBinary = ArrayBuffer | Blob | { $blob: string };
+type StoredMaterial = Omit<MaterialBlob, 'data'> & { data: StoredBinary };
+
+// Chromium rejects inline IndexedDB values around 127 MiB. Blob payloads are
+// stored out of line and still commit atomically with their parent record.
+export function storeBinary(bytes: ArrayBuffer): ArrayBuffer | Blob {
+  return bytes.byteLength >= 64 * 1024 * 1024 ? new Blob([bytes]) : bytes;
+}
+
+export type LessonObject = { sha256: string; blob: StoredBinary; size: number; mime: string; refCount: number };
 type StoredSkills = WordSkills & {
   term: string;
   updatedAt: number;
@@ -110,7 +119,7 @@ class LearningDatabase extends Dexie {
   syncAcknowledgements!: Table<SyncAcknowledgement, [string, SyncAcknowledgement['kind'], string]>;
   exerciseSets!: Table<ExerciseSet, string>;
   exerciseAttempts!: Table<ExerciseAttempt, number>;
-  materialBlobs!: Table<MaterialBlob, string>;
+  materialBlobs!: Table<StoredMaterial, string>;
   materialPages!: Table<MaterialPage, [string, number]>;
   bilingualTranslations!: Table<BilingualSegment, string>;
   chatSessions!: Table<ChatSession, string>;

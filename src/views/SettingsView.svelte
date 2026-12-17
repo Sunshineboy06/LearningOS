@@ -617,7 +617,7 @@
   let retentionPreview = $state<BackupRetentionPreview | null>(null);
   let previewingRetention = $state(false);
   let applyingRetention = $state(false);
-  let backupNotice = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
+  let backupNotice = $state<{ kind: 'success' | 'error'; text: string; skipped?: { title: string; size: number }[] } | null>(null);
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -677,9 +677,14 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const skipped = res.skippedOriginals ?? [];
       backupNotice = {
         kind: 'success',
-        text: `已导出本地备份文件（${formatBytes(res.sizeBytes)}，${summarizeCounts(res.counts)}）。`
+        text: `已导出本地备份文件（${formatBytes(res.sizeBytes)}，${summarizeCounts(res.counts)}）。` +
+          (skipped.length
+            ? `有 ${skipped.length} 个原件太大，单个备份文件放不下，没有写进去。请另外保存下面这些原文件；恢复备份后，在资料上点「缺原件」或「补回原件」选回它们即可，进度和笔记都会保留。`
+            : ''),
+        ...(skipped.length ? { skipped } : {})
       };
     } catch (err) {
       backupNotice = {
@@ -1874,6 +1879,13 @@
           role={backupNotice.kind === 'error' ? 'alert' : 'status'}
         >
           {backupNotice.text}
+          {#if backupNotice.skipped?.length}
+            <ul class="skipped-originals">
+              {#each backupNotice.skipped as item (item.title + item.size)}
+                <li><span>{item.title}</span><span>{formatBytes(item.size)}</span></li>
+              {/each}
+            </ul>
+          {/if}
         </div>
       {/if}
 
@@ -3180,4 +3192,8 @@
       align-items: stretch;
     }
   }
+  .skipped-originals { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:4px; font-size:13px; }
+  .skipped-originals li { display:flex; justify-content:space-between; gap:12px; }
+  .skipped-originals li span:first-child { min-width:0; overflow-wrap:anywhere; }
+  .skipped-originals li span:last-child { white-space:nowrap; opacity:.8; }
 </style>

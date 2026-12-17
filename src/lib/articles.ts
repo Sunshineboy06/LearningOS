@@ -8,7 +8,7 @@ import type {
   MaterialStudyStatus,
   NewArticle
 } from './types';
-import { db } from './db';
+import { db, storeBinary } from './db';
 import { createSignal, exercisesChanged, timelineChanged, trashChanged } from './events';
 import { countWords } from './text';
 import { getDataBackendStatus } from './data-backend';
@@ -83,7 +83,7 @@ export async function getArticleBlob(id: string): Promise<MaterialBlob | undefin
     visited.add(currentId);
     const blob = await db.materialBlobs.get(currentId);
     if (blob) {
-      if (blob.data instanceof ArrayBuffer) return blob;
+      if (blob.data instanceof ArrayBuffer) return { ...blob, data: blob.data };
       const { resolveBinary } = await import('./storage/binary');
       return { ...blob, data:await resolveBinary('materialBlobs',currentId,blob.data) };
     }
@@ -125,7 +125,7 @@ async function insertArticle(a: NewArticle, assets?: CreateArticleAssets): Promi
     await db.materialBlobs.put({
       articleId: summary.id,
       mimeType: assets.blob.mimeType,
-      data: assets.blob.data,
+      data: storeBinary(assets.blob.data),
       size: assets.blob.size,
       ...(assets.blob.fileName ? { fileName: assets.blob.fileName } : {}),
       updatedAt: now

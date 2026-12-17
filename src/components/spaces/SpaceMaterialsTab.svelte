@@ -5,6 +5,7 @@
     deleteArticle,
     importFile,
     ImportError,
+    MAX_IMPORT_LABEL,
     listArticles,
     onArticlesChanged,
     updateArticleMeta,
@@ -416,7 +417,7 @@
       </span>
       <div>
         <div class="dropzone-title">拖拽文件到此处，或点击上传到本课程</div>
-        <div class="dropzone-sub">支持 PDF、DOCX、PPTX、XLSX、CSV、Markdown、TXT、HTML（单文件 ≤ 50 MB）</div>
+        <div class="dropzone-sub">支持 PDF、DOCX、PPTX、XLSX、CSV、Markdown、TXT、HTML（单文件 ≤ {MAX_IMPORT_LABEL}）</div>
       </div>
     </div>
     <div class="dropzone-right">

@@ -342,10 +342,20 @@ describe('HTML and file import', () => {
     expect(article.blocks.map(({ text }) => text)).toEqual(['A line wraps.', 'Second line.', 'Third line.']);
   });
 
+  it.each([60, 200])('imports and converts a %i MB file', async (mb) => {
+    const file = new File(['A short sample.'], 'notes.txt');
+    Object.defineProperty(file, 'size', { value: mb * 1024 * 1024 });
+    expect((await importFile(file)).blocks[0].text).toBe('A short sample.');
+    const { convertFile } = await import('../convert');
+    expect((await convertFile(file, 'markdown')).text).toContain('A short sample.');
+  });
+
   it('rejects large and unknown files before reading them', async () => {
     const large = new File([], 'paper.pdf');
-    Object.defineProperty(large, 'size', { value: 50 * 1024 * 1024 + 1 });
-    await expect(importFile(large)).rejects.toMatchObject({ code: 'too-large' });
+    Object.defineProperty(large, 'size', { value: 200 * 1024 * 1024 + 1 });
+    await expect(importFile(large)).rejects.toMatchObject({ code: 'too-large', message: '文件超过 200 MB，请压缩或拆分后再导入' });
+    const { convertFile } = await import('../convert');
+    await expect(convertFile(large, 'markdown')).rejects.toThrow('文件超过 200 MB，请压缩或拆分后再转换');
     await expect(importFile(new File([], 'archive.zip'))).rejects.toMatchObject({ code: 'unsupported' });
   });
 });

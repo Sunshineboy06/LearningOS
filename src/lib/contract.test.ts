@@ -77,6 +77,11 @@ describe('public contract', () => {
     expect(Array.isArray(lib.AI_PRESETS) && lib.AI_PRESETS.length).toBeTruthy();
   });
 
+  it('exports the single-file import limit', () => {
+    expect(lib.MAX_IMPORT_BYTES).toBe(200 * 1024 * 1024);
+    expect(lib.MAX_IMPORT_LABEL).toBe('200 MB');
+  });
+
   it('round-trips the sample article and a saved word', async () => {
     await lib.ensureSampleArticle();
     await lib.ensureSampleArticle(); // idempotent
