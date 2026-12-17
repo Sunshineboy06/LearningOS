@@ -602,7 +602,7 @@
                         <button
                           type="button"
                           class="citation-chip"
-                          title={cite.excerpt}
+                          title={cite.excerpt.length > 160 ? cite.excerpt.slice(0, 160).trimEnd() + '…' : cite.excerpt}
                           onclick={() => handleCitationClick(cite)}
                         >
                           <span class="cite-num">[{cIdx + 1}]</span>

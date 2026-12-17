@@ -70,6 +70,31 @@ Material imported before `core-batch-2` also has `x2` instead of `x²` in its te
 
 Check the prompt by inspecting the `AiMessage[]` passed to a mocked `streamComplete`. Do not use a network call.
 
+## Follow-up after review (2026-12-18)
+
+The coordinator re-ran the page-2 case: the marked range is exactly question 1, and nothing from question 2 is in it. Accepted.
+
+One gap remains.
+
+**The problem: the named-question range has no upper bound.**
+
+- The coordinator checked this with a 42-page PDF:
+  - page 1 starts with the section heading `3. Methods`;
+  - the next level-1 heading, `4. Results`, is on page 42;
+  - the user asks 「第3题怎么做」 on page 1.
+- The system prompt came out at **29,672 characters**, because all 40 pages in between were sent.
+- In a real textbook, numbered section headings look exactly like question numbers. One request could therefore send a whole chapter: the call fails or burns the user's tokens.
+
+**What to change:**
+
+- Cap the focus range. It may run past the start page by at most one following page, and its total length is capped at about 8000 characters. Stop at a block boundary.
+- When the range is cut, add 「（题目较长，已截取到第 N 页）」 to the marker. The model then knows the text is partial.
+
+**Test to add:**
+
+- Set-up: the 42-page PDF above. The query 「第3题怎么做」 on page 1.
+- Expected: the system prompt stays under about 15,000 characters, and it contains no text from page 3 or later.
+
 ## Done when
 
 - `npm run check` (0 errors, 0 warnings), `npm test` and `npm run build` pass.
