@@ -25,7 +25,7 @@ async function cascade(id: string, op: Operation, at: number) {
   if (op === 'purge') {
     for (const asset of await assets.toArray()) {
       await releaseObject(asset.sha256);
-      if (asset.sourceAssetId) await db.trashItems.delete('transcript:'+asset.id);
+      if (asset.kind==='transcript') await db.trashItems.delete('transcript:'+asset.id);
     }
     await assets.delete();
     await marks.delete();
@@ -57,7 +57,7 @@ export async function changeTrash(kind: Kind, id: string, op: Operation, item?: 
   const result = await db.transaction('rw', [...lessonTables, db.spaces, db.knowledgeNotes, db.noteProposals, db.examPlans, db.examSheets, db.trashItems], async () => {
     if (kind==='lesson' && item?.id==='transcript:'+id && op!=='hide') {
       const asset=await db.lessonAssets.get(id);
-      if (!asset || asset.kind!=='transcript' || !asset.sourceAssetId || asset.deletedAt!==item.deletedAt) return;
+      if (!asset || asset.kind!=='transcript' || asset.deletedAt!==item.deletedAt) return;
       if (op==='purge') {
         await db.lessonAssets.delete(id);
         await releaseObject(asset.sha256);
@@ -65,7 +65,9 @@ export async function changeTrash(kind: Kind, id: string, op: Operation, item?: 
         const parent=await db.lessons.get(asset.lessonId);
         if (!parent || parent.deletedAt!==undefined) return;
         const newer=await db.lessonAssets.where('lessonId').equals(parent.id)
-          .and(a=>a.deletedAt===undefined && a.sourceAssetId===asset.sourceAssetId).first();
+          .and(a=>a.deletedAt===undefined && (asset.sourceAssetId
+            ? a.sourceAssetId===asset.sourceAssetId
+            : a.kind==='transcript' && !a.sourceAssetId && a.name===asset.name)).first();
         // Restoring an old version must not silently replace the current transcript.
         await db.lessonAssets.update(id,{deletedAt:undefined,updatedAt:Date.now(),
           ...(newer ? {sourceAssetId:undefined,name:asset.name+'（恢复）'} : {})});

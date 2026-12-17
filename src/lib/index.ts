@@ -719,3 +719,8 @@ export type {
   LocalModelPack, LocalModelState, ModelDownloadSource, LocalModelStatus, ModelInstallProgress,
   SemanticIndexStatus, TranscriptionStage, TranscriptionProgress, TranscribeOptions
 } from './types';
+// V3d: proofread a transcript with the user's own AI. Text only; the old version goes to the trash.
+export {
+  proofreadTranscript // (assetId, opts?) => Promise<LessonAsset>   new transcript with proofreadAt
+} from './transcript-proofread';
+export type { ProofreadProgress, ProofreadOptions } from './types';

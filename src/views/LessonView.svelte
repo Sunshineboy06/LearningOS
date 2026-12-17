@@ -23,7 +23,9 @@
     onLessonsChanged,
     onLocalModelsChanged,
     transcribeLessonAudio,
+    proofreadTranscript,
     type TranscriptionProgress,
+    type ProofreadProgress,
     organizeLesson,
     processLessonAsset,
     saveLastLearningLocation,
@@ -430,6 +432,7 @@
     return () => {
       off();
       for (const c of transcribeAborts.values()) c.abort();
+      for (const c of proofreadAborts.values()) c.abort();
     };
   });
 
@@ -472,6 +475,33 @@
       transcribeAborts.delete(audio.id);
       const { [audio.id]: _done, ...rest } = transcribing;
       transcribing = rest;
+    }
+  }
+
+  // V3d: the user's AI fixes homophone errors in a transcript. Only the text is sent.
+  let proofreading = $state<Record<string, ProofreadProgress>>({});
+  const proofreadAborts = new Map<string, AbortController>();
+
+  async function proofread(asset: LessonAsset) {
+    if (proofreadAborts.has(asset.id)) return;
+    const controller = new AbortController();
+    proofreadAborts.set(asset.id, controller);
+    proofreading = { ...proofreading, [asset.id]: { done: 0, total: 0 } };
+    error = '';
+    try {
+      await proofreadTranscript(asset.id, {
+        signal: controller.signal,
+        onProgress: (p) => {
+          if (!controller.signal.aborted) proofreading = { ...proofreading, [asset.id]: p };
+        }
+      });
+      flash('AI 校对完成，旧版放进了回收站。改过的稿子仍需你核对');
+    } catch (e) {
+      if (!controller.signal.aborted) error = e instanceof Error ? e.message : 'AI 校对失败，请重试。';
+    } finally {
+      proofreadAborts.delete(asset.id);
+      const { [asset.id]: _done, ...rest } = proofreading;
+      proofreading = rest;
     }
   }
 
@@ -811,7 +841,9 @@
                       {#if a.processState === 'failed'}<span class="bad">识别失败：{a.processError}</span>{/if}
                       {#if a.lowConfidence?.length}<span>{a.lowConfidence.length} 处看不清</span>{/if}
                       {#if a.kind === 'audio' && localTranscriptOf(a)}<span>已有本地转写</span>{/if}
-                      {#if a.kind === 'transcript' && a.sourceAssetId}<span>本机转写{a.verified ? ' · 已核对' : ' · 待核对'}</span>{/if}
+                      {#if a.kind === 'transcript' && (a.sourceAssetId || a.proofreadAt)}
+                        <span>{a.sourceAssetId ? '本机转写' : '转写'}{a.proofreadAt ? ' · 已 AI 校对' : ''}{a.verified ? ' · 已核对' : ' · 待核对'}</span>
+                      {/if}
                     </span>
                   </span>
                   {#if a.kind === 'board' || a.kind === 'photo'}
@@ -821,7 +853,18 @@
                     </button>
                     <button type="button" class="btn btn-sm btn-ghost" onclick={() => { boardId = a.id; pane = 'board'; }}>对照</button>
                   {:else if a.kind === 'transcript'}
-                    <button type="button" class="btn btn-sm btn-ghost" disabled={processing[a.id]} onclick={() => processAsset(a)}>整理分段</button>
+                    {@const fix = proofreading[a.id]}
+                    {#if fix}
+                      <span class="transcribe-status" role="status">{fix.total ? `AI 校对中 ${fix.done} / ${fix.total} 行` : 'AI 校对中…'}</span>
+                      <button type="button" class="btn btn-sm btn-ghost" onclick={() => proofreadAborts.get(a.id)?.abort()}>取消</button>
+                    {:else}
+                      {#if !a.verified && aiReady()}
+                        <button type="button" class="btn btn-sm" disabled={processing[a.id]}
+                          title="用你配置的 AI 改正同音错字，只发送文字，不发送录音。旧版会放进回收站"
+                          onclick={() => void proofread(a)}>{a.proofreadAt ? '再校对一次' : 'AI 校对'}</button>
+                      {/if}
+                      <button type="button" class="btn btn-sm btn-ghost" disabled={processing[a.id]} onclick={() => processAsset(a)}>整理分段</button>
+                    {/if}
                   {:else if a.kind === 'audio'}
                     {@const job = transcribing[a.id]}
                     {#if job}
