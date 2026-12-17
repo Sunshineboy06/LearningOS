@@ -16,7 +16,13 @@ Claude). **Only touch files you own.**
 | **Coordinator + UI** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`**; UI: `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**`, `launcher/**` |
 | **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**`, `server/**` (local data service, new in core-V2), `src-tauri/**` (when core-V3 is approved) |
 
-**Temporary handoff (2026-12-18, until the coordinator closes it):** the user handed every item in
+**Round 2 (2026-12-18, until the coordinator closes it):** all remaining work (D1, D2, F1–F4, L1, L2, L4, and the
+acceptance of B5/B6/C1–C3) is specified in `docs/tasks/round2-plan.md`. Codex does core work, DeepSeek
+does UI, and each **accepts the other's work**; nobody accepts their own. File ownership for this round
+is section 7 of that plan and overrides the table above where they differ. The pre-approved contract
+additions are listed there; anything else goes to `docs/requests/`. The coordinator reviews and commits.
+
+**Temporary handoff (2026-12-18, closed by round 2):** the user handed every item in
 `docs/tasks/roadmap-2026-12.md` to **Codex and DeepSeek**. Codex decides who does what and records
 it in section 1 of `docs/tasks/handoff-2026-12-18.md`. That file's section 2 lists the files both
 of them may edit in this round, including the UI. Contract files stay additive-only. Two agents
