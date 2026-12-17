@@ -979,7 +979,7 @@
           </div>
 
         </details>
-        <span>课件和讲义请到<a class="sub-link" href="#/spaces">课程</a>里导入</span>
+        <span class="sub-note">课件和讲义请到<a class="sub-link course-link" href="#/spaces">课程</a>里导入</span>
       </div>
 
       {#if importStatus}
@@ -1526,9 +1526,11 @@
     position: absolute;
     inset: 0;
     display: none;
+    /* A soft light under the pointer. It used to lift the dark sky layer; with that layer gone and
+       the shell translucent (material.css), a --sky1 spot read as a dark blot on the pale wash. */
     background: radial-gradient(
       420px circle at var(--px, 50%) var(--py, 30%),
-      color-mix(in srgb, var(--sky1) 85%, transparent),
+      color-mix(in srgb, var(--paper) 70%, transparent),
       transparent 62%
     );
   }
@@ -1890,6 +1892,15 @@
     gap: 4px;
     font-size: 12.5px;
     color: var(--ink-2);
+  }
+
+  .sub-note {
+    font-size: 12.5px;
+    color: var(--ink-3, var(--ink-2));
+  }
+  .sub-note .course-link {
+    margin-inline: 2px;
+    color: var(--green-700);
   }
 
   .sub-link:hover {
