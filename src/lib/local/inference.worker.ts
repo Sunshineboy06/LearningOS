@@ -1,3 +1,4 @@
+import { recognizeWindow } from './whisper';
 import packs from '../../../server/packs.json';
 import { wavSource,nativeDecode,decodedSource,transcribe } from './audio';
 import type { LocalModelPack,TranscribeOptions } from '../types';
@@ -9,6 +10,7 @@ interface Job {
   storage: {cache:string} | {origin:string;token:string};
   texts: string[];
   audio: Blob;
+  terms?: string[];
   language?: TranscribeOptions['language'];
 }
 let asr: AutomaticSpeechRecognitionPipeline;
@@ -75,10 +77,9 @@ self.onmessage = async ({data}:MessageEvent<Job>) => {
       if (!asr) await load(data);
       send({stage:'decoding',done:0,total:wav?.seconds ?? 0});
       const source=wav ?? decodedSource(await decode(data.audio));
-      const result=await transcribe(source,data.language,async (pcm,options)=>{
-        const out=await asr(pcm,options);
-        return (Array.isArray(out)?out[0]:out).text;
-      },(done,total)=>send({stage:'transcribing',done,total}));
+      const result=await transcribe(source,data.language,
+        (pcm,options,previous)=>recognizeWindow(asr,pcm,options.language,data.terms ?? [],previous),
+        (done,total)=>send({stage:'transcribing',done,total}));
       send({result});
       return;
     }

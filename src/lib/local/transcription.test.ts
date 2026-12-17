@@ -44,7 +44,7 @@ it('saves locally, links evidence, preserves progress and restores replaced vers
   vi.mocked(run).mockImplementation(async(pack,payload,_,onEvent)=>{
     expect((await db.lessonAssets.get(audio.id))?.processState).toBe('processing');
     expect(pack).toBe('asr-small');
-    expect(payload).toMatchObject({language:'zh'});
+    expect(payload).toMatchObject({language:'zh',terms:['course',lesson.title]});
     for (const stage of ['decoding','transcribing']) onEvent?.(new MessageEvent('message',{data:{stage,done:20,total:20}}),{} as Worker);
     return '[00:00] 微积分的基本定理';
   });

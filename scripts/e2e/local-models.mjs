@@ -9,8 +9,11 @@ import { launch, until } from './full-browser.mjs';
 import { startService } from '../../server/index.mjs';
 
 const pack = process.argv[2];
-if (!['embedding','asr-base'].includes(pack) || process.argv[3]!=='--install') {
-  throw Error('请明确指定 embedding 或 asr-base 并提供 --install 以下载到临时目录');
+// --quality seeds a course and runs just the 10-minute case. --sample limits audio to one window.
+const quality=process.argv.includes('--quality');
+const durations=process.argv.includes('--sample') ? [0.5] : quality || pack==='asr-small' ? [10] : [10,45];
+if (!['embedding','asr-base','asr-small'].includes(pack) || process.argv[3]!=='--install') {
+  throw Error('请明确指定 embedding、asr-base 或 asr-small 并提供 --install 以下载到临时目录');
 }
 const dir=mkdtempSync(join(tmpdir(),'lo-v3-bench-'));
 const app=join(dir,'app'),data=join(dir,'data');
@@ -46,7 +49,7 @@ Object.assign(window,{local,db,globalSearch,retrieveCompanionEvidence});`);
   console.log('安装',install);
   if (install.status?.state!=='installed' || !install.events) throw Error('测试包安装失败');
   console.log(await p.js('local.listLocalModels()'));
-  if (pack==='asr-base') {
+  if (pack==='asr-base' || pack==='asr-small') {
     execFileSync('powershell.exe',['-NoProfile','-Command',`
       Add-Type -AssemblyName System.Speech
       $s=New-Object System.Speech.Synthesis.SpeechSynthesizer
@@ -56,8 +59,16 @@ Object.assign(window,{local,db,globalSearch,retrieveCompanionEvidence});`);
       $s.Speak('同学们，今天我们学习函数的变化率。请在纸上画出曲线，观察切线的方向。先把自变量的增量记为一个很小的数，再计算对应的函数值之差。我们把这个比值的极限叫做导数。课后请大家用这个方法推导平方函数的求导公式。')
       $s.Dispose()
     `],{windowsHide:true});
-    for (const minutes of [10,45]) {
-      await p.eval(async minutes=>{
+    if (quality) await p.eval(async()=>{
+      await db.spaces.put({id:'example',name:'高等数学',status:'active'});
+      await db.lessons.put({id:'previous',spaceId:'example',title:'极限',articleIds:[],status:'organized',
+        notesMarkdown:'## 函数的极限\n**自变量**的增量与函数增量的**比值**。',updatedAt:1});
+      for (const [id,name] of ['函数','导数','变化率','自变量','增量','求导公式'].entries()) {
+        await db.knowledgePoints.put({id:String(id),name,spaceId:'example',updatedAt:id+1});
+      }
+    });
+    for (const minutes of durations) {
+      await p.eval(async (minutes,quality)=>{
         const sample=new Uint8Array(await (await fetch('/sample.wav')).arrayBuffer());
         const view=new DataView(sample.buffer);
         let at=12;
@@ -71,13 +82,13 @@ Object.assign(window,{local,db,globalSearch,retrieveCompanionEvidence});`);
         v.setUint32(36,0x64617461);
         v.setUint32(40,data.length-44,true);
         for(let i=44;i<data.length;i+=speech.length) data.set(speech.subarray(0,data.length-i),i);
-        await db.lessons.put({id:'lesson',spaceId:'example',title:'测试',articleIds:[],status:'live'});
+        await db.lessons.put({id:'lesson',spaceId:'example',title:quality?'导数与函数的变化率':'测试',articleIds:[],status:'live'});
         await db.objects.put({sha256:'sample',blob:data.buffer,size:data.length,mime:'audio/wav',refCount:1});
         await db.lessonAssets.put({id:'audio'+minutes,spaceId:'example',lessonId:'lesson',kind:'audio',name:'课堂.wav',
           sha256:'sample',mime:'audio/wav',size:data.length,verified:false,processState:'none'});
         window.result=null;
         window.progress=null;
-      },minutes);
+      },minutes,quality);
       const ids=join(dir,'pids');
       const update=async()=>writeFileSync(ids,(await browser.control.send('SystemInfo.getProcessInfo')).processInfo.map(p=>p.id).join(','));
       await update();
@@ -94,7 +105,7 @@ Object.assign(window,{local,db,globalSearch,retrieveCompanionEvidence});`);
         await p.eval(minutes=>{
           const start=performance.now();
           local.transcribeLessonAudio('audio'+minutes,{onProgress:value=>window.progress=value})
-            .then(a=>window.result={ms:performance.now()-start,lines:a.text.split('\n').length,first:a.text.slice(0,120)})
+            .then(a=>window.result={ms:performance.now()-start,lines:a.text.split('\n').length,first:a.text.split('\n')[0],second:a.text.split('\n')[1],last:a.text.split('\n').at(-1)})
             .catch(e=>window.result={error:String(e)});
         },minutes);
         let last=0;

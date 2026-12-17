@@ -6,6 +6,7 @@ import { DEFAULT_TRASH_RETENTION_DAYS } from '../trash';
 import type { LessonAsset,TranscribeOptions,TranscriptionProgress } from '../types';
 import { nativeDecode,checkDuration } from './audio';
 import { list } from './packs';
+import { courseTerms } from './course-terms';
 import { run } from './runner';
 
 const busy=new Set<string>();
@@ -121,8 +122,10 @@ async function processAudio(id:string,opts:TranscribeOptions) {
     const blob=await getLessonAssetBlob(id);
     if (!blob) throw new Error('缺少录音原件。');
     await checkMetadata(blob,signal);
+    const terms=opts.language==='en'?[]:await courseTerms(audio.lessonId);
+    signal?.throwIfAborted();
     let total=0;
-    const text=await run<string>(pack,{audio:blob,language:opts.language ?? 'zh'},signal,({data,ports})=>{
+    const text=await run<string>(pack,{audio:blob,language:opts.language ?? 'zh',terms},signal,({data,ports})=>{
       if (data.decode) { void decodeCompressed(blob,ports[0],signal); return; }
       const progress:TranscriptionProgress=data;
       total=progress.total;

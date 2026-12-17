@@ -85,7 +85,7 @@ function trimOverlap(last:string,current:string) {
   return current;
 }
 
-type Recognize=(samples:Float32Array,opts:{language?:string;task:'transcribe'})=>Promise<string>;
+type Recognize=(samples:Float32Array,opts:{language?:string;task:'transcribe'},previous:string)=>Promise<string>;
 export async function transcribe(source:AudioSource,language:TranscribeOptions['language']='zh',
     recognize:Recognize,report:(done:number,total:number)=>void) {
   const lines:string[]=[];
@@ -95,7 +95,7 @@ export async function transcribe(source:AudioSource,language:TranscribeOptions['
     const end=Math.min(source.seconds,start+30);
     const audio=await source.read(start,end);
     const text=audio.some(x=>Math.abs(x)>0.0001) ?
-      (await recognize(audio,{task:'transcribe',...(language==='auto'?{}:{language})})).replace(/\s+/g,' ').trim() : '';
+      (await recognize(audio,{task:'transcribe',...(language==='auto'?{}:{language})},last)).replace(/\s+/g,' ').trim() : '';
     const part=trimOverlap(last,text);
     if (part) {
       const time=[Math.floor(start/60),start%60].map(v=>String(v).padStart(2,'0')).join(':');
