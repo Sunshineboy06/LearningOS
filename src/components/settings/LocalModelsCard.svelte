@@ -17,10 +17,20 @@
     type SemanticIndexStatus
   } from '../../lib';
 
-  const INFO: Record<LocalModelPack, { title: string; hint: string }> = {
+  // Speech figures come from docs/reports/core-V3c-quality.md (10-minute lecture, 16 GB laptop).
+  const INFO: Record<LocalModelPack, { title: string; hint: string; badge?: string; need?: string }> = {
     embedding: { title: '语义检索', hint: '按意思找笔记、板书、转写和资料，边读边问引用的出处更准。' },
-    'asr-base': { title: '语音转写 · 标准', hint: '把课堂录音转成带时间点的文字。速度快，适合日常使用。' },
-    'asr-small': { title: '语音转写 · 高精度', hint: '识别更准，专业术语更少出错，但更慢、更占空间。' }
+    'asr-base': {
+      title: '语音转写 · 标准',
+      badge: '推荐',
+      hint: '把课堂录音转成带时间点的文字，转得快、省内存。同音错字较多，配置了 AI 时可以用 AI 校对一遍，错字会少很多。',
+      need: '内存 8 GB 即可 · 10 分钟录音约 2 分钟转完'
+    },
+    'asr-small': {
+      title: '语音转写 · 高精度',
+      hint: '不用 AI 也更准，专业术语很少出错，适合想完全离线的时候。两个都装时转写默认用它。',
+      need: '建议内存 16 GB · 转写较慢，10 分钟录音约 6 分钟'
+    }
   };
 
   let packs = $state<LocalModelStatus[]>([]);
@@ -148,8 +158,9 @@
       <li class="pack">
         <div class="pack-head">
           <div class="pack-text">
-            <strong>{INFO[p.pack].title}</strong>
+            <strong>{INFO[p.pack].title}{#if INFO[p.pack].badge}<em class="badge">{INFO[p.pack].badge}</em>{/if}</strong>
             <span>{INFO[p.pack].hint}</span>
+            {#if INFO[p.pack].need}<span class="need">{INFO[p.pack].need}</span>{/if}
           </div>
           <span class="state" class:on={p.state === 'installed'}>{stateLabel(p)}</span>
         </div>
@@ -220,6 +231,9 @@
   .pack-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .pack-text strong { font-size: 14.5px; color: var(--ink); }
   .pack-text span { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+  .pack-text .need { color: var(--ink-2); }
+  .badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-style: normal; font-weight: 600;
+    vertical-align: 1px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .state { flex: none; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--rule); color: var(--ink-2); white-space: nowrap; }
   .state.on { background: color-mix(in srgb, var(--success, #1d6b48) 14%, transparent); color: var(--success, #1d6b48); }
   .pack-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--ink-3); }

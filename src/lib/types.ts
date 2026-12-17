@@ -1474,6 +1474,8 @@ export interface LessonAsset {
   verified: boolean;
   /** V3c: a transcript made locally from an audio asset points back at that recording. */
   sourceAssetId?: string;
+  /** V3d: when the transcript text was proofread by the user's AI. It stays unverified. */
+  proofreadAt?: number;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -1939,4 +1941,16 @@ export interface TranscribeOptions {
   replace?: boolean;
   signal?: AbortSignal;
   onProgress?: (p: TranscriptionProgress) => void;
+}
+
+/** V3d: proofreading a local transcript with the user's own AI (text only, never audio). */
+export interface ProofreadProgress {
+  /** Transcript lines sent and checked so far / total lines. */
+  done: number;
+  total: number;
+}
+
+export interface ProofreadOptions {
+  signal?: AbortSignal;
+  onProgress?: (p: ProofreadProgress) => void;
 }
