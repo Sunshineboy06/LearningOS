@@ -349,7 +349,7 @@
               class="btn btn-sm"
               disabled={deleting}
               onclick={() => void handleGenerate('words')}
-            >
+            ><Icon name="sparkles" size={16} />
               用收藏词出题
             </button>
           {/if}
@@ -375,7 +375,7 @@
             重试
           </button>
           {#if errorNeedsSettings}
-            <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}>
+            <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}><Icon name="settings" size={16} />
               去设置
             </button>
           {/if}
@@ -449,7 +449,7 @@
               type="button"
               class="btn"
               onclick={() => void handleGenerate('words')}
-            >
+            ><Icon name="sparkles" size={16} />
               用本文收藏的 {availability.savedInArticle} 个词出题
             </button>
           {/if}
@@ -468,7 +468,7 @@
             <Icon name="sparkles" size={16} />
             <span>用本文收藏的 {availability.savedInArticle} 个词出题</span>
           </button>
-          <button type="button" class="btn btn-ghost" onclick={() => onGoSettings('ai')}>
+          <button type="button" class="btn btn-ghost" onclick={() => onGoSettings('ai')}><Icon name="settings" size={16} />
             去设置
           </button>
         </div>
@@ -482,7 +482,7 @@
         </p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" onclick={() => onGoSettings('ai')}>
-            去设置
+            <Icon name="settings" size={16} />去设置
           </button>
         </div>
       {/if}
@@ -495,7 +495,7 @@
               重试
             </button>
             {#if errorNeedsSettings}
-              <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}>
+              <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}><Icon name="settings" size={16} />
                 去设置
               </button>
             {/if}

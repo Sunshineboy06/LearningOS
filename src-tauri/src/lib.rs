@@ -11,6 +11,10 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 const DEFAULT_DATA_PORT: u16 = 5181;
 const DEFAULT_GATEWAY_PORT: u16 = 5180;
+// Beta builds run alongside the stable install without sharing ports, data or config.
+const BETA_DATA_PORT: u16 = 5191;
+const BETA_GATEWAY_PORT: u16 = 5190;
+const BETA_IDENTIFIER: &str = "com.learningos.desktop.beta";
 // Keep in sync with MAX_IMPORT_BYTES in src/lib/import/limits.ts.
 const MAX_DROPPED_FILE_BYTES: u64 = 200 * 1024 * 1024;
 
@@ -190,6 +194,29 @@ fn get_desktop_config(state: tauri::State<DesktopState>) -> DesktopConfig {
     state.config.clone()
 }
 
+/// True only for release builds whose updater endpoint is actually configured (not the
+/// repo placeholder and not a dev/test build). The frontend asks this before every check so
+/// builds without a real update address never touch the network.
+#[tauri::command]
+fn updater_configured(app: tauri::AppHandle) -> bool {
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|cfg| cfg.get("endpoints"))
+        .and_then(|endpoints| endpoints.as_array())
+        .map(|list| {
+            list.iter().filter_map(|v| v.as_str()).any(|endpoint| {
+                let url = endpoint.trim();
+                !url.is_empty() && !url.contains("example.invalid")
+            })
+        })
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 fn read_dropped_file(
     path: String,
@@ -216,27 +243,58 @@ fn read_dropped_file(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-fn default_data_dir() -> PathBuf {
+fn default_data_dir(folder: &str) -> PathBuf {
     if let Ok(profile) = std::env::var("USERPROFILE") {
-        return PathBuf::from(profile).join("Documents").join("LearningOS-Data");
+        return PathBuf::from(profile).join("Documents").join(folder);
     }
     if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join("Documents").join("LearningOS-Data");
+        return PathBuf::from(home).join("Documents").join(folder);
     }
-    PathBuf::from("LearningOS-Data")
+    PathBuf::from(folder)
 }
 
-fn resolve_data_settings() -> (PathBuf, u16, u16) {
-    let mut data_dir = default_data_dir();
-    let mut data_port = DEFAULT_DATA_PORT;
+struct ChannelProfile {
+    data_folder: &'static str,
+    data_port: u16,
+    gateway_port: u16,
+    config_folder: &'static str,
+    accounts_folder: Option<&'static str>,
+}
+
+fn channel_profile(identifier: &str) -> ChannelProfile {
+    if identifier == BETA_IDENTIFIER {
+        ChannelProfile {
+            data_folder: "LearningOS-Beta-Data",
+            data_port: BETA_DATA_PORT,
+            gateway_port: BETA_GATEWAY_PORT,
+            config_folder: "LearningOS-Beta",
+            accounts_folder: Some("LearningOS-Beta"),
+        }
+    } else {
+        ChannelProfile {
+            data_folder: "LearningOS-Data",
+            data_port: DEFAULT_DATA_PORT,
+            gateway_port: DEFAULT_GATEWAY_PORT,
+            config_folder: "LearningOS",
+            accounts_folder: None,
+        }
+    }
+}
+
+fn resolve_data_settings(app: &AppHandle) -> (PathBuf, u16, u16, Option<PathBuf>) {
+    let profile = channel_profile(&app.config().identifier);
+    let mut data_dir = default_data_dir(profile.data_folder);
+    let mut data_port = profile.data_port;
     let gateway_port = std::env::var("LO_GATEWAY_PORT")
         .ok()
         .and_then(|v| v.parse::<u16>().ok())
         .filter(|&p| p > 0)
-        .unwrap_or(DEFAULT_GATEWAY_PORT);
+        .unwrap_or(profile.gateway_port);
 
     if let Ok(appdata) = std::env::var("APPDATA") {
-        let config_path = PathBuf::from(appdata).join("LearningOS").join("config.json");
+        let config_path = PathBuf::from(appdata)
+            .join(profile.config_folder)
+            .join("config.json");
         if let Ok(raw) = fs::read_to_string(&config_path) {
             let trimmed = raw.trim_start_matches('\u{feff}');
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
@@ -255,7 +313,21 @@ fn resolve_data_settings() -> (PathBuf, u16, u16) {
         }
     }
 
-    (data_dir, data_port, gateway_port)
+    let accounts_dir = profile.accounts_folder.and_then(|folder| {
+        std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join(folder))
+    });
+    (data_dir, data_port, gateway_port, accounts_dir)
+}
+
+fn companion_shortcut(app: &AppHandle) -> Shortcut {
+    if app.config().identifier == BETA_IDENTIFIER {
+        Shortcut::new(
+            Some(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT),
+            Code::KeyJ,
+        )
+    } else {
+        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyJ)
+    }
 }
 
 fn ensure_port_available(port: u16, label: &str) -> Result<(), String> {
@@ -349,10 +421,11 @@ fn start_sidecars(
     data_dir: &Path,
     data_port: u16,
     gateway_port: u16,
+    accounts_dir: Option<&Path>,
 ) -> Result<(Sidecars, String), String> {
     if data_port == gateway_port {
         return Err(format!(
-            "Learning OS 配置错误：本地数据端口与网关端口同为 {data_port}，请修改 %APPDATA%\\LearningOS\\config.json 中的端口配置。"
+            "Learning OS 配置错误：本地数据端口与网关端口同为 {data_port}，请修改应用配置文件中的端口配置。"
         ));
     }
 
@@ -387,6 +460,9 @@ fn start_sidecars(
         .arg("--serve")
         .arg(&gateway_serve_root)
         .arg("--no-browser");
+    if let Some(dir) = accounts_dir {
+        gateway_cmd.env("LO_ACCOUNT_DIR", dir);
+    }
     let mut gateway_child = gateway_cmd
         .spawn()
         .map_err(|e| format!("启动本地模型网关失败：{e}"))?;
@@ -486,34 +562,42 @@ fn summon_companion(app: &AppHandle) {
 }
 
 pub fn run() {
-    let companion_shortcut =
-        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyJ);
-
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if event.state() == ShortcutState::Pressed && shortcut == &companion_shortcut {
+                    if event.state() == ShortcutState::Pressed
+                        && shortcut == &companion_shortcut(app)
+                    {
                         summon_companion(app);
                     }
                 })
                 .build(),
         )
         .setup(move |app| {
-            let (data_dir, data_port, gateway_port) = resolve_data_settings();
-            let (sidecars, token) =
-                match start_sidecars(app.handle(), &data_dir, data_port, gateway_port) {
-                    Ok(ok) => ok,
-                    Err(msg) => {
-                        win::show_error_dialog("Learning OS 启动失败", &msg);
-                        return Err(msg.into());
-                    }
-                };
+            let (data_dir, data_port, gateway_port, accounts_dir) =
+                resolve_data_settings(app.handle());
+            let (sidecars, token) = match start_sidecars(
+                app.handle(),
+                &data_dir,
+                data_port,
+                gateway_port,
+                accounts_dir.as_deref(),
+            ) {
+                Ok(ok) => ok,
+                Err(msg) => {
+                    win::show_error_dialog("Learning OS 启动失败", &msg);
+                    return Err(msg.into());
+                }
+            };
 
-            let shortcut_registered = app.global_shortcut().register(companion_shortcut).is_ok();
+            let shortcut = companion_shortcut(app.handle());
+            let shortcut_registered = app.global_shortcut().register(shortcut).is_ok();
             if !shortcut_registered {
-                eprintln!("全局快捷键 Ctrl+Shift+J 注册失败，可能已被其他程序占用");
+                eprintln!("全局快捷键注册失败，可能已被其他程序占用");
             }
 
             app.manage(DesktopState {
@@ -547,7 +631,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_config,
-            read_dropped_file
+            read_dropped_file,
+            updater_configured
         ]);
 
     let app = builder

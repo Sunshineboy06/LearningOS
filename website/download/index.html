@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf3f9">
+  <title>下载 Learning OS</title>
+  <meta name="description" content="下载 Learning OS Windows 桌面版：版本号、大小与 SHA-256 读取自 desktop/latest.json；也支持从源码运行。">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/src/site.css">
+  <script type="module" src="/src/site.js"></script>
+</head>
+<body data-page="download">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header is-solid" data-site-header>
+    <div class="nav-inner">
+      <a class="brand" href="/" aria-label="Learning OS 首页">
+        <img src="/favicon.svg" alt="" aria-hidden="true">Learning OS
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/download/" aria-current="page">下载</a>
+        <a href="/privacy/">隐私</a>
+        <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-outline" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">看看源码</a>
+        <a class="pill pill-soft" href="/changelog/">更新日志</a>
+        <a class="pill pill-primary" href="/download/"><span class="cta-long">下载 Windows 版</span><span class="cta-short">下载</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航" aria-expanded="false" data-nav-toggle>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-panel" aria-label="移动导航">
+      <a href="/#features">功能</a>
+      <a href="/download/" aria-current="page">下载</a>
+      <a href="/privacy/">隐私</a>
+      <a href="/changelog/">更新日志</a>
+      <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" class="inner-page">
+    <section class="page-hero">
+      <div class="wrap">
+        <span class="eyebrow"><i></i>下载</span>
+        <h1>下载 Learning OS</h1>
+        <p class="lede">Windows 桌面版安装包。基础阅读、查词、记笔记和间隔复习无需注册或配置 AI；安装后资料与笔记默认留在本机。</p>
+      </div>
+    </section>
+
+    <section class="page-body">
+      <div class="wrap">
+        <div class="download-layout">
+          <div class="panel download-card" aria-labelledby="download-card-title">
+            <div class="download-head">
+              <img src="/favicon.svg" alt="" aria-hidden="true">
+              <div>
+                <h2 id="download-card-title">Learning OS for Windows</h2>
+                <span>Windows 10 / 11 · 64 位</span>
+              </div>
+            </div>
+
+            <div class="download-meta">
+              <div class="meta-box"><small>版本</small><strong data-download-version>读取中…</strong></div>
+              <div class="meta-box"><small>发布日期</small><strong data-download-date>—</strong></div>
+              <div class="meta-box"><small>安装包大小</small><strong data-download-size>—</strong></div>
+            </div>
+
+            <div>
+              <small class="meta-box-label" style="display:block;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-2);margin-bottom:3px;">SHA-256</small>
+              <div class="sha-line" data-download-sha>正在读取最新版本信息…</div>
+            </div>
+
+            <div class="download-actions">
+              <a class="pill pill-primary pill-large is-disabled" data-download-primary aria-disabled="true">下载通道准备中</a>
+              <a class="backup-link" href="https://github.com/Sunshineboy06/LearningOS/releases" target="_blank" rel="noopener">GitHub Releases（备用）→</a>
+            </div>
+
+            <p class="download-status" data-download-status role="status">正在读取最新版本信息…</p>
+            <p class="download-note">版本号、大小、发布日期与 SHA-256 读取自下载目录下的 <code>latest.json</code>；桌面版自动更新也使用同一份清单。安装包会校验签名，校验失败时不会安装。</p>
+          </div>
+
+          <aside class="side-stack">
+            <div class="panel">
+              <h2>系统要求</h2>
+              <ul class="check-list">
+                <li>Windows 10 或 Windows 11（64 位）</li>
+                <li>WebView2 Runtime：Windows 11 已自带；Windows 10 如果缺少会提示安装</li>
+                <li>约 120 MB 安装包；建议预留 300 MB 以上空间存放资料</li>
+                <li>无需注册即可使用基础阅读、查词、笔记与复习</li>
+              </ul>
+            </div>
+            <div class="panel">
+              <h2>安装之后</h2>
+              <p class="muted">第一次打开可以从「读英文材料 / 跟一门课 / 快考试了」任选一条开始；配置 AI 是可以跳过的第二步，用到时再在设置里登录账号或填写 API Key 即可。</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="panel" style="margin-top:24px">
+          <h2>三步安装</h2>
+          <ol class="steps">
+            <li><b>下载安装包</b>：点击上方「下载 Windows 安装包」，保存 <code>LearningOS-&lt;版本&gt;-x64-setup.exe</code>。</li>
+            <li><b>运行安装程序</b>：双击安装包，按提示选择安装目录并完成安装。</li>
+            <li><b>打开开始学习</b>：从桌面或开始菜单启动 Learning OS，可以先打开示例文章点一个词试试。</li>
+          </ol>
+        </div>
+
+        <div class="panel" id="source" style="margin-top:24px">
+          <h2>从源码运行</h2>
+          <p class="muted">需要 Node.js 24 与 npm。运行网页版无需启动桌面服务；开发 Windows 桌面端还需要 Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2。</p>
+          <pre class="code-block"><code>npm ci
+npm run dev</code></pre>
+          <p class="muted" style="margin-top:14px">桌面端（PowerShell）：</p>
+          <pre class="code-block"><code>.\launcher\build.ps1
+npm run tauri dev</code></pre>
+          <a class="backup-link" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">在 GitHub 查看源码与安装说明 →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-dots" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="footer-top">
+        <h2>学进去。用出来。</h2>
+        <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      <div class="footer-rule"></div>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="/"><img src="/favicon.svg" alt="" aria-hidden="true">Learning OS</a>
+          <p class="footer-tagline">本地优先的个人学习工作台。<br>英语阅读与大学课程，安静地放在一起。</p>
+        </div>
+        <div class="footer-col">
+          <h3>产品</h3>
+          <a href="/#features">功能</a>
+          <a href="/download/">下载</a>
+          <a href="/changelog/">更新日志</a>
+        </div>
+        <div class="footer-col">
+          <h3>资源</h3>
+          <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+          <a href="/privacy/">隐私说明</a>
+          <a href="/download/#source">从源码运行</a>
+        </div>
+        <div class="footer-col">
+          <h3>关于</h3>
+          <a href="/privacy/">数据与隐私</a>
+          <a href="https://github.com/Sunshineboy06/LearningOS/issues" target="_blank" rel="noopener">反馈问题</a>
+          <a href="mailto:tianhu060830@gmail.com">联系邮箱</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> Learning OS · 本地优先，开源</span>
+        <span>学进去，用出来。</span>
+      </div>
+      <div class="footer-legal">
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">赣ICP备2026025570号-1</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a class="psb-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=34019102001581" target="_blank" rel="noopener"><img src="/images/psb-beian.png" alt="" aria-hidden="true" width="18" height="20">皖公网安备34019102001581号</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

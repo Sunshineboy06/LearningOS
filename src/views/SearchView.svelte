@@ -549,7 +549,7 @@
       <div class="empty-actions">
         {#if mode !== 'all'}
           <button type="button" class="btn btn-primary" onclick={() => (mode = 'all')}>
-            切换混合检索
+            <Icon name="search" size={16} />切换混合检索
           </button>
         {/if}
         {#if selectedTypes.length > 0 || spaceId}
@@ -560,7 +560,7 @@
               selectedTypes = [];
               spaceId = '';
             }}
-          >
+          ><Icon name="rotate" size={16} />
             重置筛选条件
           </button>
         {/if}

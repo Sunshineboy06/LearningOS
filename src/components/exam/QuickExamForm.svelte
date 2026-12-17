@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import { untrack } from 'svelte';
   import { createExamPlan, type ExamPlan, type StudySpace } from '../../lib';
 
@@ -170,10 +171,10 @@
   {#if error}<p class="qe-error" role="alert">{error}</p>{/if}
 
   <div class="qe-actions">
-    <button type="submit" class="btn btn-primary" disabled={busy}>
+    <button type="submit" class="btn btn-primary" disabled={busy}><Icon name="exam" size={16} />
       {busy ? '创建中…' : '创建并去备考'}
     </button>
-    <button type="button" class="btn" disabled={busy} onclick={() => void create(false)}>只创建</button>
+    <button type="button" class="btn" disabled={busy} onclick={() => void create(false)}><Icon name="plus" size={16} />只创建</button>
     {#if onCancel}
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={onCancel}>取消</button>
     {/if}

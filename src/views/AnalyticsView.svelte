@@ -404,7 +404,7 @@
         {/each}
       </div>
       {#if !embedded}
-        <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/timeline')}>
+        <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/timeline')}><Icon name="footprints" size={16} />
           学习足迹
         </button>
       {/if}
@@ -627,7 +627,7 @@
           <div class="inline-empty">
             <p>还没有创建课程。创建课程并导入资料后，这里会自动追踪掌握度与薄弱点。</p>
             <button type="button" class="btn btn-sm btn-primary" onclick={() => onNavigate('#/spaces')}>
-              前往创建课程
+              <Icon name="plus" size={16} />前往创建课程
             </button>
           </div>
         {:else}
@@ -823,7 +823,7 @@
       {#if overview.aiStats.totalCalls === 0}
         <div class="inline-empty">
           <p>近 {windowDays} 天暂无 AI 调用记录。使用语境释义、双语翻译、伴读对话或出题后会自动记录到本地。</p>
-          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
+          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
             去设置
           </button>
         </div>
@@ -934,7 +934,7 @@
       {#if reportUseAi && !hasAi}
         <div class="alert report-hint-bar">
           <span>还没配好 AI。可以用账号登录，也可以自己填 API Key；直接生成时会自动降级为本地规则周报。</span>
-          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
+          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
             去设置
           </button>
         </div>
@@ -948,7 +948,7 @@
         <div class="alert report-fallback" role="status">
           <span>{reportFallbackNotice}</span>
           {#if !hasAi}
-            <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
+            <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
               去设置
             </button>
           {/if}

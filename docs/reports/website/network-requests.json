@@ -1,0 +1,224 @@
+{
+  "generatedAt": "2026-12-17T21:33:54.022Z",
+  "browser": "Chrome headless via CDP Network domain",
+  "origin": "http://127.0.0.1:5186",
+  "viewport": "1440x900",
+  "pages": {
+    "/": {
+      "requests": [
+        {
+          "url": "http://127.0.0.1:5186/",
+          "method": "GET",
+          "type": "Document",
+          "status": 200,
+          "mime": "text/html",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BXUPlmEx.js",
+          "method": "GET",
+          "type": "Script",
+          "status": 200,
+          "mime": "text/javascript",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BHtBWyQB.css",
+          "method": "GET",
+          "type": "Stylesheet",
+          "status": 200,
+          "mime": "text/css",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/favicon.svg",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/svg+xml",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/screenshots/today-light-1440.webp",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/webp",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/images/psb-beian.png",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/png",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/images/air-sky-day.webp",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/webp",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/screenshots/reader-light-1440.webp",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/webp",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/favicon.svg",
+          "method": "GET",
+          "type": "Other",
+          "status": 200,
+          "mime": "image/svg+xml",
+          "sameOrigin": true
+        }
+      ],
+      "total": 9,
+      "external": []
+    },
+    "/download/": {
+      "requests": [
+        {
+          "url": "http://127.0.0.1:5186/download/",
+          "method": "GET",
+          "type": "Document",
+          "status": 200,
+          "mime": "text/html",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BXUPlmEx.js",
+          "method": "GET",
+          "type": "Script",
+          "status": 200,
+          "mime": "text/javascript",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BHtBWyQB.css",
+          "method": "GET",
+          "type": "Stylesheet",
+          "status": 200,
+          "mime": "text/css",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/favicon.svg",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/svg+xml",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/images/psb-beian.png",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/png",
+          "sameOrigin": true
+        }
+      ],
+      "total": 5,
+      "external": []
+    },
+    "/privacy/": {
+      "requests": [
+        {
+          "url": "http://127.0.0.1:5186/privacy/",
+          "method": "GET",
+          "type": "Document",
+          "status": 200,
+          "mime": "text/html",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BXUPlmEx.js",
+          "method": "GET",
+          "type": "Script",
+          "status": 200,
+          "mime": "text/javascript",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BHtBWyQB.css",
+          "method": "GET",
+          "type": "Stylesheet",
+          "status": 200,
+          "mime": "text/css",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/favicon.svg",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/svg+xml",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/images/psb-beian.png",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/png",
+          "sameOrigin": true
+        }
+      ],
+      "total": 5,
+      "external": []
+    },
+    "/changelog/": {
+      "requests": [
+        {
+          "url": "http://127.0.0.1:5186/changelog/",
+          "method": "GET",
+          "type": "Document",
+          "status": 200,
+          "mime": "text/html",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BXUPlmEx.js",
+          "method": "GET",
+          "type": "Script",
+          "status": 200,
+          "mime": "text/javascript",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/assets/site-BHtBWyQB.css",
+          "method": "GET",
+          "type": "Stylesheet",
+          "status": 200,
+          "mime": "text/css",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/favicon.svg",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/svg+xml",
+          "sameOrigin": true
+        },
+        {
+          "url": "http://127.0.0.1:5186/images/psb-beian.png",
+          "method": "GET",
+          "type": "Image",
+          "status": 200,
+          "mime": "image/png",
+          "sameOrigin": true
+        }
+      ],
+      "total": 5,
+      "external": []
+    }
+  }
+}

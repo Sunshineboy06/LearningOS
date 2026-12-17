@@ -590,7 +590,7 @@
         <div class="matching-bar">
           <span class="matching-hint">点击左侧词项与右侧释义配对（可用 Tab 与回车操作）</span>
           {#if matchingPairs.some((v) => v >= 0)}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={resetMatching}>
+            <button type="button" class="btn btn-sm btn-ghost" onclick={resetMatching}><Icon name="trash" size={16} />
               清空重配
             </button>
           {/if}
@@ -770,7 +770,7 @@
           <div class="ex-error-actions">
             <button type="button" class="btn btn-sm" onclick={() => void handleSubmit()}>重试</button>
             {#if submitErrorNeedsAi}
-              <button type="button" class="btn btn-sm btn-accent" onclick={onGoSettingsAi}>
+              <button type="button" class="btn btn-sm btn-accent" onclick={onGoSettingsAi}><Icon name="settings" size={16} />
                 去设置
               </button>
             {/if}

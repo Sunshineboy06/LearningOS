@@ -4,6 +4,7 @@
     AI_PRESETS,
     applyBackupRetention,
     bookmarkletSource,
+    checkDesktopUpdate,
     createLocalBackupSnapshot,
     deleteAiProvider,
     deleteBackupSnapshot,
@@ -15,6 +16,7 @@
     getTrashStats,
     getVoiceId,
     importBackupJson,
+    isDesktopShell,
     listAiProviders,
     listBackupSnapshots,
     listTrashItems,
@@ -129,6 +131,67 @@
       ? '已安装，可以从桌面或开始菜单打开 Learning OS。'
       : '已取消安装，之后可以随时在这里再装。';
   }
+
+  // App auto-update (desktop only).
+  const UPDATE_CHECK_KEY = 'lo.updateCheck';
+  const desktopApp = isDesktopShell();
+  let appVersion = $state('');
+  let autoCheckUpdate = $state(readAutoCheckUpdate());
+  let checkingUpdate = $state(false);
+  let updateCardMessage = $state('');
+  let updateCardKind = $state<'info' | 'success' | 'error'>('info');
+
+  function readAutoCheckUpdate(): boolean {
+    try {
+      return localStorage.getItem(UPDATE_CHECK_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  }
+
+  function handleAutoCheckUpdateChange(checked: boolean) {
+    autoCheckUpdate = checked;
+    try {
+      localStorage.setItem(UPDATE_CHECK_KEY, checked ? 'on' : 'off');
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  async function handleCheckUpdate() {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
+    updateCardMessage = '';
+    try {
+      const update = await checkDesktopUpdate();
+      if (update) {
+        updateCardKind = 'success';
+        updateCardMessage = `发现新版本 ${update.version}，已显示在右下角。`;
+        window.dispatchEvent(new CustomEvent('lo:desktop-update-found', { detail: { update } }));
+      } else {
+        updateCardKind = 'info';
+        updateCardMessage = '已是最新';
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      updateCardKind = 'error';
+      updateCardMessage = /signature|minisign|verif|base64|decode|encoding|trusted comment|public key|signed|invalid/i.test(message)
+        ? '更新文件校验失败，已拒绝安装'
+        : '暂时连不上更新服务器';
+    } finally {
+      checkingUpdate = false;
+    }
+  }
+
+  $effect(() => {
+    if (!desktopApp) return;
+    void import('@tauri-apps/api/app')
+      .then((m) => m.getVersion())
+      .then((version) => {
+        appVersion = version;
+      })
+      .catch(() => {});
+  });
 
   // Keep the category navigation in view when opening a settings deep link.
   $effect(() => {
@@ -816,10 +879,11 @@
     <section class="tile-card settings-card" aria-label="称呼与问候">
       <div class="field-group">
         <label class="field-label" for="nickname">怎么称呼你</label>
-        <input id="nickname" class="field-input" placeholder="比如：小田" autocomplete="nickname"
+        <input id="nickname" class="field-input" placeholder="默认：ice" autocomplete="nickname"
           maxlength="12" bind:value={displayName}
           oninput={e => saveNickname(e.currentTarget.value)}
           onblur={() => displayName = saveNickname(displayName)} />
+        <p class="nickname-hint">初始默认称呼是 ice；想换名字直接改这里，留空会恢复为 ice，首页问候会跟着更新。</p>
       </div>
       <div class="greeting-setting">
         <div>
@@ -916,12 +980,12 @@
               class="btn btn-primary"
               disabled={offline.dictDownloading || !offline.online}
               onclick={() => void downloadDictionary()}
-            >
+            ><Icon name="words" size={16} />
               {offline.dictDownloading ? '正在下载词典…' : '下载离线词典'}
             </button>
           {/if}
           {#if offline.canInstall && !offline.installed}
-            <button type="button" class="btn btn-primary" onclick={handleInstall}>安装到桌面</button>
+            <button type="button" class="btn btn-primary" onclick={handleInstall}><Icon name="pin" size={16} />安装到桌面</button>
           {:else if !offline.installed}
             <p class="offline-line">
               如果没有看到安装按钮：在浏览器地址栏右侧点「安装」图标，或在浏览器菜单里选「安装 Learning OS」。
@@ -1167,7 +1231,7 @@
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">保存服务商</button>
+            <button type="submit" class="btn btn-primary"><Icon name="check" size={16} />保存服务商</button>
             <button type="button" class="btn btn-ghost" onclick={() => (providerFormOpen = false)}>
               取消
             </button>
@@ -1202,7 +1266,7 @@
                       type="button"
                       class="btn btn-sm"
                       onclick={() => handleSetDefaultProvider(p)}
-                    >
+                    ><Icon name="check" size={16} />
                       设为默认
                     </button>
                   {/if}
@@ -1211,7 +1275,7 @@
                     class="btn btn-sm"
                     disabled={testingProviderId === p.id}
                     onclick={() => void handleTestProvider(p)}
-                  >
+                  ><Icon name="sync" size={16} />
                     {testingProviderId === p.id ? '测试中…' : '测试连接'}
                   </button>
                   <button
@@ -1275,7 +1339,7 @@
                       type="button"
                       class="btn btn-sm btn-danger"
                       onclick={() => handleDeleteProvider(p.id)}
-                    >
+                    ><Icon name="trash" size={16} />
                       确认删除
                     </button>
                   </div>
@@ -1477,7 +1541,7 @@
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary">保存预算与单价设置</button>
+          <button type="submit" class="btn btn-primary"><Icon name="check" size={16} />保存预算与单价设置</button>
         </div>
 
         {#if budgetNotice}
@@ -1505,6 +1569,47 @@
   </div>
   <div class="sections" hidden={active !== 'backup'}>
     <DataBackendCard />
+    <section class="tile-card settings-card" aria-labelledby="app-update-heading">
+      <div class="section-head">
+        <h2 id="app-update-heading" class="section-title">应用更新</h2>
+        <p class="section-desc">
+          桌面版启动 10 秒后在后台检查一次新版本；发现新版本时会在右下角提示，下载和安装由你确认。
+        </p>
+      </div>
+      {#if !desktopApp}
+        <p class="muted-note">自动更新只在 Windows 桌面版提供；浏览器版通过离线缓存自动更新。</p>
+      {:else}
+        <div class="update-setting-row">
+          <div>
+            <strong>启动时检查更新</strong>
+            <p class="muted-note">关闭后只有手动点「检查更新」才会检查。</p>
+          </div>
+          <GlassSwitch
+            size="sm"
+            label="启动时检查更新"
+            bind:checked={autoCheckUpdate}
+            onchange={(checked) => handleAutoCheckUpdateChange(checked)}
+          />
+        </div>
+        <div class="update-card-foot">
+          <span class="update-version">当前版本：{appVersion ? appVersion : '读取中…'}</span>
+          <button type="button" class="btn btn-sm" disabled={checkingUpdate} onclick={() => void handleCheckUpdate()}><Icon name="sync" size={16} />
+            {checkingUpdate ? '正在检查…' : '检查更新'}
+          </button>
+        </div>
+        {#if updateCardMessage}
+          <div
+            class="alert"
+            class:alert-success={updateCardKind === 'success'}
+            class:alert-error={updateCardKind === 'error'}
+            role={updateCardKind === 'error' ? 'alert' : 'status'}
+            style="margin-top: 12px;"
+          >
+            {updateCardMessage}
+          </div>
+        {/if}
+      {/if}
+    </section>
     <AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} />
     <!-- NEW 3: Local Data Backup & Retention Policy -->
     <section
@@ -1550,7 +1655,7 @@
             class="btn btn-primary"
             disabled={exporting}
             onclick={() => void handleExportJson()}
-          >
+          ><Icon name="archive" size={16} />
             {exporting ? '正在打包导出…' : '导出 JSON 备份'}
           </button>
         </div>
@@ -1609,7 +1714,7 @@
                   class="btn btn-sm btn-primary"
                   disabled={importingBackup}
                   onclick={() => void confirmImportBackup()}
-                >
+                ><Icon name="upload" size={16} />
                   {importingBackup ? '正在恢复…' : '确认导入恢复'}
                 </button>
               </div>
@@ -1634,7 +1739,7 @@
             placeholder="输入快照备注，例如：考前冲刺节点备份（可留空自动命名）"
             bind:value={newSnapshotLabel}
           />
-          <button type="submit" class="btn btn-accent" disabled={creatingSnapshot}>
+          <button type="submit" class="btn btn-accent" disabled={creatingSnapshot}><Icon name="plus" size={16} />
             {creatingSnapshot ? '创建中…' : '创建快照'}
           </button>
         </form>
@@ -1721,7 +1826,7 @@
                         class="btn btn-sm btn-primary"
                         disabled={restoringId === snap.id}
                         onclick={() => void handleRestoreSnapshot(snap.id)}
-                      >
+                      ><Icon name="rotate" size={16} />
                         {restoringId === snap.id ? '恢复中…' : '确认恢复'}
                       </button>
                     </div>
@@ -1743,7 +1848,7 @@
                         type="button"
                         class="btn btn-sm btn-danger"
                         onclick={() => void handleDeleteSnapshot(snap.id)}
-                      >
+                      ><Icon name="trash" size={16} />
                         确认删除
                       </button>
                     </div>
@@ -1771,7 +1876,7 @@
             class="btn"
             disabled={previewingRetention}
             onclick={() => void handlePreviewRetention()}
-          >
+          ><Icon name="eye" size={16} />
             {previewingRetention ? '正在扫描…' : '预览清理候选'}
           </button>
 
@@ -1869,7 +1974,7 @@
               class="btn btn-sm btn-danger"
               disabled={trashBusy}
               onclick={() => void handleEmptyTrash()}
-            >
+            ><Icon name="trash" size={16} />
               {trashBusy ? '正在清空…' : '确认彻底清空'}
             </button>
           </div>
@@ -1919,7 +2024,7 @@
                     class="btn btn-sm btn-danger"
                     disabled={trashBusy}
                     onclick={() => (confirmPurgeId = confirmPurgeId === item.id ? null : item.id)}
-                  >
+                  ><Icon name="trash" size={16} />
                     彻底删除
                   </button>
                 </div>
@@ -1948,7 +2053,7 @@
                       class="btn btn-sm btn-danger"
                       disabled={trashBusy}
                       onclick={() => void handlePurgeTrash(item)}
-                    >
+                    ><Icon name="trash" size={16} />
                       确认彻底删除
                     </button>
                   </div>
@@ -1965,6 +2070,12 @@
 <style>
   .greeting-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .greeting-setting strong { font-size: 15px; font-weight: 600; }
+  .nickname-hint { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+  .update-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; }
+  .update-setting-row strong { font-size: 15px; font-weight: 600; }
+  .update-setting-row .muted-note { margin-top: 2px; }
+  .update-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  .update-version { font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   #nickname { max-width: 22rem; }
   .page {
     max-width: var(--content-max, 1680px);

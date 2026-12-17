@@ -1,5 +1,8 @@
+export const DEFAULT_NICKNAME = 'ice';
+
 export function nickname() {
-  return Array.from(localStorage.getItem('lo.nickname')?.trim() ?? '').slice(0, 12).join('');
+  const saved = Array.from(localStorage.getItem('lo.nickname')?.trim() ?? '').slice(0, 12).join('');
+  return saved || DEFAULT_NICKNAME;
 }
 
 export function greetingEnabled() {
@@ -7,7 +10,7 @@ export function greetingEnabled() {
 }
 
 export function saveNickname(value: string) {
-  const next = Array.from(value.trim()).slice(0, 12).join('');
+  const next = Array.from(value.trim()).slice(0, 12).join('') || DEFAULT_NICKNAME;
   if (next !== nickname()) localStorage.removeItem('lo.greeting.last');
   localStorage.setItem('lo.nickname', next);
   return next;

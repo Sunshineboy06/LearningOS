@@ -3351,7 +3351,7 @@
   {/if}
   {#if focusMode}
     <div class="exit-focus" class:visible={showExit}>
-      <button class="btn btn-sm" onclick={toggleFocusMode}>退出专注 · Esc</button>
+      <button class="btn btn-sm" onclick={toggleFocusMode}><Icon name="close" size={16} />退出专注 · Esc</button>
       {#if viewMode === 'text'}
         <GlassSwitch size="sm" label="段落调淡" bind:checked={dimParagraphs} onchange={(on) => persistPanel('dimParagraphs', on)}>段落调淡</GlassSwitch>
       {/if}
@@ -4407,7 +4407,7 @@
               {#if article.kind === 'pdf' && !pdfData}
                 <div class="original-note" role="note">
                   <span>这份 PDF 的原件不在本机，现在显示的是提取出来的文字，上下标、公式和版式可能不准确。</span>
-                  <button type="button" class="btn btn-sm" onclick={() => (attachOriginalOpen = true)}>补回原件，按原版阅读</button>
+                  <button type="button" class="btn btn-sm" onclick={() => (attachOriginalOpen = true)}><Icon name="upload" size={16} />补回原件，按原版阅读</button>
                 </div>
               {/if}
 

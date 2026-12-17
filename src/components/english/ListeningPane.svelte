@@ -305,7 +305,7 @@
       {#if articles.length === 0}<option value="">书架里还没有英文文章</option>{/if}
       {#each articles as a (a.id)}<option value={a.id}>{a.title}</option>{/each}
     </select>
-    {#if article}<button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenArticle(article!.id)}>在阅读器里打开</button>{/if}
+    {#if article}<button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenArticle(article!.id)}><Icon name="library" size={16} />在阅读器里打开</button>{/if}
   </div>
 
   <ol class="ladder" aria-label="精听阶梯">
@@ -334,7 +334,7 @@
       {#if stage !== 'shadow'}
         <button type="button" class="btn btn-sm" onclick={finishStage}><Icon name="check" size={13} />这一步完成了</button>
       {:else}
-        <button type="button" class="btn btn-sm" onclick={() => goStage('shadow')}>再练一遍</button>
+        <button type="button" class="btn btn-sm" onclick={() => goStage('shadow')}><Icon name="rotate" size={16} />再练一遍</button>
       {/if}
     </div>
     {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import type { ComponentProps } from 'svelte';
   import { getVocabPlan, getVocabToday, setVocabPlan, markNewWordLearned, speakWord, ttsSupported, type Rating, type ExamTag, type VocabToday } from '../lib';
@@ -54,16 +55,16 @@
         </select>
       </label>
       <label>每日新词 <input type="number" min="1" step="1" required bind:value={dailyNew} disabled={busy}/></label>
-      <button class="btn btn-primary" disabled={busy}>保存计划</button>
+      <button class="btn btn-primary" disabled={busy}><Icon name="check" size={16} />保存计划</button>
     </form>
-    {#if error}<p role="alert">{error} <button class="btn btn-sm" onclick={() => refresh('load')}>刷新计划</button></p>{/if}
+    {#if error}<p role="alert">{error} <button class="btn btn-sm" onclick={() => refresh('load')}><Icon name="rotate" size={16} />刷新计划</button></p>{/if}
     {#if today?.plan}
       <p class="v-hint">{EXAM_LABELS[today.plan.tag]} · 今日已学 {today.learnedToday} 词 · 剩余 {today.newWords.length} 词 · 待复习 {today.dueCount} 词</p>
       <article class="tile-card" aria-live="polite">
         {#if current}
           <h2 lang="en">{current.word}</h2>
           {#if current.entry.phonetic}<p>/{current.entry.phonetic}/</p>{/if}
-          {#if ttsSupported()}<button class="btn btn-ghost" onclick={() => current && speakWord(current.word)}>听发音</button>{/if}
+          {#if ttsSupported()}<button class="btn btn-ghost" onclick={() => current && speakWord(current.word)}><Icon name="volume" size={16} />听发音</button>{/if}
           {#if current.example}
             <blockquote lang="en">{current.example.sentence}</blockquote>
             <button class="btn btn-ghost" onclick={() => current?.example && props.onOpenArticle(current.example.articleId)}>出自《{current.example.articleTitle}》</button>
@@ -76,10 +77,10 @@
               {/each}
             </div>
           {:else}
-            <div><button class="btn btn-primary" disabled={busy} onclick={() => revealed = true}>查看释义</button></div>
+            <div><button class="btn btn-primary" disabled={busy} onclick={() => revealed = true}><Icon name="eye" size={16} />查看释义</button></div>
           {/if}
         {:else}
-          <p>今天没有剩余新词了。</p><button class="btn" onclick={() => learn = false}>去复习</button>
+          <p>今天没有剩余新词了。</p><button class="btn" onclick={() => learn = false}><Icon name="review" size={16} />去复习</button>
         {/if}
       </article>
     {:else if !busy && !error}

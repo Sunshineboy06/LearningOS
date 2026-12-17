@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import Guide from '../Guide.svelte';
   import {
     getModelDownloadSource,
@@ -184,14 +185,14 @@
 
         <div class="actions">
           {#if busy(p.pack)}
-            <button type="button" class="btn btn-sm" onclick={() => cancel(p.pack)}>取消下载</button>
+            <button type="button" class="btn btn-sm" onclick={() => cancel(p.pack)}><Icon name="close" size={16} />取消下载</button>
           {:else if p.state === 'installed'}
             <button type="button" class="btn btn-sm" class:btn-danger={confirmRemove === p.pack}
               onclick={() => void remove(p.pack)}>
               {confirmRemove === p.pack ? '确认删除' : '删除'}
             </button>
             {#if confirmRemove === p.pack}
-              <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmRemove = null)}>不删了</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmRemove = null)}><Icon name="close" size={16} />不删了</button>
             {/if}
           {:else if p.state !== 'unsupported'}
             <button type="button" class="btn btn-primary btn-sm" onclick={() => void install(p.pack)}>
@@ -211,7 +212,7 @@
                 已索引 {index.indexed} 条{index.pending ? `，还有 ${index.pending} 条等空闲时处理` : ''}
               {/if}
             </span>
-            <button type="button" class="btn btn-ghost btn-sm" disabled={rebuilding || index.running} onclick={() => void rebuild()}>
+            <button type="button" class="btn btn-ghost btn-sm" disabled={rebuilding || index.running} onclick={() => void rebuild()}><Icon name="rotate" size={16} />
               {rebuilding ? '正在重建…' : '重建索引'}
             </button>
           </div>

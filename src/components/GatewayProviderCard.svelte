@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import {
     listGatewayAccounts, startGatewayLogin, pollGatewayLogin, logoutGateway,
@@ -105,7 +106,7 @@
     <strong>{name}</strong>
     {#if account?.loggedIn}
       <span class="active">{account.nickname || '已登录'} · {account.enterprise ? '企业版' : '个人版'}</span>
-      <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在退出', logout)}>退出登录</button>
+      <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在退出', logout)}><Icon name="user" size={16} />退出登录</button>
     {:else if authUrl}
       <span role="status">等待浏览器授权，10 分钟内有效</span>
       {#if authUrl !== 'pending'}<a href={authUrl} target="_blank" rel="noopener noreferrer">重新打开授权页</a>{/if}
@@ -113,7 +114,7 @@
     {:else if online}
       <span>通过浏览器授权，无需填写 API Key</span>
       <button type="button" class="btn btn-sm btn-primary" disabled={!!busy}
-        onclick={() => run('正在打开授权页', login)}>{loginLabel}</button>
+        onclick={() => run('正在打开授权页', login)}><Icon name="user" size={16} />{loginLabel}</button>
     {:else if !busy}
       <span>请启动新版 LearningOS.exe，返回这里刷新。</span>
     {/if}
@@ -126,7 +127,7 @@
           onchange={e => chooseGatewayModel(id, e.currentTarget.value)}>
           {#each models as entry}<option value={entry.id}>{entry.name}</option>{/each}
         </select>
-        <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在测试',test)}>测试模型</button>
+        <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在测试',test)}><Icon name="sparkles" size={16} />测试模型</button>
       </div>
       {#if models[0].fallback}<p>实时目录不可用，暂列候选模型，实际权限以平台为准。</p>{/if}
     {/if}
@@ -140,7 +141,7 @@
           <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在签到',doCheckin)}>签到</button>
         {/if}
         {#if growth}
-          <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在获取任务',rewards)}>成长任务</button>
+          <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在获取任务',rewards)}><Icon name="footprints" size={16} />成长任务</button>
         {/if}
       {/if}
     </div>
@@ -153,7 +154,7 @@
             notice = task.claimable ? '已领取奖励' : '已接受任务';
             await rewards();
             credits = await getGatewayCredits(id);
-          })}>{task.claimable ? '领取奖励' : '接受任务'}</button>
+          })}><Icon name="check" size={16} />{task.claimable ? '领取奖励' : '接受任务'}</button>
         </div>
       {/each}
     {/if}

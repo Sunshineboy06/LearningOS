@@ -58,6 +58,11 @@ namespace LearningOSLauncher
 #if GATEWAY_TEST
                 return Path.Combine(Environment.GetEnvironmentVariable("LO_TEST_DIR"), "accounts.json");
 #else
+                string accountDir = Environment.GetEnvironmentVariable("LO_ACCOUNT_DIR");
+                if (!String.IsNullOrEmpty(accountDir))
+                {
+                    return Path.Combine(accountDir, "accounts.json");
+                }
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LearningOS", "accounts.json");
 #endif
             }

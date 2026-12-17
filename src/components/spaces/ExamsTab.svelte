@@ -552,7 +552,7 @@
               viewingReport = null;
               viewingExam = null;
             }}
-          >
+          ><Icon name="back" size={16} />
             返回题库与错题
           </button>
         </div>
@@ -685,9 +685,9 @@
     <div class="exam-moved tile-card">
       <span>模考和诊断在备考里做</span>
       {#if nearestExam}
-        <a class="btn btn-sm btn-primary" href={`#/exam/${encodeURIComponent(nearestExam.id)}`}>去备考</a>
+        <a class="btn btn-sm btn-primary" href={`#/exam/${encodeURIComponent(nearestExam.id)}`}><Icon name="exam" size={16} />去备考</a>
       {:else}
-        <button type="button" class="btn btn-sm" onclick={() => (addingExam = true)}>添加考试</button>
+        <button type="button" class="btn btn-sm" onclick={() => (addingExam = true)}><Icon name="exam" size={16} />添加考试</button>
       {/if}
     </div>
     {#if !nearestExam && addingExam}
@@ -915,7 +915,7 @@
 
           <div class="form-actions">
             <button type="button" class="btn btn-sm" onclick={() => (showCreateForm = false)}>取消</button>
-            <button type="submit" class="btn btn-primary btn-sm" disabled={creatingQuestion}>
+            <button type="submit" class="btn btn-primary btn-sm" disabled={creatingQuestion}><Icon name="check" size={16} />
               {creatingQuestion ? '保存中…' : '保存到题库'}
             </button>
           </div>
@@ -1010,7 +1010,7 @@
                       type="button"
                       class="btn btn-danger btn-sm"
                       onclick={() => handleDeleteQuestion(q.id)}
-                    >
+                    ><Icon name="trash" size={16} />
                       确认删除
                     </button>
                     <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmingDeleteId = null)}>
@@ -1095,7 +1095,7 @@
                     class="btn btn-primary btn-sm"
                     disabled={busy || !draft.trim()}
                     onclick={() => handlePracticeSubmit(q.id)}
-                  >
+                  ><Icon name="check" size={16} />
                     {busy ? '判分中…' : '提交判分'}
                   </button>
                 </div>
@@ -1259,7 +1259,7 @@
                       class="btn btn-primary btn-sm"
                       disabled={retrying || !retryDraft.trim()}
                       onclick={() => handlePracticeSubmit(w.questionId)}
-                    >
+                    ><Icon name="check" size={16} />
                       {retrying ? '判分中…' : '重做检验'}
                     </button>
                   </div>
@@ -1304,7 +1304,7 @@
                 </div>
                 <div class="history-actions">
                   {#if ex.status === 'submitted'}
-                    <button type="button" class="btn btn-sm" onclick={() => handleViewHistoryReport(ex)}>
+                    <button type="button" class="btn btn-sm" onclick={() => handleViewHistoryReport(ex)}><Icon name="back" size={16} />
                       回看分析报告
                     </button>
                   {/if}

@@ -130,7 +130,7 @@
   {:else if missing}
     <div class="v-empty"><strong>这份课件不在了</strong>它可能已经被删除。可以关掉这个标签。</div>
   {:else if absent}
-    <button class="btn" onclick={() => onOpenInReader(articleId)}>缺原件 · 重新导入原件</button>
+    <button class="btn" onclick={() => onOpenInReader(articleId)}><Icon name="upload" size={16} />缺原件 · 重新导入原件</button>
   {:else if article}
     <div class="mat-bar">
       <span class="mat-title" title={article.title}>{article.title}</span>

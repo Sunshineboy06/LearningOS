@@ -20,6 +20,14 @@ it('resolves all five time boundaries', () => {
     ['夜深了','早上好','早上好','中午好','中午好','下午好','下午好','晚上好','晚上好','夜深了']);
 });
 
+it('defaults the nickname to ice until the user changes it', () => {
+  expect(nickname()).toBe('ice');
+  expect(saveNickname('   ')).toBe('ice');
+  expect(nickname()).toBe('ice');
+  expect(saveNickname('小雨')).toBe('小雨');
+  expect(nickname()).toBe('小雨');
+});
+
 it('uses a cache only for the same local day and nickname', () => {
   expect(greetingEnabled()).toBe(true);
   saveNickname('  小田  ');
@@ -31,7 +39,7 @@ it('uses a cache only for the same local day and nickname', () => {
   expect(initialGreeting('today','早上好')).not.toBe('缓存');
 });
 
-const summary = { day:'today', name:'', period:'早上好', weekday:'周五', due:2 };
+const summary = { day:'today', name:'ice', period:'早上好', weekday:'周五', due:2 };
 it('shares a single light request and caches only cleaned short text', async () => {
   const { generateGreeting } = await import('./generateGreeting');
   fake.mockResolvedValue('“早\n安！”' + '读'.repeat(80));

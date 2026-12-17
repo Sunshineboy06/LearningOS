@@ -113,7 +113,7 @@
         <Icon name="brain" size={14} />{generating ? '正在梳理证据…' : '找找跨课程的共性卡点'}
       </button>
       <span class="v-hint">会调用强推理模型，只在你点的时候运行。</span>
-      {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}>配置 AI</button>{/if}
+      {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}><Icon name="settings" size={16} />配置 AI</button>{/if}
     </div>
   {/if}
   {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
@@ -142,11 +142,11 @@
           </details>
           <div class="v-actions">
             {#if ins.status === 'candidate'}
-              <button type="button" class="btn btn-sm" onclick={() => setInsightStatus(ins.id, 'confirmed')}>说得对</button>
+              <button type="button" class="btn btn-sm" onclick={() => setInsightStatus(ins.id, 'confirmed')}><Icon name="check" size={16} />说得对</button>
             {:else}
               <span class="v-chip is-ok">已认可</span>
             {/if}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => setInsightStatus(ins.id, 'dismissed')}>不对，忽略</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick={() => setInsightStatus(ins.id, 'dismissed')}><Icon name="close" size={16} />不对，忽略</button>
           </div>
         </li>
       {/each}

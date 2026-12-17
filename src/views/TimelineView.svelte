@@ -382,7 +382,7 @@
     </div>
 
     <div class="head-actions">
-      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/footprints?tab=stats')}>
+      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/footprints?tab=stats')}><Icon name="analytics" size={16} />
         学习数据
       </button>
       {#if events.length > 0}
@@ -415,7 +415,7 @@
           class="btn btn-sm btn-danger"
           disabled={clearing}
           onclick={() => void handleClearConfirm()}
-        >
+        ><Icon name="trash" size={16} />
           {clearing ? '正在清空…' : '确认清空'}
         </button>
       </div>
@@ -459,7 +459,7 @@
       </div>
 
       {#if selectedSpaceId || selectedType}
-        <button type="button" class="btn btn-ghost btn-sm reset-btn" onclick={resetFilters}>
+        <button type="button" class="btn btn-ghost btn-sm reset-btn" onclick={resetFilters}><Icon name="rotate" size={16} />
           重置筛选
         </button>
       {/if}
@@ -510,10 +510,10 @@
       </p>
       <div class="empty-actions">
         {#if selectedSpaceId || selectedType}
-          <button type="button" class="btn btn-primary" onclick={resetFilters}>查看全部足迹</button>
+          <button type="button" class="btn btn-primary" onclick={resetFilters}><Icon name="footprints" size={16} />查看全部足迹</button>
         {:else}
-          <button type="button" class="btn btn-primary" onclick={() => onNavigate('#/reading')}>去阅读</button>
-          <button type="button" class="btn" onclick={() => onNavigate('#/spaces')}>打开课程</button>
+          <button type="button" class="btn btn-primary" onclick={() => onNavigate('#/reading')}><Icon name="library" size={16} />去阅读</button>
+          <button type="button" class="btn" onclick={() => onNavigate('#/spaces')}><Icon name="lesson" size={16} />打开课程</button>
         {/if}
       </div>
     </div>
@@ -621,7 +621,7 @@
           class="btn"
           disabled={loadingMore}
           onclick={() => void loadEvents(false)}
-        >
+        ><Icon name="footprints" size={16} />
           {loadingMore ? '正在加载更多…' : '加载更多足迹'}
         </button>
       </div>

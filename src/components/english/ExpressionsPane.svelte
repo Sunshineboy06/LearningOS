@@ -117,7 +117,7 @@
   </ul>
   {#if items.length > shown}
     <div class="v-actions more">
-      <button type="button" class="btn btn-sm" onclick={showMore}>再显示 {Math.min(PAGE, items.length - shown)} 条（共 {items.length} 条）</button>
+      <button type="button" class="btn btn-sm" onclick={showMore}><Icon name="eye" size={16} />再显示 {Math.min(PAGE, items.length - shown)} 条（共 {items.length} 条）</button>
     </div>
   {/if}
 {/if}

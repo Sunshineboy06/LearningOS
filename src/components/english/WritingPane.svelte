@@ -316,7 +316,7 @@
       <div class="bank-bar">
         <span>正在用题库题 · 内置原创题和 AI 出题都还在</span>
         {#if selectedArticleId}
-          <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void backToArticle()}>改用读过的文章</button>
+          <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void backToArticle()}><Icon name="sync" size={16} />改用读过的文章</button>
         {/if}
       </div>
     {/if}
@@ -324,17 +324,17 @@
 
   <div class="v-actions">
     {#if articleUsable}
-      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void rerollArticle()}>
+      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void rerollArticle()}><Icon name="rotate" size={16} />
         {generating ? '出题中…' : '换一题'}
       </button>
-      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
+      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}><Icon name="stop" size={16} />停止出题</button>{/if}
       <span class="v-hint">{kind === 'cet_writing' ? '换一题仍围绕这篇文章出题；题目由 AI 生成。' : '换一题会从文章里换一组句子。'}</span>
     {:else}
-      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(false)}>换一题</button>
+      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(false)}><Icon name="rotate" size={16} />换一题</button>
       {#if aiReady()}
-        <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(true)}>AI 出题</button>
+        <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(true)}><Icon name="sparkles" size={16} />AI 出题</button>
       {/if}
-      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
+      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}><Icon name="stop" size={16} />停止出题</button>{/if}
       <span class="v-hint">换一题使用内置原创题，AI 出题会参考以往错因。</span>
     {/if}
   </div>
@@ -372,7 +372,7 @@
     </button>
     {#if grading}<button type="button" class="btn btn-sm" onclick={() => abort?.abort()}>停止</button>{/if}
     <span class="v-hint">{words} 词{target ? ` · 建议 ${target}` : ''}</span>
-    {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}>去设置</button>{/if}
+    {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}><Icon name="settings" size={16} />去设置</button>{/if}
   </div>
   {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 

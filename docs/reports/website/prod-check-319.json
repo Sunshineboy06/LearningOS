@@ -1,0 +1,53 @@
+{
+  "generatedAt": "2026-12-17T22:03:13.108Z",
+  "page": "https://learningos2026.xyz/download/",
+  "requests": [
+    {
+      "url": "https://learningos2026.xyz/download/",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/favicon.svg",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/images/psb-beian.png",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/desktop/latest.json",
+      "status": 200,
+      "sameOrigin": true
+    },
+    {
+      "url": "https://learningos2026.xyz/favicon.svg",
+      "status": 200,
+      "sameOrigin": true
+    }
+  ],
+  "external": [],
+  "ui": {
+    "status": "已读取最新版本信息。",
+    "version": "319.0.0",
+    "date": "2026年12月18日",
+    "size": "114.0 MB",
+    "sha": "d27f71552fb1593180b7509f7b8bdc8792f628384097713c55b18bcf2a9491be",
+    "href": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.0-x64-setup.exe",
+    "text": "下载 Windows 安装包",
+    "disabled": null
+  },
+  "changelogHas319": true
+}

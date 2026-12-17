@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import type { ArticleSummary } from '../../lib';
 
   interface Props {
@@ -81,7 +82,7 @@
   <div class="src-actions">
     {#if lockedTitle}
       {#if onGoSettings}
-        <button type="button" class="btn btn-sm btn-soft" onclick={onGoSettings}>去设置</button>
+        <button type="button" class="btn btn-sm btn-soft" onclick={onGoSettings}><Icon name="settings" size={16} />去设置</button>
       {/if}
     {:else}
       {#if articles.length > 0}

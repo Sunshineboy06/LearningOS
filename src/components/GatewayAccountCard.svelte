@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import {
     gatewayNames, getGatewayOrder, setGatewayOrder, listGatewayLogs,
@@ -107,7 +108,7 @@
   {/each}
 
   <div class="logs-toggle">
-    <button type="button" class="btn btn-sm" onclick={toggleLogs}>
+    <button type="button" class="btn btn-sm" onclick={toggleLogs}><Icon name="note" size={16} />
       {logsOpen ? '收起请求日志' : '请求日志'}
     </button>
   </div>

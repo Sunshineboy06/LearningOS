@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf3f9">
+  <title>Learning OS — 把散落的学习，安静地收在一起</title>
+  <meta name="description" content="Learning OS 是给大学生的本地优先学习空间：从一份资料读起，卡住时有 AI 陪你想通，问过、弄懂过的都会攒下来，考前兑现成底气。没配 AI 也能用。">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/src/site.css">
+  <script type="module" src="/src/site.js"></script>
+</head>
+<body data-page="home" class="nav-on-hero">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" data-site-header>
+    <div class="nav-inner">
+      <a class="brand" href="/" aria-label="Learning OS 首页">
+        <img src="/favicon.svg" alt="" aria-hidden="true">Learning OS
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#features">功能</a>
+        <a href="/download/">下载</a>
+        <a href="/privacy/">隐私</a>
+        <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-outline" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">看看源码</a>
+        <a class="pill pill-soft" href="/changelog/">更新日志</a>
+        <a class="pill pill-primary" href="/download/"><span class="cta-long">下载 Windows 版</span><span class="cta-short">下载</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航" aria-expanded="false" data-nav-toggle>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-panel" aria-label="移动导航">
+      <a href="#features">功能</a>
+      <a href="/download/">下载</a>
+      <a href="/privacy/">隐私</a>
+      <a href="/changelog/">更新日志</a>
+      <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 1. 首屏 -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h1 id="hero-title">把散落的学习，安静地收在一起</h1>
+        <p class="hero-sub">从一份资料读起，卡住时有 AI 陪你<span class="nw">想通</span>；问过的、弄懂的，都会一点点<span class="nw">攒下来</span>。</p>
+        <div class="hero-cta">
+          <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </a>
+          <a class="hero-link" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">看看源码</a>
+        </div>
+      </div>
+
+      <div class="hero-shot">
+        <picture>
+          <source media="(max-width: 900px)" srcset="/screenshots/today-light-375.webp?v=4 375w, /screenshots/today-light-750.webp?v=4 750w, /screenshots/today-light-1125.webp?v=4 1125w" sizes="calc(100vw - 24px)" width="375" height="812">
+          <img src="/screenshots/today-light-1440.webp?v=4" srcset="/screenshots/today-light-960.webp?v=4 960w, /screenshots/today-light-1440.webp?v=4 1440w, /screenshots/today-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 56vw, 880px" width="1440" height="900"
+            alt="Learning OS 今天首页：夜深了，小雨；下方是高等数学期末考试、待复习 4 项、本周任务和继续阅读" fetchpriority="high" decoding="async">
+        </picture>
+      </div>
+
+      <svg class="hero-route" viewBox="0 0 620 330" fill="none" aria-hidden="true">
+        <path pathLength="1" d="M610 42 C 500 120, 500 210, 385 226 C 290 240, 250 205, 176 250 C 126 280, 96 300, 40 318" stroke="#2b7fff" stroke-width="13" stroke-linecap="round"/>
+      </svg>
+
+      <div class="hero-marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span><i></i>一讲一页课堂</span><span><i></i>板书对照校对</span><span><i></i>五种思考模式</span><span><i></i>答案带出处</span>
+          <span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
+          <span><i></i>一讲一页课堂</span><span><i></i>板书对照校对</span><span><i></i>五种思考模式</span><span><i></i>答案带出处</span>
+          <span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 两条主线：真实界面与选项卡 -->
+    <section class="feature" id="features" aria-labelledby="feature-title">
+      <div class="wrap">
+        <span class="eyebrow" data-reveal><i></i>课程 · 英语 · 今天</span>
+        <h2 class="section-title" id="feature-title" data-reveal style="--d:70ms">上好每一节课，<br>也读懂每一篇英文。</h2>
+        <div class="feature-grid">
+          <div class="shot-card" data-reveal style="--d:130ms">
+            <picture data-tab-shot="read">
+              <source media="(max-width: 900px)" srcset="/screenshots/reader-light-375.webp?v=4 375w, /screenshots/reader-light-750.webp?v=4 750w, /screenshots/reader-light-1125.webp?v=4 1125w" sizes="calc(100vw - 40px)" width="375" height="812">
+              <img src="/screenshots/reader-light-1440.webp?v=4" srcset="/screenshots/reader-light-960.webp?v=4 960w, /screenshots/reader-light-1440.webp?v=4 1440w, /screenshots/reader-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
+                alt="Learning OS 阅读器：打开英文示例文章，点开生词 memorise 的释义卡片，可以收入词本">
+            </picture>
+            <picture data-tab-shot="course" class="is-active">
+              <source media="(max-width: 900px)" srcset="/screenshots/lesson-light-375.webp?v=4 375w, /screenshots/lesson-light-750.webp?v=4 750w, /screenshots/lesson-light-1125.webp?v=4 1125w" sizes="calc(100vw - 40px)" width="375" height="812">
+              <img src="/screenshots/lesson-light-1440.webp?v=4" srcset="/screenshots/lesson-light-960.webp?v=4 960w, /screenshots/lesson-light-1440.webp?v=4 1440w, /screenshots/lesson-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
+                alt="Learning OS 课堂页：高等数学第 1 讲，课中标记了中值定理和没听懂的问题，右侧是 AI 伴学">
+            </picture>
+            <picture data-tab-shot="today">
+              <source media="(max-width: 900px)" srcset="/screenshots/today-light-375.webp?v=4 375w, /screenshots/today-light-750.webp?v=4 750w, /screenshots/today-light-1125.webp?v=4 1125w" sizes="calc(100vw - 40px)" width="375" height="812">
+              <img src="/screenshots/today-light-1440.webp?v=4" srcset="/screenshots/today-light-960.webp?v=4 960w, /screenshots/today-light-1440.webp?v=4 1440w, /screenshots/today-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
+                alt="Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起">
+            </picture>
+            <span class="float-chip is-person"><span class="avatar">雨</span>小雨 <small>演示称呼</small></span>
+            <span class="float-chip is-tag" data-feature-tag>高等数学 · 第 1 讲<span class="dot"></span></span>
+            <div class="float-pill"><span data-feature-pill>第 1 讲 · 中值定理</span><i></i></div>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="Learning OS 的课程、英语与今天">
+            <div class="tab is-active" data-tab="course" data-reveal style="--d:190ms">
+              <button type="button" class="tab-head" role="tab" aria-expanded="true">
+                <span>上好每一节课</span>
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="tab-body">
+                <p class="tab-desc">课上开着它，不占地方：老师跳了步，随手打一句或贴张板书<span class="nw">就能问</span>，顺手标一处<span class="nw">「回头再看」</span>。下课把板书照片、录音转写和课件拖进来，和课上的提问合成<span class="nw">一页课堂笔记</span>，公式还能对着<span class="nw">原图校对</span>。</p>
+                <a class="pill pill-primary" href="/download/">下载 Windows 版
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </a>
+              </div>
+            </div>
+            <div class="tab" data-tab="read" data-reveal style="--d:270ms">
+              <button type="button" class="tab-head" role="tab" aria-expanded="false">
+                <span>过四六级，也练出听说</span>
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="tab-body">
+                <p class="tab-desc">备考时，攒词汇、写作文、练汉译英，交上去就有<span class="nw">逐处批改</span>。平时，读外刊点词就有释义，生词连原句收进词本，在别的文章里重逢会被<span class="nw">轻轻标出</span>；同一篇再拿来<span class="nw">盲听、精听、跟读复述</span>，还能生成口语提示词，去 ChatGPT 或 Gemini 里<span class="nw">开口练</span>。</p>
+                <a class="pill pill-primary" href="/download/">下载 Windows 版
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </a>
+              </div>
+            </div>
+            <div class="tab" data-tab="today" data-reveal style="--d:350ms">
+              <button type="button" class="tab-head" role="tab" aria-expanded="false">
+                <span>推开门，接着学</span>
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="tab-body">
+                <p class="tab-desc">打开就回到<span class="nw">上次的现场</span>：读到哪一页、哪一讲还没看完、哪些词该复习了。平时它说得很少；<span class="nw">考试临近</span>，才把冲刺要做的事<span class="nw">摆到眼前</span>。</p>
+                <a class="pill pill-primary" href="/download/">下载 Windows 版
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 一材多用：从一篇文章到下一次复习 -->
+    <section class="statement" id="journey" aria-labelledby="statement-title">
+      <div class="wrap">
+        <h2 id="statement-title" data-reveal>今天读的外刊，<br>明天拿来听，下周拿来写。</h2>
+        <p class="statement-sub" data-reveal style="--d:80ms">一篇文章不用读完就放下：生词进复习，段落拿来<span class="nw">精听</span>，读过的内容还能出成<span class="nw">练习题</span>。</p>
+        <ol class="journey" data-reveal style="--d:140ms">
+          <li>读文章<span>外刊、论文或 PDF，原版排版</span></li>
+          <li>点词收藏<span>原句和出处一起留下</span></li>
+          <li>精听这一段<span>先盲听，再看字幕和对照</span></li>
+          <li>拿来练习<span>用读过的文章出题</span></li>
+          <li>到期复习<span>记得牢的往后排，忘了的提前</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 4. AI 是伙伴：问答界面示意（参照 D2 模块设计） -->
+    <section class="ai-section" id="ai" aria-labelledby="ai-title">
+      <div class="wrap ai-grid">
+        <div class="ai-copy" data-reveal>
+          <span class="eyebrow"><i></i>AI 是伙伴，不是卖点</span>
+          <h2 class="section-title" id="ai-title">卡住时问一句，<br>答案带着出处。</h2>
+          <p>结合资料回答时，会附上<span class="nw">引用出处</span>：阅读里标到<span class="nw">页码和段落</span>，课程里标到对应的<span class="nw">课堂笔记</span>、板书或转写，点一下就能<span class="nw">跳回原文</span>或那一讲核对。没配 AI 也能阅读、查词、记笔记和复习；要用 AI，登录你自己的账号或填 <span class="nw">API Key</span> 即可。</p>
+          <p>觉得有用，就<span class="nw">转成复习卡</span>或<span class="nw">存进知识库</span>；还是<span class="nw">没懂</span>，就标记一下——它会以<span class="nw">「待验证」</span>出现在<span class="nw">「足迹」</span>的问题列表里，等你弄懂了再标成<span class="nw">「懂了」</span>或<span class="nw">「能独立做对了」</span>。这三个按钮都不会再调用 AI；<span class="nw">「标记为没懂」</span>再点一下就能撤销。</p>
+        </div>
+        <div class="ai-demo" data-reveal style="--d:120ms" role="group" aria-label="问答界面示意">
+          <div class="ai-demo-head"><i></i>AI 伴学 · 界面示意</div>
+          <div class="demo-user">这一步为什么能交换极限与积分？</div>
+          <div class="demo-ai">
+            <p>关键在于 f<sub>n</sub> 在 [a, b] 上一致收敛到 f。一致收敛时，∫|f<sub>n</sub> − f| ≤ <span class="nw">(b − a) · sup|f<sub>n</sub> − f|</span> → 0，所以积分的极限就等于极限的积分。如果只是逐点收敛，这一步不一定成立。</p>
+            <span class="demo-cite"><i></i>出处：数学分析课件 · 第 4 章 · 第 12 页</span>
+          </div>
+          <div class="demo-actions">
+            <span class="demo-act">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>
+              转成复习卡
+            </span>
+            <span class="demo-act">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h9l4 4v12H6z"/><path d="M9 12h6M9 16h4"/></svg>
+              存进知识库
+            </span>
+            <span class="demo-act">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg>
+              标记为没懂
+            </span>
+            <span class="demo-note">示例对话</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 本地优先 -->
+    <section class="local" id="local" aria-labelledby="local-title">
+      <div class="local-bg" aria-hidden="true"></div>
+      <div class="wrap local-grid">
+        <div data-reveal>
+          <span class="eyebrow"><i></i>本地优先</span>
+          <h2 id="local-title">你的资料，<br>留在这台电脑里。</h2>
+          <p class="local-copy">不用注册，打开就能用。资料和笔记存在本机，随时可以导出带走；只有你主动用 AI 时，问题、相关的<span class="nw">资料片段</span>、图片或已启用的<span class="nw">学习记忆</span>才会<span class="nw">发给你选的模型</span>。</p>
+          <a class="local-link" href="/privacy/">阅读隐私说明 →</a>
+        </div>
+        <div class="promises" data-reveal style="--d:120ms">
+          <div class="promise"><b>01</b><span><strong>资料与笔记在本机</strong>桌面版默认保存在<span class="nw">「文档 / LearningOS-Data」</span>；可以导出 <span class="nw">JSON 备份</span>（可选带上<span class="nw">原件</span>），笔记也能<span class="nw">导出成 Markdown</span>。</span></div>
+          <div class="promise"><b>02</b><span><strong>你问了，才会发送</strong>只有你主动提问时，问题、相关的资料片段、图片或已启用的<span class="nw">学习记忆</span>才会发给<span class="nw">所选模型</span>；不开启<span class="nw">账号同步</span>，其他内容都留在本机。</span></div>
+          <div class="promise"><b>03</b><span><strong>本地模型，点了才下载</strong>语义检索与语音转写这类本地模型，在设置里点「安装」才下载，每个<span class="nw">模型文件</span><span class="nw">都会校验大小和哈希</span>；装好后在本机运行，<span class="nw">不联网</span>。</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. 收尾与下载 -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-grid">
+        <div data-reveal>
+          <h2 id="closing-title">推开门，开始学。</h2>
+          <p>适用于 Windows 10 / 11（64 位）· 免费 · 开源</p>
+        </div>
+        <div class="closing-actions" data-reveal style="--d:100ms">
+          <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </a>
+          <a class="pill pill-outline" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">在 GitHub 看源码</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-dots" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="footer-top">
+        <h2>学进去。用出来。</h2>
+        <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      <div class="footer-rule"></div>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="/"><img src="/favicon.svg" alt="" aria-hidden="true">Learning OS</a>
+          <p class="footer-tagline">给大学生的桌面学习空间。<br>英语阅读与大学课程，安静地放在一起。</p>
+        </div>
+        <div class="footer-col">
+          <h3>产品</h3>
+          <a href="#features">功能</a>
+          <a href="/download/">下载</a>
+          <a href="/changelog/">更新日志</a>
+        </div>
+        <div class="footer-col">
+          <h3>资源</h3>
+          <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+          <a href="/privacy/">隐私说明</a>
+          <a href="/download/#source">从源码运行</a>
+        </div>
+        <div class="footer-col">
+          <h3>关于</h3>
+          <a href="/privacy/">数据与隐私</a>
+          <a href="https://github.com/Sunshineboy06/LearningOS/issues" target="_blank" rel="noopener">反馈问题</a>
+          <a href="mailto:tianhu060830@gmail.com">联系邮箱</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> Learning OS · 本地优先，开源</span>
+        <span>学进去，用出来。</span>
+      </div>
+      <div class="footer-legal">
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">赣ICP备2026025570号-1</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a class="psb-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=34019102001581" target="_blank" rel="noopener"><img src="/images/psb-beian.png" alt="" aria-hidden="true" width="18" height="20">皖公网安备34019102001581号</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

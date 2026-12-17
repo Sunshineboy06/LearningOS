@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#173fb4"/>
+      <stop offset="0.55" stop-color="#2d6bf0"/>
+      <stop offset="1" stop-color="#7db3ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="610" cy="600" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe6a0" stop-opacity="0.75"/>
+      <stop offset="0.45" stop-color="#ffd27a" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx="570" cy="540" r="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff4c4"/>
+      <stop offset="0.5" stop-color="#ffcf5c"/>
+      <stop offset="1" stop-color="#ff9c38"/>
+    </radialGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e2edff"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e7ff"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="232"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <circle cx="610" cy="600" r="380" fill="url(#glow)"/>
+
+    <!-- O: the sun rising from behind the page (the foot of the L) -->
+    <circle cx="610" cy="600" r="172" fill="url(#sun)"/>
+
+    <!-- L: the window frame of the study, its foot curling up like a page -->
+    <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="#0d2a7a" opacity="0.28" filter="url(#soft)" transform="translate(0 26)"/>
+    <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="url(#frame)"/>
+
+    <!-- soft top highlight on the tile -->
+    <rect width="1024" height="1024" rx="232" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6"/>
+  </g>
+</svg>

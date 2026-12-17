@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import { attachArticleOriginal, deleteArticle, getArticleReadability } from '../lib';
 
@@ -67,10 +68,10 @@
     {:else}
       <input type="file" hidden bind:this={picker} onchange={() => { const f = picker?.files?.[0]; if (f) void change(f); if (picker) picker.value = ''; }}/>
       {#if !confirming}
-        <button class="btn btn-primary" disabled={busy} onclick={() => picker?.click()}>{busy ? '正在补回…' : '重新导入原件'}</button>
+        <button class="btn btn-primary" disabled={busy} onclick={() => picker?.click()}><Icon name="upload" size={16} />{busy ? '正在补回…' : '重新导入原件'}</button>
       {/if}
       {#if !hasText}
-        <button class="btn" disabled={busy} onclick={() => confirming ? change() : (confirming = true)}>{confirming ? '确认移入回收站' : '删除这份空资料'}</button>
+        <button class="btn" disabled={busy} onclick={() => confirming ? change() : (confirming = true)}><Icon name="trash" size={16} />{confirming ? '确认移入回收站' : '删除这份空资料'}</button>
       {/if}
       <button class="btn btn-ghost" disabled={busy} onclick={() => onClose('cancel')}>取消</button>
     {/if}

@@ -1,0 +1,319 @@
+{
+  "generatedAt": "2026-12-17T21:43:43.309Z",
+  "origin": "https://learningos2026.xyz",
+  "pages": {
+    "home": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/screenshots/today-light-1440.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/air-sky-day.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/screenshots/reader-light-1440.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Other",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": [],
+      "title": "Learning OS — 把散落的学习，安静地收在一起",
+      "h1": "把散落的学习，安静地收在一起",
+      "legal": [
+        {
+          "text": "赣ICP备2026025570号-1",
+          "href": "https://beian.miit.gov.cn/",
+          "icon": null
+        },
+        {
+          "text": "皖公网安备34019102001581号",
+          "href": "https://beian.mps.gov.cn/#/query/webSearch?code=34019102001581",
+          "icon": "/images/psb-beian.png"
+        }
+      ],
+      "scrollHeight": 3975
+    },
+    "download": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/download/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/desktop/latest.json",
+          "type": "Fetch",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": [],
+      "ui": {
+        "status": "已读取最新版本信息。",
+        "statusError": false,
+        "version": "0.1.0",
+        "date": "2026年12月18日",
+        "size": "113.9 MB",
+        "sha": "602ebf3d0090ba2288576a23410d1bc26a5f128467cab5fb2e731fbac1592310",
+        "href": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-0.1.0-x64-setup.exe",
+        "text": "下载 Windows 安装包",
+        "disabled": null
+      }
+    },
+    "privacy": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/privacy/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": []
+    },
+    "changelog": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/changelog/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": []
+    },
+    "homeMobile": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/screenshots/today-light-375.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/air-sky-day.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/screenshots/reader-light-375.webp",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": [],
+      "overflow": {
+        "iw": 375,
+        "sw": 375,
+        "bw": 375
+      }
+    },
+    "downloadMobile": {
+      "requests": [
+        {
+          "url": "https://learningos2026.xyz/download/",
+          "type": "Document",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-DOf1HXni.js",
+          "type": "Script",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/assets/site-BHtBWyQB.css",
+          "type": "Stylesheet",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/favicon.svg",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/images/psb-beian.png",
+          "type": "Image",
+          "status": 200,
+          "sameOrigin": true
+        },
+        {
+          "url": "https://learningos2026.xyz/desktop/latest.json",
+          "type": "Fetch",
+          "status": 200,
+          "sameOrigin": true
+        }
+      ],
+      "external": [],
+      "badStatus": [],
+      "ui": {
+        "status": "已读取最新版本信息。",
+        "version": "0.1.0",
+        "size": "113.9 MB",
+        "href": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-0.1.0-x64-setup.exe",
+        "text": "下载 Windows 安装包"
+      },
+      "overflow": {
+        "iw": 375,
+        "sw": 375,
+        "bw": 375
+      }
+    }
+  }
+}

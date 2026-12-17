@@ -1,0 +1,13 @@
+{
+  "version": "319.0.0",
+  "notes": "Learning OS 319.0.0 第一版正式版：英语阅读与大学课程两条主线、足迹与备考；新增桌面版自动更新与官网下载。",
+  "pub_date": "2026-12-17T21:55:59.088Z",
+  "size": 119510782,
+  "sha256": "d27f71552fb1593180b7509f7b8bdc8792f628384097713c55b18bcf2a9491be",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOHFYdG5BeG5TeFVqaExZeGNFOTlxaHVESTZEd2NnRnc4V2Z2YzhkdHMzRkVYRW9UR3RKYkJKZUM2WGs1VTNlTEsyZ29wbjZ3TXVaYTIzNTgzWnFDcEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTQ0NTM3CWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuMAp6L2JUTWx6MUhPYmNuU0NGU0Y0R09CMFQyREFycVo3TzJOWERzUWJOcU1kV3BkUUFhRlpRMlJkYmhhRWEvZmpLL1UwOGNoelFCNkd1ZHl6RjJyemNEQT09Cg==",
+      "url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.0-x64-setup.exe"
+    }
+  }
+}

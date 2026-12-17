@@ -324,7 +324,7 @@
           </div>
         </div>
 
-        <button type="button" class="btn btn-ghost btn-sm" onclick={handleAbandonActive}>
+        <button type="button" class="btn btn-ghost btn-sm" onclick={handleAbandonActive}><Icon name="pause" size={16} />
           暂退保存进度
         </button>
       </div>
@@ -381,7 +381,7 @@
               type="button"
               class="btn btn-primary"
               onclick={handleContinueAfterFeedback}
-            >
+            ><Icon name="play" size={16} />
               {pendingCompleted ? '查看诊断分析报告' : '进入下一题'}
             </button>
           </div>
@@ -472,7 +472,7 @@
               class="btn btn-primary"
               disabled={submitting || !userAnswer.trim()}
               onclick={handleSubmitCurrent}
-            >
+            ><Icon name="check" size={16} />
               {submitting ? '判分中…' : '提交本题答案'}
             </button>
           </div>
@@ -488,7 +488,7 @@
           <p class="section-desc">完成于 {formatRelativeTime(viewingResult.completedAt)}</p>
         </div>
         <div class="report-head-actions">
-          <button type="button" class="btn btn-sm" onclick={() => (viewingResult = null)}>
+          <button type="button" class="btn btn-sm" onclick={() => (viewingResult = null)}><Icon name="close" size={16} />
             关闭报告
           </button>
           {#if !readOnly}
@@ -569,7 +569,7 @@
 
       {#if onExit && !readOnly}
         <div class="report-foot">
-          <button type="button" class="btn btn-sm" onclick={onExit}>
+          <button type="button" class="btn btn-sm" onclick={onExit}><Icon name="back" size={16} />
             返回题库与错题
           </button>
         </div>
@@ -593,7 +593,7 @@
             <p>当前课程题库尚无题目，请先在「题库与错题」中手动录题或使用 AI 一键出题。</p>
             {#if onExit}
               <button type="button" class="btn btn-primary btn-sm" onclick={onExit}>
-                前往题库添加题目
+                <Icon name="plus" size={16} />前往题库添加题目
               </button>
             {/if}
           </div>
@@ -667,7 +667,7 @@
                     currentQuestion = null;
                     viewingResult = toDetailedResult(s);
                   }}
-                >
+                ><Icon name="analytics" size={16} />
                   查看报告
                 </button>
               {:else if !readOnly && s.status === 'in_progress' && activeSession?.id !== s.id}
@@ -676,7 +676,7 @@
                   class="btn btn-primary btn-sm"
                   onclick={() => handleResumeSession(s)}
                 >
-                  继续诊断
+                  <Icon name="play" size={16} />继续诊断
                 </button>
               {/if}
             </div>

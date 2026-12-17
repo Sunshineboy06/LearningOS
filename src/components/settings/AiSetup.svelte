@@ -1,6 +1,7 @@
 <script lang="ts">
   import { AI_PRESETS, listAiProviders, saveAiProvider } from '../../lib';
   import GatewayAccountCard from '../GatewayAccountCard.svelte';
+  import Icon from '../Icon.svelte';
   let {onSaved}: {onSaved?:()=>void} = $props();
   let baseUrl = $state(AI_PRESETS[0].baseUrl);
   let model = $state(AI_PRESETS[0].model);
@@ -31,7 +32,7 @@
       <p class="hint">选择已支持的账号服务，登录后就能用，不用自己找密钥。</p>
     </div>
     <button type="button" class="btn" class:btn-primary={!accountsOpen} aria-expanded={accountsOpen}
-      onclick={() => (accountsOpen = !accountsOpen)}>
+      onclick={() => (accountsOpen = !accountsOpen)}><Icon name="user" size={16} />
       {accountsOpen ? '收起' : '选择账号'}
     </button>
   </div>
@@ -42,7 +43,7 @@
       <label>接口地址<input class="field-input" type="url" required bind:value={baseUrl} /></label>
       <label>API Key<input class="field-input" type="password" autocomplete="off" bind:value={apiKey} /></label>
       <label>模型名称<input class="field-input" required bind:value={model} /></label>
-      <button class="btn btn-primary" type="submit">保存服务商</button>
+      <button class="btn btn-primary" type="submit"><Icon name="check" size={16} />保存服务商</button>
       {#if message}<p role="status">{message}</p>{/if}
     </form>
   </details>

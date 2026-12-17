@@ -258,7 +258,7 @@
     </div>
 
     {#if jobs.length > 0}
-      <button type="button" class="btn btn-sm btn-ghost" onclick={clearAllJobs}>
+      <button type="button" class="btn btn-sm btn-ghost" onclick={clearAllJobs}><Icon name="trash" size={16} />
         清空转换列表 ({jobs.length})
       </button>
     {/if}
@@ -437,7 +437,7 @@
                   type="button"
                   class="btn btn-sm btn-primary"
                   onclick={() => printJobAsPdf(job)}
-                >
+                ><Icon name="external" size={16} />
                   <span>打印 / 另存为 PDF</span>
                 </button>
               {:else}
@@ -445,7 +445,7 @@
                   type="button"
                   class="btn btn-sm"
                   onclick={() => printJobAsPdf(job)}
-                >
+                ><Icon name="archive" size={16} />
                   <span>排版打印 PDF</span>
                 </button>
               {/if}
@@ -484,14 +484,14 @@
                       class="btn btn-sm btn-primary"
                       onclick={() => onOpenArticle(job.importedArticle!.id, 1)}
                     >
-                      立即阅读
+                      <Icon name="library" size={16} />立即阅读
                     </button>
                     {#if job.importedArticle.spaceId && onOpenSpace}
                       <button
                         type="button"
                         class="btn btn-sm"
                         onclick={() => onOpenSpace?.(job.importedArticle!.spaceId!, 'materials')}
-                      >
+                      ><Icon name="lesson" size={16} />
                         进入课程
                       </button>
                     {/if}
@@ -533,7 +533,7 @@
                     class="btn btn-sm btn-accent"
                     disabled={job.importing}
                     onclick={() => void handleImportToLibrary(job)}
-                  >
+                  ><Icon name="upload" size={16} />
                     {job.importing ? '正在入库…' : '一键导入阅读器'}
                   </button>
                 </div>

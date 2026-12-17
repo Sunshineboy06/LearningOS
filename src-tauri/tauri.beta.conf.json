@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Learning OS Beta",
+  "identifier": "com.learningos.desktop.beta",
+  "build": {
+    "beforeDevCommand": "node scripts/prepare-tauri.mjs && npm run dev -- --port 5273 --strictPort",
+    "devUrl": "http://localhost:5273"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Learning OS Beta",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 620,
+        "decorations": false,
+        "transparent": true,
+        "backgroundColor": "#00000000",
+        "dragDropEnabled": true,
+        "visible": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://download.example.invalid/beta/latest.json"]
+    }
+  }
+}

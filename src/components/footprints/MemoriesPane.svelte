@@ -270,7 +270,7 @@
             {/if}
             {#if deleting === m.id}
               <button type="button" class="btn btn-sm btn-danger" disabled={busy === m.id}
-                onclick={() => act(m.id, async () => { await deleteMemory(m.id); deleting = null; }, '已移入回收站，30 天内可以恢复。')}>确认删除</button>
+                onclick={() => act(m.id, async () => { await deleteMemory(m.id); deleting = null; }, '已移入回收站，30 天内可以恢复。')}><Icon name="trash" size={16} />确认删除</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => (deleting = null)}>取消</button>
             {:else}
               <button type="button" class="icon-btn" aria-label="删除这条记忆" title={locked ? '先解锁才能删除' : '移入回收站'}

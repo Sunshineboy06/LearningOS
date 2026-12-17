@@ -326,7 +326,7 @@
         </p>
       </div>
       <div class="stats-actions">
-        <a href="#/convert" class="btn btn-sm btn-ghost">转换格式</a>
+        <a href="#/convert" class="btn btn-sm btn-ghost"><Icon name="convert" size={16} />转换格式</a>
         <button type="button" class="btn btn-sm" onclick={openLinkModal}>
           <Icon name="library" size={15} />
           从书架关联材料
@@ -437,7 +437,7 @@
         class="btn btn-sm"
         disabled={uploading}
         onclick={() => fileInputEl?.click()}
-      >
+      ><Icon name="upload" size={16} />
         选择文件
       </button>
     </div>
@@ -521,7 +521,7 @@
             statusFilter = 'all';
             search = '';
           }}
-        >
+        ><Icon name="rotate" size={16} />
           重置筛选条件
         </button>
       {/if}
@@ -630,7 +630,7 @@
                 disabled={isBusy}
                 title="仅移出当前课程，保留在书架"
                 onclick={() => handleDetach(item)}
-              >
+              ><Icon name="trash" size={16} />
                 移出课程
               </button>
 
@@ -640,7 +640,7 @@
                   class="btn btn-danger btn-sm"
                   disabled={isBusy}
                   onclick={() => handleTrash(item)}
-                >
+                ><Icon name="trash" size={16} />
                   确认移入回收站
                 </button>
                 <button
@@ -750,7 +750,7 @@
             class="btn btn-primary btn-sm"
             disabled={selectedLinkIds.size === 0 || linking}
             onclick={confirmLinkMaterials}
-          >
+          ><Icon name="check" size={16} />
             {linking ? '关联中…' : '确认关联'}
           </button>
         </div>

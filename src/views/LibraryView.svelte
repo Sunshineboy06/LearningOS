@@ -754,7 +754,7 @@
             disabled={importing}
           ></textarea>
           <div class="expanded-actions">
-            <button type="submit" class="btn btn-primary" disabled={importing}>导入文本</button>
+            <button type="submit" class="btn btn-primary" disabled={importing}><Icon name="upload" size={16} />导入文本</button>
             <button
               type="button"
               class="btn btn-ghost btn-sm"
@@ -1115,7 +1115,7 @@
               onmouseenter={() => onPreloadReader?.()}
               onfocusin={() => onPreloadReader?.()}
               onclick={() => onOpenArticle(targetId, targetPage)}
-            >
+            ><Icon name="library" size={16} />
               {copy.button}
             </button>
           </footer>
@@ -1158,7 +1158,7 @@
                 if (featured?.saved) onPreloadReview?.();
               }}
               onclick={featured.saved ? onGoReview : saveFeatured}
-            >
+            ><Icon name="bookmark" size={16} />
               {featured.saved ? '已收入词本，去复习' : '收入词本'}
             </button>
           </aside>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { Feature } from './HowTo.svelte';
   let { id, trigger = true }: { id?: Feature; trigger?: boolean } = $props();
   let active = $state<Feature>();
@@ -26,7 +27,7 @@
     {@const Demo = module.default}
     {#key active}<Demo id={active} {close} {abandon}/>{/key}
   {:catch}
-    <button class="btn" onclick={close}>关闭演示</button>
+    <button class="btn" onclick={close}><Icon name="close" size={16} />关闭演示</button>
   {/await}
 {/if}
 

@@ -765,7 +765,7 @@
           <p class="account-note">忘记密码无法自助找回，请牢记。</p>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" disabled={authSubmitting}>
+            <button type="submit" class="btn btn-primary" disabled={authSubmitting}><Icon name="user" size={16} />
               {authSubmitting ? '正在注册…' : '注册并同步'}
             </button>
           </div>
@@ -866,7 +866,7 @@
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" disabled={pwdSubmitting}>
+          <button type="submit" class="btn btn-primary" disabled={pwdSubmitting}><Icon name="check" size={16} />
             {pwdSubmitting ? '正在保存…' : '设置新密码并继续'}
           </button>
         </div>
@@ -921,11 +921,11 @@
             if (!showChangePwd) resetPasswordFields();
             accountNotice = '';
           }}
-        >
+        ><Icon name="pen" size={16} />
           修改密码
         </button>
-        <button bind:this={logoutBtnEl} type="button" class="btn" onclick={openLogoutModal}>退出登录</button>
-        <button bind:this={deleteBtnEl} type="button" class="btn btn-danger" onclick={openDeleteModal}>注销账号</button>
+        <button bind:this={logoutBtnEl} type="button" class="btn" onclick={openLogoutModal}><Icon name="user" size={16} />退出登录</button>
+        <button bind:this={deleteBtnEl} type="button" class="btn btn-danger" onclick={openDeleteModal}><Icon name="trash" size={16} />注销账号</button>
         <a href="#/privacy" class="privacy-link-btn">《隐私说明》</a>
       </div>
 
@@ -1013,7 +1013,7 @@
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" disabled={pwdSubmitting}>
+            <button type="submit" class="btn btn-primary" disabled={pwdSubmitting}><Icon name="check" size={16} />
               {pwdSubmitting ? '正在保存…' : '保存新密码'}
             </button>
             <button
@@ -1088,7 +1088,7 @@
           class="btn btn-primary"
           disabled={logoutSubmitting}
           onclick={() => void confirmLogout(true)}
-        >
+        ><Icon name="check" size={16} />
           {logoutSubmitting ? '正在退出…' : '保留本机数据并退出'}
         </button>
         <button
@@ -1096,7 +1096,7 @@
           class="btn btn-danger"
           disabled={logoutSubmitting}
           onclick={() => void confirmLogout(false)}
-        >
+        ><Icon name="trash" size={16} />
           {logoutSubmitting ? '正在退出…' : '清除本机学习数据并退出'}
         </button>
         <button
@@ -1181,7 +1181,7 @@
             type="submit"
             class="btn btn-danger"
             disabled={deleteSubmitting || !deletePassword}
-          >
+          ><Icon name="trash" size={16} />
             {deleteSubmitting ? '正在注销…' : '确认注销账号'}
           </button>
           <button

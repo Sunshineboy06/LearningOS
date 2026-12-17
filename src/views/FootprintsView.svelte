@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   import InquiryPane from '../components/footprints/InquiryPane.svelte';
   import InsightsPane from '../components/footprints/InsightsPane.svelte';
   import MemoriesPane from '../components/footprints/MemoriesPane.svelte';
@@ -48,10 +49,10 @@
     <NotesPane {noteId} {onNavigate} />
   {:else}
     <nav class="growth" aria-label="成长记录">
-      <a class="btn btn-sm" href="#/footprints?tab=insights" aria-current={tab==='insights'?'page':undefined}>盲区洞察与学习过程</a>
-      <a class="btn btn-sm" href="#/footprints?tab=memory" aria-current={tab==='memory'?'page':undefined}>学习记忆</a>
-      <a class="btn btn-sm" href="#/footprints?tab=timeline" aria-current={tab==='timeline'?'page':undefined}>时间线</a>
-      <a class="btn btn-sm" href="#/footprints?tab=stats" aria-current={tab==='stats'?'page':undefined}>学习数据</a>
+      <a class="btn btn-sm" href="#/footprints?tab=insights" aria-current={tab==='insights'?'page':undefined}><Icon name="analytics" size={16} />盲区洞察与学习过程</a>
+      <a class="btn btn-sm" href="#/footprints?tab=memory" aria-current={tab==='memory'?'page':undefined}><Icon name="brain" size={16} />学习记忆</a>
+      <a class="btn btn-sm" href="#/footprints?tab=timeline" aria-current={tab==='timeline'?'page':undefined}><Icon name="timeline" size={16} />时间线</a>
+      <a class="btn btn-sm" href="#/footprints?tab=stats" aria-current={tab==='stats'?'page':undefined}><Icon name="analytics" size={16} />学习数据</a>
     </nav>
     {#if tab === 'memory'}
       <MemoriesPane {spaceId} focusId={memoryId} />

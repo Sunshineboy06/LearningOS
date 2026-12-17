@@ -22,7 +22,10 @@
     unreadNotificationCount,
     isDesktopShell,
     onDesktopOpenCompanion,
+    checkDesktopUpdate,
+    installDesktopUpdate,
     type AccountUser,
+    type DesktopUpdate,
     type SyncStatus
   } from './lib';
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
@@ -39,6 +42,23 @@
   // its height for everything anchored to the top of the viewport via --titlebar-h.
   const desktopShell = isDesktopShell();
   if (desktopShell) document.documentElement.style.setProperty('--titlebar-h', '32px');
+  // E1: below 900px the sidebar gives way to floating glass: a logo ball, a tool pill and a glass
+  // scroll thumb. The breakpoint matches the @media (max-width: 900px) rules below.
+  const COMPACT_QUERY = '(max-width: 900px)';
+  let compact = $state(typeof matchMedia !== 'undefined' && matchMedia(COMPACT_QUERY).matches);
+  $effect(() => {
+    const mq = matchMedia(COMPACT_QUERY);
+    const sync = () => (compact = mq.matches);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  });
+  const LOGO_BALL_GLASS: LiquidOptions = { bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true };
+  const TOOL_PILL_GLASS: LiquidOptions = { bezel: 16, refraction: 22, blur: 2 };
+  function openMoreSheet() {
+    moreDialog.showModal();
+    // Focus the card itself, not its close button, so no focus ring greets a mouse click.
+    moreDialog.focus();
+  }
   $effect(() => {
     if (!desktopShell) return;
     // Global Ctrl+Shift+J summons the window; always open (never close) the companion.
@@ -48,6 +68,7 @@
   });
   import { formatRelativeTime } from './components/format';
   import Icon, { type IconName } from './components/Icon.svelte';
+  import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
@@ -334,6 +355,168 @@
     companionHintTimer = setTimeout(() => (companionHint = false), 3200);
   }
   let moreDialog: HTMLDialogElement;
+
+  // Round 3: desktop auto-update prompt (bottom-right liquid glass bar, collapsible, remembered).
+  const UPDATE_CHECK_KEY = 'lo.updateCheck';
+  const UPDATE_COLLAPSE_KEY = 'lo.updatePromptCollapsed';
+  let pendingUpdate = $state<DesktopUpdate | null>(null);
+  let updateDismissedThisRun = $state(false);
+  let updatePromptCollapsed = $state(readUpdateCollapsed());
+  let updateNotesOpen = $state(false);
+  let updateStage = $state<'idle' | 'downloading' | 'confirm' | 'installing' | 'error'>('idle');
+  let updateProgressDone = $state(0);
+  let updateProgressTotal = $state(0);
+  let updateError = $state('');
+  let updateConfirmResolve: (() => void) | null = null;
+  let updateConfirmReject: ((err: Error) => void) | null = null;
+  let autoUpdateCheckStarted = false;
+
+  // Keep liquid.ts out of the first-load bundle: the action is created only when the update
+  // prompt (a desktop-only, post-check element) mounts.
+  function lazyLiquid(node: HTMLElement, options: LiquidOptions = {}) {
+    let current = options;
+    let instance: { update?: (next: LiquidOptions) => void; destroy?: () => void } | null = null;
+    let destroyed = false;
+    void import('./components/glass/liquid').then(({ liquid }) => {
+      if (destroyed) return;
+      instance = liquid(node, current);
+    });
+    return {
+      update(next: LiquidOptions) {
+        current = next;
+        instance?.update?.(next);
+      },
+      destroy() {
+        destroyed = true;
+        instance?.destroy?.();
+      }
+    };
+  }
+
+  function readUpdateCollapsed(): boolean {
+    try {
+      return localStorage.getItem(UPDATE_COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function rememberUpdateCollapsed(collapsed: boolean) {
+    updatePromptCollapsed = collapsed;
+    try {
+      localStorage.setItem(UPDATE_COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  function showDesktopUpdate(update: DesktopUpdate) {
+    pendingUpdate = update;
+    updateDismissedThisRun = false;
+    updatePromptCollapsed = readUpdateCollapsed();
+    updateNotesOpen = false;
+    updateStage = 'idle';
+    updateError = '';
+  }
+
+  function dismissDesktopUpdateForRun() {
+    updateDismissedThisRun = true;
+    updateStage = 'idle';
+    updateNotesOpen = false;
+  }
+
+  function updatePercent(): number {
+    if (updateProgressTotal <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((updateProgressDone / updateProgressTotal) * 100)));
+  }
+
+  function isUpdateVerificationError(message: string): boolean {
+    return /signature|minisign|verif|base64|decode|encoding|trusted comment|public key|signed|invalid/i.test(message);
+  }
+
+  async function beginDesktopUpdate() {
+    if (!pendingUpdate) return;
+    if (updateStage === 'downloading' || updateStage === 'confirm' || updateStage === 'installing') return;
+    const update = pendingUpdate;
+    updateStage = 'downloading';
+    updateProgressDone = 0;
+    updateProgressTotal = 0;
+    updateError = '';
+    try {
+      await installDesktopUpdate(update, async (done, total) => {
+        updateProgressDone = done;
+        updateProgressTotal = total;
+        if (total > 0 && done >= total) {
+          // Download finished and signature verified; wait for the user's confirmation.
+          updateStage = 'confirm';
+          await new Promise<void>((resolve, reject) => {
+            updateConfirmResolve = resolve;
+            updateConfirmReject = reject;
+          });
+          updateStage = 'installing';
+        }
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'update-cancelled') {
+        updateStage = 'idle';
+        return;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      updateStage = 'error';
+      updateError = isUpdateVerificationError(message)
+        ? '更新文件校验失败，已拒绝安装'
+        : '更新下载失败，请稍后重试';
+    }
+  }
+
+  function confirmDesktopInstall() {
+    const resolve = updateConfirmResolve;
+    updateConfirmResolve = null;
+    updateConfirmReject = null;
+    resolve?.();
+  }
+
+  function cancelDesktopInstall() {
+    const reject = updateConfirmReject;
+    updateConfirmResolve = null;
+    updateConfirmReject = null;
+    reject?.(new Error('update-cancelled'));
+  }
+
+  // Startup check: 10 seconds after launch, only on the desktop app and only when enabled.
+  $effect(() => {
+    if (autoUpdateCheckStarted || !desktopShell) return;
+    autoUpdateCheckStarted = true;
+    let setting: string | null = null;
+    try {
+      setting = localStorage.getItem(UPDATE_CHECK_KEY);
+    } catch {
+      // ignore storage failures
+    }
+    if (setting === 'off') return;
+    const timer = setTimeout(() => {
+      void checkDesktopUpdate()
+        .then((update) => {
+          if (update && !updateDismissedThisRun) showDesktopUpdate(update);
+        })
+        .catch(() => {
+          // Automatic checks stay quiet on every failure.
+        });
+    }, 10_000);
+    return () => clearTimeout(timer);
+  });
+
+  // A manual "检查更新" from Settings can surface the prompt immediately (even after 稍后).
+  $effect(() => {
+    if (!desktopShell) return;
+    const onFound = (event: Event) => {
+      const detail = (event as CustomEvent<{ update?: DesktopUpdate }>).detail;
+      if (detail?.update) showDesktopUpdate(detail.update);
+    };
+    window.addEventListener('lo:desktop-update-found', onFound);
+    return () => window.removeEventListener('lo:desktop-update-found', onFound);
+  });
+
   let accountUser = $state<AccountUser | null>(null);
   let syncStatus = $state<SyncStatus>(getSyncStatus());
   let syncTickMs = $state(Date.now());
@@ -998,7 +1181,61 @@
     <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
   {/if}
 
+  <!-- The page's own scrollbar gives way to a clear glass thumb at every width (not in the reader,
+       which scrolls its own panes). -->
   {#if !isReader}
+    {#await import('./components/glass/GlassScrollThumb.svelte') then thumb}
+      <thumb.default bottom={compact ? 60 : 0} />
+    {/await}
+  {/if}
+  {#if !isReader && compact}
+    <header class="compact-top">
+      <a href="#/" class="logo-ball" aria-label="Learning OS 首页" title="Learning OS" use:lazyLiquid={LOGO_BALL_GLASS}>
+        <!-- The app icon's two letters, cut out: L is the study's window frame, O the sun behind it. -->
+        <svg viewBox="0 0 1024 1024" width="26" height="26" aria-hidden="true">
+          <defs>
+            <radialGradient id="logo-ball-sun" cx="570" cy="540" r="230" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#fff4c4" />
+              <stop offset="0.5" stop-color="#ffcf5c" />
+              <stop offset="1" stop-color="#ff9c38" />
+            </radialGradient>
+          </defs>
+          <circle cx="610" cy="600" r="172" fill="url(#logo-ball-sun)" />
+          <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="currentColor" />
+        </svg>
+      </a>
+      <div class="tool-pill" role="group" aria-label="快捷工具" use:lazyLiquid={TOOL_PILL_GLASS}>
+        {#if syncIndicator}
+          <button
+            type="button"
+            class="tool sync-dot-btn"
+            class:is-syncing={syncIndicator.state === 'syncing'}
+            class:is-error={syncIndicator.state === 'error'}
+            class:is-warn={syncIndicator.state === 'warn'}
+            class:is-offline={syncIndicator.state === 'offline'}
+            title={syncIndicator.label}
+            aria-label={syncIndicator.label}
+            onclick={() => goToSettings('account')}
+          >
+            <span class="sync-dot" aria-hidden="true"></span>
+          </button>
+        {/if}
+        {#if !offline.online}
+          <span class="offline-badge" role="status" title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网">离线</span>
+        {/if}
+        <button type="button" class="tool" title="快速跳转与命令" aria-label="快速跳转与命令" onclick={() => (paletteOpen = true)}>
+          <Icon name="command" size={17} />
+        </button>
+        <a class="tool" href="#/notifications" title="消息提醒" aria-label="消息提醒" aria-current={route.name === 'notifications' ? 'page' : undefined}>
+          <Icon name="bell" size={17} />
+          {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+        </a>
+        <a class="tool" href="#/settings" title="设置" aria-label="设置" aria-current={currentSection === 'settings' ? 'page' : undefined}>
+          <Icon name="settings" size={17} />
+        </a>
+      </div>
+    </header>
+  {:else if !isReader}
     <header class="topbar">
       <div class="brand">
         <a href="#/" class="logo" aria-label="Learning OS 首页">
@@ -1267,10 +1504,114 @@
     </div>
   {/if}
 
-  <dialog bind:this={moreDialog} class="more-sheet" aria-label="更多功能">
+  {#if pendingUpdate && !updateDismissedThisRun}
+    <div class="desktop-update-wrap">
+      {#if updatePromptCollapsed}
+        <button
+          type="button"
+          class="desktop-update-ball lg"
+          use:lazyLiquid={{ radius: 23, bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true }}
+          aria-label={`Learning OS 有新版本 ${pendingUpdate.version}，展开更新提示`}
+          title={`Learning OS 有新版本 ${pendingUpdate.version}`}
+          onclick={() => rememberUpdateCollapsed(false)}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 20h14" />
+          </svg>
+          <span class="update-ball-dot" aria-hidden="true"></span>
+        </button>
+      {:else}
+        <div class="desktop-update-prompt lg" use:lazyLiquid={{ radius: 20 }} role="status" aria-live="polite">
+          <div class="update-prompt-head">
+            <span class="update-prompt-mark" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 20h14" />
+              </svg>
+            </span>
+            <strong class="update-prompt-title">Learning OS 有新版本 {pendingUpdate.version}</strong>
+            <button
+              type="button"
+              class="update-collapse-btn"
+              aria-label="把更新提示收成圆球"
+              title="收起"
+              onclick={() => rememberUpdateCollapsed(true)}
+            >
+              <Icon name="chevron-down" size={15} />
+            </button>
+          </div>
+
+          {#if updateNotesOpen}
+            <div class="update-notes">{pendingUpdate.notes || '这一版没有填写更新说明。'}</div>
+          {/if}
+
+          {#if updateStage === 'downloading' || updateStage === 'confirm' || updateStage === 'installing'}
+            <div class="update-progress-row">
+              <div
+                class="update-progress-track"
+                role="progressbar"
+                aria-label="正在下载更新"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={updateProgressTotal > 0 ? updatePercent() : undefined}
+              >
+                <i
+                  class:is-indeterminate={updateProgressTotal <= 0}
+                  style="width: {updateProgressTotal > 0 ? Math.max(4, updatePercent()) : 30}%"
+                ></i>
+              </div>
+              <span class="update-progress-text">
+                {#if updateStage === 'downloading'}
+                  {updateProgressTotal > 0 ? `正在下载更新… ${updatePercent()}%` : '正在下载更新…'}
+                {:else if updateStage === 'confirm'}
+                  下载完成
+                {:else}
+                  正在安装并重启…
+                {/if}
+              </span>
+            </div>
+          {/if}
+
+          {#if updateStage === 'confirm'}
+            <p class="update-confirm-note">将关闭并安装，学习数据不受影响。</p>
+            <div class="update-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick={confirmDesktopInstall}><Icon name="rotate" size={16} />确认安装并重启</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={cancelDesktopInstall}>取消</button>
+            </div>
+          {:else if updateStage === 'installing'}
+            <p class="update-confirm-note">正在安装并自动重启，请稍候…</p>
+          {:else if updateStage === 'error'}
+            <p class="update-error" role="alert">{updateError}</p>
+            <div class="update-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick={() => void beginDesktopUpdate()}>重试</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={dismissDesktopUpdateForRun}>稍后</button>
+            </div>
+          {:else if updateStage === 'downloading'}
+            <p class="update-confirm-note">下载完成后会请你确认再安装。</p>
+          {:else if updateStage === 'idle'}
+            <div class="update-actions">
+              <button
+                type="button"
+                class="update-notes-toggle"
+                aria-expanded={updateNotesOpen}
+                onclick={() => (updateNotesOpen = !updateNotesOpen)}
+              >
+                {updateNotesOpen ? '收起更新内容' : '查看更新内容'}
+              </button>
+              <span class="update-actions-spacer"></span>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={dismissDesktopUpdateForRun}>稍后</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick={() => void beginDesktopUpdate()}><Icon name="sync" size={16} />现在更新</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  <dialog bind:this={moreDialog} class="more-sheet" aria-label="更多功能" tabindex="-1"
+    onclose={() => (document.activeElement as HTMLElement | null)?.blur()}>
     <div class="sheet-title">
       <strong>更多功能</strong>
-      <button class="icon-btn" aria-label="关闭" onclick={() => moreDialog.close()}><Icon name="close" /></button>
+      <button class="sheet-close" aria-label="关闭" onclick={() => moreDialog.close()} use:lazyLiquid={LOGO_BALL_GLASS}><Icon name="close" /></button>
     </div>
     <div class="group-label">随手</div>
     <div class="sheet-links">
@@ -1314,7 +1655,7 @@
       class="tab-item"
       class:is-active={currentSection === 'utility' || currentSection === 'settings'}
       aria-haspopup="dialog"
-      onclick={() => moreDialog.showModal()}
+      onclick={openMoreSheet}
     >
       <span class="tab-icon-wrap">
         <Icon name="more" size={19} />
@@ -1517,18 +1858,249 @@
     background: var(--surface-subtle, var(--paper));
   }
 
+  /* Round 3: desktop auto-update prompt (liquid glass, bottom-right, collapses to a ball). */
+  .desktop-update-wrap {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 65;
+    display: flex;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+  .desktop-update-wrap > * {
+    pointer-events: auto;
+  }
+  .desktop-update-ball {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 0;
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .update-ball-dot {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-cyan);
+    box-shadow: 0 0 0 2px var(--paper-2, #fff);
+  }
+  .desktop-update-prompt {
+    width: min(360px, calc(100vw - 32px));
+    padding: 14px 16px;
+    border-radius: 20px;
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 74%, transparent);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .update-prompt-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .update-prompt-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--primary-wash);
+    color: var(--brass-ink);
+  }
+  .update-prompt-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .update-collapse-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    flex: none;
+  }
+  .update-collapse-btn:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .update-notes {
+    max-height: 160px;
+    overflow: auto;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--mat-well, color-mix(in srgb, var(--ink) 5%, transparent));
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .update-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .update-actions-spacer {
+    flex: 1;
+  }
+  .update-notes-toggle {
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--brass-ink);
+    padding: 4px 2px;
+    border-radius: 6px;
+  }
+  .update-notes-toggle:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .update-progress-row {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .update-progress-track {
+    height: 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+    overflow: hidden;
+  }
+  .update-progress-track i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-cyan);
+    transition: width 160ms linear;
+  }
+  .update-progress-track i.is-indeterminate {
+    animation: update-indeterminate 1.1s ease-in-out infinite;
+  }
+  @keyframes update-indeterminate {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(360%); }
+  }
+  .update-progress-text {
+    font-size: 12px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .update-confirm-note {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+  .update-error {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--danger);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .update-progress-track i.is-indeterminate {
+      animation: none;
+      opacity: 0.6;
+    }
+  }
+  @media (max-width: 900px) {
+    .desktop-update-wrap {
+      right: 12px;
+      bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* E1: 「更多」 is a whole card floating in the window, all four corners round, never cut off. */
   .more-sheet {
-    margin: auto auto 0;
-    width: min(100%, 540px);
-    max-width: 100%;
+    margin: auto;
+    width: min(540px, calc(100% - 32px));
+    max-width: none;
+    max-height: calc(100dvh - var(--titlebar-h, 0px) - 32px);
+    overflow-y: auto;
     border: none;
-    border-radius: 20px 20px 0 0;
+    border-radius: 26px;
     background: var(--paper-2);
     color: var(--ink);
-    padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+    padding: 18px 22px 22px;
+    box-shadow: 0 24px 60px -20px rgba(19, 57, 106, 0.45);
   }
+  .more-sheet:focus { outline: none; }
   .more-sheet::backdrop { background: #101e3466; }
   .sheet-title { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+  .sheet-close {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--ink);
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
+  }
+  .sheet-close:hover { --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent); }
+
+  /* E1: the narrow window's top — a logo ball and a tool pill floating in clear glass. */
+  .compact-top {
+    position: sticky;
+    top: var(--titlebar-h, 0px);
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px var(--page-gutter, 18px) 6px;
+    pointer-events: none;
+  }
+  .logo-ball, .tool-pill { pointer-events: auto; }
+  .logo-ball, .tool-pill { --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent); }
+  .logo-ball {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--color-cyan);
+    text-decoration: none;
+  }
+  .logo-ball svg { translate: -1px -1px; }
+  .logo-ball:hover { --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent); }
+  .tool-pill {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 99px;
+  }
+  .tool {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .tool:hover { background: color-mix(in srgb, var(--paper-2) 70%, transparent); color: var(--ink); }
+  .tool[aria-current] { background: var(--primary-wash); color: var(--green-700); }
+  .tool b { position: absolute; top: 0; right: -2px; font-size: 9px; padding: 0 4px; border-radius: 20px; color: var(--btn-fg); background: var(--btn-bg); }
+  .tool-pill .offline-badge { padding: 0 6px; }
   .more-sheet .group-label { padding: 16px 0 4px; }
   .sheet-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .sheet-links .destination { padding-inline: 10px; gap: 8px; background: var(--paper); }
@@ -1618,7 +2190,23 @@
     .tab-icon-wrap {
       position: relative;
       display: inline-flex;
+      isolation: isolate;
     }
+
+    /* E1: the chosen tab gets a centred pale-blue pill behind its icon instead of an edge-to-edge
+       box; keyboard focus rings that same pill. */
+    .tab-icon-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -4px -15px;
+      z-index: -1;
+      border-radius: 99px;
+      background: transparent;
+      transition: background-color 180ms ease;
+    }
+    .tab-item.is-active .tab-icon-wrap::before { background: var(--primary-wash); }
+    .tab-item:focus-visible { outline: none; }
+    .tab-item:focus-visible .tab-icon-wrap::before { box-shadow: 0 0 0 2px var(--accent); }
 
     .tab-badge {
       position: absolute;

@@ -335,7 +335,7 @@
     <label class="v-field">老师划的范围<textarea bind:value={fScope} rows="3" placeholder="比如：第 1–6 章，4.3 节不考；大题偏重随机变量函数的分布"></textarea></label>
     <label class="v-field">目标（可不填）<input bind:value={fGoal} placeholder="比如：85 分以上 / 先保证及格" /></label>
     <div class="v-actions">
-      <button type="submit" class="btn btn-primary">{submitLabel}</button>
+      <button type="submit" class="btn btn-primary"><Icon name="check" size={16} />{submitLabel}</button>
       <button type="button" class="btn btn-ghost" onclick={onCancel}>取消</button>
     </div>
   </form>
@@ -346,7 +346,7 @@
 {:else if planId && !plan}
   <div class="v-page">
     <div class="v-empty"><strong>找不到这场考试</strong>它可能已经被删除了。</div>
-    <button type="button" class="btn" onclick={() => onNavigate('/exam')}>返回备考</button>
+    <button type="button" class="btn" onclick={() => onNavigate('/exam')}><Icon name="back" size={16} />返回备考</button>
   </div>
 {:else if plan}
   {@const left = daysLeft(plan.date)}
@@ -427,7 +427,7 @@
             <button type="button" class="btn btn-primary" disabled={busySheet !== null} onclick={() => makeSheet('outline')}>
               <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : latestSheet.outline ? '重新梳理考点与题型' : '梳理考点与题型'}
             </button>
-            {#if latestSheet.outline}<button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = latestSheet.outline!.id)}>查看上次的梳理</button>{/if}
+            {#if latestSheet.outline}<button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = latestSheet.outline!.id)}><Icon name="eye" size={16} />查看上次的梳理</button>{/if}
           </div>
         </section>
       {:else if plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock'}
@@ -535,7 +535,7 @@
             {/each}
           </ul>
         </div>
-        <button type="button" class="btn btn-sm" disabled={migrationBusy} onclick={migrateCandidates}>
+        <button type="button" class="btn btn-sm" disabled={migrationBusy} onclick={migrateCandidates}><Icon name="sync" size={16} />
           {migrationBusy ? '正在迁移…' : `确认迁移全部 ${migrationCandidates.length} 门课程`}
         </button>
       </section>

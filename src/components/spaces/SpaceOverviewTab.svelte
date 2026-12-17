@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import CourseExamCard from './CourseExamCard.svelte';
   import { type ExamPlan } from '../../lib';
   import {
@@ -212,14 +213,14 @@
               class="btn btn-primary"
               onclick={() => onOpenArticle(nextMaterial.id, nextMaterial.lastPage)}
             >
-              继续学习
+              <Icon name="play" size={16} />继续学习
             </button>
           </div>
         {:else}
           <div class="ov-empty">
             <p>这门课还没有待学资料。可以上传教材、讲义，或从书架关联已有材料。</p>
             <div class="ov-actions">
-              <button type="button" class="btn btn-primary" onclick={() => onOpenTab('materials')}>添加资料</button>
+              <button type="button" class="btn btn-primary" onclick={() => onOpenTab('materials')}><Icon name="plus" size={16} />添加资料</button>
             </div>
           </div>
         {/if}
@@ -252,7 +253,7 @@
           <div class="ov-empty compact">
             <p>把章节或资料拆成 2–3 个本周任务，课程就不会只在考试前才想起来。</p>
             <div class="ov-actions">
-              <button type="button" class="btn btn-sm" onclick={() => onOpenTab('plan')}>安排本周</button>
+              <button type="button" class="btn btn-sm" onclick={() => onOpenTab('plan')}><Icon name="calendar" size={16} />安排本周</button>
             </div>
           </div>
         {/if}
@@ -272,7 +273,7 @@
           <div class="ov-empty">
             <p>把课程目录拆成章节，再把关键概念放进去。后面的任务、错题和复习都会挂在这些点上。</p>
             <div class="ov-actions">
-              <button type="button" class="btn btn-sm" onclick={() => onOpenTab('knowledge')}>建立章节树</button>
+              <button type="button" class="btn btn-sm" onclick={() => onOpenTab('knowledge')}><Icon name="columns" size={16} />建立章节树</button>
             </div>
           </div>
         {:else}
@@ -319,8 +320,8 @@
           </div>
         </div>
         <div class="ov-actions">
-          <button type="button" class="btn btn-sm" onclick={reviewFlashcards}>复习闪卡</button>
-          <button type="button" class="btn btn-sm" onclick={() => onOpenTab('wrongs')}>看错题</button>
+          <button type="button" class="btn btn-sm" onclick={reviewFlashcards}><Icon name="review" size={16} />复习闪卡</button>
+          <button type="button" class="btn btn-sm" onclick={() => onOpenTab('wrongs')}><Icon name="exam" size={16} />看错题</button>
         </div>
       </section>
     </div>

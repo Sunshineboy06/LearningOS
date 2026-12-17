@@ -154,7 +154,7 @@
         </div>
       </div>
 
-      <a class="btn btn-primary exam-go" href={`#/exam/${encodeURIComponent(selected.id)}`}>继续备考</a>
+      <a class="btn btn-primary exam-go" href={`#/exam/${encodeURIComponent(selected.id)}`}><Icon name="exam" size={16} />继续备考</a>
     </div>
   </section>
 {/if}

@@ -1960,3 +1960,14 @@ export interface ProofreadOptions {
   signal?: AbortSignal;
   onProgress?: (p: ProofreadProgress) => void;
 }
+
+// ---------- desktop auto-update (Round 3) ----------
+
+/** A newer desktop release announced by the updater endpoint. */
+export interface DesktopUpdate {
+  version: string;
+  /** Release notes (简体中文, may span several lines). */
+  notes: string;
+  /** RFC 3339 publish date, when the endpoint provided one. */
+  date?: string;
+}

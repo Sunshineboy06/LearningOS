@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   import { listenForBookmarklet } from '../lib';
 
   interface Props {
@@ -53,7 +54,7 @@
       <h1 class="title">导入未能完成</h1>
       <p class="alert alert-error" role="alert">{errorMessage}</p>
       <div class="actions">
-        <button type="button" class="btn btn-primary" onclick={onGoLibrary}>返回书架</button>
+        <button type="button" class="btn btn-primary" onclick={onGoLibrary}><Icon name="back" size={16} />返回书架</button>
       </div>
     {:else}
       <h1 class="title">尚未收到网页内容</h1>
@@ -64,8 +65,8 @@
         部分网站会限制脚本向外部窗口发送数据；如果多次超时，建议直接复制网页正文到书架粘贴导入。
       </p>
       <div class="actions">
-        <button type="button" class="btn btn-primary" onclick={onGoSettings}>去安装小书签</button>
-        <button type="button" class="btn" onclick={onGoLibrary}>返回书架</button>
+        <button type="button" class="btn btn-primary" onclick={onGoSettings}><Icon name="bookmark" size={16} />去安装小书签</button>
+        <button type="button" class="btn" onclick={onGoLibrary}><Icon name="back" size={16} />返回书架</button>
       </div>
     {/if}
   </div>

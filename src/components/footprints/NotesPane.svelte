@@ -288,7 +288,7 @@
             <div class="proposal-head">
               <strong>{p.noteId ? `补充到《${titleOf[p.noteId] ?? p.title}》` : `新建《${p.title}》`}</strong>
               <span class="spacer"></span>
-              <button type="button" class="btn btn-sm btn-primary" onclick={() => applyNoteProposal(p.id)}>确认补充</button>
+              <button type="button" class="btn btn-sm btn-primary" onclick={() => applyNoteProposal(p.id)}><Icon name="check" size={16} />确认补充</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => dismissNoteProposal(p.id)}>不要</button>
             </div>
             <div class="preview small"><SafeMarkdown source={p.appendMarkdown} compact={true} /></div>

@@ -187,7 +187,7 @@
                 {#if r.feedbackMarkdown}
                   <SafeMarkdown source={r.feedbackMarkdown} compact={true} />
                 {:else}
-                  <button type="button" class="btn btn-sm" disabled={busy === r.id || !aiReady()} onclick={() => feedback(r.id)}>
+                  <button type="button" class="btn btn-sm" disabled={busy === r.id || !aiReady()} onclick={() => feedback(r.id)}><Icon name="sparkles" size={16} />
                     {busy === r.id ? '复盘中…' : '让 AI 复盘'}
                   </button>
                 {/if}

@@ -230,10 +230,10 @@
                 <button type="button" class="btn btn-sm" onclick={() => setStatus(item, 'understood')}>懂了</button>
               {/if}
               {#if item.status !== 'verified'}
-                <button type="button" class="btn btn-sm btn-primary" onclick={() => setStatus(item, 'verified')}>能独立做对了</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick={() => setStatus(item, 'verified')}><Icon name="check" size={16} />能独立做对了</button>
               {/if}
               {#if item.status !== 'open'}
-                <button type="button" class="btn btn-sm btn-ghost" onclick={() => setStatus(item, 'open')}>还没懂</button>
+                <button type="button" class="btn btn-sm btn-ghost" onclick={() => setStatus(item, 'open')}><Icon name="question" size={16} />还没懂</button>
               {/if}
               <select class="v-input gap-select" value={item.gapKind ?? ''} onchange={(e) => setGap(item, e)} aria-label="卡点类型">
                 <option value="" disabled>卡在哪？</option>

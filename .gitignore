@@ -13,6 +13,13 @@ scripts/.cache/
 release/
 launcher/*.exe
 
+# official website build output (website:build)
+website/dist/
+
+# updater signing keys must never be committed
+*.key
+.learningos-keys/
+
 # other agents' local scratch (chat attachments, plans)
 .codex-attachments/
 .zcode/

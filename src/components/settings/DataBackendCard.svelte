@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import {
     getDataBackendStatus,
     LOCAL_SERVICE_PORT,
@@ -100,14 +101,14 @@
       </p>
     {:else}
       <div class="v-actions">
-        <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={migrate}>
+        <button type="button" class="btn btn-primary btn-sm" disabled={busy} onclick={migrate}><Icon name="sync" size={16} />
           {busy ? '迁移中…' : status.migratedAt ? '重新迁移一次' : '把浏览器里的数据迁过去'}
         </button>
         {#if busy}<button type="button" class="btn btn-sm" onclick={() => abort?.abort()}>停止</button>{/if}
         {#if status.kind === 'indexeddb' && status.migratedAt}
-          <button type="button" class="btn btn-sm" disabled={busy} onclick={() => switchTo('local-service')}>改用本地数据服务</button>
+          <button type="button" class="btn btn-sm" disabled={busy} onclick={() => switchTo('local-service')}><Icon name="sync" size={16} />改用本地数据服务</button>
         {:else if status.kind === 'local-service'}
-          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => switchTo('indexeddb')}>改回浏览器存储</button>
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => switchTo('indexeddb')}><Icon name="sync" size={16} />改回浏览器存储</button>
         {/if}
       </div>
       <p class="section-desc">迁移只复制，不删除浏览器里的原数据；核对一致之后才建议切换。</p>

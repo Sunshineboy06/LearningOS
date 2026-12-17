@@ -797,7 +797,7 @@
             statusFilter = 'all';
             search = '';
           }}
-        >
+        ><Icon name="columns" size={16} />
           显示全部知识点
         </button>
       {/if}
@@ -860,8 +860,8 @@
                   class="btn btn-ghost btn-sm"
                   title="添加子知识点"
                   onclick={() => openCreateModal(row.kp.id)}
-                >
-                  + 子项
+                ><Icon name="plus" size={16} />
+                  子项
                 </button>
                 <button
                   type="button"
@@ -936,7 +936,7 @@
                       type="button"
                       class="btn btn-danger btn-sm"
                       onclick={() => handleDelete(row.kp)}
-                    >
+                    ><Icon name="trash" size={16} />
                       确认软删
                     </button>
                     <button
@@ -1040,7 +1040,7 @@
 
         <div class="modal-foot">
           <button type="button" class="btn btn-sm" onclick={() => (showModal = false)}>取消</button>
-          <button type="submit" class="btn btn-primary btn-sm" disabled={savingForm}>
+          <button type="submit" class="btn btn-primary btn-sm" disabled={savingForm}><Icon name="check" size={16} />
             {savingForm ? '保存中…' : editingPoint ? '保存修改' : '确认创建'}
           </button>
         </div>

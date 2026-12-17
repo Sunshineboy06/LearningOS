@@ -16,7 +16,17 @@ Claude). **Only touch files you own.**
 | **Coordinator + UI** (Claude) | `tools/**`, `.team/**`, `src/test-setup.ts`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `svelte.config.js`, `AGENTS.md`, `docs/**` (except `docs/reports/`, `docs/requests/`), **`src/lib/types.ts`, `src/lib/index.ts`, `src/lib/contract.test.ts`**; UI: `src/App.svelte`, `src/main.ts`, `src/views/**`, `src/components/**`, `src/styles/**`, `index.html`, `public/**` except `public/dict/**`, `launcher/**` |
 | **Core / "backend"** (Codex) | `src/lib/**` except the three coordinator files above, `scripts/**`, `public/dict/**`, `server/**` (local data service, new in core-V2), `src-tauri/**` (when core-V3 is approved) |
 
-**Round 2 (2026-12-18, until the coordinator closes it):** all remaining work (D1, D2, F1–F4, L1, L2, L4, and the
+**Round 3 (2026-12-18, DeepSeek):** two tasks, both assigned to DeepSeek by the user: desktop auto-update
+(`docs/tasks/updater.md`) and the official website (`docs/tasks/website.md`, designed from
+`docs/design/website.md`; its visual style must match the app exactly). For these tasks DeepSeek may edit
+the files each task sheet names, including `src-tauri/**`, `src/lib/desktop-update.ts`, the listed
+additions to `src/lib/index.ts` / `types.ts`, `package.json` / lock files (only the four updater
+dependencies and the two `website:*` scripts), `.gitignore`, `scripts/release-desktop.mjs` and `website/**`.
+The updater's one network exception is described in `docs/tasks/updater.md` §3. Never create, read or
+commit the real signing private key, and never touch Cloudflare or other cloud credentials. The website
+mockup needs the user's confirmation before any site code is written.
+
+**Round 2 (2026-12-18, closed; all items accepted):** all remaining work (D1, D2, F1–F4, L1, L2, L4, and the
 acceptance of B5/B6/C1–C3) is specified in `docs/tasks/round2-plan.md`. Codex does core work, DeepSeek
 does UI, and each **accepts the other's work**; nobody accepts their own. File ownership for this round
 is section 7 of that plan and overrides the table above where they differ. The pre-approved contract

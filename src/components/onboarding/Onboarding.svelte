@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   // C1 + C2: the first-run guide. Step one asks what the user needs most and gets them to a
   // usable state in one move; step two offers to set up AI (skippable). Both steps can be skipped.
   import { onMount, tick } from 'svelte';
@@ -206,7 +207,7 @@
           <input class="field-input" data-autofocus placeholder="比如：概率论" maxlength="40" bind:value={courseName} />
         </label>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
-        <button type="submit" class="btn btn-primary wide" disabled={busy}>
+        <button type="submit" class="btn btn-primary wide" disabled={busy}><Icon name="plus" size={16} />
           {busy ? '正在创建…' : '创建课程并添加资料'}
         </button>
       </form>
@@ -242,7 +243,7 @@
           <input class="field-input" type="date" bind:value={examDate} />
         </label>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
-        <button type="submit" class="btn btn-primary wide" disabled={busy}>
+        <button type="submit" class="btn btn-primary wide" disabled={busy}><Icon name="exam" size={16} />
           {busy ? '正在创建…' : '创建并去备考'}
         </button>
       </form>
@@ -255,7 +256,7 @@
       <div class="ai">
         <AiSetup onSaved={() => (aiReady = aiConfigured())} />
       </div>
-      <button type="button" class="btn wide" class:btn-primary={aiReady} data-autofocus onclick={finish}>
+      <button type="button" class="btn wide" class:btn-primary={aiReady} data-autofocus onclick={finish}>{#if aiReady}<Icon name="play" size={16} />{/if}
         {aiReady ? '好了，开始吧' : '以后再说'}
       </button>
       <p class="note">

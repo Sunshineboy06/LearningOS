@@ -445,7 +445,7 @@
               categoryFilter = 'all';
               search = '';
             }}
-          >
+          ><Icon name="rotate" size={16} />
             重置筛选
           </button>
         </div>
@@ -590,7 +590,7 @@
                   class="btn btn-danger btn-sm"
                   disabled={busy}
                   onclick={() => handleDeleteSpace(sp)}
-                >
+                ><Icon name="trash" size={16} />
                   确认移入回收站
                 </button>
                 <button
@@ -609,7 +609,7 @@
                 class="btn btn-primary btn-sm enter-btn"
                 onclick={() => onOpenSpace(sp.id)}
               >
-                进入课程
+                <Icon name="lesson" size={16} />进入课程
               </button>
               <div class="card-foot-icons">
                 <button
@@ -715,7 +715,7 @@
 
         <div class="form-field">
           {#if editingSpace}
-            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview')}>设置考试</button>
+            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview')}><Icon name="exam" size={16} />设置考试</button>
           {:else}
             <p>创建后，在课程总览里添加考试。</p>
           {/if}
@@ -739,7 +739,7 @@
 
         <div class="modal-foot">
           <button type="button" class="btn btn-sm" onclick={() => (showModal = false)}>取消</button>
-          <button type="submit" class="btn btn-primary btn-sm" disabled={saving}>
+          <button type="submit" class="btn btn-primary btn-sm" disabled={saving}><Icon name="check" size={16} />
             {saving ? '保存中…' : editingSpace ? '保存修改' : '创建课程'}
           </button>
         </div>

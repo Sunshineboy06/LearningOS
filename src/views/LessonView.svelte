@@ -598,7 +598,7 @@
 {:else if !lesson}
   <div class="v-page">
     <div class="v-empty"><strong>找不到这节课</strong>它可能已经被删除了。</div>
-    <button type="button" class="btn" onclick={() => onNavigate('/spaces')}>返回课程</button>
+    <button type="button" class="btn" onclick={() => onNavigate('/spaces')}><Icon name="back" size={16} />返回课程</button>
   </div>
 {:else}
   <div class="workspace" class:no-rail={!showRail} class:no-companion={!showCompanion}>
@@ -634,7 +634,7 @@
       </div>
       <div class="ws-actions">
         {#if lesson.status === 'live'}
-          <button type="button" class="btn btn-sm" onclick={endLive}>下课了，去整理</button>
+          <button type="button" class="btn btn-sm" onclick={endLive}><Icon name="note" size={16} />下课了，去整理</button>
         {/if}
         <button type="button" class="icon-btn" aria-pressed={showRail} title="课程资料栏" onclick={() => (showRail = !showRail)}>
           <Icon name="panel-left" size={17} />
@@ -759,7 +759,7 @@
               {/each}
             </div>
             <input class="v-input" bind:value={markText} placeholder="哪里？比如：第二个等号怎么来的（可留空）" />
-            <button type="submit" class="btn btn-sm btn-primary">记一笔</button>
+            <button type="submit" class="btn btn-sm btn-primary"><Icon name="pen" size={16} />记一笔</button>
           </form>
 
           <h3 class="v-section-title">标记 <small>{openMarks.length} 处未解决</small></h3>
@@ -772,7 +772,7 @@
                   <span class="v-chip">{MARK_KINDS.find((k) => k.id === m.kind)?.label}</span>
                   <span class="mark-text">{m.text}</span>
                   <span class="v-row-aside">{time(m.createdAt)}</span>
-                  <button type="button" class="btn btn-sm btn-ghost" onclick={() => updateLessonMark(m.id, { resolved: !m.resolved })}>
+                  <button type="button" class="btn btn-sm btn-ghost" onclick={() => updateLessonMark(m.id, { resolved: !m.resolved })}><Icon name="check" size={16} />
                     {m.resolved ? '重新打开' : '弄懂了'}
                   </button>
                   <button type="button" class="icon-btn tiny" aria-label="删除标记" onclick={() => deleteLessonMark(m.id)}>
@@ -848,7 +848,7 @@
                   </span>
                   {#if a.kind === 'board' || a.kind === 'photo'}
                     <button type="button" class="btn btn-sm" disabled={processing[a.id] || a.verified}
-                      title={a.verified ? '已核对过，为避免覆盖你的核对结果不再重新识别' : undefined} onclick={() => processAsset(a)}>
+                      title={a.verified ? '已核对过，为避免覆盖你的核对结果不再重新识别' : undefined} onclick={() => processAsset(a)}><Icon name="sparkles" size={16} />
                       {processing[a.id] ? '识别中…' : a.verified ? '已核对' : a.processState === 'done' ? '重新识别' : '识别公式'}
                     </button>
                     <button type="button" class="btn btn-sm btn-ghost" onclick={() => { boardId = a.id; pane = 'board'; }}>对照</button>
@@ -861,9 +861,9 @@
                       {#if !a.verified && aiReady()}
                         <button type="button" class="btn btn-sm" disabled={processing[a.id]}
                           title="用你配置的 AI 改正同音错字，只发送文字，不发送录音。旧版会放进回收站"
-                          onclick={() => void proofread(a)}>{a.proofreadAt ? '再校对一次' : 'AI 校对'}</button>
+                          onclick={() => void proofread(a)}><Icon name="sparkles" size={16} />{a.proofreadAt ? '再校对一次' : 'AI 校对'}</button>
                       {/if}
-                      <button type="button" class="btn btn-sm btn-ghost" disabled={processing[a.id]} onclick={() => processAsset(a)}>整理分段</button>
+                      <button type="button" class="btn btn-sm btn-ghost" disabled={processing[a.id]} onclick={() => processAsset(a)}><Icon name="note" size={16} />整理分段</button>
                     {/if}
                   {:else if a.kind === 'audio'}
                     {@const job = transcribing[a.id]}
@@ -871,11 +871,11 @@
                       <span class="transcribe-status" role="status">{transcribeLabel(job)}</span>
                       <button type="button" class="btn btn-sm btn-ghost" onclick={() => transcribeAborts.get(a.id)?.abort()}>取消</button>
                     {:else if asrReady}
-                      <button type="button" class="btn btn-sm" onclick={() => void transcribe(a)}>
+                      <button type="button" class="btn btn-sm" onclick={() => void transcribe(a)}><Icon name="mic" size={16} />
                         {localTranscriptOf(a) ? '重新转写' : '本地转写'}
                       </button>
                     {:else}
-                      <a class="btn btn-sm btn-ghost" href="#/settings?tab=local" title="在设置里安装语音转写功能包后，可以在本机把录音转成文字">安装转写功能包</a>
+                      <a class="btn btn-sm btn-ghost" href="#/settings?tab=local" title="在设置里安装语音转写功能包后，可以在本机把录音转成文字"><Icon name="mic" size={16} />安装转写功能包</a>
                     {/if}
                   {/if}
                   <button type="button" class="icon-btn tiny" aria-label="删除素材" onclick={() => deleteLessonAsset(a.id)}>
@@ -930,14 +930,14 @@
                   <div class="v-actions">
                     {#if selectedBoard.verified}
                       <span class="v-chip is-ok">已核对</span>
-                      <button type="button" class="btn btn-sm" disabled={!boardDirty} onclick={() => saveBoard()}>保存修改</button>
-                      <button type="button" class="btn btn-sm btn-ghost" onclick={() => saveBoard(false)}>撤销核对</button>
+                      <button type="button" class="btn btn-sm" disabled={!boardDirty} onclick={() => saveBoard()}><Icon name="check" size={16} />保存修改</button>
+                      <button type="button" class="btn btn-sm btn-ghost" onclick={() => saveBoard(false)}><Icon name="rotate" size={16} />撤销核对</button>
                       <span class="v-hint">已核对的板书不再重新识别，免得覆盖你的核对结果。</span>
                     {:else}
-                      <button type="button" class="btn btn-sm" disabled={processing[selectedBoard.id]} onclick={() => processAsset(selectedBoard!)}>
+                      <button type="button" class="btn btn-sm" disabled={processing[selectedBoard.id]} onclick={() => processAsset(selectedBoard!)}><Icon name="sparkles" size={16} />
                         {processing[selectedBoard.id] ? '识别中…' : selectedBoard.processState === 'done' ? '重新识别' : '识别公式'}
                       </button>
-                      <button type="button" class="btn btn-sm" disabled={!boardDirty} onclick={() => saveBoard()}>保存修改</button>
+                      <button type="button" class="btn btn-sm" disabled={!boardDirty} onclick={() => saveBoard()}><Icon name="check" size={16} />保存修改</button>
                       <button type="button" class="btn btn-sm btn-primary" onclick={() => saveBoard(true)}>
                         <Icon name="check" size={13} />核对无误
                       </button>
@@ -958,14 +958,14 @@
               <button type="button" class="btn btn-sm" onclick={() => { notesText = lesson!.notesMarkdown ?? ''; editingNotes = true; }}>
                 <Icon name="pen" size={13} />编辑
               </button>
-              <button type="button" class="btn btn-sm btn-ghost" onclick={organize} disabled={organizing}>重新合流一份草稿</button>
+              <button type="button" class="btn btn-sm btn-ghost" onclick={organize} disabled={organizing}><Icon name="rotate" size={16} />重新合流一份草稿</button>
             </div>
             <article class="notes"><SafeMarkdown source={lesson.notesMarkdown} /></article>
             {#if draft && draft !== lesson.notesMarkdown}
               <details class="draft-details">
                 <summary>新的整理草稿（还没替换笔记）</summary>
                 <textarea class="v-input draft-input" bind:value={draft} aria-label="整理草稿"></textarea>
-                <button type="button" class="btn btn-sm btn-primary" onclick={confirmDraft}>用草稿替换笔记</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick={confirmDraft}><Icon name="note" size={16} />用草稿替换笔记</button>
               </details>
             {/if}
           {:else if editingNotes}

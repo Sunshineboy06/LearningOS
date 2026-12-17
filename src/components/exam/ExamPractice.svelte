@@ -453,7 +453,7 @@
         可以点上面的按钮，从这些课堂的笔记、板书和提问里出题；也可以去课程题库手动加题或导入往年卷。
         <div class="v-actions">
           {#each plan.spaceIds as id (id)}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenSpace(id, 'exams')}>打开「{spaceName[id] ?? '课程'}」题库</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenSpace(id, 'exams')}><Icon name="exam" size={16} />打开「{spaceName[id] ?? '课程'}」题库</button>
           {/each}
         </div>
       </div>
@@ -482,7 +482,7 @@
           <input type="number" min="1" max={overview.questionCount} bind:value={diagCount} />
         </label>
         {#if resumeDiag}
-          <button type="button" class="btn btn-sm btn-ghost" onclick={resumeDiagnostic}>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={resumeDiagnostic}><Icon name="play" size={16} />
             继续上次没做完的（{resumeDiag.answers.length}/{resumeDiag.targetQuestionCount}）
           </button>
         {/if}
@@ -519,7 +519,7 @@
         <label class="inline-field">时长（分钟）<input type="number" min="5" max="300" step="5" bind:value={mockMinutes} /></label>
         <button type="button" class="btn btn-primary" disabled={busy} onclick={startMock}><Icon name="award" size={15} />组卷并开始计时</button>
         {#if resumeMock}
-          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={continueMock}>继续没交卷的那套</button>
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={continueMock}><Icon name="exam" size={16} />继续没交卷的那套</button>
         {/if}
       </div>
       <p class="v-hint">从范围内的题里组卷，错题优先，{plan.spaceIds.length > 1 ? '几门课的题会混在一起，' : ''}时间到自动交卷。</p>
@@ -535,7 +535,7 @@
         <QuestionInput question={diagQuestion} bind:value={answer} disabled={busy || graded !== null} tags={tagsFor(diagQuestion)} onSubmit={submitDiag} />
         {#if graded}
           {@render feedback(graded, diagQuestion)}
-          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={nextDiag}>{diagDone ? '看诊断结果' : '下一题'}</button></div>
+          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={nextDiag}><Icon name="play" size={16} />{diagDone ? '看诊断结果' : '下一题'}</button></div>
         {:else}
           <div class="v-actions"><button type="button" class="btn btn-primary" disabled={busy} onclick={submitDiag}>{busy ? '判分中…' : '提交'}</button></div>
         {/if}
@@ -549,7 +549,7 @@
             {/if}
             {#each diagResult.suggestions as s (s)}<p class="v-hint">{s}</p>{/each}
           {/if}
-          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}>回到诊断概览</button></div>
+          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}><Icon name="back" size={16} />回到诊断概览</button></div>
         </div>
       {/if}
     </div>
@@ -558,7 +558,7 @@
     <div class="runner">
       <div class="runner-head">
         <span>专项训练 · {Math.min(drillIndex + 1, drillItems.length)} / {drillItems.length} · 答对 {drillRight}</span>
-        <button type="button" class="btn btn-sm btn-ghost" onclick={closeRunner}>{drillFinished ? '返回' : '先练到这里'}</button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick={closeRunner}><Icon name="pause" size={16} />{drillFinished ? '返回' : '先练到这里'}</button>
       </div>
       {#if drillFinished}
         <div class="result">
@@ -566,14 +566,14 @@
           <p>答对 <strong>{drillRight}</strong> / {drillItems.length}。{drillRight < drillItems.length
             ? '答错的题已经记进错题本，过一天会再排进来。'
             : '同一道错题再答对一次就算攻克，之后不再排进来。'}</p>
-          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}>回到专项训练</button></div>
+          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}><Icon name="back" size={16} />回到专项训练</button></div>
         </div>
       {:else if drillItem}
         <QuestionInput question={drillItem.question} bind:value={answer} disabled={busy || graded !== null}
           tags={tagsFor(drillItem.question, [drillReason(drillItem)])} onSubmit={submitDrill} />
         {#if graded}
           {@render feedback(graded, drillItem.question)}
-          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={nextDrill}>{drillIndex + 1 >= drillItems.length ? '完成' : '下一题'}</button></div>
+          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={nextDrill}><Icon name="play" size={16} />{drillIndex + 1 >= drillItems.length ? '完成' : '下一题'}</button></div>
         {:else}
           <div class="v-actions"><button type="button" class="btn btn-primary" disabled={busy} onclick={submitDrill}>{busy ? '判分中…' : '提交'}</button></div>
         {/if}
@@ -587,7 +587,7 @@
         {#if !mockReport}
           <span class="timer" class:is-low={remaining < 5 * 60_000} role="timer" aria-label="剩余时间">{clock(remaining)}</span>
           <span>已答 {answeredCount} / {exam.items.length}</span>
-          <button type="button" class="btn btn-sm btn-ghost" onclick={closeRunner} title="答案已自动保存，之后可以继续">稍后继续</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={closeRunner} title="答案已自动保存，之后可以继续"><Icon name="close" size={16} />稍后继续</button>
         {:else}
           <button type="button" class="btn btn-sm btn-ghost" onclick={closeRunner}>返回</button>
         {/if}
@@ -604,7 +604,7 @@
             </ul>
           {/if}
           {#each mockReport.suggestions as s (s)}<p class="v-hint">{s}</p>{/each}
-          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}>回到模考</button></div>
+          <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}><Icon name="back" size={16} />回到模考</button></div>
         </div>
       {:else}
         <ol class="paper">

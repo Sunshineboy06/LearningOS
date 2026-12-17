@@ -704,6 +704,12 @@ export {
   onDesktopOpenCompanion // (cb) => unsubscribe   global Ctrl+Shift+J
 } from './desktop-api';
 
+// Desktop auto-update (Round 3, Tauri updater + process plugins).
+export {
+  checkDesktopUpdate, // () => Promise<DesktopUpdate | null>
+  installDesktopUpdate // (update, onProgress?) => Promise<void>
+} from './desktop-update';
+
 // Local model packs (V3b semantic search, V3c speech-to-text). Installed only on a user click.
 export {
   listLocalModels, // () => Promise<LocalModelStatus[]>

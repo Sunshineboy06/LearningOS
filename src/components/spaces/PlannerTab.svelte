@@ -556,7 +556,7 @@
 
       <div class="form-actions">
         <button type="button" class="btn btn-sm" onclick={() => (showCreateForm = false)}>取消</button>
-        <button type="submit" class="btn btn-primary btn-sm" disabled={creating}>
+        <button type="submit" class="btn btn-primary btn-sm" disabled={creating}><Icon name="check" size={16} />
           {creating ? '保存中…' : '保存任务'}
         </button>
       </div>
@@ -567,7 +567,7 @@
   <div class="week-nav">
     <div class="week-nav-left">
       <button type="button" class="btn btn-sm" onclick={() => shiftWeek(-7)}>上一周</button>
-      <button type="button" class="btn btn-sm" onclick={jumpToCurrentWeek}>回到本周</button>
+      <button type="button" class="btn btn-sm" onclick={jumpToCurrentWeek}><Icon name="back" size={16} />回到本周</button>
       <button type="button" class="btn btn-sm" onclick={() => shiftWeek(7)}>下一周</button>
     </div>
     {#if calendar}
@@ -856,7 +856,7 @@
                     type="button"
                     class="btn btn-ghost btn-sm"
                     onclick={() => handleMoveTask(task.id, todayStr)}
-                  >
+                  ><Icon name="calendar" size={16} />
                     移到今天
                   </button>
                 </div>

@@ -338,7 +338,7 @@
             activeTab = 'all';
             selectedType = '';
           }}
-        >
+        ><Icon name="bell" size={16} />
           查看全部提醒
         </button>
       {/if}

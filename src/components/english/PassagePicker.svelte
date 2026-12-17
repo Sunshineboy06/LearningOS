@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import { nextPracticePrompt, savePassageToShelf } from '../../lib';
 
   let { select }: { select: (id:string) => Promise<void> } = $props();
@@ -20,7 +21,7 @@
 
 <div class="v-actions">
   <select aria-label="短文难度" bind:value={level} disabled={busy}><option value="cet4">四级</option><option value="cet6">六级</option></select>
-  <button type="button" class="btn btn-sm" disabled={busy} onclick={pick}>来一篇短文</button>
+  <button type="button" class="btn btn-sm" disabled={busy} onclick={pick}><Icon name="sparkles" size={16} />来一篇短文</button>
   <span class="v-hint">内置原创，选用后自动加入书架</span>
 </div>
 {#if error}<p role="alert">{error}</p>{/if}

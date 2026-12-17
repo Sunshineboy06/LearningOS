@@ -28,7 +28,7 @@
     type TodayDigest
   } from '../lib';
   import AirSkyStage, { type AirSkyMood } from '../components/AirSkyStage.svelte';
-  import Icon from '../components/Icon.svelte';
+  import Icon, { type IconName } from '../components/Icon.svelte';
 
   const AIR_SKY_STORAGE_KEY = 'learningos.airSky';
   const AIR_SKY_OPTIONS: { id: AirSkyMood; label: string }[] = [
@@ -255,7 +255,7 @@
     };
   });
 
-  type Action = { title:string; label:string; open:()=>void; warm?:()=>void };
+  type Action = { title:string; label:string; icon:IconName; open:()=>void; warm?:()=>void };
   let actions = $derived.by(() => {
     if (!data) return [];
     const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
@@ -263,18 +263,18 @@
     const result: Action[] = [];
     if (exam && exam.days >= 0 && exam.days <= 14) result.push({
       title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
-      label: '继续备考', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
+      label: '继续备考', icon: 'exam', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
     });
-    if (due) result.push({ title: '待复习 ' + due + ' 项', label: '开始复习', open: onGoReview, warm: onPreloadReview });
-    const read = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
-      label: '继续阅读', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
-    if (!result.length) result.push(read || { title:'从一篇文章或一份讲义开始', label:'导入第一份资料', open:()=>onNavigate('/reading') });
+    if (due) result.push({ title: '待复习 ' + due + ' 项', label: '开始复习', icon: 'review', open: onGoReview, warm: onPreloadReview });
+    const read: Action | null = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
+      label: '继续阅读', icon: 'library', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
+    if (!result.length) result.push(read || { title:'从一篇文章或一份讲义开始', label:'导入第一份资料', icon:'upload', open:()=>onNavigate('/reading') });
     const question = digest?.revisit[0];
-    if (question) result.push({title:'这几个问题，现在能独立讲清楚吗？',label:'试着讲讲',
+    if (question) result.push({title:'这几个问题，现在能独立讲清楚吗？',label:'试着讲讲', icon:'question',
       open:()=>onNavigate('/footprints?inquiry=' + encodeURIComponent(question.id))});
-    if (task) result.push({title:'本周任务 · ' + task.title, label:'打开任务', open:()=>onOpenSpace(task.spaceId,'plan'), warm:onPreloadSpaces});
+    if (task) result.push({title:'本周任务 · ' + task.title, label:'打开任务', icon:'calendar', open:()=>onOpenSpace(task.spaceId,'plan'), warm:onPreloadSpaces});
     if (read && result[0] !== read) result.push(read);
-    if (!due && result.length < 4) result.push({title:'暂无到期复习',label:'查看复习',open:onGoReview,warm:onPreloadReview});
+    if (!due && result.length < 4) result.push({title:'暂无到期复习',label:'查看复习',icon:'review',open:onGoReview,warm:onPreloadReview});
     return result.slice(0,4);
   });
 </script>
@@ -372,13 +372,13 @@
         <div class="action" class:lead={i === 0}>
           <span>{action.title}</span>
           <button class="btn" class:btn-primary={i === 0} class:btn-ghost={i !== 0}
-            onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}>{action.label}</button>
+            onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}><Icon name={action.icon} size={16} />{action.label}</button>
         </div>
       {/each}
     {#if unavailable.length}
       <details class="tile-card" style="padding:12px 18px;margin-bottom:16px">
         <summary>缺原件 · {unavailable.length} 份资料未加入阅读安排</summary>
-        {#each unavailable as a}<button class="btn btn-sm" onclick={() => repairId = a.id}>{a.title} · 补回原件</button>{/each}
+        {#each unavailable as a}<button class="btn btn-sm" onclick={() => repairId = a.id}><Icon name="upload" size={16} />{a.title} · 补回原件</button>{/each}
       </details>
     {/if}
     </section>

@@ -488,7 +488,7 @@
 
       <div class="form-actions">
         <button type="button" class="btn btn-sm" onclick={() => (showCreateForm = false)}>取消</button>
-        <button type="submit" class="btn btn-primary btn-sm" disabled={creating}>
+        <button type="submit" class="btn btn-primary btn-sm" disabled={creating}><Icon name="check" size={16} />
           {creating ? '保存中…' : '保存记忆'}
         </button>
       </div>
@@ -545,7 +545,7 @@
                 disabled={candidateLocked}
                 title={candidateLocked ? '记忆 B 已锁定，请先解锁后再驳回' : '保留记忆 A 并驳回记忆 B'}
                 onclick={() => handleResolveConflictKeep(conflict, 'existing')}
-              >
+              ><Icon name="check" size={16} />
                 保留 A（驳回 B）
               </button>
               <button
@@ -554,14 +554,14 @@
                 disabled={existingLocked}
                 title={existingLocked ? '记忆 A 已锁定，请先解锁后再驳回' : '保留记忆 B 并驳回记忆 A'}
                 onclick={() => handleResolveConflictKeep(conflict, 'candidate')}
-              >
+              ><Icon name="check" size={16} />
                 保留 B（驳回 A）
               </button>
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
                 onclick={() => handleResolveConflictKeep(conflict, 'both')}
-              >
+              ><Icon name="check" size={16} />
                 两条均保留
               </button>
             </div>
@@ -753,7 +753,7 @@
                 class="btn btn-danger btn-sm"
                 disabled={busy}
                 onclick={() => handleDelete(m)}
-              >
+              ><Icon name="trash" size={16} />
                 确认删除
               </button>
               <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirmingDeleteId = null)}>

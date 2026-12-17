@@ -275,7 +275,7 @@
               type="button"
               class="btn btn-primary reveal-btn"
               onclick={() => (revealed = true)}
-            >
+            ><Icon name="eye" size={16} />
               显示释义 <span class="key-hint">Space</span>
             </button>
           </div>
@@ -363,7 +363,7 @@
               type="button"
               class="btn btn-primary reveal-btn"
               onclick={() => (revealed = true)}
-            >
+            ><Icon name="eye" size={16} />
               翻到背面 <span class="key-hint">Space</span>
             </button>
           </div>
@@ -403,11 +403,11 @@
       {#if tab === 'cards' && cardDueTotal === 0}
         <p class="done-title">当前没有到期的知识闪卡</p>
         <p class="done-desc">在阅读时用划词工具条的「摘录入库」或问答面板的「转成复习卡」，就能把重点变成闪卡。</p>
-        <button type="button" class="btn btn-primary" onclick={onGoLibrary}>去书架读文章</button>
+        <button type="button" class="btn btn-primary" onclick={onGoLibrary}><Icon name="library" size={16} />去书架读文章</button>
       {:else if totalSaved === 0 && cardDueTotal === 0}
         <p class="done-title">词本里还没有单词</p>
         <p class="done-desc">先去读一篇文章，点击并收藏不认识的词，之后就能按记忆曲线在这里复习。</p>
-        <button type="button" class="btn btn-primary" onclick={onGoLibrary}>去书架读文章</button>
+        <button type="button" class="btn btn-primary" onclick={onGoLibrary}><Icon name="library" size={16} />去书架读文章</button>
       {:else}
         <p class="done-title">
           {reviewedTotal > 0
@@ -417,7 +417,7 @@
         {#if nextDueAt !== null}
           <p class="done-desc">下一次复习时间：{formatDueDelta(nextDueAt)}</p>
         {/if}
-        <button type="button" class="btn btn-accent" onclick={onGoLibrary}>回书架继续阅读</button>
+        <button type="button" class="btn btn-accent" onclick={onGoLibrary}><Icon name="back" size={16} />回书架继续阅读</button>
       {/if}
     </div>
   {/if}
