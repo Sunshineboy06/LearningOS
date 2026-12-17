@@ -153,11 +153,12 @@
       const tab = params.get('tab');
       const inquiryId = params.get('inquiry') || undefined;
       const memoryId = params.get('memory') || undefined;
+      const noteId = params.get('note') || undefined;
       const parsedTab: FootprintsTab | undefined =
         tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' || tab === 'timeline' || tab === 'stats' ? tab : undefined;
       return {
         name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}),
-        ...(memoryId ? { memoryId } : {}), spaceId: params.get('space') || undefined
+        ...(memoryId ? { memoryId } : {}), ...(noteId ? { noteId } : {}), spaceId: params.get('space') || undefined
       };
     }
     if (clean.startsWith('/footprints/notes/')) {
@@ -187,6 +188,19 @@
     return { name: 'today' };
   }
 
+  // F1: the old statistics address now lives at 足迹 › 成长 › 学习数据. Rewrite the bar in
+  // place (no new history entry) so the address matches what is on screen.
+  function canonicalHash(hash: string): string {
+    const withoutHash = hash.replace(/^#/, '');
+    const path = (withoutHash.split('?')[0] || '/').replace(/\/+$/, '') || '/';
+    return path === '/analytics' ? '#/footprints?tab=stats' : hash;
+  }
+
+  function replaceLegacyHash(): void {
+    const target = canonicalHash(window.location.hash);
+    if (target !== window.location.hash) history.replaceState(null, '', target);
+  }
+
   function routeToHash(r: Route): string {
     if (r.name === 'today') return '/';
     if (r.name === 'library') return '/reading';
@@ -212,12 +226,12 @@
     if (r.name === 'english') return r.tab ? `/english?tab=${r.tab}` : '/english';
     if (r.name === 'exam') return r.id ? `/exam/${encodeURIComponent(r.id)}` : '/exam';
     if (r.name === 'footprints') {
-      if (r.noteId) return `/footprints/notes/${encodeURIComponent(r.noteId)}`;
       const params = new URLSearchParams();
       if (r.tab && r.tab !== 'questions') params.set('tab', r.tab);
       if (r.inquiryId) params.set('inquiry', r.inquiryId);
       if (r.spaceId) params.set('space', r.spaceId);
       if (r.memoryId) params.set('memory', r.memoryId);
+      if (r.noteId) params.set('note', r.noteId);
       const query = params.toString();
       return query ? `/footprints?${query}` : '/footprints';
     }
@@ -310,6 +324,8 @@
     initialRoute.name === 'settings' ? (initialRoute.focus ?? null) : null
   );
   let paletteOpen = $state(false);
+  // L2: the reader's focus mode tells the desktop shell to tuck away its titlebar.
+  let readerFocusMode = $state(false);
   let companionHint = $state(false);
   let companionHintTimer: ReturnType<typeof setTimeout> | undefined;
   function showCompanionHint() {
@@ -778,6 +794,12 @@
   let subTabs = $derived<SubTab[] | null>(
     isReader ? null : currentSection === 'english' ? englishTabs : currentSection === 'footprints' ? footprintTabs : null
   );
+  // L4: every top-level page reserves the same header band; tabbed sections fill it with tabs.
+  const BAND_ROUTES = new Set<Route['name']>([
+    'spaces', 'space-detail', 'english', 'library', 'sites', 'words', 'review',
+    'exam', 'footprints', 'search', 'settings', 'notifications'
+  ]);
+  let showPageBand = $derived(BAND_ROUTES.has(route.name));
 
   function warm(name: Route['name']) {
     if (name !== 'today') void preloadView(name);
@@ -801,6 +823,7 @@
     if ('scrollRestoration' in history) {
       history.scrollRestoration = 'manual';
     }
+    replaceLegacyHash();
 
     let alive = true;
     void ensureSampleArticle()
@@ -866,6 +889,7 @@
     }, 30_000);
 
     const onHashChange = () => {
+      replaceLegacyHash();
       void applyRoute(parseHash(window.location.hash));
     };
 
@@ -961,9 +985,14 @@
   });
 </script>
 
-<div class="app-shell" class:is-reader={isReader} class:has-titlebar={desktopShell}>
+<div
+  class="app-shell"
+  class:is-reader={isReader}
+  class:has-titlebar={desktopShell}
+  class:focus-titlebar-hidden={desktopShell && isReader && readerFocusMode}
+>
   {#if desktopShell}
-    <DesktopTitlebar />
+    <DesktopTitlebar focusHidden={isReader && readerFocusMode} />
   {/if}
   {#if showSolarJourney}
     <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
@@ -1039,26 +1068,32 @@
 
   <main class="main-area">
     {#if !isReader}<HydrationBanner />{/if}
-    {#if subTabs}
-      <nav class="reading-tabs" aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
-        {#each subTabs as tab (tab.key)}
-          <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
-            onmouseenter={() => warm(tab.name)} onfocus={() => warm(tab.name)}>
-            <Icon name={tab.icon} size={16} />{tab.label}
-          </a>
-        {/each}
-      </nav>
-      {#if currentSection === 'english' && activeSubTabKey !== 'english'}
-        <nav class="reading-tabs inner-tabs" aria-label="英语功能">
-          {#if activeSubTabKey === 'read'}
-            <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>书架</a>
-            <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>发现</a>
-          {:else}
-            <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>词本</a>
-            <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>背单词</a>
-          {/if}
-        </nav>
-      {/if}
+    {#if showPageBand}
+      <div class="page-band" class:has-tabs={subTabs !== null}>
+        {#if subTabs}
+          <nav class="reading-tabs" aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
+            <div class="tabs-primary">
+              {#each subTabs as tab (tab.key)}
+                <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
+                  onmouseenter={() => warm(tab.name)} onfocus={() => warm(tab.name)}>
+                  <Icon name={tab.icon} size={16} />{tab.label}
+                </a>
+              {/each}
+            </div>
+            {#if currentSection === 'english' && activeSubTabKey !== 'english'}
+              <div class="tabs-secondary" role="group" aria-label="英语功能">
+                {#if activeSubTabKey === 'read'}
+                  <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>书架</a>
+                  <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>发现</a>
+                {:else}
+                  <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>词本</a>
+                  <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>背单词</a>
+                {/if}
+              </div>
+            {/if}
+          </nav>
+        {/if}
+      </div>
     {/if}
     {#if route.name === 'today'}
       <TodayView
@@ -1089,6 +1124,7 @@
         onBack={() => navigate(readerOrigin.hash)}
         onGoSettings={goToSettings}
         onOpenSpace={openSpace}
+        onFocusModeChange={(on: boolean) => (readerFocusMode = on)}
       />
     {:else if route.name === 'spaces' && LoadedSpaces}
       <LoadedSpaces onGoCards={() => navigate('/review?tab=cards')} onOpenSpace={openSpace} create={route.create} />
@@ -1306,6 +1342,10 @@
   .app-shell.has-titlebar {
     padding-top: var(--titlebar-h);
   }
+  /* L2: focus mode gives the reading surface the very top of the window. */
+  .app-shell.has-titlebar.focus-titlebar-hidden {
+    padding-top: 0;
+  }
   .app-shell:not(.is-reader) {
     padding-left: var(--side);
     --content-max: 1280px;
@@ -1373,9 +1413,23 @@
   .destination[aria-current] { background: var(--primary-wash); color: var(--green-700); font-weight: 650; }
   .destination b { margin-left: auto; padding: 0 7px; color: var(--btn-fg); background: var(--btn-bg); font-size: 11px; border-radius: 20px; }
   .utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
-  .reading-tabs { width: 100%; max-width: var(--content-max); padding: 22px var(--page-gutter) 0; margin: auto; gap: 24px; }
+  .page-band {
+    width: 100%;
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: 0 var(--page-gutter);
+    height: var(--page-band-h, 56px);
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .reading-tabs { width: 100%; height: 100%; padding: 0; margin: 0; gap: 22px; }
+  .tabs-primary { display: flex; align-items: center; gap: 22px; height: 100%; }
   .reading-tabs a { color: var(--ink-2); font-size: 14px; gap: 7px; padding: 10px 0; border-bottom: 2px solid transparent; }
   .reading-tabs a[aria-current], .reading-tabs a:hover { color: var(--green-700); border-color: currentColor; font-weight: 600; }
+  .tabs-secondary { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .tabs-secondary a { padding: 5px 12px; border: 0; border-radius: 10px; font-size: 13px; }
+  .tabs-secondary a[aria-current] { background: var(--green-wash); }
   .main-area {
     position: relative;
     flex: 1;
@@ -1490,7 +1544,7 @@
 
   @media print {
     .app-shell:not(.is-reader) { padding-left: 0; }
-    .reading-tabs { display: none; }
+    .page-band { display: none; }
   }
   @media (min-width: 720px) {
     .is-reader .bottom-tabs { display: none; }
@@ -1518,8 +1572,12 @@
     .destination b { position: absolute; top: 0; right: -4px; font-size: 9px; padding: 0 4px; }
     .main-area { padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom)); }
     .update-toast, .companion-hint { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
-    .reading-tabs { padding-top: 10px; justify-content: space-around; gap: 4px; }
-    .reading-tabs a { font-size: 13px; gap: 4px; }
+    .page-band { padding: 0 12px; }
+    .reading-tabs { gap: 6px; }
+    .tabs-primary { gap: 14px; }
+    .reading-tabs a { font-size: 13px; gap: 4px; padding: 8px 0; }
+    .tabs-secondary { gap: 2px; }
+    .tabs-secondary a { padding: 4px 8px; font-size: 12px; }
     .bottom-tabs {
       position: fixed;
       left: 0;
@@ -1594,7 +1652,4 @@
       box-shadow: 0 0 0 1.5px var(--paper);
     }
   }
-  .reading-tabs.inner-tabs { padding-top:10px; gap:6px; justify-content:flex-start; }
-  .inner-tabs a { padding:5px 14px; border:0; border-radius:10px; }
-  .inner-tabs a[aria-current] { background:var(--green-wash); }
 </style>

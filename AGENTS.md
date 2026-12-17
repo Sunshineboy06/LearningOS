@@ -20,7 +20,7 @@ Claude). **Only touch files you own.**
 acceptance of B5/B6/C1–C3) is specified in `docs/tasks/round2-plan.md`. Codex does core work, DeepSeek
 does UI, and each **accepts the other's work**; nobody accepts their own. File ownership for this round
 is section 7 of that plan and overrides the table above where they differ. The pre-approved contract
-additions are listed there; anything else goes to `docs/requests/`. The coordinator reviews and commits.
+additions are listed there; anything else goes to `docs/requests/`. Mutual acceptance is final: the coordinator does not re-review this round (user, 2026-12-18) and only commits when the user asks.
 
 **Temporary handoff (2026-12-18, closed by round 2):** the user handed every item in
 `docs/tasks/roadmap-2026-12.md` to **Codex and DeepSeek**. Codex decides who does what and records

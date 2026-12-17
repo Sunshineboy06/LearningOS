@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D1 · 英语训练：默认从读过的文章出题</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(130deg, #dceaf9, #f2f6fb 50%, #e2ebfa); color: #1b2d43; font: 15px/1.65 "Segoe UI", "Microsoft YaHei", sans-serif; min-height: 100vh; }
+  main { max-width: 1180px; margin: auto; padding: 36px 24px 56px; }
+  header.top, .row, .line { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header.top { justify-content: space-between; margin-bottom: 20px; }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1 { font-size: 28px; letter-spacing: -0.5px; }
+  h2 { font-size: 21px; }
+  h3 { font-size: 16px; }
+  h4 { font-size: 13px; color: #255fba; letter-spacing: .04em; }
+  small, p, em { color: #586d84; font-size: 13.5px; font-style: normal; }
+  label { font-size: 13px; color: #255fba; font-weight: 650; }
+  .brand { color: #165ab8; font-weight: 700; letter-spacing: .03em; }
+  .app { display: grid; grid-template-columns: 164px minmax(0, 1fr); border: 1px solid #fff; border-radius: 24px; overflow: hidden; background: #ffffff35; box-shadow: 0 18px 60px #31548410; }
+  aside { display: flex; flex-direction: column; gap: 6px; padding: 22px 12px; background: #ffffff80; border-right: 1px solid #fff; }
+  aside b { padding: 4px 12px 22px; font-size: 18px; }
+  aside span { border-radius: 10px; padding: 8px 14px; white-space: nowrap; color: #334e6b; font-size: 14px; }
+  aside .active { background: #dbeaff; color: #114b9e; font-weight: 650; }
+  aside span:last-child { margin-top: auto; }
+  article { padding: 26px 30px 34px; min-width: 0; }
+  .v-head { margin-bottom: 16px; }
+  .v-head h2 { font-size: 27px; letter-spacing: -0.4px; display: flex; align-items: center; gap: 10px; }
+  .v-sub { margin-top: 5px; max-width: 680px; }
+  .qbtn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px; border-radius: 99px; color: #586d84; font-size: 12px; font-weight: 600; }
+  .qbtn i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; font-style: normal; font-size: 10.5px; font-weight: 700; }
+  .card { background: #ffffffc9; border: 1px solid #fff; border-radius: 16px; padding: 18px 20px; min-width: 0; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 9px; border: 1px solid #cfdbe9; background: #fff; color: #233e5c; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none; }
+  .btn.primary { background: #13396a; border-color: #13396a; color: #fff; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 30px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: #255fba; }
+  .btn.soft { background: #e6f0fe; border-color: #bcd4f6; color: #114b9e; }
+  .link { color: #165ab8; font-weight: 600; text-decoration: none; font-size: 12.5px; }
+  .badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: #e6f0fe; color: #164f9e; white-space: nowrap; }
+  .badge.warm { background: #fff3dc; color: #8a5a12; }
+  .badge.ok { background: #e2f5ec; color: #1c7a58; }
+  .badge.gray { background: #edf2f8; color: #586d84; }
+
+  /* 顶部分页 */
+  .tab-input { position: absolute; opacity: 0; pointer-events: none; }
+  .v-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; padding: 3px; width: fit-content; border-radius: 10px; background: #ffffff9c; border: 1px solid #d6e3f1; }
+  .v-tabs label, .v-tabs .off { padding: 7px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 650; color: #4c637c; }
+  .v-tabs label { cursor: pointer; }
+  .v-tabs label:hover { color: #1b2d43; }
+  .v-tabs .off { color: #93a7bd; }
+  #tab-writing:checked ~ .v-tabs label[for="tab-writing"],
+  #tab-translate:checked ~ .v-tabs label[for="tab-translate"],
+  #tab-listening:checked ~ .v-tabs label[for="tab-listening"] { background: #fff; color: #114b9e; box-shadow: 0 1px 2px rgba(19, 57, 106, .08); }
+  .panel { display: none; flex-direction: column; gap: 14px; }
+  #tab-writing:checked ~ .panels .panel-writing,
+  #tab-translate:checked ~ .panels .panel-translate,
+  #tab-listening:checked ~ .panels .panel-listening { display: flex; }
+
+  /* 来源卡片 */
+  .source-card { position: relative; display: flex; align-items: flex-start; gap: 13px; padding: 14px 16px; border-radius: 16px; border: 1px solid #9fc0ef; background: #eaf3ffd9; }
+  .source-card .src-badge { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: #fff; border: 1px solid #c8dbf3; color: #165ab8; font-weight: 700; font-size: 14px; letter-spacing: -.02em; }
+  .src-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .src-kicker { font-size: 11.5px; font-weight: 700; color: #255fba; letter-spacing: .04em; }
+  .src-title { font-size: 15px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #586d84; }
+  .src-meta b { color: #334e6b; font-weight: 650; }
+  .src-actions { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .src-note { font-size: 11.5px; color: #6b8299; margin-top: 1px; }
+  .source-card.is-locked { border-style: dashed; border-color: #b8cce4; background: #f8fbffd9; }
+  .source-card.is-locked .src-badge { color: #7b91a8; border-color: #d6e3f1; }
+  .source-card.is-bank { align-items: center; border-color: #d6e3f1; background: #ffffffc9; }
+
+  /* 换文章的下拉 */
+  .picker { position: relative; }
+  .picker summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 9px; border: 1px solid #cfdbe9; background: #fff; color: #233e5c; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .picker summary::-webkit-details-marker { display: none; }
+  .picker summary small { font-size: 11px; color: #6b8299; font-weight: 500; }
+  .picker summary .caret { font-size: 10px; color: #6b8299; }
+  .picker[open] summary { border-color: #8db3e6; box-shadow: 0 0 0 2px #e6f0fe; }
+  .picker .menu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: 348px; padding: 6px; border-radius: 13px; border: 1px solid #d6e3f1; background: #fff; box-shadow: 0 16px 38px #31548424; display: flex; flex-direction: column; gap: 2px; }
+  .menu-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 9px; text-align: left; }
+  .menu-item.active { background: #eaf3ff; }
+  .menu-item .mi-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .menu-item strong { font-size: 12.5px; font-weight: 650; color: #1b2d43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .menu-item small { font-size: 11px; color: #6b8299; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu-item .tick { flex: none; color: #165ab8; font-size: 12px; font-weight: 700; padding-top: 1px; }
+  .menu-foot { margin-top: 3px; padding: 7px 10px 4px; border-top: 1px solid #e2eaf3; font-size: 11px; color: #7b91a8; }
+
+  /* 写作 / 汉译英 */
+  .writing { display: flex; flex-direction: column; gap: 14px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; border: 1px solid #d6e3f1; background: #f4f8fd; }
+  .seg span { padding: 4px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: #5d7590; }
+  .seg .on { background: #fff; color: #114b9e; box-shadow: 0 1px 2px rgba(19, 57, 106, .08); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field-label { font-size: 12.5px; font-weight: 650; color: #334e6b; display: flex; align-items: center; gap: 7px; }
+  .prompt-card { padding: 14px 16px; border-radius: 13px; border: 1px solid #d9e4f0; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+  .prompt-title { font-size: 14.5px; color: #1b2d43; }
+  .prompt-body { font-family: "Literata Variable", Georgia, "Times New Roman", serif; font-size: 14.5px; line-height: 1.78; color: #22364e; }
+  .prompt-body b { color: #114b9e; font-weight: 650; background: #eaf3ff; border-radius: 4px; padding: 0 3px; }
+  .word-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 7px; border-top: 1px dashed #e0e8f2; }
+  .word-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; background: #eaf3ff; color: #114b9e; font-size: 12px; font-weight: 650; font-family: "Literata Variable", Georgia, serif; }
+  .textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #d5e0ec; background: #fff; color: #1b2d43; font: 14px/1.65 "Segoe UI", "Microsoft YaHei", sans-serif; min-height: 112px; }
+  .textarea.essay { font-family: "Literata Variable", Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.75; min-height: 150px; }
+  .textarea .ph { color: #8a9bb0; }
+  .v-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .v-hint { font-size: 12px; color: #6b8299; line-height: 1.55; }
+  .result-preview { display: flex; flex-direction: column; gap: 8px; }
+  .result-head { display: flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 700; color: #1b2d43; }
+  .score { color: #114b9e; font-size: 22px; font-weight: 700; }
+  .score small { font-size: 12px; color: #6b8299; font-weight: 500; }
+  .issue { display: flex; gap: 9px; align-items: baseline; font-size: 13px; }
+  .issue .del { color: #b04a2f; text-decoration: line-through; font-family: "Literata Variable", Georgia, serif; }
+  .issue .ins { color: #1c7a58; font-weight: 650; font-family: "Literata Variable", Georgia, serif; }
+  .reference { padding: 10px 12px; border-radius: 10px; background: #f6f9fd; border: 1px solid #e2eaf3; display: flex; flex-direction: column; gap: 4px; }
+  .reference .ref-label { font-size: 11.5px; font-weight: 700; color: #255fba; letter-spacing: .03em; }
+  .reference p { margin: 0; font-family: "Literata Variable", Georgia, "Times New Roman", serif; font-size: 13.5px; line-height: 1.7; color: #22364e; }
+  .trans-box { padding: 12px 14px; border-radius: 11px; background: #f8fbff; border: 1px solid #dbe6f3; }
+  .trans-box p { font-size: 14.5px; line-height: 1.8; color: #22364e; }
+
+  /* 精听 */
+  .listening { display: flex; flex-direction: column; gap: 14px; }
+  .ladder { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+  .rung { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 99px; border: 1px solid #d5e0ec; background: transparent; color: #46556b; font-size: 13.5px; font-weight: 600; }
+  .rung .n { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; font-size: 11.5px; background: #eef4fb; border: 1px solid #d5e0ec; }
+  .rung.done .n { background: #2ba882; color: #fff; border-color: transparent; }
+  .rung.current { border-color: #1b2d43; color: #1b2d43; background: #fff; }
+  .player { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; }
+  .spacer { flex: 1; }
+  .paragraph { padding: 10px 12px; border-radius: 10px; border-left: 3px solid transparent; }
+  .paragraph.current { background: #eef5ff; border-left-color: #2b7fff; }
+  .paragraph .en { font-family: "Literata Variable", Georgia, "Times New Roman", serif; font-size: 16px; line-height: 1.75; color: #1b2d43; }
+  .paragraph .zh { margin-top: 5px; font-size: 13.5px; line-height: 1.7; color: #586d84; }
+  .row-tools { display: flex; gap: 14px; margin-top: 4px; font-size: 12.5px; color: #6b8299; }
+  .start-marker { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11.5px; font-weight: 700; color: #a4442d; }
+  .start-marker i { width: 6px; height: 6px; border-radius: 50%; background: #d9705a; }
+
+  /* 说明区 */
+  .notes-title { margin: 28px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+  .notes-title h2 { font-size: 19px; }
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .note-card { background: #ffffffc9; border: 1px solid #fff; border-radius: 16px; padding: 16px 18px; min-width: 0; }
+  .note-card h3 { font-size: 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .note-card ul { margin: 0; padding-left: 18px; font-size: 13px; color: #4d657e; line-height: 1.75; }
+  .note-card p { margin: 0; font-size: 13px; color: #4d657e; }
+  .note-card code { font: 12px/1.5 Consolas, "Courier New", monospace; background: #edf4fc; padding: 1px 5px; border-radius: 4px; color: #164f9e; }
+  .note-card.wide { grid-column: 1 / -1; }
+  .demo-stack { display: flex; flex-direction: column; gap: 10px; }
+  .demo-label { font-size: 11.5px; font-weight: 700; color: #255fba; letter-spacing: .03em; margin-bottom: 4px; }
+  .static-menu { margin-top: 8px; padding: 6px; border-radius: 13px; border: 1px solid #d6e3f1; background: #fff; display: flex; flex-direction: column; gap: 2px; }
+  .static-menu .menu-item strong { max-width: none; }
+  .mini-banner { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-radius: 11px; border: 1px dashed #b8cce4; background: #f8fbff; font-size: 12.5px; color: #586d84; }
+  .mini-banner b { color: #334e6b; font-size: 13px; }
+  .mini-banner .mb-main { display: flex; flex-direction: column; gap: 1px; min-width: 200px; flex: 1; }
+  .mini-prompt { padding: 10px 12px; border-radius: 11px; border: 1px solid #e2eaf3; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+  .mini-prompt .mp-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .mini-prompt .mp-body { font-family: "Literata Variable", Georgia, serif; font-size: 13px; line-height: 1.65; color: #334e6b; }
+  .foot { padding: 18px 0 4px; margin-top: 22px; border-top: 1px solid #bdcddd; font-size: 12.5px; color: #62788f; }
+  .state-list { display: flex; flex-direction: column; gap: 10px; }
+
+  @media (max-width: 900px) {
+    .notes { grid-template-columns: minmax(0, 1fr); }
+    .picker .menu { width: min(340px, calc(100vw - 64px)); }
+  }
+  @media (max-width: 760px) {
+    main { padding: 20px 12px 40px; }
+    header.top { gap: 6px; }
+    h1 { font-size: 23px; }
+    .app { display: flex; flex-direction: column-reverse; }
+    aside { flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 8px 4px; gap: 2px; border-right: 0; border-top: 1px solid #fff; }
+    aside b { display: none; }
+    aside span { padding: 6px 8px; font-size: 12.5px; }
+    article { padding: 16px 13px 22px; }
+    .v-head h2 { font-size: 22px; }
+    .source-card { flex-wrap: wrap; padding: 12px 13px; }
+    .src-actions { width: 100%; justify-content: flex-start; }
+    .src-title { white-space: normal; }
+    .picker .menu { right: auto; left: 0; width: min(330px, calc(100vw - 58px)); }
+    .card { padding: 14px 13px; }
+    .v-tabs { width: 100%; justify-content: space-between; }
+    .v-tabs label, .v-tabs .off { padding: 6px 8px; font-size: 12.5px; }
+    .menu-item strong { max-width: 205px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <label>Learning OS　/　D1　·　静态示意</label>
+      <h1>英语训练：默认从读过的文章出题</h1>
+    </div>
+    <p>三个分页顶部共用来源卡；默认最近读过的那篇，可换最近 5 篇或换回题库题。</p>
+  </header>
+
+  <div class="app">
+    <aside>
+      <b>Learning OS</b>
+      <span>今天</span>
+      <span>课程</span>
+      <span class="active">英语</span>
+      <span>备考</span>
+      <span>足迹</span>
+      <span>检索</span>
+      <span>设置</span>
+    </aside>
+
+    <article>
+      <div class="v-head">
+        <h2>英语训练 <span class="qbtn"><i>?</i>怎么用</span></h2>
+        <p class="v-sub">读过的文章接着拿来听、写、说。每次练习都会留下证据，慢慢看清自己哪些真会了、总在哪里犯错。</p>
+      </div>
+
+      <input class="tab-input" type="radio" name="eng-tab" id="tab-writing" checked>
+      <input class="tab-input" type="radio" name="eng-tab" id="tab-translate">
+      <input class="tab-input" type="radio" name="eng-tab" id="tab-listening">
+
+      <nav class="v-tabs" role="tablist" aria-label="训练类型示意（可点击切换前三个）">
+        <label for="tab-writing">写作批改</label>
+        <label for="tab-translate">汉译英</label>
+        <label for="tab-listening">精听</label>
+        <span class="off" title="本项不改">口语</span>
+        <span class="off" title="本项不改">表达库</span>
+      </nav>
+
+      <div class="panels">
+        <!-- ================= 写作批改 ================= -->
+        <section class="panel panel-writing">
+          <div class="source-card">
+            <div class="src-badge">Aa</div>
+            <div class="src-main">
+              <span class="src-kicker">来自你读过的文章</span>
+              <h3 class="src-title">The Hidden Cost of Convenience</h3>
+              <div class="src-meta">
+                <span>读到 <b>第 4 页 · 第 12 段</b></span>
+                <span>·</span>
+                <span>收藏了 <b>3</b> 个词</span>
+                <span class="badge">最近读过</span>
+              </div>
+            </div>
+            <div class="src-actions">
+              <details class="picker">
+                <summary>换文章 <small>最近 5 篇</small> <span class="caret">▾</span></summary>
+                <div class="menu">
+                  <div class="menu-item active">
+                    <span class="mi-main"><strong>The Hidden Cost of Convenience</strong><small>读到第 4 页 · 第 12 段 · 收藏 3 词</small></span>
+                    <span class="tick">✓</span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>Why We Procrastinate</strong><small>读到第 2 页 · 第 5 段 · 收藏 1 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>A Short History of Tea</strong><small>读到第 6 页 · 第 18 段 · 收藏 4 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>How Cities Sleep</strong><small>读到第 3 页 · 第 8 段 · 没有收藏词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>The Science of Sleep</strong><small>已读完 · 第 9 页 · 收藏 2 词</small></span>
+                  </div>
+                  <div class="menu-foot">只列最近读过的 5 篇英文文章，按最近阅读排序。</div>
+                </div>
+              </details>
+              <button type="button" class="btn sm">换成题库题</button>
+            </div>
+          </div>
+
+          <div class="writing">
+            <div class="controls">
+              <div class="seg"><span class="on">四级</span><span>六级</span></div>
+              <span class="badge">按这篇文章出题</span>
+              <span class="v-hint">题目会围绕文章话题，并要求用上你收藏的 2–3 个词。</span>
+            </div>
+
+            <div class="prompt-card">
+              <div class="field-label">作文题目 <span class="badge gray">来自文章</span></div>
+              <strong class="prompt-title">The Hidden Cost of Convenience</strong>
+              <p class="prompt-body">Suppose your university newspaper is inviting students to write about how convenience shapes daily choices. Write a short essay on the hidden costs of convenience and explain what we give up when everything becomes easier. Use the words you saved from this article: <b>convenience</b>, <b>trade-off</b>, <b>consume</b>. Write 120 to 180 words in 30 minutes.</p>
+              <div class="word-row">
+                <span class="v-hint">要求用上的收藏词</span>
+                <span class="word-chip">convenience</span>
+                <span class="word-chip">trade-off</span>
+                <span class="word-chip">consume</span>
+              </div>
+            </div>
+
+            <div class="v-actions">
+              <button type="button" class="btn sm">按这篇换一题</button>
+              <span class="v-hint">换一题仍围绕这篇文章出题；题目由 AI 生成。</span>
+            </div>
+
+            <div class="field">
+              <span class="field-label">我的作文</span>
+              <div class="textarea essay"><span class="ph">先自己写完，再交给 AI 看</span></div>
+            </div>
+
+            <div class="v-actions">
+              <button type="button" class="btn primary">批改</button>
+              <span class="v-hint">0 词 · 建议 120–180 词</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 汉译英 ================= -->
+        <section class="panel panel-translate">
+          <div class="source-card">
+            <div class="src-badge">Aa</div>
+            <div class="src-main">
+              <span class="src-kicker">来自你读过的文章</span>
+              <h3 class="src-title">The Hidden Cost of Convenience</h3>
+              <div class="src-meta">
+                <span>读到 <b>第 4 页 · 第 12 段</b></span>
+                <span>·</span>
+                <span>挑出 <b>2</b> 句 · 优先含收藏词</span>
+                <span class="badge ok">段落译文缓存</span>
+              </div>
+              <span class="src-note">中文原文直接使用已有的段落译文缓存，不调 AI。</span>
+            </div>
+            <div class="src-actions">
+              <details class="picker">
+                <summary>换文章 <small>最近 5 篇</small> <span class="caret">▾</span></summary>
+                <div class="menu">
+                  <div class="menu-item active">
+                    <span class="mi-main"><strong>The Hidden Cost of Convenience</strong><small>读到第 4 页 · 第 12 段 · 收藏 3 词</small></span>
+                    <span class="tick">✓</span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>Why We Procrastinate</strong><small>读到第 2 页 · 第 5 段 · 收藏 1 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>A Short History of Tea</strong><small>读到第 6 页 · 第 18 段 · 收藏 4 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>How Cities Sleep</strong><small>读到第 3 页 · 第 8 段 · 没有收藏词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>The Science of Sleep</strong><small>已读完 · 第 9 页 · 收藏 2 词</small></span>
+                  </div>
+                  <div class="menu-foot">只列最近读过的 5 篇英文文章，按最近阅读排序。</div>
+                </div>
+              </details>
+              <button type="button" class="btn sm">换成题库题</button>
+            </div>
+          </div>
+
+          <div class="writing">
+            <div class="controls">
+              <div class="seg"><span class="on">四级</span><span>六级</span></div>
+              <span class="badge">按这篇文章出题</span>
+              <span class="v-hint">从文章挑 1–3 句；优先含收藏生词的句子，其次挑长句。</span>
+            </div>
+
+            <div class="field">
+              <span class="field-label">中文原文 <span class="badge gray">来自文章 · 2 句</span> <span class="badge ok">段落译文缓存，不调 AI</span></span>
+              <div class="trans-box">
+                <p>我们常常以为，让生活更方便的工具只会节省时间。但每一次便利背后，都有某种被悄悄交换掉的东西。</p>
+                <p>当选择被压缩成一次点击，我们省下的也许不只是时间，还有停下来想一想的机会。</p>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="field-label">我的译文</span>
+              <div class="textarea"><span class="ph">先自己写完，再交给 AI 看</span></div>
+            </div>
+
+            <div class="v-actions">
+              <button type="button" class="btn primary">批改</button>
+              <button type="button" class="btn sm">按这篇换一题</button>
+              <span class="v-hint">提交批改时，文章原句会作为参考译法一起给 AI。</span>
+            </div>
+
+            <div class="prompt-card result-preview">
+              <div class="result-head">批改结果 <span class="score">11<small>/15</small></span> <span class="badge gray">示意</span></div>
+              <div class="issue"><span class="badge warm">用词</span><span><span class="del">We always think tools that make life convenient only save time.</span> → <span class="ins">We often assume that tools making life more convenient only save time.</span></span></div>
+              <div class="reference">
+                <span class="ref-label">原文是这样写的</span>
+                <p>We often assume that tools making life more convenient only save time. Yet behind every convenience, something is quietly traded away.</p>
+                <p>When choice is compressed into a single click, what we save may be more than time: it may also be the chance to pause and think.</p>
+              </div>
+              <span class="v-hint">参考译法只是一种写法，不要求逐字一致。</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 精听 ================= -->
+        <section class="panel panel-listening">
+          <div class="source-card">
+            <div class="src-badge">Aa</div>
+            <div class="src-main">
+              <span class="src-kicker">来自你读过的文章</span>
+              <h3 class="src-title">The Hidden Cost of Convenience</h3>
+              <div class="src-meta">
+                <span>读到 <b>第 4 页 · 第 12 段</b></span>
+                <span>·</span>
+                <span>上次停在 <b>第 12 段</b></span>
+                <span class="badge">最近读过</span>
+              </div>
+            </div>
+            <div class="src-actions">
+              <details class="picker">
+                <summary>换文章 <small>最近 5 篇</small> <span class="caret">▾</span></summary>
+                <div class="menu">
+                  <div class="menu-item active">
+                    <span class="mi-main"><strong>The Hidden Cost of Convenience</strong><small>读到第 4 页 · 第 12 段 · 收藏 3 词</small></span>
+                    <span class="tick">✓</span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>Why We Procrastinate</strong><small>读到第 2 页 · 第 5 段 · 收藏 1 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>A Short History of Tea</strong><small>读到第 6 页 · 第 18 段 · 收藏 4 词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>How Cities Sleep</strong><small>读到第 3 页 · 第 8 段 · 没有收藏词</small></span>
+                  </div>
+                  <div class="menu-item">
+                    <span class="mi-main"><strong>The Science of Sleep</strong><small>已读完 · 第 9 页 · 收藏 2 词</small></span>
+                  </div>
+                  <div class="menu-foot">只列最近读过的 5 篇英文文章，按最近阅读排序。</div>
+                </div>
+              </details>
+              <button type="button" class="btn sm soft">从读到的位置开始</button>
+            </div>
+          </div>
+
+          <div class="listening">
+            <div class="v-actions">
+              <button type="button" class="btn sm">来一篇短文</button>
+              <button type="button" class="btn sm ghost">在阅读器里打开</button>
+              <span class="v-hint">精听不需要 AI；默认打开最近读过的那篇文章。</span>
+            </div>
+
+            <ol class="ladder" aria-label="精听阶梯">
+              <li><span class="rung done"><span class="n">✓</span>盲听</span></li>
+              <li><span class="rung done"><span class="n">✓</span>英文字幕</span></li>
+              <li><span class="rung current"><span class="n">3</span>双语对照</span></li>
+              <li><span class="rung"><span class="n">4</span>逐句精听</span></li>
+              <li><span class="rung"><span class="n">5</span>跟读复述</span></li>
+            </ol>
+            <p class="v-hint">卡住的段落点「看中文」，弄清意思。同一篇文章今天读、明天听、后天复述。</p>
+
+            <div class="player">
+              <button type="button" class="btn primary">▶ 开始播放</button>
+              <span class="v-hint">语速 1×</span>
+              <span class="v-hint">第 12 / 24 段</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm">✓ 这一步完成了</button>
+            </div>
+
+            <div>
+              <div class="start-marker"><i></i>从上次读到的第 12 段附近开始</div>
+              <div class="paragraph current">
+                <p class="en">We often assume that tools making life more convenient only save time. Yet behind every convenience, something is quietly traded away.</p>
+                <p class="zh">我们常常以为，让生活更方便的工具只会节省时间。但每一次便利背后，都有某种被悄悄交换掉的东西。</p>
+                <div class="row-tools"><span>从这里播</span><span>看中文</span></div>
+              </div>
+              <div class="paragraph">
+                <p class="en">When choice is compressed into a single click, what we save may be more than time: it may also be the chance to pause and think.</p>
+                <p class="zh">当选择被压缩成一次点击，我们省下的也许不只是时间，还有停下来想一想的机会。</p>
+                <div class="row-tools"><span>从这里播</span><span>看中文</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================= 状态细节 ================= -->
+      <div class="notes-title">
+        <h2>状态细节</h2>
+        <p>下面这些状态与三个分页同步生效，供确认交互与文案。</p>
+      </div>
+
+      <div class="notes">
+        <div class="note-card">
+          <h3>换文章的下拉（展开时）</h3>
+          <div class="source-card">
+            <div class="src-badge">Aa</div>
+            <div class="src-main">
+              <span class="src-kicker">来自你读过的文章</span>
+              <h3 class="src-title">The Hidden Cost of Convenience</h3>
+              <div class="src-meta"><span>读到 <b>第 4 页 · 第 12 段</b></span><span class="badge">最近读过</span></div>
+            </div>
+            <div class="src-actions">
+              <span class="btn sm">换文章 <small style="color:#6b8299;font-weight:500">最近 5 篇</small> ▴</span>
+            </div>
+          </div>
+          <div class="static-menu">
+            <div class="menu-item active">
+              <span class="mi-main"><strong>The Hidden Cost of Convenience</strong><small>读到第 4 页 · 第 12 段 · 收藏 3 词</small></span>
+              <span class="tick">✓</span>
+            </div>
+            <div class="menu-item">
+              <span class="mi-main"><strong>Why We Procrastinate</strong><small>读到第 2 页 · 第 5 段 · 收藏 1 词</small></span>
+            </div>
+            <div class="menu-item">
+              <span class="mi-main"><strong>A Short History of Tea</strong><small>读到第 6 页 · 第 18 段 · 收藏 4 词</small></span>
+            </div>
+            <div class="menu-item">
+              <span class="mi-main"><strong>How Cities Sleep</strong><small>读到第 3 页 · 第 8 段 · 没有收藏词</small></span>
+            </div>
+            <div class="menu-item">
+              <span class="mi-main"><strong>The Science of Sleep</strong><small>已读完 · 第 9 页 · 收藏 2 词</small></span>
+            </div>
+            <div class="menu-foot">只列最近读过的 5 篇英文文章，按最近阅读排序；读完的也保留。</div>
+          </div>
+          <ul style="margin-top:10px">
+            <li>当前选中的文章打勾；点另一篇后，三个分页的来源卡和题目一起切换。</li>
+            <li>读过的文章不足 5 篇时按实际数量显示；一篇都没读过时卡片不出现，三个分页保持现在样子。</li>
+          </ul>
+        </div>
+
+        <div class="note-card">
+          <h3>点了「换成题库题」之后</h3>
+          <div class="demo-stack">
+            <div class="source-card is-bank">
+              <div class="src-main">
+                <span class="src-kicker">当前出题</span>
+                <h3 class="src-title">题库题</h3>
+                <span class="src-note">原来的内置题库和「AI 出题」按钮照常可用。</span>
+              </div>
+              <div class="src-actions"><span class="btn sm">换回读过的文章</span></div>
+            </div>
+            <div class="mini-prompt">
+              <div class="mp-top"><span class="badge gray">题库题</span><span class="v-hint">四级 · 内置原创题</span></div>
+              <p class="mp-body">A new student has only one afternoon to explore your campus. Write a letter recommending two stops…</p>
+            </div>
+            <div class="v-actions">
+              <span class="btn sm">换一题</span>
+              <span class="btn sm">AI 出题</span>
+            </div>
+          </div>
+          <ul style="margin-top:10px">
+            <li>写作批改和汉译英共用这个切换；精听没有「题库题」，保留原来的「来一篇短文」入口。</li>
+            <li>切回文章后，题目恢复为所选文章出的题。</li>
+          </ul>
+        </div>
+
+        <div class="note-card">
+          <h3>没配 AI · 写作批改 <span class="badge warm">退回题库</span></h3>
+          <div class="demo-stack">
+            <div class="source-card is-locked">
+              <div class="src-badge">Aa</div>
+              <div class="src-main">
+                <span class="src-kicker">来自你读过的文章</span>
+                <h3 class="src-title">The Hidden Cost of Convenience</h3>
+                <p class="src-note">配好 AI 后可以按你读过的文章出题，现在先用题库题。</p>
+              </div>
+              <div class="src-actions"><span class="btn sm soft">去设置</span></div>
+            </div>
+            <div class="mini-prompt">
+              <div class="mp-top"><span class="badge gray">题库题</span><span class="v-hint">照常可用</span></div>
+              <p class="mp-body">Your class is preparing a short play. Write a message suggesting how to share the work fairly…</p>
+            </div>
+          </div>
+          <ul style="margin-top:10px">
+            <li>卡片只说明原因和「去设置」，不显示可用的换文章下拉。</li>
+            <li>题目照旧从内置题库出；批改仍需 AI，和现在一致。</li>
+          </ul>
+        </div>
+
+        <div class="note-card">
+          <h3>没配 AI · 汉译英 <span class="badge warm">看有没有缓存</span></h3>
+          <div class="state-list">
+            <div>
+              <div class="demo-label">有段落译文缓存：照常从文章出题</div>
+              <div class="source-card">
+                <div class="src-badge">Aa</div>
+                <div class="src-main">
+                  <span class="src-kicker">来自你读过的文章</span>
+                  <h3 class="src-title">The Hidden Cost of Convenience</h3>
+                  <div class="src-meta"><span>读到 <b>第 4 页 · 第 12 段</b></span><span class="badge ok">段落译文缓存</span></div>
+                  <span class="src-note">中文原文直接来自缓存，不调 AI，可以照常出题。</span>
+                </div>
+                <div class="src-actions"><span class="btn sm">换成题库题</span></div>
+              </div>
+            </div>
+            <div>
+              <div class="demo-label">没有缓存译文：退回题库并说明原因</div>
+              <div class="source-card is-locked">
+                <div class="src-badge">Aa</div>
+                <div class="src-main">
+                  <span class="src-kicker">来自你读过的文章</span>
+                  <h3 class="src-title">Why We Procrastinate</h3>
+                  <p class="src-note">这篇还没有可用的中文译文。配好 AI 后可以按你读过的文章出汉译英，现在先用题库题。</p>
+                </div>
+                <div class="src-actions"><span class="btn sm soft">去设置</span></div>
+              </div>
+            </div>
+          </div>
+          <ul style="margin-top:10px">
+            <li>有缓存时，不需要 AI 就能出题；提交批改仍按现有逻辑需要 AI。</li>
+            <li>没有缓存且没配 AI 时，说明原因并退回题库，不弹报错。</li>
+          </ul>
+        </div>
+
+        <div class="note-card wide">
+          <h3>精听与边界情况</h3>
+          <ul>
+            <li><strong>精听默认文章：</strong>进入精听时默认选中最近读过的英文文章；卡片上「从读到的位置开始」会把列表定位到上次读到的第 12 段附近（高亮当前段）。</li>
+            <li><strong>精听不需要 AI：</strong>所以没配 AI 时来源卡照常可用；「来一篇短文」和「在阅读器里打开」都保留。</li>
+            <li><strong>没有读过的文章：</strong>三个分页都不显示来源卡，保持现在的行为（题库题 / 文章列表），不报错。</li>
+            <li><strong>更换文章 / 换一题：</strong>如果当前已写了内容，换文章或换一题前沿用现有的「换题会清空当前作答，继续吗？」确认。</li>
+            <li><strong>隐私与网络：</strong>除了用户自己配的 AI 地址外不新增任何对外请求；文章正文与译文只按纯文本显示。</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="foot">示例内容仅供确认布局与状态。三个分页可点击切换；换文章下拉可直接点开。正式界面的字体、颜色、圆角、玻璃质感按现有主题与设计变量实现，手机宽度下自动堆叠。</p>
+    </article>
+  </div>
+</main>
+</body>
+</html>

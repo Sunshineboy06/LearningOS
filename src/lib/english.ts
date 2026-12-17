@@ -22,6 +22,8 @@ export interface GradeWritingInput {
   prompt: string;
   source?: string;
   text: string;
+  /** zh_to_en from an article: the original English sentence(s), used as a loose reference. */
+  reference?: string;
 }
 
 export interface SaveExpressionInput {
@@ -114,4 +116,14 @@ export async function generatePracticePrompt(opts: {
 }
 export async function savePassageToShelf(prompt: Prompt): Promise<import('./types').Article> {
   return (await import('./practice-prompts')).save(prompt);
+}
+
+export async function recentPracticeArticles(limit = 5): Promise<import('./types').ArticleSummary[]> {
+  return (await import('./article-practice')).recent(limit);
+}
+
+export async function articlePracticePrompt(opts: {
+  kind: 'cet_writing' | 'zh_to_en'; level: 'cet4' | 'cet6'; articleId?: string; signal?: AbortSignal
+}): Promise<Prompt> {
+  return (await import('./article-practice')).prompt(opts);
 }

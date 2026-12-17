@@ -208,10 +208,13 @@
     } catch (err) {
       if (err instanceof AiError && err.code === 'aborted') return;
       if (genAbort === controller) {
+        const noKey = err instanceof AiError && err.code === 'no-key';
         errorNeedsSettings =
-          (err instanceof AiError && err.code === 'no-key') ||
+          noKey ||
           (err instanceof ExerciseError && err.code === 'no-source');
-        if (err instanceof AiError || err instanceof ExerciseError) {
+        if (noKey) {
+          errorMessage = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可出题。';
+        } else if (err instanceof AiError || err instanceof ExerciseError) {
           errorMessage = err.message;
         } else {
           errorMessage = err instanceof Error ? err.message : '出题失败，请重试。';
@@ -373,7 +376,7 @@
           </button>
           {#if errorNeedsSettings}
             <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}>
-              去设置 AI
+              去设置
             </button>
           {/if}
         </div>
@@ -454,7 +457,7 @@
       {:else if availability && availability.savedInArticle >= 3}
         <h3 class="empty-title">用收藏词巩固这篇阅读</h3>
         <p class="ex-muted">
-          未配置 AI 时，也可以直接用你在本文收藏的 {availability.savedInArticle} 个词生成填空、配对、听写与生词表练习。
+          还没配好 AI 时，也可以直接用你在本文收藏的 {availability.savedInArticle} 个词生成填空、配对、听写与生词表练习。
         </p>
         <div class="empty-actions">
           <button
@@ -466,20 +469,20 @@
             <span>用本文收藏的 {availability.savedInArticle} 个词出题</span>
           </button>
           <button type="button" class="btn btn-ghost" onclick={() => onGoSettings('ai')}>
-            去设置 AI
+            去设置
           </button>
         </div>
       {:else}
-        <h3 class="empty-title">配置 AI 或先收藏几个词</h3>
+        <h3 class="empty-title">还没配好 AI，或先收藏几个词</h3>
         <p class="ex-muted">
-          请先在设置中配置 AI，或先在本文点击生词收藏 3 个以上的词，即可一键出题练习。
+          还没配好 AI。可以用账号登录，也可以自己填 API Key；也可以先在本文点击生词收藏 3 个以上的词，即可一键出题练习。
           {#if availability && availability.savedInArticle > 0}
             （当前已在本文收藏 {availability.savedInArticle} 个词）
           {/if}
         </p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" onclick={() => onGoSettings('ai')}>
-            去设置 AI
+            去设置
           </button>
         </div>
       {/if}
@@ -493,7 +496,7 @@
             </button>
             {#if errorNeedsSettings}
               <button type="button" class="btn btn-sm btn-accent" onclick={() => onGoSettings('ai')}>
-                去设置 AI
+                去设置
               </button>
             {/if}
           </div>

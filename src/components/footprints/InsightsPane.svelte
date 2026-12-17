@@ -11,7 +11,8 @@
     type BlindSpotInsight,
     type GrowthStory,
     type InsightEvidence,
-    type InsightReadiness
+    type InsightReadiness,
+    type StudySpace
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
@@ -27,19 +28,29 @@
   let readiness = $state<InsightReadiness | null>(null);
   let insights = $state<BlindSpotInsight[]>([]);
   let stories = $state<GrowthStory[]>([]);
+  let spaces = $state<StudySpace[]>([]);
   let spaceName = $state<Record<string, string>>({});
+  let spaceFilter = $state('');
   let generating = $state(false);
   let error = $state('');
 
   async function refresh() {
-    const [r, list, s, sp] = await Promise.all([insightReadiness(), listInsights(), getGrowthStories(12), listSpaces()]);
+    const filter = spaceFilter ? { spaceId: spaceFilter } : undefined;
+    const [r, list, s, sp] = await Promise.all([
+      insightReadiness(),
+      listInsights(filter),
+      getGrowthStories(12, filter),
+      listSpaces()
+    ]);
     readiness = r;
     insights = list.filter((i) => i.status !== 'dismissed');
     stories = s;
+    spaces = sp;
     spaceName = Object.fromEntries(sp.map((x) => [x.id, x.name]));
   }
 
   $effect(() => {
+    void spaceFilter;
     void refresh();
     const a = onInsightsChanged(() => void refresh());
     const b = onInquiriesChanged(() => void refresh());
@@ -73,9 +84,25 @@
   }
 </script>
 
+<div class="filter-bar">
+  <label class="sr-only" for="insights-space-filter">按课程筛选</label>
+  <select
+    id="insights-space-filter"
+    class="v-input narrow"
+    value={spaceFilter}
+    aria-label="按课程筛选"
+    onchange={(e) => (spaceFilter = e.currentTarget.value)}
+  >
+    <option value="">全部课程</option>
+    {#each spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+  </select>
+</div>
+
 <section class="v-section first">
   <h2 class="v-section-title">盲区洞察 <small>只在证据足够时才说话</small></h2>
-  {#if readiness && !readiness.ready && insights.length === 0}
+  {#if spaceFilter && insights.length === 0}
+    <p class="quiet">这门课暂时还没有足够的证据形成盲区洞察。</p>
+  {:else if readiness && !readiness.ready && insights.length === 0}
     <p class="quiet">
       目前有 {readiness.evidenceCount} 条可用的证据（分过类的问题、反复错的题、没听懂的标记），攒到 {readiness.needed} 条左右再看共性。
       数据少的时候硬下结论没有意义。
@@ -150,6 +177,8 @@
 </section>
 
 <style>
+  .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .filter-bar .narrow { width: auto; min-width: 140px; }
   .first { margin-top: 0; }
   .quiet { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.75; color: var(--ink-3); }
   .gen { margin: 0 0 12px; }

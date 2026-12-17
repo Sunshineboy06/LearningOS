@@ -532,22 +532,37 @@ body:has([role='dialog'][aria-modal='true']) {
 /* ---------- Vision V1 shared layout (five spaces) ----------
    Quiet, document-like pages: one column of content, hairline dividers instead of card grids,
    chips only for real filters. Used by English / Exam / Footprints / Lesson views. */
+:root {
+  /* L4: one header band (tab strip height) for every top-level page, so titles never jump
+     when switching tabs or sections. Pages without tabs reserve the same empty band. */
+  --page-band-h: 56px;
+  --page-top-pad: 24px;
+  --page-title-size: clamp(28px, 2.8vw, 40px);
+  --page-title-line: 1.15;
+}
+@media (max-width: 900px) {
+  :root {
+    --page-band-h: 48px;
+    --page-top-pad: 16px;
+  }
+}
 .v-page {
   max-width: var(--content-max, 1180px);
   width: 100%;
   margin: 0 auto;
-  padding: 28px var(--page-gutter, 28px) 80px;
+  padding: var(--page-top-pad) var(--page-gutter, 28px) 80px;
 }
 .v-page.is-narrow { max-width: 880px; }
 .v-head { margin-bottom: 26px; }
 .v-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.v-title {
+.v-title,
+.page-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(30px, 3vw, 42px);
+  font-size: var(--page-title-size);
   font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: var(--page-title-line);
   color: var(--ink);
 }
 .v-sub { margin: 10px 0 0; max-width: 62ch; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
@@ -603,7 +618,7 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
 .v-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
 @media (max-width: 859px) {
   .v-split { grid-template-columns: minmax(0, 1fr); }
-  .v-page { padding-top: 18px; }
+  .v-page { padding-top: var(--page-top-pad); }
 }
 
 /* ---------- The assistant's voice (霞鹜文楷) ----------

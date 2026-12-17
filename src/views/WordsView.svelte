@@ -321,7 +321,7 @@
     max-width: var(--content-max, 1680px);
     width: 100%;
     margin: 0 auto;
-    padding: 28px var(--page-gutter, 48px) 72px;
+    padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 72px;
   }
 
   .page-head {
@@ -329,12 +329,6 @@
   }
 
   .page-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(32px, 3.2vw, 43.7px); line-height: 1.1;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    color: var(--ink);
     display: flex;
     align-items: baseline;
     gap: 12px;
@@ -647,11 +641,7 @@
 
   @media (max-width: 719px) {
     .page {
-      padding: 18px 16px 36px;
-    }
-
-    .page-title {
-      font-size: 24px;
+      padding: var(--page-top-pad, 16px) 16px 36px;
     }
 
     .word-card {

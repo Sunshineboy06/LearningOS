@@ -23,6 +23,8 @@ export async function listInquiries(filter: ListInquiriesFilter = {}): Promise<I
   const query = filter.query?.trim().toLowerCase();
   const list = (await db.inquiries.where('createdAt').between(filter.from ?? 0, filter.to ?? Number.MAX_SAFE_INTEGER, true, true).toArray())
     .filter(active)
+    // Only project the override for lists. Undo retains the original user/AI classification.
+    .map(r => r.stuckAt !== undefined ? { ...r, kind: 'knowledge' as const } : r)
     .filter((r) => (!filter.spaceId || r.spaceId === filter.spaceId) &&
       (!filter.lessonId || r.lessonId === filter.lessonId) &&
       (!filter.articleId || r.articleId === filter.articleId) &&
@@ -46,7 +48,11 @@ export async function updateInquiry(id: string, patch: UpdateInquiryPatch): Prom
   if (patch.kind) extra.kindSource = 'user';
   if (patch.tags) extra.tags = [...patch.tags];
   if ('gapKind' in patch) extra.gapSource = patch.gapKind ? 'user' : undefined;
-  if (patch.status && patch.status !== 'open') extra.resolvedAt = now;
+  if (patch.status && patch.status !== 'open') {
+    extra.resolvedAt = now;
+    extra.stuckAt = undefined;
+    extra.statusBeforeStuck = undefined;
+  }
   if (patch.status === 'open') extra.resolvedAt = undefined;
   const next = await patchActive(db.inquiries, id, { ...patch, ...extra });
   if (next && extra.resolvedAt) await recordTimelineEvent({
@@ -103,11 +109,13 @@ export async function classifyInquiryGap(id: string, signal?: AbortSignal): Prom
  */
 export async function getRevisitInquiries(limit = 3, now = Date.now()): Promise<Inquiry[]> {
   const since = now - 14 * 86_400_000;
-  const rows = await listInquiries({ status: 'open', from: since, to: now - 86_400_000 });
+  const rows = (await listInquiries({ status: 'open' })).filter(q =>
+    q.stuckAt !== undefined || (q.createdAt >= since && q.createdAt <= now - 86_400_000));
   const ids = [...new Set(rows.flatMap(q => q.spaceId ? [q.spaceId] : []))];
   const courses = new Set((await db.spaces.bulkGet(ids)).filter(active).map(s => s.id));
   return rows.filter(q => !q.spaceId || courses.has(q.spaceId))
-    .sort((a, b) => Number(Boolean(b.lessonId || b.page)) - Number(Boolean(a.lessonId || a.page)) || a.createdAt - b.createdAt)
+    .sort((a, b) => (b.stuckAt ?? -1) - (a.stuckAt ?? -1) ||
+      Number(Boolean(b.lessonId || b.page)) - Number(Boolean(a.lessonId || a.page)) || a.createdAt - b.createdAt)
     .slice(0, limit);
 }
 

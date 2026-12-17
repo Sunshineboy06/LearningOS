@@ -1,12 +1,16 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import PassagePicker from './PassagePicker.svelte';
+  import ArticleSourceCard from './ArticleSourceCard.svelte';
   import {
     getArticle,
+    getLastLearningLocation,
     getListeningProgress,
     listArticles,
     listSavedWords,
     LISTENING_STAGES,
     readAloud,
+    recentPracticeArticles,
     recordSkillEvidence,
     setListeningStage,
     toggleHardSentence,
@@ -35,6 +39,7 @@
   };
 
   let articles = $state<ArticleSummary[]>([]);
+  let recent = $state<ArticleSummary[]>([]);
   let articleId = $state('');
   let article = $state<Article | null>(null);
   let progress = $state<ListeningProgress | null>(null);
@@ -47,10 +52,60 @@
   let error = $state('');
   let controller: ReadAloudController | null = null;
   let shadowTimer: ReturnType<typeof setTimeout> | null = null;
+  let listEl = $state<HTMLElement | null>(null);
+  let selectEl = $state<HTMLSelectElement | null>(null);
+  let resumeIndex = $state<number | null>(null);
+  let autoScrolledKey = '';
 
   const supported = ttsSupported();
 
   let blocks = $derived((article?.blocks ?? []).filter((b) => b.type !== 'pre' && b.text.trim().length > 0));
+  let shownInRecent = $derived(recent.some((r) => r.id === articleId));
+
+  function filteredOriginals(a: Article): number[] {
+    return a.blocks
+      .map((b, i) => ({ b, i }))
+      .filter((x) => x.b.type !== 'pre' && x.b.text.trim().length > 0)
+      .map((x) => x.i);
+  }
+
+  /** Where the reader left off: the last read paragraph (or the nearest earlier one). */
+  function computeResumeIndex(a: Article): number | null {
+    const origs = filteredOriginals(a);
+    if (origs.length === 0) return null;
+    let read: number[] = [];
+    try {
+      const raw = localStorage.getItem(`lo.readBlocks.${a.id}`);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed)) {
+        read = parsed.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < a.blocks.length);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (read.length > 0) {
+      const maxRead = Math.max(...read);
+      let hit = -1;
+      for (let i = 0; i < origs.length; i++) {
+        if (origs[i] <= maxRead) hit = i;
+        else break;
+      }
+      if (hit >= 0) return hit;
+    }
+    const loc = getLastLearningLocation();
+    if (loc && loc.articleId === a.id) {
+      if (typeof loc.scrollProgress === 'number' && loc.scrollProgress > 0) {
+        return Math.max(0, Math.min(origs.length - 1, Math.round(loc.scrollProgress * (origs.length - 1))));
+      }
+      if (loc.page && a.pageCount && a.pageCount > 1) {
+        return Math.max(0, Math.min(origs.length - 1, Math.round(((loc.page - 1) / a.pageCount) * origs.length)));
+      }
+    }
+    if (a.progress > 0) {
+      return Math.max(0, Math.min(origs.length - 1, Math.round(a.progress * (origs.length - 1))));
+    }
+    return null;
+  }
 
   // Listening evidence comes only from the learner's own "heard it / missed it" answer on a
   // paragraph that was actually played. Switching stages, playing or marking hard sentences
@@ -82,9 +137,17 @@
   }
 
   async function loadList() {
-    const [list, words] = await Promise.all([listArticles(), listSavedWords()]);
+    const [list, words, recentList] = await Promise.all([
+      listArticles(),
+      listSavedWords(),
+      recentPracticeArticles(5).catch(() => [] as ArticleSummary[])
+    ]);
     articles = list.filter(a => a.role === 'english-reading' && a.readability === 'ok');
-    if (!articleId && articles[0]) articleId = articles[0].id;
+    recent = recentList.filter(r => articles.some(a => a.id === r.id));
+    if (!articleId) {
+      // Default to the most recently read English article; otherwise keep the old first-article behaviour.
+      articleId = recent[0]?.id ?? articles[0]?.id ?? '';
+    }
     const map = new Map<string, string>();
     for (const w of words) {
       map.set(w.word.toLowerCase(), w.word);
@@ -106,6 +169,7 @@
     judged = {};
     if (!id) {
       article = null;
+      resumeIndex = null;
       return;
     }
     void Promise.all([getArticle(id), getListeningProgress(id)]).then(([a, p]) => {
@@ -113,8 +177,31 @@
       article = a ?? null;
       progress = p;
       stage = p.stage;
+      resumeIndex = article ? computeResumeIndex(article) : null;
+      current = resumeIndex ?? -1;
+      autoScrolledKey = '';
     });
   });
+
+  // Locate the paragraph the reader left off at when the text is visible.
+  $effect(() => {
+    if (!article || resumeIndex === null || stage === 'blind') return;
+    const key = `${article.id}:${resumeIndex}`;
+    if (autoScrolledKey === key) return;
+    autoScrolledKey = key;
+    void tick().then(() => {
+      listEl?.querySelector<HTMLElement>(`[data-block="${resumeIndex}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  });
+
+  async function startFromLastRead() {
+    if (resumeIndex === null) return;
+    stop();
+    if (stage === 'blind') await goStage('en_sub');
+    current = resumeIndex;
+    await tick();
+    listEl?.querySelector<HTMLElement>(`[data-block="${resumeIndex}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 
   function stop() {
     controller?.stop();
@@ -197,9 +284,24 @@
 {/if}
 
 <div class="listening">
+  {#if recent.length > 0 && shownInRecent}
+    <ArticleSourceCard
+      articles={recent}
+      selectedId={articleId}
+      hint="默认打开最近读过的那篇；也可以换成最近 5 篇里的另一篇。"
+      meta={resumeIndex !== null && article ? `上次停在 第 ${resumeIndex + 1} 段` : ''}
+      badge="最近读过"
+      disabled={playing}
+      onSelect={async (id) => { await loadList(); articleId = id; }}
+      primaryLabel={resumeIndex !== null ? '从读到的位置开始' : ''}
+      onPrimary={() => void startFromLastRead()}
+      secondaryLabel="浏览全部文章"
+      onSecondary={() => selectEl?.focus()}
+    />
+  {/if}
   <PassagePicker select={async id => { await loadList(); articleId = id;  }} />
   <div class="pick">
-    <select class="v-input" bind:value={articleId} aria-label="选择文章">
+    <select class="v-input" bind:this={selectEl} bind:value={articleId} aria-label="选择文章">
       {#if articles.length === 0}<option value="">书架里还没有英文文章</option>{/if}
       {#each articles as a (a.id)}<option value={a.id}>{a.title}</option>{/each}
     </select>
@@ -238,9 +340,9 @@
     {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
     {#if showText}
-      <ol class="text">
+      <ol class="text" bind:this={listEl}>
         {#each blocks as b, i (i)}
-          <li class:is-current={i === current} class:is-hard={progress?.hardSentences.includes(i)}>
+          <li data-block={i} class:is-current={i === current} class:is-hard={progress?.hardSentences.includes(i)}>
             <p class="en">{b.text}</p>
             {#if translations[i]}<p class="zh">{translations[i]}</p>{/if}
             <div class="row-tools">

@@ -726,3 +726,14 @@ export {
   proofreadTranscript // (assetId, opts?) => Promise<LessonAsset>   new transcript with proofreadAt
 } from './transcript-proofread';
 export type { ProofreadProgress, ProofreadOptions } from './types';
+export { recentPracticeArticles, articlePracticePrompt } from './english';
+
+export async function saveAnswerToNotes(answerMessageId: string) {
+  return (await import('./answer-actions')).saveAnswerToNotes(answerMessageId);
+}
+export async function setAnswerNotUnderstood(answerMessageId: string, value: boolean) {
+  return (await import('./answer-actions')).setAnswerNotUnderstood(answerMessageId, value);
+}
+export async function answerFlags(answerMessageIds: string[]) {
+  return (await import('./answer-actions')).answerFlags(answerMessageIds);
+}

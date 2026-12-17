@@ -633,7 +633,7 @@
             </div>
           {:else if !hasAi}
             <div class="simple-en-empty">
-              <span>词典暂无英文释义，配置 AI 后可自动补充</span>
+              <span>还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后可自动补充英文释义。</span>
               <button type="button" class="simple-en-setup-btn" onclick={onGoSettings}>
                 去设置
               </button>
@@ -693,9 +693,10 @@
           {/if}
         {/if}
       {:else}
-        <button type="button" class="ai-setup-link" onclick={onGoSettings}>
-          设置 AI 后可以看这个词在句中的意思
-        </button>
+        <div class="ai-setup-box">
+          <p class="ai-setup-text">还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后可以看这个词在句中的意思。</p>
+          <button type="button" class="ai-setup-btn" onclick={onGoSettings}>去设置</button>
+        </div>
       {/if}
     </div>
   </div>
@@ -1192,15 +1193,34 @@
     color: var(--ink-2);
   }
 
-  .ai-setup-link {
-    font-size: 12px;
-    color: var(--ink-3);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+  .ai-setup-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
-  .ai-setup-link:hover {
+  .ai-setup-text {
+    margin: 0;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+
+  .ai-setup-btn {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--green-wash);
     color: var(--green-700);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .ai-setup-btn:hover {
+    background: color-mix(in srgb, var(--green-500) 22%, var(--green-wash));
   }
 
   .card-save-btn {

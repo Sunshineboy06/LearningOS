@@ -739,7 +739,7 @@
 
   function translateAllBlocks() {
     if (!hasUsableAi) {
-      bannerError = '尚未配置 AI 服务商或 API Key，无法启动全文双栏翻译。';
+      bannerError = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可启动全文双栏翻译。';
       bannerNeedsSettings = true;
       return;
     }
@@ -952,16 +952,16 @@
 
   {#if !hasUsableAi}
     <div class="bp-notice is-warn" role="status">
-      <span class="bp-notice-text">未配置 AI 服务商或 API Key。已缓存的译文仍可离线查看，配置 Key 后即可开启实时流式翻译。</span>
+      <span class="bp-notice-text">还没配好 AI。可以用账号登录，也可以自己填 API Key；已缓存的译文仍可离线查看，配好后即可开启实时流式翻译。</span>
       <button type="button" class="bp-notice-btn" onclick={() => goSettings('ai')}>
-        前往设置
+        去设置
       </button>
     </div>
   {:else if budgetBlocked}
     <div class="bp-notice is-warn" role="status">
       <span class="bp-notice-text">{budgetMessage || 'AI 用量已达到你在设置中配置的预算上限。'}</span>
       <button type="button" class="bp-notice-btn" onclick={() => goSettings('ai')}>
-        前往设置
+        去设置
       </button>
     </div>
   {/if}
@@ -972,7 +972,7 @@
       <div class="bp-notice-actions">
         {#if bannerNeedsSettings}
           <button type="button" class="bp-notice-btn" onclick={() => goSettings('ai')}>
-            前往设置
+            去设置
           </button>
         {/if}
         <button
@@ -1029,7 +1029,7 @@
               </button>
               {#if bannerNeedsSettings}
                 <button type="button" class="retry-btn is-secondary" onclick={() => goSettings('ai')}>
-                  前往设置
+                  去设置
                 </button>
               {/if}
             </div>
@@ -1092,7 +1092,7 @@
             <p class="bp-empty-title">等待翻译第 {page} 页</p>
             <p class="bp-empty-desc">
               {!hasUsableAi
-                ? '配置 AI Key 后将自动逐页精译，并静默预译下一页。'
+                ? '配好 AI 后将自动逐页精译，并静默预译下一页。'
                 : budgetBlocked
                   ? '当前已触达预算上限，请在设置中调整限额后重试。'
                   : '点击上方「重译本页」立即开始翻译。'}

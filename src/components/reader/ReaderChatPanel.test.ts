@@ -24,6 +24,9 @@ const api = vi.hoisted(() => {
   return {
     AiError,
     aiConfigured: vi.fn(() => false),
+    answerFlags: vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, { notUnderstood: false }]))
+    ),
     chatMessageToFlashcard: vi.fn(async () => {}),
     getMonthlyAiUsage: vi.fn(async () => ({ blocked: false, dailyRatio: 0, config: {} })),
     getOrCreateArticleChatSession: vi.fn(async () => ({
@@ -40,10 +43,18 @@ const api = vi.hoisted(() => {
       { id: 'local', label: '本地假 AI', model: 'fake', enabled: true, apiKey: 'test', baseUrl: 'http://127.0.0.1:9/v1' }
     ]),
     listChatMessages: vi.fn(async (_sessionId: string): Promise<Row[]> => []),
+    listInquiries: vi.fn(async () => []),
     listMemories: vi.fn(async () => []),
     onChatChanged: vi.fn(() => () => {}),
+    onInquiriesChanged: vi.fn(() => () => {}),
     onMemoryChanged: vi.fn(() => () => {}),
     onProvidersChanged: vi.fn(() => () => {}),
+    saveAnswerToNotes: vi.fn(async (id: string) => ({
+      note: { id: 'note-1', title: 'q', markdown: 'a', layer: 'raw', sources: [], links: [], path: 'p', userEdited: false, createdAt: 1, updatedAt: 1 },
+      created: true,
+      answerId: id
+    })),
+    setAnswerNotUnderstood: vi.fn(async () => undefined),
     sendChatMessageStream: vi.fn(
       async (_params: { content: string; sessionId?: string; [key: string]: unknown }): Promise<void> => {}
     ),

@@ -7,7 +7,7 @@
   let retryLoad = $state(0);
   /** A PDF that still has its text but whose original file is not on this device. */
   let attachOriginalOpen = $state(false);
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     AiError,
     continueAlignedTranslation,
@@ -81,9 +81,11 @@
     onBack: () => void;
     onGoSettings: (focus?: 'ai' | 'account') => void;
     onOpenSpace?: (id: string, tab?: string) => void;
+    /** L2: desktop shell hides its titlebar while focus mode is active. */
+    onFocusModeChange?: (on: boolean) => void;
   }
 
-  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace }: Props = $props();
+  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace, onFocusModeChange }: Props = $props();
 
   interface PdfRectBox {
     left: number;
@@ -460,6 +462,12 @@
     typePanelOpen = toolsOpen = false;
     revealExit();
   }
+
+  $effect(() => {
+    const on = focusMode;
+    untrack(() => onFocusModeChange?.(on));
+  });
+  onDestroy(() => onFocusModeChange?.(false));
 
   let showExit = $state(false);
   let exitTimer: ReturnType<typeof setTimeout>;

@@ -357,17 +357,17 @@
           {#if !hasUsableAi}
             <div class="acm-warn" role="status">
               <div class="acm-warn-text">
-                尚未配置 AI 服务商或 API Key。请先前往设置填入兼容 OpenAI 格式的 Key，即可开始逐页对齐翻译。
+                还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可开始逐页对齐翻译。
               </div>
               <button type="button" class="acm-warn-btn" onclick={() => goSettings('ai')}>
-                前往设置
+                去设置
               </button>
             </div>
           {:else if budgetBlocked}
             <div class="acm-warn" role="status">
               <div class="acm-warn-text">{budgetMessage}</div>
               <button type="button" class="acm-warn-btn" onclick={() => goSettings('ai')}>
-                前往设置
+                去设置
               </button>
             </div>
           {/if}
@@ -514,7 +514,7 @@
           <footer class="acm-foot">
             {#if runErrorNeedsSettings || status === 'error'}
               <button type="button" class="acm-btn" onclick={() => goSettings('ai')}>
-                前往设置
+                去设置
               </button>
             {/if}
             {#if !createdCopyId}

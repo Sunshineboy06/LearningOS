@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import { IMPORT_HINT, SITE_GROUPS, SITE_LEVELS, type SiteLevel } from '../components/sites';
 
   const LEVEL_KEY = 'lo.sites.level';
@@ -43,6 +44,8 @@
   let category = $state<string | null>(null);
   let activeCategory = $derived(groups.find(group => group.id === category)?.id ?? groups[0]?.id);
 </script>
+
+<FloatingWordsBackdrop />
 
 <div class="page">
   <header class="page-head">
@@ -124,24 +127,16 @@
 
 <style>
   .page {
+    position: relative;
+    z-index: 1;
     max-width: var(--content-max, 1440px);
     width: 100%;
     margin: 0 auto;
-    padding: 24px var(--page-gutter) 72px;
+    padding: var(--page-top-pad, 24px) var(--page-gutter) 72px;
   }
 
   .page-head {
     margin-bottom: 24px;
-  }
-
-  .page-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(34px, 3.4vw, 46px);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.08;
-    color: var(--ink);
   }
 
   .page-subtitle {
@@ -450,15 +445,12 @@
 
   @media (max-width: 719px) {
     .page {
-      padding: 18px 16px 36px;
+      padding: var(--page-top-pad, 16px) 16px 36px;
     }
 
     .preset-chip { padding: 7px 9px; font-size: 12px; }
     .level-bar { gap: 5px; }
     .cat-link { font-size: 13px; }
-    .page-title {
-      font-size: 24px;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

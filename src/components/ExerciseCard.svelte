@@ -318,8 +318,11 @@
     } catch (err) {
       if (err instanceof AiError && err.code === 'aborted') return;
       if (submitAbort === controller) {
-        submitErrorNeedsAi = err instanceof AiError && err.code === 'no-key';
-        if (err instanceof AiError || err instanceof ExerciseError) {
+        const noKey = err instanceof AiError && err.code === 'no-key';
+        submitErrorNeedsAi = noKey;
+        if (noKey) {
+          submitError = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可提交点评。';
+        } else if (err instanceof AiError || err instanceof ExerciseError) {
           submitError = err.message;
         } else {
           submitError = err instanceof Error ? err.message : '提交失败，请重试。';
@@ -768,7 +771,7 @@
             <button type="button" class="btn btn-sm" onclick={() => void handleSubmit()}>重试</button>
             {#if submitErrorNeedsAi}
               <button type="button" class="btn btn-sm btn-accent" onclick={onGoSettingsAi}>
-                去设置 AI
+                去设置
               </button>
             {/if}
           </div>

@@ -3,6 +3,7 @@
   import {
     AiError,
     aiConfigured,
+    answerFlags,
     chatMessageToFlashcard,
     getArticle,
     getMonthlyAiUsage,
@@ -11,11 +12,15 @@
     isProviderUsable,
     listAiProviders,
     listChatMessages,
+    listInquiries,
     listMemories,
     onChatChanged,
+    onInquiriesChanged,
     onMemoryChanged,
     onProvidersChanged,
+    saveAnswerToNotes,
     sendChatMessageStream,
+    setAnswerNotUnderstood,
     type AiProviderConfig,
     type ChatCitation,
     type ChatMessage,
@@ -24,6 +29,7 @@
     type LongTermMemory,
     type ThinkingMode
   } from '../../lib';
+  import AnswerActions from '../AnswerActions.svelte';
   import ChatWelcome, {
     quickGroupForArticle,
     type QuickGroup,
@@ -96,6 +102,15 @@
   let flashcardBusy = $state<Record<string, boolean>>({});
   let flashcardSaved = $state<Record<string, boolean>>({});
   let flashcardError = $state<Record<string, string>>({});
+  // D2: answer actions (知识库 note + 标记为没懂). Loaded once per conversation.
+  let answerFlagMap = $state<Record<string, { noteId?: string; notUnderstood: boolean }>>({});
+  let inquiryMessageIds = $state<Set<string>>(new Set());
+  let noteBusy = $state<Record<string, boolean>>({});
+  let noteNotice = $state<Record<string, string>>({});
+  let noteError = $state<Record<string, string>>({});
+  let markBusy = $state<Record<string, boolean>>({});
+  let markError = $state<Record<string, string>>({});
+  let markHidden = $state<Record<string, boolean>>({});
 
   let listEl = $state<HTMLElement | null>(null);
   let inputEl = $state<HTMLTextAreaElement | null>(null);
@@ -218,11 +233,28 @@
     }
   }
 
+  async function refreshInquiriesAndFlags(rows: ChatMessage[]) {
+    const ids = rows.filter((m) => m.role === 'assistant').map((m) => m.id);
+    try {
+      const [flags, inquiries] = await Promise.all([
+        ids.length > 0 ? answerFlags(ids) : Promise.resolve({}),
+        listInquiries()
+      ]);
+      answerFlagMap = { ...answerFlagMap, ...flags };
+      inquiryMessageIds = new Set(
+        inquiries.map((i) => i.messageId).filter((id): id is string => Boolean(id))
+      );
+    } catch {
+      // Keep whatever we have on transient read errors.
+    }
+  }
+
   async function reloadMessages(sessionId: string) {
     try {
       const rows = await listChatMessages(sessionId);
       if (session?.id === sessionId) {
         messages = rows;
+        void refreshInquiriesAndFlags(rows);
       }
     } catch {
       // Keep current view on transient read errors
@@ -282,6 +314,10 @@
         void reloadMessages(sid);
       }
     });
+    const unsubInquiries = onInquiriesChanged(() => {
+      const rows = untrack(() => messages);
+      void refreshInquiriesAndFlags(rows);
+    });
     const unsubMemory = onMemoryChanged(() => {
       memoryEnabled = isMemoryEnabled();
       void refreshMemoryCount(spaceId);
@@ -289,6 +325,7 @@
     return () => {
       unsubProviders();
       unsubChat();
+      unsubInquiries();
       unsubMemory();
     };
   });
@@ -330,6 +367,12 @@
         showWelcome = rows.length === 0;
         welcomeFrozen = null;
         loadingSession = false;
+        answerFlagMap = {};
+        markHidden = {};
+        noteNotice = {};
+        noteError = {};
+        markError = {};
+        void refreshInquiriesAndFlags(rows);
         await tick();
         scrollToBottom(true);
       } catch (err) {
@@ -372,7 +415,7 @@
     if (!text || sending) return;
 
     if (!hasUsableAi) {
-      errorBanner = '尚未配置 AI 服务商或 API Key，配置后即可发起伴读对话。';
+      errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可发起伴读对话。';
       errorNeedsSettings = true;
       return;
     }
@@ -490,6 +533,76 @@
     }
   }
 
+  let answerHasInquiry = $derived.by(() => {
+    const out: Record<string, boolean> = {};
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (m.role !== 'assistant') continue;
+      let prev: ChatMessage | undefined;
+      for (let j = i - 1; j >= 0; j--) {
+        if (messages[j].role === 'user') {
+          prev = messages[j];
+          break;
+        }
+      }
+      out[m.id] = Boolean(prev && inquiryMessageIds.has(prev.id) && !markHidden[m.id]);
+    }
+    return out;
+  });
+
+  async function handleSaveNote(messageId: string) {
+    if (noteBusy[messageId]) return;
+    noteBusy = { ...noteBusy, [messageId]: true };
+    const errors = { ...noteError };
+    delete errors[messageId];
+    noteError = errors;
+    try {
+      const res = await saveAnswerToNotes(messageId);
+      answerFlagMap = {
+        ...answerFlagMap,
+        [messageId]: { ...(answerFlagMap[messageId] ?? { notUnderstood: false }), noteId: res.note.id }
+      };
+      if (!res.created) {
+        noteNotice = { ...noteNotice, [messageId]: '已经存过了' };
+        setTimeout(() => {
+          if (noteNotice[messageId] === '已经存过了') {
+            const next = { ...noteNotice };
+            delete next[messageId];
+            noteNotice = next;
+          }
+        }, 2600);
+      }
+    } catch (err) {
+      noteError = { ...noteError, [messageId]: err instanceof Error ? err.message : '存入知识库失败' };
+    } finally {
+      noteBusy = { ...noteBusy, [messageId]: false };
+    }
+  }
+
+  async function handleToggleNotUnderstood(messageId: string) {
+    if (markBusy[messageId]) return;
+    const next = !(answerFlagMap[messageId]?.notUnderstood ?? false);
+    markBusy = { ...markBusy, [messageId]: true };
+    const errors = { ...markError };
+    delete errors[messageId];
+    markError = errors;
+    try {
+      const inquiry = await setAnswerNotUnderstood(messageId, next);
+      if (!inquiry) {
+        markHidden = { ...markHidden, [messageId]: true };
+        return;
+      }
+      answerFlagMap = {
+        ...answerFlagMap,
+        [messageId]: { ...(answerFlagMap[messageId] ?? {}), notUnderstood: next }
+      };
+    } catch (err) {
+      markError = { ...markError, [messageId]: err instanceof Error ? err.message : '标记失败' };
+    } finally {
+      markBusy = { ...markBusy, [messageId]: false };
+    }
+  }
+
   async function handleToFlashcard(messageId: string) {
     if (flashcardBusy[messageId] || flashcardSaved[messageId]) return;
     flashcardBusy = { ...flashcardBusy, [messageId]: true };
@@ -556,16 +669,16 @@
 
   {#if !hasUsableAi}
     <div class="notice-bar is-warn" role="status">
-      <div class="notice-text">尚未配置 AI 服务商或 API Key，配置后即可边读边问。</div>
+      <div class="notice-text">还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可边读边问。</div>
       <button type="button" class="notice-action" onclick={() => goSettings('ai')}>
-        前往设置
+        去设置
       </button>
     </div>
   {:else if budgetBlocked}
     <div class="notice-bar is-warn" role="status">
       <div class="notice-text">{budgetBlockedMsg || 'AI 用量已达到预算上限。'}</div>
       <button type="button" class="notice-action" onclick={() => goSettings('ai')}>
-        前往设置
+        去设置
       </button>
     </div>
   {/if}
@@ -576,7 +689,7 @@
       <div class="notice-actions">
         {#if errorNeedsSettings}
           <button type="button" class="notice-action" onclick={() => goSettings('ai')}>
-            前往设置
+            去设置
           </button>
         {/if}
         <button
@@ -670,27 +783,22 @@
                   </details>
                 {/if}
 
-                <div class="msg-actions">
-                  {#if flashcardSaved[msg.id]}
-                    <span class="card-saved-badge">
-                      <Icon name="check" size={13} />
-                      <span>已加入复习队列</span>
-                    </span>
-                  {:else}
-                    <button
-                      type="button"
-                      class="card-btn"
-                      disabled={Boolean(flashcardBusy[msg.id])}
-                      onclick={() => void handleToFlashcard(msg.id)}
-                    >
-                      <Icon name="bookmark" size={13} />
-                      <span>{flashcardBusy[msg.id] ? '加入中…' : '转成复习卡'}</span>
-                    </button>
-                  {/if}
-                  {#if flashcardError[msg.id]}
-                    <span class="card-err">{flashcardError[msg.id]}</span>
-                  {/if}
-                </div>
+                <AnswerActions
+                  noteId={answerFlagMap[msg.id]?.noteId}
+                  notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
+                  canMark={answerHasInquiry[msg.id] ?? false}
+                  flashcardSaved={Boolean(flashcardSaved[msg.id])}
+                  flashcardBusy={Boolean(flashcardBusy[msg.id])}
+                  flashcardError={flashcardError[msg.id] ?? ''}
+                  noteBusy={Boolean(noteBusy[msg.id])}
+                  noteNotice={noteNotice[msg.id] ?? ''}
+                  noteError={noteError[msg.id] ?? ''}
+                  markBusy={Boolean(markBusy[msg.id])}
+                  markError={markError[msg.id] ?? ''}
+                  onFlashcard={() => void handleToFlashcard(msg.id)}
+                  onSaveNote={() => void handleSaveNote(msg.id)}
+                  onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
+                />
               </div>
             {/if}
           </article>
@@ -755,7 +863,7 @@
       rows="1"
       placeholder={hasUsableAi
         ? `${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`
-        : '请先在设置中配置 AI Key…'}
+        : '请先在设置中配好 AI…'}
       disabled={!hasUsableAi}
       onkeydown={handleKeyDown}
       oninput={handleTextareaInput}
@@ -1134,54 +1242,6 @@
   .cite-num {
     font-weight: 700;
     color: var(--brass-ink);
-  }
-
-  .msg-actions {
-    margin-top: 9px;
-    padding-top: 7px;
-    border-top: 1px solid var(--rule);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .card-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 7px;
-    border: 0;
-    background: var(--card);
-    color: var(--ink-2);
-    font-size: 11.5px;
-    font-weight: 500;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .card-btn:hover:not(:disabled) {
-    background: var(--green-wash);
-    color: var(--green-800);
-  }
-
-  .card-saved-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: 7px;
-    background: var(--success-wash);
-    color: var(--success);
-    font-size: 11.5px;
-    font-weight: 600;
-  }
-
-  .card-err {
-    font-size: 11.5px;
-    color: var(--danger);
   }
 
   .thinking-row {

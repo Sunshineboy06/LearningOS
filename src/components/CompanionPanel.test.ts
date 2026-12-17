@@ -23,6 +23,10 @@ const api = vi.hoisted(() => {
   return {
     AiError,
     aiConfigured: vi.fn(() => false),
+    answerFlags: vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, { notUnderstood: false }]))
+    ),
+    chatMessageToFlashcard: vi.fn(async () => ({})),
     createChatSession: vi.fn(async (_input: Record<string, unknown>): Promise<Record<string, unknown>> => ({
       id: 's1',
       spaceId: 'sp1',
@@ -43,9 +47,17 @@ const api = vi.hoisted(() => {
     listChatSessions: vi.fn(
       async (_filter?: Record<string, unknown>): Promise<Record<string, unknown>[]> => []
     ),
+    listInquiries: vi.fn(async () => []),
     listMemories: vi.fn(async () => []),
     onChatChanged: vi.fn(() => () => {}),
+    onInquiriesChanged: vi.fn(() => () => {}),
     onMemoryChanged: vi.fn(() => () => {}),
+    saveAnswerToNotes: vi.fn(async (id: string) => ({
+      note: { id: 'note-1', title: 'q', markdown: 'a', layer: 'raw', sources: [], links: [], path: 'p', userEdited: false, createdAt: 1, updatedAt: 1 },
+      created: true,
+      answerId: id
+    })),
+    setAnswerNotUnderstood: vi.fn(async () => undefined),
     sendChatMessageStream: vi.fn(
       async (_params: { content: string; lessonId?: string; [key: string]: unknown }): Promise<void> => {}
     )

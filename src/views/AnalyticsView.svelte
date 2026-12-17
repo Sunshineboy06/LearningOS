@@ -343,7 +343,7 @@
 
       if (requestedAi && res.source === 'local') {
         if (!aiReady) {
-          reportFallbackNotice = '尚未配置可用的 AI API Key，已自动降级为基于本地真实数据的规则周报。';
+          reportFallbackNotice = '还没配好 AI。可以用账号登录，也可以自己填 API Key；已自动降级为基于本地真实数据的规则周报。';
         } else {
           reportFallbackNotice = 'AI 深度润色请求未成功或超时，已自动降级为本地规则周报，数据零丢失。';
         }
@@ -824,7 +824,7 @@
         <div class="inline-empty">
           <p>近 {windowDays} 天暂无 AI 调用记录。使用语境释义、双语翻译、伴读对话或出题后会自动记录到本地。</p>
           <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
-            配置 AI 服务商与预算
+            去设置
           </button>
         </div>
       {:else}
@@ -933,9 +933,9 @@
 
       {#if reportUseAi && !hasAi}
         <div class="alert report-hint-bar">
-          <span>当前尚未配置 AI 服务商，直接生成时将自动降级为本地规则周报。</span>
+          <span>还没配好 AI。可以用账号登录，也可以自己填 API Key；直接生成时会自动降级为本地规则周报。</span>
           <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
-            去配置 AI
+            去设置
           </button>
         </div>
       {/if}
@@ -949,7 +949,7 @@
           <span>{reportFallbackNotice}</span>
           {#if !hasAi}
             <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}>
-              配置 AI
+              去设置
             </button>
           {/if}
         </div>

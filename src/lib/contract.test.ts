@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import * as lib from './index';
 
 const FUNCTIONS = [
+  'saveAnswerToNotes', 'setAnswerNotUnderstood', 'answerFlags',
+  'recentPracticeArticles', 'articlePracticePrompt',
   // V3b / V3c local model packs
   'listLocalModels', 'installLocalModel', 'removeLocalModel', 'getModelDownloadSource', 'setModelDownloadSource',
   'onLocalModelsChanged', 'getSemanticIndexStatus', 'rebuildSemanticIndex', 'onSemanticIndexChanged',

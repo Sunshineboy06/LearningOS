@@ -59,15 +59,18 @@ export async function toggleHardSentence(articleId: string, blockIndex: number):
 /** Strong-tier AI. Throws AiError('no-key') without AI. Stores the attempt and feeds the profile. */
 export async function gradeWriting(input: GradeWritingInput, signal?: AbortSignal): Promise<WritingAttempt> {
   signal?.throwIfAborted();
+  const { reference, ...submission } = input;
+  const guide = input.kind === 'zh_to_en' && reference?.trim()
+    ? 'reference 为文章原句。参考译法只是一种写法，不要求逐字一致。' : '';
   const { model, text } = await ask('strong', 'writing',
-    '按大学英语四六级写作或汉译英 15 分制批改，给出中文解释。只返回 JSON { "score":0,"issues":[{"kind":"grammar 或 chinglish 或 word_choice 或 structure 或 spelling","excerpt":"精确原文","suggestion":"建议写法","explanation":"中文原因"}],"improved":"改写","expressions":["可积累的表达"] }',
+    guide + '按大学英语四六级写作或汉译英 15 分制批改，给出中文解释。只返回 JSON { "score":0,"issues":[{"kind":"grammar 或 chinglish 或 word_choice 或 structure 或 spelling","excerpt":"精确原文","suggestion":"建议写法","explanation":"中文原因"}],"improved":"改写","expressions":["可积累的表达"] }',
     JSON.stringify(input), { signal });
   const output = parseResult<WritingAttempt>(text);
   if (!Number.isFinite(output?.score) || !Array.isArray(output.issues)) throw new Error('批改结果缺少成绩或问题列表');
   const issues = output.issues.filter(i => i && ['grammar','chinglish','word_choice','structure','spelling'].includes(i.kind)
     && typeof i.excerpt === 'string' && i.excerpt.trim() && input.text.includes(i.excerpt)
     && typeof i.suggestion === 'string' && typeof i.explanation === 'string');
-  const attempt: WritingAttempt = { ...input, id: crypto.randomUUID(), createdAt: Date.now(), model, issues,
+  const attempt: WritingAttempt = { ...submission, id: crypto.randomUUID(), createdAt: Date.now(), model, issues,
     score: Math.max(0, Math.min(15, output.score!)), improved: typeof output.improved === 'string' ? output.improved : undefined,
     expressions: Array.isArray(output.expressions) ? output.expressions.filter(e => typeof e === 'string') : [] };
   const words = await usedWords(input.text);

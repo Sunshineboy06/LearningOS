@@ -753,7 +753,7 @@
     max-width: var(--content-max, 1680px);
     width: 100%;
     margin: 0 auto;
-    padding: 28px var(--page-gutter, 48px) 80px;
+    padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 80px;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -765,15 +765,6 @@
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-  }
-
-  .page-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(32px, 3.2vw, 43.7px); line-height: 1.1;
-    font-weight: 700;
-    color: var(--ink);
-    letter-spacing: -0.015em;
   }
 
   .page-sub {
@@ -1300,7 +1291,7 @@
 
   @media (max-width: 720px) {
     .page {
-      padding: 20px 14px 84px;
+      padding: var(--page-top-pad, 16px) 14px 84px;
     }
 
     .spaces-grid {

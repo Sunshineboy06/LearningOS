@@ -92,9 +92,9 @@
 </div>
 
 <style>
-  .vocab { max-width:940px; margin:0 auto; padding:28px var(--page-gutter,24px) 72px; }
+  .vocab { max-width:940px; margin:0 auto; padding:var(--page-top-pad,24px) var(--page-gutter,24px) 72px; }
   .page-head { margin-bottom:18px; }
-  .page-title { font:700 clamp(24px,3vw,34px)/1.2 var(--font-display); }
+  .page-title { font: 700 var(--page-title-size, 34px)/var(--page-title-line, 1.2) var(--font-display); }
   .v-tabs { margin-bottom:22px; }
   .vocab :global(h2.page-title) { font-size:22px; }
   .vocab :global(.page) { padding:0; }

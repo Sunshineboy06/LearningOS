@@ -1,6 +1,6 @@
 # 第二轮策划书：打通与收尾（2026-12-18 起）
 
-协调者（Claude）写，执行和验收交给 **Codex** 与 **DeepSeek**。协调者只做最后复核和提交。
+协调者（Claude）写，执行和验收交给 **Codex** 与 **DeepSeek**。双方互相验收通过即为完成，协调者不再复核（用户 2026-12-18 决定），只在用户说提交时提交。
 
 依据：
 - 总任务清单 [`roadmap-2026-12.md`](roadmap-2026-12.md) 里还没做的 D1、D2、L4，以及待验收的 B5、B6、C1–C3；
@@ -18,24 +18,24 @@
 | 角色 | 负责 |
 |---|---|
 | **Codex** | 底层：D1、D2 的接口和数据，F3；验收 DeepSeek 的全部交付（含 F4、L1、L2）；验收上一轮协调者做的 B5、B6、C1–C3 |
-| **DeepSeek** | 界面：D1、D2 的示意图和界面接入，F1、F2、F4、L1、L2、L4；验收 Codex 的全部交付 |
-| **协调者** | 回答问题、裁决分歧、最后复核并提交。不写功能代码 |
+| **DeepSeek** | 界面：D1、D2 的界面接入，F1、F2、F4、L1、L2、L4；验收 Codex 的全部交付 |
+| **协调者** | 回答问题、裁决分歧；用户说提交时提交。不复核、不写功能代码 |
 
 **谁做的就不由谁验收。** 每一项都要另一方签字，协调者才提交。
 
 ### 执行顺序
 
 1. **第一步（可并行）**
-   - DeepSeek：先做 D1、D2 的示意图（`docs/design/mockups/D1.html`、`D2.html`），交用户确认；等待期间做 F1、F2、F4、L1、L2、L4。
+   - DeepSeek：做 F1、F2、F4、L1、L2、L4；D1、D2 的界面里不依赖新接口的部分（卡片、按钮的布局和样式）也可以先做。
    - Codex：先验收 B5、B6、C1–C3（见第 5 节），再做 D1、D2、F3 的底层。
-2. **第二步**：用户确认示意图，并且 Codex 交付接口之后，DeepSeek 接入 D1、D2 的界面。
+2. **第二步**：Codex 交付接口之后，DeepSeek 把 D1、D2、F3 的界面接上真实数据。
 3. **第三步**：互相验收，写验收报告（见第 6 节）。
-4. **第四步**：协调者复核、提交。
+4. **第四步**：双方验收都通过后告诉用户；用户说提交时，协调者按验收报告提交，不再复核。
 
 ### 规则
 
 沿用 `AGENTS.md`，下面几条在本轮特别重要：
-- 改布局或外观的，先出示意图，等用户确认后再改。D1、D2 需要示意图；F1、F2、L4 不需要，但要附改前改后截图。
+- 本轮所有项用户都已确认，不需要再出示意图：D1、D2 由用户在 2026-12-18 确认（「d1，d2 没问题」），按本文的描述直接做。所有改动都要附改前改后截图。
 - 两个人不同时改同一个文件。文件归属见第 7 节，有冲突先在报告里说，由协调者裁决。
 - 契约文件（`src/lib/types.ts`、`src/lib/index.ts`、`src/lib/contract.test.ts`）只增不改：
   - 本文列出的新增项已预先批准，由 Codex 直接加；
@@ -112,7 +112,7 @@ articlePracticePrompt(opts: {
 
 ### 界面（DeepSeek）
 
-- 示意图 `docs/design/mockups/D1.html`：画三个分页的卡片、没配 AI 时的样子、换文章的下拉。用户确认后再动代码。
+- 用户已按本文描述确认，不出示意图，直接做。卡片放在三个分页顶部；没配 AI、换文章下拉、退回题库这几种状态都要有，并附截图。
 - 文件：`EnglishView.svelte`、`english/WritingPane.svelte`、`english/ListeningPane.svelte`；需要时在 `english/` 下新增一个 `ArticleSourceCard.svelte`。
 
 ### 验收要点（由 Codex 验收界面，DeepSeek 验收底层）
@@ -185,7 +185,7 @@ Inquiry.statusBeforeStuck?: InquiryStatus
 
 ### 界面（DeepSeek）
 
-- 示意图 `docs/design/mockups/D2.html`：一条回答下面的三个按钮，在默认、已存入、已标记三种状态下的样子，以及手机宽度下的样子。按钮要轻，不能比回答本身显眼。用户确认后再改代码。
+- 用户已按本文描述确认，不出示意图，直接做。三个按钮（转成复习卡、存进知识库、标记为没懂）放在一行，要轻，不能比回答本身显眼。附默认、已存入、已标记三种状态和手机宽度下的截图。
 - 文件：`reader/ReaderChatPanel.svelte`、`CompanionPanel.svelte`。
 - 知识库定位：`#/footprints?tab=notes&note=<id>`。如果知识库页现在还不支持 `note` 参数，由 DeepSeek 在 `footprints/` 的知识库面板里补上。
 
@@ -272,7 +272,7 @@ Inquiry.statusBeforeStuck?: InquiryStatus
 | 归属 | 文件 |
 |---|---|
 | Codex | `src/lib/**`（含上面列出的契约新增）、对应的 `*.test.ts`、`docs/requests/codex.md`、`docs/reports/round2-Codex.md`、`docs/reports/round2-acceptance-Codex.md` |
-| DeepSeek | `src/App.svelte`、`src/views/**`、`src/components/**`、`src/styles/**`、`docs/design/mockups/D1.html`、`docs/design/mockups/D2.html`、`docs/requests/deepseek.md`、`docs/reports/round2-DeepSeek.md`、`docs/reports/round2-acceptance-DeepSeek.md` |
+| DeepSeek | `src/App.svelte`、`src/views/**`、`src/components/**`、`src/styles/**`、`docs/requests/deepseek.md`、`docs/reports/round2-DeepSeek.md`、`docs/reports/round2-acceptance-DeepSeek.md` |
 | 协调者 | 本文、`roadmap-2026-12.md`、`AGENTS.md`、`package.json`、`.claude/**` |
 
 界面测试文件（`src/components/**/*.test.ts`、`src/views/**/*.test.ts`）归 DeepSeek。
@@ -335,4 +335,14 @@ Inquiry.statusBeforeStuck?: InquiryStatus
 
 - D1、D2、F1–F4、L1、L2、L4 全部执行完，并被另一方验收通过；B5、B6、C1–C3 被 Codex 验收通过。
 - 三项命令全部通过，首屏 JS 不超预算。
-- 路线图状态由协调者在复核后更新。之后由协调者提交；打包等用户说了再做。
+- 路线图状态由协调者按双方验收报告更新，不再复核。提交和打包都等用户说了再做。
+
+**必须全部做完才算结束：**
+- 上面每一项都执行完、并被对方验收通过之前，不得报告「完成」，也不得停下来等指示。
+- 只交一部分时，报告必须写成「进行中」，并列出剩下的项。
+- 遇到等待点（等对方交付接口或界面），先做其他不受影响的项，做完再回来。
+  - 只有当所有能做的都做完、确实只剩等待时，才向用户说明在等什么，等到后继续。
+- 验收不通过的项，执行方直接修，修完通知验收方重验。
+  - 来回直到通过，不需要用户介入。
+  - 双方意见不一致时，找协调者裁决。
+- 唯一不在本轮范围内的是 L3（等用户补充例子）。

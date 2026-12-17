@@ -12,7 +12,7 @@ export async function generateInsights(signal?: AbortSignal): Promise<BlindSpotI
   return (await import('./insights-store')).generateInsights(signal);
 }
 
-export async function listInsights(status?: InsightStatus): Promise<BlindSpotInsight[]> {
+export async function listInsights(status?: InsightStatus | { spaceId?: string }): Promise<BlindSpotInsight[]> {
   return (await import('./insights-store')).listInsights(status);
 }
 
@@ -20,6 +20,6 @@ export async function setInsightStatus(id: string, status: InsightStatus): Promi
   return (await import('./insights-store')).setInsightStatus(id, status);
 }
 
-export async function getGrowthStories(limit = 10): Promise<GrowthStory[]> {
-  return (await import('./insights-store')).getGrowthStories(limit);
+export async function getGrowthStories(limit = 10, filter?: { spaceId?: string }): Promise<GrowthStory[]> {
+  return (await import('./insights-store')).getGrowthStories(limit, filter);
 }

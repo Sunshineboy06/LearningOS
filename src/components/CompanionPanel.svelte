@@ -4,16 +4,22 @@
   import { tick, untrack } from 'svelte';
   import {
     AiError,
+    answerFlags,
+    chatMessageToFlashcard,
     createChatSession,
     getArticle,
     getExamPlan,
     getLesson,
     listChatMessages,
     listChatSessions,
+    listInquiries,
     listMemories,
     onChatChanged,
+    onInquiriesChanged,
     onMemoryChanged,
+    saveAnswerToNotes,
     sendChatMessageStream,
+    setAnswerNotUnderstood,
     type AiContextHint,
     type ChatAttachment,
     type ChatCitation,
@@ -23,6 +29,7 @@
     type ThinkingMode
   } from '../lib';
   import { aiReady } from './aiReady';
+  import AnswerActions from './AnswerActions.svelte';
   import ChatWelcome, {
     quickGroupForArticle,
     type QuickGroup,
@@ -93,6 +100,35 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let abort: AbortController | null = null;
 
+  // D2: answer actions (复习卡 / 知识库 / 没懂). Loaded once per conversation.
+  let answerFlagMap = $state<Record<string, { noteId?: string; notUnderstood: boolean }>>({});
+  let inquiryMessageIds = $state<Set<string>>(new Set());
+  let flashcardBusy = $state<Record<string, boolean>>({});
+  let flashcardSaved = $state<Record<string, boolean>>({});
+  let flashcardError = $state<Record<string, string>>({});
+  let noteBusy = $state<Record<string, boolean>>({});
+  let noteNotice = $state<Record<string, string>>({});
+  let noteError = $state<Record<string, string>>({});
+  let markBusy = $state<Record<string, boolean>>({});
+  let markError = $state<Record<string, string>>({});
+  let markHidden = $state<Record<string, boolean>>({});
+
+  async function refreshInquiriesAndFlags(rows: ChatMessage[]) {
+    const ids = rows.filter((m) => m.role === 'assistant').map((m) => m.id);
+    try {
+      const [flags, inquiries] = await Promise.all([
+        ids.length > 0 ? answerFlags(ids) : Promise.resolve({}),
+        listInquiries()
+      ]);
+      answerFlagMap = { ...answerFlagMap, ...flags };
+      inquiryMessageIds = new Set(
+        inquiries.map((i) => i.messageId).filter((id): id is string => Boolean(id))
+      );
+    } catch {
+      // Keep whatever we have on transient read errors.
+    }
+  }
+
   // W4: which learning memories each answer was given. Shown as they are now (edited or deleted
   // since then is visible), loaded only when some answer used memories.
   let memoryById = $state<Map<string, LongTermMemory>>(new Map());
@@ -120,6 +156,14 @@
     messages = rows;
     showWelcome = rows.length === 0;
     welcomeFrozen = null;
+    answerFlagMap = {};
+    markHidden = {};
+    noteNotice = {};
+    noteError = {};
+    markError = {};
+    flashcardSaved = {};
+    flashcardError = {};
+    void refreshInquiriesAndFlags(rows);
     await tick();
     scrollDown();
   }
@@ -192,9 +236,21 @@
     const lid = untrack(() => lessonId);
     const eid = untrack(() => examPlanId);
     void load(sid, lid, eid);
-    return onChatChanged(() => {
-      if (!sending && session) void listChatMessages(session.id).then((m) => (messages = m));
+    const unsubChat = onChatChanged(() => {
+      if (!sending && session) {
+        void listChatMessages(session.id).then((m) => {
+          messages = m;
+          void refreshInquiriesAndFlags(m);
+        });
+      }
     });
+    const unsubInquiries = onInquiriesChanged(() => {
+      void refreshInquiriesAndFlags(untrack(() => messages));
+    });
+    return () => {
+      unsubChat();
+      unsubInquiries();
+    };
   });
 
   function scrollDown() {
@@ -220,7 +276,7 @@
     if (!text || sending) return;
     ready = aiReady();
     if (!ready) {
-      error = '还没有配置 AI。不配也能记标记和整理笔记；要追问请先在设置里填好 AI 服务。';
+      error = '还没配好 AI。可以用账号登录，也可以自己填 API Key；不配也能记标记和整理笔记，要追问请先配好。';
       return;
     }
     error = '';
@@ -277,11 +333,101 @@
     } finally {
       if (abort === controller) abort = null;
       messages = await listChatMessages(active.id);
+      void refreshInquiriesAndFlags(messages);
       sending = false;
       pendingText = '';
       streaming = '';
       await tick();
       scrollDown();
+    }
+  }
+
+  let answerHasInquiry = $derived.by(() => {
+    const out: Record<string, boolean> = {};
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (m.role !== 'assistant') continue;
+      let prev: ChatMessage | undefined;
+      for (let j = i - 1; j >= 0; j--) {
+        if (messages[j].role === 'user') {
+          prev = messages[j];
+          break;
+        }
+      }
+      out[m.id] = Boolean(prev && inquiryMessageIds.has(prev.id) && !markHidden[m.id]);
+    }
+    return out;
+  });
+
+  async function handleToFlashcard(messageId: string) {
+    if (flashcardBusy[messageId] || flashcardSaved[messageId]) return;
+    flashcardBusy = { ...flashcardBusy, [messageId]: true };
+    const errors = { ...flashcardError };
+    delete errors[messageId];
+    flashcardError = errors;
+    try {
+      await chatMessageToFlashcard(messageId, { spaceId: spaceId ?? session?.spaceId });
+      flashcardSaved = { ...flashcardSaved, [messageId]: true };
+    } catch (err) {
+      flashcardError = {
+        ...flashcardError,
+        [messageId]: err instanceof Error ? err.message : '加入复习队列失败'
+      };
+    } finally {
+      flashcardBusy = { ...flashcardBusy, [messageId]: false };
+    }
+  }
+
+  async function handleSaveNote(messageId: string) {
+    if (noteBusy[messageId]) return;
+    noteBusy = { ...noteBusy, [messageId]: true };
+    const errors = { ...noteError };
+    delete errors[messageId];
+    noteError = errors;
+    try {
+      const res = await saveAnswerToNotes(messageId);
+      answerFlagMap = {
+        ...answerFlagMap,
+        [messageId]: { ...(answerFlagMap[messageId] ?? { notUnderstood: false }), noteId: res.note.id }
+      };
+      if (!res.created) {
+        noteNotice = { ...noteNotice, [messageId]: '已经存过了' };
+        setTimeout(() => {
+          if (noteNotice[messageId] === '已经存过了') {
+            const next = { ...noteNotice };
+            delete next[messageId];
+            noteNotice = next;
+          }
+        }, 2600);
+      }
+    } catch (err) {
+      noteError = { ...noteError, [messageId]: err instanceof Error ? err.message : '存入知识库失败' };
+    } finally {
+      noteBusy = { ...noteBusy, [messageId]: false };
+    }
+  }
+
+  async function handleToggleNotUnderstood(messageId: string) {
+    if (markBusy[messageId]) return;
+    const next = !(answerFlagMap[messageId]?.notUnderstood ?? false);
+    markBusy = { ...markBusy, [messageId]: true };
+    const errors = { ...markError };
+    delete errors[messageId];
+    markError = errors;
+    try {
+      const inquiry = await setAnswerNotUnderstood(messageId, next);
+      if (!inquiry) {
+        markHidden = { ...markHidden, [messageId]: true };
+        return;
+      }
+      answerFlagMap = {
+        ...answerFlagMap,
+        [messageId]: { ...(answerFlagMap[messageId] ?? {}), notUnderstood: next }
+      };
+    } catch (err) {
+      markError = { ...markError, [messageId]: err instanceof Error ? err.message : '标记失败' };
+    } finally {
+      markBusy = { ...markBusy, [messageId]: false };
     }
   }
 
@@ -358,6 +504,22 @@
             </details>
           {/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
+          <AnswerActions
+            noteId={answerFlagMap[msg.id]?.noteId}
+            notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
+            canMark={answerHasInquiry[msg.id] ?? false}
+            flashcardSaved={Boolean(flashcardSaved[msg.id])}
+            flashcardBusy={Boolean(flashcardBusy[msg.id])}
+            flashcardError={flashcardError[msg.id] ?? ''}
+            noteBusy={Boolean(noteBusy[msg.id])}
+            noteNotice={noteNotice[msg.id] ?? ''}
+            noteError={noteError[msg.id] ?? ''}
+            markBusy={Boolean(markBusy[msg.id])}
+            markError={markError[msg.id] ?? ''}
+            onFlashcard={() => void handleToFlashcard(msg.id)}
+            onSaveNote={() => void handleSaveNote(msg.id)}
+            onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
+          />
         {/if}
       </div>
     {/each}

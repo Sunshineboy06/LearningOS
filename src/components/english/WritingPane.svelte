@@ -1,18 +1,24 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import {
-    deleteWritingAttempt, nextPracticePrompt, generatePracticePrompt,
+    AiError, deleteWritingAttempt, nextPracticePrompt, generatePracticePrompt,
     getEnglishErrorProfile,
     gradeWriting,
     listWritingAttempts,
     onEnglishChanged,
+    articlePracticePrompt,
+    recentPracticeArticles,
     saveExpression,
+    type ArticleSummary,
     type EnglishErrorProfile,
+    type PracticePrompt,
     type WritingAttempt,
     type WritingIssueKind,
     type WritingTaskKind
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import ArticleSourceCard from './ArticleSourceCard.svelte';
 
   interface Props {
     kind: WritingTaskKind;
@@ -38,8 +44,20 @@
   let savedExpr = $state<Set<string>>(new Set());
   let abort: AbortController | null = null;
 
+  // D1: article-sourced practice (recent read articles → writing / zh_to_en prompt).
+  let recent = $state<ArticleSummary[]>([]);
+  let selectedArticleId = $state('');
+  let sourceMode = $state<'article' | 'bank'>('bank');
+  let promptSource = $state<'builtin' | 'ai' | 'article'>('builtin');
+  let articleBlocked = $state<'' | 'no-ai' | 'no-cache' | 'error'>('');
+  let articlePromptError = $state('');
+  let targetWords = $state<string[]>([]);
+  let reference = $state('');
+  let sourceSeq = 0;
+
   let words = $derived(text.trim() ? text.trim().split(/\s+/).length : 0);
   let target = $derived(kind === 'cet_writing' ? (level === 'cet4' ? '120–180 词' : '150–200 词') : '');
+  let articleUsable = $derived(sourceMode === 'article' && !articleBlocked);
 
   async function refresh() {
     const [h, p] = await Promise.all([listWritingAttempts(kind), getEnglishErrorProfile()]);
@@ -49,9 +67,24 @@
 
   $effect(() => {
     void kind;
-    result = null;
-    error = '';
-    void refresh();
+    untrack(() => {
+      result = null;
+      error = '';
+      prompt = '';
+      promptTitle = '';
+      source = '';
+      text = '';
+      targetWords = [];
+      reference = '';
+      promptSource = 'builtin';
+      sourceMode = 'bank';
+      articleBlocked = '';
+      articlePromptError = '';
+      selectedArticleId = '';
+      recent = [];
+      void refresh();
+      void initSource();
+    });
     return onEnglishChanged(() => void refresh());
   });
 
@@ -59,9 +92,83 @@
   let generation: AbortController | null = null;
   $effect(() => () => generation?.abort());
 
-  async function changePrompt(ai: boolean) {
+  async function initSource() {
+    const seq = ++sourceSeq;
+    let list: ArticleSummary[] = [];
+    try {
+      list = await recentPracticeArticles(5);
+    } catch {
+      list = [];
+    }
+    if (seq !== sourceSeq) return;
+    recent = list;
+    if (list.length === 0) {
+      // No article has been read yet: keep the old behaviour exactly.
+      sourceMode = 'bank';
+      return;
+    }
+    selectedArticleId = list[0].id;
+    await loadArticlePrompt(list[0].id, seq);
+  }
+
+  async function loadArticlePrompt(articleId: string, seq = sourceSeq) {
     if (grading || generating) return;
-    if (text.trim() && !confirm('换题会清空当前作答，继续吗？')) return;
+    generating = true;
+    error = '';
+    articlePromptError = '';
+    articleBlocked = '';
+    sourceMode = 'article';
+    const controller = generation = new AbortController();
+    try {
+      const task = await articlePracticePrompt({ kind, level, articleId, signal: controller.signal });
+      if (controller.signal.aborted || seq !== sourceSeq) return;
+      applyPrompt(task, 'article');
+      sourceMode = 'article';
+      text = '';
+      result = null;
+    } catch (e) {
+      if (controller.signal.aborted || seq !== sourceSeq) return;
+      if (e instanceof AiError && e.code === 'no-key') {
+        articleBlocked = kind === 'cet_writing' ? 'no-ai' : 'no-cache';
+      } else {
+        articleBlocked = 'error';
+        articlePromptError = e instanceof Error ? e.message : '按文章出题失败';
+      }
+      sourceMode = 'bank';
+      promptSource = 'builtin';
+      targetWords = [];
+      reference = '';
+      // Missing AI (or no cache) falls back to the built-in question bank.
+      try {
+        const bank = await nextPracticePrompt({ kind, level });
+        if (controller.signal.aborted || seq !== sourceSeq) return;
+        applyPrompt(bank, 'builtin');
+        text = '';
+        result = null;
+      } catch (bankErr) {
+        if (!controller.signal.aborted && seq === sourceSeq) {
+          error = bankErr instanceof Error ? bankErr.message : '出题失败，请重试。';
+        }
+      }
+      if (articleBlocked === 'error' && articlePromptError && !error) error = articlePromptError;
+    } finally {
+      if (generation === controller) generation = null;
+      generating = false;
+    }
+  }
+
+  function applyPrompt(task: PracticePrompt, src: 'builtin' | 'ai' | 'article') {
+    promptTitle = kind === 'cet_writing' ? task.title : '';
+    prompt = kind === 'cet_writing' ? task.body : task.title;
+    source = kind === 'zh_to_en' ? task.body : '';
+    targetWords = src === 'article' ? (task.targetWords ?? []) : [];
+    reference = kind === 'zh_to_en' && src === 'article' ? (task.reference ?? '') : '';
+    promptSource = src;
+  }
+
+  async function changePrompt(ai: boolean, skipConfirm = false) {
+    if (grading || generating) return;
+    if (!skipConfirm && text.trim() && !confirm('换题会清空当前作答，继续吗？')) return;
     generating = true;
     error = '';
     const controller = generation = new AbortController();
@@ -70,20 +177,57 @@
         ? await generatePracticePrompt({ kind, level, signal:controller.signal })
         : await nextPracticePrompt({ kind, level });
       if (controller.signal.aborted) return;
-      promptTitle = kind === 'cet_writing' ? task.title : '';
-      prompt = kind === 'cet_writing' ? task.body : task.title;
-      source = kind === 'zh_to_en' ? task.body : '';
+      applyPrompt(task, ai ? 'ai' : 'builtin');
+      sourceMode = 'bank';
       text = '';
       result = null;
     } catch (e) {
       if (!controller.signal.aborted) error = e instanceof Error ? e.message : '出题失败，请重试。';
-    } finally { generating = false; }
+    } finally {
+      if (generation === controller) generation = null;
+      generating = false;
+    }
+  }
+
+  async function useBank() {
+    if (grading || generating) return;
+    if (text.trim() && !confirm('换成题库题会清空当前作答，继续吗？')) return;
+    articleBlocked = '';
+    articlePromptError = '';
+    sourceMode = 'bank';
+    await changePrompt(false, true);
+  }
+
+  async function changeArticle(id: string) {
+    if (grading || generating || id === selectedArticleId) return;
+    if (text.trim() && !confirm('换文章会清空当前作答，继续吗？')) return;
+    selectedArticleId = id;
+    await loadArticlePrompt(id);
+  }
+
+  async function backToArticle() {
+    if (!selectedArticleId || grading || generating) return;
+    if (text.trim() && !confirm('换回读过的文章会清空当前作答，继续吗？')) return;
+    await loadArticlePrompt(selectedArticleId);
+  }
+
+  async function rerollArticle() {
+    if (!selectedArticleId || grading || generating) return;
+    if (text.trim() && !confirm('换题会清空当前作答，继续吗？')) return;
+    await loadArticlePrompt(selectedArticleId);
+  }
+
+  async function handleLevelChange() {
+    if (grading || generating) return;
+    if (articleUsable && selectedArticleId && !text.trim()) {
+      await loadArticlePrompt(selectedArticleId);
+    }
   }
 
   async function grade() {
     if (!text.trim()) return;
     if (!aiReady()) {
-      error = '批改需要 AI。配置后，每次批改都会记进你的错误画像。';
+      error = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可批改。';
       return;
     }
     grading = true;
@@ -91,10 +235,14 @@
     const controller = new AbortController();
     abort = controller;
     try {
-      result = await gradeWriting(
-        { kind, level, prompt: prompt.trim(), text: text.trim(), ...(kind === 'zh_to_en' ? { source: source.trim() } : {}) },
-        controller.signal
-      );
+      const payload = {
+        kind, level,
+        prompt: prompt.trim(),
+        text: text.trim(),
+        ...(kind === 'zh_to_en' ? { source: source.trim() } : {}),
+        ...(kind === 'zh_to_en' && reference.trim() ? { reference: reference.trim() } : {})
+      };
+      result = await gradeWriting(payload, controller.signal);
     } catch (e) {
       if (!controller.signal.aborted) error = e instanceof Error ? e.message : '批改失败';
     } finally {
@@ -115,6 +263,9 @@
     prompt = a.prompt;
     source = a.source ?? '';
     text = a.text;
+    reference = '';
+    targetWords = [];
+    promptSource = 'builtin';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -127,17 +278,69 @@
 </script>
 
 <div class="writing">
-  <div class="v-actions">
-    <button class="btn btn-sm" disabled={generating || grading} onclick={() => changePrompt(false)}>换一题</button>
-    {#if aiReady()}
-      <button class="btn btn-sm" disabled={generating || grading} onclick={() => changePrompt(true)}>AI 出题</button>
+  {#if recent.length > 0}
+    {#if articleUsable}
+      <ArticleSourceCard
+        articles={recent}
+        selectedId={selectedArticleId}
+        hint={kind === 'cet_writing'
+          ? '题目会围绕这篇文章的话题出，并要求用上你收藏的 2–3 个生词。'
+          : '从文章里挑 1–3 句，优先挑含收藏生词的句子，其次挑长句。'}
+        meta={kind === 'cet_writing' && targetWords.length > 0 ? `用上收藏词 ${targetWords.length} 个` : kind === 'zh_to_en' ? '来自文章' : ''}
+        badge={kind === 'zh_to_en' && !aiReady() ? '段落译文缓存 · 不调 AI' : ''}
+        badgeTone="ok"
+        disabled={generating || grading}
+        onSelect={changeArticle}
+        secondaryLabel="换成题库题"
+        onSecondary={useBank}
+      />
+    {:else if articleBlocked}
+      <ArticleSourceCard
+        articles={recent}
+        selectedId={selectedArticleId}
+        disabled
+        lockedTitle={articleBlocked === 'no-ai'
+          ? '配好 AI 后可以按你读过的文章出题'
+          : articleBlocked === 'no-cache'
+            ? '这篇还没有可用的中文译文'
+            : '这篇文章暂时出不了题'}
+        lockedNote={articleBlocked === 'no-ai'
+          ? '可以用账号登录，也可以自己填 API Key；现在先用题库题。'
+          : articleBlocked === 'no-cache'
+            ? '配好 AI 后可以按你读过的文章出汉译英，现在先用题库题。'
+            : (articlePromptError || '现在先用题库题，稍后再试。')}
+        onGoSettings={onGoSettings}
+        onSelect={() => {}}
+      />
+    {:else}
+      <div class="bank-bar">
+        <span>正在用题库题 · 内置原创题和 AI 出题都还在</span>
+        {#if selectedArticleId}
+          <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void backToArticle()}>改用读过的文章</button>
+        {/if}
+      </div>
     {/if}
-    {#if generating}<button class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
-    <span class="v-hint">换一题使用内置原创题，AI 出题会参考以往错因。</span>
+  {/if}
+
+  <div class="v-actions">
+    {#if articleUsable}
+      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void rerollArticle()}>
+        {generating ? '出题中…' : '换一题'}
+      </button>
+      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
+      <span class="v-hint">{kind === 'cet_writing' ? '换一题仍围绕这篇文章出题；题目由 AI 生成。' : '换一题会从文章里换一组句子。'}</span>
+    {:else}
+      <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(false)}>换一题</button>
+      {#if aiReady()}
+        <button type="button" class="btn btn-sm" disabled={generating || grading} onclick={() => void changePrompt(true)}>AI 出题</button>
+      {/if}
+      {#if generating}<button type="button" class="btn btn-sm btn-ghost" onclick={() => generation?.abort()}>停止出题</button>{/if}
+      <span class="v-hint">换一题使用内置原创题，AI 出题会参考以往错因。</span>
+    {/if}
   </div>
   <div class="v-form-grid top">
     <label class="v-field">级别
-      <select disabled={generating} bind:value={level}>
+      <select disabled={generating} bind:value={level} onchange={() => void handleLevelChange()}>
         <option value="cet4">四级</option>
         <option value="cet6">六级</option>
       </select>
@@ -147,8 +350,17 @@
       <textarea oninput={() => promptTitle = ''} rows={kind === 'cet_writing' ? 4 : 2} disabled={generating} bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'}></textarea>
     </label>
   </div>
+  {#if kind === 'cet_writing' && promptSource === 'article' && targetWords.length > 0}
+    <div class="target-words">
+      <span class="v-hint">题目要求用上的收藏词</span>
+      {#each targetWords as w (w)}<span class="word-chip">{w}</span>{/each}
+    </div>
+  {/if}
   {#if kind === 'zh_to_en'}
-    <label class="v-field">中文原文<textarea disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea></label>
+    <label class="v-field">中文原文
+      {#if promptSource === 'article'}<span class="src-tag">来自文章</span>{/if}
+      <textarea disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea>
+    </label>
   {/if}
   <label class="v-field">
     {kind === 'cet_writing' ? '我的作文' : '我的译文'}
@@ -160,7 +372,7 @@
     </button>
     {#if grading}<button type="button" class="btn btn-sm" onclick={() => abort?.abort()}>停止</button>{/if}
     <span class="v-hint">{words} 词{target ? ` · 建议 ${target}` : ''}</span>
-    {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}>配置 AI</button>{/if}
+    {#if !aiReady()}<button type="button" class="btn btn-sm btn-ghost" onclick={onGoSettings}>去设置</button>{/if}
   </div>
   {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
@@ -170,6 +382,13 @@
         批改结果
         {#if result.score !== undefined}<span class="score">{result.score}<small>/15</small></span>{/if}
       </h2>
+      {#if kind === 'zh_to_en' && reference}
+        <div class="reference-box">
+          <strong>原文是这样写的</strong>
+          <p class="reference-text">{reference}</p>
+          <span class="v-hint">参考译法只是一种写法，不要求逐字一致。</span>
+        </div>
+      {/if}
       {#if result.issues.length === 0}
         <p class="v-hint">没有挑出明显的问题。</p>
       {:else}
@@ -273,5 +492,35 @@
   .recurring { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
   .recurring li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .hist { display: flex; align-items: center; gap: 4px; }
+
+  .bank-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: var(--radius-control, 12px);
+    border: 1px dashed var(--glass-edge-hover, var(--rule));
+    background: color-mix(in srgb, var(--glass-fill, var(--card)) 88%, transparent);
+    font-size: 13px; color: var(--ink-2);
+  }
+  .target-words { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .word-chip {
+    display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 99px;
+    background: var(--green-wash); color: var(--green-800);
+    font-family: var(--font-reading, 'Literata Variable', serif); font-size: 13px; font-weight: 600;
+  }
+  .src-tag {
+    margin-left: 7px; padding: 1px 8px; border-radius: 99px;
+    background: var(--green-wash); color: var(--green-800);
+    font-size: 11px; font-weight: 600; vertical-align: middle;
+  }
+  .reference-box {
+    margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-control, 12px);
+    border: 1px dashed color-mix(in srgb, var(--color-cyan) 45%, var(--rule));
+    background: color-mix(in srgb, var(--green-wash) 40%, var(--glass-fill, var(--card)));
+  }
+  .reference-box strong { display: block; margin-bottom: 4px; font-size: 12.5px; color: var(--green-800); }
+  .reference-text {
+    margin: 0 0 6px; font-family: var(--font-reading, 'Literata Variable', serif);
+    font-size: 15px; line-height: 1.72; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere;
+  }
+
   @media (max-width: 640px) { .top { grid-template-columns: minmax(0, 1fr); } }
 </style>

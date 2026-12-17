@@ -1516,6 +1516,8 @@ export type InquirySource = 'chat' | 'lesson' | 'reader' | 'manual';
 
 /** One question the user asked anywhere. Created automatically from user chat messages. */
 export interface Inquiry {
+  stuckAt?: number;
+  statusBeforeStuck?: InquiryStatus;
   kind?: InquiryKind;
   kindSource?: 'rule' | 'ai' | 'user';
   id: string;
@@ -1878,7 +1880,11 @@ export interface PracticePrompt {
   level: 'cet4' | 'cet6';
   title: string;
   body: string;
-  source: 'builtin' | 'ai';
+  source: 'builtin' | 'ai' | 'article';
+  articleId?: string;
+  articleTitle?: string;
+  reference?: string;
+  targetWords?: string[];
 }
 
 // ---------- local model packs (V3b semantic search, V3c speech-to-text) ----------

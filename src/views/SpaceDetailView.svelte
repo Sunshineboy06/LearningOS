@@ -259,13 +259,16 @@
       </button>
     </div>
   {:else}
-    <!-- 顶部课程概览卡片 -->
-    <header class="space-header tile-card">
-      <div class="header-top-row">
-        <button type="button" class="back-link" onclick={onBack}>
-          <Icon name="back" size={15} />
-          <span>全部课程</span>
-        </button>
+    <!-- 顶部课程概览（与其它页面同一套标题区，不再用卡片页头） -->
+    <header class="v-head space-header">
+      <div class="v-head-row">
+        <div class="space-title-row">
+          <button type="button" class="back-link" onclick={onBack}>
+            <Icon name="back" size={15} />
+            <span>全部课程</span>
+          </button>
+          <h1 class="v-title space-name">{space.name}</h1>
+        </div>
 
         <div class="header-right-actions">
           <button
@@ -283,26 +286,22 @@
         </div>
       </div>
 
-      <div class="header-main">
-        <div class="header-copy">
-          <div class="title-line">
-            <span class="cat-badge">{CATEGORY_LABELS[space.category] ?? '综合课程'}</span>
-            {#if space.status === 'archived'}
-              <span class="archived-badge">已归档</span>
-            {/if}
-            {#if (selected?.targetScore ?? space.targetScore) != null}
-              <span class="score-badge">
-                <Icon name="award" size={12} />
-                目标 {selected?.targetScore ?? space.targetScore} 分
-              </span>
-            {/if}
-          </div>
-
-          <h1 class="space-name">{space.name}</h1>
-          {#if space.description}
-            <p class="space-desc">{space.description}</p>
+      <div class="space-meta">
+        <div class="title-line">
+          <span class="cat-badge">{CATEGORY_LABELS[space.category] ?? '综合课程'}</span>
+          {#if space.status === 'archived'}
+            <span class="archived-badge">已归档</span>
+          {/if}
+          {#if (selected?.targetScore ?? space.targetScore) != null}
+            <span class="score-badge">
+              <Icon name="award" size={12} />
+              目标 {selected?.targetScore ?? space.targetScore} 分
+            </span>
           {/if}
         </div>
+        {#if space.description}
+          <p class="v-sub space-desc">{space.description}</p>
+        {/if}
       </div>
 
       {#if stats}
@@ -411,7 +410,7 @@
     max-width: var(--content-max, 1680px);
     width: 100%;
     margin: 0 auto;
-    padding: 24px var(--page-gutter, 48px) 80px;
+    padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 80px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -443,18 +442,20 @@
   .space-header {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 8px;
+    margin-bottom: 0;
   }
 
-  .header-top-row {
+  .space-title-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
-    flex-wrap: wrap;
+    min-width: 0;
+    flex-wrap: nowrap;
   }
 
   .back-link {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -464,6 +465,7 @@
     padding: 4px 8px;
     margin-left: -8px;
     border-radius: 8px;
+    white-space: nowrap;
   }
 
   .back-link:hover {
@@ -484,17 +486,10 @@
     color: var(--brass-ink);
   }
 
-  .header-main {
+  .space-meta {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-
-  .header-copy {
-    flex: 1 1 360px;
-    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
   }
 
   .title-line {
@@ -502,7 +497,6 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 6px;
   }
 
   .cat-badge,
@@ -534,25 +528,17 @@
   }
 
   .space-name {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 26px;
-    font-weight: 600;
-    color: var(--ink);
-    line-height: 1.25;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .space-desc {
-    margin: 6px 0 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.55;
+    margin-top: 2px;
   }
 
   .summary { font-size: 13px; color: var(--ink-2); }
   .summary summary { cursor: pointer; width: fit-content; }
   .kpi-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 0; }
-  .space-name { overflow-wrap: anywhere; }
   .tab-nav {
     display: flex;
     align-items: center;
@@ -632,12 +618,11 @@
 
   @media (max-width: 760px) {
     .detail-page {
-      padding: 18px 14px 84px;
+      padding: var(--page-top-pad, 16px) 14px 84px;
     }
 
-    .space-header { padding: 16px; gap: 12px; }
-    .header-main { gap: 8px; }
-    .space-name { font-size: 22px; }
+    .space-header { gap: 6px; }
+    .back-link span { display: none; }
     .tab-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
     .tab-btn { padding: 8px 2px; gap: 4px; justify-content: center; font-size: 12px; }
     .tab-btn :global(svg) { display: none; }

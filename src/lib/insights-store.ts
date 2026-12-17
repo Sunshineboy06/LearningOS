@@ -81,8 +81,12 @@ export async function generateInsights(signal?: AbortSignal): Promise<BlindSpotI
   return result;
 }
 
-export async function listInsights(status?: InsightStatus): Promise<BlindSpotInsight[]> {
-  return (await db.insights.toArray()).filter(r => !status || r.status === status).sort((a, b) => b.updatedAt - a.updatedAt);
+export async function listInsights(status?: InsightStatus | { spaceId?: string }): Promise<BlindSpotInsight[]> {
+  const spaceId = typeof status === 'object' ? status.spaceId : undefined;
+  return (await db.insights.toArray())
+    .filter(r => typeof status !== 'string' || r.status === status)
+    .filter(r => !spaceId || r.spaceIds.includes(spaceId) || r.evidence.some(e=>e.spaceId===spaceId))
+    .sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 
 export async function setInsightStatus(id: string, status: InsightStatus): Promise<BlindSpotInsight | undefined> {
@@ -91,7 +95,7 @@ export async function setInsightStatus(id: string, status: InsightStatus): Promi
   return db.insights.get(id);
 }
 
-export async function getGrowthStories(limit = 10): Promise<GrowthStory[]> {
+export async function getGrowthStories(limit = 10, filter?: { spaceId?: string }): Promise<GrowthStory[]> {
   const stories: GrowthStory[] = [];
   const questions = (await listInquiries()).filter(q => q.kind !== 'general');
   for (const q of questions) {
@@ -115,5 +119,5 @@ export async function getGrowthStories(limit = 10): Promise<GrowthStory[]> {
       steps: steps.filter(s => s.at > w.createdAt && s.at < end).sort((a,b) => a.at - b.at),
       after: { at: end, text: w.consecutiveCorrect >= 2 ? '连续答对' : '已标记掌握', ref } });
   }
-  return stories.sort((a, b) => b.after.at - a.after.at).slice(0, limit);
+  return stories.filter(story=>!filter?.spaceId || story.spaceId===filter.spaceId).sort((a, b) => b.after.at - a.after.at).slice(0, limit);
 }

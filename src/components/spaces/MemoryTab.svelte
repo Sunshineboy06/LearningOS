@@ -387,7 +387,7 @@
 
     <div class="hero-footnote">
       <span class="ai-status" class:is-ready={hasAi}>
-        {hasAi ? 'AI 记忆提炼已就绪' : '未配置 AI API Key：仍可手动录入与冲突检测'}
+        {hasAi ? 'AI 记忆提炼已就绪' : '还没配好 AI。可以用账号登录，也可以自己填 API Key；仍可手动录入与冲突检测'}
       </span>
       <span class="counts-inline">
         待确认 <strong>{statusCounts.candidate}</strong> · 已确认 <strong>{statusCounts.confirmed}</strong> · 已驳回 <strong>{statusCounts.rejected}</strong>

@@ -9,11 +9,9 @@
     getArticle,
     getCurrentUser,
     getHomeStats,
-    getLastLearningLocation,
     importFile,
     importText,
     listArticles,
-    listSavedWords,
     listSpaces,
     lookup,
     onAccountChanged,
@@ -27,21 +25,20 @@
     speakWord,
     ttsSupported,
     updateArticleMeta,
-    validateLastLearningLocation,
     type AccountUser,
     type Article,
     type ArticleSummary,
     type DictEntry,
     type HomeStats,
-    type LearningLocationRecord,
     type MaterialSourceType,
     type MaterialStudyStatus,
     type StudySpace
   } from '../lib';
   import Icon from '../components/Icon.svelte';
   import BookCover from '../components/BookCover.svelte';
+  import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import { isFileMaterial } from '../components/bookCover';
-  import { EXAM_LABELS, formatRelativeTime, readingProgress } from '../components/format';
+  import { EXAM_LABELS, readingProgress } from '../components/format';
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
@@ -86,26 +83,6 @@
     { id: 'in_progress', label: '学习中' },
     { id: 'completed', label: '已学习' }
   ];
-
-  const FALLBACK_WORDS = [
-    'glance',
-    'retrieval',
-    'consolidate',
-    'vivid',
-    'serendipity',
-    'encounter',
-    'curious',
-    'interval',
-    'anchor',
-    'resonate',
-    'linger',
-    'eloquent',
-    'nuance',
-    'detour',
-    'kindle'
-  ];
-
-
 
   let articles = $state<ArticleSummary[]>([]);
   let loadingList = $state(true);
@@ -177,23 +154,11 @@
   let filterStudyStatus = $state<MaterialStudyStatus | ''>('');
   let assigningId = $state<string | null>(null);
 
-  // A4: "继续上次学习"
-  let lastLocation = $state<LearningLocationRecord | null>(null);
-
   async function refreshSpaces() {
     try {
       spaces = await listSpaces();
     } catch {
       spaces = [];
-    }
-  }
-
-  async function refreshLastLocation() {
-    try {
-      const result = await validateLastLearningLocation(getLastLearningLocation());
-      lastLocation = result.valid ? result.location : null;
-    } catch {
-      lastLocation = null;
     }
   }
 
@@ -277,8 +242,7 @@
   let confirmingId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
 
-  // Ambient & hero demo animation state
-  let wordsLayerEl = $state<HTMLElement | null>(null);
+  // Hero demo animation state
   let demoEl = $state<HTMLElement | null>(null);
   let demoWordEl = $state<HTMLElement | null>(null);
   let demoPopEl = $state<HTMLElement | null>(null);
@@ -295,40 +259,14 @@
       : false
   );
 
-  let floatingPool = $state<string[]>([...FALLBACK_WORDS]);
-
-  // Parallax & spotlight coordinates
-  let mx = $state(0);
-  let my = $state(0);
-  let px = $state('50%');
-  let py = $state('30%');
-
   async function refreshAll() {
-    const [articleList, homeStats, savedList] = await Promise.all([
-      listArticles(),
-      getHomeStats(),
-      listSavedWords()
-    ]);
+    const [articleList, homeStats] = await Promise.all([listArticles(), getHomeStats()]);
     articles = articleList;
     stats = homeStats;
     loadingList = false;
 
-    // Build floating words pool: user's saved words first, padded with fallback words if < 8
-    const userWords = savedList.map((w) => w.entry.word);
-    if (userWords.length >= 8) {
-      floatingPool = userWords;
-    } else {
-      const merged = new Set<string>(userWords);
-      for (const fw of FALLBACK_WORDS) {
-        merged.add(fw);
-        if (merged.size >= 15) break;
-      }
-      floatingPool = Array.from(merged);
-    }
-
     savedFormSet = await savedForms();
     await pickContinue(articleList.filter(a => a.role === 'english-reading' && a.readability === 'ok'));
-    await refreshLastLocation();
   }
 
   // Prefer a half-read article; otherwise the newest unread one; otherwise the last one opened.
@@ -491,72 +429,6 @@
     return () => {
       mq.removeEventListener('change', onMqChange);
       document.removeEventListener('visibilitychange', onVisChange);
-    };
-  });
-
-  // Pointer parallax & spotlight (rAF smoothed, only on fine pointer devices)
-  $effect(() => {
-    if (reducedMotion) return;
-    const finePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!finePointer) return;
-
-    let tx = 0.5;
-    let ty = 0.3;
-    let cx = 0.5;
-    let cy = 0.3;
-    let raf = 0;
-
-    function step() {
-      cx += (tx - cx) * 0.12;
-      cy += (ty - cy) * 0.12;
-      mx = Number((cx - 0.5).toFixed(3));
-      my = Number((cy - 0.5).toFixed(3));
-      px = `${(cx * 100).toFixed(1)}%`;
-      py = `${(cy * 100).toFixed(1)}%`;
-      raf = Math.abs(tx - cx) + Math.abs(ty - cy) > 0.001 ? requestAnimationFrame(step) : 0;
-    }
-
-    function onPointerMove(e: PointerEvent) {
-      if (document.hidden) return;
-      tx = e.clientX / Math.max(1, window.innerWidth);
-      ty = e.clientY / Math.max(1, window.innerHeight);
-      if (!raf) raf = requestAnimationFrame(step);
-    }
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  });
-
-  // Floating words spawner: a quiet, always-on backdrop of the shelf (paused when the tab is
-  // hidden, off with reduced motion). Words come from the user's saved words first.
-  $effect(() => {
-    if (reducedMotion || tabHidden) return;
-    const layer = wordsLayerEl;
-    if (!layer) return;
-
-    function spawnWord() {
-      if (!layer || document.hidden || reducedMotion || layer.childElementCount >= 14) return;
-      const pool = floatingPool.length > 0 ? floatingPool : FALLBACK_WORDS;
-      const span = document.createElement('span');
-      const size = 14 + Math.random() * 22;
-      const dur = 18 + Math.random() * 14;
-      span.className = 'floating-word';
-      span.textContent = pool[(Math.random() * pool.length) | 0];
-      span.style.left = `${(4 + Math.random() * 88).toFixed(1)}%`;
-      span.style.fontSize = `${size.toFixed(1)}px`;
-      span.style.setProperty('--o', (0.08 + ((size - 14) / 22) * 0.14).toFixed(2));
-      span.style.setProperty('--sway', `${((Math.random() - 0.5) * 120).toFixed(0)}px`);
-      span.style.animationDuration = `${dur.toFixed(1)}s`;
-      span.addEventListener('animationend', () => span.remove(), { once: true });
-      layer.appendChild(span);
-    }
-
-    const timer = setInterval(spawnWord, 1600);
-    return () => {
-      clearInterval(timer);
     };
   });
 
@@ -797,22 +669,9 @@
 />
 
 <!-- Ambient background layers (only on Home/Library view) -->
-<div
-  class="ambient"
-  class:is-paused={tabHidden || reducedMotion}
-  style="--mx: {mx}; --my: {my}; --px: {px}; --py: {py};"
-  aria-hidden="true"
->
-  <div class="spot"></div>
-  <div class="words" bind:this={wordsLayerEl}></div>
-</div>
+<FloatingWordsBackdrop />
 
-<div
-  class="sky-layer"
-  class:is-paused={tabHidden || reducedMotion}
-  style="--mx: {mx}; --my: {my};"
-  aria-hidden="true"
->
+<div class="sky-layer" class:is-paused={tabHidden || reducedMotion} aria-hidden="true">
   <div class="aurora">
     <i></i><i></i><i></i><i></i><i></i>
   </div>
@@ -851,7 +710,7 @@
 
 <div class="home-main">
   <header class="shelf-head">
-    <h1>我的书架 <small>{articles.length} 篇</small></h1>
+    <h1 class="page-title">我的书架 <small>{articles.length} 篇</small></h1>
     <button type="button" class="btn btn-primary" disabled={importing} onclick={() => fileInputEl?.click()}>
       <Icon name="upload" size={16} />导入文件
     </button>
@@ -1031,24 +890,6 @@
       </div>
     </div>
 
-  {/if}
-  {#if lastLocation?.articleId && articles.some(a => a.id === lastLocation?.articleId && a.readability === 'ok' && a.role === group)}
-    {@const loc = lastLocation}
-    {@const resumeId = lastLocation.articleId}
-    <section aria-labelledby="resume-heading">
-      <h2 class="sr-only" id="resume-heading">继续上次学习</h2>
-      <div class="resume-card">
-        <div class="resume-info">
-          <span class="resume-label">{loc.label}</span>
-          <span class="resume-meta">{#if loc.page}第 {loc.page} 页 · {/if}{formatRelativeTime(loc.updatedAt)}
-            {#if loc.spaceId} · {spaceName(loc.spaceId)}{/if}</span>
-        </div>
-        <div class="resume-actions">
-          <button type="button" class="btn btn-primary btn-sm" onmouseenter={() => onPreloadReader?.()}
-            onfocusin={() => onPreloadReader?.()} onclick={() => onOpenArticle(resumeId, loc.page)}>继续阅读</button>
-        </div>
-      </div>
-    </section>
   {/if}
   <section aria-label="我的书架">
     <div class="list-head">
@@ -1347,15 +1188,7 @@
 {/if}
 
 <style>
-  /* Keep the reading space's floating words; the aurora/sky layers stay retired. */
-  .ambient {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    overflow: hidden;
-  }
-
+  /* The aurora/sky layers stay retired (floating words live in FloatingWordsBackdrop). */
   .sky-layer {
     display: none;
   }
@@ -1522,77 +1355,19 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
   }
 
-  .spot {
-    position: absolute;
-    inset: 0;
-    display: none;
-    /* A soft light under the pointer. It used to lift the dark sky layer; with that layer gone and
-       the shell translucent (material.css), a --sky1 spot read as a dark blot on the pale wash. */
-    background: radial-gradient(
-      420px circle at var(--px, 50%) var(--py, 30%),
-      color-mix(in srgb, var(--paper) 70%, transparent),
-      transparent 62%
-    );
-  }
-
-  @media (pointer: fine) {
-    .spot {
-      display: block;
-    }
-  }
-
-  .words {
-    position: absolute;
-    inset: 0;
-  }
-
-  :global(.floating-word) {
-    position: absolute;
-    bottom: -40px;
-    font-family: var(--serif);
-    font-style: italic;
-    color: var(--green-700);
-    white-space: nowrap;
-    will-change: transform, opacity;
-    animation: rise linear forwards;
-  }
-
-  @keyframes rise {
-    0% {
-      transform: translate3d(0, 0, 0);
-      opacity: 0;
-    }
-    12% {
-      opacity: var(--o, 0.12);
-    }
-    85% {
-      opacity: var(--o, 0.12);
-    }
-    100% {
-      transform: translate3d(var(--sway, 0px), -110vh, 0);
-      opacity: 0;
-    }
-  }
-
   .is-paused .aurora i,
-  .is-paused .waves svg,
-  .is-paused :global(.floating-word) {
+  .is-paused .waves svg {
     animation-play-state: paused !important;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .aurora i,
-    .waves svg,
-    :global(.floating-word) {
+    .waves svg {
       animation: none !important;
     }
     .aurora {
       transition: none;
       transform: none;
-    }
-    .words,
-    .spot {
-      display: none !important;
     }
   }
 
@@ -1600,7 +1375,7 @@
   .home-main {
     position: relative;
     z-index: 1;
-    padding: 24px var(--page-gutter) 72px;
+    padding: var(--page-top-pad, 24px) var(--page-gutter) 72px;
     max-width: var(--content-max, 1440px);
     margin: 0 auto;
     width: 100%;
@@ -1612,14 +1387,14 @@
     gap: 14px;
     flex-wrap: wrap;
   }
-  .shelf-head { justify-content: space-between; }
-  .shelf-head h1 { font-size: clamp(24px, 2.5vw, 33px); }
+  .shelf-head { justify-content: space-between; align-items: flex-start; }
+  .shelf-head h1 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .shelf-head small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
   .list-head { margin: 28px 0 14px; }
   .list-head h2 { font-size: 18px; margin-right: auto; }
   summary { font-size: 13px; color: var(--ink-2); cursor: pointer; }
   details[open] { order: 2; width: 100%; }
-  .web-import, .resume-card, .stage { margin-top: 16px; }
+  .web-import, .stage { margin-top: 16px; }
   .stage { max-width: 600px; }
   .stage {
     position: relative;
@@ -2157,39 +1932,6 @@
     max-width: 100%;
   }
 
-  /* A4 resume card */
-  .resume-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    padding: 14px 18px;
-  }
-
-  .resume-info {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .resume-label {
-    font-weight: 600;
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .resume-meta {
-    font-size: 12px;
-    color: var(--ink-2);
-  }
-
   /* Space chips & filters */
   .space-chips {
     display: flex;
@@ -2619,7 +2361,7 @@
 
   @media (max-width: 960px) {
     .home-main {
-      padding: 24px 24px 48px;
+      padding: var(--page-top-pad, 24px) 24px 48px;
     }
 
     .shelf {
@@ -2649,7 +2391,7 @@
     .import button { padding: 8px; }
     .cover { padding: 12px; }
     .home-main {
-      padding: 18px 16px 36px;
+      padding: var(--page-top-pad, 16px) 16px 36px;
     }
 
     .stage { height:215px; }
