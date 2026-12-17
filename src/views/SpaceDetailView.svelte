@@ -5,7 +5,9 @@
     aiConfigured,
     getSpace,
     getSpaceStats,
+    listLessons,
     onArticlesChanged,
+    onLessonsChanged,
     onExamsChanged,
     onFlashcardsChanged,
     onKnowledgeChanged,
@@ -105,6 +107,7 @@
   let space = $state<StudySpace | null>(null);
   let stats = $state<SpaceStats | null>(null);
   let overallMastery = $state<number>(0);
+  let lessonCount = $state(0);
   let loading = $state(true);
   let recalculating = $state(false);
   let togglingFav = $state(false);
@@ -142,12 +145,14 @@
       plans = exams;
       space = sp;
 
-      const [st, masterySummary] = await Promise.all([
+      const [st, masterySummary, lessons] = await Promise.all([
         getSpaceStats(currentId),
-        runRecalc ? recalculateSpaceMastery(currentId) : Promise.resolve(null)
+        runRecalc ? recalculateSpaceMastery(currentId) : Promise.resolve(null),
+        listLessons(currentId)
       ]);
       if (seq !== loadSeq) return;
       stats = st;
+      lessonCount = lessons.length;
       overallMastery = masterySummary ? masterySummary.overallMastery : st.averageMastery;
     } finally {
       if (seq === loadSeq) loading = false;
@@ -168,7 +173,8 @@
       onPlannerChanged(() => void refresh(false)),
       onExamsChanged(() => void refresh(false)),
       onFlashcardsChanged(() => void refresh(false)),
-      onMemoryChanged(() => void refresh(false))
+      onMemoryChanged(() => void refresh(false)),
+      onLessonsChanged(() => void refresh(false))
     ];
     return () => {
       for (const unsub of unsubs) unsub();
@@ -359,7 +365,9 @@
         >
           <Icon name={tab.icon} size={15} />
           <span>{tab.label}</span>
-          {#if tab.id === 'materials' && stats && stats.materialsTotal > 0}
+          {#if tab.id === 'lessons' && lessonCount > 0}
+            <span class="tab-badge">{lessonCount}</span>
+          {:else if tab.id === 'materials' && stats && stats.materialsTotal > 0}
             <span class="tab-badge">{stats.materialsTotal}</span>
           {:else if tab.id === 'knowledge' && stats && stats.knowledgeCount > 0}
             <span class="tab-badge">{stats.knowledgeCount}</span>

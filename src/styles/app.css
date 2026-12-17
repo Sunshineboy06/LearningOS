@@ -616,6 +616,13 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
 .welcome-bubble {
   font-family: var(--font-talk);
   letter-spacing: 0.02em;
+  /* No lone character on the last line (用户 2026-12-18：第二行只剩一个字很怪). */
+  text-wrap: pretty;
+}
+/* Short one- or two-line lines (home greeting, chat opener): split them into even lines. */
+.greeting.font-talk,
+.welcome-bubble {
+  text-wrap: balance;
 }
 :is(.font-talk, .assistant-bubble) :is(code, pre, kbd) {
   font-family: var(--font-mono);
