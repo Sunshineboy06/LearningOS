@@ -88,6 +88,22 @@ describe('missing original', () => {
   });
 });
 
+it('does not open a first-use tour inside a hidden container (it would lock the page)', async () => {
+  const hidden = document.createElement('div');
+  hidden.hidden = true;
+  document.body.appendChild(hidden);
+  app = mount(Guide, {target:hidden,props:{id:'inquiry'}});
+  flushSync();
+  await new Promise(r => setTimeout(r, 30));
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(localStorage.getItem('lo.guide.inquiry')).toBeNull();
+  // The replay button still works once the user can see it.
+  hidden.hidden = false;
+  button('怎么用');
+  await vi.waitFor(() => expect(body()).toContain('跳过'));
+  hidden.remove();
+});
+
 it('records only the current tour and allows replay', async () => {
   app = mount(Guide, {target:document.body,props:{id:'inquiry'}});
   await vi.waitFor(() => expect(body()).toContain('跳过'));

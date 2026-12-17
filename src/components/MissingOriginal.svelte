@@ -2,9 +2,11 @@
   import { onMount } from 'svelte';
   import { attachArticleOriginal, deleteArticle, getArticleReadability } from '../lib';
 
-  let { id, onClose }: {
+  let { id, onClose, hasText = false }: {
     id: string;
     onClose: (result: 'cancel' | 'deleted' | 'restored') => void;
+    /** The material still has its extracted text: only the original file is missing, so no delete. */
+    hasText?: boolean;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -48,9 +50,11 @@
   oncancel={(e) => { e.preventDefault(); if (!busy) onClose(restored ? 'restored' : 'cancel'); }}
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) => { e.preventDefault(); e.stopPropagation(); const file = e.dataTransfer?.files[0]; if (file) void change(file); }}>
-  <h2 id="original-title">{restored ? '已补回原件' : confirming ? '移入回收站？' : '这份资料缺原件'}</h2>
+  <h2 id="original-title">{restored ? '已补回原件' : confirming ? '移入回收站？' : hasText ? '补回原件，按原版阅读' : '这份资料缺原件'}</h2>
   {#if restored}
     <p>原来的进度、笔记和问答已保留。</p>
+  {:else if hasText}
+    <p>本机没有这份资料的原文件（通常是因为导入了不含原件的备份），所以现在只能显示提取出来的文字。选取同一份原文件，或拖到这里，就能按原版版式阅读。原来的进度、笔记、问答和对齐译文都会保留。</p>
   {:else if confirming}
     <p>这份资料将移入回收站，30 天内可以在设置中恢复。</p>
   {:else}
@@ -65,7 +69,9 @@
       {#if !confirming}
         <button class="btn btn-primary" disabled={busy} onclick={() => picker?.click()}>{busy ? '正在补回…' : '重新导入原件'}</button>
       {/if}
-      <button class="btn" disabled={busy} onclick={() => confirming ? change() : (confirming = true)}>{confirming ? '确认移入回收站' : '删除这份空资料'}</button>
+      {#if !hasText}
+        <button class="btn" disabled={busy} onclick={() => confirming ? change() : (confirming = true)}>{confirming ? '确认移入回收站' : '删除这份空资料'}</button>
+      {/if}
       <button class="btn btn-ghost" disabled={busy} onclick={() => onClose('cancel')}>取消</button>
     {/if}
   </div>

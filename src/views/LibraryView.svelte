@@ -540,9 +540,9 @@
     };
   });
 
-  // Floating words spawner
+  // Floating words spawner: a quiet, always-on backdrop of the shelf (paused when the tab is
+  // hidden, off with reduced motion). Words come from the user's saved words first.
   $effect(() => {
-    if (!demoOpen) return;
     if (reducedMotion || tabHidden) return;
     const layer = wordsLayerEl;
     if (!layer) return;

@@ -5,6 +5,8 @@
   let guide = $state<Guide>();
   let needsOriginal = $state(false);
   let retryLoad = $state(0);
+  /** A PDF that still has its text but whose original file is not on this device. */
+  let attachOriginalOpen = $state(false);
   import { tick, untrack } from 'svelte';
   import {
     AiError,
@@ -96,6 +98,8 @@
   const LINE_HEIGHT_KEY = 'lo.readerLineHeight';
   /** Liquid glass for the round dock buttons (Aa, and the folded dock). */
   const BALL_GLASS = { bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true };
+  // The immersive-mode chat handle: the same clear glass as the left ball, as a half-sphere.
+  const EDGE_GLASS = { bezel: 12, refraction: 24, dispersion: 0.08, blur: 1.5, elastic: true };
   const DEFAULT_LINE_HEIGHT = 1.75;
   const MIN_LINE_HEIGHT = 1.4;
   const MAX_LINE_HEIGHT = 2.2;
@@ -689,6 +693,29 @@
   let bilingualOn = $state(false);
   let isNarrow = $state(typeof window !== 'undefined' && window.innerWidth < NARROW_BREAKPOINT);
   let mobileDrawer = $state<'none' | 'nav' | 'chat'>('none');
+
+  // Immersive mode hides the chat behind a glass half-sphere on the right edge. The first few
+  // times it appears, slide it out with a short note so the user knows where the chat went.
+  const EDGE_HINT_KEY = 'lo.reader.edgeHintCount';
+  const EDGE_HINT_TIMES = 3;
+  let edgeHint = $state(false);
+  let edgeHintShown = false;
+  let edgeHintTimer: ReturnType<typeof setTimeout> | undefined;
+  let edgeVisible = $derived(focusMode && (isNarrow ? mobileDrawer === 'none' : !rightOpen));
+  $effect(() => {
+    if (!focusMode) { edgeHintShown = false; edgeHint = false; return; }
+    if (!edgeVisible || edgeHintShown) return;
+    edgeHintShown = true;
+    let count = 0;
+    try { count = Number(localStorage.getItem(EDGE_HINT_KEY)) || 0; } catch { /* storage off */ }
+    if (count >= EDGE_HINT_TIMES) return;
+    try { localStorage.setItem(EDGE_HINT_KEY, String(count + 1)); } catch { /* storage off */ }
+    edgeHint = true;
+    clearTimeout(edgeHintTimer);
+    edgeHintTimer = setTimeout(() => (edgeHint = false), 3800);
+  });
+  $effect(() => () => clearTimeout(edgeHintTimer));
+
   let workbenchEl = $state<HTMLElement | null>(null);
   let dragBackup = $state<{ target: 'left' | 'right' | 'bilingual'; value: number } | null>(null);
 
@@ -1760,10 +1787,15 @@
 
       // R3: 探测原版 PDF / 分页文本 / Markdown 能力
       const needsLinkedLookup = !loaded.alignedPages?.length && !loaded.sourceArticleId;
-      const [blob, loadedPages] = await Promise.all([
+      const [ownBlob, loadedPages] = await Promise.all([
         getArticleBlob(id).catch(() => undefined),
         getArticlePages(id).catch(() => [] as MaterialPage[])
       ]);
+      // An aligned copy keeps no file of its own: show its source's original PDF, so the
+      // copy can also be read in the original layout instead of only as extracted text.
+      const blob = ownBlob ?? (loaded.sourceArticleId
+        ? await getArticleBlob(loaded.sourceArticleId).catch(() => undefined)
+        : undefined);
       if (cancelled) return;
       if (!blob && !loaded.blocks.some(b => b.text.trim()) && !loadedPages.some(p => p.text?.trim() || p.blocks?.some(b => b.text.trim()))) {
         loadFailed = true;
@@ -3265,6 +3297,10 @@
 <div class="reader-page" class:immersive={focusMode} class:folded={dockFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
   {#if article}
     <Guide bind:this={guide} trigger={false} id={readerHelp}/>
+    {#if attachOriginalOpen && article}
+      <MissingOriginal id={article.sourceArticleId ?? article.id} hasText
+        onClose={(outcome) => { attachOriginalOpen = false; if (outcome === 'restored') retryLoad++; }}/>
+    {/if}
   {/if}
   {#if focusMode}
     <div class="exit-focus" class:visible={showExit}>
@@ -3274,7 +3310,12 @@
       {/if}
     </div>
     {#if isNarrow ? mobileDrawer === 'none' : !rightOpen}
-      <button class="chat-edge" aria-label="展开边读边问" onclick={toggleChat}><span>问</span></button>
+      <button class="chat-edge" class:hint={edgeHint} aria-label="展开边读边问" onclick={toggleChat}>
+        <span class="edge-slide"><span class="edge-glass" use:liquid={EDGE_GLASS}>问</span></span>
+      </button>
+      {#if edgeHint}
+        <p class="edge-tip" role="status">问答栏收在这里，鼠标移到右边缘即可展开</p>
+      {/if}
     {/if}
   {:else}
   <header class="reader-topbar">
@@ -4281,6 +4322,12 @@
                   <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
                 {/if}
               </div>
+              {#if article.kind === 'pdf' && !pdfData}
+                <div class="original-note" role="note">
+                  <span>这份 PDF 的原件不在本机，现在显示的是提取出来的文字，上下标、公式和版式可能不准确。</span>
+                  <button type="button" class="btn btn-sm" onclick={() => (attachOriginalOpen = true)}>补回原件，按原版阅读</button>
+                </div>
+              {/if}
 
               {#if inlineTranslationOn && !isDedicatedAlignedCopy && !hasPdfView}
                 {#if continuingAligned}
@@ -6897,17 +6944,46 @@
   }
   .exit-focus.visible { opacity:.78; }
   .exit-focus:hover, .exit-focus:focus-within { opacity:1; }
-  .chat-edge { inset:35% 0 35% auto; width:24px; overflow:hidden; }
-  .chat-edge span {
-    display:grid; place-items:center; height:58px; color:var(--paper); background:var(--green-800);
-    border-radius:32px 0 0 32px; transform:translateX(95%); font-size:13px;
+  /* The hit zone is a tall strip on the right edge ("mouse near the edge"); inside it a clear
+     liquid-glass half-sphere peeks out and slides in fully on hover, focus or the first-use hint. */
+  .chat-edge { inset:30% 0 30% auto; width:30px; padding:0; background:none; overflow:visible; }
+  .edge-slide {
+    position:absolute; right:0; top:50%; margin-top:-32px; display:block;
+    transform:translateX(58%);
   }
-  .chat-edge:hover span, .chat-edge:focus-visible span { transform:none; }
-  @media (hover:none) { .chat-edge span { transform:none; } }
+  .edge-glass {
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
+    display:grid; place-items:center; width:34px; height:64px; padding-left:2px;
+    border-radius:32px 0 0 32px; color:var(--ink); font-size:14px; font-weight:600;
+  }
+  .chat-edge:hover .edge-slide, .chat-edge:focus-visible .edge-slide, .chat-edge.hint .edge-slide { transform:none; }
+  .chat-edge:hover .edge-glass { --lg-sx:1.06; --lg-sy:1.06; }
+  @media (hover:none) { .edge-slide { transform:none; } }
+  .edge-tip {
+    position:fixed; z-index:32; right:46px; top:50%; transform:translateY(-50%); margin:0;
+    max-width:220px; padding:8px 12px; border-radius:12px; font-size:13px; line-height:1.5;
+    color:var(--ink); background:var(--card); box-shadow:var(--shadow-soft); pointer-events:none;
+  }
   @media (prefers-reduced-motion:no-preference) {
-    .chat-edge span { transition: transform .18s ease; }
+    .edge-slide { transition: transform .34s cubic-bezier(.2,1.3,.4,1); }
+    .chat-edge.hint .edge-glass { animation: edge-nudge 1.1s .45s 2 ease-in-out; }
+    .edge-tip { animation: edge-tip 3.8s ease both; }
     .exit-focus { transition: opacity .2s; }
   }
+  @keyframes edge-nudge { 0%, 100% { translate:0 0; } 35% { translate:-9px 0; } 65% { translate:0 0; } }
+  @keyframes edge-tip {
+    0% { opacity:0; transform:translate(10px,-50%); }
+    10%, 85% { opacity:1; transform:translate(0,-50%); }
+    100% { opacity:0; transform:translate(0,-50%); }
+  }
+  .original-note {
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 20px; padding:10px 14px;
+    border-radius:12px; font-size:13px; line-height:1.6; color:var(--ink-2);
+    background:color-mix(in srgb, var(--accent) 8%, transparent);
+    border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .original-note span { flex:1 1 260px; }
+  .immersive .original-note { display:none; }
   .drag-glass {
     pointer-events:none; position:fixed; inset:var(--reader-top) var(--preview) 0 var(--dock-left);
     z-index:35; background:color-mix(in srgb,var(--paper) 68%,transparent);

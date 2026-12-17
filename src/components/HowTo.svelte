@@ -23,12 +23,18 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  let {id, close}: {id:Feature; close:()=>void} = $props();
+  let {id, close, abandon}: {id:Feature; close:()=>void; abandon?:()=>void} = $props();
   let dialog: HTMLDialogElement;
   let step = $state(0);
   let steps = $derived(tours[id].slice(1) as readonly (readonly [string,string])[]);
   onMount(() => {
     dialog.showModal();
+    // Safety net: a modal dialog that cannot be seen still makes the whole page inert.
+    // If it has no box (e.g. it sits inside a hidden container), close it at once.
+    if (dialog.getClientRects().length === 0 || getComputedStyle(dialog).display === 'none') {
+      dialog.close();
+      (abandon ?? close)();
+    }
     return () => dialog.close();
   });
 </script>
