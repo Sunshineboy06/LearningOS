@@ -45,6 +45,7 @@
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
+  import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import MaterialPane from '../components/lesson/MaterialPane.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
@@ -95,8 +96,12 @@
   let matSelection = $state<{ id: string; text: string } | null>(null);
   // On laptop-width screens the centre column needs the room; the rail stays one click away.
   let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
-  let showCompanion = $state(true);
-  $effect(() => registerCompanionToggle(() => (showCompanion = !showCompanion)));
+  let showCompanion = $state(loadCompanionSidebarOpen('lesson'));
+  function setCompanionOpen(next: boolean) {
+    showCompanion = next;
+    saveCompanionSidebarOpen('lesson', next);
+  }
+  $effect(() => registerCompanionToggle(() => setCompanionOpen(!showCompanion)));
   let notice = $state('');
   let error = $state('');
 
@@ -639,7 +644,7 @@
         <button type="button" class="icon-btn" aria-pressed={showRail} title="课程资料栏" onclick={() => (showRail = !showRail)}>
           <Icon name="panel-left" size={17} />
         </button>
-        <button type="button" class="icon-btn" aria-pressed={showCompanion} title="AI 伴学（Ctrl + J）" aria-label="AI 伴学" onclick={() => (showCompanion = !showCompanion)}>
+        <button type="button" class="icon-btn" aria-pressed={showCompanion} title="AI 伴学（Ctrl + J）" aria-label="AI 伴学" onclick={() => setCompanionOpen(!showCompanion)}>
           <Icon name="panel-right" size={17} />
         </button>
       </div>
@@ -1017,7 +1022,7 @@
           emptyHint="老师跳步了？打一句或贴一张刚拍的板书，把断层当场补上。问过的问题会归到这一讲。"
           allowImages={true}
           onGoSettings={() => onGoSettings('ai')}
-          onClose={() => (showCompanion = false)}
+          onClose={() => setCompanionOpen(false)}
         />
       </aside>
     {/if}

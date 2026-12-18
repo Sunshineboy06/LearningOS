@@ -5,6 +5,7 @@
     dueFlashcardCount,
     ensureSampleArticle,
     getCurrentUser,
+    gatewayNames,
     getSyncStatus,
     onAccountChanged,
     onFlashcardsChanged,
@@ -30,12 +31,26 @@
   } from './lib';
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
+  let whatsNewModule = $state<Promise<typeof import('./components/UpdateNotes.svelte')>>();
+  import { APP_VERSION, WHATS_NEW_KEY } from './components/settings/releaseNotes';
+  function markWhatsNewSeen() {
+    try {
+      localStorage.setItem(WHATS_NEW_KEY, APP_VERSION);
+    } catch {
+      // Storage unavailable: the notes may show again, which is harmless.
+    }
+  }
+  function closeWhatsNew() {
+    markWhatsNewSeen();
+    whatsNewModule = undefined;
+  }
   $effect(() => {
     if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
   });
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
   import { readOnboarding, shouldOfferOnboarding } from './components/onboarding/onboarding';
+  import { waitForAirIntroDone } from './components/airIntro';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
 
   // Desktop shell (Tauri): the window has no native frame, so we draw a title bar and reserve
@@ -73,7 +88,7 @@
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
 
-  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local' | 'appearance';
+  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local' | 'appearance' | 'about';
   type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
   type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
   type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
@@ -100,7 +115,7 @@
 
   type LazyRouteName = Exclude<Route['name'], 'today'>;
 
-  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local', 'appearance']);
+  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local', 'appearance', 'about']);
 
   function safeDecode(value: string): string {
     try {
@@ -349,6 +364,60 @@
   let readerFocusMode = $state(false);
   let companionHint = $state(false);
   let companionHintTimer: ReturnType<typeof setTimeout> | undefined;
+  let gatewayCheckinToast = $state('');
+  let gatewayCheckinToastTimer: ReturnType<typeof setTimeout> | undefined;
+  let uiZoomHud = $state<number | null>(null);
+  let uiZoomHudTimer: ReturnType<typeof setTimeout> | undefined;
+  let contextCompressedToast = $state('');
+  let contextCompressedToastTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const onCompressed = () => {
+      contextCompressedToast = '对话较长，已将较早内容自动压缩为摘要，后续回答会继续参考';
+      clearTimeout(contextCompressedToastTimer);
+      contextCompressedToastTimer = setTimeout(() => (contextCompressedToast = ''), 5000);
+    };
+    window.addEventListener('lo:chat-context-compressed', onCompressed);
+    return () => {
+      window.removeEventListener('lo:chat-context-compressed', onCompressed);
+      clearTimeout(contextCompressedToastTimer);
+    };
+  });
+  $effect(() => {
+    const onZoom = (event: Event) => {
+      const scale = (event as CustomEvent).detail?.scale;
+      if (typeof scale !== 'number' || !Number.isFinite(scale)) return;
+      uiZoomHud = Math.round(scale * 100);
+      clearTimeout(uiZoomHudTimer);
+      uiZoomHudTimer = setTimeout(() => (uiZoomHud = null), 1100);
+    };
+    window.addEventListener('lo:ui-zoom', onZoom);
+    return () => {
+      window.removeEventListener('lo:ui-zoom', onZoom);
+      clearTimeout(uiZoomHudTimer);
+    };
+  });
+  $effect(() => {
+    const onCheckin = (event: Event) => {
+      const results = (event as CustomEvent).detail as
+        | Array<{ provider: string; ok: boolean; already?: boolean; points?: number }>
+        | undefined;
+      if (!Array.isArray(results)) return;
+      const fresh = results.filter((r) => r.ok && !r.already);
+      if (fresh.length === 0) return;
+      const points = fresh.reduce((sum, r) => sum + Math.max(0, r.points ?? 0), 0);
+      const names = fresh
+        .map((r) => gatewayNames[r.provider as keyof typeof gatewayNames] ?? r.provider)
+        .join('、');
+      gatewayCheckinToast = `每日自动签到：${names} 已领取${points > 0 ? ` ${points} 积分` : '今日积分'}`;
+      clearTimeout(gatewayCheckinToastTimer);
+      gatewayCheckinToastTimer = setTimeout(() => (gatewayCheckinToast = ''), 6000);
+    };
+    window.addEventListener('lo:gateway-checkin', onCheckin);
+    return () => {
+      window.removeEventListener('lo:gateway-checkin', onCheckin);
+      clearTimeout(gatewayCheckinToastTimer);
+    };
+  });
   function showCompanionHint() {
     companionHint = true;
     clearTimeout(companionHintTimer);
@@ -1020,8 +1089,26 @@
         if (readOnboarding() || untrack(() => route.name) !== 'today') return false;
         return import('./components/onboarding/existing').then((m) => shouldOfferOnboarding(m.existingData));
       })
-      .then((offer) => {
-        if (alive && offer) onboardingModule = import('./components/onboarding/Onboarding.svelte');
+      .then(async (offer) => {
+        if (!alive) return;
+        if (offer) {
+          // Let the opening wordmark finish before the first-run guide covers the home page.
+          await Promise.race([
+            waitForAirIntroDone(),
+            new Promise<void>((resolve) => setTimeout(resolve, 2400))
+          ]);
+          if (alive) onboardingModule = import('./components/onboarding/Onboarding.svelte');
+          return;
+        }
+        let seen = '';
+        try {
+          seen = localStorage.getItem(WHATS_NEW_KEY) ?? '';
+        } catch {
+          // Storage unavailable.
+        }
+        if (alive && seen !== APP_VERSION) {
+          whatsNewModule = import('./components/UpdateNotes.svelte');
+        }
       })
       .catch(() => {});
 
@@ -1306,25 +1393,33 @@
   <main class="main-area">
     {#if !isReader}<HydrationBanner />{/if}
     {#if showPageBand}
-      <div class="page-band" class:has-tabs={subTabs !== null}>
+      <div class="page-band" class:has-tabs={subTabs !== null} class:is-english={currentSection === 'english'}>
         {#if subTabs}
-          <nav class="reading-tabs" aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
+          <nav class="reading-tabs" class:is-english={currentSection === 'english'} aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
             <div class="tabs-primary">
               {#each subTabs as tab (tab.key)}
                 <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
                   onmouseenter={() => warm(tab.name)} onfocus={() => warm(tab.name)}>
-                  <Icon name={tab.icon} size={16} />{tab.label}
+                  <Icon name={tab.icon} size={currentSection === 'english' ? 17 : 16} />{tab.label}
                 </a>
               {/each}
             </div>
             {#if currentSection === 'english' && activeSubTabKey !== 'english'}
               <div class="tabs-secondary" role="group" aria-label="英语功能">
                 {#if activeSubTabKey === 'read'}
-                  <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>书架</a>
-                  <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>发现</a>
+                  <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>
+                    <Icon name="library" size={14} />书架
+                  </a>
+                  <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>
+                    <Icon name="compass" size={14} />发现
+                  </a>
                 {:else}
-                  <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>词本</a>
-                  <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>背单词</a>
+                  <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>
+                    <Icon name="words" size={14} />词本
+                  </a>
+                  <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>
+                    <Icon name="review" size={14} />背单词
+                  </a>
                 {/if}
               </div>
             {/if}
@@ -1477,13 +1572,52 @@
     <!-- C1/C2: first-run guide, only for someone with no courses, own materials or AI yet. -->
     {#await onboardingModule then module}
       {@const Onboarding = module.default}
-      <Onboarding onNavigate={navigate} onDone={() => (onboardingModule = undefined)} />
+      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; }} />
+    {/await}
+  {/if}
+
+  {#if whatsNewModule}
+    {#await whatsNewModule then module}
+      {@const UpdateNotes = module.default}
+      <UpdateNotes onClose={closeWhatsNew} />
     {/await}
   {/if}
 
   {#if companionHint}
     <div class="companion-hint" role="status" aria-live="polite">
       这个页面没有 AI 伴学。打开一节课堂、一篇文章或一场考试后，按 {COMPANION_SHORTCUT_LABEL} 随时呼出或收起。
+    </div>
+  {/if}
+
+  {#if uiZoomHud !== null}
+    <div class="zoom-hud" role="status" aria-live="polite">{uiZoomHud}%</div>
+  {/if}
+
+  {#if contextCompressedToast}
+    <div class="context-toast" role="status" aria-live="polite">
+      <span>{contextCompressedToast}</span>
+      <button
+        type="button"
+        class="update-later"
+        aria-label="关闭提示"
+        onclick={() => (contextCompressedToast = '')}
+      >
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
+
+  {#if gatewayCheckinToast}
+    <div class="update-toast" role="status" aria-live="polite">
+      <span>{gatewayCheckinToast}</span>
+      <button
+        type="button"
+        class="update-later"
+        aria-label="关闭提示"
+        onclick={() => (gatewayCheckinToast = '')}
+      >
+        <Icon name="close" size={14} />
+      </button>
     </div>
   {/if}
 
@@ -1771,6 +1905,75 @@
   .tabs-secondary { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .tabs-secondary a { padding: 5px 12px; border: 0; border-radius: 10px; font-size: 13px; }
   .tabs-secondary a[aria-current] { background: var(--green-wash); }
+
+  /* English space: bigger primary mode switch and a clearly visible bookshelf / discover switch. */
+  .page-band.is-english {
+    height: auto;
+    min-height: 66px;
+    padding-top: 8px;
+    padding-bottom: 6px;
+  }
+  .reading-tabs.is-english { gap: 12px; flex-wrap: wrap; height: auto; }
+  .reading-tabs.is-english .tabs-primary {
+    gap: 3px;
+    height: 44px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper-2) 88%, transparent);
+    box-shadow: 0 2px 8px -6px color-mix(in srgb, var(--ink) 30%, transparent);
+  }
+  .reading-tabs.is-english .tabs-primary a {
+    height: 34px;
+    padding: 0 17px;
+    border: 0;
+    border-radius: 999px;
+    gap: 7px;
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--ink-2);
+  }
+  .reading-tabs.is-english .tabs-primary a:hover:not([aria-current]) {
+    background: var(--surface-hover, var(--nav-hover));
+    color: var(--ink);
+    border-color: transparent;
+  }
+  .reading-tabs.is-english .tabs-primary a[aria-current] {
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    border-color: transparent;
+    box-shadow: 0 4px 12px -8px color-mix(in srgb, var(--btn-bg) 80%, transparent);
+  }
+  .reading-tabs.is-english .tabs-secondary {
+    gap: 3px;
+    padding: 4px;
+    height: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper-2) 88%, transparent);
+  }
+  .reading-tabs.is-english .tabs-secondary a {
+    height: 34px;
+    padding: 0 15px;
+    border: 0;
+    border-radius: 999px;
+    gap: 5px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .reading-tabs.is-english .tabs-secondary a:hover:not([aria-current]) {
+    background: var(--surface-hover, var(--nav-hover));
+    color: var(--ink);
+    border-color: transparent;
+  }
+  .reading-tabs.is-english .tabs-secondary a[aria-current] {
+    background: var(--primary-wash);
+    color: var(--green-800);
+    font-weight: 700;
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green-700) 28%, transparent);
+  }
   .main-area {
     position: relative;
     flex: 1;
@@ -1803,6 +2006,47 @@
     box-shadow: 0 18px 40px -18px rgba(20, 20, 40, 0.45);
     font-size: 14px;
     white-space: nowrap;
+  }
+
+  .zoom-hud {
+    position: fixed;
+    left: 50%;
+    top: 18px;
+    transform: translateX(-50%);
+    z-index: 90;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--ink);
+    border: var(--hairline, 1px) solid var(--rule);
+    box-shadow: 0 14px 34px -16px rgba(20, 20, 40, 0.45);
+    backdrop-filter: blur(14px) saturate(1.2);
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+  }
+
+  .context-toast {
+    position: fixed;
+    left: 50%;
+    top: 68px;
+    transform: translateX(-50%);
+    z-index: 89;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 8px 8px 8px 16px;
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--ink);
+    border: var(--hairline, 1px) solid var(--rule);
+    box-shadow: 0 16px 36px -18px rgba(20, 20, 40, 0.4);
+    backdrop-filter: blur(14px) saturate(1.2);
+    font-size: 13px;
+    line-height: 1.45;
   }
 
   .companion-hint {
@@ -2108,8 +2352,8 @@
   .more-sheet .btn { margin-top: 20px; width: 100%; }
   .is-reader:has(:global(.reader-page.immersive)) .bottom-tabs { display:none; }
   .is-reader:has(:global(.reader-page.immersive)) .main-area { padding-bottom:0; }
-  /* Focus mode never scrolls the page itself, so give the reserved scrollbar track back to the reader. */
-  :global(html:has(.reader-page.immersive)) { scrollbar-gutter:auto; }
+  /* The reader gives the reserved scrollbar track back to the page (it has its own glass thumb). */
+  :global(html:has(.reader-page)) { scrollbar-gutter:auto; }
   .bottom-tabs {
     display: none;
   }

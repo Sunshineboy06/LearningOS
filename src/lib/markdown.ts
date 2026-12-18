@@ -54,7 +54,7 @@ export type MdBlock =
   | { type: 'paragraph'; children: MdInline[] }
   | { type: 'blockquote'; blocks: MdBlock[] }
   | { type: 'list'; ordered: boolean; start?: number; items: MdListItem[] }
-  | { type: 'code'; lang: string; code: string }
+  | { type: 'code'; lang: string; code: string; unclosed?: boolean }
   | { type: 'table'; alignments: TableAlign[]; headers: MdInline[][]; rows: MdInline[][][] }
   | { type: 'hr' }
   | { type: 'math'; raw: string; nodes: MathNode[] };
@@ -1487,6 +1487,7 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
       const fenceLen = fenceMatch[1].length;
       const lang = fenceMatch[2].trim().split(/\s+/)[0] ?? '';
       const codeLines: string[] = [];
+      let closed = false;
       i++;
       while (i < len) {
         const cur = lines[i];
@@ -1494,13 +1495,19 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
         let run = 0;
         while (run < trimmedStart.length && trimmedStart[run] === fenceChar) run++;
         if (run >= fenceLen && trimmedStart.slice(run).trim() === '') {
+          closed = true;
           i++;
           break;
         }
         codeLines.push(cur);
         i++;
       }
-      blocks.push({ type: 'code', lang, code: codeLines.join('\n') });
+      blocks.push({
+        type: 'code',
+        lang,
+        code: codeLines.join('\n'),
+        ...(closed ? {} : { unclosed: true })
+      });
       continue;
     }
 

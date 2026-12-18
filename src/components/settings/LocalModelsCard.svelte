@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
   import Guide from '../Guide.svelte';
+  import { setVoiceProofreadEnabled, voiceProofreadEnabled } from '../dictation';
   import {
     getModelDownloadSource,
     getSemanticIndexStatus,
@@ -36,6 +37,7 @@
 
   let packs = $state<LocalModelStatus[]>([]);
   let source = $state<ModelDownloadSource>(getModelDownloadSource());
+  let aiProofread = $state(voiceProofreadEnabled());
   let progress = $state<Partial<Record<LocalModelPack, ModelInstallProgress>>>({});
   let errors = $state<Partial<Record<LocalModelPack, string>>>({});
   let confirmRemove = $state<LocalModelPack | null>(null);
@@ -124,6 +126,11 @@
     setModelDownloadSource(source);
   }
 
+  function changeProofread(checked: boolean) {
+    aiProofread = checked;
+    setVoiceProofreadEnabled(checked);
+  }
+
   async function rebuild() {
     rebuilding = true;
     try {
@@ -150,6 +157,18 @@
       <option value="mirror">国内镜像 hf-mirror.com（推荐）</option>
       <option value="official">官方 huggingface.co</option>
     </select>
+  </label>
+
+  <label class="proofread">
+    <input
+      type="checkbox"
+      checked={aiProofread}
+      onchange={(e) => changeProofread(e.currentTarget.checked)}
+    />
+    <span>
+      语音输入后用 AI 校对
+      <small>把识别出的文字发给当前 AI 服务改正同音错字（约多 0.3 秒，未配置 AI 时自动跳过）；关闭后只在本机转写。</small>
+    </span>
   </label>
 
   <ul class="packs">
@@ -226,6 +245,9 @@
 <style>
   .source { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); }
   .source select { max-width: 300px; }
+  .proofread { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; cursor: pointer; }
+  .proofread input { margin-top: 3px; accent-color: var(--accent); }
+  .proofread small { display: block; color: var(--ink-3); font-size: 12px; }
   .packs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
   .pack { border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; background: var(--card); }
   .pack-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { modelRoutes, vectors } from './models.mjs';
+import { systemProxyEnv } from './proxy.mjs';
 import { Store } from './store.mjs';
 import { listFiles, scanNotes } from './knowledge.mjs';
 import { setup, inside, requireValid, putObject, collectObjects, backup, hash } from './files.mjs';
@@ -60,6 +61,179 @@ function staticApp(app,token) {
 const TAURI_ORIGINS = new Set(['http://tauri.localhost', 'https://tauri.localhost']);
 const AI_RESPONSE_HEADERS = ['content-type', 'content-encoding', 'retry-after'];
 
+// User-requested webpage / file-link import (desktop / local service): fetch one public URL so the
+// desktop WebView never needs a broad CSP. Only the URL the user explicitly typed is fetched.
+const WEB_IMPORT_MAX = 8 * 1024 * 1024;
+const WEB_IMPORT_FILE_MAX = 100 * 1024 * 1024;
+const WEB_IMPORT_TIMEOUT_MS = 60000;
+const PRIVATE_HOST = /^(?:localhost|0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[::1?\]|\[?fc|\[?fd|\[?fe80)/i;
+function publicWebUrl(raw) {
+  let url;
+  try { url = new URL(String(raw ?? '').trim()); }
+  catch { requireValid(false,'请输入有效的网页链接',400,'URL'); }
+  requireValid((url.protocol === 'http:' || url.protocol === 'https:') &&
+    !url.username && !url.password, '只支持 http 或 https 开头的网页链接',400,'URL');
+  requireValid(!PRIVATE_HOST.test(url.hostname), '不支持导入本机或内网地址',400,'URL');
+  return url;
+}
+function mimeBase(contentType) {
+  return String(contentType ?? '').toLowerCase().split(';')[0].trim();
+}
+function urlExtension(url) {
+  try {
+    const name = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
+    return /\.([a-z0-9]{1,8})$/.exec(name)?.[1] ?? '';
+  } catch { return ''; }
+}
+function classifyWebResource(contentType, url) {
+  const type = mimeBase(contentType);
+  const ext = urlExtension(url);
+  if (type.includes('text/html') || type.includes('application/xhtml+xml')) return { kind: 'html' };
+  if (type.includes('application/pdf')) return { kind: 'file', ext: 'pdf' };
+  if (type.includes('wordprocessingml.document')) return { kind: 'file', ext: 'docx' };
+  if (type.includes('presentationml.presentation')) return { kind: 'file', ext: 'pptx' };
+  if (type.includes('spreadsheetml.sheet')) return { kind: 'file', ext: 'xlsx' };
+  if (type === 'text/csv') return { kind: 'file', ext: 'csv' };
+  if (type === 'text/markdown' || type === 'text/x-markdown') return { kind: 'file', ext: 'md' };
+  if (type === 'text/plain') {
+    if (['md', 'txt', 'csv'].includes(ext)) return { kind: 'file', ext };
+    return { kind: 'html' };
+  }
+  if (!type || type === 'application/octet-stream') {
+    if (['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'md', 'txt'].includes(ext)) return { kind: 'file', ext };
+    if (['html', 'htm', 'xhtml'].includes(ext)) return { kind: 'html' };
+  }
+  return null;
+}
+const WEB_IMPORT_MIME = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  txt: 'text/plain'
+};
+function sniffWebResource(buffer) {
+  if (buffer.subarray(0, 5).toString('latin1') === '%PDF-') return { kind: 'file', ext: 'pdf' };
+  const head = buffer.subarray(0, 4096).toString('latin1').trimStart().toLowerCase();
+  if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.includes('<body') || head.includes('<head')) {
+    return { kind: 'html' };
+  }
+  return null;
+}
+function decodeWebText(bytes, contentType) {
+  let charset = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType || '')?.[1] ?? '';
+  if (!charset) {
+    const head = bytes.subarray(0, 4096).toString('latin1');
+    charset = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1] ?? '';
+  }
+  try {
+    return new TextDecoder(charset || 'utf-8').decode(bytes);
+  } catch {
+    return bytes.toString('utf8');
+  }
+}
+function safeWebFileName(raw) {
+  return String(raw ?? '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 160);
+}
+function webFileName(finalUrl, info, disposition) {
+  let name = '';
+  const star = /filename\*\s*=\s*(?:UTF-8''|[^']*'[^']*')([^;]+)/i.exec(disposition || '');
+  if (star) {
+    try { name = decodeURIComponent(star[1].trim().replace(/^"|"$/g, '')); } catch { name = star[1].trim(); }
+  }
+  if (!name) {
+    const simple = /filename\s*=\s*"([^"]+)"/i.exec(disposition || '') || /filename\s*=\s*([^;]+)/i.exec(disposition || '');
+    if (simple) {
+      try { name = decodeURIComponent(simple[1].trim()); } catch { name = simple[1].trim(); }
+    }
+  }
+  if (!name) {
+    try {
+      name = decodeURIComponent(new URL(finalUrl).pathname.split('/').filter(Boolean).pop() || '');
+    } catch {
+      name = '';
+    }
+  }
+  name = safeWebFileName(name) || 'web-import';
+  if (info.ext && !name.toLowerCase().endsWith('.' + info.ext)) {
+    name = name.replace(/\.[a-z0-9]{1,8}$/i, '') + '.' + info.ext;
+  }
+  return name;
+}
+async function fetchWebResource(raw) {
+  let current = publicWebUrl(raw);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEB_IMPORT_TIMEOUT_MS);
+  try {
+    for (let hop = 0; hop <= 5; hop++) {
+      requireValid(!PRIVATE_HOST.test(current.hostname), '不支持导入本机或内网地址',400,'URL');
+      const response = await fetch(current, {
+        redirect: 'manual',
+        signal: controller.signal,
+        credentials: 'omit',
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36',
+          accept: 'text/html,application/xhtml+xml,application/pdf,text/plain,text/markdown,text/csv,' +
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document,' +
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation,' +
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*;q=0.5'
+        }
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        void response.body?.cancel().catch(() => {});
+        requireValid(location && hop < 5, '网页跳转次数过多',400,'URL');
+        current = publicWebUrl(new URL(location, current).href);
+        continue;
+      }
+      requireValid(response.ok, `网页加载失败（HTTP ${response.status}）`,422,'FETCH');
+      const contentType = response.headers.get('content-type') ?? '';
+      const type = mimeBase(contentType);
+      const info = classifyWebResource(contentType, current);
+      const knownUnsupported = info === null && type && type !== 'application/octet-stream';
+      requireValid(!knownUnsupported, '暂不支持这种链接类型（支持网页、PDF、DOCX、PPTX、XLSX、CSV、TXT、MD）',400,'URL');
+      const limit = info?.kind === 'file' ? WEB_IMPORT_FILE_MAX : WEB_IMPORT_MAX;
+      const reader = response.body?.getReader();
+      requireValid(reader, '链接没有可读取的内容',422,'FETCH');
+      const chunks = [];
+      let size = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+          await reader.cancel().catch(() => {});
+          requireValid(false, limit === WEB_IMPORT_MAX
+            ? '网页超过 8 MB，请复制正文后粘贴导入'
+            : '文件超过 100 MB，请先下载后用「导入文件」导入', 413, 'TOO_LARGE');
+        }
+        chunks.push(Buffer.from(value));
+      }
+      const rawBytes = Buffer.concat(chunks);
+      const resolved = info ?? sniffWebResource(rawBytes);
+      requireValid(resolved, '暂不支持这种链接类型（支持网页、PDF、DOCX、PPTX、XLSX、CSV、TXT、MD）',400,'URL');
+      if (resolved.kind === 'html') {
+        return { kind: 'html', url: current.href, html: decodeWebText(rawBytes, contentType) };
+      }
+      return {
+        kind: 'file',
+        url: current.href,
+        fileName: webFileName(current.href, resolved, response.headers.get('content-disposition') ?? ''),
+        contentType: (type && type !== 'application/octet-stream' ? type : WEB_IMPORT_MIME[resolved.ext] ?? 'application/octet-stream'),
+        data: rawBytes
+      };
+    }
+    requireValid(false, '网页跳转次数过多', 400, 'URL');
+  } catch (error) {
+    if (error?.name === 'AbortError') requireValid(false, '链接读取超时，请稍后重试', 504, 'TIMEOUT');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Only relay to an explicitly selected local launcher. No cookies, data token or user API keys.
 function forwardGateway(req, res, route, port, fail) {
   const host = '127.0.0.1:' + port;
@@ -84,14 +258,15 @@ function forwardGateway(req, res, route, port, fail) {
 }
 
 // Desktop-only authenticated forwarder for user-configured AI endpoints so WebView CSP stays locked down.
-function forwardAi(req, res, serverPort) {
+async function forwardAi(req, res, serverPort) {
   const rawTarget = String(req.headers['x-ai-target'] ?? '').trim();
   let target;
   try { target = new URL(rawTarget); } catch { requireValid(false,'AI 接口地址无效'); }
   requireValid((target.protocol === 'http:' || target.protocol === 'https:') &&
     !target.username && !target.password && !target.hash &&
     target.pathname.endsWith('/chat/completions'), 'AI 接口地址无效');
-  if (['127.0.0.1','localhost','[::1]'].includes(target.hostname)) {
+  const loopback = ['127.0.0.1','localhost','[::1]'].includes(target.hostname);
+  if (loopback) {
     const targetPort = Number(target.port || (target.protocol === 'https:' ? 443 : 80));
     requireValid(targetPort !== serverPort, 'AI 接口不能指向本地数据服务本身');
   }
@@ -102,7 +277,17 @@ function forwardAi(req, res, serverPort) {
   const aiAuth = req.headers['x-ai-authorization'];
   if (typeof aiAuth === 'string' && aiAuth.trim()) headers.authorization = aiAuth;
   const send = target.protocol === 'https:' ? https.request : http.request;
+  // The sidecar does not inherit the system proxy. Use the user's already-enabled loopback
+  // HTTP proxy for remote endpoints when present (e.g. a desktop proxy app), never for
+  // localhost model servers and never a proxy supplied in the request.
+  const proxyEnv = loopback ? undefined : await systemProxyEnv();
+  const agent = proxyEnv
+    ? (target.protocol === 'https:'
+      ? new https.Agent({ keepAlive: false, proxyEnv })
+      : new http.Agent({ keepAlive: false, proxyEnv }))
+    : undefined;
   const fail = (status, code, message) => {
+    agent?.destroy();
     if (res.destroyed || res.writableEnded) return;
     if (res.headersSent) { res.destroy(); return; }
     res.statusCode = status;
@@ -115,7 +300,8 @@ function forwardAi(req, res, serverPort) {
     port:target.port || (target.protocol === 'https:' ? 443 : 80),
     path:target.pathname + target.search,
     method:'POST',
-    headers
+    headers,
+    ...(agent ? { agent } : {})
   }, incoming => {
     const outHeaders = {};
     for (const key of AI_RESPONSE_HEADERS) {
@@ -130,7 +316,7 @@ function forwardAi(req, res, serverPort) {
   });
   const cancel = () => { if (!upstream.destroyed) upstream.destroy(); };
   req.once('aborted', cancel);
-  res.once('close', cancel);
+  res.once('close', () => { cancel(); agent?.destroy(); });
   upstream.on('error', () => fail(502,'AI_OFFLINE','无法连接 AI 服务，请检查接口地址与网络'));
   req.pipe(upstream);
 }
@@ -172,6 +358,7 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers',
           'Authorization, Content-Type, Accept, X-LO-Gateway, X-AI-Target, X-AI-Authorization');
+        res.setHeader('Access-Control-Expose-Headers', 'X-LO-Web-URL, X-LO-File-Name, X-LO-Source-Type');
         res.setHeader('Access-Control-Max-Age', '600');
       }
       if (req.method === 'OPTIONS') {
@@ -209,7 +396,19 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         requireValid(allowedOrigin,'请求来源无效',403,'ORIGIN');
         if (sha && req.method === 'PUT') return json(await putObject(store,sha,params.get('kind') ?? 'documents',
           params.get('mime') ?? 'application/octet-stream',req));
-        if (req.method === 'POST' && endpoint === '/ai-forward') return forwardAi(req,res,port);
+        if (req.method === 'POST' && endpoint === '/ai-forward') return await forwardAi(req,res,port);
+        if (req.method === 'POST' && endpoint === '/web-import') {
+          const result = await fetchWebResource((await body(req))?.url);
+          if (result.kind === 'file') {
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('X-LO-Web-URL', encodeURIComponent(result.url));
+            res.setHeader('X-LO-File-Name', encodeURIComponent(result.fileName));
+            res.setHeader('X-LO-Source-Type', result.contentType);
+            res.setHeader('Content-Length', result.data.length);
+            return res.end(result.data);
+          }
+          return json({ url: result.url, html: result.html });
+        }
         requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
       }
       if (endpoint === '/models' || endpoint.startsWith('/models/')) return await models(req,res,endpoint,body,json);

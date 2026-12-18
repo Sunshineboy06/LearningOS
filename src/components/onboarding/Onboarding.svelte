@@ -247,7 +247,7 @@
           {busy ? '正在创建…' : '创建并去备考'}
         </button>
       </form>
-      <p class="note">范围和目标可以在备考里补。不填就默认整门课。</p>
+      <p class="note">创建后会进入备考页，可以导入课程资料、填写考试范围，或直接开始诊断测试。不填范围默认整门课。</p>
     {:else}
       <header class="head">
         <span class="brand">最后一步</span>

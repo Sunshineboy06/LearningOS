@@ -121,7 +121,9 @@ export async function updateWordSrs(word: string, update: (state: SrsState) => S
 }
 
 export async function listDictionaryWords(opts: {
-  tag?: import('./types').ExamTag; query?: string; offset?: number; limit?: number
+  tag?: import('./types').ExamTag; query?: string; offset?: number; limit?: number;
+  /** Group similar-looking words into clusters instead of plain rank order. */
+  grouped?: boolean;
 } = {}): Promise<import('./types').DictionaryWordPage> {
   return (await import('./dict/catalog')).page(opts);
 }

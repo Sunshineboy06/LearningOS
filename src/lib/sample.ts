@@ -1,4 +1,5 @@
-import type { NewArticle } from './types';
+import type { Block, NewArticle } from './types';
+import SAMPLE_PDF_CONTENT from './sample-pdf.json';
 
 // Original text written for this product; safe to ship.
 export const SAMPLE_ARTICLE: NewArticle = {
@@ -35,4 +36,35 @@ export const SAMPLE_ARTICLE: NewArticle = {
       text: 'Click any word in this article to see its meaning. Save the ones you want to keep, and they will be quietly underlined wherever they appear again.'
     }
   ]
+};
+
+// Beta-only bundled sample PDF (public/samples/learning-os-sample.pdf), generated from the same
+// text so the stored blocks and pages match the original file.
+export const SAMPLE_PDF_URL = 'samples/learning-os-sample.pdf';
+
+function asBlocks(blocks: Array<{ type: string; text: string }>): Block[] {
+  return blocks.map((block) => ({ type: block.type as Block['type'], text: block.text }));
+}
+
+export const SAMPLE_PDF_PAGES = SAMPLE_PDF_CONTENT.pages.map((page, index) => {
+  const blocks = asBlocks(page.blocks);
+  return {
+    page: index + 1,
+    text: blocks.map((block) => block.text).join('\n\n'),
+    blocks
+  };
+});
+
+export const SAMPLE_PDF_ARTICLE: NewArticle = {
+  title: SAMPLE_PDF_CONTENT.title,
+  kind: 'pdf',
+  siteName: '示例 PDF',
+  byline: 'Learning OS 示例',
+  source: 'Learning OS 示例.pdf',
+  blocks: SAMPLE_PDF_PAGES.flatMap((page) => page.blocks),
+  pageCount: SAMPLE_PDF_PAGES.length,
+  lastPage: 1,
+  hasBlob: true,
+  studyStatus: 'not_started',
+  builtIn: true
 };

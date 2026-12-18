@@ -59,6 +59,8 @@ export interface Article {
   pageCount?: number;
   /** True when the original binary file is stored in `materialBlobs`. */
   hasBlob?: boolean;
+  /** True for materials bundled with the app (e.g. the sample PDF); not counted as user data. */
+  builtIn?: boolean;
   /** Preserved Markdown source for markdown/converted documents. */
   rawMarkdown?: string;
   /** Soft-delete timestamp (epoch ms) when moved to the trash bin. */
@@ -86,6 +88,7 @@ export type NewArticle = Pick<Article, 'title' | 'kind' | 'blocks'> &
       | 'lastPage'
       | 'pageCount'
       | 'hasBlob'
+      | 'builtIn'
       | 'rawMarkdown'
       | 'deletedAt'
       | 'sourceArticleId'
@@ -168,10 +171,27 @@ export interface SrsState {
   lastReview?: number;
 }
 
+export interface DictionaryWordItem {
+  word: string;
+  entry: DictEntry;
+  saved: boolean;
+}
+
+/** A cluster of similar-looking words shown together in the dictionary browser. */
+export interface DictionaryWordGroup {
+  words: DictionaryWordItem[];
+}
+
 export interface DictionaryWordPage {
-  items: { word: string; entry: DictEntry; saved: boolean }[];
+  items: DictionaryWordItem[];
   total: number;
   offset: number;
+  /** Present when the page was requested with `grouped: true`. */
+  groups?: DictionaryWordGroup[];
+  /** 1-based page number when grouped. */
+  page?: number;
+  pageCount?: number;
+  grouped?: boolean;
 }
 
 export interface SavedWord {
@@ -233,6 +253,10 @@ export interface GatewayCredits {
 }
 export interface GatewayModel { id: string; name: string; fallback?: boolean }
 export interface GatewayCheckinResult { ok: boolean; already: boolean; points: number; message: string }
+export interface GatewayAutoCheckinResult extends GatewayCheckinResult {
+  provider: GatewayProvider;
+  error?: string;
+}
 export interface GatewayReward { code: string; name: string; claimable: boolean }
 export interface GatewayRequestLog {
   id: number;
@@ -653,6 +677,26 @@ export interface ChatCitation {
   assetId?: string;
 }
 
+export interface ChatQuote {
+  /** The assistant message the user quoted from. */
+  messageId: string;
+  /** Plain text selected from that answer (or a whole-answer fallback). */
+  text: string;
+}
+
+export interface ChatExploration {
+  id: string;
+  /** Child deep-dive session opened for this selected text. */
+  sessionId: string;
+  /** Parent assistant message id. */
+  messageId: string;
+  text: string;
+  /** Offsets in the rendered assistant content when known. */
+  start?: number;
+  end?: number;
+  createdAt: number;
+}
+
 export interface ChatSession {
   id: string;
   articleId?: string;
@@ -661,6 +705,22 @@ export interface ChatSession {
   lessonId?: string;
   /** V1: exam plan the conversation was started from. */
   examPlanId?: string;
+  /** Set for a deep-dive child window opened from a quoted answer. */
+  parentSessionId?: string;
+  /** Parent assistant message the selected quote came from. */
+  parentMessageId?: string;
+  /** Selected text this child window is focused on. */
+  quote?: string;
+  /** Offsets of the selected text inside the parent assistant message. */
+  quoteStart?: number;
+  quoteEnd?: number;
+  /** Rolling summary of older turns, produced automatically when context reaches half the model window. */
+  contextSummary?: string;
+  /** createdAt of the latest message covered by contextSummary. */
+  contextSummaryUntil?: number;
+  /** Exam scope the summary belongs to; a summary built for another scope is ignored. */
+  contextSummaryScope?: string;
+  contextCompressedAt?: number;
   title: string;
   sourceMode?: ChatSourceMode;
   createdAt: number;
@@ -674,6 +734,10 @@ export interface ChatMessage {
   content: string;
   sourceMode?: ChatSourceMode;
   citations?: ChatCitation[];
+  /** Quote attached to a user follow-up question. */
+  quote?: ChatQuote;
+  /** Deep-dive child windows created from selected text of this answer. */
+  explorations?: ChatExploration[];
   /** V1: the thinking mode the answer was written in. */
   thinkingMode?: ThinkingMode;
   /** V1: stored image attachments (assetId only, never dataUrl). */
@@ -1522,6 +1586,8 @@ export interface Inquiry {
   kindSource?: 'rule' | 'ai' | 'user';
   id: string;
   text: string;
+  /** Short excerpt of the material or selection the question is about (shown as the doubt in 足迹). */
+  excerpt?: string;
   source: InquirySource;
   spaceId?: string;
   lessonId?: string;

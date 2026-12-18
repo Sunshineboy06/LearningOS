@@ -12,8 +12,10 @@ import { db, storeBinary } from './db';
 import { createSignal, exercisesChanged, timelineChanged, trashChanged } from './events';
 import { countWords } from './text';
 import { getDataBackendStatus } from './data-backend';
+import { isBetaBuild } from './beta-env';
 
 const SAMPLE_SEEDED = 'sample-seeded';
+const SAMPLE_PDF_SEEDED = 'sample-pdf-seeded';
 const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const changed = createSignal();
 export const onArticlesChanged = changed.subscribe;
@@ -300,16 +302,57 @@ export async function deleteArticle(id: string): Promise<void> {
   if (setIds.length) exercisesChanged.emit();
 }
 
-export async function ensureSampleArticle(): Promise<void> {
-  if ((await getDataBackendStatus()).kind === 'local-service' || await db.metadata.get(SAMPLE_SEEDED)) return;
-  // Load the sample only for a fresh library and outside the IndexedDB transaction.
-  const { SAMPLE_ARTICLE } = await import('./sample');
-  const seeded = await db.transaction('rw', db.articles, db.articleSummaries, db.metadata, async () => {
-    if (await db.metadata.get(SAMPLE_SEEDED)) return false;
-    await insertArticle(SAMPLE_ARTICLE);
-    return true;
-  });
+/**
+ * Beta-only bundled sample PDF: fetched from the local app assets and inserted once with its
+ * original blob and page text, so the PDF reader / glass sliders can be tested out of the box.
+ */
+export async function ensureSamplePdfArticle(): Promise<void> {
+  if (!isBetaBuild()) return;
+  if (await db.metadata.get(SAMPLE_PDF_SEEDED)) return;
+  if (typeof document === 'undefined' || typeof fetch !== 'function') return;
+  const { SAMPLE_PDF_ARTICLE, SAMPLE_PDF_PAGES, SAMPLE_PDF_URL } = await import('./sample');
+  const url = new URL(SAMPLE_PDF_URL, document.baseURI).href;
+  const response = await fetch(url);
+  if (!response.ok) return;
+  const data = await response.arrayBuffer();
+  if (data.byteLength < 64) return;
+  const seeded = await db.transaction(
+    'rw',
+    [db.articles, db.articleSummaries, db.metadata, db.materialBlobs, db.materialPages],
+    async () => {
+      if (await db.metadata.get(SAMPLE_PDF_SEEDED)) return false;
+      await insertArticle(SAMPLE_PDF_ARTICLE, {
+        blob: {
+          mimeType: 'application/pdf',
+          data,
+          size: data.byteLength,
+          fileName: SAMPLE_PDF_ARTICLE.source ?? 'Learning OS 示例.pdf'
+        },
+        pages: SAMPLE_PDF_PAGES
+      });
+      await db.metadata.put({ key: SAMPLE_PDF_SEEDED, value: '1' });
+      return true;
+    }
+  );
   if (seeded) changed.emit();
+}
+
+export async function ensureSampleArticle(): Promise<void> {
+  const localService = (await getDataBackendStatus()).kind === 'local-service';
+  if (!localService && !(await db.metadata.get(SAMPLE_SEEDED))) {
+    // Load the sample only for a fresh library and outside the IndexedDB transaction.
+    const { SAMPLE_ARTICLE } = await import('./sample');
+    const seeded = await db.transaction('rw', db.articles, db.articleSummaries, db.metadata, async () => {
+      if (await db.metadata.get(SAMPLE_SEEDED)) return false;
+      await insertArticle(SAMPLE_ARTICLE);
+      return true;
+    });
+    if (seeded) changed.emit();
+  }
+  if (isBetaBuild()) {
+    // A bundled convenience material must never block first paint or onboarding.
+    await ensureSamplePdfArticle().catch(() => {});
+  }
 }
 
 export async function attachArticleOriginal(articleId: string, file: File): Promise<{ article: Article; warnings: string[] }> {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#edf3f9">
   <title>Learning OS — 把散落的学习，安静地收在一起</title>
-  <meta name="description" content="Learning OS 是给大学生的本地优先学习空间：从一份资料读起，卡住时有 AI 陪你想通，问过、弄懂过的都会攒下来，考前兑现成底气。没配 AI 也能用。">
+  <meta name="description" content="Learning OS 是给大学生的本地优先学习空间：从一份资料读起，卡住时有 AI 陪你想通，辅助记忆帮你把重点留下来，问过、弄懂过的都会攒下来，考前兑现成底气。没配 AI 也能用。">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/src/site.css">
   <script type="module" src="/src/site.js"></script>
@@ -50,7 +50,7 @@
       <div class="hero-bg" aria-hidden="true"></div>
       <div class="hero-copy">
         <h1 id="hero-title">把散落的学习，安静地收在一起</h1>
-        <p class="hero-sub">从一份资料读起，卡住时有 AI 陪你<span class="nw">想通</span>；问过的、弄懂的，都会一点点<span class="nw">攒下来</span>。</p>
+        <p class="hero-sub">从一份资料读起，卡住时问 AI；<span class="nw">问过</span>、<span class="nw">弄懂的</span>，都会<span class="nw">攒下来</span>。</p>
         <div class="hero-cta">
           <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
@@ -74,9 +74,9 @@
       <div class="hero-marquee" aria-hidden="true">
         <div class="marquee-track">
           <span><i></i>一讲一页课堂</span><span><i></i>板书对照校对</span><span><i></i>五种思考模式</span><span><i></i>答案带出处</span>
-          <span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
+          <span><i></i>辅助记忆与图解</span><span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
           <span><i></i>一讲一页课堂</span><span><i></i>板书对照校对</span><span><i></i>五种思考模式</span><span><i></i>答案带出处</span>
-          <span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
+          <span><i></i>辅助记忆与图解</span><span><i></i>四六级写译批改</span><span><i></i>考前一晚清单</span><span><i></i>资料留在本机</span><span><i></i>开源</span>
         </div>
       </div>
     </section>
@@ -84,16 +84,16 @@
     <!-- 2. 两条主线：真实界面与选项卡 -->
     <section class="feature" id="features" aria-labelledby="feature-title">
       <div class="wrap">
-        <span class="eyebrow" data-reveal><i></i>课程 · 英语 · 今天</span>
-        <h2 class="section-title" id="feature-title" data-reveal style="--d:70ms">上好每一节课，<br>也读懂每一篇英文。</h2>
+        <span class="eyebrow" data-reveal><i></i>英语阅读 · 课程学习</span>
+        <h2 class="section-title" id="feature-title" data-reveal style="--d:70ms">读英文，<br>也上好每一节课。</h2>
         <div class="feature-grid">
           <div class="shot-card" data-reveal style="--d:130ms">
-            <picture data-tab-shot="read">
+            <picture data-tab-shot="read" class="is-active">
               <source media="(max-width: 900px)" srcset="/screenshots/reader-light-375.webp?v=4 375w, /screenshots/reader-light-750.webp?v=4 750w, /screenshots/reader-light-1125.webp?v=4 1125w" sizes="calc(100vw - 40px)" width="375" height="812">
               <img src="/screenshots/reader-light-1440.webp?v=4" srcset="/screenshots/reader-light-960.webp?v=4 960w, /screenshots/reader-light-1440.webp?v=4 1440w, /screenshots/reader-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
                 alt="Learning OS 阅读器：打开英文示例文章，点开生词 memorise 的释义卡片，可以收入词本">
             </picture>
-            <picture data-tab-shot="course" class="is-active">
+            <picture data-tab-shot="course">
               <source media="(max-width: 900px)" srcset="/screenshots/lesson-light-375.webp?v=4 375w, /screenshots/lesson-light-750.webp?v=4 750w, /screenshots/lesson-light-1125.webp?v=4 1125w" sizes="calc(100vw - 40px)" width="375" height="812">
               <img src="/screenshots/lesson-light-1440.webp?v=4" srcset="/screenshots/lesson-light-960.webp?v=4 960w, /screenshots/lesson-light-1440.webp?v=4 1440w, /screenshots/lesson-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
                 alt="Learning OS 课堂页：高等数学第 1 讲，课中标记了中值定理和没听懂的问题，右侧是 AI 伴学">
@@ -104,30 +104,30 @@
                 alt="Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起">
             </picture>
             <span class="float-chip is-person"><span class="avatar">雨</span>小雨 <small>演示称呼</small></span>
-            <span class="float-chip is-tag" data-feature-tag>高等数学 · 第 1 讲<span class="dot"></span></span>
-            <div class="float-pill"><span data-feature-pill>第 1 讲 · 中值定理</span><i></i></div>
+            <span class="float-chip is-tag" data-feature-tag>读到这里 · 第 1 页<span class="dot"></span></span>
+            <div class="float-pill"><span data-feature-pill>memorise · 已收入词本</span><i></i></div>
           </div>
 
-          <div class="tabs" role="tablist" aria-label="Learning OS 的课程、英语与今天">
-            <div class="tab is-active" data-tab="course" data-reveal style="--d:190ms">
+          <div class="tabs" role="tablist" aria-label="Learning OS 的两条主线">
+            <div class="tab is-active" data-tab="read" data-reveal style="--d:190ms">
               <button type="button" class="tab-head" role="tab" aria-expanded="true">
-                <span>上好每一节课</span>
+                <span>读英文，把生词留下</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
-                <p class="tab-desc">课上开着它，不占地方：老师跳了步，随手打一句或贴张板书<span class="nw">就能问</span>，顺手标一处<span class="nw">「回头再看」</span>。下课把板书照片、录音转写和课件拖进来，和课上的提问合成<span class="nw">一页课堂笔记</span>，公式还能对着<span class="nw">原图校对</span>。</p>
+                <p class="tab-desc">读外刊、论文或 PDF 时，点一下词就有释义，连同<span class="nw">原句</span>一起<span class="nw">收进词本</span>。下次在别的文章里遇到，它会被<span class="nw">轻轻标出来</span>。</p>
                 <a class="pill pill-primary" href="/download/">下载 Windows 版
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                 </a>
               </div>
             </div>
-            <div class="tab" data-tab="read" data-reveal style="--d:270ms">
+            <div class="tab" data-tab="course" data-reveal style="--d:270ms">
               <button type="button" class="tab-head" role="tab" aria-expanded="false">
-                <span>过四六级，也练出听说</span>
+                <span>上好每一节课</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
-                <p class="tab-desc">备考时，攒词汇、写作文、练汉译英，交上去就有<span class="nw">逐处批改</span>。平时，读外刊点词就有释义，生词连原句收进词本，在别的文章里重逢会被<span class="nw">轻轻标出</span>；同一篇再拿来<span class="nw">盲听、精听、跟读复述</span>，还能生成口语提示词，去 ChatGPT 或 Gemini 里<span class="nw">开口练</span>。</p>
+                <p class="tab-desc">课件、板书照片、录音转写和课上的提问，都收在<span class="nw">同一讲</span>里。<span class="nw">没听懂</span>的地方先标一下，<span class="nw">课后接着问</span>。</p>
                 <a class="pill pill-primary" href="/download/">下载 Windows 版
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                 </a>
@@ -135,11 +135,11 @@
             </div>
             <div class="tab" data-tab="today" data-reveal style="--d:350ms">
               <button type="button" class="tab-head" role="tab" aria-expanded="false">
-                <span>推开门，接着学</span>
+                <span>平时的积累，考前都在</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
-                <p class="tab-desc">打开就回到<span class="nw">上次的现场</span>：读到哪一页、哪一讲还没看完、哪些词该复习了。平时它说得很少；<span class="nw">考试临近</span>，才把冲刺要做的事<span class="nw">摆到眼前</span>。</p>
+                <p class="tab-desc">读到哪里、哪些词该复习、哪门课还有任务，<span class="nw">打开首页</span>就看得到。<span class="nw">到了期末</span>，讲过的内容<span class="nw">收拢成一份考前清单</span>。</p>
                 <a class="pill pill-primary" href="/download/">下载 Windows 版
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                 </a>
@@ -150,17 +150,49 @@
       </div>
     </section>
 
-    <!-- 3. 一材多用：从一篇文章到下一次复习 -->
+    <!-- 3. 从一节课到一场考试 -->
+    <section class="exam" id="exam" aria-labelledby="exam-title">
+      <div class="wrap exam-grid">
+        <div class="exam-copy" data-reveal>
+          <span class="eyebrow"><i></i>备考</span>
+          <h2 class="section-title" id="exam-title">平时三五次认真，<br>考前都能兑现。</h2>
+          <p>平时松懈也没关系：新建一场考试，在范围里勾上要考的课堂，板书、提问和错题就会聚到一起。</p>
+          <p>按考点梳理、诊断测试、专项训练、<span class="nw">限时模考</span>往前走；考前一晚，还有清单、早晨速记和完整讲义。</p>
+        </div>
+        <div class="exam-demo" data-reveal style="--d:120ms" role="group" aria-label="从课堂到考前材料的示意">
+          <div class="exam-demo-head"><span>高等数学 · 期中考试</span><small>范围：第 1–6 讲</small></div>
+          <ol class="lecture-track" aria-label="本学期课堂">
+            <li class="is-in has-note"><b>1</b></li>
+            <li class="is-in"><b>2</b></li>
+            <li class="is-in has-note has-ask"><b>3</b></li>
+            <li class="is-in"><b>4</b></li>
+            <li class="is-in has-ask"><b>5</b></li>
+            <li class="is-in has-note has-miss"><b>6</b></li>
+            <li><b>7</b></li><li><b>8</b></li><li><b>9</b></li><li><b>10</b></li>
+            <li><b>11</b></li><li><b>12</b></li><li><b>13</b></li><li><b>14</b></li><li><b>15</b></li><li><b>16</b></li>
+          </ol>
+          <p class="lecture-legend"><span><i class="k-note"></i>板书</span><span><i class="k-ask"></i>课上提问</span><span><i class="k-miss"></i>错题</span></p>
+          <div class="exam-out">
+            <div class="exam-out-row"><strong>考前一晚清单</strong><span>6 个考点 · 2 道必须重做的错题</span></div>
+            <div class="exam-out-row"><strong>当天早晨速记</strong><span>一页公式与易错条件</span></div>
+            <div class="exam-out-row"><strong>完整复习讲义</strong><span>按章节排好，可打印 / 存为 PDF</span></div>
+          </div>
+          <span class="demo-note">界面示意</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 一材多用：从一篇文章到下一次复习 -->
     <section class="statement" id="journey" aria-labelledby="statement-title">
       <div class="wrap">
-        <h2 id="statement-title" data-reveal>今天读的外刊，<br>明天拿来听，下周拿来写。</h2>
-        <p class="statement-sub" data-reveal style="--d:80ms">一篇文章不用读完就放下：生词进复习，段落拿来<span class="nw">精听</span>，读过的内容还能出成<span class="nw">练习题</span>。</p>
+        <h2 id="statement-title" data-reveal>今天读的外刊，明天拿来听，<br>后天复述，下周拿来写。</h2>
+        <p class="statement-sub" data-reveal style="--d:80ms">四六级和长期听说共用一份材料、一本词本：读完接着听、接着说、接着写。</p>
         <ol class="journey" data-reveal style="--d:140ms">
-          <li>读文章<span>外刊、论文或 PDF，原版排版</span></li>
-          <li>点词收藏<span>原句和出处一起留下</span></li>
-          <li>精听这一段<span>先盲听，再看字幕和对照</span></li>
-          <li>拿来练习<span>用读过的文章出题</span></li>
-          <li>到期复习<span>记得牢的往后排，忘了的提前</span></li>
+          <li>读文章<span>外刊、论文或 PDF，点词收进词本</span></li>
+          <li>盲听这一篇<span>先不看文字，听懂大意</span></li>
+          <li>逐句精听<span>字幕、对照，把难句标出来</span></li>
+          <li>跟读复述<span>每段停一下，跟着说一遍</span></li>
+          <li>写译与复习<span>用读过的文章出题，生词到期再见</span></li>
         </ol>
       </div>
     </section>
@@ -170,17 +202,21 @@
       <div class="wrap ai-grid">
         <div class="ai-copy" data-reveal>
           <span class="eyebrow"><i></i>AI 是伙伴，不是卖点</span>
-          <h2 class="section-title" id="ai-title">卡住时问一句，<br>答案带着出处。</h2>
-          <p>结合资料回答时，会附上<span class="nw">引用出处</span>：阅读里标到<span class="nw">页码和段落</span>，课程里标到对应的<span class="nw">课堂笔记</span>、板书或转写，点一下就能<span class="nw">跳回原文</span>或那一讲核对。没配 AI 也能阅读、查词、记笔记和复习；要用 AI，登录你自己的账号或填 <span class="nw">API Key</span> 即可。</p>
-          <p>觉得有用，就<span class="nw">转成复习卡</span>或<span class="nw">存进知识库</span>；还是<span class="nw">没懂</span>，就标记一下——它会以<span class="nw">「待验证」</span>出现在<span class="nw">「足迹」</span>的问题列表里，等你弄懂了再标成<span class="nw">「懂了」</span>或<span class="nw">「能独立做对了」</span>。这三个按钮都不会再调用 AI；<span class="nw">「标记为没懂」</span>再点一下就能撤销。</p>
+          <h2 class="section-title" id="ai-title">卡住时问一句，<br>想通的还是你自己。</h2>
+          <p>整理、查证交给它，理解与推导留给你。要完整推导、要一步提示，或让它挑证明里的漏洞，都能切换；复杂关系还能直接画成可拖参数的示意图。</p>
+          <p>它会记住你确认过的偏好和易混点，回答附出处；也可以从选段开始「试着回忆」或让它「考考我」。没配 AI 也能阅读、记笔记和复习；要用 AI，登录账号或填 <span class="nw">API Key</span>。</p>
         </div>
         <div class="ai-demo" data-reveal style="--d:120ms" role="group" aria-label="问答界面示意">
-          <div class="ai-demo-head"><i></i>AI 伴学 · 界面示意</div>
+          <div class="ai-demo-head"><i></i>AI 伴学 · 辅助记忆与图解</div>
+          <div class="demo-modes" aria-label="思考模式">
+            <span class="is-on">深度理解</span><span>直接解答</span><span>启发引导</span><span>我来证，你挑错</span><span>探索追问</span>
+          </div>
           <div class="demo-user">这一步为什么能交换极限与积分？</div>
           <div class="demo-ai">
             <p>关键在于 f<sub>n</sub> 在 [a, b] 上一致收敛到 f。一致收敛时，∫|f<sub>n</sub> − f| ≤ <span class="nw">(b − a) · sup|f<sub>n</sub> − f|</span> → 0，所以积分的极限就等于极限的积分。如果只是逐点收敛，这一步不一定成立。</p>
             <span class="demo-cite"><i></i>出处：数学分析课件 · 第 4 章 · 第 12 页</span>
           </div>
+          <div class="demo-memory"><span>辅助记忆</span>你容易忽略「一致收敛」要求对全区间统一有效 · 已记住</div>
           <div class="demo-actions">
             <span class="demo-act">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>
@@ -200,20 +236,44 @@
       </div>
     </section>
 
-    <!-- 5. 本地优先 -->
+    <!-- 6. 足迹：它越来越懂你 -->
+    <section class="trail" id="footprints" aria-labelledby="trail-title">
+      <div class="wrap trail-grid">
+        <div class="trail-demo" data-reveal role="group" aria-label="足迹页示意">
+          <div class="trail-head"><span>我的问题</span><small>所有课程 · 所有资料</small></div>
+          <ul class="trail-list">
+            <li><span class="q">为什么一致收敛才能交换极限与积分？</span><span class="st is-done">能独立做对了</span><small>数学分析 · 第 4 讲</small></li>
+            <li><span class="q">二重积分换序时，积分限怎么定？</span><span class="st is-ok">懂了</span><small>高等数学 · 第 9 讲</small></li>
+            <li><span class="q">条件概率里，这个积分区域是怎么画出来的？</span><span class="st">待验证</span><small>概率论 · 第 5 讲</small></li>
+          </ul>
+          <div class="trail-story">
+            <span>以前不会</span><i></i><span>追问与练习</span><i></i><span>现在独立做对</span>
+          </div>
+          <span class="demo-note">界面示意</span>
+        </div>
+        <div class="trail-copy" data-reveal style="--d:120ms">
+          <span class="eyebrow"><i></i>足迹</span>
+          <h2 class="section-title" id="trail-title">你问过的每个问题，<br>都留在这里。</h2>
+          <p>所有提问收在一处，点一下回到当时那一页或那一讲。弄懂了标「懂了」，能独立做对再标一次；也可以用「试着回忆」把当时的卡点变成自己的线索。</p>
+          <p>证据够了，才会指出<span class="nw">跨课程的共性盲区</span>；记录少时保持安静，<span class="nw">它越来越懂你</span>。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 本地优先 -->
     <section class="local" id="local" aria-labelledby="local-title">
       <div class="local-bg" aria-hidden="true"></div>
       <div class="wrap local-grid">
         <div data-reveal>
           <span class="eyebrow"><i></i>本地优先</span>
           <h2 id="local-title">你的资料，<br>留在这台电脑里。</h2>
-          <p class="local-copy">不用注册，打开就能用。资料和笔记存在本机，随时可以导出带走；只有你主动用 AI 时，问题、相关的<span class="nw">资料片段</span>、图片或已启用的<span class="nw">学习记忆</span>才会<span class="nw">发给你选的模型</span>。</p>
+          <p class="local-copy">不用注册，打开就能用。资料和笔记都在本机，随时可以导出带走。</p>
           <a class="local-link" href="/privacy/">阅读隐私说明 →</a>
         </div>
         <div class="promises" data-reveal style="--d:120ms">
-          <div class="promise"><b>01</b><span><strong>资料与笔记在本机</strong>桌面版默认保存在<span class="nw">「文档 / LearningOS-Data」</span>；可以导出 <span class="nw">JSON 备份</span>（可选带上<span class="nw">原件</span>），笔记也能<span class="nw">导出成 Markdown</span>。</span></div>
-          <div class="promise"><b>02</b><span><strong>你问了，才会发送</strong>只有你主动提问时，问题、相关的资料片段、图片或已启用的<span class="nw">学习记忆</span>才会发给<span class="nw">所选模型</span>；不开启<span class="nw">账号同步</span>，其他内容都留在本机。</span></div>
-          <div class="promise"><b>03</b><span><strong>本地模型，点了才下载</strong>语义检索与语音转写这类本地模型，在设置里点「安装」才下载，每个<span class="nw">模型文件</span><span class="nw">都会校验大小和哈希</span>；装好后在本机运行，<span class="nw">不联网</span>。</span></div>
+          <div class="promise"><b>01</b><span><strong>资料与笔记在本机</strong>桌面版默认存在<span class="nw">「文档 / LearningOS-Data」</span>，笔记可导出成 Markdown。</span></div>
+          <div class="promise"><b>02</b><span><strong>你问了，才会发送</strong>只有你主动用 AI 时，相关内容才会发给所选模型；学习记忆默认开启，可改、可删、可关。</span></div>
+          <div class="promise"><b>03</b><span><strong>本地模型，点了才下载</strong>语义检索、语音转写模型点「安装」才下载，本机运行，不联网。</span></div>
         </div>
       </div>
     </section>
@@ -239,7 +299,7 @@
     <div class="footer-dots" aria-hidden="true"></div>
     <div class="wrap">
       <div class="footer-top">
-        <h2>学进去。用出来。</h2>
+        <h2>平时的每一点认真，都算数。</h2>
         <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
         </a>
@@ -248,7 +308,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="brand" href="/"><img src="/favicon.svg" alt="" aria-hidden="true">Learning OS</a>
-          <p class="footer-tagline">给大学生的桌面学习空间。<br>英语阅读与大学课程，安静地放在一起。</p>
+          <p class="footer-tagline">给大学生的私人数字书房。<br>上课、英语与备考，安静地收在一起。</p>
         </div>
         <div class="footer-col">
           <h3>产品</h3>

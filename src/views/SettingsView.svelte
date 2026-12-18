@@ -10,6 +10,7 @@
     deleteBackupSnapshot,
     emptyTrash,
     exportBackupJson,
+    fitDesktopWindowToScreen,
     getAiBudget,
 
     getMonthlyAiUsage,
@@ -30,6 +31,7 @@
     saveAiProvider,
     setAiBudget,
     setDefaultAiProvider,
+    setDesktopUiZoom,
     setVoiceId,
     speakWord,
     testAiConnection,
@@ -58,12 +60,21 @@
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
+  import AboutCard from '../components/settings/AboutCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
+  import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
 
-  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance';
-  const groups = [['ai','AI'],['reading','阅读与语音'],['backup','数据'],['appearance','外观']] as const;
+  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
+  const groups = [
+    ['ai', 'AI'],
+    ['reading', '阅读与语音'],
+    ['backup', '数据'],
+    ['trash', '回收站'],
+    ['appearance', '外观'],
+    ['about', '关于']
+  ] as const;
 
   interface Props {
     group?: Group;
@@ -77,6 +88,7 @@
   import { nickname, greetingEnabled, saveNickname, setGreetingEnabled } from '../components/greeting';
   let displayName = $state(nickname());
   let aiGreeting = $state(greetingEnabled());
+  let companionOn = $state(isCompanionEnabled());
   let advancedOpen = $state(false);
 
   const CURRENCY_STORAGE_KEY = 'lo.settings.currency';
@@ -114,8 +126,13 @@
     TRASH_TYPE_META.map((item) => [item.type, item.label])
   );
 
-  let active = $derived(group === 'appearance' || group === 'ai' ? group :
-    group === 'reading' || group === 'bookmarklet' ? 'reading' : 'backup');
+  let active = $derived(
+    group === 'appearance' || group === 'ai' || group === 'about' || group === 'trash'
+      ? group
+      : group === 'reading' || group === 'bookmarklet'
+        ? 'reading'
+        : 'backup'
+  );
 
   // Offline & install
   let installMessage = $state('');
@@ -210,6 +227,51 @@
   function selectTheme(id: ThemeId) {
     currentTheme = id;
     setTheme(id);
+  }
+
+  // Desktop interface zoom (adapts to Windows display scaling).
+  const UI_ZOOM_MIN = 0.8;
+  const UI_ZOOM_MAX = 1.5;
+
+  function normalizeUiZoom(scale: number): number {
+    const clamped = Math.min(UI_ZOOM_MAX, Math.max(UI_ZOOM_MIN, Number.isFinite(scale) ? scale : 1));
+    return Math.round(clamped * 1000) / 1000;
+  }
+
+  function readUiZoom(): number {
+    try {
+      const raw = Number(localStorage.getItem('lo.uiZoom'));
+      if (Number.isFinite(raw) && raw >= UI_ZOOM_MIN && raw <= UI_ZOOM_MAX) return normalizeUiZoom(raw);
+    } catch {
+      // Storage unavailable.
+    }
+    return 1;
+  }
+
+  let uiZoom = $state(readUiZoom());
+
+  async function chooseUiZoom(scale: number) {
+    const next = normalizeUiZoom(scale);
+    uiZoom = next;
+    try {
+      localStorage.setItem('lo.uiZoom', String(next));
+    } catch {
+      // Ignore storage errors.
+    }
+    await setDesktopUiZoom(next);
+  }
+
+  $effect(() => {
+    const onZoom = (event: Event) => {
+      const scale = (event as CustomEvent).detail?.scale;
+      if (typeof scale === 'number' && Number.isFinite(scale)) uiZoom = normalizeUiZoom(scale);
+    };
+    window.addEventListener('lo:ui-zoom', onZoom);
+    return () => window.removeEventListener('lo:ui-zoom', onZoom);
+  });
+
+  async function refitWindow() {
+    await fitDesktopWindowToScreen();
   }
 
   // Voice settings state
@@ -940,6 +1002,50 @@
       </div>
     </section>
 
+    {#if desktopApp}
+      <!-- Desktop window & interface zoom -->
+      <section class="tile-card settings-card" aria-labelledby="zoom-heading">
+        <div class="section-head">
+          <h2 id="zoom-heading" class="section-title">窗口与界面缩放</h2>
+          <p class="section-desc">
+            适配不同的屏幕缩放比例（如 Windows 125% / 150%）。启动时窗口超出可用区域会自动缩小并居中，也可以在这里手动调整界面大小。
+          </p>
+        </div>
+        <div class="zoom-row">
+          <div class="zoom-group">
+            <div class="zoom-head">
+              <span class="zoom-label">界面缩放</span>
+              <strong class="zoom-value">{Math.round(uiZoom * 100)}%</strong>
+            </div>
+            <input
+              class="zoom-slider"
+              type="range"
+              min={UI_ZOOM_MIN}
+              max={UI_ZOOM_MAX}
+              step="0.01"
+              value={uiZoom}
+              aria-label="界面缩放比例"
+              oninput={(e) => void chooseUiZoom(Number(e.currentTarget.value))}
+            />
+            <div class="zoom-marks" aria-hidden="true">
+              <span>{Math.round(UI_ZOOM_MIN * 100)}%</span>
+              <span>100%</span>
+              <span>{Math.round(UI_ZOOM_MAX * 100)}%</span>
+            </div>
+            <p class="zoom-hint">按住 Ctrl 滚动鼠标滚轮可无级缩放界面（{Math.round(UI_ZOOM_MIN * 100)}%–{Math.round(UI_ZOOM_MAX * 100)}%），不设固定档位。</p>
+          </div>
+          <div class="zoom-actions">
+            <button type="button" class="btn btn-sm" onclick={() => void chooseUiZoom(1)}>
+              恢复 100%
+            </button>
+            <button type="button" class="btn btn-sm" onclick={() => void refitWindow()}>
+              <Icon name="rotate" size={14} />适配当前屏幕
+            </button>
+          </div>
+        </div>
+      </section>
+    {/if}
+
     <!-- Offline & Install Section -->
     <section class="tile-card settings-card" aria-labelledby="offline-heading">
       <div class="section-head">
@@ -1037,6 +1143,21 @@
         {/if}
       {/if}
     </section>
+    <section class="tile-card settings-card" aria-labelledby="companion-default-heading">
+      <div class="section-head">
+        <h2 id="companion-default-heading" class="section-title">伴学与回忆</h2>
+        <p class="section-desc">阅读、课堂和备考的伴学栏默认开启；AI 先答当前问题，听懂追问再展开，只在有助理解时配图。</p>
+      </div>
+      <div class="checkbox-row">
+        <GlassSwitch
+          size="sm"
+          label="默认开启伴学栏与适时提示"
+          bind:checked={companionOn}
+          onchange={(next) => setCompanionEnabled(next)}
+        >默认开启伴学栏与适时提示</GlassSwitch>
+      </div>
+      <p class="muted-note">关闭后，普通问答、已有图形和主动发起的「试着回忆 / 考考我 / 三分钟回忆」仍可随时使用；你手动收起过的侧栏会继续保持收起。</p>
+    </section>
   </div>
   <div class="sections" hidden={active !== 'reading'}>
     <!-- Bookmarklet Section -->
@@ -1049,41 +1170,53 @@
       </div>
 
       <div class="bookmarklet-box">
-        <div class="bookmarklet-actions">
-          <a
-            href={bookmarkletHref}
-            class="bookmarklet-pill"
-            draggable="true"
-            onclick={(e) => {
-              e.preventDefault();
-              void copyBookmarklet();
-            }}
-          >
-            <Icon name="bookmark" size={16} />
-            <span>导入 Learning OS</span>
-            <span class="bookmarklet-drag-tag">拖到书签栏</span>
-          </a>
-
-          <button type="button" class="btn btn-sm" onclick={copyBookmarklet}>
-            <Icon name={copied ? 'check' : 'copy'} size={14} />
-            <span>{copied ? '已复制脚本' : '复制脚本'}</span>
-          </button>
-        </div>
-
-        {#if bookmarkletHint}
-          <p class="muted-note">{bookmarkletHint}</p>
-        {:else}
+        {#if desktopApp}
           <p class="muted-note">
-            把上面黑色的「导入 Learning OS」按钮按住拖到浏览器书签栏；不方便拖动时点「复制脚本」也可以。
+            桌面安装版：到「书架 › 网页导入」粘贴网页或文件链接即可，由本机读取后放进书架（支持网页正文、PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown）。遇到需要登录或付费的网页，请在浏览器里复制正文，粘贴到书架的文本导入框。
           </p>
-        {/if}
+          <div class="bookmarklet-actions">
+            <a class="btn btn-sm btn-primary" href="#/reading"><Icon name="library" size={14} />去书架网页导入</a>
+          </div>
+          <p class="muted-note">
+            旧版浏览器版（通过本机网址打开）仍然使用下面的书签导入；如果书签没有反应，直接复制正文粘贴即可。
+          </p>
+        {:else}
+          <div class="bookmarklet-actions">
+            <a
+              href={bookmarkletHref}
+              class="bookmarklet-pill"
+              draggable="true"
+              onclick={(e) => {
+                e.preventDefault();
+                void copyBookmarklet();
+              }}
+            >
+              <Icon name="bookmark" size={16} />
+              <span>导入 Learning OS</span>
+              <span class="bookmarklet-drag-tag">拖到书签栏</span>
+            </a>
 
-        <ol class="steps-list">
-          <li>
-            按 <code>Ctrl+Shift+B</code>（Mac 为 <code>⌘+Shift+B</code>）显示浏览器书签栏，把上方「导入 Learning OS」拖进书签栏；或者点「复制脚本」，在书签栏新建书签、把脚本粘贴到网址栏（手机浏览器用这种方式）。
-          </li>
-          <li>阅读英文网页时点击该书签，网页正文会直接传送到本应用并打开阅读。</li>
-        </ol>
+            <button type="button" class="btn btn-sm" onclick={copyBookmarklet}>
+              <Icon name={copied ? 'check' : 'copy'} size={14} />
+              <span>{copied ? '已复制脚本' : '复制脚本'}</span>
+            </button>
+          </div>
+
+          {#if bookmarkletHint}
+            <p class="muted-note">{bookmarkletHint}</p>
+          {:else}
+            <p class="muted-note">
+              旧版浏览器版：把上面黑色的「导入 Learning OS」按钮按住拖到浏览器书签栏；不方便拖动时点「复制脚本」也可以。桌面安装版请使用书架里的网页链接导入。
+            </p>
+          {/if}
+
+          <ol class="steps-list">
+            <li>
+              按 <code>Ctrl+Shift+B</code>（Mac 为 <code>?+Shift+B</code>）显示浏览器书签栏，把上方「导入 Learning OS」拖进书签栏；或者点「复制脚本」，在书签栏新建书签、把脚本粘贴到网址栏（手机浏览器用这种方式）。
+            </li>
+            <li>阅读英文网页时点击该书签，网页正文会直接传送到本应用并打开阅读。若多次超时，请复制网页正文到书架粘贴导入。</li>
+          </ol>
+        {/if}
       </div>
     </section>
   </div>
@@ -1907,7 +2040,7 @@
     </section>
 
   </div>
-  <div class="sections" hidden={active !== 'backup'}>
+  <div class="sections" hidden={active !== 'trash'}>
     <section id="trash-section" class="tile-card settings-card" aria-labelledby="trash-heading">
       <div class="section-head-row">
         <div class="section-head">
@@ -2065,9 +2198,22 @@
       {/if}
     </section>
   </div>
+  <div class="sections" id="about-section" hidden={active !== 'about'}>
+    <AboutCard />
+  </div>
 </div>
 
 <style>
+  .zoom-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+  .zoom-group { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: 1 1 300px; max-width: 460px; min-width: 0; }
+  .zoom-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .zoom-label { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+  .zoom-value { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .zoom-slider { width: 100%; accent-color: var(--accent, var(--green-700)); cursor: pointer; }
+  .zoom-slider:focus-visible { outline: 2px solid var(--accent, var(--green-700)); outline-offset: 4px; border-radius: 6px; }
+  .zoom-marks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .zoom-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+  .zoom-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .greeting-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .greeting-setting strong { font-size: 15px; font-weight: 600; }
   .nickname-hint { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }

@@ -8,6 +8,8 @@ import type {
 import { createArticle } from '../articles';
 import { db } from '../db';
 import { timelineChanged } from '../events';
+import { isDesktopShell } from '../desktop-env';
+import { request, token } from '../storage/api';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './limits';
 import { ImportError } from './errors';
 
@@ -101,6 +103,103 @@ export async function importHtml(
   });
   await recordImportTimeline(article);
   return article;
+}
+
+function headerValue(response: Response, name: string, fallback: string): string {
+  const raw = response.headers.get(name);
+  if (!raw) return fallback;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function fileNameFromUrl(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || '');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Desktop / local-service webpage and file-link import: ask the local data service to fetch the
+ * public URL the user typed. HTML is extracted with Readability; PDF / DOCX / PPTX / XLSX / CSV /
+ * TXT / Markdown links are returned as their original bytes and go through the same file parser
+ * as a local file import. Browser-only builds have no local service and keep the bookmarklet or
+ * paste flow.
+ */
+export async function importFromUrl(url: string): Promise<Article> {
+  const target = url.trim();
+  if (!/^https?:\/\//i.test(target)) {
+    throw new ImportError('parse', '请输入以 http:// 或 https:// 开头的网页或文件链接');
+  }
+  if (!isDesktopShell() && !token()) {
+    throw new ImportError('parse', '当前打开方式没有本地服务。请用书签导入，或复制网页正文到书架粘贴导入。');
+  }
+  let response: Response;
+  try {
+    response = await request('/web-import', {
+      method: 'POST',
+      body: JSON.stringify({ url: target }),
+      signal: AbortSignal.timeout(70000)
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new ImportError('parse', '链接读取超时，请稍后重试');
+    }
+    const message = error instanceof Error && /[\u4e00-\u9fff]/.test(error.message)
+      ? error.message
+      : '链接读取失败，请检查链接或复制正文粘贴导入。';
+    throw new ImportError('parse', message);
+  }
+
+  const responseType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (responseType.includes('application/json')) {
+    const page = (await response.json()) as { url?: string; html?: string };
+    if (typeof page.html !== 'string' || !page.html.trim()) {
+      throw new ImportError('empty', '网页没有可导入的内容');
+    }
+    if (new TextEncoder().encode(page.html).byteLength > 8 * 1024 * 1024) {
+      throw new ImportError('too-large', '网页超过 8 MB，请复制正文后粘贴导入');
+    }
+    const { extractHtml } = await import('./html');
+    const extracted = await extractHtml(page.html, page.url || target);
+    const article = await createArticle(extracted);
+    await recordImportTimeline(article);
+    return article;
+  }
+
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > MAX_IMPORT_BYTES) {
+    throw new ImportError('too-large', `文件超过 ${MAX_IMPORT_LABEL}，请压缩或拆分后再导入`);
+  }
+  if (bytes.byteLength === 0) {
+    throw new ImportError('empty', '链接没有可导入的内容');
+  }
+  const finalUrl = headerValue(response, 'x-lo-web-url', target);
+  const fileName =
+    headerValue(response, 'x-lo-file-name', '') || fileNameFromUrl(finalUrl) || 'web-import.txt';
+  const sourceType = headerValue(response, 'x-lo-source-type', 'application/octet-stream');
+  const file = new File([bytes], fileName, { type: sourceType });
+  const { article, assets } = await parseFile(file);
+  let host = '';
+  try {
+    host = new URL(finalUrl).hostname.replace(/^www\./, '');
+  } catch {
+    // Keep the parsed article fields when the URL cannot be parsed.
+  }
+  const saved = await createArticle(
+    {
+      ...article,
+      source: finalUrl,
+      ...(article.kind === 'pdf' && host ? { siteName: host } : {})
+    },
+    assets
+  );
+  await recordImportTimeline(saved);
+  return saved;
 }
 
 async function readTextFile(file: File): Promise<string> {

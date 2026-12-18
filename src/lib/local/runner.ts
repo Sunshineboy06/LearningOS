@@ -65,6 +65,11 @@ export function run<T>(pack:LocalModelPack, payload:object, signal?:AbortSignal,
   });
 }
 
+/** Loads the speech pack into the worker ahead of time so the next dictation is not delayed. */
+export function warm(pack:LocalModelPack) {
+  return run<boolean>(pack,{warm:true}).catch(()=>false);
+}
+
 export function embed(texts:string[],query:boolean,signal?:AbortSignal) {
   return run<Float32Array[]>('embedding',{texts:texts.map(t=>(query?'query: ':'passage: ')+t)},signal);
 }

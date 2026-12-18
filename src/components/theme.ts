@@ -13,7 +13,7 @@ const THEME_KEY = 'lo.theme';
 export const THEME_OPTIONS: ThemeOption[] = [
   { id: 'auto', label: '跟随系统', desc: '浅灰纸面 · 自动切换明暗', swatch: '#f7f7f7', accent: '#00b2ff' },
   { id: 'light', label: '明亮', desc: '浅灰纸面 · 墨黑正文 · 青色强调', swatch: '#f7f7f7', accent: '#00b2ff' },
-  { id: 'dark', label: '深色', desc: '炭黑夜色 · 浅色正文 · 青色强调', swatch: '#252525', accent: '#00b2ff' }
+  { id: 'dark', label: '深色', desc: '近黑夜色 · 浅色正文 · 天青强调', swatch: '#0f1419', accent: '#7dd3fc' }
 ];
 
 export function getTheme(): ThemeId {

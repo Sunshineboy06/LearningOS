@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { sentenceAt, wordAtPoint } from '../../lib';
   import Icon from '../Icon.svelte';
+  import { liquid } from '../glass/liquid';
+
+  const THUMB_GLASS = { radius: 8, bezel: 7, refraction: 16, dispersion: 0.14, blur: 1.4, saturate: 1.5 };
 
   export interface PdfRectBox {
     left: number;
@@ -20,35 +24,55 @@
     onWordClick?: (word: string, sentence: string, rect: PdfRectBox) => void;
     onPrevPage?: () => void;
     onNextPage?: () => void;
+    /** Controlled by the reader so the zoom capsule folds together with the other floating bars. */
+    collapsed?: boolean;
+    onToggleCollapsed?: () => void;
+    /** In the reader, a collapsed zoom capsule is tucked away completely, not shown as a chip. */
+    hideWhenCollapsed?: boolean;
   }
 
-  let { data, page, title, onNumPages, onTextSelect, onWordClick, onPrevPage, onNextPage }: Props = $props();
+  let {
+    data,
+    page,
+    title,
+    onNumPages,
+    onTextSelect,
+    onWordClick,
+    onPrevPage,
+    onNextPage,
+    collapsed = $bindable(false),
+    onToggleCollapsed,
+    hideWhenCollapsed = false
+  }: Props = $props();
 
   type FitMode = 'fit-width' | 'fit-page' | 'manual';
   const ZOOM_MIN = 0.25;
   const ZOOM_MAX = 4.0;
   const ZOOM_STEP = 0.15;
-  const COLLAPSE_KEY = 'lo.pdfZoomCollapsed';
-
-  function loadCollapsed(): boolean {
-    try {
-      return localStorage.getItem(COLLAPSE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-
-  function saveCollapsed(val: boolean) {
-    try {
-      localStorage.setItem(COLLAPSE_KEY, val ? '1' : '0');
-    } catch {
-      // Ignore storage errors
-    }
-  }
 
   let viewportEl = $state<HTMLElement | null>(null);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let textLayerEl = $state<HTMLElement | null>(null);
+  let vTrackEl = $state<HTMLElement | null>(null);
+  let hTrackEl = $state<HTMLElement | null>(null);
+
+  // Custom glass scroll slider (replaces the native scrollbar inside the PDF viewport).
+  let thumbTop = $state(0);
+  let thumbHeight = $state(64);
+  let vScrollable = $state(false);
+  let vDragging = $state(false);
+  let vVisible = $state(false);
+  let hThumbLeft = $state(0);
+  let hThumbWidth = $state(56);
+  let hScrollable = $state(false);
+  let hDragging = $state(false);
+  let hVisible = $state(false);
+  let scrollHideTimer: ReturnType<typeof setTimeout> | undefined;
+  let dragState = { axis: 'v' as 'v' | 'h', startPos: 0, startScroll: 0, range: 1, max: 0 };
+
+  // A transient message-style reminder shown when the reader opens, never pinned at the bottom.
+  let hintVisible = $state(false);
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   let loadingDoc = $state(true);
   let renderingPage = $state(false);
@@ -63,7 +87,6 @@
   let pageCssHeight = $state(0);
   let containerWidth = $state(0);
   let containerHeight = $state(0);
-  let zoomCollapsed = $state(loadCollapsed());
 
   // Loaded pdf.js module and active document proxy (non-reactive handles)
   type PdfJsModule = typeof import('pdfjs-dist');
@@ -151,9 +174,136 @@
   }
 
   function toggleCollapsed() {
-    zoomCollapsed = !zoomCollapsed;
-    saveCollapsed(zoomCollapsed);
+    if (onToggleCollapsed) onToggleCollapsed();
+    else collapsed = !collapsed;
   }
+
+  function updateScrollMetrics() {
+    const el = viewportEl;
+    if (!el) return;
+    const sh = el.scrollHeight;
+    const ch = el.clientHeight;
+    const maxY = Math.max(0, sh - ch);
+    vScrollable = maxY > 2;
+    if (vScrollable && vTrackEl) {
+      const trackH = vTrackEl.clientHeight;
+      thumbHeight = Math.max(44, Math.min(132, Math.round(trackH * (ch / Math.max(1, sh)))));
+      const range = Math.max(1, trackH - thumbHeight);
+      thumbTop = Math.round((el.scrollTop / maxY) * range);
+    } else {
+      thumbTop = 0;
+    }
+
+    const sw = el.scrollWidth;
+    const cw = el.clientWidth;
+    const maxX = Math.max(0, sw - cw);
+    hScrollable = maxX > 2;
+    if (hScrollable && hTrackEl) {
+      const trackW = hTrackEl.clientWidth;
+      hThumbWidth = Math.max(44, Math.min(140, Math.round(trackW * (cw / Math.max(1, sw)))));
+      const range = Math.max(1, trackW - hThumbWidth);
+      hThumbLeft = Math.round((el.scrollLeft / maxX) * range);
+    } else {
+      hThumbLeft = 0;
+    }
+  }
+
+  function scheduleScrollHide() {
+    if (scrollHideTimer) clearTimeout(scrollHideTimer);
+    scrollHideTimer = setTimeout(() => {
+      scrollHideTimer = undefined;
+      if (!vDragging) vVisible = false;
+      if (!hDragging) hVisible = false;
+    }, 1300);
+  }
+
+  function revealScrollbar() {
+    updateScrollMetrics();
+    if (vScrollable) vVisible = true;
+    if (hScrollable) hVisible = true;
+    scheduleScrollHide();
+  }
+
+  function handleViewportScroll() {
+    revealScrollbar();
+  }
+
+  function handleViewportPointer(e: PointerEvent) {
+    const el = viewportEl;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (e.clientX > rect.right - 32 || e.clientY > rect.bottom - 26) revealScrollbar();
+  }
+
+  function startThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
+    if (!viewportEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget as HTMLElement;
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture is best-effort.
+    }
+    if (axis === 'v') {
+      vDragging = true;
+      const trackH = vTrackEl?.clientHeight ?? 1;
+      dragState = {
+        axis,
+        startPos: e.clientY,
+        startScroll: viewportEl.scrollTop,
+        range: Math.max(1, trackH - thumbHeight),
+        max: Math.max(0, viewportEl.scrollHeight - viewportEl.clientHeight)
+      };
+    } else {
+      hDragging = true;
+      const trackW = hTrackEl?.clientWidth ?? 1;
+      dragState = {
+        axis,
+        startPos: e.clientX,
+        startScroll: viewportEl.scrollLeft,
+        range: Math.max(1, trackW - hThumbWidth),
+        max: Math.max(0, viewportEl.scrollWidth - viewportEl.clientWidth)
+      };
+    }
+    revealScrollbar();
+  }
+
+  function moveThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
+    if (!viewportEl) return;
+    if (axis === 'v' ? !vDragging : !hDragging) return;
+    const delta = (axis === 'v' ? e.clientY : e.clientX) - dragState.startPos;
+    const next = dragState.startScroll + (delta / dragState.range) * dragState.max;
+    const clamped = Math.max(0, Math.min(dragState.max, next));
+    if (axis === 'v') viewportEl.scrollTop = clamped;
+    else viewportEl.scrollLeft = clamped;
+    updateScrollMetrics();
+  }
+
+  function endThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
+    if (axis === 'v' ? !vDragging : !hDragging) return;
+    if (axis === 'v') vDragging = false;
+    else hDragging = false;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // Already released.
+    }
+    revealScrollbar();
+  }
+
+  function showReadingHint() {
+    hintVisible = true;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      hintVisible = false;
+      hintTimer = undefined;
+    }, 6500);
+  }
+
+  $effect(() => {
+    if (!loadingDoc && !errorMsg && numPages > 0) showReadingHint();
+  });
 
   // Track container dimensions via ResizeObserver for fit-width / fit-page
   $effect(() => {
@@ -168,11 +318,15 @@
     };
 
     updateSize();
+    updateScrollMetrics();
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             if (timer) clearTimeout(timer);
-            timer = setTimeout(updateSize, 80);
+            timer = setTimeout(() => {
+              updateSize();
+              updateScrollMetrics();
+            }, 80);
           })
         : null;
     ro?.observe(el);
@@ -365,6 +519,7 @@
 
         if (cancelled || seq !== renderSeq) return;
         restoreAnchor();
+        requestAnimationFrame(() => revealScrollbar());
       } catch (err) {
         if (cancelled || seq !== renderSeq) return;
         const name = (err as { name?: string } | null)?.name;
@@ -526,14 +681,21 @@
     const sentence = extractSentenceAroundSpan(hit.node, hit.start);
     onWordClick(hit.word, sentence, toRectBox(rect));
   }
+
+  onDestroy(() => {
+    if (scrollHideTimer) clearTimeout(scrollHideTimer);
+    if (hintTimer) clearTimeout(hintTimer);
+    if (wheelResetTimer) clearTimeout(wheelResetTimer);
+  });
 </script>
 
 <svelte:window onkeydown={handleWindowKeyDown} />
 
 <div class="pdf-reader-shell" aria-label={`原版 PDF：${title}`}>
   <!-- Collapsible floating zoom & rotation capsule -->
-  <div class="pdf-zoom-capsule" class:is-collapsed={zoomCollapsed} role="toolbar" aria-label="PDF 缩放控制">
-    {#if zoomCollapsed}
+  {#if !(collapsed && hideWhenCollapsed)}
+  <div class="pdf-zoom-capsule" class:is-collapsed={collapsed} role="toolbar" aria-label="PDF 缩放控制">
+    {#if collapsed}
       <button
         type="button"
         class="capsule-pill-toggle"
@@ -622,12 +784,19 @@
       </button>
     {/if}
   </div>
+  {/if}
 
   <!-- Scrollable PDF canvas stage -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={viewportEl}
     class="pdf-viewport"
+    role="region"
+    aria-label={`PDF 页面：${title}`}
     onwheel={handleWheel}
+    onscroll={handleViewportScroll}
+    onpointermove={handleViewportPointer}
+    onpointerenter={() => revealScrollbar()}
   >
     {#if errorMsg}
       <div class="pdf-state-card">
@@ -663,12 +832,65 @@
       {/if}
     </div>
 
-    {#if !loadingDoc && !errorMsg && numPages > 0}
-      <div class="pdf-footer-hint">
-        第 {page} / {numPages} 页 · ← → / PgUp PgDn 翻页 · 点击英文词查词 · 拖选摘录或翻译 · Ctrl + 滚轮缩放
-      </div>
+  </div>
+
+  <!-- Glass scroll sliders (the native scrollbar is hidden) -->
+  <div
+    bind:this={vTrackEl}
+    class="pdf-scrollbar-v"
+    class:is-visible={vVisible || vDragging}
+    aria-hidden="true"
+  >
+    {#if vScrollable}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="pdf-scroll-thumb is-v"
+        class:is-dragging={vDragging}
+        style:top="{thumbTop}px"
+        style:height="{thumbHeight}px"
+        use:liquid={THUMB_GLASS}
+        onpointerdown={(e) => startThumbDrag('v', e)}
+        onpointermove={(e) => moveThumbDrag('v', e)}
+        onpointerup={(e) => endThumbDrag('v', e)}
+        onpointercancel={(e) => endThumbDrag('v', e)}
+      ></div>
     {/if}
   </div>
+  <div
+    bind:this={hTrackEl}
+    class="pdf-scrollbar-h"
+    class:is-visible={hVisible || hDragging}
+    aria-hidden="true"
+  >
+    {#if hScrollable}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="pdf-scroll-thumb is-h"
+        style:left="{hThumbLeft}px"
+        style:width="{hThumbWidth}px"
+        use:liquid={THUMB_GLASS}
+        onpointerdown={(e) => startThumbDrag('h', e)}
+        onpointermove={(e) => moveThumbDrag('h', e)}
+        onpointerup={(e) => endThumbDrag('h', e)}
+        onpointercancel={(e) => endThumbDrag('h', e)}
+      ></div>
+    {/if}
+  </div>
+
+  {#if hintVisible && !loadingDoc && !errorMsg && numPages > 0}
+    <button
+      type="button"
+      class="pdf-footer-hint"
+      title="点击关闭提示"
+      onclick={() => {
+        hintVisible = false;
+        if (hintTimer) clearTimeout(hintTimer);
+        hintTimer = undefined;
+      }}
+    >
+      第 {page} / {numPages} 页 · ← → / PgUp PgDn 翻页 · 点击英文词查词 · 拖选摘录或翻译 · Ctrl + 滚轮缩放
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -779,12 +1001,19 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    scrollbar-gutter: stable;
-    padding: 18px 18px 92px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 16px 14px 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 14px;
+  }
+
+  .pdf-viewport::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .pdf-state-card {
@@ -892,10 +1121,133 @@
     }
   }
 
+  .pdf-scrollbar-v {
+    position: absolute;
+    top: 54px;
+    right: 4px;
+    bottom: 18px;
+    width: 16px;
+    z-index: 15;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .pdf-scrollbar-v.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .pdf-scrollbar-h {
+    position: absolute;
+    left: 16px;
+    right: 22px;
+    bottom: 5px;
+    height: 14px;
+    z-index: 15;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .pdf-scrollbar-h.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .pdf-scroll-thumb {
+    position: absolute;
+    border-radius: 99px;
+    --lg-tint: color-mix(in srgb, var(--primary) 26%, transparent);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .pdf-scroll-thumb.is-v {
+    right: 1px;
+    width: 14px;
+  }
+
+  .pdf-scroll-thumb.is-h {
+    top: 2px;
+    height: 10px;
+  }
+
+  .pdf-scroll-thumb::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 46%;
+    min-height: 18px;
+    max-height: 30px;
+    transform: translate(-50%, -50%);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.84);
+    box-shadow: 0 0 0 1px rgba(19, 57, 106, 0.1);
+  }
+
+  .pdf-scroll-thumb.is-h::after {
+    width: 46%;
+    height: 4px;
+    min-height: 0;
+    max-height: none;
+    max-width: 30px;
+  }
+
+  .pdf-scroll-thumb.is-dragging {
+    cursor: grabbing;
+  }
+
   .pdf-footer-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 16;
+    max-width: min(92%, 720px);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--ink-2);
+    font: inherit;
     font-size: 12px;
-    color: var(--ink-3);
+    line-height: 1.45;
     text-align: center;
-    padding-bottom: 8px;
+    cursor: pointer;
+    animation: pdf-hint-in 0.24s ease both;
+  }
+
+  @keyframes pdf-hint-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+    }
+  }
+
+  :global(.immersive) .pdf-scrollbar-v {
+    top: 12px;
+    bottom: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pdf-scrollbar-v,
+    .pdf-scrollbar-h {
+      transition: none;
+    }
+    .pdf-footer-hint {
+      animation: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .pdf-scroll-thumb {
+      --lg-tint: var(--primary-wash);
+    }
   }
 </style>

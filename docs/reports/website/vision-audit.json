@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-17T23:08:00.955Z",
+  "tabs": {
+    "375": {
+      "course": {
+        "activeTab": "course",
+        "pill": "第 1 讲 · 中值定理",
+        "tag": "高等数学 · 第 1 讲",
+        "pic": "course",
+        "currentSrc": "lesson-light-375.webp?v=4",
+        "natural": [
+          335,
+          725
+        ],
+        "alt": "Learning OS 课堂页：高等数学第 1 讲，课中标记了中值定理和没听懂的问题，右侧是 AI 伴学"
+      },
+      "read": {
+        "activeTab": "read",
+        "pill": "memorise · 已收入词本",
+        "tag": "读到这里 · 第 1 页",
+        "pic": "read",
+        "currentSrc": "reader-light-375.webp?v=4",
+        "natural": [
+          335,
+          725
+        ],
+        "alt": "Learning OS 阅读器：打开英文示例文章，点开生词 memorise 的释义卡片，可以收入词本"
+      },
+      "today": {
+        "activeTab": "today",
+        "pill": "夜深了，小雨",
+        "tag": "今天 · 接着来",
+        "pic": "today",
+        "currentSrc": "today-light-375.webp?v=4",
+        "natural": [
+          335,
+          725
+        ],
+        "alt": "Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起"
+      }
+    },
+    "980": {
+      "course": {
+        "activeTab": "course",
+        "pill": "第 1 讲 · 中值定理",
+        "tag": "高等数学 · 第 1 讲",
+        "pic": "course",
+        "currentSrc": "lesson-light-960.webp?v=4",
+        "natural": [
+          901,
+          563
+        ],
+        "alt": "Learning OS 课堂页：高等数学第 1 讲，课中标记了中值定理和没听懂的问题，右侧是 AI 伴学"
+      },
+      "read": {
+        "activeTab": "read",
+        "pill": "memorise · 已收入词本",
+        "tag": "读到这里 · 第 1 页",
+        "pic": "read",
+        "currentSrc": "reader-light-960.webp?v=4",
+        "natural": [
+          901,
+          563
+        ],
+        "alt": "Learning OS 阅读器：打开英文示例文章，点开生词 memorise 的释义卡片，可以收入词本"
+      },
+      "today": {
+        "activeTab": "today",
+        "pill": "夜深了，小雨",
+        "tag": "今天 · 接着来",
+        "pic": "today",
+        "currentSrc": "today-light-960.webp?v=4",
+        "natural": [
+          901,
+          563
+        ],
+        "alt": "Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起"
+      }
+    },
+    "1440": {
+      "course": {
+        "activeTab": "course",
+        "pill": "第 1 讲 · 中值定理",
+        "tag": "高等数学 · 第 1 讲",
+        "pic": "course",
+        "currentSrc": "lesson-light-960.webp?v=4",
+        "natural": [
+          609,
+          381
+        ],
+        "alt": "Learning OS 课堂页：高等数学第 1 讲，课中标记了中值定理和没听懂的问题，右侧是 AI 伴学"
+      },
+      "read": {
+        "activeTab": "read",
+        "pill": "memorise · 已收入词本",
+        "tag": "读到这里 · 第 1 页",
+        "pic": "read",
+        "currentSrc": "reader-light-960.webp?v=4",
+        "natural": [
+          609,
+          381
+        ],
+        "alt": "Learning OS 阅读器：打开英文示例文章，点开生词 memorise 的释义卡片，可以收入词本"
+      },
+      "today": {
+        "activeTab": "today",
+        "pill": "夜深了，小雨",
+        "tag": "今天 · 接着来",
+        "pic": "today",
+        "currentSrc": "today-light-960.webp?v=4",
+        "natural": [
+          609,
+          381
+        ],
+        "alt": "Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起"
+      }
+    }
+  },
+  "layouts": {
+    "375": {
+      "innerWidth": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "scrollHeight": 7642
+    },
+    "980": {
+      "innerWidth": 980,
+      "scrollWidth": 965,
+      "bodyScrollWidth": 965,
+      "scrollHeight": 7096
+    },
+    "1440": {
+      "innerWidth": 1440,
+      "scrollWidth": 1425,
+      "bodyScrollWidth": 1425,
+      "scrollHeight": 5170
+    }
+  }
+}

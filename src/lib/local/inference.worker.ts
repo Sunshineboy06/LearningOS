@@ -12,6 +12,7 @@ interface Job {
   audio: Blob;
   terms?: string[];
   language?: TranscribeOptions['language'];
+  warm?: boolean;
 }
 let asr: AutomaticSpeechRecognitionPipeline;
 let extractor: FeatureExtractionPipeline;
@@ -72,6 +73,11 @@ async function decode(blob:Blob) {
 
 self.onmessage = async ({data}:MessageEvent<Job>) => {
   try {
+    if (data.warm) {
+      if (data.pack!=='embedding' && !asr) await load(data);
+      send({result:true});
+      return;
+    }
     if (data.pack!=='embedding') {
       const wav=await wavSource(data.audio);
       if (!asr) await load(data);

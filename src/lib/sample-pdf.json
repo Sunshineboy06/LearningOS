@@ -1,0 +1,66 @@
+{
+  "title": "Small Habits, Strong Memory",
+  "pages": [
+    {
+      "blocks": [
+        { "type": "h1", "text": "Small Habits, Strong Memory" },
+        {
+          "type": "p",
+          "text": "Most students imagine that a strong memory is built in long, intense study sessions. In practice, the opposite is often true. Memory grows through short, repeated encounters that happen close to the moment of need."
+        },
+        {
+          "type": "p",
+          "text": "Consider what happens when you look up one unfamiliar word while reading an article you enjoy. You notice a gap in your understanding, you search for an answer, and you connect that answer to a real sentence. The effort feels small, yet it leaves a clear trace."
+        },
+        { "type": "h2", "text": "The power of a small loop" },
+        {
+          "type": "p",
+          "text": "A habit is easier to keep when it has a short loop: notice, act, and record. Noticing takes only a second, acting takes a few more, and recording tells your future self where to look again."
+        }
+      ]
+    },
+    {
+      "blocks": [
+        { "type": "h2", "text": "Why revisiting works" },
+        {
+          "type": "p",
+          "text": "Each time you meet a word or an idea again, your brain has to rebuild it. That act of rebuilding strengthens the path to the memory. Scientists describe this as retrieval practice, and it explains why a quick review often beats another hour of passive reading."
+        },
+        {
+          "type": "p",
+          "text": "Spacing matters as well. A first review soon after learning, a second review the next day, and a third review a week later can produce stronger retention than three reviews in one evening."
+        },
+        {
+          "type": "p",
+          "text": "This is why a short second encounter, such as another article, a page of notes, or a question from a friend, is so valuable. It turns a fact you once recognised into knowledge you can use."
+        }
+      ]
+    },
+    {
+      "blocks": [
+        { "type": "h2", "text": "A page to test the reader" },
+        {
+          "type": "p",
+          "text": "Use this sample PDF to try the reader controls. Zoom in and out, drag the glass scroll slider, turn the page, click an English word, or select a sentence for translation."
+        },
+        { "type": "h2", "text": "Build your own loop" },
+        {
+          "type": "p",
+          "text": "Choose one small action you can repeat without effort. Save a single word from today's reading. Write one sentence explaining what it means. Return to it tomorrow before you start something new."
+        },
+        {
+          "type": "p",
+          "text": "Over a semester, those small returns add up. The goal is not to finish a long list in one night. The goal is to make the words and ideas you care about easy to meet again."
+        },
+        {
+          "type": "p",
+          "text": "Learning OS is built around that idea: read real material, keep what matters, and let the system bring it back at the right moment."
+        },
+        {
+          "type": "p",
+          "text": "This original sample text is included with Learning OS Beta for testing the PDF reader."
+        }
+      ]
+    }
+  ]
+}

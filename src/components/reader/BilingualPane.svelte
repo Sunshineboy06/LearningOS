@@ -23,6 +23,7 @@
     type MaterialPage
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import GlassSelect from '../GlassSelect.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import {
     buildAlignedPairs,
@@ -139,6 +140,20 @@
 
   let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
+  let selectedProvider = $derived(providers.find((p) => p.id === selectedProviderId));
+  let providerShort = $derived(selectedProvider ? selectedProvider.label : '自动');
+  let providerOptions = $derived([
+    { value: '', label: '默认模型（自动）', description: '自动选择已配置的服务商' },
+    ...providers.map((p) => ({
+      value: p.id,
+      label: `${p.label}${p.model ? ` · ${p.model}` : ''}`,
+      ...(!p.enabled
+        ? { description: '已停用', disabled: true }
+        : !isProviderUsable(p)
+          ? { description: '未配置', disabled: true }
+          : {})
+    }))
+  ]);
 
   // Keep local activeDirection aligned when parent updates `direction`
   $effect(() => {
@@ -855,20 +870,19 @@
     </div>
 
     <div class="bp-row bp-controls">
-      <label class="sr-only" for="bilingual-provider-select">选择翻译模型服务商</label>
-      <select
+      <GlassSelect
         id="bilingual-provider-select"
         class="provider-select"
-        bind:value={selectedProviderId}
+        label="选择翻译模型服务商"
         title="切换翻译 AI 服务商"
-      >
-        <option value="">默认模型（自动）</option>
-        {#each providers as p (p.id)}
-          <option value={p.id} disabled={!isProviderUsable(p)}>
-            {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
-          </option>
-        {/each}
-      </select>
+        value={selectedProviderId}
+        display={providerShort}
+        icon="sparkles"
+        variant="chip"
+        placement="down"
+        options={providerOptions}
+        onChange={(value) => (selectedProviderId = value)}
+      />
 
       <div class="bp-actions">
         {#if mode === 'page'}

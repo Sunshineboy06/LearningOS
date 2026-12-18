@@ -8,6 +8,7 @@
     copied: boolean;
     onTranslate?: () => void;
     onSpeak?: () => void;
+    onRecall?: () => void;
     onCopy: () => void;
     articleId?: string;
     articleTitle?: string;
@@ -23,6 +24,7 @@
     copied,
     onTranslate,
     onSpeak,
+    onRecall,
     onCopy,
     articleId,
     articleTitle = '',
@@ -164,6 +166,13 @@
 
     <span class="sep" aria-hidden="true"></span>
 
+    {/if}
+    {#if onRecall}
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tool-btn" onclick={onRecall}>
+        <Icon name="brain" size={14} />
+        <span>试着回忆</span>
+      </button>
     {/if}
     <button type="button" class="tool-btn" class:is-copied={copied} onclick={onCopy}>
       <Icon name={copied ? 'check' : 'copy'} size={14} />

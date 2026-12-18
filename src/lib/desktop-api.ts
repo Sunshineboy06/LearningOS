@@ -31,6 +31,16 @@ export async function onWindowMaximizedChanged(cb: (maximized: boolean) => void)
   return isDesktopShell() ? (await load()).onWindowMaximizedChanged(cb) : () => {};
 }
 
+/** Shrink and center the desktop window when display scaling would overflow the work area. */
+export async function fitDesktopWindowToScreen(): Promise<void> {
+  if (isDesktopShell()) await (await load()).fitDesktopWindowToScreen();
+}
+
+/** Set the desktop interface zoom (0.8–1.5). No-op in the browser build. */
+export async function setDesktopUiZoom(scale: number): Promise<void> {
+  if (isDesktopShell()) await (await load()).setDesktopUiZoom(scale);
+}
+
 export function onDesktopOpenCompanion(cb: () => void): () => void {
   if (!isDesktopShell()) return () => {};
   let off: (() => void) | null = null;

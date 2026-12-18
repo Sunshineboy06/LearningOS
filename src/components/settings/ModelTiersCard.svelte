@@ -9,6 +9,7 @@
     type ModelTier,
     type ModelTierConfig
   } from '../../lib';
+  import GlassSelect from '../GlassSelect.svelte';
 
   let tiers = $state<ModelTierConfig>(getModelTiers());
   let providers = $state<AiProviderConfig[]>(listAiProviders().filter((p) => p.enabled));
@@ -74,21 +75,33 @@
     <div class="rows">
       {#each ROWS as row (row.id)}
         {@const pid = providerFor(row.id)}
+        {@const providerOptions = [{ value: '', label: '默认服务商' }, ...providers.map((p) => ({ value: p.id, label: p.label }))]}
+        {@const modelOptions = [{ value: '', label: '服务商默认模型' }, ...modelsOf(pid).map((m) => ({ value: m, label: m }))]}
         <div class="row">
           <div class="row-head">
             <strong>{row.label}</strong>
             <span>{row.hint}</span>
           </div>
-          <select class="v-input" value={pid} aria-label={`${row.label}使用的服务商`}
-            onchange={(e) => update(row.id, 'provider', e.currentTarget.value)}>
-            <option value="">默认服务商</option>
-            {#each providers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
-          </select>
-          <select class="v-input" value={modelFor(row.id)} aria-label={`${row.label}使用的模型`}
-            onchange={(e) => update(row.id, 'model', e.currentTarget.value)}>
-            <option value="">服务商默认模型</option>
-            {#each modelsOf(pid) as m (m)}<option value={m}>{m}</option>{/each}
-          </select>
+          <GlassSelect
+            label={`${row.label}使用的服务商`}
+            title={`${row.label}使用的服务商`}
+            value={pid}
+            display={providers.find((p) => p.id === pid)?.label ?? '默认服务商'}
+            variant="field"
+            placement="down"
+            options={providerOptions}
+            onChange={(value) => update(row.id, 'provider', value)}
+          />
+          <GlassSelect
+            label={`${row.label}使用的模型`}
+            title={`${row.label}使用的模型`}
+            value={modelFor(row.id)}
+            display={modelFor(row.id) || '服务商默认模型'}
+            variant="field"
+            placement="down"
+            options={modelOptions}
+            onChange={(value) => update(row.id, 'model', value)}
+          />
         </div>
       {/each}
     </div>

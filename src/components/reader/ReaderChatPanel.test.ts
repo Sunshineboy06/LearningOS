@@ -8,6 +8,17 @@ type Row = {
   content: string;
   createdAt: number;
   sourceMode?: string;
+  model?: string;
+  quote?: { messageId: string; text: string };
+  explorations?: Array<{
+    id: string;
+    sessionId: string;
+    messageId: string;
+    text: string;
+    start?: number;
+    end?: number;
+    createdAt: number;
+  }>;
 };
 
 const api = vi.hoisted(() => {
@@ -27,7 +38,57 @@ const api = vi.hoisted(() => {
     answerFlags: vi.fn(async (ids: string[]) =>
       Object.fromEntries(ids.map((id) => [id, { notUnderstood: false }]))
     ),
+    addRecallToReview: vi.fn(async () => ({ card: { id: 'card-1' }, created: true, item: { id: 'item-1' } })),
+    buildRecallOutline: vi.fn(() => []),
+    buildRecallPractice: vi.fn(() => []),
     chatMessageToFlashcard: vi.fn(async () => {}),
+    checkRecallAnswer: vi.fn(() => ({ ok: false, missing: [], hint: '' })),
+    deriveRecallClue: vi.fn(() => '线索'),
+    findRecallSuggestion: vi.fn(async () => undefined),
+    getRecallItemForSource: vi.fn(async () => undefined),
+    listRecallItems: vi.fn(async () => []),
+    onRecallChanged: vi.fn(() => () => {}),
+    recallCandidatesFromMessages: vi.fn(() => []),
+    recallClueOptions: vi.fn(() => ['线索']),
+    recallSourceFromItem: vi.fn(() => ({ kind: 'answer', content: '' })),
+    recallTransferPrompt: vi.fn(() => '换个条件'),
+    removeRecallItem: vi.fn(async () => {}),
+    saveRecallItem: vi.fn(async () => ({ id: 'item-1', clue: '线索', question: '问题' })),
+    updateRecallItem: vi.fn(async () => undefined),
+    createChatSubSession: vi.fn(async (_input: {
+      parentSessionId: string;
+      parentMessageId: string;
+      quote: string;
+      start?: number;
+      end?: number;
+    }) => ({
+      id: 'child1',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      parentSessionId: 's1',
+      parentMessageId: 'm2',
+      quote: '',
+      title: '深究',
+      sourceMode: 'material_assisted',
+      createdAt: 1,
+      updatedAt: 1
+    })),
+    getChatSession: vi.fn(async (id: string) =>
+      id === 'child1'
+        ? {
+            id: 'child1',
+            articleId: 'a1',
+            spaceId: 'sp1',
+            parentSessionId: 's1',
+            parentMessageId: 'm2',
+            quote: '熵总是增加',
+            title: '深究',
+            sourceMode: 'material_assisted',
+            createdAt: 1,
+            updatedAt: 1
+          }
+        : undefined
+    ),
     getMonthlyAiUsage: vi.fn(async () => ({ blocked: false, dailyRatio: 0, config: {} })),
     getOrCreateArticleChatSession: vi.fn(async () => ({
       id: 's1',
@@ -55,6 +116,11 @@ const api = vi.hoisted(() => {
       answerId: id
     })),
     setAnswerNotUnderstood: vi.fn(async () => undefined),
+    withdrawChatMessage: vi.fn(async (messageId: string) => ({
+      removedMessageIds: [messageId],
+      removedSessionIds: [],
+      removedInquiryIds: []
+    })),
     sendChatMessageStream: vi.fn(
       async (_params: { content: string; sessionId?: string; [key: string]: unknown }): Promise<void> => {}
     ),
@@ -81,7 +147,10 @@ vi.mock('../../lib', () => ({
       : /[\u4e00-\u9fff]/.test(a.sample ?? '')
         ? 'course-material'
         : 'english-reading',
-  parseMarkdown: () => []
+  parseMarkdown: (source: string) =>
+    source
+      ? [{ type: 'paragraph', children: [{ type: 'text', text: source }] }]
+      : []
 }));
 
 import ReaderChatPanel from './ReaderChatPanel.svelte';
@@ -120,10 +189,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function mountPanel(currentPage = 3) {
+function mountPanel(currentPage = 3, extra: Record<string, unknown> = {}) {
   app = mount(ReaderChatPanel, {
     target: document.body,
-    props: { articleId: 'a1', spaceId: 'sp1', currentPage }
+    props: { articleId: 'a1', spaceId: 'sp1', currentPage, ...extra }
   });
 }
 
@@ -231,5 +300,483 @@ describe('ReaderChatPanel welcome', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('上次的问题'));
     expect(document.querySelector('.welcome-bubble')).toBeNull();
     expect(document.body.textContent).not.toContain('在看《高等数学》');
+  });
+});
+
+function selectWithin(element: Element, needle: string) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const textNode = node as Text;
+    const index = textNode.data.indexOf(needle);
+    if (index < 0) continue;
+    const range = document.createRange();
+    range.setStart(textNode, index);
+    range.setEnd(textNode, index + needle.length);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    return true;
+  }
+  return false;
+}
+
+describe('ReaderChatPanel quote and deep-dive sub window', () => {
+  beforeEach(() => {
+    rows = [
+      { id: 'm1', sessionId: 's1', role: 'user', content: '什么是熵？', createdAt: 1 },
+      {
+        id: 'm2',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '熵是系统混乱程度的度量。孤立系统中熵总是增加。',
+        model: 'fake-model',
+        createdAt: 2
+      }
+    ];
+  });
+
+  it('quotes selected output into the composer and sends a follow-up with the quote', async () => {
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; quote?: { messageId: string; text: string }; sessionId?: string }) => {
+      rows = [
+        ...rows,
+        {
+          id: 'u2',
+          sessionId: params.sessionId ?? 's1',
+          role: 'user',
+          content: params.content,
+          ...(params.quote ? { quote: params.quote } : {}),
+          createdAt: 5
+        }
+      ];
+    });
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('孤立系统中熵总是增加'));
+    const content = document.querySelector<HTMLElement>('.assistant-content');
+    expect(content).not.toBeNull();
+    expect(selectWithin(content!, '孤立系统中熵总是增加')).toBe(true);
+
+    await vi.waitFor(() => expect(document.querySelector('.selection-bar')).not.toBeNull());
+    const quoteBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-btn')).find((b) =>
+      b.textContent?.includes('引用到输入框')
+    );
+    expect(quoteBtn).toBeTruthy();
+    quoteBtn!.click();
+    await settle();
+
+    expect(document.querySelector('.composer-quote')?.textContent).toContain('孤立系统中熵总是增加');
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '为什么孤立系统里一定会增加？';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    const send = document.querySelector<HTMLButtonElement>('.send-btn');
+    expect(send?.disabled).toBe(false);
+    send!.click();
+
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0];
+    expect(sent.content).toBe('为什么孤立系统里一定会增加？');
+    expect(sent.quote).toEqual({ messageId: 'm2', text: '孤立系统中熵总是增加' });
+    await vi.waitFor(() => expect(document.querySelector('.user-quote')?.textContent).toContain('孤立系统中熵总是增加'));
+  });
+
+  it('opens a deep-dive sub window beside the main chat, marks the selected text, and reopens the used sub window', async () => {
+    const splitChanges: boolean[] = [];
+    let childRows: Row[] = [];
+    const childSession = {
+      id: 'child1',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      parentSessionId: 's1',
+      parentMessageId: 'm2',
+      quote: '孤立系统中熵总是增加',
+      title: '深究：孤立系统中熵总是增加',
+      sourceMode: 'material_assisted',
+      createdAt: 6,
+      updatedAt: 6
+    };
+    api.listChatMessages.mockImplementation(async (sessionId: string) =>
+      sessionId === 'child1' ? childRows : rows
+    );
+    api.createChatSubSession.mockImplementation(async (input: {
+      parentSessionId: string;
+      parentMessageId: string;
+      quote: string;
+      start?: number;
+      end?: number;
+    }) => {
+      rows = rows.map((row) =>
+        row.id === input.parentMessageId
+          ? {
+              ...row,
+              explorations: [
+                {
+                  id: 'ex1',
+                  sessionId: 'child1',
+                  messageId: row.id,
+                  text: input.quote,
+                  ...(input.start !== undefined ? { start: input.start, end: input.end } : {}),
+                  createdAt: 6
+                }
+              ]
+            }
+          : row
+      );
+      return { ...childSession, quote: input.quote };
+    });
+    api.sendChatMessageStream.mockImplementation(async (params: { sessionId?: string }) => {
+      if (params.sessionId === 'child1') {
+        childRows = [
+          ...childRows,
+          { id: 'cu1', sessionId: 'child1', role: 'user', content: '请深入讲解', createdAt: 7 }
+        ];
+      }
+    });
+
+    mountPanel(3, { onSplitChange: (open: boolean) => splitChanges.push(open) });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('孤立系统中熵总是增加'));
+    const content = document.querySelector<HTMLElement>('.assistant-content')!;
+    expect(selectWithin(content, '孤立系统中熵总是增加')).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector('.selection-bar')).not.toBeNull());
+
+    const exploreBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-btn')).find((b) =>
+      b.textContent?.includes('新开子窗口深究')
+    );
+    expect(exploreBtn).toBeTruthy();
+    exploreBtn!.click();
+
+    await vi.waitFor(() => expect(api.createChatSubSession).toHaveBeenCalledTimes(1));
+    const created = api.createChatSubSession.mock.calls[0][0];
+    expect(created).toMatchObject({
+      parentSessionId: 's1',
+      parentMessageId: 'm2',
+      quote: '孤立系统中熵总是增加'
+    });
+    await vi.waitFor(() => expect(document.querySelector('.subwindow')).not.toBeNull());
+    expect(document.querySelector('.chat-panel')?.classList.contains('is-split')).toBe(true);
+    expect(splitChanges).toContain(true);
+    expect(document.querySelector('.sub-quote p')?.textContent).toContain('孤立系统中熵总是增加');
+    // Opening the sub window must not send a built-in prompt; it only quotes the selected passage.
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
+    const subInput = document.querySelector<HTMLTextAreaElement>('#sub-chat-input')!;
+    subInput.value = '这里为什么成立？';
+    subInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    const subSend = document.querySelector<HTMLButtonElement>('.sub-send');
+    expect(subSend?.disabled).toBe(false);
+    subSend!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    expect(api.sendChatMessageStream.mock.calls[0][0]).toMatchObject({
+      sessionId: 'child1',
+      content: '这里为什么成立？',
+      recordInquiry: false
+    });
+
+    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('.subwindow button')).find((b) =>
+      (b.getAttribute('aria-label') ?? '').includes('返回主问答')
+    );
+    expect(back).toBeTruthy();
+    back!.click();
+    await vi.waitFor(() => expect(document.querySelector('.subwindow')).toBeNull());
+    expect(splitChanges[splitChanges.length - 1]).toBe(false);
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('.assistant-content mark.explored-mark')?.textContent).toBe('孤立系统中熵总是增加')
+    );
+    expect(document.querySelector('.explored-list')?.textContent).toContain('已深究子窗口 1');
+
+    childRows = [
+      { id: 'cu1', sessionId: 'child1', role: 'user', content: '请深入讲解', createdAt: 7 },
+      { id: 'ca1', sessionId: 'child1', role: 'assistant', content: '之前的深究回答', createdAt: 8 }
+    ];
+    const chip = document.querySelector<HTMLButtonElement>('.explored-chip');
+    expect(chip).toBeTruthy();
+    chip!.click();
+    await vi.waitFor(() => expect(document.querySelector('.subwindow')).not.toBeNull());
+    await vi.waitFor(() => expect(document.body.textContent).toContain('之前的深究回答'));
+    expect(splitChanges[splitChanges.length - 1]).toBe(true);
+  });
+
+  it('keeps whole-answer deep dives in the explored list without highlighting the entire answer', async () => {
+    const childSession = {
+      id: 'child1',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      parentSessionId: 's1',
+      parentMessageId: 'm2',
+      quote: '熵是系统混乱程度的度量。孤立系统中熵总是增加。',
+      title: '深究',
+      sourceMode: 'material_assisted',
+      createdAt: 6,
+      updatedAt: 6
+    };
+    api.listChatMessages.mockImplementation(async (sessionId: string) =>
+      sessionId === 'child1' ? [] : rows
+    );
+    api.createChatSubSession.mockImplementation(async (input: {
+      parentSessionId: string;
+      parentMessageId: string;
+      quote: string;
+      start?: number;
+      end?: number;
+    }) => {
+      rows = rows.map((row) =>
+        row.id === input.parentMessageId
+          ? {
+              ...row,
+              explorations: [
+                {
+                  id: 'whole1',
+                  sessionId: 'child1',
+                  messageId: row.id,
+                  text: input.quote,
+                  ...(input.start !== undefined ? { start: input.start, end: input.end } : {}),
+                  createdAt: 6
+                }
+              ]
+            }
+          : row
+      );
+      return { ...childSession, quote: input.quote };
+    });
+
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('孤立系统中熵总是增加'));
+    const wholeBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.answer-quote-actions button')).find((b) =>
+      b.textContent?.includes('新开子窗口深究')
+    );
+    expect(wholeBtn).toBeTruthy();
+    wholeBtn!.click();
+
+    await vi.waitFor(() => expect(api.createChatSubSession).toHaveBeenCalledTimes(1));
+    expect(api.createChatSubSession.mock.calls[0][0].quote).toBe('熵是系统混乱程度的度量。孤立系统中熵总是增加。');
+    await vi.waitFor(() => expect(document.querySelector('.subwindow')).not.toBeNull());
+    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('.subwindow button')).find((b) =>
+      (b.getAttribute('aria-label') ?? '').includes('返回主问答')
+    );
+    expect(back).toBeTruthy();
+    back!.click();
+    await vi.waitFor(() => expect(document.querySelector('.explored-list')?.textContent).toContain('已深究子窗口 1'));
+    expect(document.querySelector('.assistant-content mark.explored-mark')).toBeNull();
+  });
+});
+
+describe('ReaderChatPanel retry and withdraw-edit', () => {
+  const findButton = (label: string, root: ParentNode = document) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.replace(/\s+/g, ' ').trim() === label
+    );
+
+  function mockWithdraw() {
+    api.withdrawChatMessage.mockImplementation(async (messageId: string) => {
+      const index = rows.findIndex((row) => row.id === messageId);
+      const removed = index >= 0 ? rows.slice(index) : [];
+      rows = index >= 0 ? rows.slice(0, index) : rows;
+      return {
+        removedMessageIds: removed.map((row) => row.id),
+        removedSessionIds: [],
+        removedInquiryIds: []
+      };
+    });
+  }
+
+  it('shows 重新发送 under the failed sent message and retries with the same question in place', async () => {
+    mockWithdraw();
+    let attempts = 0;
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      attempts++;
+      if (attempts === 1) {
+        rows = [{ id: 'u1', sessionId: 's1', role: 'user', content: params.content, createdAt: 10 }];
+        throw new api.AiError('network', 'AI 服务暂时不可用，请稍后再试');
+      }
+      rows = [
+        { id: 'u2', sessionId: 's1', role: 'user', content: params.content, createdAt: 20 },
+        { id: 'a2', sessionId: 's1', role: 'assistant', content: '重新发送后的新回答。', createdAt: 21 }
+      ];
+    });
+
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '画个图';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+
+    await vi.waitFor(() => expect(document.querySelector('.user-message-actions.is-failed')).not.toBeNull());
+    expect(document.body.textContent).toContain('未收到回复');
+    const retry = findButton('重新发送', document.querySelector('.user-message-actions.is-failed')!);
+    expect(retry).toBeTruthy();
+    retry!.click();
+
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(2));
+    expect(api.withdrawChatMessage).toHaveBeenCalledWith('u1');
+    expect(api.sendChatMessageStream.mock.calls[1][0].content).toBe('画个图');
+    await vi.waitFor(() => expect(document.body.textContent).toContain('重新发送后的新回答。'));
+    expect(document.querySelector('.user-message-actions.is-failed')).toBeNull();
+  });
+
+  it('withdraws a question for editing, removes the old answer, and shows the edited replacement', async () => {
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '旧问题', createdAt: 1 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '旧回答内容', createdAt: 2 },
+      { id: 'u2', sessionId: 's1', role: 'user', content: '后续问题', createdAt: 3 },
+      { id: 'a2', sessionId: 's1', role: 'assistant', content: '后续回答', createdAt: 4 }
+    ];
+    mockWithdraw();
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      rows = [
+        ...rows,
+        { id: 'u-new', sessionId: params.sessionId ?? 's1', role: 'user', content: params.content, createdAt: 50 },
+        { id: 'a-new', sessionId: params.sessionId ?? 's1', role: 'assistant', content: '修改后的新回答。', createdAt: 51 }
+      ];
+    });
+
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('旧回答内容'));
+    const edit = findButton('撤回修改', document.querySelector('.user-message-actions')!);
+    expect(edit).toBeTruthy();
+    edit!.click();
+
+    await vi.waitFor(() => expect(api.withdrawChatMessage).toHaveBeenCalledWith('u1'));
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!.value).toBe('旧问题')
+    );
+    expect(document.body.textContent).not.toContain('旧回答内容');
+    expect(document.body.textContent).not.toContain('后续回答');
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '修改后的问题';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe('修改后的问题');
+    await vi.waitFor(() => expect(document.body.textContent).toContain('修改后的新回答。'));
+    expect(document.body.textContent).not.toContain('旧回答内容');
+  });
+
+  it('keeps the failed text as a retryable bubble when no user message was persisted', async () => {
+    let attempts = 0;
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      attempts++;
+      if (attempts === 1) throw new api.AiError('no-key', '还没有设置 AI 服务商或 API Key');
+      rows = [
+        { id: 'u-syn', sessionId: 's1', role: 'user', content: params.content, createdAt: 10 },
+        { id: 'a-syn', sessionId: 's1', role: 'assistant', content: '合成失败后的新回答。', createdAt: 11 }
+      ];
+    });
+
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '还留在界面上的问题';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+
+    await vi.waitFor(() => expect(document.querySelector('.msg-item.is-failed')).not.toBeNull());
+    expect(document.querySelector('.msg-item.is-failed')?.textContent).toContain('还留在界面上的问题');
+    const retry = findButton('重新发送', document.querySelector('.msg-item.is-failed')!);
+    expect(retry).toBeTruthy();
+    retry!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('合成失败后的新回答。'));
+    expect(document.querySelector('.msg-item.is-failed')).toBeNull();
+  });
+});
+
+describe('ReaderChatPanel recall and quiz integration (R1/R3/M4)', () => {
+  beforeEach(() => {
+    rows = [
+      { id: 'm1', sessionId: 's1', role: 'user', content: '熵为什么增加？', createdAt: 1 },
+      {
+        id: 'm2',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '熵是系统混乱程度的度量。孤立系统中熵总是增加。',
+        model: 'fake-model',
+        createdAt: 2
+      }
+    ];
+  });
+
+  const findButton = (label: string) =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.replace(/\s+/g, ' ').trim() === label
+    );
+
+  it('hides the current answer for 考考我 and restores it after closing the practice panel', async () => {
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    const quiz = findButton('考考我');
+    expect(quiz).toBeTruthy();
+    quiz!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).not.toBeNull());
+    expect(document.querySelector('.assistant-content')).toBeNull();
+    expect(document.body.textContent).not.toContain('孤立系统中熵总是增加');
+    expect(document.body.textContent).toContain('不看上面的解释');
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
+
+    const close = document.querySelector<HTMLButtonElement>('.recall-panel button[aria-label="关闭回忆面板"]');
+    expect(close).toBeTruthy();
+    close!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).toBeNull());
+    expect(document.querySelector('.assistant-content')).not.toBeNull();
+  });
+
+  it('shows a dismissible local recall hint after an answer without sending another request', async () => {
+    rows = [];
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      rows = [
+        { id: 'u1', sessionId: params.sessionId ?? 's1', role: 'user', content: params.content, createdAt: 3 },
+        { id: 'a1', sessionId: params.sessionId ?? 's1', role: 'assistant', content: '刚讲完的要点。', createdAt: 4 }
+      ];
+    });
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '讲讲这个要点';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(document.querySelector('.recall-hint-bar')).not.toBeNull());
+    expect(document.querySelector('.recall-hint-bar')?.textContent).toContain('试着合上答案');
+    expect(findButton('试着回忆')).toBeTruthy();
+    expect(findButton('考考我')).toBeTruthy();
+    expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
+
+    findButton('试着回忆')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).not.toBeNull());
+    expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
+    // Closing without answering restores the message list; no card is created automatically.
+    const close = document.querySelector<HTMLButtonElement>('.recall-panel button[aria-label="关闭回忆面板"]');
+    close!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).toBeNull());
+    expect(api.chatMessageToFlashcard).not.toHaveBeenCalled();
+  });
+
+  it('keeps proactive hints quiet when the companion switch is off', async () => {
+    localStorage.setItem('lo.companion.enabled', '0');
+    rows = [];
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      rows = [
+        { id: 'u1', sessionId: params.sessionId ?? 's1', role: 'user', content: params.content, createdAt: 3 },
+        { id: 'a1', sessionId: params.sessionId ?? 's1', role: 'assistant', content: '刚讲完的要点。', createdAt: 4 }
+      ];
+    });
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    textarea.value = '讲讲这个要点';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    flushSync();
+    expect(document.querySelector('.recall-hint-bar')).toBeNull();
   });
 });

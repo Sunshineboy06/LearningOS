@@ -25,9 +25,9 @@ async function windowsAgent() {
   return new https.Agent({keepAlive:false,proxyEnv:{HTTPS_PROXY:'http://127.0.0.1:'+port}});
 }
 
-async function get(url,signal,session) {
+async function get(url,signal,session,headers) {
   if (!session.agent) {
-    try { return await fetch(url,{signal,redirect:'manual',credentials:'omit'}); }
+    try { return await fetch(url,{signal,redirect:'manual',credentials:'omit',headers}); }
     catch (error) {
       if (!['UND_ERR_CONNECT_TIMEOUT','ECONNRESET','ETIMEDOUT','ENETUNREACH','ENOTFOUND'].includes(error.cause?.code)) throw error;
       session.agent=await windowsAgent().catch(()=>undefined);
@@ -36,20 +36,61 @@ async function get(url,signal,session) {
   }
   // https.get never follows redirects. Every next hop goes through download() again.
   return new Promise((resolve,reject)=>{
-    https.get(url,{agent:session.agent,signal},res=>{
-      resolve({status:res.statusCode,headers:new Headers({location:res.headers.location ?? ''}),
-        body:Readable.toWeb(res)});
-    }).on('error',reject);
+    const options={agent:session.agent,signal};
+    if (headers) options.headers=headers;
+    const request=https.get(url,options,res=>{
+      resolve({status:res.statusCode,headers:new Headers({
+        location:res.headers.location ?? '',
+        'content-range':res.headers['content-range'] ?? ''
+      }),body:Readable.toWeb(res)});
+    });
+    request.setTimeout(60000,()=>request.destroy(new Error('下载连接超时')));
+    request.on('error',reject);
   });
 }
 
-export async function download(url, signal, lfs, session={}) {
+// Servers that ignore a Range request answer 200 with the whole file: drop the saved prefix.
+function skipFirstBytes(stream, count) {
+  const reader = stream.getReader();
+  let remaining = count;
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        while (remaining > 0) {
+          const {done,value} = await reader.read();
+          if (done) { remaining = 0; controller.close(); return; }
+          if (value.byteLength <= remaining) { remaining -= value.byteLength; continue; }
+          const rest = value.subarray(remaining);
+          remaining = 0;
+          controller.enqueue(rest);
+          return;
+        }
+        const {done,value} = await reader.read();
+        if (done) controller.close(); else controller.enqueue(value);
+      } catch (error) { controller.error(error); }
+    },
+    cancel(reason) { return reader.cancel(reason); }
+  });
+}
+
+export async function download(url, signal, lfs, session={}, start=0) {
   let signed = false;
+  const headers = start > 0 ? {Range:`bytes=${start}-`} : undefined;
   for (let hop = 0; hop < 6; hop++) {
     requireValid(url.protocol === 'https:' && !url.username && !url.password && !url.port &&
       (signed || ['hf-mirror.com','huggingface.co'].includes(url.hostname)), '模型下载跳转到未获允许的主机');
-    const response = await get(url,signal,session);
-    if (response.status === 200 && response.body) return response.body;
+    const response = await get(url,signal,session,headers);
+    if (response.status === 206 && response.body) {
+      const range = response.headers.get('content-range') ?? '';
+      if (start <= 0 || !range.startsWith(`bytes ${start}-`)) {
+        await response.body.cancel().catch(()=>{});
+        throw new Error('模型下载续传位置不匹配');
+      }
+      return response.body;
+    }
+    if (response.status === 200 && response.body) {
+      return start > 0 ? skipFirstBytes(response.body,start) : response.body;
+    }
     await response.body?.cancel();
     const next = response.headers.get('location');
     requireValid(response.status >= 300 && response.status < 400 && next, '下载源暂不可用，请切换来源重试');
@@ -63,6 +104,15 @@ export async function download(url, signal, lfs, session={}) {
     url = target;
   }
   requireValid(false,'模型下载跳转次数过多');
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve,reject)=>{
+    if (signal.aborted) return reject(signal.reason);
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},ms);
+    const stop=()=>{clearTimeout(timer);reject(signal.reason);};
+    signal.addEventListener('abort',stop,{once:true});
+  });
 }
 
 function status(root, pack) {
@@ -128,25 +178,53 @@ export function modelRoutes(root) {
       if (!status(root,pack)) {
         let loadedBytes = 0;
         for (const {name,size,hash} of files) {
+          const baseBytes = loadedBytes;
           send({file:name,loadedBytes});
-          const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(1800000)]);
-          const stream = await download(new URL(`https://${host}/${modelId}/resolve/${revision}/${name}`),signal,hash.length===64,session);
-          const digest = createHash(hash.length===64?'sha256':'sha1');
-          if (hash.length===40) digest.update(`blob ${size}\0`);
-          const fd = await fs.promises.open(inside(root,tmp+'/'+name,true),'wx');
-          let n=0, last=0;
-          try {
-            for await (const chunk of stream) {
-              signal.throwIfAborted();
-              n+=chunk.length;
-              requireValid(n<=size,'下载文件超出预期大小');
-              digest.update(chunk);
-              await fd.writeFile(chunk);
-              loadedBytes+=chunk.length;
-              if (Date.now()-last>100) { send({file:name,loadedBytes}); last=Date.now(); }
+          const url = new URL(`https://${host}/${modelId}/resolve/${revision}/${name}`);
+          const file = inside(root,tmp+'/'+name,true);
+          const lfs = hash.length===64;
+          fs.writeFileSync(file,Buffer.alloc(0));
+          let last = 0, failures = 0;
+          while (true) {
+            controller.signal.throwIfAborted();
+            // Rehash bytes kept from a dropped connection so a Range retry resumes exactly there.
+            let n = fs.statSync(file).size;
+            const digest = createHash(lfs?'sha256':'sha1');
+            if (!lfs) digest.update(`blob ${size}\0`);
+            if (n > 0) for await (const part of fs.createReadStream(file)) digest.update(part);
+            loadedBytes = baseBytes + n;
+            requireValid(n <= size,'下载文件超出预期大小');
+            if (n === size) {
+              requireValid(digest.digest('hex') === hash,'文件大小或哈希不匹配，请切换来源重试');
+              break;
             }
-          } finally { await fd.close(); }
-          requireValid(n===size && digest.digest('hex')===hash,'文件大小或哈希不匹配，请切换来源重试');
+            const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(1800000)]);
+            const fd = await fs.promises.open(file,'a');
+            try {
+              const stream = await download(url,signal,lfs,session,n);
+              for await (const chunk of stream) {
+                signal.throwIfAborted();
+                n+=chunk.length;
+                requireValid(n<=size,'下载文件超出预期大小');
+                digest.update(chunk);
+                await fd.writeFile(chunk);
+                loadedBytes=baseBytes+n;
+                if (Date.now()-last>100) { send({file:name,loadedBytes}); last=Date.now(); }
+              }
+            } catch (e) {
+              if (e.apiCode || controller.signal.aborted) throw e;
+              if (++failures >= 16) requireValid(false,'下载多次中断，请检查网络连接后重试，或切换下载来源',503,'DOWNLOAD');
+              await wait(Math.min(5000,600*failures),controller.signal);
+              continue;
+            } finally { await fd.close(); }
+            if (n === size) {
+              requireValid(digest.digest('hex') === hash,'文件大小或哈希不匹配，请切换来源重试');
+              break;
+            }
+            if (++failures >= 16) requireValid(false,'下载多次中断，请检查网络连接后重试，或切换下载来源',503,'DOWNLOAD');
+            await wait(Math.min(5000,600*failures),controller.signal);
+          }
+          loadedBytes = baseBytes + size;
           send({file:name,loadedBytes});
         }
         controller.signal.throwIfAborted();

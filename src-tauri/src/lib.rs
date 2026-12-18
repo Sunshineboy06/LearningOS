@@ -563,6 +563,12 @@ fn summon_companion(app: &AppHandle) {
 
 pub fn run() {
     let builder = tauri::Builder::default()
+        .on_permission_request(|_, kind| match kind {
+            // The local app only renders Learning OS itself; microphone is requested by the
+            // explicit voice-to-text button in input boxes.
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

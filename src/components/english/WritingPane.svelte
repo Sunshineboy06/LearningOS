@@ -18,6 +18,9 @@
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import VoiceInputButton from '../VoiceInputButton.svelte';
+  import { triggerVoiceShortcut } from '../voiceShortcut';
+  import { insertDictatedText } from '../dictation';
   import ArticleSourceCard from './ArticleSourceCard.svelte';
 
   interface Props {
@@ -43,6 +46,9 @@
   let profile = $state<EnglishErrorProfile | null>(null);
   let savedExpr = $state<Set<string>>(new Set());
   let abort: AbortController | null = null;
+  let promptEl = $state<HTMLTextAreaElement | null>(null);
+  let sourceEl = $state<HTMLTextAreaElement | null>(null);
+  let essayEl = $state<HTMLTextAreaElement | null>(null);
 
   // D1: article-sourced practice (recent read articles → writing / zh_to_en prompt).
   let recent = $state<ArticleSummary[]>([]);
@@ -345,10 +351,19 @@
         <option value="cet6">六级</option>
       </select>
     </label>
-    <label class="v-field wide">{kind === 'cet_writing' ? '作文题目' : '题目说明（可不填）'}
+    <div class="v-field wide" data-voice-scope>
+      <div class="field-head">
+        <label for="writing-prompt">{kind === 'cet_writing' ? '作文题目' : '题目说明（可不填）'}</label>
+        <VoiceInputButton
+          language="zh"
+          disabled={generating}
+          title="语音输入题目"
+          onText={(t) => void insertDictatedText(promptEl, prompt, (v) => (prompt = v), t)}
+        />
+      </div>
       {#if promptTitle}<strong>{promptTitle}</strong>{/if}
-      <textarea oninput={() => promptTitle = ''} rows={kind === 'cet_writing' ? 4 : 2} disabled={generating} bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'}></textarea>
-    </label>
+      <textarea id="writing-prompt" bind:this={promptEl} oninput={() => promptTitle = ''} onkeydown={(e) => triggerVoiceShortcut(e, promptEl)} rows={kind === 'cet_writing' ? 4 : 2} disabled={generating} bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'}></textarea>
+    </div>
   </div>
   {#if kind === 'cet_writing' && promptSource === 'article' && targetWords.length > 0}
     <div class="target-words">
@@ -357,15 +372,32 @@
     </div>
   {/if}
   {#if kind === 'zh_to_en'}
-    <label class="v-field">中文原文
+    <div class="v-field" data-voice-scope>
+      <div class="field-head">
+        <label for="writing-source">中文原文</label>
+        <VoiceInputButton
+          language="zh"
+          disabled={generating}
+          title="语音输入中文原文"
+          onText={(t) => void insertDictatedText(sourceEl, source, (v) => (source = v), t)}
+        />
+      </div>
       {#if promptSource === 'article'}<span class="src-tag">来自文章</span>{/if}
-      <textarea disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea>
-    </label>
+      <textarea id="writing-source" bind:this={sourceEl} onkeydown={(e) => triggerVoiceShortcut(e, sourceEl)} disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea>
+    </div>
   {/if}
-  <label class="v-field">
-    {kind === 'cet_writing' ? '我的作文' : '我的译文'}
-    <textarea disabled={generating} class="essay" bind:value={text} rows="10" placeholder="先自己写完，再交给 AI 看"></textarea>
-  </label>
+  <div class="v-field" data-voice-scope>
+    <div class="field-head">
+      <label for="writing-essay">{kind === 'cet_writing' ? '我的作文' : '我的译文'}</label>
+      <VoiceInputButton
+        language="en"
+        disabled={generating}
+        title={kind === 'cet_writing' ? '语音输入作文' : '语音输入译文'}
+        onText={(t) => void insertDictatedText(essayEl, text, (v) => (text = v), t)}
+      />
+    </div>
+    <textarea id="writing-essay" bind:this={essayEl} onkeydown={(e) => triggerVoiceShortcut(e, essayEl)} disabled={generating} class="essay" bind:value={text} rows="10" placeholder="先自己写完，再交给 AI 看"></textarea>
+  </div>
   <div class="v-actions">
     <button type="button" class="btn btn-primary" disabled={generating || grading || !text.trim()} onclick={grade}>
       <Icon name="pen" size={15} />{grading ? '批改中…' : '批改'}
@@ -522,5 +554,7 @@
     font-size: 15px; line-height: 1.72; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere;
   }
 
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .field-head label { font: inherit; color: inherit; }
   @media (max-width: 640px) { .top { grid-template-columns: minmax(0, 1fr); } }
 </style>

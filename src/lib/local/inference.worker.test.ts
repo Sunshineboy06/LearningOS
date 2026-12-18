@@ -22,6 +22,8 @@ it('locks worker fetch during inference and blocks external requests even while 
     worker.fetch=fetch;
     await worker.onmessage({data:{pack:'asr-base',audio:new Blob([wav]),storage:{cache:'test'},runtime:'./offline.fixture.ts'}});
     expect(postMessage).toHaveBeenLastCalledWith({result:'[00:00] 语音识别'});
+    await worker.onmessage({data:{pack:'asr-base',warm:true,storage:{cache:'test'},runtime:'./offline.fixture.ts'}});
+    expect(postMessage).toHaveBeenLastCalledWith({result:true});
     expect(fetch).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });

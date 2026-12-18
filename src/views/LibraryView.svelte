@@ -10,7 +10,9 @@
     getCurrentUser,
     getHomeStats,
     importFile,
+    importFromUrl,
     importText,
+    isDesktopShell,
     listArticles,
     listSpaces,
     lookup,
@@ -129,11 +131,37 @@
   let dragDepth = $state(0);
   let fileInputEl = $state<HTMLInputElement | null>(null);
 
-  // Web page bookmarklet (available right on the home import area)
+  // Web page import: desktop uses the local service to fetch a pasted URL; the browser build
+  // stays on the bookmarklet because it has no local service of its own.
+  const desktop = isDesktopShell();
+  let webUrl = $state('');
+  let webImporting = $state(false);
   let bookmarkletCopied = $state(false);
   let bookmarkletHint = $state('');
   let appUrl = $derived(typeof window !== 'undefined' ? window.location.href.split('#')[0] : '');
   let bookmarkletHref = $derived(appUrl ? bookmarkletSource(appUrl) : 'javascript:void(0)');
+
+  async function handleUrlImport() {
+    if (webImporting) return;
+    const url = webUrl.trim();
+    importError = '';
+    if (!url) {
+      importError = '请先粘贴网页或文件链接，例如 https://example.com/article';
+      return;
+    }
+    webImporting = true;
+    importStatus = '正在读取链接…';
+    try {
+      const article = await importFromUrl(url);
+      webUrl = '';
+      onOpenArticle(article.id);
+    } catch (err) {
+      importError = err instanceof Error ? err.message : '链接导入失败，请检查链接后重试。';
+    } finally {
+      webImporting = false;
+      importStatus = '';
+    }
+  }
 
   async function copyBookmarklet() {
     try {
@@ -800,43 +828,77 @@
         <details>
           <summary>网页导入</summary>
           <div class="web-import">
-            <div class="web-import-label">
-              <strong>网页一键导入</strong>
-              <span>把按钮拖到浏览器书签栏，读网页时点一下即可导入</span>
-            </div>
-            <div class="web-import-actions">
-              <a
-                href={bookmarkletHref}
-                class="bookmarklet-pill"
-                draggable="true"
-                onclick={(e) => {
-                  e.preventDefault();
-                  void copyBookmarklet();
-                }}
-              >
-                <Icon name="bookmark" size={14} />
-                <span>导入 Learning OS</span>
-                <span class="bookmarklet-drag-tag">拖到书签栏</span>
-              </a>
-              <button type="button" class="btn btn-sm" onclick={copyBookmarklet}>
-                <Icon name={bookmarkletCopied ? 'check' : 'copy'} size={14} />
-                <span>{bookmarkletCopied ? '已复制' : '复制脚本'}</span>
-              </button>
-              <button
-                type="button"
-                class="sub-link"
-                onmouseenter={() => onPreloadSettings?.()}
-                onfocusin={() => onPreloadSettings?.()}
-                onclick={() => onGoSettings('bookmarklet')}
-              >
-                安装说明
-              </button>
-            </div>
-            {#if bookmarkletHint}
-              <p class="web-import-hint" role="status">{bookmarkletHint}</p>
+            {#if desktop}
+              <div class="web-import-label">
+                <strong>网页 / 文件链接导入（桌面版）</strong>
+                <span>粘贴网页、PDF、DOCX、PPTX、XLSX、CSV、TXT 或 Markdown 链接，由本机读取后放进书架</span>
+              </div>
+              <div class="web-url-form">
+                <label class="sr-only" for="library-web-url">网页或文件链接</label>
+                <input
+                  id="library-web-url"
+                  type="url"
+                  class="web-url-input"
+                  placeholder="粘贴链接，例如 https://example.com/article 或 https://example.com/book.pdf"
+                  autocomplete="off"
+                  bind:value={webUrl}
+                  disabled={webImporting}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleUrlImport();
+                    }
+                  }}
+                />
+                <button type="button" class="btn btn-sm btn-primary" disabled={webImporting} onclick={() => void handleUrlImport()}>
+                  <Icon name="upload" size={14} />{webImporting ? '读取中…' : '导入链接'}
+                </button>
+              </div>
+              <p class="web-import-hint">
+                支持网页正文与 PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown 文件链接（HTML 网页最多 8 MB，文件最多 100 MB）。需要登录或付费的内容可能读不到，这时请在浏览器里复制正文，粘贴到上方的文本导入框。旧版浏览器版仍可使用书签导入（见设置 › 网页导入）。
+              </p>
+            {:else}
+              <div class="web-import-label">
+                <strong>网页一键导入</strong>
+                <span>浏览器版：把按钮拖到浏览器书签栏，读网页时点一下即可导入</span>
+              </div>
+              <div class="web-import-actions">
+                <a
+                  href={bookmarkletHref}
+                  class="bookmarklet-pill"
+                  draggable="true"
+                  onclick={(e) => {
+                    e.preventDefault();
+                    void copyBookmarklet();
+                  }}
+                >
+                  <Icon name="bookmark" size={14} />
+                  <span>导入 Learning OS</span>
+                  <span class="bookmarklet-drag-tag">拖到书签栏</span>
+                </a>
+                <button type="button" class="btn btn-sm" onclick={copyBookmarklet}>
+                  <Icon name={bookmarkletCopied ? 'check' : 'copy'} size={14} />
+                  <span>{bookmarkletCopied ? '已复制' : '复制脚本'}</span>
+                </button>
+                <button
+                  type="button"
+                  class="sub-link"
+                  onmouseenter={() => onPreloadSettings?.()}
+                  onfocusin={() => onPreloadSettings?.()}
+                  onclick={() => onGoSettings('bookmarklet')}
+                >
+                  安装说明
+                </button>
+              </div>
+              {#if bookmarkletHint}
+                <p class="web-import-hint" role="status">{bookmarkletHint}</p>
+              {:else}
+                <p class="web-import-hint">
+                  旧版浏览器版（通过本机地址打开）可以用书签导入；如果书签没有反应，直接复制网页正文粘贴到上方文本框即可。桌面安装版请使用网页链接导入。
+                </p>
+              {/if}
             {/if}
           </div>
-
         </details>
         <span class="sub-note">课件和讲义请到<a class="sub-link course-link" href="#/spaces">课程</a>里导入</span>
       </div>
@@ -1767,6 +1829,32 @@
     font-size: 12.5px;
     line-height: 1.55;
     color: var(--ink-2);
+  }
+
+  .web-url-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .web-url-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .web-url-input:focus {
+    outline: none;
+    border-color: var(--green-700);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-700) 12%, transparent);
   }
 
   .import-status {

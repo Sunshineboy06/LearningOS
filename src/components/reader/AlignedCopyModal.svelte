@@ -14,6 +14,7 @@
     type BilingualDirection
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import GlassSelect from '../GlassSelect.svelte';
 
   interface Props {
     open: boolean;
@@ -60,6 +61,20 @@
 
   let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
+  let selectedProvider = $derived(providers.find((p) => p.id === selectedProviderId));
+  let providerShort = $derived(selectedProvider ? selectedProvider.label : '自动选择服务商');
+  let providerOptions = $derived([
+    { value: '', label: '默认模型（自动）', description: '自动选择已配置的服务商' },
+    ...providers.map((p) => ({
+      value: p.id,
+      label: `${p.label}${p.model ? ` · ${p.model}` : ''}`,
+      ...(!p.enabled
+        ? { description: '已停用', disabled: true }
+        : !isProviderUsable(p)
+          ? { description: '未配置', disabled: true }
+          : {})
+    }))
+  ]);
 
   let progressPercent = $derived.by(() => {
     if (!progress || progress.totalPages <= 0) return 0;
@@ -339,19 +354,20 @@
           </div>
 
           <div class="acm-field">
-            <label class="acm-label" for="aligned-provider-select">翻译模型服务商</label>
-            <select
+            <span class="acm-label">翻译模型服务商</span>
+            <GlassSelect
               id="aligned-provider-select"
               class="acm-select"
-              bind:value={selectedProviderId}
-            >
-              <option value="">默认模型（自动选择已配置服务商）</option>
-              {#each providers as p (p.id)}
-                <option value={p.id} disabled={!isProviderUsable(p)}>
-                  {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
-                </option>
-              {/each}
-            </select>
+              label="翻译模型服务商"
+              title="翻译模型服务商"
+              value={selectedProviderId}
+              display={providerShort}
+              icon="sparkles"
+              variant="field"
+              placement="down"
+              options={providerOptions}
+              onChange={(value) => (selectedProviderId = value)}
+            />
           </div>
 
           {#if !hasUsableAi}
@@ -681,8 +697,7 @@
     color: var(--ink-2);
   }
 
-  .acm-input,
-  .acm-select {
+  .acm-input {
     width: 100%;
     height: 38px;
     padding: 0 12px;
@@ -694,8 +709,7 @@
     transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
   }
 
-  .acm-input:focus,
-  .acm-select:focus {
+  .acm-input:focus {
     outline: none;
     border-color: var(--green-700);
     background: var(--card);

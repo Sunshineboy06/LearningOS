@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  compileDiagramExpression,
+  DIAGRAM_FORMAT_EXAMPLE,
+  DIAGRAM_MAX_CHARS,
+  DIAGRAM_PROMPT_GUIDE,
+  evaluateDiagramExpression,
+  formatDiagramNumber,
+  interpolateDiagramText,
+  parseDiagramSpec
+} from './diagram';
+import { parseMarkdown } from './markdown';
+
+describe('diagram expressions are restricted arithmetic', () => {
+  it('evaluates params, constants, degree helpers and precedence', () => {
+    expect(evaluateDiagramExpression('r*cosd(20)', { r: 2 })).toBeCloseTo(1.879385, 5);
+    expect(evaluateDiagramExpression('-2^2 + 3*pi/2', {})).toBeCloseTo(-4 + 1.5 * Math.PI, 6);
+    expect(evaluateDiagramExpression('max(0, r-0.3) + sqrt(9) + pow(2, 3) + clamp(5, 0, 2)', { r: 1.5 })).toBeCloseTo(1.2 + 3 + 8 + 2, 6);
+    expect(formatDiagramNumber(1.23456)).toBe('1.235');
+    expect(formatDiagramNumber(-0)).toBe('0');
+  });
+
+  it('rejects scripts, unknown names, property access and non-numeric text', () => {
+    expect(() => compileDiagramExpression('alert(1)', [])).toThrow();
+    expect(() => compileDiagramExpression('window.location', [])).toThrow();
+    expect(() => compileDiagramExpression('r;alert(1)', ['r'])).toThrow();
+    expect(() => compileDiagramExpression('"1"', [])).toThrow();
+    expect(() => compileDiagramExpression('`${1}`', [])).toThrow();
+    expect(() => compileDiagramExpression('constructor(1)', [])).toThrow();
+    expect(() => compileDiagramExpression('sqrt(1,2)', [])).toThrow();
+    expect(() => compileDiagramExpression('r+', ['r'])).toThrow();
+  });
+
+  it('interpolates labels with formatted numbers', () => {
+    expect(interpolateDiagramText('r = {r}，弧长 = {r*0.61}', (expr) => evaluateDiagramExpression(expr, { r: 2 }))).toBe('r = 2，弧长 = 1.22');
+  });
+});
+
+describe('versioned diagram validation', () => {
+  it('parses the shared prompt example (same source as parser tests)', () => {
+    const parsed = parseDiagramSpec(DIAGRAM_FORMAT_EXAMPLE);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.spec.title).toBe('极坐标面积元');
+    expect(parsed.spec.params[0]).toMatchObject({ id: 'r', min: 1, max: 3 });
+    expect(parsed.spec.elements.some((el) => el.kind === 'sector')).toBe(true);
+    expect(parsed.spec.steps).toHaveLength(2);
+    expect(DIAGRAM_PROMPT_GUIDE).toContain('```lo-diagram');
+    expect(DIAGRAM_PROMPT_GUIDE).toContain(DIAGRAM_FORMAT_EXAMPLE);
+  });
+
+  it('supports plot, graph, seq, regions and step visibility', () => {
+    const plot = JSON.stringify({
+      version: 1,
+      type: 'plot',
+      view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1, grid: true, equalAspect: true },
+      params: [
+        { id: 'lo', min: 0, max: 5, value: 0, interactive: false },
+        { id: 'hi', min: 0, max: 5, value: 5, interactive: false }
+      ],
+      elements: [
+        { id: 'shade', kind: 'region', between: { top: 'x', bottom: 'x^2', from: 0, to: 1 }, fill: 'accent' },
+        { id: 'slice', kind: 'region', betweenY: { left: 'y', right: 'sqrt(y)', from: 0, to: 1 }, fill: 'blue', opacity: 0.2 },
+        { id: 'cells', kind: 'seq', items: [1, 3, 5, 7, 9, 11], lo: 'lo', hi: 'hi', mid: 2 }
+      ],
+      steps: [
+        { label: '竖切', show: ['shade'], hide: ['slice'], params: { lo: 0, hi: 3 } },
+        { label: '横切', show: ['slice'], hide: ['shade'], params: { lo: 0, hi: 5 }, hideLabels: true }
+      ]
+    });
+    const parsed = parseDiagramSpec(plot);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.spec.elements).toHaveLength(3);
+      expect(parsed.spec.steps[1].hideLabels).toBe(true);
+    }
+
+    const graph = JSON.stringify({
+      version: 1,
+      type: 'graph',
+      elements: [
+        { kind: 'edge', from: 'a', to: 'b', label: '流向', directed: true },
+        { kind: 'node', id: 'a', x: 20, y: 50, label: '起点' },
+        { kind: 'node', id: 'b', x: 80, y: 50, circle: true, shape: 'circle', label: '终点' }
+      ]
+    });
+    expect(parseDiagramSpec(graph).ok).toBe(false); // circle is not allowed
+    const graphOk = JSON.stringify({
+      version: 1,
+      type: 'graph',
+      elements: [
+        { kind: 'edge', from: 'a', to: 'b', label: '流向', directed: true },
+        { kind: 'node', id: 'a', x: 20, y: 50, label: '起点' },
+        { kind: 'node', id: 'b', x: 80, y: 50, shape: 'circle', label: '终点' }
+      ]
+    });
+    const parsedGraph = parseDiagramSpec(graphOk);
+    expect(parsedGraph.ok).toBe(true);
+    if (parsedGraph.ok) expect(parsedGraph.spec.elements.map((el) => el.kind)).toEqual(['edge', 'node', 'node']);
+  });
+
+  it('rejects unknown versions, unsupported primitives/props, external links, scripts and huge data', () => {
+    const base = { version: 1, type: 'plot', elements: [] as unknown[] };
+    expect(parseDiagramSpec(JSON.stringify({ ...base, version: 2 }))).toMatchObject({ ok: false, error: expect.stringContaining('版本') });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'script', code: 'alert(1)' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'label', x: 0, y: 0, text: 'x', href: 'https://evil.example' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'point', x: 0, y: 0, label: '<img src=https://evil.example/x.png>' }] }))).toMatchObject({ ok: true }); // label stays plain text
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'line', from: [0, 0], to: [1, 1], color: 'url(https://evil.example)' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'curve', expr: 'fetch("https://evil.example")' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'label', x: 'process.exit(1)', y: 0, text: 'x' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'point', x: 1e9, y: 0 }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, elements: Array.from({ length: 80 }, () => ({ kind: 'point', x: 0, y: 0 })) }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec('{"version":1,"type":"plot","elements":[')).toMatchObject({ ok: false });
+    expect(parseDiagramSpec('x'.repeat(DIAGRAM_MAX_CHARS + 1))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, steps: [{ label: 'x', hide: ['missing'] }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'graph', elements: [{ kind: 'edge', from: 'a', to: 'b' }] }))).toMatchObject({ ok: false });
+  });
+
+  it('marks an unfinished diagram fence so streaming can show a placeholder', () => {
+    const open = parseMarkdown('前文\n```lo-diagram\n{"version":1,"type":"plot","elements":[');
+    expect(open.at(-1)).toMatchObject({ type: 'code', lang: 'lo-diagram', unclosed: true });
+    const closed = parseMarkdown('```lo-diagram\n{"version":1}\n```');
+    expect(closed[0]).toEqual({ type: 'code', lang: 'lo-diagram', code: '{"version":1}' });
+    const normal = parseMarkdown('```ts\nconst x = 1;\n```');
+    expect(normal[0]).toEqual({ type: 'code', lang: 'ts', code: 'const x = 1;' });
+  });
+});

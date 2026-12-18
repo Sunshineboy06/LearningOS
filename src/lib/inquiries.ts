@@ -4,6 +4,8 @@ import { inquiriesChanged as changed } from './events';
 export const onInquiriesChanged = changed.subscribe;
 export interface CreateInquiryInput {
   text: string;
+  /** Excerpt of the selection or page the question refers to. */
+  excerpt?: string;
   source: InquirySource;
   spaceId?: string;
   lessonId?: string;

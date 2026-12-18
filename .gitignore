@@ -20,6 +20,9 @@ website/dist/
 *.key
 .learningos-keys/
 
+# local secrets for Beta test builds (Vite mode "beta"); never commit
+.env*.local
+
 # other agents' local scratch (chat attachments, plans)
 .codex-attachments/
 .zcode/

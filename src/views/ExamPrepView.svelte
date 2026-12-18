@@ -29,6 +29,7 @@
   } from '../lib';
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
+  import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import ExamPractice from '../components/exam/ExamPractice.svelte';
   import QuickExamForm from '../components/exam/QuickExamForm.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
@@ -68,12 +69,16 @@
   let busySheet = $state<ExamSheetKind | null>(null);
   let streamingSheet = $state('');
   let openSheetId = $state<string | null>(null);
-  let showCompanion = $state(false);
+  let showCompanion = $state(loadCompanionSidebarOpen('exam'));
+  function setCompanionOpen(next: boolean) {
+    showCompanion = next;
+    saveCompanionSidebarOpen('exam', next);
+  }
   let hasPlan = $derived(plan !== null);
   // Ctrl+J opens the exam Q&A only on a plan's page (the list has no companion).
   $effect(() => {
     if (!hasPlan) return;
-    return registerCompanionToggle(() => (showCompanion = !showCompanion));
+    return registerCompanionToggle(() => setCompanionOpen(!showCompanion));
   });
   let editing = $state(false);
   let sheetEl = $state<HTMLElement | null>(null);
@@ -174,6 +179,25 @@
     return map;
   });
   let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
+  let scopeEmpty = $derived(
+    !!plan &&
+      !plan.scopeText.trim() &&
+      (scope
+        ? scope.lessons.length +
+            scope.materials.length +
+            scope.notes.length +
+            scope.inquiries.length +
+            scope.wrongQuestions.length +
+            scope.weakPoints.length +
+            scope.marks.length ===
+          0
+        : true)
+  );
+
+  function openMaterials() {
+    if (plan?.spaceIds[0] && onOpenSpace) onOpenSpace(plan.spaceIds[0], 'materials');
+    else onNavigate('/spaces');
+  }
 
   function openCreate() {
     showForm = true;
@@ -366,11 +390,11 @@
             {#if left > 0}<strong>{left}</strong><span>天后</span>{:else if left === 0}<strong>今天</strong>{:else}<span>已结束</span>{/if}
           </div>
         </div>
-        {#if plan.scopeText}<p class="scope-text">{plan.scopeText}</p>{/if}
+        {#if plan.scopeText}<p class="scope-text">{plan.scopeText}</p>{:else}<p class="v-hint">还没填写考试范围 · 不填默认整门课</p>{/if}
         {#if plan.goal}<p class="v-hint">目标：{plan.goal}</p>{/if}
         <div class="v-actions">
           <button type="button" class="btn btn-sm" onclick={startEdit}><Icon name="pen" size={13} />改范围</button>
-          <button type="button" class="btn btn-sm" aria-pressed={showCompanion} title="Ctrl + J" onclick={() => (showCompanion = !showCompanion)}>
+          <button type="button" class="btn btn-sm" aria-pressed={showCompanion} title="Ctrl + J" onclick={() => setCompanionOpen(!showCompanion)}>
             <Icon name="sparkles" size={13} />{showCompanion ? '收起 AI' : '问 AI'}
           </button>
           <button type="button" class="btn btn-sm btn-ghost" onclick={removePlan}><Icon name="trash" size={13} />删除</button>
@@ -381,6 +405,47 @@
         {@render planForm(submitEdit, '保存', () => (editing = false), true)}
       {/if}
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
+
+      {#if scopeEmpty && !editing}
+        <section class="exam-onboard" aria-label="开始准备这场考试">
+          <div class="exam-onboard-head">
+            <strong>开始准备这场考试</strong>
+            <span>按顺序做准备，也可以随时跳过前面的步骤</span>
+          </div>
+          <ol class="exam-onboard-steps">
+            <li>
+              <span class="onboard-n">1</span>
+              <div class="onboard-copy">
+                <strong>导入资料</strong>
+                <p>把教材、课件或往年试卷放进这门课的「资料」，之后的梳理和诊断都会用到。</p>
+              </div>
+              <button type="button" class="btn btn-sm" onclick={openMaterials}>
+                <Icon name="upload" size={14} />去课程导入资料
+              </button>
+            </li>
+            <li>
+              <span class="onboard-n">2</span>
+              <div class="onboard-copy">
+                <strong>划定考试范围</strong>
+                <p>写下老师划的章节和重点，或勾选要考的课堂；不填默认整门课。</p>
+              </div>
+              <button type="button" class="btn btn-sm" onclick={startEdit}>
+                <Icon name="pen" size={13} />填写考试范围
+              </button>
+            </li>
+            <li>
+              <span class="onboard-n">3</span>
+              <div class="onboard-copy">
+                <strong>开始复习</strong>
+                <p>还没资料也可以先做诊断测试，做完会标出薄弱点，再回到考点梳理。</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" onclick={() => void setStage('diagnose')}>
+                <Icon name="play" size={13} />开始诊断测试
+              </button>
+            </li>
+          </ol>
+        </section>
+      {/if}
 
       <ol class="stages" aria-label="备考阶段">
         {#each STAGES as s, i (s.id)}
@@ -420,7 +485,20 @@
                 </span></li>
             </ul>
             {#if scope.lessons.length + scope.inquiries.length + scope.wrongQuestions.length === 0}
-              <p class="v-hint">范围里还几乎没有积累。没关系——可以直接从诊断测试开始，或者先把往年卷导进课程资料。</p>
+              <div class="scope-empty-box">
+                <p class="v-hint">范围里还几乎没有积累。可以先导入课程资料、划定范围，或者直接做一轮诊断测试。</p>
+                <div class="v-actions">
+                  <button type="button" class="btn btn-sm" onclick={openMaterials}>
+                    <Icon name="upload" size={14} />导入课程资料
+                  </button>
+                  <button type="button" class="btn btn-sm" onclick={startEdit}>
+                    <Icon name="pen" size={13} />填写考试范围
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary" onclick={() => void setStage('diagnose')}>
+                    <Icon name="play" size={13} />开始诊断测试
+                  </button>
+                </div>
+              </div>
             {/if}
           {/if}
           <div class="v-actions">
@@ -503,7 +581,7 @@
           emptyHint="AI 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
           allowImages={true}
           onGoSettings={() => onGoSettings('ai')}
-          onClose={() => (showCompanion = false)}
+          onClose={() => setCompanionOpen(false)}
         />
       </aside>
     {/if}
@@ -641,6 +719,48 @@
   .mini-count.is-near { color: #9a4a17; background: #fdf0e6; border-color: transparent; }
   .past { margin-top: 28px; }
   .past summary { cursor: pointer; font-size: 13.5px; color: var(--ink-3); margin-bottom: 8px; }
+  .exam-onboard {
+    margin: 14px 0 18px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 22%, var(--rule));
+    background: color-mix(in srgb, var(--primary-wash, var(--green-wash)) 62%, var(--card));
+  }
+  .exam-onboard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
+  .exam-onboard-head strong { font-size: 15px; color: var(--ink); }
+  .exam-onboard-head span { font-size: 12px; color: var(--ink-3); }
+  .exam-onboard-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .exam-onboard-steps li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  }
+  .exam-onboard-steps li:first-child { border-top: 0; }
+  .onboard-n {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    color: var(--green-800);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .onboard-copy { flex: 1; min-width: 0; }
+  .onboard-copy strong { display: block; font-size: 13.5px; color: var(--ink); }
+  .onboard-copy p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+  .exam-onboard-steps .btn { flex: none; }
+  .scope-empty-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--rule-strong, var(--rule)); background: var(--paper-2); }
+  .scope-empty-box .v-actions { margin-top: 10px; }
+  @media (max-width: 720px) {
+    .exam-onboard-steps li { flex-wrap: wrap; align-items: flex-start; }
+    .exam-onboard-steps .btn { margin-left: 36px; }
+  }
   @media (max-width: 1000px) {
     .exam-layout.with-side { grid-template-columns: minmax(0, 1fr); }
     .exam-side { position: static; height: 520px; margin: 0 16px 24px; }

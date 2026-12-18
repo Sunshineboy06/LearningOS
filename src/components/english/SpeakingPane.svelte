@@ -15,6 +15,9 @@
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import VoiceInputButton from '../VoiceInputButton.svelte';
+  import { triggerVoiceShortcut } from '../voiceShortcut';
+  import { insertDictatedText } from '../dictation';
 
   const FOCUS: { id: SpeakingFocus; label: string }[] = [
     { id: 'retell', label: '复述文章' },
@@ -40,6 +43,7 @@
   let busy = $state('');
   let error = $state('');
   let openReview = $state<string | null>(null);
+  let transcriptEl = $state<HTMLTextAreaElement | null>(null);
 
   async function refresh() {
     const [a, r] = await Promise.all([listArticles(), listSpeakingReviews()]);
@@ -152,9 +156,17 @@
       </li>
     {/if}
 
-    <li>
-      <h3>聊完把对话贴回来</h3>
-      <textarea class="v-input transcript" bind:value={transcript} placeholder="把整段对话复制粘贴到这里"></textarea>
+    <li data-voice-scope>
+      <div class="transcript-head">
+        <h3>聊完把对话贴回来</h3>
+        <VoiceInputButton
+          language="auto"
+          disabled={busy === 'save'}
+          title="语音输入对话内容"
+          onText={(t) => void insertDictatedText(transcriptEl, transcript, (v) => (transcript = v), t)}
+        />
+      </div>
+      <textarea bind:this={transcriptEl} onkeydown={(e) => triggerVoiceShortcut(e, transcriptEl)} class="v-input transcript" bind:value={transcript} placeholder="把整段对话复制粘贴到这里"></textarea>
       <div class="v-actions">
         <button type="button" class="btn" disabled={!transcript.trim() || busy === 'save'} onclick={saveBack}>
           {busy === 'save' ? '正在复盘…' : aiReady() ? '保存并复盘' : '保存'}
@@ -208,6 +220,8 @@
   .steps h3 { margin: 0 0 10px; font-size: 15px; color: var(--ink); }
   .prompt { margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule);
     white-space: pre-wrap; font-family: var(--font-reading, serif); font-size: 14.5px; line-height: 1.7; max-height: 320px; overflow: auto; }
+  .transcript-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .transcript-head h3 { margin: 0; }
   .transcript { min-height: 160px !important; }
   .review { padding: 4px 4px 16px 34px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
   .review summary { cursor: pointer; font-size: 13px; color: var(--ink-3); }

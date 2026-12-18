@@ -84,6 +84,56 @@ it('only follows one signed LFS hop from the official host, never a mirror or a 
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('resumes with a Range request and tolerates servers that ignore it',async()=>{
+  const calls=[];
+  const full=Buffer.from('0123456789abcdef');
+  const rangeOf=init=>init.headers ? new Headers(init.headers).get('range') : null;
+  vi.stubGlobal('fetch',async(target,init)=>{
+    const range=rangeOf(init);
+    calls.push(range);
+    if (range==='bytes=10-') return new Response(full.subarray(10),{status:206,headers:{'content-range':'bytes 10-15/16'}});
+    if (range==='bytes=4-') return new Response(full,{status:200});
+    if (range==='bytes=2-') return new Response(full.subarray(1),{status:206,headers:{'content-range':'bytes 1-15/16'}});
+    return new Response(full,{status:200});
+  });
+  try {
+    const hub=new URL('https://huggingface.co/file');
+    expect(await new Response(await download(hub,undefined,true,{},10)).text()).toBe('abcdef');
+    expect(await new Response(await download(hub,undefined,true,{},4)).text()).toBe('456789abcdef');
+    await expect(download(hub,undefined,true,{},2)).rejects.toThrow('续传位置');
+    expect(await new Response(await download(hub,undefined,true,{})).text()).toBe(full.toString());
+    expect(calls).toEqual(['bytes=10-','bytes=4-','bytes=2-',null]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('retries a dropped model file from the saved byte offset',async()=>{
+  const native=fetch;
+  const ranges=[];
+  vi.stubGlobal('fetch',async(target,init)=>{
+    if (String(target).startsWith(base+'/')) return native(target,init);
+    ranges.push(init.headers?.Range ?? init.headers?.range ?? null);
+    if (ranges.length===1) {
+      let sent=false;
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (!sent) { sent=true; controller.enqueue(new Uint8Array(100)); }
+          else controller.error(new Error('connection reset'));
+        }
+      }));
+    }
+    return new Response(new Uint8Array(558),{status:206,headers:{'content-range':'bytes 100-657/658'}});
+  });
+  try {
+    const result=await api('/models/embedding/install','POST',{source:'mirror'});
+    const text=await result.text();
+    expect(ranges).toEqual([null,'bytes=100-']);
+    expect(text).toContain('loadedBytes":100');
+    expect(text).toContain('哈希');
+    expect(readdirSync(path.join(data,'models')).some(n=>n.startsWith('.partial'))).toBe(false);
+    expect(await json('/models')).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('aborts the upstream and removes partial files when the client cancels',async()=>{
   const native=fetch;
   let stopped=false;

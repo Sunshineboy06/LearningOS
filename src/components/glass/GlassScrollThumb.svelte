@@ -5,7 +5,7 @@
   import { liquid } from './liquid';
 
   /** Room kept free at the bottom, e.g. for the narrow window's tab bar. */
-  let { bottom = 0 }: { bottom?: number } = $props();
+  let { bottom = 0, right = 5 }: { bottom?: number; right?: number } = $props();
   const EDGE = 12;
   let thumb = $state<HTMLDivElement>();
   let visible = $state(false);
@@ -63,7 +63,7 @@
 
   // A mouse near the right edge also shows the thumb, so it can always be found and dragged.
   function edge(e: PointerEvent) {
-    if (e.pointerType === 'mouse' && e.clientX > window.innerWidth - 28) reveal();
+    if (e.pointerType === 'mouse' && e.clientX > window.innerWidth - right - 28) reveal();
   }
 
   onMount(() => {
@@ -92,6 +92,7 @@
     class:is-visible={visible || dragging}
     class:is-dragging={dragging}
     style:top="{top}px"
+    style:right="{right}px"
     style:height="{height}px"
     aria-hidden="true"
     use:liquid={{ radius: 8, bezel: 7, refraction: 16, dispersion: 0.14, blur: 1.4, saturate: 1.5 }}
@@ -105,7 +106,6 @@
 <style>
   .scroll-thumb {
     position: fixed;
-    right: 5px;
     z-index: 40;
     width: 14px;
     border-radius: 99px;

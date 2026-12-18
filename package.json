@@ -1,7 +1,7 @@
 {
   "name": "learningos-next",
   "private": true,
-  "version": "319.0.0",
+  "version": "319.0.2",
   "type": "module",
   "scripts": {
     "dev": "vite",

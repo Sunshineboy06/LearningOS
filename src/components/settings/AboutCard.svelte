@@ -1,0 +1,150 @@
+<script lang="ts">
+  import Icon from '../Icon.svelte';
+  import {
+    APP_VERSION,
+    FEEDBACK_EMAIL,
+    FEEDBACK_GITHUB,
+    RELEASE_NOTES
+  } from './releaseNotes';
+
+  let copied = $state(false);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(FEEDBACK_EMAIL);
+      copied = true;
+      setTimeout(() => (copied = false), 2200);
+    } catch {
+      copied = false;
+    }
+  }
+</script>
+
+<section class="tile-card settings-card about-card" aria-labelledby="about-heading">
+  <div class="section-head">
+    <h2 id="about-heading" class="section-title">关于 Learning OS</h2>
+    <p class="section-desc">
+      当前版本 <strong class="version">{APP_VERSION}</strong>。更新说明和反馈方式都放在这里，方便随时查看。
+    </p>
+  </div>
+
+  <div class="about-grid">
+    <div class="about-panel">
+      <h3>用户反馈</h3>
+      <p class="muted-note">遇到问题、想要新功能，或者发现哪里用着别扭，都可以直接发邮件告诉我们。</p>
+      <div class="contact-row">
+        <a class="contact-email" href={`mailto:${FEEDBACK_EMAIL}`}>
+          <Icon name="note" size={15} />
+          <span>{FEEDBACK_EMAIL}</span>
+        </a>
+        <button type="button" class="btn btn-sm" onclick={() => void copyEmail()}>
+          <Icon name={copied ? 'check' : 'copy'} size={14} />
+          <span>{copied ? '已复制' : '复制邮箱'}</span>
+        </button>
+      </div>
+      <a class="about-link" href={FEEDBACK_GITHUB} target="_blank" rel="noopener noreferrer">
+        <Icon name="external" size={14} /> 也可以在 GitHub Issues 提交问题
+      </a>
+    </div>
+
+    <div class="about-panel">
+      <h3>更新说明</h3>
+      {#each RELEASE_NOTES as note (note.version)}
+        <details class="note" open={note.version === APP_VERSION}>
+          <summary>
+            <strong>{note.version}</strong>
+            <span>{note.title}</span>
+            <time>{note.date}</time>
+          </summary>
+          <ul>
+            {#each note.items as item (item)}
+              <li>{item}</li>
+            {/each}
+          </ul>
+        </details>
+      {/each}
+    </div>
+  </div>
+</section>
+
+<style>
+  .about-card { scroll-margin-top: 92px; }
+  .version { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
+  .about-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 18px;
+    margin-top: 16px;
+  }
+  .about-panel {
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    background: var(--paper-2);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+  .contact-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .contact-email {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .contact-email:hover { border-color: var(--green-700); color: var(--green-700); }
+  .about-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    text-decoration: none;
+    width: fit-content;
+  }
+  .about-link:hover { color: var(--green-700); text-decoration: underline; }
+  .note {
+    border-top: 1px solid var(--rule);
+    padding-top: 8px;
+  }
+  .note:first-of-type { border-top: 0; padding-top: 0; }
+  .note summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .note summary::-webkit-details-marker { display: none; }
+  .note summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .note summary time { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .note ul {
+    margin: 8px 0 4px;
+    padding-left: 18px;
+    display: grid;
+    gap: 5px;
+    font-size: 12.8px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  @media (max-width: 820px) {
+    .about-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

@@ -5,7 +5,10 @@
     aiConfigured,
     answerFlags,
     chatMessageToFlashcard,
+    createChatSubSession,
+    findRecallSuggestion,
     getArticle,
+    getChatSession,
     getMonthlyAiUsage,
     getOrCreateArticleChatSession,
     isMemoryEnabled,
@@ -18,15 +21,23 @@
     onInquiriesChanged,
     onMemoryChanged,
     onProvidersChanged,
+    recallCandidatesFromMessages,
+    recallSourceFromItem,
     saveAnswerToNotes,
     sendChatMessageStream,
     setAnswerNotUnderstood,
+    withdrawChatMessage,
     type AiProviderConfig,
     type ChatCitation,
+    type ChatExploration,
     type ChatMessage,
+    type ChatQuote,
     type ChatSession,
     type ChatSourceMode,
     type LongTermMemory,
+    type RecallItem,
+    type RecallSessionCandidate,
+    type RecallSourceInput,
     type ThinkingMode
   } from '../../lib';
   import AnswerActions from '../AnswerActions.svelte';
@@ -35,9 +46,49 @@
     type QuickGroup,
     type WelcomeSpec
   } from '../ChatWelcome.svelte';
+  import ChatSubWindow from './ChatSubWindow.svelte';
   import Icon from '../Icon.svelte';
+  import GlassSelect from '../GlassSelect.svelte';
+  import VoiceInputButton from '../VoiceInputButton.svelte';
+  import { triggerVoiceShortcut } from '../voiceShortcut';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import RecallPanel from '../RecallPanel.svelte';
+  import {
+    dismissCompanionHint,
+    isCompanionEnabled,
+    isCompanionHintDismissed
+  } from '../companionPref';
   import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
+
+  interface RecallRequestProp {
+    id: number;
+    text: string;
+    page?: number;
+    blockIndex?: number;
+  }
+
+  interface RecallView {
+    key: string;
+    mode: 'recall' | 'quiz' | 'session';
+    source: RecallSourceInput;
+    messageId?: string;
+    candidates?: RecallSessionCandidate[];
+  }
+
+  interface FailedSend {
+    key: string;
+    text: string;
+    quote?: ChatQuote;
+    sourceMode: ChatSourceMode;
+    thinkingMode: ThinkingMode;
+  }
+
+  interface SendOptions {
+    quote?: ChatQuote | null;
+    sourceMode?: ChatSourceMode;
+    thinkingMode?: ThinkingMode;
+    keepComposer?: boolean;
+  }
 
   interface Props {
     articleId: string;
@@ -47,6 +98,20 @@
     onJumpToBlock?: (blockIndex: number) => void;
     onClose?: () => void;
     onGoSettings?: (focus?: 'ai' | 'account') => void;
+    /** Notifies the reader when the deep-dive sub window opens/closes (for three-pane sizing). */
+    onSplitChange?: (open: boolean) => void;
+    /** Text selected in the reader, used for quiet local recall hints. */
+    selection?: string;
+    /** Explicit "试着回忆" request from the reader selection toolbar. */
+    recallRequest?: RecallRequestProp | null;
+    onRecallRequestHandled?: () => void;
+  }
+
+  interface SelectedExcerpt {
+    messageId: string;
+    text: string;
+    start: number;
+    end: number;
   }
 
   let {
@@ -56,12 +121,22 @@
     onJumpToPage,
     onJumpToBlock,
     onClose,
-    onGoSettings
+    onGoSettings,
+    onSplitChange,
+    selection,
+    recallRequest,
+    onRecallRequestHandled
   }: Props = $props();
 
   let session = $state<ChatSession | null>(null);
   let messages = $state<ChatMessage[]>([]);
   let loadingSession = $state(true);
+  let panelEl = $state<HTMLElement | null>(null);
+  let selectedExcerpt = $state<SelectedExcerpt | null>(null);
+  let quoted = $state<ChatQuote | null>(null);
+  let pendingQuote = $state<ChatQuote | null>(null);
+  let activeSubSession = $state<ChatSession | null>(null);
+  let splitOpenNotified = false;
 
   // Welcome line: only shown in the UI (never stored or sent), built locally from the scene.
   interface WelcomeArticleMeta {
@@ -94,10 +169,12 @@
 
   let inputText = $state('');
   let sending = $state(false);
+  let withdrawing = $state(false);
   let pendingUserText = $state('');
   let streamingText = $state('');
   let errorBanner = $state('');
   let errorNeedsSettings = $state(false);
+  let failedSend = $state<FailedSend | null>(null);
 
   let flashcardBusy = $state<Record<string, boolean>>({});
   let flashcardSaved = $state<Record<string, boolean>>({});
@@ -121,6 +198,26 @@
 
   let activeAbort: AbortController | null = null;
   let sessionLoadSeq = 0;
+
+  // Recall practice / quiz and quiet local hints (no extra model requests).
+  let recallState = $state<RecallView | null>(null);
+  let inputFocused = $state(false);
+  let proactiveHint = $state<{
+    key: string;
+    text: string;
+    messageId?: string;
+    selection?: string;
+  } | null>(null);
+  let recurrence = $state<RecallItem | null>(null);
+  let recurrenceKey = $state('');
+  let hintTimer: ReturnType<typeof setTimeout> | null = null;
+  let hintSeq = 0;
+  let recurrenceSeq = 0;
+  let recallRequestSeq = 0;
+  let lastPageSeen = untrack(() => currentPage);
+  let collapsedAnswerId = $derived(
+    recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
+  );
 
   let usableProviders = $derived(providers.filter((p) => isProviderUsable(p)));
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
@@ -173,11 +270,50 @@
   let providerTitle = $derived(
     selectedProvider ? `${selectedProvider.label} · ${selectedProvider.model}` : '默认模型（自动选择已配置的服务商）'
   );
+  let providerOptions = $derived([
+    { value: '', label: '默认模型（自动）', description: '自动选择已配置的服务商' },
+    ...providers.map((p) => ({
+      value: p.id,
+      label: `${p.label}${p.model ? ` · ${p.model}` : ''}`,
+      ...(!p.enabled
+        ? { description: '已停用', disabled: true }
+        : !isProviderUsable(p)
+          ? { description: '未配置', disabled: true }
+          : {})
+    }))
+  ]);
+  const thinkingOptions = THINKING_MODES.map((mode) => ({
+    value: mode.id,
+    label: mode.label,
+    description: mode.hint
+  }));
 
-  function pickThinking(event: Event) {
-    const mode = (event.currentTarget as HTMLSelectElement).value as ThinkingMode;
+  function pickThinking(mode: ThinkingMode) {
     storeThinkingMode(mode);
     thinkingMode = mode;
+  }
+
+  function insertDictation(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    const el = inputEl;
+    if (!el) {
+      inputText = inputText.trim() ? `${inputText.trim()} ${clean}` : clean;
+      return;
+    }
+    const start = el.selectionStart ?? inputText.length;
+    const end = el.selectionEnd ?? start;
+    const before = inputText.slice(0, start);
+    const after = inputText.slice(end);
+    const needsSpace = before.length > 0 && !/\s$/.test(before);
+    const inserted = `${needsSpace ? ' ' : ''}${clean}`;
+    inputText = `${before}${inserted}${after}`;
+    void tick().then(() => {
+      const pos = before.length + inserted.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+      handleTextareaInput();
+    });
   }
 
   function goSettings(focus: 'ai' | 'account' = 'ai') {
@@ -249,15 +385,17 @@
     }
   }
 
-  async function reloadMessages(sessionId: string) {
+  async function reloadMessages(sessionId: string): Promise<ChatMessage[] | null> {
     try {
       const rows = await listChatMessages(sessionId);
       if (session?.id === sessionId) {
         messages = rows;
         void refreshInquiriesAndFlags(rows);
       }
+      return rows;
     } catch {
       // Keep current view on transient read errors
+      return null;
     }
   }
 
@@ -340,15 +478,31 @@
     untrack(() => {
       stopStreaming();
       sending = false;
+      withdrawing = false;
       pendingUserText = '';
       streamingText = '';
       errorBanner = '';
       errorNeedsSettings = false;
+      failedSend = null;
       loadingSession = true;
       autoFollow = true;
       showJump = false;
       showWelcome = false;
       welcomeFrozen = null;
+      selectedExcerpt = null;
+      quoted = null;
+      pendingQuote = null;
+      activeSubSession = null;
+      recallState = null;
+      proactiveHint = null;
+      recurrence = null;
+      recurrenceKey = '';
+      if (hintTimer) {
+        clearTimeout(hintTimer);
+        hintTimer = null;
+      }
+      hintSeq++;
+      recurrenceSeq++;
     });
 
     void refreshMemoryCount(targetSpaceId);
@@ -400,6 +554,334 @@
 
   onDestroy(() => {
     stopStreaming();
+    if (hintTimer) {
+      clearTimeout(hintTimer);
+      hintTimer = null;
+    }
+    hintSeq++;
+    recurrenceSeq++;
+    if (splitOpenNotified) {
+      splitOpenNotified = false;
+      onSplitChange?.(false);
+    }
+  });
+
+  $effect(() => {
+    const open = activeSubSession !== null;
+    if (open === splitOpenNotified) return;
+    splitOpenNotified = open;
+    onSplitChange?.(open);
+  });
+
+  // ---- Quote selected output / deep-dive sub window -------------------------------------------
+
+  function assistantContentEl(messageId: string): HTMLElement | null {
+    if (!panelEl) return null;
+    return (
+      Array.from(panelEl.querySelectorAll<HTMLElement>('.assistant-content')).find(
+        (el) => el.dataset.messageId === messageId
+      ) ?? null
+    );
+  }
+
+  function textLength(node: Node): number {
+    if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.length;
+    let total = 0;
+    for (const child of Array.from(node.childNodes)) total += textLength(child);
+    return total;
+  }
+
+  function offsetIn(root: HTMLElement, container: Node, offset: number): number | null {
+    if (!root.contains(container)) return null;
+    let total = 0;
+    function visit(node: Node): boolean {
+      if (node === container) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          total += Math.min(offset, (node as Text).data.length);
+          return true;
+        }
+        const children = Array.from(node.childNodes);
+        const limit = Math.min(offset, children.length);
+        for (let i = 0; i < limit; i++) total += textLength(children[i]);
+        return true;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        total += (node as Text).data.length;
+        return false;
+      }
+      for (const child of Array.from(node.childNodes)) {
+        if (visit(child)) return true;
+      }
+      return false;
+    }
+    return visit(root) ? total : null;
+  }
+
+  function captureSelection() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      selectedExcerpt = null;
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const startEl =
+      range.startContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.startContainer as Element)
+        : range.startContainer.parentElement;
+    const endEl =
+      range.endContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.endContainer as Element)
+        : range.endContainer.parentElement;
+    const content = startEl?.closest<HTMLElement>('.assistant-content') ?? null;
+    if (!content || content !== (endEl?.closest<HTMLElement>('.assistant-content') ?? null)) {
+      selectedExcerpt = null;
+      return;
+    }
+    const messageId = content.dataset.messageId ?? '';
+    const start = offsetIn(content, range.startContainer, range.startOffset);
+    const end = offsetIn(content, range.endContainer, range.endOffset);
+    if (!messageId || start === null || end === null || end <= start) {
+      selectedExcerpt = null;
+      return;
+    }
+    const full = content.textContent ?? '';
+    if (start >= full.length) {
+      selectedExcerpt = null;
+      return;
+    }
+    const raw = full.slice(start, Math.min(end, full.length));
+    const text = raw.trim();
+    if (!text) {
+      selectedExcerpt = null;
+      return;
+    }
+    const lead = raw.length - raw.trimStart().length;
+    const bounded = text.slice(0, 6000);
+    selectedExcerpt = {
+      messageId,
+      text: bounded,
+      start: start + lead,
+      end: start + lead + bounded.length
+    };
+  }
+
+  function clearSelection() {
+    selectedExcerpt = null;
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // Selection API may be unavailable in tests.
+    }
+  }
+
+  function handleDocumentMouseUp(event: MouseEvent) {
+    if ((event.target as Element | null)?.closest('.chat-composer, .answer-quote-actions, .explored-list')) {
+      return;
+    }
+    captureSelection();
+  }
+
+  function handleDocumentKeyUp(event: KeyboardEvent) {
+    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
+    if (event.key === 'Escape') {
+      clearSelection();
+      return;
+    }
+    if (event.shiftKey || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+      captureSelection();
+    }
+  }
+
+  function setQuote(excerpt: SelectedExcerpt) {
+    const text = excerpt.text.trim();
+    if (!text) return;
+    quoted = { messageId: excerpt.messageId, text: text.slice(0, 4000) };
+    clearSelection();
+    void tick().then(() => {
+      inputEl?.focus();
+      handleTextareaInput();
+    });
+  }
+
+  function quoteSelection() {
+    if (selectedExcerpt) setQuote(selectedExcerpt);
+  }
+
+  function wholeMessageExcerpt(message: ChatMessage): SelectedExcerpt | null {
+    const el = assistantContentEl(message.id);
+    const raw = el?.textContent ?? message.content;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const lead = raw.length - raw.trimStart().length;
+    const text = trimmed.slice(0, 4000);
+    return { messageId: message.id, text, start: lead, end: lead + text.length };
+  }
+
+  function quoteFromMessage(message: ChatMessage) {
+    const excerpt =
+      selectedExcerpt?.messageId === message.id
+        ? selectedExcerpt
+        : wholeMessageExcerpt(message);
+    if (excerpt) setQuote(excerpt);
+  }
+
+  async function startExploration(excerpt: SelectedExcerpt) {
+    if (!session) {
+      errorBanner = '会话尚未加载，请稍后再试。';
+      return;
+    }
+    if (!hasUsableAi) {
+      errorBanner = '还没配好 AI。可以先在设置里配置服务商或进入账号登录，再继续追问。';
+      errorNeedsSettings = true;
+      return;
+    }
+    errorBanner = '';
+    errorNeedsSettings = false;
+    try {
+      const child = await createChatSubSession({
+        parentSessionId: session.id,
+        parentMessageId: excerpt.messageId,
+        quote: excerpt.text,
+        ...(excerpt.start >= 0 ? { start: excerpt.start, end: excerpt.end } : {})
+      });
+      clearSelection();
+      await reloadMessages(session.id);
+      activeSubSession = child;
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : '打开深究子窗口失败';
+    }
+  }
+
+  function exploreSelection() {
+    if (selectedExcerpt) void startExploration(selectedExcerpt);
+  }
+
+  function exploreFromMessage(message: ChatMessage) {
+    const excerpt =
+      selectedExcerpt?.messageId === message.id
+        ? selectedExcerpt
+        : wholeMessageExcerpt(message);
+    if (excerpt) void startExploration(excerpt);
+  }
+
+  async function openExploration(sessionId: string) {
+    try {
+      const child = await getChatSession(sessionId);
+      if (!child?.parentSessionId) {
+        errorBanner = '找不到这个深究子窗口的记录。';
+        return;
+      }
+      errorBanner = '';
+      activeSubSession = child;
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : '打开深究子窗口失败';
+    }
+  }
+
+  function handleAssistantContentClick(event: MouseEvent) {
+    const mark = (event.target as Element | null)?.closest<HTMLElement>('.explored-mark');
+    if (!mark) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    const content = event.currentTarget as HTMLElement;
+    const message = messages.find((m) => m.id === content.dataset.messageId);
+    const exploration = message?.explorations?.find((x) => x.id === mark.dataset.explorationId);
+    if (exploration) void openExploration(exploration.sessionId);
+  }
+
+  function applyExplorationMarks(el: HTMLElement, explorations?: ChatExploration[]) {
+    for (const mark of Array.from(el.querySelectorAll('mark.explored-mark'))) {
+      const parent = mark.parentNode;
+      if (!parent) continue;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+    }
+    el.normalize();
+    const full = el.textContent ?? '';
+    if (!full) return;
+    const fullTrimmed = full.trim();
+    // Whole-answer deep dives stay reachable from the explored list below the message; wrapping
+    // the entire answer in mark.explored-mark just looks like every word is selected.
+    const list = (explorations ?? []).filter((item) => {
+      const text = item.text.trim();
+      return text.length > 0 && text !== fullTrimmed;
+    });
+    if (list.length === 0) return;
+    const ranges: Array<{ start: number; end: number; id: string }> = [];
+    for (const exploration of list) {
+      const text = exploration.text.trim();
+      let start = typeof exploration.start === 'number' ? exploration.start : -1;
+      let end = typeof exploration.end === 'number' ? exploration.end : -1;
+      if (start < 0 || end <= start || full.slice(start, end) !== exploration.text) {
+        const typed = typeof exploration.start === 'number' && typeof exploration.end === 'number'
+          ? full.slice(exploration.start, exploration.end)
+          : '';
+        if (!(typed === text)) {
+          const found = full.indexOf(text);
+          if (found < 0) continue;
+          start = found;
+          end = found + text.length;
+        } else {
+          start = exploration.start!;
+          end = exploration.end!;
+        }
+      }
+      if (start < 0 || end <= start) continue;
+      ranges.push({ start: Math.max(0, start), end: Math.min(full.length, end), id: exploration.id });
+    }
+    if (ranges.length === 0) return;
+    const textNodes: Array<{ node: Text; start: number; text: string }> = [];
+    let position = 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const textNode = node as Text;
+      textNodes.push({ node: textNode, start: position, text: textNode.data });
+      position += textNode.data.length;
+    }
+    for (const item of textNodes) {
+      const nodeStart = item.start;
+      const nodeEnd = nodeStart + item.text.length;
+      const overlapping = ranges.filter((r) => r.end > nodeStart && r.start < nodeEnd);
+      if (overlapping.length === 0) continue;
+      const boundaries = new Set<number>([nodeStart, nodeEnd]);
+      for (const range of overlapping) {
+        boundaries.add(Math.max(nodeStart, range.start));
+        boundaries.add(Math.min(nodeEnd, range.end));
+      }
+      const points = [...boundaries].sort((a, b) => a - b);
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < points.length - 1; i++) {
+        const from = points[i];
+        const to = points[i + 1];
+        if (to <= from) continue;
+        const slice = item.text.slice(from - nodeStart, to - nodeStart);
+        const cover = overlapping.filter((r) => r.start <= from && r.end >= to);
+        if (cover.length > 0) {
+          const chosen = cover[cover.length - 1];
+          const mark = document.createElement('mark');
+          mark.className = 'explored-mark';
+          mark.dataset.explorationId = chosen.id;
+          mark.title = '已深究 · 点击打开对应子窗口';
+          mark.textContent = slice;
+          fragment.appendChild(mark);
+        } else {
+          fragment.appendChild(document.createTextNode(slice));
+        }
+      }
+      item.node.parentNode?.replaceChild(fragment, item.node);
+    }
+  }
+
+  $effect(() => {
+    const rows = messages;
+    if (!panelEl) return;
+    void tick().then(() => {
+      if (!panelEl) return;
+      for (const el of panelEl.querySelectorAll<HTMLElement>('.assistant-content[data-message-id]')) {
+        const message = rows.find((m) => m.id === el.dataset.messageId);
+        applyExplorationMarks(el, message?.explorations);
+      }
+    });
   });
 
   function isBudgetError(err: unknown): boolean {
@@ -410,7 +892,278 @@
     return false;
   }
 
-  async function handleSend(customPrompt?: string) {
+  // ---- Recall practice, quiz and quiet local hints ---------------------------------------------
+
+  function questionBefore(messageId: string): string {
+    const index = messages.findIndex((m) => m.id === messageId);
+    for (let i = index - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return messages[i].content;
+    }
+    return '';
+  }
+
+  function answerSourceFor(msg: ChatMessage): RecallSourceInput {
+    return {
+      kind: 'answer',
+      content: msg.content,
+      question: questionBefore(msg.id),
+      ...(welcomeArticle?.title ? { articleTitle: welcomeArticle.title } : {}),
+      articleId,
+      ...(spaceId ? { spaceId } : {}),
+      ...(session?.id ? { sessionId: session.id } : {}),
+      messageId: msg.id,
+      ...(currentPage !== undefined ? { page: currentPage } : {})
+    };
+  }
+
+  function openRecallForMessage(msg: ChatMessage) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `answer-recall:${msg.id}:${Date.now()}`,
+      mode: 'recall',
+      source: answerSourceFor(msg),
+      messageId: msg.id
+    };
+  }
+
+  function openQuizForMessage(msg: ChatMessage) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `answer-quiz:${msg.id}:${Date.now()}`,
+      mode: 'quiz',
+      source: answerSourceFor(msg),
+      messageId: msg.id
+    };
+  }
+
+  function openSelectionRecall(text: string, page?: number, blockIndex?: number) {
+    const clean = text.trim();
+    if (!clean) return;
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `selection:${page ?? ''}:${blockIndex ?? ''}:${clean.slice(0, 40)}:${Date.now()}`,
+      mode: 'recall',
+      source: {
+        kind: 'selection',
+        content: clean,
+        question: '这段内容的关键意思是什么？',
+        ...(welcomeArticle?.title ? { articleTitle: welcomeArticle.title } : {}),
+        articleId,
+        ...(spaceId ? { spaceId } : {}),
+        ...(page !== undefined ? { page } : {}),
+        ...(blockIndex !== undefined ? { blockIndex } : {})
+      }
+    };
+  }
+
+  function openItemRecall(item: RecallItem) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `item-recall:${item.id}:${Date.now()}`,
+      mode: 'recall',
+      source: recallSourceFromItem(item)
+    };
+  }
+
+  function openSessionRecall() {
+    const candidates = recallCandidatesFromMessages(messages);
+    if (!candidates.length) return;
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `session:${Date.now()}`,
+      mode: 'session',
+      source: {
+        kind: 'answer',
+        content: '',
+        ...(welcomeArticle?.title ? { articleTitle: welcomeArticle.title } : {}),
+        articleId,
+        ...(spaceId ? { spaceId } : {}),
+        ...(session?.id ? { sessionId: session.id } : {}),
+        ...(currentPage !== undefined ? { page: currentPage } : {})
+      },
+      candidates
+    };
+  }
+
+  function closeRecall() {
+    recallState = null;
+  }
+
+  function jumpFromRecall(target: {
+    articleId?: string;
+    page?: number;
+    blockIndex?: number;
+    lessonId?: string;
+    messageId?: string;
+  }) {
+    recallState = null;
+    if (target.articleId && target.articleId !== articleId) {
+      location.hash = `#/read/${encodeURIComponent(target.articleId)}${target.page !== undefined ? `?page=${target.page}` : ''}`;
+      return;
+    }
+    if (target.blockIndex !== undefined && onJumpToBlock) {
+      onJumpToBlock(target.blockIndex);
+      return;
+    }
+    if (target.page !== undefined && onJumpToPage) {
+      onJumpToPage(target.page);
+      return;
+    }
+    if (target.messageId) {
+      const el = assistantContentEl(target.messageId);
+      el?.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  function scheduleAnswerHint(messageId: string) {
+    const key = `after:${messageId}`;
+    if (!isCompanionEnabled() || isCompanionHintDismissed(key) || recallState || sending) return;
+    proactiveHint = {
+      key,
+      messageId,
+      text: '刚讲完一个要点，试着合上答案，用自己的话讲一遍？'
+    };
+    recurrence = null;
+  }
+
+  function dismissHint() {
+    if (proactiveHint) {
+      dismissCompanionHint(proactiveHint.key);
+      proactiveHint = null;
+    }
+  }
+
+  function dismissRecurrence() {
+    if (recurrence) dismissCompanionHint(recurrenceKey);
+    recurrence = null;
+  }
+
+  function openCurrentRecurrence() {
+    if (recurrence) openItemRecall(recurrence);
+  }
+
+  function jumpCurrentRecurrence() {
+    const item = recurrence;
+    recurrence = null;
+    if (!item) return;
+    jumpFromRecall({
+      ...(item.articleId ? { articleId: item.articleId } : {}),
+      ...(item.page !== undefined ? { page: item.page } : {}),
+      ...(item.blockIndex !== undefined ? { blockIndex: item.blockIndex } : {}),
+      ...(item.lessonId ? { lessonId: item.lessonId } : {}),
+      ...(item.messageId ? { messageId: item.messageId } : {})
+    });
+  }
+
+  function openHintRecall() {
+    const hint = proactiveHint;
+    if (!hint) return;
+    if (hint.messageId) {
+      const msg = messages.find((m) => m.id === hint.messageId);
+      if (msg) openRecallForMessage(msg);
+    } else if (hint.selection) {
+      openSelectionRecall(hint.selection, currentPage);
+    }
+    proactiveHint = null;
+  }
+
+  function openHintQuiz() {
+    const hint = proactiveHint;
+    if (!hint) return;
+    if (hint.messageId) {
+      const msg = messages.find((m) => m.id === hint.messageId);
+      if (msg) openQuizForMessage(msg);
+    }
+    proactiveHint = null;
+  }
+
+  $effect(() => {
+    const request = recallRequest;
+    if (!request) return;
+    untrack(() => {
+      if (request.id === recallRequestSeq) return;
+      recallRequestSeq = request.id;
+      openSelectionRecall(request.text, request.page, request.blockIndex);
+      onRecallRequestHandled?.();
+    });
+  });
+
+  $effect(() => {
+    const sel = (selection ?? '').trim();
+    const page = currentPage;
+    const aid = articleId;
+    untrack(() => {
+      if (hintTimer) {
+        clearTimeout(hintTimer);
+        hintTimer = null;
+      }
+      if (page !== lastPageSeen) {
+        lastPageSeen = page;
+        proactiveHint = null;
+        return;
+      }
+      if (!sel || sel.length < 12) {
+        if (proactiveHint && !proactiveHint.messageId) proactiveHint = null;
+        return;
+      }
+      if (inputFocused || sending || recallState || !isCompanionEnabled()) return;
+      const key = `selection:${aid}:${page ?? ''}:${sel.slice(0, 60)}`;
+      if (isCompanionHintDismissed(key)) return;
+      const seq = ++hintSeq;
+      hintTimer = setTimeout(() => {
+        hintTimer = null;
+        if (seq !== hintSeq) return;
+        if (!isCompanionEnabled() || inputFocused || sending || recallState) return;
+        if ((selection ?? '').trim() !== sel || currentPage !== page) return;
+        proactiveHint = {
+          key,
+          text: '选中的这段，先合上原文回想它的意思，再看一眼？',
+          selection: sel
+        };
+        recurrence = null;
+      }, 900);
+    });
+  });
+
+  $effect(() => {
+    const page = currentPage;
+    const aid = articleId;
+    const sel = (selection ?? '').trim();
+    const count = messages.length;
+    void count;
+    untrack(async () => {
+      const seq = ++recurrenceSeq;
+      recurrence = null;
+      recurrenceKey = '';
+      if (!isCompanionEnabled() || sending || recallState || inputFocused) return;
+      if (typeof findRecallSuggestion !== 'function') return;
+      const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+      const query = sel || lastUser;
+      try {
+        const found = await findRecallSuggestion({
+          articleId: aid,
+          ...(spaceId ? { spaceId } : {}),
+          ...(page !== undefined ? { page } : {}),
+          ...(query ? { query } : {})
+        });
+        if (seq !== recurrenceSeq || !found) return;
+        const key = `suggest:${found.id}:${aid}:${page ?? ''}`;
+        if (isCompanionHintDismissed(key)) return;
+        if (recallState || sending || inputFocused || !isCompanionEnabled()) return;
+        recurrence = found;
+        recurrenceKey = key;
+      } catch {
+        // Local lookup unavailable: stay quiet rather than interrupt reading.
+      }
+    });
+  });
+
+  async function handleSend(customPrompt?: string, options?: SendOptions) {
     const text = (customPrompt ?? inputText).trim();
     if (!text || sending) return;
 
@@ -420,8 +1173,20 @@
       return;
     }
 
+    const quoteOverride = options !== undefined && Object.prototype.hasOwnProperty.call(options, 'quote');
+    const quote = quoteOverride ? options?.quote ?? null : quoted;
+    const sendSourceMode = options?.sourceMode ?? sourceMode;
+    const sendThinkingMode = options?.thinkingMode ?? thinkingMode;
+    const sendSeq = sessionLoadSeq;
+
     errorBanner = '';
     errorNeedsSettings = false;
+    proactiveHint = null;
+    recurrence = null;
+    failedSend = null;
+    let completed = false;
+    let aborted = false;
+    let failed = false;
 
     let activeSession = session;
     if (!activeSession) {
@@ -439,12 +1204,14 @@
       welcomeFrozen = liveWelcome;
     }
 
-    if (!customPrompt) {
+    if (!customPrompt && !options?.keepComposer) {
       inputText = '';
       if (inputEl) {
         inputEl.style.height = 'auto';
       }
     }
+    if (!quoteOverride && quote) quoted = null;
+    pendingQuote = quote;
 
     const controller = new AbortController();
     activeAbort = controller;
@@ -452,6 +1219,7 @@
     pendingUserText = text;
     streamingText = '';
     autoFollow = true;
+    const startedAt = Date.now();
     await tick();
     scrollToBottom(true);
 
@@ -461,21 +1229,23 @@
         articleId,
         spaceId,
         content: text,
-        sourceMode,
+        sourceMode: sendSourceMode,
         currentPage,
         providerId: selectedProviderId || undefined,
-        thinkingMode,
-        context: { articleId, spaceId, page: currentPage },
+        thinkingMode: sendThinkingMode,
+        context: { articleId, spaceId, page: currentPage, ...(selection?.trim() ? { selection: selection.trim() } : {}) },
+        ...(quote ? { quote } : {}),
         signal: controller.signal,
         onDelta: (_delta, full) => {
           streamingText = full;
         }
       });
-      await reloadMessages(activeSession.id);
+      completed = true;
       await refreshBudget();
     } catch (err) {
+      failed = true;
       if (err instanceof AiError && err.code === 'aborted') {
-        await reloadMessages(activeSession.id);
+        aborted = true;
       } else if (err instanceof AiError && err.code === 'no-key') {
         errorBanner = err.message;
         errorNeedsSettings = true;
@@ -486,7 +1256,6 @@
       } else {
         errorBanner = err instanceof Error ? err.message : '发送失败，请稍后重试';
         errorNeedsSettings = err instanceof AiError && err.status === 401;
-        await reloadMessages(activeSession.id);
       }
     } finally {
       if (activeAbort === controller) {
@@ -494,13 +1263,141 @@
       }
       sending = false;
       pendingUserText = '';
+      pendingQuote = null;
       streamingText = '';
+      const rows = await reloadMessages(activeSession.id);
+      if (sessionLoadSeq === sendSeq) {
+        if (failed && !completed && !aborted) {
+          const last = rows?.[rows.length - 1];
+          const persisted = last?.role === 'user' && last.content === text && last.createdAt >= startedAt - 1000;
+          if (!persisted) {
+            failedSend = {
+              key: crypto.randomUUID(),
+              text,
+              ...(quote ? { quote } : {}),
+              sourceMode: sendSourceMode,
+              thinkingMode: sendThinkingMode
+            };
+          }
+        } else if (completed) {
+          failedSend = null;
+        }
+      }
       await tick();
       if (autoFollow) scrollToBottom(true);
+      if (completed) {
+        const latest = rows ?? untrack(() => messages);
+        const last = [...latest].reverse().find((m) => m.role === 'assistant');
+        if (last) scheduleAnswerHint(last.id);
+      }
     }
   }
 
+  function isUnansweredUser(msg: ChatMessage): boolean {
+    if (msg.role !== 'user' || messages.length === 0) return false;
+    return messages[messages.length - 1]?.id === msg.id;
+  }
+
+  async function withdrawTurn(msg: ChatMessage): Promise<boolean> {
+    if (sending || withdrawing) return false;
+    const activeSessionId = msg.sessionId || session?.id || '';
+    if (!activeSessionId) return false;
+    const index = messages.findIndex((m) => m.id === msg.id);
+    let closeSubWindow = false;
+    if (activeSubSession && activeSubSession.parentSessionId === activeSessionId) {
+      const parentIndex = messages.findIndex((m) => m.id === activeSubSession?.parentMessageId);
+      if (parentIndex >= 0 && index >= 0 && parentIndex >= index) closeSubWindow = true;
+    }
+
+    withdrawing = true;
+    errorBanner = '';
+    errorNeedsSettings = false;
+    failedSend = null;
+    proactiveHint = null;
+    recurrence = null;
+    try {
+      await withdrawChatMessage(msg.id);
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : '撤回消息失败，请稍后重试';
+      return false;
+    } finally {
+      withdrawing = false;
+    }
+
+    if (closeSubWindow) activeSubSession = null;
+    const rows = await reloadMessages(activeSessionId);
+    if (rows && rows.length === 0) {
+      showWelcome = true;
+      welcomeFrozen = null;
+    }
+    clearSelection();
+    pendingQuote = null;
+    return true;
+  }
+
+  async function resendUserMessage(msg: ChatMessage) {
+    if (sending || withdrawing) return;
+    if (!hasUsableAi) {
+      errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可重新发送。';
+      errorNeedsSettings = true;
+      return;
+    }
+    const ok = await withdrawTurn(msg);
+    if (!ok) return;
+    await handleSend(msg.content, {
+      quote: msg.quote ?? null,
+      sourceMode: msg.sourceMode ?? sourceMode,
+      thinkingMode: msg.thinkingMode ?? thinkingMode,
+      keepComposer: true
+    });
+  }
+
+  async function editUserMessage(msg: ChatMessage) {
+    if (sending || withdrawing) return;
+    const ok = await withdrawTurn(msg);
+    if (!ok) return;
+    inputText = msg.content;
+    quoted = msg.quote ? { ...msg.quote } : null;
+    if (inputEl) inputEl.style.height = 'auto';
+    await tick();
+    handleTextareaInput();
+    inputEl?.focus();
+    scrollToBottom(true);
+  }
+
+  async function resendFailedSend() {
+    const failed = failedSend;
+    if (!failed || sending) return;
+    if (!hasUsableAi) {
+      errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可重新发送。';
+      errorNeedsSettings = true;
+      return;
+    }
+    failedSend = null;
+    await handleSend(failed.text, {
+      quote: failed.quote ?? null,
+      sourceMode: failed.sourceMode,
+      thinkingMode: failed.thinkingMode,
+      keepComposer: true
+    });
+  }
+
+  function editFailedSend() {
+    const failed = failedSend;
+    if (!failed || sending) return;
+    failedSend = null;
+    inputText = failed.text;
+    quoted = failed.quote ? { ...failed.quote } : null;
+    errorBanner = '';
+    errorNeedsSettings = false;
+    void tick().then(() => {
+      handleTextareaInput();
+      inputEl?.focus();
+    });
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
+    if (triggerVoiceShortcut(e, inputEl)) return;
     if (e.key !== 'Enter' || e.shiftKey) return;
     // During IME composition Enter confirms candidates, never sends. Some browsers fire an
     // extra Enter right after compositionend, so ignore keys inside a short debounce window.
@@ -631,7 +1528,10 @@
   });
 </script>
 
-<section class="chat-panel" aria-label="边读边问 AI 助手">
+<svelte:document onmouseup={handleDocumentMouseUp} onkeyup={handleDocumentKeyUp} />
+
+<section class="chat-panel" class:is-split={activeSubSession !== null} bind:this={panelEl} aria-label="边读边问 AI 助手">
+  <div class="chat-main-pane">
   <header class="chat-head">
     <div class="chat-title-wrap">
       <span class="chat-title-icon" aria-hidden="true">
@@ -652,6 +1552,16 @@
           <Icon name="brain" size={12} />
           <span>{!memoryEnabled ? '学习记忆已关闭' : confirmedMemoryCount > 0 ? `记忆已注入 (${confirmedMemoryCount})` : '课程记忆已就绪'}</span>
         </a>
+      {/if}
+      {#if messages.some((m) => m.role === 'assistant')}
+        <button
+          type="button"
+          class="recall-entry"
+          title="结束前做一至三题回忆（约三分钟，可以随时跳过）"
+          onclick={openSessionRecall}
+        >
+          <Icon name="brain" size={12} /><span>三分钟回忆</span>
+        </button>
       {/if}
     </div>
     {#if onClose}
@@ -704,6 +1614,57 @@
     </div>
   {/if}
 
+  {#if selectedExcerpt}
+    <div class="selection-bar" role="status">
+      <div class="selection-bar-head">
+        <span class="selection-bar-label">已选中的回答文字</span>
+        <button
+          type="button"
+          class="selection-bar-close"
+          aria-label="取消选择"
+          title="取消选择"
+          onclick={clearSelection}
+        >
+          <Icon name="close" size={11} />
+        </button>
+      </div>
+      <p class="selection-bar-text" title={selectedExcerpt.text}>{selectedExcerpt.text}</p>
+      <div class="selection-bar-actions">
+        <button
+          type="button"
+          class="selection-btn"
+          onmousedown={(e) => e.preventDefault()}
+          onclick={quoteSelection}
+        >
+          <Icon name="note" size={12} />
+          <span>引用到输入框</span>
+        </button>
+        <button
+          type="button"
+          class="selection-btn is-primary"
+          onmousedown={(e) => e.preventDefault()}
+          onclick={exploreSelection}
+        >
+          <Icon name="sparkles" size={12} />
+          <span>新开子窗口深究</span>
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  {#if recallState}
+    <div class="recall-host">
+      {#key recallState.key}
+        <RecallPanel
+          source={recallState.source}
+          mode={recallState.mode}
+          sessionCandidates={recallState.candidates ?? []}
+          onClose={closeRecall}
+          onJumpToSource={jumpFromRecall}
+        />
+      {/key}
+    </div>
+  {:else}
   <div class="messages-wrap">
     <div
       class="messages-list"
@@ -740,10 +1701,52 @@
             </div>
 
             {#if msg.role === 'user'}
+              {#if msg.quote?.text}
+                <div class="user-quote">
+                  <span class="user-quote-label">引用回答</span>
+                  <p>{msg.quote.text}</p>
+                </div>
+              {/if}
               <div class="msg-bubble user-bubble">{msg.content}</div>
+              {#if isUnansweredUser(msg) && !sending}
+                <div class="user-message-actions is-failed">
+                  <span class="user-fail-label">未收到回复</span>
+                  <button
+                    type="button"
+                    class="msg-act is-primary"
+                    disabled={withdrawing}
+                    onclick={() => void resendUserMessage(msg)}
+                  >重新发送</button>
+                  <button
+                    type="button"
+                    class="msg-act"
+                    disabled={withdrawing}
+                    onclick={() => void editUserMessage(msg)}
+                  >撤回修改</button>
+                </div>
+              {:else}
+                <div class="user-message-actions">
+                  <button
+                    type="button"
+                    class="msg-act"
+                    disabled={sending || withdrawing}
+                    title="撤回这条提问和之后的回复，填入输入框修改"
+                    onclick={() => void editUserMessage(msg)}
+                  >撤回修改</button>
+                </div>
+              {/if}
             {:else}
               <div class="msg-bubble assistant-bubble">
-                <SafeMarkdown source={msg.content} compact={true} />
+                {#if collapsedAnswerId === msg.id}
+                  <div class="answer-collapsed" role="status">
+                    <p>本轮答案已收起，先回答右侧「考考我」里的问题；答完或关闭后再回来对照。</p>
+                    <button type="button" class="btn btn-sm" onclick={closeRecall}>先不考了，显示答案</button>
+                  </div>
+                {:else}
+                <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+                <div class="assistant-content" data-message-id={msg.id} onclick={handleAssistantContentClick}>
+                  <SafeMarkdown source={msg.content} compact={true} diagrams={true} />
+                </div>
 
                 {#if msg.citations && msg.citations.length > 0}
                   <div class="citations-box" aria-label="原文引用出处">
@@ -783,6 +1786,29 @@
                   </details>
                 {/if}
 
+                <div class="answer-quote-actions">
+                  <button
+                    type="button"
+                    class="quote-act"
+                    onmousedown={(e) => e.preventDefault()}
+                    onclick={() => quoteFromMessage(msg)}
+                    title="引用这段回答到输入框继续追问（先选中文字可只引用所选部分）"
+                  >
+                    <Icon name="note" size={12} />
+                    <span>{selectedExcerpt?.messageId === msg.id ? '引用所选' : '引用'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="quote-act"
+                    onmousedown={(e) => e.preventDefault()}
+                    onclick={() => void exploreFromMessage(msg)}
+                    title="新开深究子窗口：先选中文字则深究所选部分，未选中时以整条回答为片段"
+                  >
+                    <Icon name="sparkles" size={12} />
+                    <span>{selectedExcerpt?.messageId === msg.id ? '深究所选' : '新开子窗口深究'}</span>
+                  </button>
+                </div>
+
                 <AnswerActions
                   noteId={answerFlagMap[msg.id]?.noteId}
                   notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
@@ -798,17 +1824,76 @@
                   onFlashcard={() => void handleToFlashcard(msg.id)}
                   onSaveNote={() => void handleSaveNote(msg.id)}
                   onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
+                  onRecall={() => openRecallForMessage(msg)}
+                  onQuiz={() => openQuizForMessage(msg)}
                 />
+
+                {#if msg.explorations?.length}
+                  <div class="explored-list" aria-label="已使用过的深究子窗口">
+                    <span class="explored-label">
+                      <Icon name="sparkles" size={12} />
+                      已深究子窗口 {msg.explorations.length}
+                    </span>
+                    {#each msg.explorations as exploration (exploration.id)}
+                      <button
+                        type="button"
+                        class="explored-chip"
+                        title={`打开深究子窗口：${exploration.text}`}
+                        onclick={() => void openExploration(exploration.sessionId)}
+                      >
+                        <span class="explored-chip-text">
+                          {exploration.text.length > 44 ? `${exploration.text.slice(0, 44).trimEnd()}…` : exploration.text}
+                        </span>
+                        <span class="explored-chip-arrow" aria-hidden="true">›</span>
+                      </button>
+                    {/each}
+                  </div>
+                {/if}
+                {/if}
               </div>
             {/if}
           </article>
         {/each}
+
+        {#if failedSend}
+          <article class="msg-item is-user is-failed">
+            <div class="msg-meta">
+              <span class="msg-role">你</span>
+            </div>
+            {#if failedSend.quote?.text}
+              <div class="user-quote">
+                <span class="user-quote-label">引用回答</span>
+                <p>{failedSend.quote.text}</p>
+              </div>
+            {/if}
+            <div class="msg-bubble user-bubble">{failedSend.text}</div>
+            <div class="user-message-actions is-failed">
+              <span class="user-fail-label">未收到回复</span>
+              <button
+                type="button"
+                class="msg-act is-primary"
+                onclick={() => void resendFailedSend()}
+              >重新发送</button>
+              <button
+                type="button"
+                class="msg-act"
+                onclick={editFailedSend}
+              >撤回修改</button>
+            </div>
+          </article>
+        {/if}
 
         {#if showOptimisticUser}
           <article class="msg-item is-user">
             <div class="msg-meta">
               <span class="msg-role">你</span>
             </div>
+            {#if pendingQuote?.text}
+              <div class="user-quote">
+                <span class="user-quote-label">引用回答</span>
+                <p>{pendingQuote.text}</p>
+              </div>
+            {/if}
             <div class="msg-bubble user-bubble">{pendingUserText}</div>
           </article>
         {/if}
@@ -821,7 +1906,7 @@
             </div>
             <div class="msg-bubble assistant-bubble">
               {#if streamingText}
-                <SafeMarkdown source={streamingText} compact={true} />
+                <SafeMarkdown source={streamingText} compact={true} diagrams={true} streaming={true} />
                 <span class="stream-caret" aria-hidden="true"></span>
               {:else}
                 <div class="thinking-row">
@@ -835,7 +1920,7 @@
       {/if}
     </div>
 
-    {#if showJump && (messages.length > 0 || sending)}
+    {#if showJump && (messages.length > 0 || sending || failedSend)}
       <button
         type="button"
         class="jump-bottom-btn"
@@ -851,8 +1936,60 @@
     {/if}
   </div>
 
+  {#if isCompanionEnabled() && !inputFocused && !sending && (recurrence || proactiveHint)}
+    <div class="recall-hint-bar" role="note">
+      {#if recurrence}
+        <span class="recall-hint-text">
+          <Icon name="brain" size={12} /> 上次你在这里记过：“{recurrence.clue}”
+        </span>
+        <span class="recall-hint-actions">
+          <button type="button" class="hint-btn" onclick={openCurrentRecurrence}>再看一眼</button>
+          <button type="button" class="hint-btn" onclick={jumpCurrentRecurrence}>回看来源</button>
+          <button type="button" class="hint-close" aria-label="关闭提示" onclick={dismissRecurrence}>
+            <Icon name="close" size={11} />
+          </button>
+        </span>
+      {:else if proactiveHint}
+        <span class="recall-hint-text">
+          <Icon name="sparkles" size={12} /> {proactiveHint.text}
+        </span>
+        <span class="recall-hint-actions">
+          {#if proactiveHint.messageId}
+            <button type="button" class="hint-btn" onclick={openHintRecall}>试着回忆</button>
+            <button type="button" class="hint-btn" onclick={openHintQuiz}>考考我</button>
+          {:else}
+            <button type="button" class="hint-btn" onclick={openHintRecall}>试着回忆</button>
+          {/if}
+          <button type="button" class="hint-close" aria-label="关闭提示" onclick={dismissHint}>
+            <Icon name="close" size={11} />
+          </button>
+        </span>
+      {/if}
+    </div>
+  {/if}
+
   <footer class="chat-composer">
-    <div class="composer-card">
+    <div class="composer-card" data-voice-scope>
+    {#if quoted}
+      <div class="composer-quote" role="group" aria-label="引用的回答内容">
+        <div class="composer-quote-head">
+          <span class="composer-quote-label">
+            <Icon name="note" size={11} />
+            引用回答
+          </span>
+          <button
+            type="button"
+            class="composer-quote-close"
+            aria-label="取消引用"
+            title="取消引用"
+            onclick={() => (quoted = null)}
+          >
+            <Icon name="close" size={11} />
+          </button>
+        </div>
+        <p class="composer-quote-text">{quoted.text}</p>
+      </div>
+    {/if}
     <label class="sr-only" for="reader-chat-input">输入你的问题</label>
     <textarea
       id="reader-chat-input"
@@ -869,6 +2006,8 @@
       oninput={handleTextareaInput}
       oncompositionstart={handleCompositionStart}
       oncompositionend={handleCompositionEnd}
+      onfocus={() => (inputFocused = true)}
+      onblur={() => (inputFocused = false)}
     ></textarea>
     <div class="composer-bar">
       <button
@@ -887,34 +2026,43 @@
         <span class="chip-short" aria-hidden="true">{materialShort}</span>
       </button>
 
-      <span class="chip chip-select" class:is-disabled={sending} title={`模型：${providerTitle}`}>
-        <Icon name="sparkles" size={13} />
-        <span class="chip-long" aria-hidden="true">{providerShort}</span>
-        <Icon name="chevron-down" size={11} />
-        <label class="sr-only" for="reader-chat-provider">选择 AI 服务商</label>
-        <select id="reader-chat-provider" class="chip-native" bind:value={selectedProviderId} disabled={sending}>
-          <option value="">默认模型（自动）</option>
-          {#each providers as p (p.id)}
-            <option value={p.id} disabled={!isProviderUsable(p)}>
-              {p.label} · {p.model}{!p.enabled ? '（已停用）' : !isProviderUsable(p) ? '（未配置）' : ''}
-            </option>
-          {/each}
-        </select>
-      </span>
+      <GlassSelect
+        id="reader-chat-provider"
+        class="chip-select"
+        label="选择 AI 服务商"
+        title={`模型：${providerTitle}`}
+        value={selectedProviderId}
+        display={providerShort}
+        icon="sparkles"
+        variant="chip"
+        placement="up"
+        options={providerOptions}
+        onChange={(value) => (selectedProviderId = value)}
+        disabled={sending}
+      />
 
-      <span class="chip chip-select" class:is-disabled={sending} title={`思考方式：${thinkingModeMeta(thinkingMode).label}——${thinkingModeMeta(thinkingMode).hint}`}>
-        <Icon name="brain" size={13} />
-        <span class="chip-long" aria-hidden="true">{thinkingModeMeta(thinkingMode).label}</span>
-        <Icon name="chevron-down" size={11} />
-        <label class="sr-only" for="reader-chat-thinking">思考方式</label>
-        <select id="reader-chat-thinking" class="chip-native" value={thinkingMode} disabled={sending} onchange={pickThinking}>
-          {#each THINKING_MODES as mode (mode.id)}
-            <option value={mode.id}>{mode.label}</option>
-          {/each}
-        </select>
-      </span>
+      <GlassSelect
+        id="reader-chat-thinking"
+        class="chip-select"
+        label="思考方式"
+        title={`思考方式：${thinkingModeMeta(thinkingMode).label}——${thinkingModeMeta(thinkingMode).hint}`}
+        value={thinkingMode}
+        display={thinkingModeMeta(thinkingMode).label}
+        icon="brain"
+        variant="chip"
+        placement="up"
+        options={thinkingOptions}
+        onChange={(value) => pickThinking(value as ThinkingMode)}
+        disabled={sending}
+      />
 
       <span class="bar-spacer"></span>
+
+      <VoiceInputButton
+        onText={insertDictation}
+        disabled={!hasUsableAi || sending}
+        title={hasUsableAi ? '语音转文字（本机转写）' : '配好 AI 后可以语音提问'}
+      />
 
       {#if sending}
         <button
@@ -942,6 +2090,26 @@
     </div>
     </div>
   </footer>
+  {/if}
+  </div>
+  {#if activeSubSession}
+    <div class="chat-split-divider" aria-hidden="true"></div>
+    <div class="chat-sub-pane">
+      <ChatSubWindow
+        session={activeSubSession}
+        {articleId}
+        {spaceId}
+        {currentPage}
+        providerId={selectedProviderId || undefined}
+        {thinkingMode}
+        {hasUsableAi}
+        onClose={() => (activeSubSession = null)}
+        {onGoSettings}
+        {onJumpToPage}
+        {onJumpToBlock}
+      />
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -955,6 +2123,40 @@
     max-height: 100%;
     background: var(--card);
     color: var(--ink);
+  }
+
+  .chat-panel.is-split {
+    flex-direction: row;
+  }
+
+  .chat-main-pane,
+  .chat-sub-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .chat-split-divider {
+    flex: 0 0 1px;
+    width: 1px;
+    align-self: stretch;
+    background: var(--rule);
+  }
+
+  @media (max-width: 719px) {
+    .chat-panel.is-split {
+      flex-direction: column;
+    }
+
+    .chat-split-divider {
+      width: auto;
+      height: 1px;
+      flex-basis: 1px;
+    }
   }
 
   .chat-head {
@@ -1200,6 +2402,328 @@
     border-bottom-left-radius: 4px;
   }
 
+  .user-message-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 90%;
+    margin-top: -1px;
+  }
+
+  .user-fail-label {
+    margin-right: 2px;
+    color: var(--danger);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .msg-act {
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    padding: 2px 6px;
+    color: var(--ink-3);
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .msg-act:hover:not(:disabled) {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .msg-act.is-primary {
+    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    background: var(--card);
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  .msg-act:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .assistant-content {
+    min-width: 0;
+  }
+
+  .assistant-content :global(mark.explored-mark) {
+    background: color-mix(in srgb, var(--brass, #d9a441) 30%, transparent);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+    text-decoration: underline dotted;
+    text-decoration-color: var(--brass, #d9a441);
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  .assistant-content :global(mark.explored-mark:hover) {
+    background: color-mix(in srgb, var(--brass, #d9a441) 45%, transparent);
+  }
+
+  .user-quote {
+    max-width: 90%;
+    padding: 6px 9px;
+    border-left: 3px solid var(--green-700);
+    border-radius: 6px 6px 6px 2px;
+    background: var(--paper-2);
+    color: var(--ink-2);
+  }
+
+  .user-quote-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--green-700);
+    margin-bottom: 2px;
+  }
+
+  .user-quote p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .answer-quote-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .quote-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 0;
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+
+  .quote-act:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .explored-list {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px dashed var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .explored-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--green-800);
+    white-space: nowrap;
+  }
+
+  .explored-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 99px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 11px;
+    line-height: 1.45;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .explored-chip:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .explored-chip-text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .explored-chip-arrow {
+    flex-shrink: 0;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--green-700);
+  }
+
+  .selection-bar {
+    flex-shrink: 0;
+    margin: 8px 10px 0;
+    padding: 7px 9px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    border-radius: 11px;
+    background: var(--green-wash);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .selection-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .selection-bar-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--green-800);
+  }
+
+  .selection-bar-close {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    color: var(--ink-3);
+  }
+
+  .selection-bar-close:hover {
+    background: color-mix(in srgb, var(--green-700) 12%, transparent);
+    color: var(--ink);
+  }
+
+  .selection-bar-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+
+  .selection-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .selection-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .selection-btn:hover {
+    background: var(--card);
+    color: var(--green-800);
+  }
+
+  .selection-btn.is-primary {
+    background: var(--green-700);
+    border-color: var(--green-700);
+    color: #fff;
+  }
+
+  .selection-btn.is-primary:hover {
+    background: var(--green-800);
+    color: #fff;
+  }
+
+  .composer-quote {
+    margin: 7px 8px 0;
+    padding: 6px 8px;
+    border-left: 3px solid var(--green-700);
+    border-radius: 7px;
+    background: var(--green-wash);
+    color: var(--ink-2);
+  }
+
+  .composer-quote-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+
+  .composer-quote-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--green-800);
+  }
+
+  .composer-quote-close {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    color: var(--ink-3);
+  }
+
+  .composer-quote-close:hover {
+    background: color-mix(in srgb, var(--green-700) 12%, transparent);
+    color: var(--ink);
+  }
+
+  .composer-quote-text {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+
   .citations-box {
     margin-top: 10px;
     padding-top: 8px;
@@ -1304,6 +2828,115 @@
     color: var(--green-800);
   }
 
+  .recall-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .recall-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--paper-2);
+    color: var(--ink-2);
+    white-space: nowrap;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .recall-entry:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .recall-hint-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 10px 6px;
+    padding: 6px 9px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper-2);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  .recall-hint-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 140px;
+    overflow-wrap: anywhere;
+  }
+
+  .recall-hint-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .hint-btn {
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--green-800);
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hint-btn:hover {
+    background: var(--green-wash);
+  }
+
+  .hint-close {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+
+  .hint-close:hover {
+    background: var(--green-wash);
+    color: var(--ink);
+  }
+
+  .answer-collapsed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 6px 4px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .answer-collapsed p {
+    margin: 0;
+  }
+
   .chat-composer {
     flex: 0 0 auto;
     padding: 8px 10px 10px;
@@ -1394,8 +3027,7 @@
     outline-offset: 1px;
   }
 
-  .chip:disabled,
-  .chip.is-disabled {
+  .chip:disabled {
     opacity: 0.6;
     cursor: default;
   }
@@ -1419,21 +3051,6 @@
 
   .chip-short {
     display: none;
-  }
-
-  /* The real <select> lies invisibly over the chip, so the chip shows a short name and the menu stays native. */
-  .chip-native {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
-    font-size: 13px;
-  }
-
-  .chip-native:disabled {
-    cursor: default;
   }
 
   .send-btn {
@@ -1474,9 +3091,11 @@
     .mat-chip .chip-short {
       display: inline;
     }
-    .chip-select .chip-long,
-    .chip-select :global(svg:nth-of-type(2)) {
+    .composer-bar :global(.chip-select .gs-value) {
       display: none;
+    }
+    .composer-bar :global(.chip-select .gs-trigger) {
+      padding: 0 7px;
     }
     .chip {
       padding: 0 7px;

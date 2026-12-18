@@ -4,6 +4,8 @@
   import {
     classifyInquiryGap,
     deleteInquiry,
+    isUtilityPrompt,
+    listArticles,
     listChatMessages,
     listInquiries,
     listLessons,
@@ -34,9 +36,10 @@
   let items = $state<Inquiry[]>([]);
   let spaces = $state<StudySpace[]>([]);
   let lessons = $state<Record<string, Lesson>>({});
+  let articleTitles = $state<Record<string, string>>({});
   let loading = $state(true);
   let spaceFilter = $state('');
-  let statusFilter = $state<InquiryStatus | 'general' | 'knowledge' | ''>('');
+  let statusFilter = $state<InquiryStatus | 'general' | 'knowledge' | ''>('knowledge');
   let gapFilter = $state<GapKind | ''>('');
   let query = $state('');
   let expanded = $state<string | null>(null);
@@ -46,10 +49,14 @@
   let error = $state('');
 
   async function refresh() {
-    const [list, sp, ls] = await Promise.all([listInquiries(), listSpaces(), listLessons()]);
-    items = list;
+    const [list, sp, ls, articles] = await Promise.all([listInquiries(), listSpaces(), listLessons(), listArticles()]);
+    // Quick starter buttons and drawing/formatting commands are not doubts. Keep them out of
+    // this list unless the user explicitly marked an answer as not understood or reclassified it.
+    items = list.filter((i) => !isUtilityPrompt(i.text) || i.stuckAt !== undefined ||
+      i.kindSource === 'user' || i.gapSource === 'user');
     spaces = sp;
     lessons = Object.fromEntries(ls.map((l) => [l.id, l]));
+    articleTitles = Object.fromEntries(articles.map((a) => [a.id, a.title]));
     loading = false;
   }
 
@@ -81,11 +88,18 @@
       (!statusFilter || (statusFilter === 'general' ? i.kind === 'general' :
         i.kind !== 'general' && (statusFilter === 'knowledge' || i.status === statusFilter))) &&
       (!gapFilter || (i.kind !== 'general' && i.gapKind === gapFilter)) &&
-      (!q || i.text.toLowerCase().includes(q))
+      (!q || i.text.toLowerCase().includes(q) || (i.excerpt ?? '').toLowerCase().includes(q))
     );
   });
 
+  let knowledgeCount = $derived(items.filter((i) => i.kind !== 'general').length);
+  let generalCount = $derived(items.length - knowledgeCount);
   let openCount = $derived(items.filter((i) => i.kind !== 'general' && i.status === 'open').length);
+
+  function doubtTitle(item: Inquiry): string {
+    const chars = Array.from((item.excerpt ?? '').trim());
+    return chars.length > 96 ? chars.slice(0, 96).join('').trimEnd() + '…' : chars.join('');
+  }
 
   async function open(id: string, keepOpen = false) {
     if (expanded === id && !keepOpen) {
@@ -182,13 +196,29 @@
   <p class="v-empty" role="status">正在加载…</p>
 {:else if items.length === 0}
   <div class="v-empty">
-    <strong>还没有问题记录</strong>
-    在课堂、阅读或备考里问 AI 的每一个问题都会自动记在这里，按课程和时间归档，点开能回到当时的页面和对话。
+    <strong>还没有需要记下的问题</strong>
+    快捷提问、画图等操作请求不会占用这里（除非你把它的回答标为没懂）。真正卡住的问题会带着当时问的那一段收进来，点开能回到原来的页面和对话。
   </div>
 {:else}
-  <p class="v-hint count">共 {items.length} 个问题，{openCount} 个卡点还没验证。</p>
+  <p class="v-hint count">
+    {#if statusFilter === 'knowledge'}
+      共 {knowledgeCount} 个知识卡点，{openCount} 个还没验证。{generalCount > 0 ? `另有 ${generalCount} 条一般提问可见。` : ''}
+    {:else if statusFilter === 'general'}
+      共 {generalCount} 条一般提问。
+    {:else if statusFilter === ''}
+      共 {items.length} 个问题，{openCount} 个卡点还没验证。
+    {:else}
+      当前筛选 {filtered.length} 个问题。
+    {/if}
+  </p>
   {#if filtered.length === 0}
-    <p class="v-empty">没有符合筛选的问题。</p>
+    <p class="v-empty">
+      {#if statusFilter === 'knowledge' && knowledgeCount === 0}
+        还没有知识卡点。{generalCount > 0 ? '可在上方切到「一般提问」查看其他提问记录。' : ''}
+      {:else}
+        没有符合筛选的问题。
+      {/if}
+    </p>
   {/if}
   <ul class="v-list">
     {#each filtered as item (item.id)}
@@ -196,11 +226,17 @@
       <li id={`inq-${item.id}`} class:is-focus={item.id === focusId}>
         <button type="button" class="v-row" aria-expanded={expanded === item.id} onclick={() => open(item.id)}>
           <span class="v-row-main">
-            <span class="v-row-title">{item.text}</span>
+            {#if item.excerpt}
+              <span class="v-row-title is-doubt">{doubtTitle(item)}</span>
+              <span class="v-row-ask">问：{item.text}</span>
+            {:else}
+              <span class="v-row-title">{item.text}</span>
+            {/if}
             <span class="v-row-meta">
               <span>{shortDate(item.createdAt)}</span>
               {#if item.spaceId && spaceName[item.spaceId]}<span>{spaceName[item.spaceId]}</span>{/if}
               {#if item.lessonId && lessons[item.lessonId]}<span>{lessons[item.lessonId].title}</span>{/if}
+              {#if item.articleId && articleTitles[item.articleId]}<span>{articleTitles[item.articleId]}{item.page ? ` · 第 ${item.page} 页` : ''}</span>{/if}
               {#if item.kind !== 'general' && item.gapKind}<span>{GAP_LABELS[item.gapKind]}{item.gapSource === 'ai' ? '（AI 判断）' : ''}</span>{/if}
             </span>
           </span>
@@ -209,10 +245,17 @@
         </button>
         {#if expanded === item.id}
           <div class="detail">
+            {#if item.excerpt}
+              <div class="doubt-card">
+                <span class="doubt-label">你问的是这部分</span>
+                <p>{item.excerpt}</p>
+                <span class="doubt-ask">问：{item.text}</span>
+              </div>
+            {/if}
             {#if answerState === 'found' && answer}
               <div class="answer">
                 {#if answer.thinkingMode}<span class="v-hint">当时用的是「{thinkingModeMeta(answer.thinkingMode).label}」</span>{/if}
-                <div class="font-talk"><SafeMarkdown source={answer.content} compact={true} /></div>
+                <div class="font-talk"><SafeMarkdown source={answer.content} compact={true} diagrams={true} /></div>
               </div>
             {:else if answerState === 'missing'}
               <p class="v-hint">当时没有收到 AI 的回复（请求可能失败了）。问题本身已经记下，可以重新去问一次。</p>
@@ -265,8 +308,13 @@
   .narrow { width: auto; min-width: 120px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .count { margin: 0 0 8px; }
+  .v-row-ask { display: block; margin-top: 4px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; overflow-wrap: anywhere; }
   li.is-focus { background: color-mix(in srgb, var(--brass-wash, #eaf2ff) 60%, transparent); }
   .detail { padding: 4px 4px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .doubt-card { padding: 10px 12px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule); font-size: 13.5px; line-height: 1.65; }
+  .doubt-label { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+  .doubt-card p { margin: 4px 0 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .doubt-ask { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
   .answer { padding: 12px 14px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule); font-size: 14px; line-height: 1.7; }
   .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .gap-select { width: auto; padding: 5px 8px; font-size: 13px; }

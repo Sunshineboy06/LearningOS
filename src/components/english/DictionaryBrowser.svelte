@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listDictionaryWords, saveWord, speakWord, ttsSupported, type ExamTag, type DictionaryWordPage, type DictEntry } from '../../lib';
+  import { listDictionaryWords, saveWord, speakWord, ttsSupported, type ExamTag, type DictionaryWordPage, type DictionaryWordItem, type DictEntry } from '../../lib';
   type Sense = DictEntry['senses'][number];
   import { EXAM_LABELS } from '../format';
   import Icon from '../Icon.svelte';
@@ -14,21 +14,67 @@
   let error = $state('');
   /** The one word whose detail row is open. */
   let open = $state('');
+  let pageInput = $state('1');
 
   $effect(() => {
-    const options = {tag:tag || undefined, query:query.trim(), limit, offset};
+    const options = { tag, query: query.trim(), offset };
+    void options;
     let active = true;
     page = undefined;
     error = '';
     open = '';
     const timer = setTimeout(async () => {
       try {
-        const result = await listDictionaryWords(options);
-        if (active) page = result;
-      } catch { if (active) error = '词库加载失败，请稍后重试。'; }
+        const result = await listDictionaryWords({
+          tag: tag || undefined,
+          query: query.trim(),
+          limit,
+          offset,
+          grouped: true
+        });
+        if (!active) return;
+        page = result;
+        pageInput = String(result.page ?? 1);
+      } catch {
+        if (active) error = '词库加载失败，请稍后重试。';
+      }
     }, 140);
-    return () => { active = false; clearTimeout(timer); };
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   });
+
+  let pageCount = $derived(page?.pageCount ?? Math.max(1, Math.ceil((page?.total ?? 0) / limit)));
+  let currentPage = $derived(page?.page ?? Math.floor(offset / limit) + 1);
+
+  function goToPage(target: number) {
+    const safe = Math.max(1, Math.min(pageCount, Math.round(target)));
+    if (!Number.isFinite(safe)) return;
+    offset = (safe - 1) * limit;
+  }
+
+  function submitJump(event: SubmitEvent) {
+    event.preventDefault();
+    const num = Number(pageInput.trim());
+    if (!Number.isFinite(num) || num < 1) {
+      pageInput = String(currentPage);
+      return;
+    }
+    const safe = Math.max(1, Math.min(pageCount, Math.round(num)));
+    pageInput = String(safe);
+    if (safe !== currentPage) goToPage(safe);
+  }
+
+  function onTagChange() {
+    offset = 0;
+    pageInput = '1';
+  }
+
+  function onQueryInput() {
+    offset = 0;
+    pageInput = '1';
+  }
 
   async function mark(entry:DictEntry) {
     saving = entry.word;
@@ -80,82 +126,149 @@
   function toggle(word:string) { open = open === word ? '' : word; }
 </script>
 
+{#snippet wordRow(item: DictionaryWordItem)}
+  {@const saved = marked.has(item.word.toLowerCase())}
+  {@const isOpen = open === item.word}
+  {@const detailId = 'dict-detail-' + item.word.replace(/[^a-z0-9]+/gi, '-')}
+  <div class="row" class:open={isOpen}>
+    <div class="row-head">
+      <button class="row-toggle" aria-expanded={isOpen} aria-controls={detailId} onclick={() => toggle(item.word)}>
+        <strong lang="en">{item.word}</strong>
+        <span class="summary">{summary(item.entry)}</span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+      <button class="btn btn-sm" disabled={saved || !!saving} onclick={() => mark(item.entry)}>{saved ? '已标记' : '收藏'}</button>
+    </div>
+    {#if isOpen}
+      {@const s = shape(item.entry)}
+      <div class="detail" id={detailId}>
+        <div class="pron">
+          {#if item.entry.phonetic}<span class="ipa" lang="en">/{item.entry.phonetic}/</span>{/if}
+          {#if ttsSupported()}
+            <button type="button" class="btn btn-sm speak" aria-label="播放 {item.word} 的发音" onclick={() => speakWord(item.word)}>
+              <Icon name="volume" size={15}/> 发音
+            </button>
+          {/if}
+          {#if item.entry.tags.length}
+            <span class="tags">{#each item.entry.tags as t}<em>{EXAM_LABELS[t] ?? t}</em>{/each}</span>
+          {/if}
+        </div>
+        {#if s.common.length}
+          <h3>中文释义</h3>
+          <ul>
+            {#each s.common as g}<li>{#if g.pos}<b lang="en">{g.pos}</b>{/if}<span>{g.meanings.join('；')}</span></li>{/each}
+          </ul>
+        {/if}
+        {#if s.english.length}
+          <h3>英文释义</h3>
+          <ul lang="en">
+            {#each s.english as g}
+              <li>{#if g.pos}<b>{g.pos}</b>{/if}<span>{#each g.meanings.slice(0, 3) as m, i}{i ? '; ' : ''}{m}{/each}</span></li>
+            {/each}
+          </ul>
+        {/if}
+        {#if s.domain.length}
+          <details>
+            <summary>专业释义（{s.domain.length}）</summary>
+            <ul>{#each s.domain as d}<li><b>{d.label}</b><span>{d.meaning}</span></li>{/each}</ul>
+          </details>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <section aria-label="词库">
   <header>
-    <h2>词库</h2>
-    <select aria-label="考试标签" bind:value={tag} onchange={() => offset = 0}>
+    <div class="title-block">
+      <h2>词库</h2>
+      <span class="group-hint">自动按形近词分组，方便对比拼写和释义</span>
+    </div>
+    <select aria-label="考试标签" bind:value={tag} onchange={onTagChange}>
       <option value="">全部考试</option>
       {#each Object.entries(EXAM_LABELS) as [key,label]}<option value={key}>{label}</option>{/each}
     </select>
-    <input type="search" aria-label="搜索词库" placeholder="搜索词库" bind:value={query} oninput={() => offset = 0}/>
+    <input type="search" aria-label="搜索词库" placeholder="搜索词库" bind:value={query} oninput={onQueryInput}/>
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if page}
-    <nav aria-label="词库分页">
-      <span>共 {page.total} 词 {#if page.total} · 第 {offset/limit+1} / {Math.ceil(page.total/limit)} 页{/if}</span>
-      <button class="btn btn-sm" disabled={!offset} onclick={() => offset -= limit}>上一页</button>
-      <button class="btn btn-sm" disabled={offset + limit >= page.total} onclick={() => offset += limit}>下一页</button>
-    </nav>
-    {#each page.items as item (item.word)}
-      {@const saved = marked.has(item.word.toLowerCase())}
-      {@const isOpen = open === item.word}
-      {@const detailId = 'dict-detail-' + item.word.replace(/[^a-z0-9]+/gi, '-')}
-      <div class="row" class:open={isOpen}>
-        <div class="row-head">
-          <button class="row-toggle" aria-expanded={isOpen} aria-controls={detailId} onclick={() => toggle(item.word)}>
-            <strong lang="en">{item.word}</strong>
-            <span class="summary">{summary(item.entry)}</span>
-            <span class="chev" aria-hidden="true">›</span>
-          </button>
-          <button class="btn btn-sm" disabled={saved || !!saving} onclick={() => mark(item.entry)}>{saved ? '已标记' : '收藏'}</button>
-        </div>
-        {#if isOpen}
-          {@const s = shape(item.entry)}
-          <div class="detail" id={detailId}>
-            <div class="pron">
-              {#if item.entry.phonetic}<span class="ipa" lang="en">/{item.entry.phonetic}/</span>{/if}
-              {#if ttsSupported()}
-                <button type="button" class="btn btn-sm speak" aria-label="播放 {item.word} 的发音" onclick={() => speakWord(item.word)}>
-                  <Icon name="volume" size={15}/> 发音
-                </button>
-              {/if}
-              {#if item.entry.tags.length}
-                <span class="tags">{#each item.entry.tags as t}<em>{EXAM_LABELS[t] ?? t}</em>{/each}</span>
-              {/if}
-            </div>
-            {#if s.common.length}
-              <h3>中文释义</h3>
-              <ul>
-                {#each s.common as g}<li>{#if g.pos}<b lang="en">{g.pos}</b>{/if}<span>{g.meanings.join('；')}</span></li>{/each}
-              </ul>
-            {/if}
-            {#if s.english.length}
-              <h3>英文释义</h3>
-              <ul lang="en">
-                {#each s.english as g}
-                  <li>{#if g.pos}<b>{g.pos}</b>{/if}<span>{#each g.meanings.slice(0, 3) as m, i}{i ? '; ' : ''}{m}{/each}</span></li>
-                {/each}
-              </ul>
-            {/if}
-            {#if s.domain.length}
-              <details>
-                <summary>专业释义（{s.domain.length}）</summary>
-                <ul>{#each s.domain as d}<li><b>{d.label}</b><span>{d.meaning}</span></li>{/each}</ul>
-              </details>
-            {/if}
-          </div>
-        {/if}
+    <nav class="pager" aria-label="词库分页">
+      <span class="pager-info">共 {page.total} 词{#if page.total} · 第 {currentPage} / {pageCount} 页{/if}</span>
+      <div class="pager-controls">
+        <button class="btn btn-sm" disabled={currentPage <= 1} onclick={() => goToPage(currentPage - 1)}>上一页</button>
+        <form class="jump-form" onsubmit={submitJump}>
+          <label class="sr-only" for="dict-page-jump">跳转到第几页</label>
+          <input
+            id="dict-page-jump"
+            class="jump-input"
+            type="text"
+            inputmode="numeric"
+            aria-label="跳转到第几页"
+            bind:value={pageInput}
+            onfocus={(e) => e.currentTarget.select()}
+          />
+          <span class="jump-total">/ {pageCount}</span>
+          <button type="submit" class="btn btn-sm">跳转</button>
+        </form>
+        <button class="btn btn-sm" disabled={currentPage >= pageCount} onclick={() => goToPage(currentPage + 1)}>下一页</button>
       </div>
+    </nav>
+    {#if page.groups && page.groups.length > 0}
+      <div class="groups">
+        {#each page.groups as group, gi (group.words[0]?.word + ':' + gi)}
+          {@const similar = group.words.length > 1}
+          <div class="group" class:is-cluster={similar}>
+            {#if similar}
+              <div class="cluster-head">
+                <span class="cluster-badge">形近词 · {group.words.length}</span>
+                <span class="cluster-hint">放在一起对比，注意拼写和用法区别</span>
+              </div>
+            {/if}
+            {#each group.words as item (item.word)}
+              {@render wordRow(item)}
+            {/each}
+          </div>
+        {/each}
+      </div>
+    {:else if page.items.length > 0}
+      {#each page.items as item (item.word)}
+        {@render wordRow(item)}
+      {/each}
     {:else}
       <p>没有匹配的词，试试其他考试或关键词。</p>
-    {/each}
+    {/if}
   {:else if !error}<p role="status">正在加载词库…</p>{/if}
 </section>
 <style>
   section { margin-top:32px; padding-top:24px; border-top:1px solid var(--rule); }
   header,nav { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 0; }
+  .title-block { margin-right:auto; display:flex; flex-direction:column; gap:2px; }
+  .group-hint { font-size:12px; color:var(--ink-3); }
   input,select { min-width:0; padding:8px; border:1px solid var(--rule); border-radius:10px; background:var(--card); color:inherit; }
-  h2 { font-size:19px; margin-right:auto; }
+  h2 { font-size:19px; }
+  .pager { justify-content:space-between; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); margin:2px 0 8px; padding:9px 0; gap:8px; }
+  .pager-info { font-size:12.5px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+  .pager-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .jump-form { display:inline-flex; align-items:center; gap:5px; }
+  .jump-input { width:54px; height:30px; padding:0 6px; text-align:center; font-size:13px; font-variant-numeric:tabular-nums; }
+  .jump-total { font-size:12px; color:var(--ink-3); white-space:nowrap; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .groups { display:flex; flex-direction:column; gap:8px; }
+  .group.is-cluster {
+    padding:4px 12px 4px;
+    border:1px solid color-mix(in srgb, var(--green-700) 20%, var(--rule));
+    border-radius:14px;
+    background:color-mix(in srgb, var(--primary-wash, var(--green-wash)) 64%, transparent);
+  }
+  .cluster-head { display:flex; align-items:center; gap:8px; padding:6px 0 4px; }
+  .cluster-badge {
+    font-size:11px; font-weight:700; letter-spacing:0.02em;
+    color:var(--green-800); background:var(--card);
+    border:1px solid color-mix(in srgb, var(--green-700) 25%, var(--rule));
+    border-radius:99px; padding:2px 8px;
+  }
+  .cluster-hint { font-size:11.5px; color:var(--ink-3); }
+  .group.is-cluster .row:first-of-type { border-top:0; }
   .row { border-top:1px solid var(--rule); }
   .row-head { display:flex; align-items:center; gap:10px; padding:6px 0; }
   .row-toggle {

@@ -1,0 +1,1172 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import {
+    compileDiagramExpression,
+    formatDiagramNumber,
+    interpolateDiagramText,
+    type DiagramColor,
+    type DiagramElement,
+    type DiagramSpec
+  } from '../lib';
+
+  interface Props {
+    spec: DiagramSpec;
+    compact?: boolean;
+    /** Starts with annotation labels hidden (used by recall practice copies). */
+    initialHideLabels?: boolean;
+  }
+
+  let { spec, compact = false, initialHideLabels }: Props = $props();
+
+  const W = 420;
+  const H = 300;
+
+  const COLOR: Record<DiagramColor, string> = {
+    accent: 'var(--accent, #2f7d65)',
+    blue: 'var(--blue-600, #2f6fb0)',
+    green: 'var(--green-700, #2c7a5b)',
+    red: 'var(--danger, #b42318)',
+    orange: 'var(--brass, #b7791f)',
+    purple: '#6b4fa0',
+    gray: 'var(--ink-3, #667085)'
+  };
+
+  function defaultsForParams(): Record<string, number> {
+    return Object.fromEntries(spec.params.map((param) => [param.id, param.value]));
+  }
+
+  function paramsForStep(index: number): Record<string, number> {
+    const values = defaultsForParams();
+    for (let i = 0; i <= index && i < spec.steps.length; i++) {
+      const step = spec.steps[i];
+      if (step.params) Object.assign(values, step.params);
+    }
+    return values;
+  }
+
+  function labelHiddenForStep(index: number): boolean {
+    let hidden = Boolean(spec.hideLabels);
+    for (let i = 0; i <= index && i < spec.steps.length; i++) {
+      const value = spec.steps[i].hideLabels;
+      if (value !== undefined) hidden = value;
+    }
+    return hidden;
+  }
+
+  let stepIndex = $state(0);
+  let paramValues = $state<Record<string, number>>(untrack(() => paramsForStep(0)));
+  let labelsHidden = $state(untrack(() => initialHideLabels ?? labelHiddenForStep(0)));
+  let revealedLabels = $state<Set<string>>(new Set());
+  let playing = $state(false);
+  let zoomed = $state(false);
+
+  const expressionCache = new Map<string, (scope: Record<string, number>) => number>();
+  const mapper = $derived(buildMapper(spec));
+  const hasLabels = $derived(
+    spec.elements.some((el) => {
+      if (el.label !== undefined) return true;
+      return el.kind === 'label' || el.kind === 'node';
+    })
+  );
+  const anyInteractiveParam = $derived(spec.params.some((param) => param.interactive !== false));
+  const hasSteps = $derived(spec.steps.length > 0);
+  const needsControls = $derived(hasSteps || anyInteractiveParam || hasLabels);
+
+  function buildMapper(s: DiagramSpec) {
+    const isGraph = s.type === 'graph';
+    const pad = isGraph ? { l: 24, r: 24, t: 22, b: 22 } : { l: 44, r: 18, t: 22, b: 34 };
+    const availW = W - pad.l - pad.r;
+    const availH = H - pad.t - pad.b;
+    const { xMin, xMax, yMin, yMax, equalAspect } = s.view;
+    if (equalAspect) {
+      const scale = Math.min(availW / (xMax - xMin), availH / (yMax - yMin));
+      const width = (xMax - xMin) * scale;
+      const height = (yMax - yMin) * scale;
+      const left = pad.l + (availW - width) / 2;
+      const top = pad.t + (availH - height) / 2;
+      return {
+        left,
+        top,
+        width,
+        height,
+        sx: (x: number) => left + (x - xMin) * scale,
+        sy: (y: number) => top + height - (y - yMin) * scale
+      };
+    }
+    return {
+      left: pad.l,
+      top: pad.t,
+      width: availW,
+      height: availH,
+      sx: (x: number) => pad.l + ((x - xMin) / (xMax - xMin)) * availW,
+      sy: (y: number) => pad.t + availH - ((y - yMin) / (yMax - yMin)) * availH
+    };
+  }
+
+  function ev(expr: number | string | undefined, extra: Record<string, number> = {}): number {
+    if (expr === undefined) return NaN;
+    if (typeof expr === 'number') return Number.isFinite(expr) ? expr : NaN;
+    const scope = { ...paramValues, ...extra };
+    const key = Object.keys(scope).sort().join(',') + '|' + expr;
+    let fn = expressionCache.get(key);
+    if (!fn) {
+      try {
+        fn = compileDiagramExpression(expr, Object.keys(scope));
+        expressionCache.set(key, fn);
+      } catch {
+        return NaN;
+      }
+    }
+    try {
+      const value = fn(scope);
+      return Number.isFinite(value) ? value : NaN;
+    } catch {
+      return NaN;
+    }
+  }
+
+  function text(template: string): string {
+    return interpolateDiagramText(template, (expr) => ev(expr));
+  }
+
+  function visibleIdsForStep(index: number): Set<string> | null {
+    const hasVisibilityRules = spec.steps.some((step) => step.show?.length || step.hide?.length);
+    if (!hasVisibilityRules) return null;
+    const ids = new Set<string>();
+    for (const el of spec.elements) if (el.id) ids.add(el.id);
+    for (let i = 0; i <= index && i < spec.steps.length; i++) {
+      for (const id of spec.steps[i].hide ?? []) ids.delete(id);
+      for (const id of spec.steps[i].show ?? []) ids.add(id);
+    }
+    return ids;
+  }
+
+  let visibleIds = $derived(visibleIdsForStep(stepIndex));
+
+  interface RenderShape {
+    key: string;
+    kind: 'polygon' | 'polyline' | 'path' | 'circle' | 'rect' | 'line';
+    points?: string;
+    d?: string;
+    cx?: number;
+    cy?: number;
+    r?: number;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    x1?: number;
+    y1?: number;
+    x2?: number;
+    y2?: number;
+    stroke?: string;
+    fill?: string;
+    strokeWidth?: number;
+    opacity?: number;
+    dashed?: boolean;
+  }
+
+  interface RenderLabel {
+    key: string;
+    x: number;
+    y: number;
+    text: string;
+    anchor: 'start' | 'middle' | 'end';
+    color?: string;
+    size?: number;
+    weight?: number;
+    masked?: boolean;
+  }
+
+  function finitePoint(x: number, y: number): boolean {
+    return Number.isFinite(x) && Number.isFinite(y);
+  }
+
+  function pointsText(points: Array<[number, number]>): string {
+    return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  }
+
+  function addArrowHead(
+    shapes: RenderShape[],
+    key: string,
+    from: [number, number],
+    to: [number, number],
+    color: string
+  ) {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len < 1e-6) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const size = 7;
+    const tip = to;
+    const left = [to[0] - ux * size - uy * size * 0.45, to[1] - uy * size + ux * size * 0.45] as [number, number];
+    const right = [to[0] - ux * size + uy * size * 0.45, to[1] - uy * size - ux * size * 0.45] as [number, number];
+    shapes.push({
+      key: key + '-head',
+      kind: 'polygon',
+      points: pointsText([tip, left, right]),
+      fill: color,
+      stroke: color,
+      strokeWidth: 0.8
+    });
+  }
+
+  function addLineArrow(
+    shapes: RenderShape[],
+    key: string,
+    a: [number, number],
+    b: [number, number],
+    color: string,
+    both: boolean
+  ) {
+    addArrowHead(shapes, key + '-end', a, b, color);
+    if (both) addArrowHead(shapes, key + '-start', b, a, color);
+  }
+
+  function sampleCurve(
+    expr: string,
+    from: number,
+    to: number,
+    count = 64
+  ): Array<[number, number]> {
+    const pts: Array<[number, number]> = [];
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) return pts;
+    for (let i = 0; i <= count; i++) {
+      const x = from + ((to - from) * i) / count;
+      const y = ev(expr, { x });
+      if (Number.isFinite(y)) pts.push([x, y]);
+      else if (pts.length > 1) {
+        // Break the stroke at a non-finite hole by moving on; tiny gaps are acceptable here.
+        pts.push([NaN, NaN]);
+      }
+    }
+    return pts;
+  }
+
+  function splitFinitePolylines(points: Array<[number, number]>, sx: (x: number) => number, sy: (y: number) => number): string[] {
+    const lines: string[] = [];
+    let current: string[] = [];
+    for (const [x, y] of points) {
+      if (!finitePoint(x, y)) {
+        if (current.length > 1) lines.push(current.join(' L '));
+        current = [];
+        continue;
+      }
+      const px = sx(x);
+      const py = sy(y);
+      if (!finitePoint(px, py)) {
+        if (current.length > 1) lines.push(current.join(' L '));
+        current = [];
+        continue;
+      }
+      current.push(`${current.length === 0 ? 'M' : ''}${px.toFixed(1)} ${py.toFixed(1)}`);
+    }
+    if (current.length > 1) lines.push(current.join(' L '));
+    return lines;
+  }
+
+  let model = $derived.by(() => {
+    const shapes: RenderShape[] = [];
+    const labels: RenderLabel[] = [];
+    const visible = (el: DiagramElement) => !el.id || visibleIds === null || visibleIds.has(el.id);
+    const addLabel = (
+      key: string,
+      x: number,
+      y: number,
+      value: string,
+      opts: { anchor?: 'start' | 'middle' | 'end'; color?: string; size?: number; weight?: number; maskable?: boolean } = {}
+    ) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const masked = labelsHidden && (opts.maskable ?? true) && !revealedLabels.has(key);
+      labels.push({
+        key,
+        x,
+        y,
+        text: masked ? '？' : value,
+        anchor: opts.anchor ?? 'start',
+        color: opts.color,
+        size: opts.size ?? 11,
+        weight: opts.weight,
+        masked
+      });
+    };
+
+    const plot = spec.type === 'plot';
+    const view = spec.view;
+
+    // Grid & axes for plot diagrams.
+    if (plot) {
+      const gridColor = 'var(--rule, #d9ddd7)';
+      if (view.grid) {
+        for (let i = 1; i <= 3; i++) {
+          const t = i / 4;
+          const gx = mapper.left + mapper.width * t;
+          const gy = mapper.top + mapper.height * t;
+          shapes.push({ key: `grid-v-${i}`, kind: 'line', x1: gx, y1: mapper.top, x2: gx, y2: mapper.top + mapper.height, stroke: gridColor, strokeWidth: 0.7, opacity: 0.55 });
+          shapes.push({ key: `grid-h-${i}`, kind: 'line', x1: mapper.left, y1: gy, x2: mapper.left + mapper.width, y2: gy, stroke: gridColor, strokeWidth: 0.7, opacity: 0.55 });
+        }
+      }
+      const showZeroX = view.yMin <= 0 && view.yMax >= 0;
+      const showZeroY = view.xMin <= 0 && view.xMax >= 0;
+      const axisColor = 'var(--ink-3, #667085)';
+      const yAxisX = showZeroY ? mapper.sx(0) : mapper.left;
+      const xAxisY = showZeroX ? mapper.sy(0) : mapper.top + mapper.height;
+      shapes.push({ key: 'axis-y', kind: 'line', x1: yAxisX, y1: mapper.top, x2: yAxisX, y2: mapper.top + mapper.height, stroke: axisColor, strokeWidth: 1 });
+      shapes.push({ key: 'axis-x', kind: 'line', x1: mapper.left, y1: xAxisY, x2: mapper.left + mapper.width, y2: xAxisY, stroke: axisColor, strokeWidth: 1 });
+      // Sparse ticks with values on the x/y axes.
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        const xVal = view.xMin + (view.xMax - view.xMin) * t;
+        const yVal = view.yMin + (view.yMax - view.yMin) * t;
+        const px = mapper.left + mapper.width * t;
+        const py = mapper.top + mapper.height * (1 - t);
+        shapes.push({ key: `tick-x-${i}`, kind: 'line', x1: px, y1: xAxisY - 3, x2: px, y2: xAxisY + 3, stroke: axisColor, strokeWidth: 1 });
+        shapes.push({ key: `tick-y-${i}`, kind: 'line', x1: yAxisX - 3, y1: py, x2: yAxisX + 3, y2: py, stroke: axisColor, strokeWidth: 1 });
+        addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false });
+        addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false });
+      }
+      if (view.xLabel) addLabel('view-x-label', mapper.left + mapper.width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false });
+      if (view.yLabel) addLabel('view-y-label', yAxisX + 7, mapper.top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false });
+    }
+
+    // Pre-compute graph node positions so edges can reference them.
+    const nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string }>();
+    if (!plot) {
+      const nodes = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'node' }> => el.kind === 'node');
+      const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
+      nodes.forEach((node, index) => {
+        const x = node.x === undefined ? (index % cols) * (100 / Math.max(1, cols)) + 100 / Math.max(1, cols) / 2 : ev(node.x);
+        const y = node.y === undefined ? 100 - (Math.floor(index / cols) * (100 / Math.max(1, Math.ceil(nodes.length / cols))) + 20) : ev(node.y);
+        nodePositions.set(node.id, {
+          x,
+          y,
+          shape: node.shape ?? 'box',
+          color: node.color ?? 'accent',
+          label: text(node.label)
+        });
+      });
+    }
+
+    const elements = spec.elements;
+    for (let index = 0; index < elements.length; index++) {
+      const el = elements[index];
+      if (!visible(el)) continue;
+      const key = el.id ?? `el-${index}`;
+      const color = COLOR[el.color ?? 'accent'];
+
+      if (el.kind === 'point') {
+        const x = ev(el.x);
+        const y = ev(el.y);
+        if (!finitePoint(x, y)) continue;
+        const px = mapper.sx(x);
+        const py = mapper.sy(y);
+        shapes.push({
+          key,
+          kind: 'circle',
+          cx: px,
+          cy: py,
+          r: 4,
+          fill: el.hollow ? 'var(--surface, #fff)' : color,
+          stroke: color,
+          strokeWidth: 1.5
+        });
+        if (el.label) addLabel(`label-${key}`, px + 7, py - 6, text(el.label), { color });
+      } else if (el.kind === 'line') {
+        const fx = ev(el.from[0]);
+        const fy = ev(el.from[1]);
+        const tx = ev(el.to[0]);
+        const ty = ev(el.to[1]);
+        if (!finitePoint(fx, fy) || !finitePoint(tx, ty)) continue;
+        const a: [number, number] = [mapper.sx(fx), mapper.sy(fy)];
+        const b: [number, number] = [mapper.sx(tx), mapper.sy(ty)];
+        shapes.push({
+          key,
+          kind: 'line',
+          x1: a[0],
+          y1: a[1],
+          x2: b[0],
+          y2: b[1],
+          stroke: color,
+          strokeWidth: el.width ?? 1.5,
+          dashed: el.dashed
+        });
+        if (el.arrow) addLineArrow(shapes, key, a, b, color, el.arrow === 'both');
+        if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'middle', color });
+      } else if (el.kind === 'curve' || el.kind === 'region') {
+        if (el.kind === 'curve') {
+          const from = ev(el.from ?? view.xMin);
+          const to = ev(el.to ?? view.xMax);
+          if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+          const points = sampleCurve(el.expr, from, to);
+          const paths = splitFinitePolylines(points, mapper.sx, mapper.sy);
+          paths.forEach((d, i) => {
+            shapes.push({
+              key: paths.length > 1 ? `${key}-${i}` : key,
+              kind: 'path',
+              d,
+              stroke: color,
+              strokeWidth: el.width ?? 1.8,
+              dashed: el.dashed
+            });
+          });
+          if (el.label) {
+            const mid = points.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))[Math.floor(points.length / 2)];
+            const sample = mid ?? points.find(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+            if (sample) addLabel(`label-${key}`, mapper.sx(sample[0]), mapper.sy(sample[1]) - 7, text(el.label), { anchor: 'middle', color });
+          }
+          continue;
+        }
+        // Region: polygon from points, between (vertical) or betweenY (horizontal).
+        let polyPoints: Array<[number, number]> = [];
+        let centroid: [number, number] | null = null;
+        if (el.points) {
+          polyPoints = el.points.map(([xe, ye]) => [ev(xe), ev(ye)]);
+        } else if (el.between) {
+          const from = ev(el.between.from);
+          const to = ev(el.between.to);
+          if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) continue;
+          const top: Array<[number, number]> = [];
+          const bottom: Array<[number, number]> = [];
+          for (let i = 0; i <= 64; i++) {
+            const x = from + ((to - from) * i) / 64;
+            const yTop = ev(el.between.top, { x });
+            const yBottom = ev(el.between.bottom, { x });
+            if (Number.isFinite(yTop)) top.push([x, yTop]);
+            if (Number.isFinite(yBottom)) bottom.push([x, yBottom]);
+          }
+          polyPoints = [...top, ...bottom.reverse()];
+          const mid = top[Math.floor(top.length / 2)];
+          if (mid) centroid = [mapper.sx(mid[0]), mapper.sy((ev(el.between.top, { x: mid[0] }) + ev(el.between.bottom, { x: mid[0] })) / 2)];
+        } else if (el.betweenY) {
+          const from = ev(el.betweenY.from);
+          const to = ev(el.betweenY.to);
+          if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) continue;
+          const left: Array<[number, number]> = [];
+          const right: Array<[number, number]> = [];
+          for (let i = 0; i <= 64; i++) {
+            const y = from + ((to - from) * i) / 64;
+            const xLeft = ev(el.betweenY.left, { y });
+            const xRight = ev(el.betweenY.right, { y });
+            if (Number.isFinite(xLeft)) left.push([xLeft, y]);
+            if (Number.isFinite(xRight)) right.push([xRight, y]);
+          }
+          polyPoints = [...left, ...right.reverse()];
+          const mid = left[Math.floor(left.length / 2)];
+          if (mid) centroid = [mapper.sx((ev(el.betweenY.left, { y: mid[1] }) + ev(el.betweenY.right, { y: mid[1] })) / 2), mapper.sy(mid[1])];
+        }
+        const mapped = polyPoints.map(([x, y]) => [mapper.sx(x), mapper.sy(y)] as [number, number]).filter(([x, y]) => finitePoint(x, y));
+        if (mapped.length >= 3) {
+          shapes.push({
+            key,
+            kind: 'polygon',
+            points: pointsText(mapped),
+            fill: COLOR[el.fill ?? 'accent'],
+            stroke: el.color ? COLOR[el.color] : undefined,
+            opacity: el.opacity ?? 0.24
+          });
+          if (el.label) {
+            if (!centroid) {
+              const avg = mapped.reduce((acc, [x, y]) => [acc[0] + x, acc[1] + y], [0, 0]);
+              centroid = [avg[0] / mapped.length, avg[1] / mapped.length];
+            }
+            addLabel(`label-${key}`, centroid[0], centroid[1], text(el.label), { anchor: 'middle', color: color, weight: 600 });
+          }
+        }
+      } else if (el.kind === 'sector') {
+        const cx = ev(el.cx);
+        const cy = ev(el.cy);
+        const r = ev(el.r);
+        const innerR = el.innerR === undefined ? 0 : ev(el.innerR);
+        const start = ev(el.startAngle);
+        const end = ev(el.endAngle);
+        if (!finitePoint(cx, cy) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(innerR) || innerR < 0) continue;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start === end) continue;
+        const span = end - start;
+        const stepsCount = Math.min(72, Math.max(8, Math.ceil(Math.abs(span) / 5)));
+        const outer: Array<[number, number]> = [];
+        for (let i = 0; i <= stepsCount; i++) {
+          const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
+          outer.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+        }
+        const pts: Array<[number, number]> = [...outer];
+        if (innerR > 0) {
+          for (let i = stepsCount; i >= 0; i--) {
+            const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
+            pts.push([cx + innerR * Math.cos(angle), cy + innerR * Math.sin(angle)]);
+          }
+        } else {
+          pts.push([cx, cy]);
+        }
+        const mapped = pts.map(([x, y]) => [mapper.sx(x), mapper.sy(y)] as [number, number]).filter(([x, y]) => finitePoint(x, y));
+        if (mapped.length >= 3) {
+          shapes.push({
+            key,
+            kind: 'polygon',
+            points: pointsText(mapped),
+            fill: COLOR[el.fill ?? 'accent'],
+            stroke: el.color ? COLOR[el.color] : COLOR[el.fill ?? 'accent'],
+            opacity: el.opacity ?? 0.25,
+            strokeWidth: 1
+          });
+          if (el.label) {
+            const midAngle = ((start + span / 2) * Math.PI) / 180;
+            const midR = innerR > 0 ? (innerR + r) / 2 : r * 0.62;
+            addLabel(`label-${key}`, mapper.sx(cx + midR * Math.cos(midAngle)), mapper.sy(cy + midR * Math.sin(midAngle)), text(el.label), { anchor: 'middle', color });
+          }
+        }
+      } else if (el.kind === 'arc') {
+        const cx = ev(el.cx);
+        const cy = ev(el.cy);
+        const r = ev(el.r);
+        const start = ev(el.startAngle);
+        const end = ev(el.endAngle);
+        if (!finitePoint(cx, cy) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(start) || !Number.isFinite(end) || start === end) continue;
+        const span = end - start;
+        const stepsCount = Math.min(72, Math.max(8, Math.ceil(Math.abs(span) / 5)));
+        const pts: Array<[number, number]> = [];
+        for (let i = 0; i <= stepsCount; i++) {
+          const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
+          pts.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+        }
+        const mappedPreview = pts.map(([x, y]) => mapper.sx(x) + ',' + mapper.sy(y));
+        if (mappedPreview.length > 1) {
+          shapes.push({ key, kind: 'polyline', points: mappedPreview.join(' '), stroke: color, strokeWidth: el.width ?? 1.8, dashed: el.dashed });
+          if (el.label) {
+            const mid = pts[Math.floor(pts.length / 2)];
+            addLabel(`label-${key}`, mapper.sx(mid[0]), mapper.sy(mid[1]) - 7, text(el.label), { anchor: 'middle', color });
+          }
+        }
+      } else if (el.kind === 'label') {
+        const x = ev(el.x);
+        const y = ev(el.y);
+        if (!finitePoint(x, y)) continue;
+        const anchor = el.align === 'left' ? 'start' : el.align === 'right' ? 'end' : el.align === 'center' ? 'middle' : 'start';
+        addLabel(key, mapper.sx(x), mapper.sy(y), text(el.text), { anchor, color });
+      } else if (el.kind === 'seq') {
+        const n = el.items.length;
+        const x0 = el.x === undefined ? 0 : ev(el.x);
+        const y0 = el.y === undefined ? (view.yMin + view.yMax) / 2 : ev(el.y);
+        const cw = el.cellWidth === undefined ? 1 : ev(el.cellWidth);
+        const ch = el.cellHeight === undefined ? 0.8 : ev(el.cellHeight);
+        const loRaw = el.lo === undefined ? 0 : ev(el.lo);
+        const hiRaw = el.hi === undefined ? n - 1 : ev(el.hi);
+        const midRaw = el.mid === undefined ? NaN : ev(el.mid);
+        const lo = Number.isFinite(loRaw) ? Math.max(0, Math.min(n - 1, Math.floor(loRaw))) : 0;
+        const hi = Number.isFinite(hiRaw) ? Math.max(0, Math.min(n - 1, Math.floor(hiRaw))) : n - 1;
+        const mid = Number.isFinite(midRaw) ? Math.round(midRaw) : NaN;
+        if (!finitePoint(x0, y0) || !Number.isFinite(cw) || cw <= 0 || !Number.isFinite(ch) || ch <= 0) continue;
+        for (let i = 0; i < n; i++) {
+          const xa = mapper.sx(x0 + i * cw);
+          const xb = mapper.sx(x0 + (i + 1) * cw);
+          const ya = mapper.sy(y0 - ch / 2);
+          const yb = mapper.sy(y0 + ch / 2);
+          if (![xa, xb, ya, yb].every(Number.isFinite)) continue;
+          const active = lo <= hi && i >= lo && i <= hi;
+          shapes.push({
+            key: `${key}-cell-${i}`,
+            kind: 'rect',
+            x: Math.min(xa, xb) + 1.5,
+            y: Math.min(ya, yb) + 1.5,
+            width: Math.max(1, Math.abs(xb - xa) - 3),
+            height: Math.max(1, Math.abs(yb - ya) - 3),
+            fill: active ? 'var(--green-wash, #edf5f1)' : 'var(--surface, #fff)',
+            stroke: i === mid ? 'var(--accent, #2f7d65)' : active ? 'var(--ink-3, #667085)' : 'var(--rule, #d9ddd7)',
+            strokeWidth: i === mid ? 2.2 : 1,
+            opacity: active ? 1 : 0.45
+          });
+          addLabel(
+            `${key}-cell-label-${i}`,
+            (Math.min(xa, xb) + Math.max(xa, xb)) / 2,
+            (Math.min(ya, yb) + Math.max(ya, yb)) / 2 + 3,
+            formatDiagramNumber(ev(el.items[i])),
+            { anchor: 'middle', color: active ? 'var(--ink, #1d2420)' : 'var(--ink-3, #667085)', size: 11, weight: i === mid ? 700 : 500 }
+          );
+        }
+        if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0 + ch / 2) - 5, text(el.label), { anchor: 'start', color });
+      } else if (el.kind === 'node') {
+        const pos = nodePositions.get(el.id);
+        if (!pos) continue;
+        const px = mapper.sx(pos.x);
+        const py = mapper.sy(pos.y);
+        if (!finitePoint(px, py)) continue;
+        const nodeColor = COLOR[pos.color as DiagramColor] ?? color;
+        if (pos.shape === 'circle') {
+          shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 16, fill: 'var(--surface, #fff)', stroke: nodeColor, strokeWidth: 1.8 });
+        } else {
+          const labelLen = Array.from(pos.label).length;
+          const w = Math.max(34, Math.min(160, labelLen * 11 + 14));
+          shapes.push({ key, kind: 'rect', x: px - w / 2, y: py - 14, width: w, height: 28, fill: 'var(--surface, #fff)', stroke: nodeColor, strokeWidth: 1.8, opacity: 1 });
+        }
+        addLabel(`label-${key}`, px, py + 3.5, pos.label, { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 600 });
+      } else if (el.kind === 'edge') {
+        const a = nodePositions.get(el.from);
+        const b = nodePositions.get(el.to);
+        if (!a || !b) continue;
+        const ax = mapper.sx(a.x);
+        const ay = mapper.sy(a.y);
+        const bx = mapper.sx(b.x);
+        const by = mapper.sy(b.y);
+        if (!finitePoint(ax, ay) || !finitePoint(bx, by)) continue;
+        shapes.push({ key, kind: 'line', x1: ax, y1: ay, x2: bx, y2: by, stroke: color, strokeWidth: 1.5, dashed: el.dashed });
+        if (el.directed) addArrowHead(shapes, key, [ax, ay], [bx, by], color);
+        if (el.label) addLabel(`label-${key}`, (ax + bx) / 2, (ay + by) / 2 - 6, text(el.label), { anchor: 'middle', color });
+      }
+    }
+
+    return { shapes, labels };
+  });
+
+  // Draw the SVG imperatively from the validated model. Svelte's block updates inside inline SVG
+  // can drop newly added <text> nodes; a small action redraws shapes and labels atomically.
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgNode(tag: string): SVGElement {
+    return document.createElementNS(SVG_NS, tag);
+  }
+
+  function setAttr(node: SVGElement, name: string, value: string | number | undefined): void {
+    if (value !== undefined) node.setAttribute(name, String(value));
+  }
+
+  function drawDiagram(node: SVGElement, data: { shapes: RenderShape[]; labels: RenderLabel[] }): void {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    const background = svgNode('rect');
+    setAttr(background, 'x', 0);
+    setAttr(background, 'y', 0);
+    setAttr(background, 'width', W);
+    setAttr(background, 'height', H);
+    setAttr(background, 'rx', 10);
+    setAttr(background, 'fill', 'var(--surface, #fff)');
+    node.appendChild(background);
+    for (const shape of data.shapes) {
+      const el = svgNode(shape.kind);
+      setAttr(el, 'data-key', shape.key);
+      if (shape.kind === 'polygon' || shape.kind === 'polyline') {
+        setAttr(el, 'points', shape.points);
+        setAttr(el, 'fill', shape.kind === 'polygon' ? shape.fill : 'none');
+        setAttr(el, 'stroke', shape.stroke);
+        setAttr(el, 'stroke-width', shape.strokeWidth ?? (shape.kind === 'polyline' ? 1.5 : 1));
+        if (shape.kind === 'polyline') {
+          setAttr(el, 'stroke-linecap', 'round');
+          setAttr(el, 'stroke-linejoin', 'round');
+        }
+      } else if (shape.kind === 'path') {
+        setAttr(el, 'd', shape.d);
+        setAttr(el, 'fill', shape.fill ?? 'none');
+        setAttr(el, 'stroke', shape.stroke);
+        setAttr(el, 'stroke-width', shape.strokeWidth ?? 1.5);
+        setAttr(el, 'stroke-linecap', 'round');
+        setAttr(el, 'stroke-linejoin', 'round');
+      } else if (shape.kind === 'circle') {
+        setAttr(el, 'cx', shape.cx);
+        setAttr(el, 'cy', shape.cy);
+        setAttr(el, 'r', shape.r);
+        setAttr(el, 'fill', shape.fill);
+        setAttr(el, 'stroke', shape.stroke);
+        setAttr(el, 'stroke-width', shape.strokeWidth ?? 1.5);
+      } else if (shape.kind === 'rect') {
+        setAttr(el, 'x', shape.x);
+        setAttr(el, 'y', shape.y);
+        setAttr(el, 'width', shape.width);
+        setAttr(el, 'height', shape.height);
+        setAttr(el, 'rx', 4);
+        setAttr(el, 'fill', shape.fill);
+        setAttr(el, 'stroke', shape.stroke);
+        setAttr(el, 'stroke-width', shape.strokeWidth ?? 1);
+      } else if (shape.kind === 'line') {
+        setAttr(el, 'x1', shape.x1);
+        setAttr(el, 'y1', shape.y1);
+        setAttr(el, 'x2', shape.x2);
+        setAttr(el, 'y2', shape.y2);
+        setAttr(el, 'stroke', shape.stroke);
+        setAttr(el, 'stroke-width', shape.strokeWidth ?? 1.5);
+        setAttr(el, 'stroke-linecap', 'round');
+      }
+      if (shape.dashed) setAttr(el, 'stroke-dasharray', '5 4');
+      if (shape.opacity !== undefined) setAttr(el, 'opacity', shape.opacity);
+      node.appendChild(el);
+    }
+    for (const label of data.labels) {
+      const el = svgNode('text');
+      setAttr(el, 'x', label.x);
+      setAttr(el, 'y', label.y);
+      setAttr(el, 'text-anchor', label.anchor);
+      setAttr(el, 'fill', label.color ?? 'var(--ink, #1d2420)');
+      setAttr(el, 'font-size', label.size ?? 11);
+      setAttr(el, 'font-weight', label.weight ?? 500);
+      if (label.masked) el.setAttribute('class', 'masked');
+      el.textContent = label.text;
+      node.appendChild(el);
+    }
+  }
+
+  function diagramSvg(node: SVGElement, initial: { shapes: RenderShape[]; labels: RenderLabel[] }) {
+    drawDiagram(node, initial);
+    return {
+      update(next: { shapes: RenderShape[]; labels: RenderLabel[] }) {
+        drawDiagram(node, next);
+      }
+    };
+  }
+
+  function toggleLabels() {
+    labelsHidden = !labelsHidden;
+    revealedLabels = new Set();
+  }
+
+  function goStep(next: number) {
+    const clamped = Math.max(0, Math.min(spec.steps.length - 1, next));
+    stepIndex = clamped;
+    paramValues = paramsForStep(clamped);
+    labelsHidden = labelHiddenForStep(clamped);
+    revealedLabels = new Set();
+  }
+
+  function setParam(id: string, raw: string) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    paramValues = { ...paramValues, [id]: value };
+  }
+
+  function reset() {
+    zoomed = false;
+    goStep(stepIndex);
+  }
+
+  function reducedMotion(): boolean {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function togglePlay() {
+    if (playing) {
+      playing = false;
+      return;
+    }
+    if (reducedMotion()) {
+      // Respect reduced-motion: advance one step without running an animation loop.
+      if (stepIndex < spec.steps.length - 1) goStep(stepIndex + 1);
+      return;
+    }
+    playing = true;
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!hasSteps) return;
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      goStep(stepIndex + 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      goStep(stepIndex - 1);
+    } else if (event.key === ' ') {
+      event.preventDefault();
+      togglePlay();
+    }
+  }
+
+  function diagramKeyboard(node: HTMLElement) {
+    node.tabIndex = 0;
+    node.setAttribute('role', 'group');
+    node.addEventListener('keydown', handleKeydown);
+    return {
+      destroy() {
+        node.removeEventListener('keydown', handleKeydown);
+      }
+    };
+  }
+
+  $effect(() => {
+    if (!playing) return;
+    if (!hasSteps) return;
+    const timer = setInterval(() => {
+      if (stepIndex >= spec.steps.length - 1) {
+        playing = false;
+        return;
+      }
+      goStep(stepIndex + 1);
+    }, 1700);
+    return () => clearInterval(timer);
+  });
+
+  $effect(() => {
+    if (!zoomed) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') zoomed = false;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+</script>
+
+{#snippet figure()}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <svg
+    class="diagram-svg"
+    viewBox={`0 0 ${W} ${H}`}
+    role="img"
+    aria-label={spec.title ?? '教学示意图'}
+    use:diagramSvg={model}
+  ></svg>
+{/snippet}
+
+<div
+  class="diagram-block"
+  class:is-compact={compact}
+  class:is-zoomed={zoomed}
+  aria-label={spec.title ? `交互图形：${spec.title}` : '交互图形'}
+  use:diagramKeyboard
+>
+  <div class="diagram-head">
+    {#if spec.title}<strong class="diagram-title">{spec.title}</strong>{:else}<span></span>{/if}
+    <div class="diagram-zoom-buttons">
+      {#if !zoomed}
+        <button type="button" class="diagram-btn" onclick={() => (zoomed = true)}>放大</button>
+      {/if}
+      <button type="button" class="diagram-btn" onclick={reset}>复位</button>
+    </div>
+  </div>
+
+  {#if spec.predict}
+    <p class="diagram-predict"><span>先想一想：</span>{spec.predict}</p>
+  {/if}
+
+  <figure class="diagram-figure">
+    {@render figure()}
+  </figure>
+
+  {#if needsControls}
+    <div class="diagram-controls">
+      {#if spec.params.some((p) => p.interactive !== false)}
+        <div class="diagram-params">
+          {#each spec.params.filter((p) => p.interactive !== false) as param (param.id)}
+            <label class="diagram-param">
+              <span class="diagram-param-label">{param.label}</span>
+              <input
+                type="range"
+                min={param.min}
+                max={param.max}
+                step={param.step ?? (param.max - param.min) / 100}
+                value={paramValues[param.id] ?? param.value}
+                aria-label={param.label}
+                oninput={(event) => setParam(param.id, event.currentTarget.value)}
+              />
+              <span class="diagram-param-value">{formatDiagramNumber(paramValues[param.id] ?? param.value)}{param.unit ?? ''}</span>
+            </label>
+          {/each}
+        </div>
+      {/if}
+
+      {#if hasSteps}
+        <div class="diagram-steps">
+          <button type="button" class="diagram-btn" disabled={stepIndex <= 0} onclick={() => goStep(stepIndex - 1)}>上一步</button>
+          <button type="button" class="diagram-btn" aria-pressed={playing} onclick={togglePlay}>
+            {playing ? '暂停' : '播放'}
+          </button>
+          <button type="button" class="diagram-btn" disabled={stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepIndex + 1)}>下一步</button>
+          <span class="diagram-step-count">第 {stepIndex + 1}/{spec.steps.length} 步</span>
+        </div>
+        <p class="diagram-step-text" role="status">{spec.steps[stepIndex].label}</p>
+        {#if spec.steps[stepIndex].detail}
+          <p class="diagram-step-detail">{spec.steps[stepIndex].detail}</p>
+        {/if}
+      {/if}
+
+      {#if hasLabels}
+        <div class="diagram-label-controls">
+          <button type="button" class="diagram-btn" aria-pressed={!labelsHidden} onclick={toggleLabels}>
+            {labelsHidden ? '揭晓标注' : '隐藏标注'}
+          </button>
+          <span class="diagram-hint-small">隐藏后先自己回忆，再点揭晓核对</span>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  {#if zoomed}
+    <div
+      class="diagram-zoom-layer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={spec.title ? `放大的图形：${spec.title}` : '放大的图形'}
+      onclick={(event) => {
+        if (event.target === event.currentTarget) zoomed = false;
+      }}
+      onkeydown={(event) => {
+        if (event.key === 'Escape') zoomed = false;
+      }}
+      tabindex="-1"
+    >
+      <div class="diagram-zoom-card">
+        <div class="diagram-head">
+          <strong class="diagram-title">{spec.title ?? '图形'}</strong>
+          <div class="diagram-zoom-buttons">
+            <button type="button" class="diagram-btn" onclick={() => (zoomed = false)}>复位</button>
+            <button type="button" class="diagram-btn" onclick={() => (zoomed = false)}>关闭</button>
+          </div>
+        </div>
+        <figure class="diagram-figure is-zoom">
+          {@render figure()}
+        </figure>
+        {#if hasSteps}
+          <p class="diagram-step-text">{spec.steps[stepIndex].label}</p>
+          <div class="diagram-steps">
+            <button type="button" class="diagram-btn" disabled={stepIndex <= 0} onclick={() => goStep(stepIndex - 1)}>上一步</button>
+            <button type="button" class="diagram-btn" aria-pressed={playing} onclick={togglePlay}>
+              {playing ? '暂停' : '播放'}
+            </button>
+            <button type="button" class="diagram-btn" disabled={stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepIndex + 1)}>下一步</button>
+            <span class="diagram-step-count">第 {stepIndex + 1}/{spec.steps.length} 步</span>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .diagram-block {
+    position: relative;
+    margin: 0.85em 0;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow: visible;
+    outline: none;
+  }
+
+  .diagram-block:focus-visible {
+    border-color: var(--accent, #2f7d65);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #2f7d65) 18%, transparent);
+  }
+
+  .diagram-block.is-compact {
+    padding: 8px;
+  }
+
+  .diagram-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .diagram-title {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .diagram-zoom-buttons {
+    display: inline-flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .diagram-btn {
+    border: 1px solid var(--rule);
+    background: var(--paper, #f7f5ef);
+    color: var(--ink-2);
+    border-radius: 7px;
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.4;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .diagram-btn:hover:not(:disabled) {
+    background: var(--green-wash, #edf5f1);
+    color: var(--green-800, #1e5c47);
+  }
+
+  .diagram-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .diagram-btn[aria-pressed='true'] {
+    border-color: color-mix(in srgb, var(--accent, #2f7d65) 40%, transparent);
+    background: var(--green-wash, #edf5f1);
+    color: var(--green-800, #1e5c47);
+  }
+
+  .diagram-predict {
+    margin: 0;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--surface-subtle, #f6f4ee);
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .diagram-predict span {
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .diagram-figure {
+    margin: 0;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .diagram-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    font-family: var(--sans, system-ui, sans-serif);
+    overflow: hidden;
+  }
+
+  .diagram-svg :global(text) {
+    user-select: none;
+  }
+
+  .diagram-svg :global(text.masked) {
+    font-weight: 700;
+    fill: var(--ink-3, #667085);
+  }
+
+  .diagram-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .diagram-params {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .diagram-param {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    min-width: 0;
+  }
+
+  .diagram-param-label {
+    white-space: nowrap;
+    font-weight: 550;
+  }
+
+  .diagram-param input[type='range'] {
+    width: 100%;
+    min-width: 0;
+    accent-color: var(--accent, #2f7d65);
+  }
+
+  .diagram-param-value {
+    min-width: 44px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .diagram-steps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .diagram-step-count {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .diagram-step-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
+  .diagram-step-detail {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+
+  .diagram-label-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .diagram-hint-small {
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .diagram-zoom-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(15, 23, 20, 0.42);
+    backdrop-filter: blur(4px);
+  }
+
+  .diagram-zoom-card {
+    width: min(94vw, 980px);
+    max-height: 92vh;
+    overflow: auto;
+    border-radius: 18px;
+    background: var(--card, #fff);
+    border: 1px solid var(--rule);
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.4);
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .diagram-figure.is-zoom .diagram-svg {
+    max-height: 70vh;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 520px) {
+    .diagram-param {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .diagram-param-label {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .diagram-block,
+    .diagram-btn {
+      transition: none;
+    }
+  }
+</style>

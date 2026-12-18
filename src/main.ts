@@ -10,7 +10,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/glass.css';
 import './styles/material.css';
-import { restoreGateways } from './lib';
+import { autoClaimGatewayCheckins, ensureBetaDefaultProvider, restoreGateways } from './lib';
 import { mount } from 'svelte';
 import { initTheme } from './components/theme';
 import { initOffline } from './components/offline.svelte';
@@ -18,7 +18,10 @@ import App from './App.svelte';
 
 initTheme();
 initOffline();
-void restoreGateways();
+ensureBetaDefaultProvider();
+void restoreGateways()
+  .then(() => autoClaimGatewayCheckins())
+  .catch(() => {});
 
 const app = mount(App, { target: document.getElementById('app')! });
 

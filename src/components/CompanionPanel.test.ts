@@ -26,7 +26,23 @@ const api = vi.hoisted(() => {
     answerFlags: vi.fn(async (ids: string[]) =>
       Object.fromEntries(ids.map((id) => [id, { notUnderstood: false }]))
     ),
+    addRecallToReview: vi.fn(async () => ({ card: { id: 'card-1' }, created: true, item: { id: 'item-1' } })),
+    buildRecallOutline: vi.fn(() => []),
+    buildRecallPractice: vi.fn(() => []),
     chatMessageToFlashcard: vi.fn(async () => ({})),
+    checkRecallAnswer: vi.fn(() => ({ ok: false, missing: [], hint: '' })),
+    deriveRecallClue: vi.fn(() => '线索'),
+    findRecallSuggestion: vi.fn(async () => undefined),
+    getRecallItemForSource: vi.fn(async () => undefined),
+    listRecallItems: vi.fn(async () => []),
+    onRecallChanged: vi.fn(() => () => {}),
+    recallCandidatesFromMessages: vi.fn(() => []),
+    recallClueOptions: vi.fn(() => ['线索']),
+    recallSourceFromItem: vi.fn(() => ({ kind: 'answer', content: '' })),
+    recallTransferPrompt: vi.fn(() => '换个条件'),
+    removeRecallItem: vi.fn(async () => {}),
+    saveRecallItem: vi.fn(async () => ({ id: 'item-1', clue: '线索', question: '问题' })),
+    updateRecallItem: vi.fn(async () => undefined),
     createChatSession: vi.fn(async (_input: Record<string, unknown>): Promise<Record<string, unknown>> => ({
       id: 's1',
       spaceId: 'sp1',
@@ -58,6 +74,11 @@ const api = vi.hoisted(() => {
       answerId: id
     })),
     setAnswerNotUnderstood: vi.fn(async () => undefined),
+    withdrawChatMessage: vi.fn(async (messageId: string) => ({
+      removedMessageIds: [messageId],
+      removedSessionIds: [],
+      removedInquiryIds: []
+    })),
     sendChatMessageStream: vi.fn(
       async (_params: { content: string; lessonId?: string; [key: string]: unknown }): Promise<void> => {}
     )
@@ -104,6 +125,119 @@ afterEach(() => {
   app = null;
   document.body.innerHTML = '';
   localStorage.clear();
+});
+
+describe('CompanionPanel retry and withdraw-edit', () => {
+  const findButton = (label: string, root: ParentNode = document) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.replace(/\s+/g, ' ').trim() === label
+    );
+  const session = {
+    id: 's1',
+    spaceId: 'sp1',
+    lessonId: 'l1',
+    title: '会话',
+    sourceMode: 'chat',
+    createdAt: 1,
+    updatedAt: 2
+  };
+
+  function mountCompanion() {
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'AI 伴学',
+        spaceId: 'sp1',
+        lessonId: 'l1',
+        sessionTitle: '高等数学 · 第 3 讲 极限',
+        emptyHint: '旧提示'
+      }
+    });
+  }
+
+  function mockWithdraw() {
+    api.withdrawChatMessage.mockImplementation(async (messageId: string) => {
+      const index = rows.findIndex((row) => row.id === messageId);
+      const removed = index >= 0 ? rows.slice(index) : [];
+      rows = index >= 0 ? rows.slice(0, index) : rows;
+      return {
+        removedMessageIds: removed.map((row) => row.id),
+        removedSessionIds: [],
+        removedInquiryIds: []
+      };
+    });
+  }
+
+  it('shows 重新发送 under a failed sent message and retries in place', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    mockWithdraw();
+    let attempts = 0;
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      attempts++;
+      if (attempts === 1) {
+        rows = [{ id: 'u1', sessionId: 's1', role: 'user', content: params.content, createdAt: 10 }];
+        throw new api.AiError('network', 'AI 服务暂时不可用，请稍后再试');
+      }
+      rows = [
+        { id: 'u2', sessionId: 's1', role: 'user', content: params.content, createdAt: 20 },
+        { id: 'a2', sessionId: 's1', role: 'assistant', content: '重新发送后的伴学回答。', createdAt: 21 }
+      ];
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    textarea.value = '讲讲抛体运动';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('发送')!.click();
+
+    await vi.waitFor(() => expect(document.querySelector('.user-message-actions.is-failed')).not.toBeNull());
+    const retry = findButton('重新发送', document.querySelector('.user-message-actions.is-failed')!);
+    expect(retry).toBeTruthy();
+    retry!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(2));
+    expect(api.withdrawChatMessage).toHaveBeenCalledWith('u1');
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    expect(document.querySelectorAll('.assistant-content')).toHaveLength(1);
+    expect(document.querySelector('.user-message-actions.is-failed')).toBeNull();
+  });
+
+  it('withdraws a question for editing, removes the old answer, and shows the edited replacement', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '旧问题', createdAt: 1 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '旧伴学回答', createdAt: 2 }
+    ];
+    mockWithdraw();
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; sessionId?: string }) => {
+      rows = [
+        ...rows,
+        { id: 'u-new', sessionId: 's1', role: 'user', content: params.content, createdAt: 50 },
+        { id: 'a-new', sessionId: 's1', role: 'assistant', content: '修改后的伴学新回答。', createdAt: 51 }
+      ];
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    const edit = findButton('撤回修改', document.querySelector('.user-message-actions')!);
+    expect(edit).toBeTruthy();
+    edit!.click();
+    await vi.waitFor(() => expect(api.withdrawChatMessage).toHaveBeenCalledWith('u1'));
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLTextAreaElement>('.composer-input')!.value).toBe('旧问题')
+    );
+    expect(document.querySelector('.assistant-content')).toBeNull();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    textarea.value = '修改后的新问题';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('发送')!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe('修改后的新问题');
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    expect(document.querySelectorAll('.assistant-content')).toHaveLength(1);
+    expect(document.querySelector('.user-text')?.textContent).toBe('修改后的新问题');
+  });
 });
 
 describe('CompanionPanel welcome', () => {
@@ -229,5 +363,51 @@ describe('CompanionPanel welcome', () => {
     expect(document.querySelector('.welcome-bubble')).toBeNull();
     await settle();
     expect(document.body.textContent).not.toContain('「高数期末」');
+  });
+
+  it('collapses the answer for 考考我, supports 回忆选中 and keeps normal chat after closing', async () => {
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '熵为什么增加？', createdAt: 1 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '孤立系统中熵总是增加。', createdAt: 2 }
+    ];
+    api.listChatSessions.mockResolvedValue([
+      { id: 's1', spaceId: 'sp1', lessonId: 'l1', title: '会话', sourceMode: 'chat', createdAt: 1, updatedAt: 2 }
+    ]);
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'AI 伴学',
+        spaceId: 'sp1',
+        lessonId: 'l1',
+        selection: '函数在区间上一致连续的定义说明',
+        sessionTitle: '高等数学 · 第 3 讲 极限',
+        emptyHint: '旧提示'
+      }
+    });
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    const quiz = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.trim() === '考考我'
+    );
+    expect(quiz).toBeTruthy();
+    quiz!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).not.toBeNull());
+    expect(document.querySelector('.assistant-content')).toBeNull();
+    expect(document.body.textContent).toContain('不看上面的解释');
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
+
+    const close = document.querySelector<HTMLButtonElement>('.recall-panel button[aria-label="关闭回忆面板"]');
+    expect(close).toBeTruthy();
+    close!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).toBeNull());
+    expect(document.querySelector('.assistant-content')).not.toBeNull();
+
+    const recallSelection = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.trim() === '回忆选中'
+    );
+    expect(recallSelection).toBeTruthy();
+    recallSelection!.click();
+    await vi.waitFor(() => expect(document.querySelector('.recall-panel')).not.toBeNull());
+    expect(document.body.textContent).toContain('试着回忆');
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
   });
 });

@@ -3,7 +3,7 @@ import { seedCourses } from '../study-fixture';
 import { db } from '../db';
 import { addLessonAssets,createLesson,getLessonAssetBlob,listLessonAssets,deleteLesson } from '../lessons';
 import { listTrashItems,purgeTrashItem,restoreTrashItem } from '../trash';
-import { transcribeLessonAudio } from '../local-ai';
+import { transcribeAudioBlob, transcribeLessonAudio } from '../local-ai';
 import { retrieveCompanionEvidence } from '../evidence';
 import { list } from './packs';
 import { run } from './runner';
@@ -88,6 +88,31 @@ it('stops before saving on cancellation, rolls back replacement and records genu
   expect(await db.lessonAssets.get(audio.id)).toMatchObject({processState:'failed',processError:'模型加载失败'});
   expect(await db.lessonAssets.get(old.id)).toEqual(old);
   expect(await db.lessonAssets.count()).toBe(3);
+});
+
+it('transcribes a microphone clip locally into plain text without saving a lesson asset', async () => {
+  const stages: string[] = [];
+  vi.mocked(run).mockImplementation(async (pack, payload, _signal, onEvent) => {
+    expect(pack).toBe('asr-small');
+    expect(payload).toMatchObject({ language: 'en', terms: [] });
+    onEvent?.(new MessageEvent('message', { data: { stage: 'transcribing', done: 1, total: 1 } }), {} as Worker);
+    return '[00:00] Hello there\n[00:03] second line';
+  });
+  const blob = new Blob([new Uint8Array(64)], { type: 'audio/wav' });
+  const text = await transcribeAudioBlob(blob, {
+    language: 'en',
+    onProgress: (p) => stages.push(p.stage)
+  });
+  expect(text).toBe('Hello there second line');
+  expect(stages).toEqual(['loading-model', 'transcribing', 'saving']);
+  expect(await db.lessonAssets.count()).toBe(0);
+
+  vi.mocked(list).mockResolvedValue([]);
+  await expect(transcribeAudioBlob(blob)).rejects.toThrow('安装');
+  vi.mocked(list).mockResolvedValue([
+    { pack: 'asr-base', modelId: 'base', sizeBytes: 1, state: 'installed' }
+  ]);
+  await expect(transcribeAudioBlob(new Blob([]))).rejects.toThrow('没有录到声音');
 });
 
 it('resamples stereo PCM, detects invalid durations, chunks with two-second seams and deduplicates',async()=>{

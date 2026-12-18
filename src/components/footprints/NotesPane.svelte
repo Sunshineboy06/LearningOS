@@ -25,6 +25,9 @@
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import VoiceInputButton from '../VoiceInputButton.svelte';
+  import { triggerVoiceShortcut } from '../voiceShortcut';
+  import { insertDictatedText } from '../dictation';
   import { shortDate } from './labels';
 
   interface Props {
@@ -51,6 +54,7 @@
   let editing = $state(false);
   let draftTitle = $state('');
   let draftBody = $state('');
+  let bodyEl = $state<HTMLTextAreaElement | null>(null);
   let linkSuggestions = $state<NoteLinkSuggestion[]>([]);
 
   async function refresh() {
@@ -174,15 +178,20 @@
 </script>
 
 {#if current}
-  <div class="note-view">
+  <div class="note-view" data-voice-scope>
     <button type="button" class="back" onclick={() => onNavigate('/footprints?tab=notes')}><Icon name="back" size={14} />知识库</button>
     {#if editing}
       <input class="v-input title-input" bind:value={draftTitle} aria-label="标题" />
       <div class="v-split">
-        <textarea class="v-input body-input" bind:value={draftBody} aria-label="正文（Markdown + LaTeX）" placeholder="支持 Markdown 和 $LaTeX$ 公式"></textarea>
-        <div class="preview"><SafeMarkdown source={draftBody} /></div>
+        <textarea bind:this={bodyEl} onkeydown={(e) => triggerVoiceShortcut(e, bodyEl)} class="v-input body-input" bind:value={draftBody} aria-label="正文（Markdown + LaTeX）" placeholder="支持 Markdown 和 $LaTeX$ 公式"></textarea>
+        <div class="preview"><SafeMarkdown source={draftBody} diagrams={true} /></div>
       </div>
       <div class="v-actions">
+        <VoiceInputButton
+          language="zh"
+          title="语音输入正文"
+          onText={(t) => void insertDictatedText(bodyEl, draftBody, (v) => (draftBody = v), t)}
+        />
         <button type="button" class="btn btn-primary btn-sm" onclick={save}>保存</button>
         <button type="button" class="btn btn-sm btn-ghost" onclick={() => (editing = false)}>取消</button>
       </div>
@@ -210,7 +219,7 @@
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
       {#if notice}<p class="v-hint" role="status">{notice}</p>{/if}
       <article class="note-body">
-        {#if current.markdown.trim()}<SafeMarkdown source={current.markdown} />{:else}<p class="v-hint">还是空的，点「编辑」开始写。</p>{/if}
+        {#if current.markdown.trim()}<SafeMarkdown source={current.markdown} diagrams={true} />{:else}<p class="v-hint">还是空的，点「编辑」开始写。</p>{/if}
       </article>
 
       {#if current.sources.length > 0}
@@ -291,7 +300,7 @@
               <button type="button" class="btn btn-sm btn-primary" onclick={() => applyNoteProposal(p.id)}><Icon name="check" size={16} />确认补充</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => dismissNoteProposal(p.id)}>不要</button>
             </div>
-            <div class="preview small"><SafeMarkdown source={p.appendMarkdown} compact={true} /></div>
+            <div class="preview small"><SafeMarkdown source={p.appendMarkdown} compact={true} diagrams={true} /></div>
           </li>
         {/each}
       </ul>

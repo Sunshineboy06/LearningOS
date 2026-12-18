@@ -1,6 +1,7 @@
 import { gatewayProviders, isProviderUsable } from './gateway';
 import { db } from './db';
 import { providersChanged } from './events';
+import { betaDefaultDeepSeekKey, isBetaBuild } from './beta-env';
 import type {
   AiBudgetConfig,
   AiBudgetUsage,
@@ -14,6 +15,8 @@ export const LEGACY_AI_STORAGE_KEY = 'lo.ai';
 const PROVIDERS_STORAGE_KEY = 'lo.ai.providers';
 const BUDGET_STORAGE_KEY = 'lo.ai.budget';
 const LEGACY_PROVIDER_ID = 'default';
+const BETA_DEFAULT_PROVIDER_ID = 'beta-deepseek-default';
+const BETA_DEFAULT_SEEDED_KEY = 'lo.betaDefaultProvider';
 
 export const onProvidersChanged = providersChanged.subscribe;
 
@@ -391,6 +394,40 @@ export function resolveAiProvider(preferredId?: string, feature?: AiFeatureKind)
     };
   }
   return null;
+}
+
+/**
+ * Beta test builds ship with a default DeepSeek provider so acceptance testing can exercise
+ * AI features immediately. The key is injected only by Vite mode "beta" from a git-ignored
+ * local env file; formal builds have no key and this function does nothing.
+ */
+export function ensureBetaDefaultProvider(): AiProviderConfig | null {
+  const apiKey = betaDefaultDeepSeekKey();
+  if (!isBetaBuild() || !apiKey) return null;
+  try {
+    if (localStorage.getItem(BETA_DEFAULT_SEEDED_KEY) === '1') return null;
+    localStorage.setItem(BETA_DEFAULT_SEEDED_KEY, '1');
+  } catch {
+    return null;
+  }
+  if (manualProviders().length > 0 || readLegacySettingsRaw()?.apiKey?.trim()) return null;
+  return saveAiProvider({
+    id: BETA_DEFAULT_PROVIDER_ID,
+    label: 'DeepSeek（Beta 默认）',
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiKey,
+    model: 'deepseek-chat',
+    enabled: true,
+    isDefault: true
+  });
+}
+
+/** True when the user has a usable AI configuration of their own (not just the Beta default). */
+export function hasUserConfiguredAi(): boolean {
+  const providers = listAiProviders();
+  if (providers.some((p) => p.id !== BETA_DEFAULT_PROVIDER_ID && isProviderUsable(p))) return true;
+  const stored = readStoredProviders();
+  return (stored === null || stored.length === 0) && Boolean(readLegacySettingsRaw()?.apiKey?.trim());
 }
 
 /**

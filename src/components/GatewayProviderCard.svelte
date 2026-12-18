@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import GlassSelect from './GlassSelect.svelte';
   import { onMount } from 'svelte';
   import {
     listGatewayAccounts, startGatewayLogin, pollGatewayLogin, logoutGateway,
@@ -31,6 +32,8 @@
   let alive = true;
   const message = (e: unknown) => e instanceof Error ? e.message : '操作失败，请稍后重试';
   let total = $derived(credits?.wallets.reduce((n,w) => n + Math.max(0,w.total),0) ?? 0);
+  let modelOptions = $derived(models.map((entry) => ({ value: entry.id, label: entry.name })));
+  let modelLabel = $derived(models.find((entry) => entry.id === model)?.name ?? model);
 
   async function run(label: string, job: () => Promise<void>) {
     if (busy) return;
@@ -60,6 +63,20 @@
       if (result.pending) { timer = setTimeout(poll, 3000); return; }
       authUrl = '';
       await run('正在同步账号', refresh);
+      // First login of the day: claim the daily points immediately instead of waiting for the next launch.
+      if (alive && checkin && !account?.enterprise) {
+        try {
+          const claimed = await claimGatewayCheckin(id);
+          if (claimed.ok && !claimed.already) {
+            notice = claimed.message + (claimed.points ? '，获得 ' + claimed.points + ' 积分' : '');
+          } else if (claimed.already) {
+            notice = claimed.message || '今天已签到';
+          }
+          credits = await getGatewayCredits(id);
+        } catch {
+          // Manual check-in stays available in the card.
+        }
+      }
     } catch (e) { authUrl = ''; error = message(e); }
   }
   async function login() {
@@ -97,7 +114,23 @@
   }
   onMount(() => {
     void run('正在检测本机网关', refresh);
-    return () => { alive = false; clearTimeout(timer); };
+    const onAutoCheckin = (event: Event) => {
+      const results = (event as CustomEvent).detail as
+        | Array<{ provider: string; ok: boolean; already?: boolean; points?: number; message?: string }>
+        | undefined;
+      const mine = results?.find((r) => r.provider === id && r.ok);
+      if (!mine) return;
+      if (!mine.already && mine.message) {
+        notice = `${mine.message}${mine.points ? '，获得 ' + mine.points + ' 积分' : ''}`;
+      }
+      void getGatewayCredits(id).then((value) => (credits = value)).catch(() => {});
+    };
+    window.addEventListener('lo:gateway-checkin', onAutoCheckin);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      window.removeEventListener('lo:gateway-checkin', onAutoCheckin);
+    };
   });
 </script>
 
@@ -122,11 +155,22 @@
   {#if account?.loggedIn}
     {#if models.length}
       <div class="row">
-        <label for={'gateway-model-' + id}>对话模型</label>
-        <select id={'gateway-model-' + id} bind:value={model} disabled={!!busy}
-          onchange={e => chooseGatewayModel(id, e.currentTarget.value)}>
-          {#each models as entry}<option value={entry.id}>{entry.name}</option>{/each}
-        </select>
+        <span>对话模型</span>
+        <div class="model-pick">
+          <GlassSelect
+            id={'gateway-model-' + id}
+            label="对话模型"
+            title="选择对话模型"
+            value={model}
+            display={modelLabel}
+            icon="sparkles"
+            variant="field"
+            placement="down"
+            options={modelOptions}
+            disabled={!!busy}
+            onChange={(value) => { model = value; chooseGatewayModel(id, value); }}
+          />
+        </div>
         <button type="button" class="btn btn-sm" disabled={!!busy} onclick={() => run('正在测试',test)}><Icon name="sparkles" size={16} />测试模型</button>
       </div>
       {#if models[0].fallback}<p>实时目录不可用，暂列候选模型，实际权限以平台为准。</p>{/if}
@@ -170,6 +214,6 @@
   .panel > * + .row, .panel p { margin-top: 10px; }
   span, p { color: var(--ink-2); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
   .active, progress { color: var(--green-700); accent-color: var(--green-700); }
-  select { flex: 1; min-width: 0; max-width: 100%; padding: 6px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 7px; }
+  .model-pick { flex: 1 1 180px; min-width: 0; }
   [role="alert"] { color: var(--danger, #b42318); }
 </style>

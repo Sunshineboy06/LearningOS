@@ -1,0 +1,184 @@
+{
+  "375": {
+    "brand": {
+      "display": "flex",
+      "left": 14,
+      "right": 147,
+      "top": 19,
+      "w": 133
+    },
+    "nav": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "actions": {
+      "display": "flex",
+      "left": 239,
+      "right": 361,
+      "top": 14,
+      "w": 122
+    },
+    "toggle": {
+      "display": "flex",
+      "left": 321,
+      "right": 361,
+      "top": 14,
+      "w": 40
+    },
+    "panel": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "overflowX": 0,
+    "menuOpen": {
+      "open": true,
+      "panelDisplay": "flex",
+      "links": [
+        "功能",
+        "下载",
+        "隐私",
+        "更新日志",
+        "GitHub"
+      ]
+    },
+    "menuClosed": {
+      "open": false,
+      "panelDisplay": "none"
+    }
+  },
+  "980": {
+    "brand": {
+      "display": "flex",
+      "left": 14,
+      "right": 147,
+      "top": 19,
+      "w": 133
+    },
+    "nav": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "actions": {
+      "display": "flex",
+      "left": 829,
+      "right": 951,
+      "top": 14,
+      "w": 122
+    },
+    "toggle": {
+      "display": "flex",
+      "left": 911,
+      "right": 951,
+      "top": 14,
+      "w": 40
+    },
+    "panel": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "overflowX": 0,
+    "menuOpen": {
+      "open": true,
+      "panelDisplay": "flex",
+      "links": [
+        "功能",
+        "下载",
+        "隐私",
+        "更新日志",
+        "GitHub"
+      ]
+    },
+    "menuClosed": {
+      "open": false,
+      "panelDisplay": "none"
+    }
+  },
+  "1041": {
+    "brand": {
+      "display": "flex",
+      "left": 30,
+      "right": 178,
+      "top": 18,
+      "w": 148
+    },
+    "nav": {
+      "display": "flex",
+      "left": 409,
+      "right": 617,
+      "top": 22,
+      "w": 208
+    },
+    "actions": {
+      "display": "flex",
+      "left": 627,
+      "right": 996,
+      "top": 15,
+      "w": 369
+    },
+    "toggle": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "panel": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "overflowX": 0
+  },
+  "1440": {
+    "brand": {
+      "display": "flex",
+      "left": 30,
+      "right": 178,
+      "top": 18,
+      "w": 148
+    },
+    "nav": {
+      "display": "flex",
+      "left": 609,
+      "right": 816,
+      "top": 22,
+      "w": 208
+    },
+    "actions": {
+      "display": "flex",
+      "left": 1026,
+      "right": 1395,
+      "top": 15,
+      "w": 369
+    },
+    "toggle": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "panel": {
+      "display": "none",
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "w": 0
+    },
+    "overflowX": 0
+  }
+}

@@ -7,9 +7,47 @@ import { db } from './db';
 import { classifyInquiryKind } from './inquiry-kind';
 import { recordTimelineEvent } from './timeline';
 
+const EXCERPT_MAX = 240;
+
+function excerptSnippet(raw: string | undefined, max = EXCERPT_MAX): string {
+  const text = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
+}
+
+async function readArticleExcerpt(articleId: string, page?: number): Promise<string> {
+  if (page !== undefined) {
+    const pageRow = await db.materialPages.get([articleId, page]);
+    if (pageRow) {
+      const text = pageRow.blocks?.length
+        ? pageRow.blocks.map((b) => b.text).filter(Boolean).join(' ')
+        : pageRow.text;
+      const clean = excerptSnippet(text);
+      if (clean) return clean;
+    }
+  }
+  const article = await db.articles.get(articleId);
+  if (!article) return '';
+  return excerptSnippet(article.blocks.map((b) => b.text).filter(Boolean).join(' '));
+}
+
+/** The material passage or selection a question is about, used as the readable doubt in 足迹. */
+export async function inquiryExcerpt(input: { selection?: string; articleId?: string; page?: number }): Promise<string | undefined> {
+  const selection = excerptSnippet(input.selection);
+  if (selection) return selection;
+  if (!input.articleId) return undefined;
+  return (await readArticleExcerpt(input.articleId, input.page)) || undefined;
+}
+
 export async function createInquiry(input: CreateInquiryInput): Promise<Inquiry> {
   const now = Date.now();
-  const row: Inquiry = { id: crypto.randomUUID(), status: 'open', createdAt: now, updatedAt: now, ...input, tags: input.tags?.slice() };
+  const { excerpt: rawExcerpt, ...rest } = input;
+  const excerpt = excerptSnippet(rawExcerpt);
+  const row: Inquiry = {
+    id: crypto.randomUUID(), status: 'open', createdAt: now, updatedAt: now, ...rest,
+    ...(excerpt ? { excerpt } : {}),
+    tags: rest.tags?.slice()
+  };
   row.kind = classifyInquiryKind(row.text);
   row.kindSource = 'rule';
   await db.inquiries.add(row);
@@ -17,12 +55,38 @@ export async function createInquiry(input: CreateInquiryInput): Promise<Inquiry>
   return row;
 }
 
-/** Newest first. */
+/** Newest first. Legacy rule rows are reclassified and missing excerpts backfilled from the source. */
 export async function listInquiries(filter: ListInquiriesFilter = {}): Promise<Inquiry[]> {
   const statuses = filter.status === undefined ? undefined : ([] as InquiryStatus[]).concat(filter.status);
   const query = filter.query?.trim().toLowerCase();
-  const list = (await db.inquiries.where('createdAt').between(filter.from ?? 0, filter.to ?? Number.MAX_SAFE_INTEGER, true, true).toArray())
-    .filter(active)
+  const rows = (await db.inquiries.where('createdAt').between(filter.from ?? 0, filter.to ?? Number.MAX_SAFE_INTEGER, true, true).toArray())
+    .filter(active);
+  const updates: Inquiry[] = [];
+  const excerptCache = new Map<string, string>();
+  const nextRows: Inquiry[] = [];
+  for (const row of rows) {
+    let next = row;
+    if (!row.kind || row.kindSource === 'rule') {
+      const kind = classifyInquiryKind(row.text);
+      if (kind !== row.kind || row.kindSource !== 'rule') next = { ...next, kind, kindSource: 'rule' };
+    }
+    if (!next.excerpt && next.articleId) {
+      const key = next.articleId + ':' + (next.page ?? '');
+      let excerpt = excerptCache.get(key);
+      if (excerpt === undefined) {
+        excerpt = await readArticleExcerpt(next.articleId, next.page);
+        excerptCache.set(key, excerpt);
+      }
+      if (excerpt) next = { ...next, excerpt };
+    }
+    if (next !== row) {
+      next = { ...next, updatedAt: Date.now() };
+      updates.push(next);
+    }
+    nextRows.push(next);
+  }
+  if (updates.length) void db.inquiries.bulkPut(updates).catch(() => {});
+  const list = nextRows
     // Only project the override for lists. Undo retains the original user/AI classification.
     .map(r => r.stuckAt !== undefined ? { ...r, kind: 'knowledge' as const } : r)
     .filter((r) => (!filter.spaceId || r.spaceId === filter.spaceId) &&
@@ -32,7 +96,7 @@ export async function listInquiries(filter: ListInquiriesFilter = {}): Promise<I
       (!filter.gapKind || r.gapKind === filter.gapKind) &&
       (filter.from === undefined || r.createdAt >= filter.from) &&
       (filter.to === undefined || r.createdAt <= filter.to) &&
-      (!query || r.text.toLowerCase().includes(query)))
+      (!query || r.text.toLowerCase().includes(query) || (r.excerpt ?? '').toLowerCase().includes(query)))
     .sort((a, b) => b.createdAt - a.createdAt);
   return filter.limit !== undefined ? list.slice(0, filter.limit) : list;
 }

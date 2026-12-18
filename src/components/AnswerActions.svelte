@@ -16,6 +16,8 @@
     onFlashcard?: () => void;
     onSaveNote?: () => void;
     onToggleMark?: () => void;
+    onRecall?: () => void;
+    onQuiz?: () => void;
   }
 
   let {
@@ -32,11 +34,25 @@
     markError = '',
     onFlashcard,
     onSaveNote,
-    onToggleMark
+    onToggleMark,
+    onRecall,
+    onQuiz
   }: Props = $props();
 </script>
 
 <div class="answer-actions">
+  {#if onRecall}
+    <button type="button" class="act" onclick={onRecall}>
+      <Icon name="brain" size={13} />
+      <span>试着回忆</span>
+    </button>
+  {/if}
+  {#if onQuiz}
+    <button type="button" class="act" onclick={onQuiz}>
+      <Icon name="question" size={13} />
+      <span>考考我</span>
+    </button>
+  {/if}
   {#if onFlashcard}
     {#if flashcardSaved}
       <span class="act saved">

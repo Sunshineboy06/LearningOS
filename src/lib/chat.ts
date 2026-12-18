@@ -2,9 +2,11 @@ import { chatChanged } from './events';
 
 export type {
   CreateChatSessionInput,
+  CreateChatSubSessionInput,
   ListChatSessionsFilter,
   SendChatMessageStreamParams,
-  ChatMessageToFlashcardOptions
+  ChatMessageToFlashcardOptions,
+  WithdrawChatMessageResult
 } from './chat-store';
 
 export const onChatChanged = chatChanged.subscribe;
@@ -21,6 +23,12 @@ export const getOrCreateLessonChatSession: Store['getOrCreateLessonChatSession']
 export const getOrCreateArticleChatSession: Store['getOrCreateArticleChatSession'] = async (...args) =>
   (await load()).getOrCreateArticleChatSession(...args);
 
+export const getChatSession: Store['getChatSession'] = async (...args) =>
+  (await load()).getChatSession(...args);
+
+export const createChatSubSession: Store['createChatSubSession'] = async (...args) =>
+  (await load()).createChatSubSession(...args);
+
 export const listChatSessions: Store['listChatSessions'] = async (...args) =>
   (await load()).listChatSessions(...args);
 
@@ -29,6 +37,9 @@ export const deleteChatSession: Store['deleteChatSession'] = async (...args) =>
 
 export const listChatMessages: Store['listChatMessages'] = async (...args) =>
   (await load()).listChatMessages(...args);
+
+export const withdrawChatMessage: Store['withdrawChatMessage'] = async (...args) =>
+  (await load()).withdrawChatMessage(...args);
 
 export const retrieveMaterialCitations: Store['retrieveMaterialCitations'] = async (...args) =>
   (await load()).retrieveMaterialCitations(...args);

@@ -93,6 +93,79 @@ export async function onWindowMaximizedChanged(cb: (maximized: boolean) => void)
   return unlisten;
 }
 
+const UI_ZOOM_KEY = 'lo.uiZoom';
+export const UI_ZOOM_MIN = 0.8;
+export const UI_ZOOM_MAX = 1.5;
+
+export function normalizeUiZoom(scale: number): number {
+  const clamped = Math.min(UI_ZOOM_MAX, Math.max(UI_ZOOM_MIN, Number.isFinite(scale) ? scale : 1));
+  return Math.round(clamped * 1000) / 1000;
+}
+
+/** Convert a Ctrl+wheel delta into a continuous zoom-scale step (positive delta means zoom out). */
+export function zoomDeltaFromWheel(deltaY: number, deltaMode = 0): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 0;
+  const unit = deltaMode === 1 ? 40 : deltaMode === 2 ? 800 : 1;
+  const magnitude = Math.min(0.08, Math.max(0.005, Math.abs(deltaY) * unit * 0.0004));
+  return Math.sign(deltaY) * magnitude;
+}
+
+export function nextDesktopUiZoom(current: number, deltaY: number, deltaMode = 0): number {
+  return normalizeUiZoom(normalizeUiZoom(current) - zoomDeltaFromWheel(deltaY, deltaMode));
+}
+
+function storedUiZoom(): number {
+  try {
+    const raw = Number(localStorage.getItem(UI_ZOOM_KEY));
+    if (Number.isFinite(raw) && raw >= UI_ZOOM_MIN && raw <= UI_ZOOM_MAX) return normalizeUiZoom(raw);
+  } catch {
+    // Storage unavailable: use 100%.
+  }
+  return 1;
+}
+
+/** Apply the user's interface zoom (100% by default) to the desktop webview. */
+export async function setDesktopUiZoom(scale: number): Promise<void> {
+  if (!isDesktopShell()) return;
+  const safe = normalizeUiZoom(scale);
+  try {
+    const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+    await getCurrentWebview().setZoom(safe);
+  } catch {
+    // Older shells without the zoom permission keep 100%.
+  }
+}
+
+/**
+ * Windows display scaling changes the logical size of the work area while the configured
+ * window size stays 1280x840 logical pixels. If that window would overflow the screen
+ * (for example 1920x1080 at 150% scaling leaves only 720px of logical height), shrink it to
+ * fit the available work area and center it.
+ */
+export async function fitDesktopWindowToScreen(): Promise<void> {
+  if (!isDesktopShell()) return;
+  try {
+    const { getCurrentWindow, LogicalSize } = await import('@tauri-apps/api/window');
+    const win = getCurrentWindow();
+    if (await win.isMaximized().catch(() => false)) return;
+    const availW = window.screen?.availWidth || 0;
+    const availH = window.screen?.availHeight || 0;
+    if (!availW || !availH) return;
+    const margin = availW < 1000 ? 8 : 24;
+    const maxW = Math.max(640, availW - margin * 2);
+    const maxH = Math.max(440, availH - margin * 2);
+    const currentW = window.outerWidth || 1280;
+    const currentH = window.outerHeight || 840;
+    if (currentW <= maxW && currentH <= maxH) return;
+    await win.setSize(
+      new LogicalSize(Math.round(Math.min(currentW, maxW)), Math.round(Math.min(currentH, maxH)))
+    );
+    await win.center();
+  } catch {
+    // Window API unavailable (tests / browser): nothing to fit.
+  }
+}
+
 export function onDesktopOpenCompanion(cb: () => void): () => void {
   companionListeners.add(cb);
   if (isDesktopShell()) void initDesktopShell();
@@ -200,6 +273,37 @@ export function initDesktopShell(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
     await getDesktopConfig();
+    await fitDesktopWindowToScreen();
+    await setDesktopUiZoom(storedUiZoom());
+    // Ctrl + mouse wheel: continuous WebView zoom within 80%–150% (no fixed presets).
+    let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+    const onZoomWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const current = storedUiZoom();
+      const next = nextDesktopUiZoom(current, event.deltaY, event.deltaMode);
+      if (next === current) return;
+      try {
+        localStorage.setItem(UI_ZOOM_KEY, String(next));
+      } catch {
+        // Storage unavailable: still zoom for this session.
+      }
+      window.dispatchEvent(new CustomEvent('lo:ui-zoom', { detail: { scale: next } }));
+      if (wheelTimer) clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        wheelTimer = undefined;
+        void setDesktopUiZoom(storedUiZoom());
+      }, 16);
+    };
+    window.addEventListener('wheel', onZoomWheel, { passive: false, capture: true });
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().onScaleChanged(() => {
+        void fitDesktopWindowToScreen();
+      });
+    } catch {
+      // Scale-change listener is optional.
+    }
     try {
       const { listen } = await import('@tauri-apps/api/event');
       await listen('desktop:open-companion', () => {

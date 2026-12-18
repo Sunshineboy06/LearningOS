@@ -10,7 +10,8 @@ import type {
   ModelDownloadSource,
   ModelInstallProgress,
   SemanticIndexStatus,
-  TranscribeOptions
+  TranscribeOptions,
+  TranscriptionProgress
 } from './types';
 
 const SOURCE_KEY = 'lo.modelDownloadSource';
@@ -80,4 +81,37 @@ export function onSemanticIndexChanged(_cb: () => void): () => void {
  */
 export async function transcribeLessonAudio(_assetId: string, _opts?: TranscribeOptions): Promise<LessonAsset> {
   return (await import('./local/transcription')).transcribeLessonAudio(_assetId,_opts);
+}
+
+/**
+ * Starts loading the installed speech pack into the inference worker ahead of the next recording
+ * (for example while the microphone is opening). Resolves to false when no ASR pack is installed.
+ */
+export async function warmLocalSpeech(): Promise<boolean> {
+  try {
+    const installed = (await (await import('./local/packs')).list())
+      .filter((p) => p.state === 'installed').map((p) => p.pack);
+    const pack = installed.includes('asr-small') ? 'asr-small' : installed.includes('asr-base') ? 'asr-base' : null;
+    if (!pack) return false;
+    return await (await import('./local/runner')).warm(pack);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Transcribes a short audio clip (e.g. microphone dictation) locally with the installed ASR pack
+ * and returns plain text without timestamps. Nothing is saved to the database or uploaded; with
+ * `proofread`, the recognized text is optionally corrected by the configured AI.
+ */
+export async function transcribeAudioBlob(
+  blob: Blob,
+  opts?: {
+    language?: TranscribeOptions['language'];
+    signal?: AbortSignal;
+    onProgress?: (p: TranscriptionProgress) => void;
+    proofread?: boolean;
+  }
+): Promise<string> {
+  return (await import('./local/transcription')).transcribeAudioBlob(blob, opts);
 }

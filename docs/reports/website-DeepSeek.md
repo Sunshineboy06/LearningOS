@@ -209,3 +209,84 @@ dist/assets/site-BXUPlmEx.js  11.75 kB │ gzip:  4.90 kB
 - 下载页 `https://learningos2026.xyz/download/`：仍能通过同源 `/desktop/latest.json` 读取清单，状态「已读取最新版本信息。」，版本 `319.0.0`、`114.0 MB`、SHA-256 `d27f7155…91be`，按钮启用并指向 R2 安装包；0 个外部请求、0 个非 200。
 - 隐私页 `https://learningos2026.xyz/privacy/` 的两处同步修正也已生效，0 个外部请求。
 - 本次未运行 git 提交类命令，未改 `src/**`、Nginx、R2 或 `latest.json`。
+
+## 首页按愿景校正：审核与上线
+
+依据 `docs/tasks/website.md` 第 6 节：本轮不重做布局与文案定位，只核实协调者按 `docs/design/vision.md` 改写后的官网内容与应用实际是否一致、检查 1440 / 980 / 375 排版与选项卡对应关系，然后构建、部署并核验。
+
+### 审核方式
+
+- 用 `git diff -- website` 逐条阅读协调者对 `website/index.html`、`website/src/site.css`、`website/src/site.js` 的改动，并对照 `src/**` 实现核实每条新说法；未改动定位，仍保留「课程 · 英语 · 今天 + 备考 + 足迹」五空间叙事。
+
+### 重点核对的说法
+
+| 说法 | 核实结果 | 处理 |
+| --- | --- | --- |
+| 课上……标一处「回头再看」 | **一致**。`LessonView.svelte` 的 `MARK_KINDS` 包含 `revisit`（「回头再看」）、`confused`（「没听懂」）、`important`（「老师强调」）；`createLessonMark` 把标记归到当前讲，页面原文也有「先记一笔『回头再看』，不打断听课」。 | 保留。 |
+| 公式还能对着原图校对 | **一致**。课堂页的「板书对照」把原始板书图片（`boardUrl`）与识别/整理后的 Markdown 并排显示，低置信度片段有高亮提示；`SafeMarkdown` 预览渲染公式，可编辑、保存修改并标记核对无误；图片在 `lessons-store` 中按 `board`/`photo` 入库。 | 保留。 |
+| 生成口语提示词，去 ChatGPT 或 Gemini 里开口练 | **一致**。`SpeakingPane.svelte` 通过 `buildSpeakingPrompt` 生成口语练习提示词；`TARGETS` 含 `chatgpt`（`https://chatgpt.com/`）和 `gemini`（`https://gemini.google.com/`），可打开对应站点练习。 | 保留。 |
+| 考试临近，才把冲刺要做的事摆到眼前 | **一致**。`TodayView.svelte` 仅在 `exam.days >= 0 && exam.days <= 14` 时把「继续备考」放进「接着来」的动作列表；`today-store.ts` 的 `suggestion` 同样只在 `daysLeft <= 14` 切到 `sprint`，平时只显示到期复习 / 待整理课堂等冷静建议。 | 保留。 |
+| 完整复习讲义……可存为 PDF | **一致**。`ExamPrepView.svelte` 的「完整复习讲义」（`review_pdf`）提供「打印 / 存为 PDF」按钮，`printSheet()` 打开可打印页面由系统打印对话框另存 PDF。 | 考试示意中「按章节排好，可存为 PDF」改为「按章节排好，可打印 / 存为 PDF」，与实际入口一致。 |
+| 学习记忆……可以修改、删除或关掉 | **一致**。`MemoriesPane.svelte` 支持「编辑」保存（`updateMemory`）、删除（`deleteMemory` 移入回收站 30 天，二次确认）、顶部 `GlassSwitch` 总开关（`setMemoryEnabled`）；另有停用/锁定/确认候选。 | 保留。 |
+
+### 审核中另行修正的不准确之处
+
+1. **第 2 屏「今天」选项卡**：原文「打开就回到上次的现场：读到哪一页、哪一讲还没看完、哪些词该复习了」。实际 `TodayView.svelte` 的「接着来」只有：继续阅读（文章 + 页码）、待复习 N 项（生词 + 闪卡）、本周任务、最近待验证的问题，以及考试 14 天内才出现的继续备考；**没有「哪一讲还没看完」入口**。改为「打开就接上上次的进度：读到哪一页、有多少词和卡片到期、这周还剩什么任务。平时它说得很少；考试临近，才把冲刺要做的事摆到眼前。」
+2. **备考屏文案**：原文「新建一场考试，勾上要考的那几讲」。实际快速新建弹窗 `QuickExamForm.svelte` 只选课程，课堂勾选在考试的「范围内课堂」编辑表单里（「不选就是所选课程的全部课堂」）。改为「新建一场考试，在范围里勾上要考的那几讲」。
+3. **本地优先 01**：原文「默认存在『文档 / LearningOS-Data』」漏了「桌面版」限定；浏览器版本存在浏览器存储中，不是该目录。改为「桌面版默认存在『文档 / LearningOS-Data』」。
+4. **本地优先 02**：「只有你主动提问时，相关内容才会发给你选的模型」偏窄：翻译、写作批改等也是用户主动用 AI 时发送内容（隐私页列明）。改为「只有你主动用 AI 时，相关内容才会发给你选的模型」。
+
+其余新写内容核对一致并保留：五种思考模式名称与 `src/components/thinkingModes.ts` 完全对应（深度理解 / 直接解答 / 启发引导 / 我来证，你挑错 / 探索追问）；三栏课堂中的课中提问、拖入素材合流、板书对照；四六级写作与汉译英的逐处批改（`english-store.ts` 的 `issues` 列表）；盲听 → 英文字幕 → 双语对照 → 逐句精听 → 跟读复述（`ListeningPane.svelte` 的 `STAGE_META`）；考试五阶段名称与 `CourseExamCard.svelte` 一致（考点梳理 / 诊断测试 / 专项训练 / 限时模考 / 考前冲刺）；`collectExamScope` 聚合课堂、标记、提问、未掌握错题、薄弱点、笔记与资料；足迹问题列表与状态「懂了 / 能独立做对了 / 待验证」；跨课程盲区洞察有证据阈值（`InsightsPane.svelte`「只在证据足够时才说话」，按钮「找找跨课程的共性卡点」）；「口语提示词 / 模型包点了才下载 / 装好后本机运行不联网」；页脚标语与联系邮箱。
+
+### 1440 / 980 / 375 排版与选项卡检查
+
+- **修复 980 顶栏重叠**：在 980 宽度下，居中 `.site-nav` 的 GitHub 与右侧「看看源码」胶囊重叠（原导航折叠断点为 900px）。把导航折叠断点提高到 1040px：`@media (max-width: 1040px)` 隐藏 `.site-nav` 与次要胶囊，只保留短「下载」按钮 + 汉堡菜单（菜单含功能 / 下载 / 隐私 / 更新日志 / GitHub），`@media (min-width: 1041px)` 隐藏 `.nav-panel`。实测 1041px 时 `.site-nav` 右缘 617px、`.nav-actions` 左缘 627px，无重叠；1440、1041、980、375 均 `overflowX = 0`，980/375 菜单开合正常（证据：`docs/reports/website/vision-nav-check.json`）。
+- **新增两屏示意协调**：
+  - 1440：备考 `.exam` 与足迹 `.trail` 均为左文右示意两栏，与 AI 屏、本地屏节奏一致；
+  - 980：两屏在 `max-width: 980px` 下转为单栏；足迹屏文案在 `order: -1` 先于问题列表，备考屏保持「文案在前、示意在后」；课堂条 16 格完整一行，足迹列表三行状态右对齐，无溢出（`scrollWidth = 965 = innerWidth − 15` 滚动条宽）；
+  - 375：备考课堂条改为 8 列 × 2 行，三条考前资料纵向堆叠；足迹问题列表保持两行式问题/状态排版，故事链一行显示；屏幕无横向溢出（`innerWidth = scrollWidth = bodyScrollWidth = 375`），无控制台报错。
+- **375 断行修补（仅加 `.nw` 包裹，不改文案本意）**：首屏「问过的 / 弄懂的」、课程 tab「合成一页课堂笔记」、英语 tab「口语提示词」、今天 tab「有多少词和卡片到期 / 说得很少」、备考「一页早晨速记」、一材多用「接着听、接着说、接着写」、足迹「用得少」、本地优先「随时整份导出带走 / 可以修改、删除或关掉 / 在本机运行」不再被拆开。
+- **第 2 屏三个选项卡与浮标**：在 1440、980、375 下逐个点击并截图（`docs/reports/website/audit-{1440,980,375}-tab-{course,read,today}.png`，375 另有 `audit-375-desc-*.png` 与 `docs/reports/website/vision-audit.json`）：
+  - `course`（默认选中）：课堂截图，浮标「第 1 讲 · 中值定理」，「高等数学 · 第 1 讲」，图片 `lesson-light-*.webp?v=4`；
+  - `read`：阅读器截图，浮标「memorise · 已收入词本」，「读到这里 · 第 1 页」，图片 `reader-light-*.webp?v=4`；
+  - `today`：今天首页截图，浮标「夜深了，小雨」，「今天 · 接着来」，图片 `today-light-*.webp?v=4`；
+  - 三张新截图内容与浮标文字、alt 文本一一对应，切换无 404、无控制台错误。
+- 逐屏截图：`review-1440-*.png`、`audit-980-*.png`、`review-375-*.png` 均已更新。
+
+### 构建与部署
+
+- `npm run website:build`（最终）：
+  - `dist/index.html` 26.26 kB（gzip 7.54 kB），`dist/privacy/index.html` 10.65 kB（gzip 4.23 kB），`dist/download/index.html` 9.46 kB（gzip 3.40 kB），`dist/changelog/index.html` 6.08 kB（gzip 2.16 kB）
+  - `dist/assets/site-DXyH5YW4.css` 50.95 kB（gzip 11.10 kB）
+  - `dist/assets/site-DLQhvW3F.js` 11.75 kB（gzip 4.90 kB）
+- 按 `docs/reports/deploy-DeepSeek.md` 第 4 节部署：新 release 目录 `/srv/learningos-site/releases/20261218-070906`，`current` 由 `20261218-063121` 切到新目录；旧版本目录保留，回滚可执行 `ln -sfn /srv/learningos-site/releases/20261218-063121 /srv/learningos-site/current`。Nginx 配置未改。
+
+### 公网核验
+
+无头 Chrome 检查生产站，记录在 `docs/reports/website/prod-check-vision.json`（截图 `prod-vision-1440.png`、`prod-vision-tabs.png`、`prod-download-vision.png`、`prod-vision-980-exam.png`、`prod-vision-980-trail.png`、`prod-vision-375.png`）：
+
+- 首页 `https://learningos2026.xyz/`：全部检查项为 `true`——首屏愿景文案、三栏标题、英语「过四六级，也练出听说」、备考标题与「在范围里勾上要考的那几讲」、讲义「可打印 / 存为 PDF」、一材多用新文案、五种思考模式、足迹新屏、桌面版默认目录、主动用 AI 才发送、今日文案，且旧的「哪一讲还没看完」已不存在；
+- 新结构已生效：`section.exam#exam`（16 个课堂格）、`section.trail#footprints`（3 条问题）；线上资源为 `site-DLQhvW3F.js` / `site-DXyH5YW4.css`；
+- 选项卡：三个 tab 的 activeTab / 图片 / 浮标 / 标签全部对应（`tabsMatch = true`）；
+- 网络与溢出：首页、下载页、980、375 全部 0 个外部请求、0 个非 200；1440 `scrollWidth=1425`、980 `scrollWidth=965`、375 `innerWidth=scrollWidth=bodyScrollWidth=375`；
+- 下载页 `https://learningos2026.xyz/download/`：仍读取同源 `/desktop/latest.json`，状态「已读取最新版本信息。」，版本 `319.0.0`、`114.0 MB`、SHA-256 `d27f7155…91be`，按钮启用指向 R2 安装包；
+- 未运行 git 提交类命令，未改 `src/**`、Nginx、R2 或 `latest.json`。
+
+### 2026-12-18 追加：第 2 屏展示回调与文案精简
+
+用户反馈：手机端第 2 屏默认展示的课程截图难看、首页文案太多、总是一团一团；核心方法是**减少文字，不是排版**。
+
+- **第 2 屏恢复为之前线上版本的展示**（对照 release `20261218-063121`）：
+  - 眉标「英语阅读 · 课程学习」，标题「读英文，也上好每一节课。」；
+  - 选项卡顺序与默认项恢复为 **读英文 → 上好每一节课 → 平时的积累，考前都在**，默认选中 `read`（`selectTab('read')`）；首屏卡片初始显示阅读器 `memorise` 词典弹层，浮标「memorise · 已收入词本」与「读到这里 · 第 1 页」，不再是 375 宽度下被压成竖排的课堂截图；
+  - 三个选项卡恢复之前的短描述（读外刊点词收藏与后续自动标出、板书/录音/课件收在同一讲、今天与期末清单）。
+- **各屏长段落直接删减文字**（本轮未改 `site.css`，无排版/间距调整）：
+  - 首屏副标题：改为「从一份资料读起，卡住时问 AI；问过、弄懂的，都会攒下来。」
+  - 备考屏两段各压成一句：「平时松懈也没关系：新建一场考试，在范围里勾上要考的课堂，板书、提问和错题就会聚到一起。」「按考点梳理、诊断测试、专项训练、限时模考往前走；考前一晚，还有清单、早晨速记和完整讲义。」
+  - 一材多用说明：改为「四六级和长期听说共用一份材料、一本词本：读完接着听、接着说、接着写。」
+  - AI 屏两段改为：「整理、查证交给它，理解与推导留给你。要完整推导、要一步提示，或让它挑证明里的漏洞，都能切换。」「它知道你看哪一页、哪一讲，回答附出处。没配 AI 也能阅读、记笔记和复习；要用 AI，登录账号或填 API Key。」
+  - 足迹屏两段改为：「所有提问收在一处，点一下回到当时那一页或那一讲。弄懂了标『懂了』，能独立做对再标一次。」「证据够了，才会指出跨课程的共性盲区；记录少时保持安静，它越来越懂你。」
+  - 本地优先说明与三条承诺压短：说明只保留「不用注册，打开就能用。资料和笔记都在本机，随时可以导出带走。」；承诺分别缩为「桌面版默认存在『文档 / LearningOS-Data』，笔记可导出成 Markdown。」「只有你主动用 AI 时，相关内容才会发给所选模型；学习记忆可改、可删、可关。」「语义检索、语音转写模型点『安装』才下载，本机运行，不联网。」
+  - 页脚右下与顶部重复的「每一点认真，都算数。」改回「学进去，用出来。」；其余未动。
+- **验证**：本地无头 Chrome 在 1440/375 复测（截图 `docs/reports/website/trim-1440-feature.png`、`trim-1440-ai.png`、`trim-1440-local.png`、`trim-375-*.png`）：375 无横向溢出，默认 `activeTab=read`、`activePic=read`、浮标「memorise · 已收入词本」；1440 同样默认 read。`npm run website:build` 通过（index.html 24.46 kB，gzip 6.84 kB；`site-DXyH5YW4.css` 未变；`site-BzxO2wEj.js` 11.75 kB，gzip 4.90 kB）。
+- **部署与公网核验**：新 release `/srv/learningos-site/releases/20261218-072040`，`current` 从 `20261218-070906` 切到新目录（旧版本保留；回滚命令 `ln -sfn /srv/learningos-site/releases/20261218-070906 /srv/learningos-site/current`）。生产核验记录 `docs/reports/website/prod-check-trim.json`（截图 `prod-trim-1440-feature.png`、`prod-trim-375-feature.png`）：第 2 屏展示已回调（`featureReverted=true`、默认阅读卡片）、精简文案生效、375 无溢出；下载页仍读取同源 `/desktop/latest.json`（当前为 `319.0.1`）且按钮可用。本轮未改 `src/**`、CSS、Nginx 或 R2，未运行 git 提交类命令。

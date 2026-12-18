@@ -20,7 +20,7 @@ it('sends contextual prompts and transient images, stores asset references and i
   expect(JSON.stringify(messages)).not.toContain('base64');
   expect(messages[0].attachments?.[0].assetId).toBe((await listLessonAssets(lesson.id))[0].id);
   await sendChatMessageStream({ ...params, recordInquiry: false });
-  expect(await listInquiries()).toMatchObject([{ source: 'lesson', examPlanId: 'plan', page: 4, thinkingMode: 'socratic' }]);
+  expect(await listInquiries()).toMatchObject([{ source: 'lesson', examPlanId: 'plan', page: 4, thinkingMode: 'socratic', excerpt: '选中公式' }]);
   mockAI('不支持',400);
   await expect(sendChatMessageStream(params)).rejects.toMatchObject({ code: 'http' });
   expect(await listInquiries()).toHaveLength(2);

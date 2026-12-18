@@ -1,17 +1,36 @@
 # Product brief — Learning OS
 
-Learning OS is a local-first learning workspace for Chinese university students with **two equal
-mainlines**:
+> **Positioning (2026-12-18): `docs/design/vision.md` is the source of truth.** Where this brief
+> differs from it, the vision wins. This brief was written for v1 (the English reader) and its
+> later sections describe that reader in detail; they still apply to the 英语 space.
 
-- **English reading** — import articles and academic PDFs, look up words in context, save and
-  review them with spaced repetition, read aloud, and practise.
-- **Course learning** — one space per course with materials, chapters, weekly tasks, chapter
-  knowledge, practice, mock exams, and a final-exam sprint mode.
+Learning OS is a desktop-first, local-first personal learning system for Chinese university
+students: **reading materials is where it starts, AI is a study partner, and personal cognitive
+growth is what accumulates over time.** It stitches together the five or six separate tools a
+student uses, and it follows the two real rhythms of university study: focusing to truly
+understand one lecture or concept, and catching up before an exam by cashing in every bit of
+earlier effort.
 
-The shared layer is deliberate: a neutral **今天** home, one review queue, and common search,
-timeline, analytics and AI tools. Neither mainline is a folder inside the other.
+Five spaces, with a shared layer underneath (AI companion, learning memory, hybrid search, FSRS
+review, local data folder with open Markdown):
 
-## Who and why — English reading
+- **今天** — pick up where you left off; quiet on normal days, a focused sprint view near exams.
+- **课程** — the core workspace: one space per course, a 课堂 (lecture) unit for in-class
+  questions and after-class merging of board photos, transcripts and slides; materials,
+  chapters, tasks, practice.
+- **英语** — two lines sharing one word book and one set of materials: **CET-4/6** (vocabulary,
+  writing and Chinese-to-English translation with feedback, past-paper reading) and **long-term
+  listening and speaking** (in-context lookup, saved words underlined on every reappearance,
+  blind listening → intensive listening → shadowing/retelling, speaking prompts for external
+  voice chat). Same article: read today, listen tomorrow, retell the day after, write next week.
+- **备考** — exams and the final sprint: scope by lectures, diagnosis, drills, timed mocks,
+  night-before checklist, morning cheat sheet, full review handout.
+- **足迹** — every question asked, its status (待验证 → 懂了 → 能独立做对了), blind-spot insights
+  only when evidence is sufficient, the growth story, and a lightweight knowledge base.
+
+Stickiness comes from "it knows me better over time", not from anxiety.
+
+## Who and why — English reading (the 英语 space, v1)
 
 A Chinese university student or researcher reading real English: news and magazine articles,
 and academic papers (often two-column PDFs from arXiv or journals). They stop at unfamiliar
@@ -40,7 +59,7 @@ Mainly used on a **desktop browser** (Edge/Chrome). Must still work well on a ph
 
 | Route (hash) | Screen |
 |---|---|
-| `#/` | 今天 Today: neutral dual-mainline home (reading + courses + shared review) |
+| `#/` | 今天 Today: pick up where you left off (reading, lectures, review, upcoming exams) |
 | `#/reading` | 阅读空间: import area + article shelf (also `#/library`) |
 | `#/read/<id>` | 阅读 Reader |
 | `#/spaces` | 课程: course list with exam countdowns and progress |

@@ -6,7 +6,7 @@ import {
 } from './desktop-env';
 import { providersChanged } from './events';
 import type {
-  AiProviderConfig, AiSettings, GatewayAccount, GatewayCredits, GatewayModel, GatewayProvider,
+  AiProviderConfig, AiSettings, GatewayAccount, GatewayAutoCheckinResult, GatewayCredits, GatewayModel, GatewayProvider,
   GatewayCheckinResult, GatewayReward, GatewayRequestLog
 } from './types';
 
@@ -198,6 +198,73 @@ export async function listGatewayModels(provider: GatewayProvider) {
 }
 export const getGatewayCredits = (id: GatewayProvider) => call<GatewayCredits>(id + '/credits');
 export const claimGatewayCheckin = (id: GatewayProvider) => call<GatewayCheckinResult>(id + '/checkin', {});
+const DAILY_CHECKIN_KEY = 'lo.gateway.dailyCheckin';
+const CHECKIN_PROVIDERS: GatewayProvider[] = ['workbuddy', 'trae', 'codearts'];
+
+function localDayKey(date: Date): string {
+  const y = String(date.getFullYear()).padStart(4, '0');
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * First app open of each day: automatically claim the daily points/credits for every logged-in
+ * provider that supports daily check-in (WorkBuddy, Trae, CodeArts). Each provider is attempted
+ * once per local day and remembered in localStorage. Enterprise accounts are skipped because
+ * their platforms do not offer the personal daily check-in.
+ */
+export async function autoClaimGatewayCheckins(now = new Date()): Promise<GatewayAutoCheckinResult[]> {
+  let accounts: GatewayAccount[];
+  try {
+    accounts = await listGatewayAccounts();
+  } catch {
+    return [];
+  }
+  const eligible = new Set(
+    accounts
+      .filter((a) => a.loggedIn && !a.enterprise && CHECKIN_PROVIDERS.includes(a.provider))
+      .map((a) => a.provider)
+  );
+  if (eligible.size === 0) return [];
+  const today = localDayKey(now);
+  let state: Record<string, string> = {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DAILY_CHECKIN_KEY) || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      state = parsed as Record<string, string>;
+    }
+  } catch {
+    state = {};
+  }
+  const results: GatewayAutoCheckinResult[] = [];
+  for (const provider of CHECKIN_PROVIDERS) {
+    if (!eligible.has(provider) || state[provider] === today) continue;
+    try {
+      const result = await claimGatewayCheckin(provider);
+      results.push({ provider, ...result });
+      state[provider] = today;
+    } catch (error) {
+      results.push({
+        provider,
+        ok: false,
+        already: false,
+        points: 0,
+        message: '',
+        error: error instanceof Error ? error.message : '签到失败'
+      });
+    }
+  }
+  try {
+    localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(state));
+  } catch {
+    // Storage unavailable: claiming still succeeded; only the once-per-day marker is lost.
+  }
+  if (results.some((r) => r.ok) && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('lo:gateway-checkin', { detail: results }));
+  }
+  return results;
+}
 export const listGatewayRewards = async (id: GatewayProvider) =>
   (await call<{ tasks: GatewayReward[] }>(id + '/rewards')).tasks;
 export const takeGatewayReward = (id: GatewayProvider, code: string, action: 'accept' | 'claim') =>

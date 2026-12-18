@@ -91,6 +91,57 @@ async function checkMetadata(blob:Blob,signal?:AbortSignal) {
   }
 }
 
+export async function transcribeAudioBlob(
+  blob: Blob,
+  opts: {
+    language?: TranscribeOptions['language'];
+    signal?: AbortSignal;
+    onProgress?: (p: TranscriptionProgress) => void;
+    proofread?: boolean;
+  } = {}
+): Promise<string> {
+  const { signal, onProgress } = opts;
+  if (signal?.aborted) throw abort();
+  const installed = (await list()).filter(p => p.state === 'installed').map(p => p.pack);
+  const pack = installed.includes('asr-small') ? 'asr-small' : 'asr-base';
+  if (!installed.includes(pack)) {
+    throw new Error('请先在设置 › 数据 › 本地功能包 安装语音转写功能包。');
+  }
+  if (!blob.size) throw new Error('没有录到声音，请重试。');
+  onProgress?.({ stage: 'loading-model', done: 0, total: 0 });
+  let total = 0;
+  const text = await run<string>(
+    pack,
+    { audio: blob, language: opts.language ?? 'zh', terms: [] },
+    signal,
+    ({ data, ports }) => {
+      if (data.decode) {
+        void decodeCompressed(blob, ports[0], signal);
+        return;
+      }
+      const progress: TranscriptionProgress = data;
+      total = progress.total;
+      onProgress?.(progress);
+    }
+  );
+  signal?.throwIfAborted();
+  const plain = text
+    .split('\n')
+    .map(line => line.replace(/^\[\d{2}:\d{2}\]\s*/, '').trim())
+    .filter(Boolean)
+    .join(' ');
+  if (!plain) throw new Error('没有识别到语音，请靠近麦克风再试一次。');
+  let result = plain;
+  if (opts.proofread) {
+    const { proofreadDictation } = await import('../dictation-proofread');
+    const polished = await proofreadDictation(result, { language: opts.language, signal });
+    signal?.throwIfAborted();
+    if (polished.text) result = polished.text.trim();
+  }
+  onProgress?.({ stage: 'saving', done: total, total });
+  return result;
+}
+
 export async function transcribeLessonAudio(id:string,opts:TranscribeOptions={}) {
   if (navigator.locks) {
     return navigator.locks.request('lo-asr-'+id,{ifAvailable:true},async lock=>{

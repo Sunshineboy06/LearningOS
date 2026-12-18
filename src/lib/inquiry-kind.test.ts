@@ -9,7 +9,8 @@ import { getTodayDigest } from './today';
 
 it('distinguishes overview, requests and greetings from mastery questions', () => {
   for (const text of ['这门课主要学什么','概率论讲什么','微积分是什么课','有哪些章节','谢谢你！','你好','总结本页',
-    '帮我概括一下','把这句翻译一下','润色作文','列出重点','请生成提纲','出几道题','给我出三道题']) {
+    '帮我概括一下','把这句翻译一下','润色作文','列出重点','请生成提纲','出几道题','给我出三道题',
+    '画个图','帮我画一张示意图','这段在说什么？','这页讲了什么','挑几个生词讲讲','带我做第一题','随便问问']) {
     expect(classifyInquiryKind(text),text).toBe('general');
   }
   for (const text of ['怎么证明','为什么要用换元法','二阶导数是什么','怎么求极限','如何理解这个定义','这里不懂',
@@ -17,6 +18,19 @@ it('distinguishes overview, requests and greetings from mastery questions', () =
     expect(classifyInquiryKind(text),text).toBe('knowledge');
   }
 });
+it('reclassifies legacy starter prompts and backfills the excerpt they refer to', async () => {
+  await seedCourses('s');
+  await db.materialPages.put({ articleId: 'art', page: 2, text: '这一段讲的是导数的定义和几何意义。' });
+  await db.inquiries.add({
+    id: 'legacy', text: '这段在说什么', articleId: 'art', page: 2, source: 'reader',
+    kind: 'knowledge', kindSource: 'rule', status: 'open', createdAt: 1, updatedAt: 1
+  });
+  const [row] = await listInquiries();
+  expect(row).toMatchObject({ kind: 'general', kindSource: 'rule', excerpt: '这一段讲的是导数的定义和几何意义。' });
+  const q = await createInquiry({ source: 'reader', text: '为什么这里取极限？', articleId: 'art', page: 2, excerpt: '这一段讲的是导数的定义和几何意义。' });
+  expect(q.excerpt).toBe('这一段讲的是导数的定义和几何意义。');
+});
+
 it('keeps general questions in history but removes them from mastery evidence and revisits', async () => {
   await seedCourses('s');
   const p = await createExamPlan({title:'考试',date:'2030-01-01',spaceIds:['s']});

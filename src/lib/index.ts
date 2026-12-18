@@ -14,7 +14,7 @@ export { getVocabPlan, setVocabPlan, getVocabToday, markNewWordLearned } from '.
 export { listExamPlansForSpace, previewSpaceExamMigration, migrateSpaceExamDates } from './exam-plans';
 export { classifyMaterial } from './material-role';
 export { listDictionaryWords } from './words';
-export { classifyInquiryKind } from './inquiry-kind';
+export { classifyInquiryKind, isUtilityPrompt } from './inquiry-kind';
 export { getArticleReadability } from './articles';
 
 // Articles: the library ("书架") & paginated material assets.
@@ -43,6 +43,7 @@ export {
   importText, // (text, title?, opts?) => Promise<Article>
   importHtml, // (html, url?, opts?) => Promise<Article>   Readability extraction
   importFile, // (file: File, opts?) => Promise<Article>   .pdf .docx .pptx .xlsx .csv .txt .md .html .htm
+  importFromUrl, // (url: string) => Promise<Article>   desktop/local-service webpage import
   listenForBookmarklet, // (onArticle, onError?) => unsubscribe
   bookmarkletSource, // (appUrl) => string                 the javascript: URL to drag to the bookmarks bar
   ImportError // class ImportError extends Error { code: 'empty'|'unsupported'|'parse'|'too-large' }
@@ -67,6 +68,29 @@ export type {
   MdListItem,
   MdBlock
 } from './markdown';
+
+// Versioned declarative teaching diagrams (safe local SVG; no scripts, HTML or external loads).
+export {
+  DIAGRAM_FENCE,
+  DIAGRAM_VERSION,
+  DIAGRAM_MAX_CHARS,
+  DIAGRAM_PROMPT_GUIDE,
+  DIAGRAM_FORMAT_EXAMPLE,
+  parseDiagramSpec,
+  compileDiagramExpression,
+  evaluateDiagramExpression,
+  interpolateDiagramText,
+  formatDiagramNumber
+} from './diagram';
+export type {
+  DiagramColor,
+  DiagramParam,
+  DiagramView,
+  DiagramElement,
+  DiagramStep,
+  DiagramSpec,
+  DiagramParseResult
+} from './diagram';
 
 // Document conversion (G2): lazy-loaded so converter & office/PDF parsers stay out of the entry chunk.
 export type { PrintablePdfPayload, ConvertedDocument, ImportConvertedOptions } from './convert';
@@ -119,10 +143,10 @@ export {
 } from './tts';
 
 // AI (user's own OpenAI-compatible key, called directly from the browser).
-export type { GatewayProvider, GatewayAccount, GatewayCredits, GatewayModel, GatewayCheckinResult, GatewayReward, GatewayRequestLog } from './types';
+export type { GatewayProvider, GatewayAccount, GatewayCredits, GatewayModel, GatewayCheckinResult, GatewayAutoCheckinResult, GatewayReward, GatewayRequestLog } from './types';
 export {
   restoreGateways, gatewayAvailable, listGatewayAccounts, startGatewayLogin, pollGatewayLogin, logoutGateway,
-  getGatewayCredits, claimGatewayCheckin, listGatewayModels, listGatewayRewards, takeGatewayReward, listGatewayLogs,
+  getGatewayCredits, claimGatewayCheckin, autoClaimGatewayCheckins, listGatewayModels, listGatewayRewards, takeGatewayReward, listGatewayLogs,
   isProviderUsable, gatewayLoggedIn, chooseGatewayModel, gatewayNames, getGatewayModel, getGatewayOrder, setGatewayOrder
 } from './gateway';
 export { resolveLegacyAiSettings as getManualAiSettings } from './ai-providers';
@@ -147,6 +171,8 @@ export {
   setDefaultAiProvider,
   resolveAiProvider,
   resolveLegacyAiSettings,
+  ensureBetaDefaultProvider,
+  hasUserConfiguredAi,
   syncFromLegacyAiSettings,
   getAiBudget,
   setAiBudget,
@@ -299,9 +325,12 @@ export type {
 export {
   createChatSession,
   getOrCreateArticleChatSession,
+  getChatSession,
+  createChatSubSession,
   listChatSessions,
   deleteChatSession,
   listChatMessages,
+  withdrawChatMessage,
   retrieveMaterialCitations,
   sendChatMessageStream,
   chatMessageToFlashcard,
@@ -309,9 +338,11 @@ export {
 } from './chat';
 export type {
   CreateChatSessionInput,
+  CreateChatSubSessionInput,
   ListChatSessionsFilter,
   SendChatMessageStreamParams,
-  ChatMessageToFlashcardOptions
+  ChatMessageToFlashcardOptions,
+  WithdrawChatMessageResult
 } from './chat';
 
 // Study spaces (R8).
@@ -701,6 +732,8 @@ export {
   closeWindow, // () => Promise<void>
   startWindowDragging, // () => Promise<void>
   onWindowMaximizedChanged, // (cb) => Promise<unsubscribe>
+  fitDesktopWindowToScreen, // () => Promise<void>   shrink/center when display scaling overflows
+  setDesktopUiZoom, // (scale: number) => Promise<void>
   onDesktopOpenCompanion // (cb) => unsubscribe   global Ctrl+Shift+J
 } from './desktop-api';
 
@@ -721,7 +754,9 @@ export {
   getSemanticIndexStatus, // () => Promise<SemanticIndexStatus>
   rebuildSemanticIndex, // (opts?) => Promise<SemanticIndexStatus>
   onSemanticIndexChanged, // (cb) => unsubscribe
-  transcribeLessonAudio // (assetId, opts?) => Promise<LessonAsset>   new 'transcript' asset
+  transcribeLessonAudio, // (assetId, opts?) => Promise<LessonAsset>   new 'transcript' asset
+  transcribeAudioBlob, // (blob, opts?) => Promise<string>   microphone dictation; local, optional AI proofread
+  warmLocalSpeech // () => Promise<boolean>   preload the installed speech pack while recording
 } from './local-ai';
 export type {
   LocalModelPack, LocalModelState, ModelDownloadSource, LocalModelStatus, ModelInstallProgress,
@@ -743,3 +778,36 @@ export async function setAnswerNotUnderstood(answerMessageId: string, value: boo
 export async function answerFlags(answerMessageIds: string[]) {
   return (await import('./answer-actions')).answerFlags(answerMessageIds);
 }
+
+// Recall practice ("试着回忆"): local clues, masking, gap check and confirmed FSRS cards.
+export {
+  onRecallChanged,
+  deriveRecallClue,
+  recallClueOptions,
+  saveRecallItem,
+  listRecallItems,
+  getRecallItem,
+  getRecallItemForSource,
+  updateRecallItem,
+  removeRecallItem,
+  addRecallToReview,
+  findRecallSuggestion,
+  recallSourceFromItem,
+  buildRecallPractice,
+  buildRecallOutline,
+  extractRecallKeyPoints,
+  checkRecallAnswer,
+  recallTransferPrompt,
+  recallCandidatesFromMessages
+} from './recall';
+export type {
+  RecallSourceKind,
+  RecallSourceInput,
+  RecallItem,
+  RecallPracticeUnit,
+  RecallPracticeBlock,
+  RecallCheckResult,
+  ListRecallOptions,
+  RecallSuggestionContext,
+  RecallSessionCandidate
+} from './recall';

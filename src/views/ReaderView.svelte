@@ -58,6 +58,7 @@
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
   import FloatingTools from '../components/reader/FloatingTools.svelte';
   import FloatingPageBar from '../components/reader/FloatingPageBar.svelte';
+  import GlassScrollThumb from '../components/glass/GlassScrollThumb.svelte';
   import GlassSlider from '../components/glass/GlassSlider.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { liquid } from '../components/glass/liquid';
@@ -72,6 +73,7 @@
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
   import { registerCompanionToggle } from '../components/companionHotkey';
+  import { readerChatDefaultOpen } from '../components/companionPref';
 
   interface Props {
     articleId: string;
@@ -479,10 +481,22 @@
   }
   $effect(() => () => clearTimeout(exitTimer));
 
-  function foldDock(fold: boolean) {
-    dockFolded = fold;
+  let floatingFolded = $state(false);
+  let autoCollapsedForEntry = false;
+
+  /** One shared folded state for the left dock, top capsules and PDF zoom capsule. */
+  function setFloatingFolded(fold: boolean) {
+    floatingFolded = fold;
     typePanelOpen = false;
-    persistPanel('dockFolded', fold);
+    toolsOpen = false;
+  }
+
+  function foldDock(fold: boolean) {
+    setFloatingFolded(fold);
+  }
+
+  function foldTop(fold: boolean) {
+    setFloatingFolded(fold);
   }
 
   /** Strong focus dims everything else a lot; soft focus (a text selection) only a little. */
@@ -681,16 +695,10 @@
   let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
   let courseChat = $state(false);
   let rightOpen = $state(false);
-  let dockFolded = $state(loadFlag('dockFolded', false));
-  // The top capsules: folded into glass balls (remembered), and faded out while reading downward.
-  let topFolded = $state(loadFlag('topFolded', false));
-  let topHidden = $state(false);
-  function foldTop(fold: boolean) {
-    topFolded = fold;
-    toolsOpen = false;
-    topHidden = false;
-    persistPanel('topFolded', fold);
-  }
+  let recallRequest = $state<{ id: number; text: string; page?: number; blockIndex?: number } | null>(null);
+  let recallRequestId = 0;
+  // Enter every material with the floating bars open; the first meaningful reading scroll folds
+  // the top capsules, left dock and PDF zoom capsule together (both collapse markers mirror).
   $effect(() => {
     if (focusMode) return;
     const last = new WeakMap<EventTarget, number>();
@@ -698,23 +706,19 @@
       const el = e.target === document ? document.scrollingElement : (e.target as Element | null);
       if (!el || !('scrollTop' in el)) return;
       const top = (el as Element).scrollTop;
-      const prev = last.get(el) ?? top;
+      const prev = last.get(el) ?? 0;
       last.set(el, top);
-      if (top < 60) topHidden = false;
-      else if (top - prev > 6) topHidden = true;
-      else if (prev - top > 6) topHidden = false;
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!topHidden || e.pointerType === 'touch') return;
-      const titlebar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h')) || 0;
-      if (e.clientY < titlebar + 72) topHidden = false;
+      if (autoCollapsedForEntry || floatingFolded || !progressRestored) return;
+      const readingScroller =
+        el === document.scrollingElement ||
+        (el instanceof Element && el.classList.contains('pdf-viewport'));
+      if (readingScroller && top > 24 && top - prev > 4) {
+        autoCollapsedForEntry = true;
+        setFloatingFolded(true);
+      }
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll, { capture: true });
-      window.removeEventListener('pointermove', onMove);
-    };
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
   });
   let dimParagraphs = $state(loadFlag('dimParagraphs', true));
   let leftWidth = $state(loadNumber('leftWidth', LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MIN, LEFT_WIDTH_MAX));
@@ -780,9 +784,41 @@
     persistPanel('leftOpen', next);
   }
 
+  let chatSubOpen = $state(false);
+  let rightWidthBeforeSplit = 0;
+
   function setRightOpen(next: boolean) {
+    if (!next && chatSubOpen) {
+      chatSubOpen = false;
+      if (rightWidthBeforeSplit > 0) {
+        rightWidth = rightWidthBeforeSplit;
+        persistPanel('rightWidth', rightWidth);
+        rightWidthBeforeSplit = 0;
+      }
+    }
     rightOpen = next;
     persistPanel(courseChat ? 'courseChat' : 'englishChat', next);
+  }
+
+  /** Deep-dive sub window opens: widen the chat pane into main + child columns, shrinking reading. */
+  function handleChatSplitChange(open: boolean) {
+    if (isNarrow) return;
+    if (open) {
+      if (!chatSubOpen) {
+        chatSubOpen = true;
+        rightWidthBeforeSplit = rightWidth;
+      }
+      const leftPart = leftOpen && !focusMode ? leftWidth + 9 : 0;
+      const maxWidth = Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - leftPart - 320 - 9);
+      rightWidth = Math.max(RIGHT_WIDTH_MIN, Math.round(Math.min(maxWidth, Math.max(rightWidth, 760))));
+    } else if (chatSubOpen) {
+      chatSubOpen = false;
+      if (rightWidthBeforeSplit > 0) {
+        rightWidth = rightWidthBeforeSplit;
+        persistPanel('rightWidth', rightWidth);
+        rightWidthBeforeSplit = 0;
+      }
+    }
   }
 
   function workbenchWidth(): number {
@@ -909,6 +945,21 @@
     setRightOpen(!rightOpen);
   }
 
+  function handleRecallFromSelection() {
+    const text = toolbarText.trim();
+    if (!text) return;
+    recallRequest = {
+      id: ++recallRequestId,
+      text,
+      ...(selectionPage !== null ? { page: selectionPage } : {}),
+      ...(selectionBlockIndex !== null ? { blockIndex: selectionBlockIndex } : {})
+    };
+    if (isNarrow) mobileDrawer = 'chat';
+    else setRightOpen(true);
+    closeToolbar();
+    window.getSelection()?.removeAllRanges();
+  }
+
   $effect(() =>
     registerCompanionToggle(() => {
       toggleChat();
@@ -926,6 +977,8 @@
 
   // ---- R3 多视图 ----
   let viewMode = $state<ViewMode>('text');
+  /** Reading exercises sit below the text column; the PDF view owns its full viewport scroll. */
+  let showExercises = $derived(exercisesAvailable && viewMode !== 'pdf');
   let pdfBlob = $state<MaterialBlob | null>(null);
   let pdfData = $state<ArrayBuffer | null>(null);
   let pages = $state<MaterialPage[]>([]);
@@ -1778,6 +1831,8 @@
     loading = true;
     notFound = false;
     progressRestored = false;
+    floatingFolded = false;
+    autoCollapsedForEntry = false;
     article = undefined;
     untrack(() => {
       kbCursor = null;
@@ -1853,7 +1908,7 @@
         (!!loaded.spaceId && (!summary || backLabel === '课程' || backLabel === '课堂'));
       bilingualOn = !courseMode && loadFlag('bilingualOn', false);
       courseChat = !!loaded.spaceId || courseMode;
-      rightOpen = loadFlag(courseChat ? 'courseChat' : 'englishChat', courseChat);
+      rightOpen = loadFlag(courseChat ? 'courseChat' : 'englishChat', readerChatDefaultOpen());
       mobileDrawer = 'none';
       article = loaded;
       loading = false;
@@ -3341,7 +3396,7 @@
 
 <svelte:window onpointermove={revealExit} onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
 
-<div class="reader-page" class:immersive={focusMode} class:folded={dockFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
+<div class="reader-page" class:immersive={focusMode} class:folded={floatingFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
   {#if article}
     <Guide bind:this={guide} trigger={false} id={readerHelp}/>
     {#if attachOriginalOpen && article}
@@ -3368,11 +3423,9 @@
   <!-- No bar of its own: two floating glass capsules over the material column, like the left dock. -->
   <header
     class="reader-topbar"
-    class:is-hidden={topHidden && !toolsOpen}
     style:--top-right={!isNarrow && rightOpen ? rightWidth + 9 + 'px' : '0px'}
-    onfocusin={() => (topHidden = false)}
   >
-    {#if topFolded}
+    {#if floatingFolded}
       <button
         type="button"
         class="top-ball top-left"
@@ -3400,7 +3453,7 @@
       </div>
     {/if}
 
-    {#if article && topFolded}
+    {#if article && floatingFolded}
       <button
         type="button"
         class="top-ball top-right"
@@ -3729,7 +3782,7 @@
         />
       {/if}
 
-      <div class="pane-center">
+      <div class="pane-center" class:has-pdf={viewMode === 'pdf' && !!pdfData}>
         <div
           class="reader-column"
           class:is-sans={fontFamily === 'sans'}
@@ -4044,6 +4097,9 @@
                         data={pdfData}
                         page={currentPage}
                         title={article.title}
+                        collapsed={floatingFolded}
+                        hideWhenCollapsed
+                        onToggleCollapsed={() => setFloatingFolded(!floatingFolded)}
                         onNumPages={handlePdfPages}
                         onWordClick={courseMode ? undefined : handlePdfWordClick}
                         onTextSelect={handlePdfTextSelect}
@@ -4360,6 +4416,9 @@
                 data={pdfData}
                 page={currentPage}
                 title={article.title}
+                collapsed={floatingFolded}
+                hideWhenCollapsed
+                onToggleCollapsed={() => setFloatingFolded(!floatingFolded)}
                 onNumPages={handlePdfPages}
                 onWordClick={handlePdfWordClick}
                 onTextSelect={handlePdfTextSelect}
@@ -4535,7 +4594,7 @@
             </div>
           {/if}
 
-          {#if !focusMode && exercisesAvailable}
+          {#if !focusMode && showExercises}
           {#if LoadedExercisesSection}
             <LoadedExercisesSection
               {article}
@@ -4619,9 +4678,13 @@
             articleId={article.id}
             spaceId={article.spaceId}
             currentPage={currentPage}
+            selection={toolbarOpen ? toolbarText : undefined}
+            {recallRequest}
+            onRecallRequestHandled={() => (recallRequest = null)}
             onJumpToPage={(p: number) => goToPage(p)}
             onJumpToBlock={jumpToBlock}
             onClose={() => setRightOpen(false)}
+            onSplitChange={handleChatSplitChange}
             {onGoSettings}
           />
         {:else}
@@ -4653,6 +4716,9 @@
                 articleId={article.id}
                 spaceId={article.spaceId}
                 currentPage={currentPage}
+                selection={toolbarOpen ? toolbarText : undefined}
+                {recallRequest}
+                onRecallRequestHandled={() => (recallRequest = null)}
                 onJumpToPage={(p: number) => {
                   goToPage(p);
                   mobileDrawer = 'none';
@@ -4662,6 +4728,7 @@
                   mobileDrawer = 'none';
                 }}
                 onClose={() => (mobileDrawer = 'none')}
+                onSplitChange={handleChatSplitChange}
                 onGoSettings={(focus) => {
                   mobileDrawer = 'none';
                   onGoSettings(focus);
@@ -4747,9 +4814,16 @@
       />
     {/if}
 
+    {#if viewMode !== 'pdf'}
+      <GlassScrollThumb
+        bottom={isNarrow ? 60 : 0}
+        right={!isNarrow && rightOpen ? rightWidth + 8 : 6}
+      />
+    {/if}
+
     {#if !focusMode}
     <div class="reader-dock" role="group" aria-label="阅读工具">
-      {#if dockFolded}
+      {#if floatingFolded}
         {#if ttsState === 'idle'}
           <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)} use:liquid={BALL_GLASS}>•••</button>
         {:else}
@@ -4775,16 +4849,16 @@
                 : '朗读文章 (Space)'}
             onclick={togglePlayPause}
           />
-          <button
-            type="button"
-            class="dock-btn dock-rate"
-            aria-label={`朗读语速 ${ttsRate} 倍，点击切换`}
-            title="切换朗读语速"
-            onclick={cycleRate}
-          >
-            {ttsRate}×
-          </button>
           {#if ttsState !== 'idle'}
+            <button
+              type="button"
+              class="dock-btn dock-rate"
+              aria-label={`朗读语速 ${ttsRate} 倍，点击切换`}
+              title="切换朗读语速"
+              onclick={cycleRate}
+            >
+              {ttsRate}×
+            </button>
             <button
               type="button"
               class="dock-btn dock-icon-only"
@@ -4825,7 +4899,7 @@
           <span class="dock-label">专注</span>
         </button>
 
-        {#if exercisesAvailable}
+        {#if showExercises}
         <button
           type="button"
           class="dock-btn"
@@ -4890,6 +4964,28 @@
               />
             </div>
 
+            {#if !courseMode && hasTts}
+              <div class="type-row">
+                <div class="type-row-head">
+                  <span class="type-row-label">朗读语速</span>
+                  <span class="stepper-value" aria-hidden="true">{ttsRate}×</span>
+                </div>
+                <div class="rate-options" role="group" aria-label="朗读语速">
+                  {#each RATES as r}
+                    <button
+                      type="button"
+                      class="rate-option"
+                      class:is-active={ttsRate === r}
+                      aria-pressed={ttsRate === r}
+                      onclick={() => changeRate(r)}
+                    >
+                      {r}×
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+
             <div class="type-fonts" role="group" aria-label="正文字体">
               {#each FONT_FAMILIES as f (f.id)}
                 <button
@@ -4936,6 +5032,7 @@
     copied={toolbarCopied}
     onTranslate={courseMode ? undefined : handleToolbarTranslate}
     onSpeak={courseMode ? undefined : handleToolbarSpeak}
+    onRecall={handleRecallFromSelection}
     onCopy={handleToolbarCopy}
     articleId={article.id}
     articleTitle={article.title}
@@ -5214,11 +5311,11 @@
   .reader-column.is-pdf-view {
     max-width: none;
     width: 100%;
-    padding: 12px 16px 16px;
+    padding: 6px 8px 8px 4px;
   }
 
   .reader-column.is-pdf-view .pdf-stage {
-    height: calc(var(--reader-room) - 28px);
+    height: calc(var(--reader-room) - 14px);
   }
 
   .reader-column.is-split .reader-main {
@@ -6297,15 +6394,6 @@
     transition: opacity 220ms ease, translate 220ms ease;
   }
 
-  .reader-topbar.is-hidden {
-    opacity: 0;
-    translate: 0 -14px;
-  }
-
-  .reader-topbar.is-hidden > * {
-    pointer-events: none !important;
-  }
-
   .top-pill,
   .top-ball {
     pointer-events: auto;
@@ -6391,10 +6479,10 @@
     padding-top: 64px;
   }
   .reader-page:not(.immersive) .reader-column.is-pdf-view .pdf-stage :global(.pdf-viewport) {
-    padding-top: 62px;
+    padding-top: 54px;
   }
   .reader-page:not(.immersive) .reader-column.is-pdf-view .pdf-stage :global(.pdf-zoom-capsule) {
-    top: 62px;
+    top: 54px;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -6562,6 +6650,30 @@
   .type-row-label {
     font-size: 13px;
     color: var(--ink-2);
+  }
+
+  .rate-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .rate-option {
+    height: 28px;
+    border-radius: 9px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .rate-option.is-active {
+    background: var(--primary-wash, var(--green-wash));
+    border-color: color-mix(in srgb, var(--green-700) 32%, var(--rule));
+    color: var(--green-800);
   }
 
   .stepper-value {
@@ -6985,11 +7097,11 @@
     }
 
     .reader-column.is-pdf-view {
-      padding: 8px 8px 12px;
+      padding: 6px 6px 8px;
     }
 
     .reader-column.is-pdf-view .pdf-stage {
-      height: calc(var(--reader-room) - 20px);
+      height: calc(var(--reader-room) - 14px);
     }
 
     .reader-paper {
@@ -7167,19 +7279,22 @@
   @media (max-width:719px) { .dock-fold svg { rotate:90deg; } .dock-fold { width:20px; height:28px; margin:0 0 0 2px; } }
   .unfold { position:absolute; top:-6px; right:-4px; background:var(--card); border-radius:50%; box-shadow:var(--shadow-soft); }
   @media (min-width:720px) {
-    .reader-page:not(.immersive) .pane-center { padding-left:76px; }
-    .reader-page.folded:not(.immersive) .pane-center { padding-left:62px; }
+    /* A constant rail width keeps the article/PDF from reflowing (and re-rendering) when the
+       left dock folds or unfolds. */
+    .reader-page:not(.immersive) .pane-center { padding-left:64px; }
+    .reader-page:not(.immersive) .pane-center.has-pdf { padding-left:60px; }
     .reader-dock {
-      left:calc(var(--dock-left) + 7px); bottom:auto; top:calc(var(--reader-top) + var(--reader-room) / 2);
-      translate:0 -50%; flex-direction:column; gap:6px;
+      left:calc(var(--dock-left) + 6px); bottom:auto; top:calc(var(--reader-top) + var(--reader-room) / 2);
+      translate:0 -50%; flex-direction:column; gap:4px;
     }
-    .dock-pill { flex-direction:column; border-radius:26px; }
-    .dock-btn, .dock-pill :global(.dock-tts.has-label) { width:54px; padding:4px; justify-content:center; }
-    .dock-btn { flex-direction:column; height:auto; font-size:12px; gap:2px; }
-    .dock-pill :global(.dock-tts.has-label) { flex-direction:column; height:auto; font-size:12px; }
-    .dock-sep { width:28px; height:1px; }
+    .dock-pill { flex-direction:column; border-radius:23px; gap:1px; }
+    .dock-btn, .dock-pill :global(.dock-tts.has-label) { width:46px; padding:3px; justify-content:center; }
+    .dock-btn { flex-direction:column; height:auto; font-size:11.5px; gap:1px; }
+    .dock-pill :global(.dock-tts.has-label) { flex-direction:column; height:auto; font-size:11.5px; }
+    .dock-sep { width:24px; height:1px; margin:2px 0; }
     .type-panel { bottom:0; left:calc(100% + 12px); right:auto; transform-origin:bottom left; }
-    .reader-dock .type-btn { width:48px; height:48px; }
+    .reader-dock .type-btn { width:44px; height:44px; }
+    .reader-dock :global(.type-aa) { font-size:15px; }
   }
   @media (max-width:719px) {
     .reader-page:not(.immersive) { padding-bottom:120px; }

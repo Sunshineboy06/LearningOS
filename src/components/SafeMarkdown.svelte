@@ -1,16 +1,41 @@
 <script lang="ts">
-  import { parseMarkdown, type MathNode, type MdBlock, type MdInline } from '../lib';
+  import DiagramBlock from './DiagramBlock.svelte';
+  import {
+    DIAGRAM_FENCE,
+    parseDiagramSpec,
+    parseMarkdown,
+    type MathNode,
+    type MdBlock,
+    type MdInline
+  } from '../lib';
 
   interface Props {
     source: string;
     compact?: boolean;
+    /** Parse and draw `lo-diagram` teaching fences locally. Off by default for ordinary content. */
+    diagrams?: boolean;
+    /** While streaming, an unfinished diagram fence shows a quiet placeholder instead of source. */
+    streaming?: boolean;
+    /** Start diagram annotation labels hidden (recall practice copies). */
+    diagramLabelsHidden?: boolean;
   }
 
-  let { source, compact = false }: Props = $props();
+  let { source, compact = false, diagrams = false, streaming = false, diagramLabelsHidden = false }: Props = $props();
 
   let blocks = $derived(parseMarkdown(source || ''));
   let copiedIndex = $state<number | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
+  const diagramCache = new Map<string, ReturnType<typeof parseDiagramSpec>>();
+
+  function diagramResult(code: string) {
+    let result = diagramCache.get(code);
+    if (!result) {
+      result = parseDiagramSpec(code);
+      if (diagramCache.size > 60) diagramCache.clear();
+      diagramCache.set(code, result);
+    }
+    return result;
+  }
 
   async function copyCode(code: string, key: number) {
     try {
@@ -228,20 +253,41 @@
         </ul>
       {/if}
     {:else if block.type === 'code'}
-      {@const codeKey = depth * 10000 + idx}
-      <div class="md-code-wrap">
-        <div class="md-code-bar">
-          <span class="md-code-lang">{block.lang || '代码'}</span>
-          <button
-            type="button"
-            class="md-code-copy"
-            onclick={() => copyCode(block.code, codeKey)}
-          >
-            {copiedIndex === codeKey ? '已复制' : '复制'}
-          </button>
+      {#if diagrams && block.lang === DIAGRAM_FENCE}
+        {#if block.unclosed && streaming}
+          <div class="md-diagram-placeholder" role="status">正在绘制图形…</div>
+        {:else}
+          {@const result = block.unclosed ? { ok: false as const, error: '图形内容没有写完' } : diagramResult(block.code)}
+          {#if result.ok}
+            {#key `${block.code}:${diagramLabelsHidden ? 'h' : 's'}`}
+              <DiagramBlock spec={result.spec} {compact} initialHideLabels={diagramLabelsHidden ? true : undefined} />
+            {/key}
+          {:else}
+            <div class="md-diagram-fallback" role="note">
+              <p class="md-diagram-fallback-title">这张图暂时无法显示：{result.error}</p>
+              <details class="md-diagram-source">
+                <summary>查看绘图源码</summary>
+                <pre class="md-pre"><code>{block.code}</code></pre>
+              </details>
+            </div>
+          {/if}
+        {/if}
+      {:else}
+        {@const codeKey = depth * 10000 + idx}
+        <div class="md-code-wrap">
+          <div class="md-code-bar">
+            <span class="md-code-lang">{block.lang || '代码'}</span>
+            <button
+              type="button"
+              class="md-code-copy"
+              onclick={() => copyCode(block.code, codeKey)}
+            >
+              {copiedIndex === codeKey ? '已复制' : '复制'}
+            </button>
+          </div>
+          <pre class="md-pre"><code>{block.code}</code></pre>
         </div>
-        <pre class="md-pre"><code>{block.code}</code></pre>
-      </div>
+      {/if}
     {:else if block.type === 'table'}
       <div class="md-table-wrap">
         <table class="md-table">
@@ -554,6 +600,50 @@
     background: var(--surface-subtle);
     border: 1px solid var(--rule);
     border-radius: 10px;
+  }
+
+  .md-diagram-placeholder {
+    margin: 0.85em 0;
+    padding: 14px 12px;
+    border: 1px dashed var(--rule);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    color: var(--ink-3);
+    font-size: 12.5px;
+    text-align: center;
+  }
+
+  .md-diagram-fallback {
+    margin: 0.85em 0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+
+  .md-diagram-fallback-title {
+    margin: 0;
+    padding: 9px 12px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
+  .md-diagram-source {
+    border-top: 1px solid var(--rule);
+  }
+
+  .md-diagram-source summary {
+    cursor: pointer;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .md-diagram-source .md-pre {
+    border-top: 1px solid var(--rule);
+    max-height: 240px;
+    overflow: auto;
   }
 
   .safe-md :global(math) {

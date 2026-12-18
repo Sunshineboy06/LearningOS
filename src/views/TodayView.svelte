@@ -1,7 +1,13 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
   import { onboardingDirection } from '../components/onboarding/onboarding';
+  import {
+    markAirIntroPlayed,
+    notifyAirIntroDone,
+    shouldAutoPlayAirIntro
+  } from '../components/airIntro';
 
   let repairId = $state('');
   import {
@@ -52,8 +58,15 @@
   }
 
   let airSky = $state<AirSkyMood>(loadInitialAirSky());
-  let airIntroActive = $state(false);
-  let airIntroPlayKey = $state(0);
+  const autoIntro = shouldAutoPlayAirIntro();
+  let airIntroActive = $state(autoIntro);
+  let airIntroPlayKey = $state(autoIntro ? 1 : 0);
+
+  onMount(() => {
+    if (autoIntro) markAirIntroPlayed();
+    else notifyAirIntroDone();
+    return () => notifyAirIntroDone();
+  });
 
   function setAirSky(next: AirSkyMood) {
     airSky = next;
@@ -67,6 +80,7 @@
 
   function finishAirIntro() {
     airIntroActive = false;
+    notifyAirIntroDone();
   }
 
   function replayAirIntro() {

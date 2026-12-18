@@ -1,10 +1,13 @@
 # Learning OS (learningosNext) — rules for every agent
 
-Learning OS is a local-first learning workspace for Chinese university students with **two equal
-mainlines**: an **English reader** (import web articles and academic PDFs, click words for
-definitions, save and review with spaced repetition, read aloud) and **course learning**
-(materials, chapter knowledge, weekly tasks, practice, mock exams, and final-exam sprint). It is
-built with Svelte 5 + Vite + TypeScript. Product brief: `docs/BRIEF.md`.
+Learning OS is a desktop-first, local-first personal learning system for Chinese university
+students: reading materials is where it starts, AI is a study partner, and personal cognitive
+growth is what accumulates. It has five spaces: **今天**, **课程** (the core workspace, with a
+课堂 unit per lecture), **英语** (CET-4/6 *and* long-term listening and speaking, sharing one word
+book and one set of materials), **备考** (exams and the final sprint) and **足迹** (every question
+asked, growth, a lightweight knowledge base). It is built with Svelte 5 + Vite + TypeScript.
+**The product vision `docs/design/vision.md` is the source of truth for positioning and all
+user-facing copy** (app and website); `docs/BRIEF.md` is the short brief.
 
 ## Team and file ownership
 

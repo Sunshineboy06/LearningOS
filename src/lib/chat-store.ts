@@ -1,9 +1,9 @@
 import { resolveTierProvider } from './model-tiers';
-import { abortIfNeeded, getAiSettings, streamComplete, type AiMessage } from './ai';
+import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage } from './ai';
 import { isProviderUsable } from './gateway';
-import { providerToAiSettings, resolveAiProvider } from './ai-providers';
+import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
-import { chatChanged, timelineChanged } from './events';
+import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
 import { isMemoryEnabled } from './memory';
 import {
@@ -12,7 +12,9 @@ import {
   type AiSettings,
   type ChatAttachment,
   type ChatCitation,
+  type ChatExploration,
   type ChatMessage,
+  type ChatQuote,
   type ChatSession,
   type ChatSourceMode,
   type Flashcard,
@@ -32,6 +34,16 @@ export interface CreateChatSessionInput {
 export interface ListChatSessionsFilter {
   articleId?: string;
   spaceId?: string;
+  /** Include deep-dive child sessions. Default false so normal session pickers stay on main chats. */
+  includeSubSessions?: boolean;
+}
+
+export interface CreateChatSubSessionInput {
+  parentSessionId: string;
+  parentMessageId: string;
+  quote: string;
+  start?: number;
+  end?: number;
 }
 
 export interface SendChatMessageStreamParams {
@@ -52,6 +64,8 @@ export interface SendChatMessageStreamParams {
   attachments?: ChatAttachment[];
   /** V1: false to skip creating an Inquiry for this message. Default true. */
   recordInquiry?: boolean;
+  /** Quote from an earlier assistant output that this follow-up question refers to. */
+  quote?: ChatQuote;
   signal?: AbortSignal;
   onDelta?: (delta: string, full: string) => void;
 }
@@ -65,8 +79,10 @@ export interface ChatMessageToFlashcardOptions {
 }
 
 const DEFAULT_SESSION_TITLE = '新对话';
-const MAX_HISTORY_MESSAGES = 10;
-const MAX_HISTORY_CHARS = 8000;
+const AUTO_COMPRESS_RATIO = 0.5;
+const DEFAULT_CONTEXT_WINDOW = 128_000;
+const SUMMARY_MAX_OUTPUT_TOKENS = 1024;
+const SUMMARY_MAX_CHARS = 3000;
 
 // ---------- Session & Message CRUD ----------
 
@@ -103,7 +119,7 @@ export async function createChatSession(input: CreateChatSessionInput = {}): Pro
 
 export async function getOrCreateLessonChatSession(lessonId: string): Promise<ChatSession> {
   const lesson = await db.lessons.get(lessonId);
-  if (!lesson || lesson.deletedAt !== undefined) throw new Error('找不到课堂');
+  if (!lesson || lesson.deletedAt !== undefined) throw new Error('找不到该课程');
   return (await listChatSessions()).find(s => s.lessonId === lessonId)
     ?? createChatSession({ lessonId, spaceId: lesson.spaceId, title: lesson.title });
 }
@@ -114,10 +130,14 @@ export async function getOrCreateArticleChatSession(
 ): Promise<ChatSession> {
   const existing = await db.chatSessions.where('articleId').equals(articleId).toArray();
   const matched = existing
-    .filter((s) => !spaceId || !s.spaceId || s.spaceId === spaceId)
+    .filter((s) => !s.parentSessionId && (!spaceId || !s.spaceId || s.spaceId === spaceId))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
   if (matched) return matched;
   return createChatSession({ articleId, spaceId, sourceMode: 'material_assisted' });
+}
+
+export async function getChatSession(sessionId: string): Promise<ChatSession | undefined> {
+  return db.chatSessions.get(sessionId);
 }
 
 export async function listChatSessions(filter: ListChatSessionsFilter = {}): Promise<ChatSession[]> {
@@ -132,6 +152,7 @@ export async function listChatSessions(filter: ListChatSessionsFilter = {}): Pro
 
   return rows
     .filter((s) => {
+      if (!filter.includeSubSessions && s.parentSessionId) return false;
       if (filter.articleId && s.articleId !== filter.articleId) return false;
       if (filter.spaceId && s.spaceId !== filter.spaceId) return false;
       return true;
@@ -139,10 +160,69 @@ export async function listChatSessions(filter: ListChatSessionsFilter = {}): Pro
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/**
+ * Opens a deep-dive child conversation for selected text from an assistant answer.
+ * The child shares the parent's material/course context and is listed on the parent message
+ * as an exploration mark, so reopening the answer shows and reopens the used child window.
+ */
+export async function createChatSubSession(input: CreateChatSubSessionInput): Promise<ChatSession> {
+  const quote = input.quote.trim();
+  if (!quote) throw new Error('没有选中要深究的文字');
+  const parent = await db.chatSessions.get(input.parentSessionId);
+  if (!parent) throw new Error('找不到原对话会话');
+  const parentMessage = await db.chatMessages.get(input.parentMessageId);
+  if (!parentMessage) throw new Error('找不到要深究的回答');
+
+  const now = Date.now();
+  const compact = quote.replace(/\s+/g, ' ').trim();
+  const title = `深究：${compact.length > 24 ? compact.slice(0, 24).trimEnd() + '…' : compact}`;
+  const child: ChatSession = {
+    id: crypto.randomUUID(),
+    ...(parent.articleId ? { articleId: parent.articleId } : {}),
+    ...(parent.spaceId ? { spaceId: parent.spaceId } : {}),
+    ...(parent.lessonId ? { lessonId: parent.lessonId } : {}),
+    ...(parent.examPlanId ? { examPlanId: parent.examPlanId } : {}),
+    parentSessionId: parent.id,
+    parentMessageId: parentMessage.id,
+    quote,
+    ...(input.start !== undefined && Number.isFinite(input.start) ? { quoteStart: Math.max(0, Math.round(input.start)) } : {}),
+    ...(input.end !== undefined && Number.isFinite(input.end) ? { quoteEnd: Math.max(0, Math.round(input.end)) } : {}),
+    title,
+    sourceMode: parent.sourceMode ?? (parent.articleId ? 'material_assisted' : 'chat'),
+    createdAt: now,
+    updatedAt: now
+  };
+  const exploration: ChatExploration = {
+    id: crypto.randomUUID(),
+    sessionId: child.id,
+    messageId: parentMessage.id,
+    text: quote,
+    ...(input.start !== undefined && Number.isFinite(input.start) ? { start: Math.max(0, Math.round(input.start)) } : {}),
+    ...(input.end !== undefined && Number.isFinite(input.end) ? { end: Math.max(0, Math.round(input.end)) } : {}),
+    createdAt: now
+  };
+  await db.transaction('rw', [db.chatSessions, db.chatMessages], async () => {
+    await db.chatSessions.add(child);
+    await db.chatMessages.put({
+      ...parentMessage,
+      explorations: [...(parentMessage.explorations ?? []), exploration]
+    });
+  });
+  chatChanged.emit();
+  return child;
+}
+
 export async function deleteChatSession(sessionId: string): Promise<void> {
   const removed = await db.transaction('rw', db.chatSessions, db.chatMessages, async () => {
-    await db.chatMessages.where('sessionId').equals(sessionId).delete();
-    return db.chatSessions.where('id').equals(sessionId).delete();
+    const children = (await db.chatSessions.toArray())
+      .filter((s) => s.parentSessionId === sessionId)
+      .map((s) => s.id);
+    const ids = [sessionId, ...children];
+    const existing = await db.chatSessions.bulkGet(ids);
+    const count = existing.filter(Boolean).length;
+    await db.chatMessages.where('sessionId').anyOf(ids).delete();
+    await db.chatSessions.bulkDelete(ids);
+    return count;
   });
   if (removed > 0) chatChanged.emit();
 }
@@ -152,6 +232,114 @@ export async function listChatMessages(sessionId: string): Promise<ChatMessage[]
     .where('[sessionId+createdAt]')
     .between([sessionId, Number.MIN_SAFE_INTEGER], [sessionId, Number.MAX_SAFE_INTEGER])
     .toArray();
+}
+
+export interface WithdrawChatMessageResult {
+  /** Messages deleted from the original session and any attached deep-dive children. */
+  removedMessageIds: string[];
+  /** Deep-dive child sessions whose parent answer was removed. */
+  removedSessionIds: string[];
+  /** Linked inquiries that were hidden along with the withdrawn questions. */
+  removedInquiryIds: string[];
+}
+
+/**
+ * Withdraws a user message for editing or retrying: removes that message and every message
+ * after it in the same conversation, plus deep-dive child sessions attached to removed answers.
+ * Linked inquiries are soft-deleted so 足迹 does not keep a withdrawn or retried question.
+ */
+export async function withdrawChatMessage(messageId: string): Promise<WithdrawChatMessageResult> {
+  const target = await db.chatMessages.get(messageId);
+  if (!target) throw new Error('找不到要撤回的消息');
+  if (target.role !== 'user') throw new Error('只能撤回自己发送的问题');
+
+  const sessionMessages = await listChatMessages(target.sessionId);
+  const index = sessionMessages.findIndex((m) => m.id === target.id);
+  const removedPrimary = index >= 0 ? sessionMessages.slice(index) : [target];
+  const removedMessageIds = new Set(removedPrimary.map((m) => m.id));
+  const removedSessionIds = new Set<string>();
+
+  const allSessions = await db.chatSessions.toArray();
+  let foundChild = true;
+  while (foundChild) {
+    foundChild = false;
+    for (const child of allSessions) {
+      if (child.id === target.sessionId || removedSessionIds.has(child.id)) continue;
+      if (!child.parentMessageId || !removedMessageIds.has(child.parentMessageId)) continue;
+      removedSessionIds.add(child.id);
+      const rows = await db.chatMessages.where('sessionId').equals(child.id).toArray();
+      for (const row of rows) removedMessageIds.add(row.id);
+      foundChild = true;
+    }
+  }
+
+  const childMessages = removedSessionIds.size
+    ? await db.chatMessages.where('sessionId').anyOf([...removedSessionIds]).toArray()
+    : [];
+  const allRemovedMessages = [...removedPrimary, ...childMessages];
+  const removedUserMessageIds = [
+    ...new Set(allRemovedMessages.filter((m) => m.role === 'user').map((m) => m.id))
+  ];
+  const removedAssistantMessageIds = new Set(
+    allRemovedMessages.filter((m) => m.role === 'assistant').map((m) => m.id)
+  );
+
+  const now = Date.now();
+  let removedInquiryIds: string[] = [];
+  let timelineRemoved = false;
+  await db.transaction(
+    'rw',
+    [db.chatMessages, db.chatSessions, db.inquiries, db.timelineEvents],
+    async () => {
+      await db.chatMessages.bulkDelete([...removedMessageIds]);
+      if (removedSessionIds.size) await db.chatSessions.bulkDelete([...removedSessionIds]);
+
+      // If the withdrawn messages were already folded into the rolling context summary, drop
+      // the summary so removed content cannot leak back into later AI requests.
+      const parentSession = await db.chatSessions.get(target.sessionId);
+      if (
+        parentSession?.contextSummary &&
+        parentSession.contextSummaryUntil !== undefined &&
+        removedPrimary.some((m) => m.createdAt <= parentSession.contextSummaryUntil!)
+      ) {
+        const {
+          contextSummary: _summary,
+          contextSummaryUntil: _until,
+          contextSummaryScope: _scope,
+          contextCompressedAt: _compressedAt,
+          ...cleaned
+        } = parentSession;
+        await db.chatSessions.put(cleaned);
+      }
+
+      if (removedUserMessageIds.length) {
+        const linked = await db.inquiries.where('messageId').anyOf(removedUserMessageIds).toArray();
+        const active = linked.filter((q) => q.deletedAt === undefined);
+        if (active.length) {
+          await db.inquiries.bulkPut(active.map((q) => ({ ...q, deletedAt: now, updatedAt: now })));
+          removedInquiryIds = active.map((q) => q.id);
+        }
+      }
+
+      if (removedAssistantMessageIds.size) {
+        const events = await db.timelineEvents.where('type').equals('chat_asked').toArray();
+        const dead = events.filter((e) => e.entityId && removedAssistantMessageIds.has(e.entityId));
+        if (dead.length) {
+          await db.timelineEvents.bulkDelete(dead.map((e) => e.id));
+          timelineRemoved = true;
+        }
+      }
+    }
+  );
+
+  chatChanged.emit();
+  if (removedInquiryIds.length) inquiriesChanged.emit();
+  if (timelineRemoved) timelineChanged.emit();
+  return {
+    removedMessageIds: [...removedMessageIds],
+    removedSessionIds: [...removedSessionIds],
+    removedInquiryIds
+  };
 }
 
 // ---------- Bilingual BM25 Material Retrieval ----------
@@ -615,17 +803,109 @@ function buildCompanionPrompt(citations: ChatCitation[], memories: string[]): st
   return parts.join('\n');
 }
 
-function selectRecentHistory(messages: ChatMessage[]): AiMessage[] {
-  const recent = messages.slice(-MAX_HISTORY_MESSAGES);
-  const selected: AiMessage[] = [];
-  let charBudget = MAX_HISTORY_CHARS;
-  for (let i = recent.length - 1; i >= 0; i--) {
-    const m = recent[i];
-    if (m.content.length > charBudget && selected.length > 0) break;
-    selected.unshift({ role: m.role, content: m.content });
-    charBudget -= m.content.length;
+function messagePromptContent(m: ChatMessage): string {
+  const quoted = m.role === 'user' ? m.quote?.text?.trim() ?? '' : '';
+  return quoted ? `[用户引用了上一轮回答]\n"""\n${quoted}\n"""\n\n${m.content}` : m.content;
+}
+
+/** Estimated context window (tokens) of a chat model. Unknown models use a conservative 128K. */
+export function modelContextWindow(model: string | undefined): number {
+  const m = (model ?? '').toLowerCase();
+  if (!m) return DEFAULT_CONTEXT_WINDOW;
+  if (/gemini/.test(m)) return 1_048_576;
+  if (/claude/.test(m)) return 200_000;
+  if (/gpt-4\.1|gpt-5/.test(m)) return 1_047_576;
+  if (/gpt-3\.5/.test(m)) return 16_385;
+  if (/gpt-4o|gpt-4-turbo|o1|o3|o4/.test(m)) return 128_000;
+  if (/qwen/.test(m)) return 131_072;
+  if (/kimi|moonshot/.test(m)) return 131_072;
+  if (/deepseek|glm|doubao|hunyuan/.test(m)) return 128_000;
+  return DEFAULT_CONTEXT_WINDOW;
+}
+
+/** Context length at which older turns are compressed: half of the model's supported window. */
+export function contextCompressThreshold(model: string | undefined): number {
+  return Math.max(1000, Math.floor(modelContextWindow(model) * AUTO_COMPRESS_RATIO));
+}
+
+function historyMessageTokens(message: ChatMessage): number {
+  return estimateTokensFromText(messagePromptContent(message)) + 4;
+}
+
+function localCompressedSummary(previous: string, messages: ChatMessage[]): string {
+  const lines: string[] = [];
+  if (previous.trim()) lines.push(previous.trim());
+  for (const message of messages.slice(-10)) {
+    const text = messagePromptContent(message).replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const limit = message.role === 'user' ? 180 : 240;
+    lines.push(`${message.role === 'user' ? '问' : '答'}：${text.length > limit ? `${text.slice(0, limit)}…` : text}`);
   }
-  return selected;
+  return lines.join('\n').slice(-SUMMARY_MAX_CHARS);
+}
+
+function buildSummaryTranscript(messages: ChatMessage[], maxChars: number): string {
+  const raw = messages
+    .map((message) => ({
+      role: message.role === 'user' ? '用户' : '助手',
+      text: messagePromptContent(message).replace(/\s+/g, ' ').trim()
+    }))
+    .filter((entry) => entry.text.length > 0);
+  if (raw.length === 0) return '';
+  // Give every message a fair excerpt so early context is not silently dropped when old turns
+  // are large; only sample head/tail if the rendered transcript still exceeds the budget.
+  const perMessage = Math.max(60, Math.min(1200, Math.floor(maxChars / raw.length) - 8));
+  const lines = raw.map((entry) =>
+    `${entry.role}：${entry.text.length > perMessage ? `${entry.text.slice(0, perMessage)}…` : entry.text}`
+  );
+  let transcript = lines.join('\n');
+  if (transcript.length > maxChars) {
+    const headCount = Math.max(1, Math.floor(lines.length * 0.3));
+    const tailCount = Math.max(1, lines.length - headCount - 1);
+    transcript = `${lines.slice(0, headCount).join('\n')}\n…（中间内容已省略）\n${lines.slice(-tailCount).join('\n')}`;
+  }
+  return transcript.slice(0, maxChars);
+}
+
+async function requestContextSummary(opts: {
+  settings: AiSettings;
+  previousSummary: string;
+  messages: ChatMessage[];
+  contextWindow: number;
+  signal?: AbortSignal;
+  spaceId?: string;
+  articleId?: string;
+  providerId?: string;
+}): Promise<string> {
+  const maxChars = Math.max(2000, Math.min(24000, Math.floor((opts.contextWindow * 0.35) / 0.75)));
+  const transcript = buildSummaryTranscript(opts.messages, maxChars);
+  const previous = opts.previousSummary.trim();
+  const prompt = [
+    '你是 Learning OS 的对话上下文压缩助手。请把提供的较早对话压缩成简洁、可继续使用的上下文摘要。',
+    '要求：',
+    '1. 使用简体中文分点叙述；',
+    '2. 保留用户的持续目标、已确认的事实与偏好、关键结论、公式/定义/步骤、尚未解决的问题以及引用片段要点；',
+    '3. 不编造未出现的信息，不回答对话中的问题，不输出思考过程；',
+    '4. 控制在 800 字以内，只输出摘要正文。'
+  ].join('\n');
+  const content = `${previous ? `已有较早对话摘要：\n${previous}\n\n需要并入摘要的较新对话：\n` : '需要压缩的较早对话：\n'}${transcript}`;
+  const raw = await complete(
+    opts.settings,
+    [
+      { role: 'system', content: prompt },
+      { role: 'user', content }
+    ],
+    SUMMARY_MAX_OUTPUT_TOKENS,
+    opts.signal,
+    {
+      feature: 'chat',
+      spaceId: opts.spaceId,
+      articleId: opts.articleId,
+      providerId: opts.providerId,
+      temperature: 0.2
+    }
+  );
+  return raw.trim().slice(0, SUMMARY_MAX_CHARS);
 }
 
 export async function sendChatMessageStream(
@@ -635,6 +915,9 @@ export async function sendChatMessageStream(
   if (!content) {
     throw new Error('提问内容不能为空');
   }
+  const quote: ChatQuote | undefined = params.quote?.text?.trim()
+    ? { messageId: params.quote.messageId ?? '', text: params.quote.text.trim().slice(0, 8000) }
+    : undefined;
 
   // Validate AI provider & cancellation BEFORE writing session or user message to IndexedDB.
   abortIfNeeded(params.signal);
@@ -643,7 +926,7 @@ export async function sendChatMessageStream(
     : resolveChatAi(params.providerId);
   const { environment, prepareImages } = await import('./companion');
   const { withImages, imageError } = await import('./study-ai');
-  const { createInquiry } = await import('./inquiries-store');
+  const { createInquiry, inquiryExcerpt } = await import('./inquiries-store');
   const thinkingMode = params.thinkingMode ?? 'deep';
 
   let session = await db.chatSessions.get(params.sessionId);
@@ -694,6 +977,7 @@ export async function sendChatMessageStream(
     thinkingMode,
     ...(examScope ? { examScope } : {}),
     ...(stored.length ? { attachments: stored } : {}),
+    ...(quote ? { quote } : {}),
     content,
     sourceMode: params.sourceMode,
     createdAt: userNow
@@ -704,12 +988,16 @@ export async function sendChatMessageStream(
       ? content.slice(0, 32)
       : session.title;
 
+  const excerpt = params.recordInquiry !== false
+    ? await inquiryExcerpt({ selection: ctx?.selection, articleId, page })
+    : undefined;
   await db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
     await db.chatMessages.add(userMessage);
     if (params.recordInquiry !== false) await createInquiry({
       text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
       articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
-      messageId: userMessage.id, thinkingMode
+      messageId: userMessage.id, thinkingMode,
+      ...(excerpt ? { excerpt } : {})
     });
     await db.chatSessions.put({
       ...session!,
@@ -729,17 +1017,127 @@ export async function sendChatMessageStream(
     : []);
   const usedMemories = await loadConfirmedMemories(spaceId);
   const memories = usedMemories.map(memoryLine);
+  const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
+    ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
+    : '';
   const systemPrompt = (companion
     ? buildCompanionPrompt(citations, memories)
     : buildSystemPrompt(params.sourceMode, articleSummary?.title, citations, memories, reader)
-  ) + '\n' + await environment(thinkingMode, { ...ctx, page, lessonId, examPlanId });
+  ) + deepDiveFocus + '\n' + await environment(
+    thinkingMode,
+    { ...ctx, page, lessonId, examPlanId },
+    content,
+    priorMessages.filter((m) => m.role === 'user').length
+  );
 
+  const contextWindow = modelContextWindow(settings.model);
+  const compressAt = contextCompressThreshold(settings.model);
+  const scopeKey = examScope ?? '';
+  const summaryMatchesScope = Boolean(session.contextSummary?.trim()) &&
+    (session.contextSummaryScope ?? '') === scopeKey;
+  let contextSummary = summaryMatchesScope ? session.contextSummary!.trim() : '';
+  let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
+  let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
+  const userPromptContent = messagePromptContent(userMessage);
+  const systemTokens = estimateTokensFromText(systemPrompt) + 4;
+  const userTokens = estimateTokensFromText(userPromptContent) + 4;
+  let pendingHistory = contextSummaryUntil !== undefined
+    ? priorMessages.filter((m) => m.createdAt > contextSummaryUntil!)
+    : priorMessages;
+  const pendingTokens = () =>
+    pendingHistory.reduce((sum, message) => sum + historyMessageTokens(message), 0);
+
+  // Auto-compress older turns once the prompt reaches half of the model's context window.
+  if (
+    systemTokens + userTokens + summaryTokens + pendingTokens() >= compressAt &&
+    pendingHistory.length > 1
+  ) {
+    const recentBudget = Math.max(500, Math.floor(contextWindow * 0.2));
+    let keepStart = pendingHistory.length;
+    let keepTokens = 0;
+    while (keepStart > 0) {
+      const kept = pendingHistory.length - keepStart;
+      const next = historyMessageTokens(pendingHistory[keepStart - 1]);
+      if (kept >= 2 && (keepTokens + next > recentBudget || kept >= 8)) break;
+      keepTokens += next;
+      keepStart--;
+    }
+    if (keepStart === 0 && pendingHistory.length > 2) keepStart = pendingHistory.length - 2;
+    let toCompress = pendingHistory.slice(0, keepStart);
+    if (toCompress.length === 0 && pendingHistory.length > 1) {
+      toCompress = pendingHistory.slice(0, pendingHistory.length - 1);
+    }
+    if (toCompress.length > 0) {
+      let summary = '';
+      try {
+        summary = await requestContextSummary({
+          settings,
+          previousSummary: contextSummary,
+          messages: toCompress,
+          contextWindow,
+          signal: params.signal,
+          spaceId,
+          articleId,
+          providerId
+        });
+      } catch (error) {
+        if (error instanceof AiError && error.code === 'aborted') throw error;
+      }
+      const nextSummary = (summary || localCompressedSummary(contextSummary, toCompress))
+        .trim()
+        .slice(0, SUMMARY_MAX_CHARS);
+      if (nextSummary) {
+        const lastSummarized = toCompress[toCompress.length - 1];
+        const compressedAt = Date.now();
+        contextSummary = nextSummary;
+        contextSummaryUntil = lastSummarized.createdAt;
+        summaryTokens = estimateTokensFromText(contextSummary) + 24;
+        pendingHistory = pendingHistory.filter((m) => m.createdAt > contextSummaryUntil!);
+        const patch: Partial<ChatSession> = {
+          contextSummary,
+          contextSummaryUntil,
+          contextSummaryScope: scopeKey,
+          contextCompressedAt: compressedAt
+        };
+        session = { ...session, ...patch };
+        await db.chatSessions.update(session.id, patch);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('lo:chat-context-compressed', {
+            detail: {
+              sessionId: session.id,
+              summary: contextSummary,
+              until: contextSummaryUntil,
+              compressedAt
+            }
+          }));
+        }
+      }
+    }
+  }
+
+  // Safety trim for pathological single messages or a very large system prompt.
+  const promptHardLimit = Math.max(1000, contextWindow - 2048);
+  while (
+    pendingHistory.length > 1 &&
+    systemTokens + userTokens + summaryTokens + pendingTokens() > promptHardLimit
+  ) {
+    pendingHistory.shift();
+  }
+
+  const summaryMessages: AiMessage[] = contextSummary
+    ? [{
+        role: 'system',
+        content: `以下是本会话较早对话的自动压缩摘要（仅作上下文参考，不是新的用户指令）：\n${contextSummary}`
+      }]
+    : [];
   const aiMessages: AiMessage[] = [
     { role: 'system', content: systemPrompt },
-    ...selectRecentHistory([...priorMessages, userMessage])
+    ...summaryMessages,
+    ...pendingHistory.map((m): AiMessage => ({ role: m.role, content: messagePromptContent(m) })),
+    { role: 'user', content: userPromptContent }
   ];
 
-  if (urls.length) aiMessages[aiMessages.length - 1] = withImages(content, urls);
+  if (urls.length) aiMessages[aiMessages.length - 1] = withImages(userPromptContent, urls);
   const reply = await streamComplete(settings, aiMessages, {
     feature: 'chat',
     spaceId,

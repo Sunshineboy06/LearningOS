@@ -370,7 +370,7 @@
         {:else}
           <div class="answer-area">
             <div class="card-back">
-              <SafeMarkdown source={currentCard.back} />
+              <SafeMarkdown source={currentCard.back} diagrams={true} />
             </div>
 
             {#if reviewError}

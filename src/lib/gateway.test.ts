@@ -3,7 +3,7 @@ import { getAiSettings, testAiConnection } from './ai';
 import { listAiProviders, resolveAiProvider, saveAiProvider } from './ai-providers';
 import {
   gatewayAvailable, listGatewayAccounts, startGatewayLogin, pollGatewayLogin, logoutGateway, chooseGatewayModel,
-  getGatewayCredits, claimGatewayCheckin, listGatewayModels, isProviderUsable, gatewayLoggedIn, forgetGateway,
+  getGatewayCredits, claimGatewayCheckin, autoClaimGatewayCheckins, listGatewayModels, isProviderUsable, gatewayLoggedIn, forgetGateway,
   getGatewayOrder, setGatewayOrder, getGatewayModel
 } from './gateway';
 
@@ -117,4 +117,41 @@ it('persists provider priority order and prefers the flash-1214 default model', 
   expect(resolveAiProvider()?.gateway).toBe('codearts');
   setGatewayOrder(['trae','codearts','workbuddy','workbuddy-intl']);
   expect(resolveAiProvider()?.gateway).toBe('trae');
+});
+
+it('auto-claims daily checkin once per local day for logged-in eligible accounts', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    calls.push(path);
+    if (path === '/gw/health') {
+      return Response.json({ ok: true, providers: ['workbuddy', 'workbuddy-intl', 'trae', 'codearts'] });
+    }
+    if (path.endsWith('/account')) return Response.json({ loggedIn: true });
+    if (path === '/gw/workbuddy/checkin') return Response.json({ ok: true, already: false, points: 10, message: '签到成功' });
+    if (path === '/gw/trae/checkin') return Response.json({ ok: true, already: true, points: 0, message: '今天已签到' });
+    if (path === '/gw/codearts/checkin') return Response.json({ ok: true, already: false, points: 5, message: '签到成功' });
+    return Response.json({});
+  }));
+  const events: unknown[] = [];
+  const listener = (event: Event) => events.push((event as CustomEvent).detail);
+  window.addEventListener('lo:gateway-checkin', listener);
+  try {
+    const first = await autoClaimGatewayCheckins(new Date(2026, 11, 18, 8));
+    expect(first).toHaveLength(3);
+    expect(first.find((r) => r.provider === 'workbuddy')).toMatchObject({ ok: true, already: false, points: 10 });
+    expect(calls.filter((p) => p.endsWith('/checkin'))).toEqual([
+      '/gw/workbuddy/checkin', '/gw/trae/checkin', '/gw/codearts/checkin'
+    ]);
+    expect(calls.some((p) => p.includes('workbuddy-intl') && p.endsWith('/checkin'))).toBe(false);
+    expect(events).toHaveLength(1);
+
+    const second = await autoClaimGatewayCheckins(new Date(2026, 11, 18, 20));
+    expect(second).toEqual([]);
+    expect(calls.filter((p) => p.endsWith('/checkin'))).toHaveLength(3);
+
+    await autoClaimGatewayCheckins(new Date(2026, 11, 19, 8));
+    expect(calls.filter((p) => p.endsWith('/checkin'))).toHaveLength(6);
+  } finally {
+    window.removeEventListener('lo:gateway-checkin', listener);
+  }
 });

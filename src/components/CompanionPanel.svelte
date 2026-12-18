@@ -1,12 +1,13 @@
 <script lang="ts">
   // Context-aware AI study companion used beside lessons and exam plans. Every question is also
   // filed as an Inquiry by the core layer, so it shows up later in 足迹.
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     AiError,
     answerFlags,
     chatMessageToFlashcard,
     createChatSession,
+    findRecallSuggestion,
     getArticle,
     getExamPlan,
     getLesson,
@@ -17,15 +18,21 @@
     onChatChanged,
     onInquiriesChanged,
     onMemoryChanged,
+    recallCandidatesFromMessages,
+    recallSourceFromItem,
     saveAnswerToNotes,
     sendChatMessageStream,
     setAnswerNotUnderstood,
+    withdrawChatMessage,
     type AiContextHint,
     type ChatAttachment,
     type ChatCitation,
     type ChatMessage,
     type ChatSession,
     type LongTermMemory,
+    type RecallItem,
+    type RecallSessionCandidate,
+    type RecallSourceInput,
     type ThinkingMode
   } from '../lib';
   import { aiReady } from './aiReady';
@@ -38,8 +45,38 @@
   import Icon from './Icon.svelte';
   import SafeMarkdown from './SafeMarkdown.svelte';
   import ThinkingModePicker from './ThinkingModePicker.svelte';
+  import VoiceInputButton from './VoiceInputButton.svelte';
+  import { triggerVoiceShortcut } from './voiceShortcut';
+  import RecallPanel from './RecallPanel.svelte';
+  import {
+    dismissCompanionHint,
+    isCompanionEnabled,
+    isCompanionHintDismissed
+  } from './companionPref';
   import { loadThinkingMode, thinkingModeMeta } from './thinkingModes';
   import type { Snippet } from 'svelte';
+
+  interface RecallView {
+    key: string;
+    mode: 'recall' | 'quiz' | 'session';
+    source: RecallSourceInput;
+    messageId?: string;
+    candidates?: RecallSessionCandidate[];
+  }
+
+  interface FailedContext {
+    key: string;
+    messageId?: string;
+    text: string;
+    attachments: ChatAttachment[];
+    thinkingMode?: ThinkingMode;
+  }
+
+  interface SendOptions {
+    attachmentsOverride?: ChatAttachment[];
+    keepComposer?: boolean;
+    thinkingMode?: ThinkingMode;
+  }
 
   interface Props {
     title: string;
@@ -91,14 +128,58 @@
   let thinkingMode = $state<ThinkingMode>(loadThinkingMode());
   let input = $state('');
   let sending = $state(false);
+  let withdrawing = $state(false);
   let pendingText = $state('');
   let streaming = $state('');
   let error = $state('');
+  let failedContext = $state<FailedContext | null>(null);
   let ready = $state(aiReady());
   let attachments = $state<ChatAttachment[]>([]);
   let listEl = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
+  let inputEl = $state<HTMLTextAreaElement | null>(null);
   let abort: AbortController | null = null;
+
+  // Recall practice / quiz and quiet local hints (no extra model requests).
+  let recallState = $state<RecallView | null>(null);
+  let inputFocused = $state(false);
+  let proactiveHint = $state<{
+    key: string;
+    text: string;
+    messageId?: string;
+    selection?: string;
+  } | null>(null);
+  let recurrence = $state<RecallItem | null>(null);
+  let recurrenceKey = $state('');
+  let hintTimer: ReturnType<typeof setTimeout> | null = null;
+  let hintSeq = 0;
+  let recurrenceSeq = 0;
+  let lastPageSeen = untrack(() => page);
+  let collapsedAnswerId = $derived(
+    recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
+  );
+
+  function insertDictation(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    const el = inputEl;
+    if (!el) {
+      input = input.trim() ? `${input.trim()} ${clean}` : clean;
+      return;
+    }
+    const start = el.selectionStart ?? input.length;
+    const end = el.selectionEnd ?? start;
+    const before = input.slice(0, start);
+    const after = input.slice(end);
+    const needsSpace = before.length > 0 && !/\s$/.test(before);
+    const inserted = `${needsSpace ? ' ' : ''}${clean}`;
+    input = `${before}${inserted}${after}`;
+    void tick().then(() => {
+      const pos = before.length + inserted.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  }
 
   // D2: answer actions (复习卡 / 知识库 / 没懂). Loaded once per conversation.
   let answerFlagMap = $state<Record<string, { noteId?: string; notUnderstood: boolean }>>({});
@@ -163,6 +244,18 @@
     markError = {};
     flashcardSaved = {};
     flashcardError = {};
+    recallState = null;
+    failedContext = null;
+    withdrawing = false;
+    proactiveHint = null;
+    recurrence = null;
+    recurrenceKey = '';
+    if (hintTimer) {
+      clearTimeout(hintTimer);
+      hintTimer = null;
+    }
+    hintSeq++;
+    recurrenceSeq++;
     void refreshInquiriesAndFlags(rows);
     await tick();
     scrollDown();
@@ -257,6 +350,288 @@
     if (listEl) listEl.scrollTop = listEl.scrollHeight;
   }
 
+  // ---- Recall practice, quiz and quiet local hints ---------------------------------------------
+
+  function questionBefore(messageId: string): string {
+    const index = messages.findIndex((m) => m.id === messageId);
+    for (let i = index - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return messages[i].content;
+    }
+    return '';
+  }
+
+  function answerSourceFor(msg: ChatMessage): RecallSourceInput {
+    return {
+      kind: 'answer',
+      content: msg.content,
+      question: questionBefore(msg.id),
+      ...(loadedArticle?.title ? { articleTitle: loadedArticle.title } : {}),
+      ...(articleId ? { articleId } : {}),
+      ...(spaceId ? { spaceId } : {}),
+      ...(lessonId ? { lessonId } : {}),
+      ...(examPlanId ? { examPlanId } : {}),
+      ...(page !== undefined ? { page } : {}),
+      ...(session?.id ? { sessionId: session.id } : {}),
+      messageId: msg.id
+    };
+  }
+
+  function openRecallForMessage(msg: ChatMessage) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `answer-recall:${msg.id}:${Date.now()}`,
+      mode: 'recall',
+      source: answerSourceFor(msg),
+      messageId: msg.id
+    };
+  }
+
+  function openQuizForMessage(msg: ChatMessage) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `answer-quiz:${msg.id}:${Date.now()}`,
+      mode: 'quiz',
+      source: answerSourceFor(msg),
+      messageId: msg.id
+    };
+  }
+
+  function openSelectionRecall(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `selection:${page ?? ''}:${clean.slice(0, 40)}:${Date.now()}`,
+      mode: 'recall',
+      source: {
+        kind: 'selection',
+        content: clean,
+        question: '这段内容的关键意思是什么？',
+        ...(loadedArticle?.title ? { articleTitle: loadedArticle.title } : {}),
+        ...(articleId ? { articleId } : {}),
+        ...(spaceId ? { spaceId } : {}),
+        ...(lessonId ? { lessonId } : {}),
+        ...(examPlanId ? { examPlanId } : {}),
+        ...(page !== undefined ? { page } : {})
+      }
+    };
+  }
+
+  function openItemRecall(item: RecallItem) {
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `item-recall:${item.id}:${Date.now()}`,
+      mode: 'recall',
+      source: recallSourceFromItem(item)
+    };
+  }
+
+  function openSessionRecall() {
+    const candidates = recallCandidatesFromMessages(messages);
+    if (!candidates.length) return;
+    proactiveHint = null;
+    recurrence = null;
+    recallState = {
+      key: `session:${Date.now()}`,
+      mode: 'session',
+      source: {
+        kind: 'answer',
+        content: '',
+        ...(loadedArticle?.title ? { articleTitle: loadedArticle.title } : {}),
+        ...(articleId ? { articleId } : {}),
+        ...(spaceId ? { spaceId } : {}),
+        ...(lessonId ? { lessonId } : {}),
+        ...(examPlanId ? { examPlanId } : {}),
+        ...(page !== undefined ? { page } : {}),
+        ...(session?.id ? { sessionId: session.id } : {})
+      },
+      candidates
+    };
+  }
+
+  function closeRecall() {
+    recallState = null;
+  }
+
+  function jumpFromRecall(target: {
+    articleId?: string;
+    page?: number;
+    blockIndex?: number;
+    lessonId?: string;
+    messageId?: string;
+  }) {
+    recallState = null;
+    if (target.articleId) {
+      if (onOpenCitation) {
+        onOpenCitation({
+          articleId: target.articleId,
+          ...(target.page !== undefined ? { page: target.page } : {}),
+          label: loadedArticle?.title ?? '原资料',
+          excerpt: ''
+        });
+      } else {
+        location.hash = `#/read/${encodeURIComponent(target.articleId)}${target.page !== undefined ? `?page=${target.page}` : ''}`;
+      }
+      return;
+    }
+    if (target.lessonId) {
+      location.hash = `#/lessons/${encodeURIComponent(target.lessonId)}`;
+      return;
+    }
+    if (target.messageId) {
+      const el = listEl?.querySelector<HTMLElement>(`[data-message-id="${target.messageId}"]`);
+      el?.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  function scheduleAnswerHint(messageId: string) {
+    const key = `after:${messageId}`;
+    if (!isCompanionEnabled() || isCompanionHintDismissed(key) || recallState || sending) return;
+    proactiveHint = {
+      key,
+      messageId,
+      text: '刚讲完一个要点，试着合上答案，用自己的话讲一遍？'
+    };
+    recurrence = null;
+  }
+
+  function dismissHint() {
+    if (proactiveHint) {
+      dismissCompanionHint(proactiveHint.key);
+      proactiveHint = null;
+    }
+  }
+
+  function dismissRecurrence() {
+    if (recurrence) dismissCompanionHint(recurrenceKey);
+    recurrence = null;
+  }
+
+  function openCurrentRecurrence() {
+    if (recurrence) openItemRecall(recurrence);
+  }
+
+  function jumpCurrentRecurrence() {
+    const item = recurrence;
+    recurrence = null;
+    if (!item) return;
+    jumpFromRecall({
+      ...(item.articleId ? { articleId: item.articleId } : {}),
+      ...(item.page !== undefined ? { page: item.page } : {}),
+      ...(item.blockIndex !== undefined ? { blockIndex: item.blockIndex } : {}),
+      ...(item.lessonId ? { lessonId: item.lessonId } : {}),
+      ...(item.messageId ? { messageId: item.messageId } : {})
+    });
+  }
+
+  function openHintRecall() {
+    const hint = proactiveHint;
+    if (!hint) return;
+    if (hint.messageId) {
+      const msg = messages.find((m) => m.id === hint.messageId);
+      if (msg) openRecallForMessage(msg);
+    } else if (hint.selection) {
+      openSelectionRecall(hint.selection);
+    }
+    proactiveHint = null;
+  }
+
+  function openHintQuiz() {
+    const hint = proactiveHint;
+    if (!hint) return;
+    if (hint.messageId) {
+      const msg = messages.find((m) => m.id === hint.messageId);
+      if (msg) openQuizForMessage(msg);
+    }
+    proactiveHint = null;
+  }
+
+  $effect(() => {
+    const sel = (selection ?? '').trim();
+    const currentPageValue = page;
+    const contextKey = `${articleId ?? ''}\u0000${lessonId ?? ''}\u0000${currentPageValue ?? ''}`;
+    void contextKey;
+    untrack(() => {
+      if (hintTimer) {
+        clearTimeout(hintTimer);
+        hintTimer = null;
+      }
+      if (currentPageValue !== lastPageSeen) {
+        lastPageSeen = currentPageValue;
+        proactiveHint = null;
+        return;
+      }
+      if (!sel || sel.length < 12) {
+        if (proactiveHint && !proactiveHint.messageId) proactiveHint = null;
+        return;
+      }
+      if (inputFocused || sending || recallState || !isCompanionEnabled()) return;
+      const key = `selection:${articleId ?? ''}:${lessonId ?? ''}:${currentPageValue ?? ''}:${sel.slice(0, 60)}`;
+      if (isCompanionHintDismissed(key)) return;
+      const seq = ++hintSeq;
+      hintTimer = setTimeout(() => {
+        hintTimer = null;
+        if (seq !== hintSeq) return;
+        if (!isCompanionEnabled() || inputFocused || sending || recallState) return;
+        if ((selection ?? '').trim() !== sel || page !== currentPageValue) return;
+        proactiveHint = {
+          key,
+          text: '选中的这段，先合上原文回想它的意思，再看一眼？',
+          selection: sel
+        };
+        recurrence = null;
+      }, 900);
+    });
+  });
+
+  $effect(() => {
+    const currentPageValue = page;
+    const aid = articleId ?? '';
+    const lid = lessonId ?? '';
+    const sel = (selection ?? '').trim();
+    const count = messages.length;
+    void count;
+    untrack(async () => {
+      const seq = ++recurrenceSeq;
+      recurrence = null;
+      recurrenceKey = '';
+      if (!isCompanionEnabled() || sending || recallState || inputFocused) return;
+      if (typeof findRecallSuggestion !== 'function') return;
+      const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+      const query = sel || lastUser;
+      try {
+        const found = await findRecallSuggestion({
+          ...(aid ? { articleId: aid } : {}),
+          ...(lid ? { lessonId: lid } : {}),
+          ...(spaceId ? { spaceId } : {}),
+          ...(currentPageValue !== undefined ? { page: currentPageValue } : {}),
+          ...(query ? { query } : {})
+        });
+        if (seq !== recurrenceSeq || !found) return;
+        const key = `suggest:${found.id}:${aid}:${currentPageValue ?? ''}`;
+        if (isCompanionHintDismissed(key)) return;
+        if (recallState || sending || inputFocused || !isCompanionEnabled()) return;
+        recurrence = found;
+        recurrenceKey = key;
+      } catch {
+        // Local lookup unavailable: stay quiet rather than interrupt studying.
+      }
+    });
+  });
+
+  onDestroy(() => {
+    if (hintTimer) {
+      clearTimeout(hintTimer);
+      hintTimer = null;
+    }
+    hintSeq++;
+    recurrenceSeq++;
+  });
+
   async function pickImages(event: Event) {
     const files = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
     for (const file of files.slice(0, 4)) {
@@ -271,7 +646,7 @@
     if (fileInput) fileInput.value = '';
   }
 
-  async function send(custom?: string) {
+  async function send(custom?: string, options?: SendOptions) {
     const text = (custom ?? input).trim();
     if (!text || sending) return;
     ready = aiReady();
@@ -280,6 +655,13 @@
       return;
     }
     error = '';
+    proactiveHint = null;
+    recurrence = null;
+    failedContext = null;
+    let completed = false;
+    let aborted = false;
+    let failed = false;
+    const sessionSeq = welcomeSeq;
     let active = session;
     if (!active) {
       try {
@@ -294,14 +676,16 @@
     if (showWelcome && !welcomeFrozen && liveWelcome) {
       welcomeFrozen = liveWelcome;
     }
-    const sentAttachments = attachments;
-    if (custom === undefined) input = '';
-    attachments = [];
+    const sentAttachments = options?.attachmentsOverride ?? attachments;
+    const sendThinkingMode = options?.thinkingMode ?? thinkingMode;
+    if (custom === undefined && !options?.keepComposer) input = '';
+    if (!options?.keepComposer) attachments = [];
     pendingText = text;
     streaming = '';
     sending = true;
     const controller = new AbortController();
     abort = controller;
+    const startedAt = Date.now();
     await tick();
     scrollDown();
     const context: AiContextHint = {
@@ -316,7 +700,7 @@
         lessonId,
         content: text,
         sourceMode: 'chat',
-        thinkingMode,
+        thinkingMode: sendThinkingMode,
         context,
         attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
         signal: controller.signal,
@@ -325,21 +709,140 @@
           if (listEl && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 80) scrollDown();
         }
       });
+      completed = true;
     } catch (e) {
-      if (!(e instanceof AiError && e.code === 'aborted')) {
+      failed = true;
+      if (e instanceof AiError && e.code === 'aborted') {
+        aborted = true;
+      } else {
         error = e instanceof Error ? e.message : '发送失败，请稍后再试';
-        if (sentAttachments.length > 0) attachments = sentAttachments;
       }
     } finally {
       if (abort === controller) abort = null;
-      messages = await listChatMessages(active.id);
-      void refreshInquiriesAndFlags(messages);
+      const rows = await listChatMessages(active.id);
+      if (welcomeSeq === sessionSeq) {
+        messages = rows;
+        void refreshInquiriesAndFlags(rows);
+        if (failed && !completed && !aborted) {
+          const last = rows[rows.length - 1];
+          const persisted = last?.role === 'user' && last.content === text && last.createdAt >= startedAt - 1000;
+          failedContext = {
+            key: crypto.randomUUID(),
+            ...(persisted ? { messageId: last.id } : {}),
+            text,
+            attachments: sentAttachments.slice(),
+            thinkingMode: sendThinkingMode
+          };
+        } else if (completed) {
+          failedContext = null;
+        }
+      }
       sending = false;
       pendingText = '';
       streaming = '';
       await tick();
       scrollDown();
+      if (completed) {
+        const last = [...rows].reverse().find((m) => m.role === 'assistant');
+        if (last) scheduleAnswerHint(last.id);
+      }
     }
+  }
+
+  function isUnansweredUser(msg: ChatMessage): boolean {
+    if (msg.role !== 'user' || messages.length === 0) return false;
+    return messages[messages.length - 1]?.id === msg.id;
+  }
+
+  function attachmentsForMessage(msg: ChatMessage): ChatAttachment[] {
+    if (failedContext?.messageId === msg.id) return failedContext.attachments.slice();
+    return (msg.attachments ?? []).slice();
+  }
+
+  async function withdrawTurn(msg: ChatMessage): Promise<boolean> {
+    if (sending || withdrawing) return false;
+    withdrawing = true;
+    error = '';
+    failedContext = null;
+    proactiveHint = null;
+    recurrence = null;
+    try {
+      await withdrawChatMessage(msg.id);
+    } catch (e) {
+      error = e instanceof Error ? e.message : '撤回消息失败，请稍后重试';
+      return false;
+    } finally {
+      withdrawing = false;
+    }
+    const rows = await listChatMessages(msg.sessionId).catch(() => null);
+    if (rows) {
+      messages = rows;
+      void refreshInquiriesAndFlags(rows);
+      if (rows.length === 0) {
+        showWelcome = true;
+        welcomeFrozen = null;
+      }
+    }
+    return true;
+  }
+
+  async function resendUserMessage(msg: ChatMessage) {
+    if (sending || withdrawing) return;
+    ready = aiReady();
+    if (!ready) {
+      error = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可重新发送。';
+      return;
+    }
+    const sentAttachments = attachmentsForMessage(msg);
+    const sendThinkingMode = msg.thinkingMode ?? thinkingMode;
+    const ok = await withdrawTurn(msg);
+    if (!ok) return;
+    await send(msg.content, {
+      attachmentsOverride: sentAttachments,
+      keepComposer: true,
+      thinkingMode: sendThinkingMode
+    });
+  }
+
+  async function editUserMessage(msg: ChatMessage) {
+    if (sending || withdrawing) return;
+    const restoredAttachments = attachmentsForMessage(msg);
+    const ok = await withdrawTurn(msg);
+    if (!ok) return;
+    input = msg.content;
+    attachments = restoredAttachments;
+    await tick();
+    inputEl?.focus();
+    scrollDown();
+  }
+
+  async function resendFailedContext() {
+    const failed = failedContext;
+    if (!failed || sending) return;
+    ready = aiReady();
+    if (!ready) {
+      error = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可重新发送。';
+      return;
+    }
+    failedContext = null;
+    await send(failed.text, {
+      attachmentsOverride: failed.attachments,
+      keepComposer: true,
+      thinkingMode: failed.thinkingMode ?? thinkingMode
+    });
+  }
+
+  function editFailedContext() {
+    const failed = failedContext;
+    if (!failed || sending) return;
+    failedContext = null;
+    input = failed.text;
+    attachments = failed.attachments.slice();
+    error = '';
+    void tick().then(() => {
+      inputEl?.focus();
+      scrollDown();
+    });
   }
 
   let answerHasInquiry = $derived.by(() => {
@@ -441,6 +944,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (triggerVoiceShortcut(e, inputEl)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       void send();
@@ -451,6 +955,12 @@
 <section class="companion" aria-label={title}>
   <header class="head">
     <strong>{title}</strong>
+    {#if (selection ?? '').trim().length >= 12}
+      <button type="button" class="recall-entry" title="从选中的内容开始试着回忆" onclick={() => openSelectionRecall(selection ?? '')}>回忆选中</button>
+    {/if}
+    {#if messages.some((m) => m.role === 'assistant')}
+      <button type="button" class="recall-entry" title="结束前做一至三题回忆（约三分钟，可以随时跳过）" onclick={openSessionRecall}>三分钟回忆</button>
+    {/if}
     <ThinkingModePicker value={thinkingMode} disabled={sending} onChange={(m) => (thinkingMode = m)} />
     {#if onClose}
       <button type="button" class="icon-btn" aria-label="收起" onclick={onClose}><Icon name="close" size={14} /></button>
@@ -459,6 +969,19 @@
 
   {#if tools}<div class="tools">{@render tools()}</div>{/if}
 
+  {#if recallState}
+    <div class="recall-host">
+      {#key recallState.key}
+        <RecallPanel
+          source={recallState.source}
+          mode={recallState.mode}
+          sessionCandidates={recallState.candidates ?? []}
+          onClose={closeRecall}
+          onJumpToSource={jumpFromRecall}
+        />
+      {/key}
+    </div>
+  {:else}
   <div class="log" bind:this={listEl}>
     {#if welcomeSpec}
       <ChatWelcome
@@ -469,12 +992,33 @@
       />
     {/if}
     {#each messages as msg (msg.id)}
-      <div class="msg" class:is-user={msg.role === 'user'}>
-        {#if msg.role === 'user'}
-          <p class="user-text">{msg.content}</p>
-          {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
-        {:else}
-          <div class="font-talk"><SafeMarkdown source={msg.content} compact={true} /></div>
+      {#if msg.role === 'user'}
+        <div class="msg-wrap is-user">
+          <div class="msg is-user">
+            <p class="user-text">{msg.content}</p>
+            {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
+          </div>
+          {#if isUnansweredUser(msg) && !sending}
+            <div class="user-message-actions is-failed">
+              <span class="user-fail-label">未收到回复</span>
+              <button type="button" class="msg-act is-primary" disabled={withdrawing} onclick={() => void resendUserMessage(msg)}>重新发送</button>
+              <button type="button" class="msg-act" disabled={withdrawing} onclick={() => void editUserMessage(msg)}>撤回修改</button>
+            </div>
+          {:else}
+            <div class="user-message-actions">
+              <button type="button" class="msg-act" disabled={sending || withdrawing} title="撤回这条提问和之后的回复，填入输入框修改" onclick={() => void editUserMessage(msg)}>撤回修改</button>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <div class="msg">
+          {#if collapsedAnswerId === msg.id}
+            <div class="answer-collapsed" role="status">
+              <p>本轮答案已收起，先回答右侧「考考我」里的问题；答完或关闭后再回来对照。</p>
+              <button type="button" class="btn btn-sm" onclick={closeRecall}>先不考了，显示答案</button>
+            </div>
+          {:else}
+          <div class="assistant-content" data-message-id={msg.id}><div class="font-talk"><SafeMarkdown source={msg.content} compact={true} diagrams={true} /></div></div>
           {#if msg.citations?.length}
             <div class="sources" aria-label="出处">
               <span class="sources-label">出处</span>
@@ -519,14 +1063,32 @@
             onFlashcard={() => void handleToFlashcard(msg.id)}
             onSaveNote={() => void handleSaveNote(msg.id)}
             onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
+            onRecall={() => openRecallForMessage(msg)}
+            onQuiz={() => openQuizForMessage(msg)}
           />
-        {/if}
-      </div>
+          {/if}
+        </div>
+      {/if}
     {/each}
+    {#if failedContext && !failedContext.messageId && !sending}
+      <div class="msg-wrap is-user is-failed">
+        <div class="msg is-user">
+          <p class="user-text">{failedContext.text}</p>
+          {#if failedContext.attachments.length}<span class="v-chip">附图 {failedContext.attachments.length} 张</span>{/if}
+        </div>
+        <div class="user-message-actions is-failed">
+          <span class="user-fail-label">未收到回复</span>
+          <button type="button" class="msg-act is-primary" onclick={() => void resendFailedContext()}>重新发送</button>
+          <button type="button" class="msg-act" onclick={editFailedContext}>撤回修改</button>
+        </div>
+      </div>
+    {/if}
     {#if pendingText}
-      <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
+      <div class="msg-wrap is-user">
+        <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
+      </div>
       <div class="msg">
-        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} /></div>{:else}<p class="v-hint">正在思考…</p>{/if}
+        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} diagrams={true} streaming={true} /></div>{:else}<p class="v-hint">正在思考…</p>{/if}
       </div>
     {/if}
   </div>
@@ -555,17 +1117,53 @@
     <p class="ctx-line" title={contextLabel}><Icon name="library" size={12} />AI 会参考：{contextLabel}</p>
   {/if}
 
-  <footer class="composer">
+  {#if isCompanionEnabled() && !inputFocused && !sending && (recurrence || proactiveHint)}
+    <div class="recall-hint-bar" role="note">
+      {#if recurrence}
+        <span class="recall-hint-text">
+          <Icon name="brain" size={12} /> 上次你在这里记过：“{recurrence.clue}”
+        </span>
+        <span class="recall-hint-actions">
+          <button type="button" class="hint-btn" onclick={openCurrentRecurrence}>再看一眼</button>
+          <button type="button" class="hint-btn" onclick={jumpCurrentRecurrence}>回看来源</button>
+          <button type="button" class="hint-close" aria-label="关闭提示" onclick={dismissRecurrence}>
+            <Icon name="close" size={11} />
+          </button>
+        </span>
+      {:else if proactiveHint}
+        <span class="recall-hint-text">
+          <Icon name="sparkles" size={12} /> {proactiveHint.text}
+        </span>
+        <span class="recall-hint-actions">
+          {#if proactiveHint.messageId}
+            <button type="button" class="hint-btn" onclick={openHintRecall}>试着回忆</button>
+            <button type="button" class="hint-btn" onclick={openHintQuiz}>考考我</button>
+          {:else}
+            <button type="button" class="hint-btn" onclick={openHintRecall}>试着回忆</button>
+          {/if}
+          <button type="button" class="hint-close" aria-label="关闭提示" onclick={dismissHint}>
+            <Icon name="close" size={11} />
+          </button>
+        </span>
+      {/if}
+    </div>
+  {/if}
+
+  <footer class="composer" data-voice-scope>
     <textarea
       class="v-input composer-input"
       data-companion-input
+      bind:this={inputEl}
       aria-label="向 AI 伴学提问"
       rows="2"
       bind:value={input}
       placeholder={`${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`}
       onkeydown={onKey}
+      onfocus={() => (inputFocused = true)}
+      onblur={() => (inputFocused = false)}
     ></textarea>
     <div class="composer-actions">
+      <VoiceInputButton onText={insertDictation} disabled={sending} />
       {#if allowImages}
         <input bind:this={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onchange={pickImages} />
         <button type="button" class="icon-btn" title="贴一张板书照片" aria-label="添加图片" onclick={() => fileInput?.click()}>
@@ -579,16 +1177,45 @@
       {/if}
     </div>
   </footer>
+  {/if}
 </section>
 
 <style>
   .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 10px; }
-  .head { display: flex; align-items: center; gap: 10px; }
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .head strong { font-size: 14.5px; color: var(--ink); margin-right: auto; }
+  .recall-host { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .recall-entry { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
+    border: 0; background: var(--paper-2); color: var(--ink-2); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+  .recall-entry:hover { background: var(--green-wash); color: var(--green-800); }
+  .recall-hint-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 6px 9px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2);
+    font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+  .recall-hint-text { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 140px; overflow-wrap: anywhere; }
+  .recall-hint-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .hint-btn { border: 1px solid var(--rule); border-radius: 7px; background: var(--card); color: var(--green-800);
+    padding: 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .hint-btn:hover { background: var(--green-wash); }
+  .hint-close { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; border: 0;
+    background: transparent; color: var(--ink-3); cursor: pointer; }
+  .hint-close:hover { background: var(--green-wash); color: var(--ink); }
+  .answer-collapsed { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 6px 4px;
+    font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+  .answer-collapsed p { margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; }
   .log { flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
   .msg { font-size: 14px; line-height: 1.65; color: var(--ink); }
-  .msg.is-user { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
+  .msg-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .msg-wrap.is-user { align-self: flex-end; align-items: flex-end; max-width: 88%; }
+  .msg.is-user { max-width: 100%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
+  .user-message-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 3px; max-width: 100%; }
+  .user-fail-label { margin-right: 2px; color: var(--danger); font-size: 10.5px; font-weight: 600; }
+  .msg-act { border: 0; border-radius: 6px; background: transparent; padding: 2px 6px; color: var(--ink-3);
+    font: inherit; font-size: 11px; line-height: 1.5; white-space: nowrap; cursor: pointer; }
+  .msg-act:hover:not(:disabled) { background: var(--green-wash); color: var(--green-800); }
+  .msg-act.is-primary { border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule)); background: var(--card);
+    color: var(--green-800); font-weight: 600; }
+  .msg-act:disabled { opacity: 0.5; cursor: default; }
   .user-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mode-tag { display: inline-block; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
   .sources { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }

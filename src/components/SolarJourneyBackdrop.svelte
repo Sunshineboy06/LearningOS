@@ -138,55 +138,55 @@
 
   /* Dark theme: twilight-graded real sky photography with high readability for light ink */
   :global([data-theme='dark']) .sky-fallback {
-    background: linear-gradient(180deg, #0b162a 0%, #10203a 55%, #0d182b 100%);
+    background: linear-gradient(180deg, #0f1419 0%, #161b22 55%, #0f1419 100%);
   }
 
   :global([data-theme='dark']) .sky-photo {
-    filter: brightness(0.68) saturate(0.95) contrast(1.04);
+    filter: brightness(0.58) saturate(0.9) contrast(1.05);
   }
 
   :global([data-theme='dark']) .sky-veil {
     background: linear-gradient(
       180deg,
-      rgba(8, 17, 34, 0.54) 0%,
-      rgba(10, 20, 38, 0.44) 50%,
-      rgba(8, 16, 30, 0.62) 100%
+      rgba(9, 13, 17, 0.62) 0%,
+      rgba(15, 20, 25, 0.54) 50%,
+      rgba(9, 12, 16, 0.7) 100%
     );
   }
 
   :global([data-theme='dark']) .solar-backdrop.is-calm .sky-veil {
     background: linear-gradient(
       180deg,
-      rgba(8, 17, 34, 0.72) 0%,
-      rgba(10, 20, 38, 0.64) 50%,
-      rgba(8, 16, 30, 0.76) 100%
+      rgba(9, 13, 17, 0.8) 0%,
+      rgba(15, 20, 25, 0.74) 50%,
+      rgba(9, 12, 16, 0.84) 100%
     );
   }
 
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light']):not([data-theme='dark'])) .sky-fallback {
-      background: linear-gradient(180deg, #0b162a 0%, #10203a 55%, #0d182b 100%);
+      background: linear-gradient(180deg, #0f1419 0%, #161b22 55%, #0f1419 100%);
     }
 
     :global(:root:not([data-theme='light']):not([data-theme='dark'])) .sky-photo {
-      filter: brightness(0.68) saturate(0.95) contrast(1.04);
+      filter: brightness(0.58) saturate(0.9) contrast(1.05);
     }
 
     :global(:root:not([data-theme='light']):not([data-theme='dark'])) .sky-veil {
       background: linear-gradient(
         180deg,
-        rgba(8, 17, 34, 0.54) 0%,
-        rgba(10, 20, 38, 0.44) 50%,
-        rgba(8, 16, 30, 0.62) 100%
+        rgba(9, 13, 17, 0.62) 0%,
+        rgba(15, 20, 25, 0.54) 50%,
+        rgba(9, 12, 16, 0.7) 100%
       );
     }
 
     :global(:root:not([data-theme='light']):not([data-theme='dark'])) .solar-backdrop.is-calm .sky-veil {
       background: linear-gradient(
         180deg,
-        rgba(8, 17, 34, 0.72) 0%,
-        rgba(10, 20, 38, 0.64) 50%,
-        rgba(8, 16, 30, 0.76) 100%
+        rgba(9, 13, 17, 0.8) 0%,
+        rgba(15, 20, 25, 0.74) 50%,
+        rgba(9, 12, 16, 0.84) 100%
       );
     }
   }
