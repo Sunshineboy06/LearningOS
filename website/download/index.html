@@ -78,11 +78,12 @@
 
             <div class="download-actions">
               <a class="pill pill-primary pill-large is-disabled" data-download-primary aria-disabled="true">下载通道准备中</a>
+              <a class="pill pill-outline" data-download-backup hidden aria-disabled="true">Cloudflare R2 备用下载</a>
               <a class="backup-link" href="https://github.com/Sunshineboy06/LearningOS/releases" target="_blank" rel="noopener">GitHub Releases（备用）→</a>
             </div>
 
             <p class="download-status" data-download-status role="status">正在读取最新版本信息…</p>
-            <p class="download-note">版本号、大小、发布日期与 SHA-256 读取自下载目录下的 <code>latest.json</code>；桌面版自动更新也使用同一份清单。安装包会校验签名，校验失败时不会安装。</p>
+            <p class="download-note">版本号、大小、发布日期与 SHA-256 读取自下载目录下的 <code>latest.json</code>；国内主下载走 CNB 加速线路，Cloudflare R2 作为备用线路，文件与签名一致。桌面版自动更新也使用同一份清单，安装包会校验签名，校验失败时不会安装。</p>
           </div>
 
           <aside class="side-stack">

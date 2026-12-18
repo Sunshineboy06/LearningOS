@@ -186,23 +186,35 @@ if (downloadStatus) {
   const sizeEl = document.querySelector('[data-download-size]');
   const shaEl = document.querySelector('[data-download-sha]');
   const primaryBtns = [...document.querySelectorAll('[data-download-primary]')];
+  const backupBtns = [...document.querySelectorAll('[data-download-backup]')];
 
   const setStatus = (text, isError = false) => {
     downloadStatus.textContent = text;
     downloadStatus.classList.toggle('is-error', isError);
   };
-  const setButtons = (href) => {
+  const setButtons = (href, backupHref = '') => {
     primaryBtns.forEach((btn) => {
       if (href) {
         btn.href = href;
         btn.removeAttribute('aria-disabled');
         btn.classList.remove('is-disabled');
-        btn.textContent = '下载 Windows 安装包';
+        btn.textContent = backupHref ? '下载 Windows 安装包（国内加速）' : '下载 Windows 安装包';
       } else {
         btn.removeAttribute('href');
         btn.setAttribute('aria-disabled', 'true');
         btn.classList.add('is-disabled');
         btn.textContent = '下载通道准备中';
+      }
+    });
+    backupBtns.forEach((btn) => {
+      if (href && backupHref) {
+        btn.href = backupHref;
+        btn.hidden = false;
+        btn.removeAttribute('aria-disabled');
+      } else {
+        btn.removeAttribute('href');
+        btn.hidden = true;
+        btn.setAttribute('aria-disabled', 'true');
       }
     });
   };
@@ -226,6 +238,7 @@ if (downloadStatus) {
         if (!version) throw new Error('missing version');
         const platform = data.platforms?.['windows-x86_64'] || {};
         const url = platform.url || `${base}/LearningOS-${version}-x64-setup.exe`;
+        const backupUrl = platform.backup_url || '';
         const size = typeof data.size === 'number' ? data.size : 0;
         if (versionEl) versionEl.textContent = version;
         if (dateEl) {
@@ -236,7 +249,7 @@ if (downloadStatus) {
         }
         if (sizeEl) sizeEl.textContent = size > 0 ? `${(size / 1024 / 1024).toFixed(1)} MB` : '—';
         if (shaEl) shaEl.textContent = data.sha256 ? String(data.sha256) : '最新清单未提供 SHA-256';
-        setButtons(url);
+        setButtons(url, backupUrl);
         setStatus('已读取最新版本信息。');
       } catch {
         if (versionEl) versionEl.textContent = '—';

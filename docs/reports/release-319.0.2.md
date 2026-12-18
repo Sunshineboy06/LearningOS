@@ -75,3 +75,23 @@
 - 更新私钥始终只保存在仓库外 `C:\Users\21715\.learningos-keys\updater.key`，未读取、输出或提交其内容。
 - 未删除 R2 上 319.0.1 的发布对象（保留当前版 + 上一版）。
 - 构建产生的 `release/desktop/` 被 `.gitignore` 忽略，未进入仓库；相关清单快照记录在 `docs/reports/website/prod-latest.json` 与 GitHub Release 附件。
+
+## 下载加速：CNB 国内主线路 + Cloudflare R2 全球仓库/备用（2026-12-18 追加，当前最新）
+
+按用户新要求「R2 是全球下载分发仓库，国内的话改为 CNB，Cloudflare 作为备用」第一次配置并跑通 CNB 国内发布：
+
+- **实测瓶颈**：本机到 Cloudflare R2 约 134 KB/s、GitHub Releases 约 123 KB/s，120 MB 安装包约 15 分钟；国内 CNB 下载 8 MB 实测 **4.0–4.3 MB/s**（约 30 倍），完整安装包上传 CNB 约 45 秒（2.6 MB/s）。
+- **CNB 仓库**：用户登录 https://cnb.cool 创建组织 `sunshineboy06` 与公开仓库 **`https://cnb.cool/sunshineboy06/learningos-release`**；访问令牌（仓库读写 + `repo-release` 读写 + `registry-package` 读写；仅用于该仓库）保存在仓库外/已 gitignore 的本地 **`.env.release.local`**（`CNB_REPO`、`CNB_TOKEN`，未进入仓库、报告或提交；**该令牌曾在聊天中出现，建议在 CNB 后台吊销并换新后更新该文件**）。
+- **CNB Release**：仓库推送初始 README 提交后，用 CNB OpenAPI（`https://api.cnb.cool`，Bearer token）创建 Release `v319.0.2`（release id `2133951302530584576`，`make_latest=true`），上传并确认三个附件：
+  - `LearningOS-319.0.2-x64-setup.exe`（119,603,689 B，sha256 `512d835b…af46e6`）
+  - `LearningOS-319.0.2-x64-setup.exe.sig`（448 B，sha256 `298ca708…f0a754`）
+  - `latest.json`（1384 B，sha256 `c7996827…04a976`）
+  - 公开下载入口（Release asset，302 到 `asset.cnb.cool`）：`https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.2/<filename>`；未知 `gh` 式 API 与上传流程已按 `swagger.json` 走通（`asset-upload-url` → PUT 预签名地址 → `verify_url` 确认）。Node 访问 CNB/GitHub API 在本机需带 `HTTPS_PROXY=http://127.0.0.1:7897` + `node --use-env-proxy`（直连有时 10 秒超时）；git 推 CNB 使用临时 credential helper 读取 `.env.release.local`（未把令牌写入 git remote/配置）。
+- **新的 `latest.json`（主/备线路）**：`scripts/release-desktop.mjs` 新增可选 `--primary-base-url` 与 `platform.backup_url` 字段（默认行为不变；新增测试共 4 项通过）。当前 `release/desktop/latest.json` 中：
+  - `platforms.windows-x86_64.url` = CNB 主下载地址：`https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.2/LearningOS-319.0.2-x64-setup.exe`
+  - `platforms.windows-x86_64.backup_url` = Cloudflare R2 备用地址：`https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.2-x64-setup.exe`
+  - 同一份清单（1384 B，sha256 `c7996827…04a976`，签名不变）已同步覆盖到 R2 根 `latest.json`、CNB Release 的 `latest.json` 与 GitHub Release 的 `latest.json`；R2 继续保留安装包与 `.sig`（全球仓库/备用），CNB 与 R2 文件字节一致。
+  - 现有 319.0.1/319.0.2 桌面端从 R2 读取 `latest.json` 后，`url` 指向 CNB，自动更新下载改走国内加速；官网同源 `/desktop/latest.json` 同样返回该清单。
+- **官网**：下载页主按钮改为「下载 Windows 安装包（国内加速）」指向 CNB `url`，新增「Cloudflare R2 备用下载」按钮指向 `backup_url`（无 `backup_url` 时自动隐藏），说明文字与隐私页更新为国内主线路 CNB、R2 全球仓库/备用；`site.js`/`site.css`/`config.js` 同步。`npm run website:build` 后部署到 `/srv/learningos-site/releases/20261218-234716`（上一版 `20261218-230136` 保留，可切软链回滚）。
+- **线上核验**：R2 / CNB / 官网三处 `latest.json` 均为 `version=319.0.2`、`url`=CNB、`backup_url`=R2、签名 448 字符；无头 Chrome 打开 `https://learningos2026.xyz/download/`：版本 319.0.2、状态「已读取最新版本信息。」、主按钮 href 为 CNB Release 地址且文案「下载 Windows 安装包（国内加速）」、备用按钮 href 为 R2 地址且文案「Cloudflare R2 备用下载」；CNB 公网下载 8 MB 实测 4.3 MB/s。截图已更新 `docs/reports/website/prod-319.0.2-download-1440.png`，清单快照 `docs/reports/website/prod-latest.json` 已同步为 1384 B 版本。
+- **检查**：`npm run check` 0 errors / 0 warnings；`npm test` 113 个文件 / 894 项全部通过（新增 release-desktop 主备 URL 测试 1 项）；`npm run website:build` 成功。

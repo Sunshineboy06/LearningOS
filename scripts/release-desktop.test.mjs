@@ -66,6 +66,30 @@ describe('release-desktop script', () => {
     expect(readFileSync(join(outDir, 'LearningOS-0.2.0-x64-setup.exe.sig'), 'utf8')).toBe(signature);
   });
 
+  it('uses the primary mirror URL and keeps the base URL as backup_url', () => {
+    const root = makeTempDir();
+    const bundleDir = join(root, 'bundle', 'nsis');
+    const outDir = join(root, 'out');
+    mkdirSync(bundleDir, { recursive: true });
+    const installerName = 'Learning OS_0.2.1_x64-setup.exe';
+    writeFileSync(join(bundleDir, installerName), 'mirror-installer');
+    writeFileSync(join(bundleDir, `${installerName}.sig`), 'sig\n');
+    const result = releaseDesktop({
+      version: '0.2.1',
+      baseUrl: 'https://r2.example.com/releases',
+      primaryBaseUrl: 'https://cnb.example.com/repo/-/releases/download/v0.2.1/',
+      bundleDir,
+      outDir,
+      notes: 'mirror test',
+      pubDate: '2026-12-20T10:00:00.000Z'
+    });
+    expect(result.url).toBe('https://cnb.example.com/repo/-/releases/download/v0.2.1/LearningOS-0.2.1-x64-setup.exe');
+    expect(result.backupUrl).toBe('https://r2.example.com/releases/LearningOS-0.2.1-x64-setup.exe');
+    const latest = JSON.parse(readFileSync(join(outDir, 'latest.json'), 'utf8'));
+    expect(latest.platforms['windows-x86_64'].url).toBe(result.url);
+    expect(latest.platforms['windows-x86_64'].backup_url).toBe(result.backupUrl);
+  });
+
   it('fails clearly when the signature file is missing', () => {
     const root = makeTempDir();
     const bundleDir = join(root, 'nsis');

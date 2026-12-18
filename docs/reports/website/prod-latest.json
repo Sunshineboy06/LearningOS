@@ -7,7 +7,8 @@
   "platforms": {
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOHZCZFB0ekhMdUhXN1dubDB6OVhGcXY0aDI4R1R3dTRONmNFN3NaMWtnK3FYQm56OTlsbHcxNUFtVVJCUHNCQzh2STYvUXJBTGpDWUVyOWZ2NW55OEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjA1ODkxCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuMgplUE9rM2JlZ0VuQStTU05iL3dIZEliVUpYdjBwZGRQeWE5bGVQM3cxeUN6VU1VV3pTYzR3U3YxOTZGNllJU3MzTTlqclFWekRUQVVtTW9OekxWSU9BZz09Cg==",
-      "url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.2-x64-setup.exe"
+      "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.2/LearningOS-319.0.2-x64-setup.exe",
+      "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.2-x64-setup.exe"
     }
   }
 }

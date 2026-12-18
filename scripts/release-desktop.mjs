@@ -10,7 +10,9 @@
 //   --version <x.y.z>       override version (default: tauri.conf.json version)
 //   --config <path>         tauri config to read version/endpoint from
 //   --endpoint <url>        override the updater endpoint URL
-//   --base-url <url>        override the download base directory
+//   --base-url <url>        override the download base directory (also backup_url when a primary mirror is set)
+//   --primary-base-url <url> domestic/fast mirror base; when different from --base-url,
+//                           url points to the mirror and backup_url keeps the base URL
 //   --notes <text>          release notes (简体中文)
 //   --notes-file <path>     read release notes from a file
 //   --pub-date <rfc3339>    override publish date
@@ -87,7 +89,7 @@ export function findInstallerArtifacts(bundleDir, version) {
   return { installerPath, sigPath, installerName };
 }
 
-export function buildLatestJson({ version, notes, pubDate, signature, url, size, sha256 }) {
+export function buildLatestJson({ version, notes, pubDate, signature, url, backupUrl, size, sha256 }) {
   return {
     version,
     notes,
@@ -97,7 +99,8 @@ export function buildLatestJson({ version, notes, pubDate, signature, url, size,
     platforms: {
       'windows-x86_64': {
         signature,
-        url
+        url,
+        ...(backupUrl ? { backup_url: backupUrl } : {})
       }
     }
   };
@@ -112,6 +115,9 @@ export function releaseDesktop(options = {}) {
   const bundleDir = resolve(opts.bundleDir ?? DEFAULT_BUNDLE_DIR);
   const outDir = resolve(opts.outDir ?? DEFAULT_OUT_DIR);
   const endpointBase = resolveEndpointBase(config, opts.endpoint, opts.baseUrl);
+  const primaryBase = opts.primaryBaseUrl
+    ? String(opts.primaryBaseUrl).replace(/\/+$/, '')
+    : endpointBase;
 
   let notes = opts.notes;
   if (!notes && opts.notesFile) notes = readFileSync(resolve(opts.notesFile), 'utf8').trim();
@@ -124,13 +130,15 @@ export function releaseDesktop(options = {}) {
   const { size, sha256 } = computeFileInfo(installerPath);
 
   const outputName = `LearningOS-${version}-x64-setup.exe`;
-  const fileUrl = `${endpointBase}/${outputName}`;
+  const fileUrl = `${primaryBase}/${outputName}`;
+  const backupUrl = primaryBase !== endpointBase ? `${endpointBase}/${outputName}` : undefined;
   const latest = buildLatestJson({
     version,
     notes,
     pubDate,
     signature,
     url: fileUrl,
+    backupUrl,
     size,
     sha256
   });
@@ -149,6 +157,7 @@ export function releaseDesktop(options = {}) {
     outDir,
     latestPath: join(outDir, 'latest.json'),
     url: fileUrl,
+    ...(backupUrl ? { backupUrl } : {}),
     size,
     sha256,
     signatureLength: signature.length
@@ -165,6 +174,7 @@ function main() {
       outDir: opts['out-dir'],
       endpoint: opts.endpoint,
       baseUrl: opts['base-url'],
+      primaryBaseUrl: opts['primary-base-url'],
       notes: opts.notes,
       notesFile: opts['notes-file'],
       pubDate: opts['pub-date']
@@ -173,6 +183,7 @@ function main() {
     console.log(`  安装包：${basename(result.outputName)}（${result.size} 字节）`);
     console.log(`  SHA-256：${result.sha256}`);
     console.log(`  下载地址：${result.url}`);
+    if (result.backupUrl) console.log(`  备用地址：${result.backupUrl}`);
     console.log(`  latest.json：${result.latestPath}`);
     console.log('脚本只生成文件，不会上传；请把该目录里的三样文件上传到 R2。');
   } catch (err) {
