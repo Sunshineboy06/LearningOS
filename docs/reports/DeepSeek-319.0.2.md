@@ -318,6 +318,7 @@
     - **AI 输入只放资料汇编**（考试信息、资料清单、已有学习记录、**课堂笔记/知识笔记优先**（保留 Markdown/LaTeX），再放资料原文（保留标题与公式），上限约 18000 字；不把本地兜底模板塞进模型输入），兼顾首次自由排版与笔记中的公式/格式质量。
     - 提示词增加**排版与公式要求**：结构清晰、层次分明，使用 Markdown 多级标题/加粗/列表或表格；数学公式必须用规范 LaTeX（行内 `$...$`、独立 `$$...$$` 或 `\[...\]`），保留上下标、分式、根号、极限、积分、矩阵等，不得改写成纯文本、残缺或省略公式；定义/定理条件/推导步骤/结论写完整。
     - 版式参考元数据改为 `exam-outline-style-v2`，只保存 AI 成功输出的版式，**不让本地兜底或旧固定模板污染后续参考**，也不再回退读取旧 outline；首次新科目若没有 v2 参考则自由排版。
+    - 修复截图中的“局部乱码”：根因是模型在 Markdown 表格里写了行列式/绝对值 `$|A| \neq 0$`，表格按 `|` 拆列把 `|A|` 的竖线当成分列符，导致 `$`、`A`、`\neq 0$` 散落到不同单元格。`src/lib/markdown.ts` 的 `splitTableRow` 现在会先识别并整段保留 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 数学片段（`$|A| \neq 0$`、`$\left|A\right|$` 等），不再拆列；`src/lib/markdown.test.ts` 新增回归测试。
     - **首次（该计划没有历史 outline）**：若本地元数据 `exam-outline-style-v1` 已有上一次生成的考点梳理（旧数据回退取最近一份有效 outline sheet），把它的 Markdown 作为【版式参考】放入 system prompt，要求保持相同版式风格但只参考版式、不照抄内容、不复制具体知识点；若没有历史参考则提示“首次生成，自由选择一种清晰、稳定的 Markdown 版式，不套固定模板”。
     - **刷新（该计划已有 outline）**：把上一版 Markdown 作为【上一版】放入 prompt，明确要求“刷新一版：换一种输出版式，标题命名、层级、表格/清单/分块等组织方式必须与上一版明显不同，不要照抄上一版版式”。
     - **每次生成（含刷新）后**用本次结果更新 `exam-outline-style-v2`（仅 AI 输出）与 `exam-outline-materials-v1`：复制/清理模型原始输出（只去外层代码围栏，不再强制六段/固定标题/固定表格），不把 AI 输出归一成固定模板；刷新得到的新版式成为下一次新科目/新材料首次生成的版式参考。
@@ -329,10 +330,34 @@
   - `src/lib/exam-outline.test.ts`（5 项）：本地兜底模板 + 自动创建/更新唯一课程资料（不重复创建）；**仅上传阅读材料、无试卷无课堂**时输出真实材料章节/原文且不含题型/分值字段；AI 首次原始输出按自由版式原样保存、下一科目 prompt 带【版式参考】沿用其版式、同一计划再次生成带【上一版】与“换一种输出版式”、刷新后的版式成为下一新科目的参考（同时校验输入为课堂笔记优先的资料汇编、不含本地模板，并含规范 LaTeX 排版要求）；本地兜底不会作为 AI 版式参考；SSE `finish_reason=length` 触发第 2 次续写并保留自由输出。
   - `src/views/ExamPrepView.test.ts` 更新 1 项：界面显示「梳理考点」、刷新一版换版式、仅据资料提示、自动落地课程资料并打开。
   - `npm run check`：**0 errors / 0 warnings**。
-  - `npm test`：**124 个测试文件 / 936 项全部通过**。
+  - `npm test`：**124 个测试文件 / 937 项全部通过**（含表格内数学竖线回归测试）。
   - `npm run build`：成功（519 modules）。
 - **Beta 构建与安装**：
-  - `npm run beta:build` 成功：安装包 `Learning OS Beta_319.0.2_x64-setup.exe` **120,513,464 字节**（15:25:52，SHA-256 `BDC87F73675669E99FFC4D14FA956D79E834956404AE80CBB134E565BDE8A221`）；静默安装退出码 0。
-  - 已安装 `%LOCALAPPDATA%\Learning OS Beta\learning-os.exe` **107,357,696 字节**（15:24:44，SHA-256 `4BA4EF5BD350802AC63A34C8FC62747803F4B916C6B04D7FD62D6588F32210EE`）；Beta 已重启（PID 100680），5190/5191 监听正常。
+  - `npm run beta:build` 成功：安装包 `Learning OS Beta_319.0.2_x64-setup.exe` **120,510,102 字节**（15:34:29，SHA-256 `140F2EB5F35367305B9FF83D7BE8E0DDA3AB2592DDF03A1E4BC8E7A2234815FD`）；静默安装退出码 0。
+  - 已安装 `%LOCALAPPDATA%\Learning OS Beta\learning-os.exe` **107,361,792 字节**（15:33:20，SHA-256 `7AC9D993FE5DE87888B560090FA6BD9AD4F385735B86B83BDBE8CB8072917466`）；Beta 已重启（PID 73012），5190/5191 监听正常。
   - 正式版 `E:\Learning OS`（319.0.2）未安装/未改动。
   - 说明：历史已生成的考点梳理不会自动重写，点「刷新一版」后会换版式并写入/更新课程资料；计划关联多门课程时写入第一门课程的「资料」；自动生成的考点梳理不会被当作下一轮的范围资料。
+
+## Beta 验收新增：只重置新人引导使用状态，重复体验三条路径（2026-12-19 追加，当前最新）
+
+- **反馈**：增加使用状态重置按钮，便于重复测试新人引导三条路径；明确「只是重新体验新人引导，不改变数据」。
+- **实现**：
+  - `src/components/onboarding/onboarding.ts`：新增 `resetOnboardingForReplay()`，只删除 `lo.onboarding` 并写入 `lo.onboarding.replay = '1'`；不触碰任何课程、资料、笔记、词本、学习进度、AI 配置、账号或其他偏好。`shouldOfferOnboarding()` 在重放标记存在时直接返回 `true`（跳过“已有课程/资料/AI 即视为老用户”的静默完成），因此 Beta 里已有演示数据也能重新显示引导；`finishOnboarding()` 完成或跳过后清除重放标记并写回正常完成状态。
+  - `src/views/SettingsView.svelte`：在「设置 › 关于」`AboutCard` 下方新增「重新体验新人引导」卡片，明确说明“仅重置首次引导的使用状态，不改变任何课程、资料、笔记、词本、学习进度、AI 配置与账号数据”。点击后回到 `#/`（今天）并刷新，App 启动时自动重新展示「读英文材料 / 跟一门课 / 快考试了」三条路径引导；本地存储不可用时显示错误提示。
+- **测试**：
+  - `src/components/onboarding/onboarding.test.ts` 新增 1 项：已有昵称与 AI 配置时，重置只清掉 `lo.onboarding`、保留昵称/AI 配置、即使已有课程/资料/AI 也重新提供引导；完成或跳过后清除重放标记并恢复正常隐藏。该文件共 9 项。
+  - 定向测试：`onboarding.test.ts`（9）+ `OnboardingFlow.test.ts`（5）+ `today-first-run.test.ts`（5）= **3 个文件 / 19 项全部通过**。
+  - `npm run check`：**0 errors / 0 warnings**。
+  - `npm test`：**124 个测试文件 / 938 项全部通过**（15.05s）。
+  - `npm run build`：成功（519 modules，7.35s；仅既有 >400 kB 分包提示）。
+- **隔离浏览器实测（Vite 5299 + 全新无头 Chromium 上下文，阻断外部请求）**：
+  - 先通过引导「跟一门课」创建「重测课程」，再把昵称设为「小田」、偏好 `lo.settings.currency=USD`；
+  - 进入「设置 › 关于」，看到「重新体验新人引导」按钮与“不改变任何课程、资料、笔记、词本、学习进度、AI 配置与账号数据”说明；
+  - 点击按钮后自动回到今天并重新显示「读英文材料 / 跟一门课 / 快考试了」三条路径：`lo.onboarding` 为 null、`lo.onboarding.replay` 为 `1`，昵称、偏好与本地数据库 `spaces` 中的「重测课程」全部保持不变；
+  - 点「跳过」后恢复 `done: true`、重放标记清除、不弹更新说明，进入课程页仍能看到「重测课程」；再次进入设置点击按钮仍能重复触发引导；全程无页面错误、无外部请求。
+  - 结果：**ALL PASS**。
+- **Beta 构建与安装**：
+  - `npm run beta:build` 成功：安装包 `src-tauri/target/release/bundle/nsis/Learning OS Beta_319.0.2_x64-setup.exe` **120,514,536 字节**（2026-12-19 15:56:34，SHA-256 `EE48A8FC6E88E735072D2A4BF0C1982C99BF450A219E045FE7683B2A314AF7A5`）；静默覆盖安装退出码 0。
+  - 已安装 `%LOCALAPPDATA%\Learning OS Beta\learning-os.exe` **107,361,792 字节**（2026-12-19 15:55:18，SHA-256 `D98A8FDD5C7522ED6B4305030C535F1A190E22FE3B120481ED1EF6604D0E5524`）；Beta 已正常重启（5190/5191 监听正常，`/gw/health` 返回 OK）。
+  - 通过临时 WebView2 调试端口 9360 核对安装版 Beta：导航到「设置 › 关于」后页面包含「重新体验新人引导」标题、不改变数据说明与可见按钮（`hasText` / `hasCopy` / `btnFound` / `btnVisible` 均为 true）；核对后已关闭调试端口并正常重启 Beta。
+  - 正式版 `E:\Learning OS`（319.0.2）未安装/未改动；未执行 git 提交类命令。

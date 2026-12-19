@@ -2,7 +2,7 @@
 
 > **后续更新（2026-12-18）**：本报告记录的 0.1.0 未签名上传已被 `docs/reports/release-319-DeepSeek.md` 取代。按用户新指示已生成正式更新签名密钥，第一版正式版定为 `319.0.0`，旧的 0.1.0 文件已从 R2 删除，当前上线版本为 `319.0.0`；本机正式版已更新并建立独立的 Beta 开发构建。
 
-依据：`阿里云ECS与Cloudflare使用及密钥生成说明.md`、`docs/reports/website-DeepSeek.md`、`docs/reports/updater-DeepSeek.md`。
+依据：`阿里云ECS、Cloudflare与CNB使用及密钥生成说明.md`、`docs/reports/website-DeepSeek.md`、`docs/reports/updater-DeepSeek.md`。
 
 ## 做了什么
 

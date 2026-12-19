@@ -65,6 +65,7 @@
   import Icon from '../components/Icon.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
+  import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
   const groups = [
@@ -90,6 +91,21 @@
   let aiGreeting = $state(greetingEnabled());
   let companionOn = $state(isCompanionEnabled());
   let advancedOpen = $state(false);
+  let replayGuideError = $state('');
+
+  function replayOnboardingGuide() {
+    replayGuideError = '';
+    if (!resetOnboardingForReplay()) {
+      replayGuideError = '无法重置新人引导：本地存储不可用，请检查权限后重试。';
+      return;
+    }
+    try {
+      window.location.hash = '#/';
+    } catch {
+      // Reloading still returns to the app shell; the route may restore on launch.
+    }
+    window.location.reload();
+  }
 
   const CURRENCY_STORAGE_KEY = 'lo.settings.currency';
   const USD_TO_CNY = 7.2;
@@ -2200,6 +2216,22 @@
   </div>
   <div class="sections" id="about-section" hidden={active !== 'about'}>
     <AboutCard />
+    <section class="tile-card settings-card replay-guide-card" aria-labelledby="replay-guide-heading">
+      <div class="section-head">
+        <h2 id="replay-guide-heading" class="section-title">重新体验新人引导</h2>
+        <p class="section-desc">
+          仅重置首次引导的使用状态，不改变任何课程、资料、笔记、词本、学习进度、AI 配置与账号数据。点击后会回到「今天」，重新显示「读英文材料 / 跟一门课 / 快考试了」三条路径的首次引导。
+        </p>
+      </div>
+      {#if replayGuideError}
+        <p class="alert alert-error" role="alert">{replayGuideError}</p>
+      {/if}
+      <div class="form-actions">
+        <button type="button" class="btn" onclick={replayOnboardingGuide}>
+          <Icon name="rotate" size={16} />重新体验新人引导
+        </button>
+      </div>
+    </section>
   </div>
 </div>
 

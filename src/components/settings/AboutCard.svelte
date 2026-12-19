@@ -4,6 +4,11 @@
     APP_VERSION,
     FEEDBACK_EMAIL,
     FEEDBACK_GITHUB,
+    ICP_FILING,
+    ICP_URL,
+    OFFICIAL_SITE,
+    PSB_FILING,
+    PSB_URL,
     RELEASE_NOTES
   } from './releaseNotes';
 
@@ -45,6 +50,25 @@
       <a class="about-link" href={FEEDBACK_GITHUB} target="_blank" rel="noopener noreferrer">
         <Icon name="external" size={14} /> 也可以在 GitHub Issues 提交问题
       </a>
+
+      <div class="about-divider" aria-hidden="true"></div>
+
+      <h3>官网与备案</h3>
+      <p class="muted-note">完整介绍、Windows 安装包与更新说明都在官网。</p>
+      <a class="site-link" href={OFFICIAL_SITE} target="_blank" rel="noopener noreferrer">
+        <Icon name="external" size={15} />
+        <span>learningos2026.xyz</span>
+      </a>
+      <dl class="filing-list" aria-label="网站备案信息">
+        <dt>ICP 备案</dt>
+        <dd>
+          <a href={ICP_URL} target="_blank" rel="noopener noreferrer">{ICP_FILING}</a>
+        </dd>
+        <dt>公安备案</dt>
+        <dd>
+          <a href={PSB_URL} target="_blank" rel="noopener noreferrer">{PSB_FILING}</a>
+        </dd>
+      </dl>
     </div>
 
     <div class="about-panel">
@@ -118,6 +142,58 @@
     width: fit-content;
   }
   .about-link:hover { color: var(--green-700); text-decoration: underline; }
+  .about-divider {
+    height: 1px;
+    background: var(--rule);
+    margin: 2px 0;
+  }
+  .site-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--green-800);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+  .site-link:hover {
+    border-color: var(--green-700);
+    background: var(--green-wash);
+  }
+  .filing-list {
+    margin: 2px 0 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: baseline;
+    font-size: 12.5px;
+  }
+  .filing-list dt {
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .filing-list dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .filing-list a {
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .filing-list a:hover {
+    color: var(--green-700);
+    text-decoration: underline;
+  }
   .note {
     border-top: 1px solid var(--rule);
     padding-top: 8px;

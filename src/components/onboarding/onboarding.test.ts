@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { finishOnboarding, onboardingDirection, readOnboarding, shouldOfferOnboarding } from './onboarding';
+import {
+  finishOnboarding,
+  hasOutdatedOnboarding,
+  ONBOARDING_VERSION,
+  onboardingDirection,
+  readOnboarding,
+  resetOnboardingForReplay,
+  shouldOfferOnboarding
+} from './onboarding';
 
 const empty = { courses: 0, materials: 0, aiReady: false };
 
@@ -38,11 +46,33 @@ describe('first-run guide state (C3)', () => {
   });
 
   it('ignores a malformed or tampered record', () => {
-    localStorage.setItem('lo.onboarding', '{"done":true,"path":"hack"}');
+    localStorage.setItem(
+      'lo.onboarding',
+      `{"version":${ONBOARDING_VERSION},"done":true,"path":"hack"}`
+    );
     expect(readOnboarding()).toMatchObject({ done: true });
     expect(readOnboarding()?.path).toBeUndefined();
     localStorage.setItem('lo.onboarding', 'not json');
     expect(readOnboarding()).toBeNull();
+  });
+
+  it('re-offers the improved guide once for old onboarding records even with existing data', async () => {
+    localStorage.setItem('lo.onboarding', JSON.stringify({ done: true, path: 'read', at: 1 }));
+    expect(readOnboarding()).toBeNull();
+    expect(hasOutdatedOnboarding()).toBe(true);
+    const load = vi.fn(async () => ({ courses: 3, materials: 5, aiReady: true }));
+    expect(await shouldOfferOnboarding(load)).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+
+    finishOnboarding('read', '/read/a');
+    expect(readOnboarding()).toMatchObject({
+      version: ONBOARDING_VERSION,
+      done: true,
+      path: 'read',
+      target: '/read/a'
+    });
+    expect(hasOutdatedOnboarding()).toBe(false);
+    expect(await shouldOfferOnboarding(async () => ({ courses: 3, materials: 5, aiReady: true }))).toBe(false);
   });
 
   it('does not reload data once the guide is done', async () => {
@@ -50,5 +80,28 @@ describe('first-run guide state (C3)', () => {
     const load = vi.fn(async () => empty);
     expect(await shouldOfferOnboarding(load)).toBe(false);
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('replays the guide on demand without touching learning data or settings', async () => {
+    localStorage.setItem('lo.nickname', '小田');
+    localStorage.setItem('lo.ai.providers', '[{"id":"my-provider"}]');
+    localStorage.setItem(
+      'lo.onboarding',
+      JSON.stringify({ version: ONBOARDING_VERSION, done: true, path: 'read', at: 1 })
+    );
+    const existing = { courses: 3, materials: 5, aiReady: true };
+    const load = vi.fn(async () => existing);
+
+    expect(await shouldOfferOnboarding(load)).toBe(false);
+    expect(resetOnboardingForReplay()).toBe(true);
+    expect(readOnboarding()).toBeNull();
+    expect(localStorage.getItem('lo.nickname')).toBe('小田');
+    expect(localStorage.getItem('lo.ai.providers')).toBe('[{"id":"my-provider"}]');
+    expect(await shouldOfferOnboarding(load)).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+
+    finishOnboarding('exam', '/exam/e1');
+    expect(readOnboarding()).toMatchObject({ done: true, path: 'exam', target: '/exam/e1' });
+    expect(await shouldOfferOnboarding(async () => existing)).toBe(false);
   });
 });

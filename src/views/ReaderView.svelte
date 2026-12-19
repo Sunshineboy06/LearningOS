@@ -56,6 +56,7 @@
   import StateButton from '../components/StateButton.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
+  import ReaderRichText from '../components/reader/ReaderRichText.svelte';
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
   import FloatingTools from '../components/reader/FloatingTools.svelte';
   import FloatingPageBar from '../components/reader/FloatingPageBar.svelte';
@@ -73,7 +74,7 @@
   } from '../components/reader/alignedInline';
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
-  import { canRecordDwellRead, readingUnitsFromBlocks, setReadRatioV2 } from '../components/reader/materialText';
+  import { canRecordDwellRead, hasFormulaText, readingUnitsFromBlocks, setReadRatioV2 } from '../components/reader/materialText';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import { readerChatDefaultOpen } from '../components/companionPref';
 
@@ -669,7 +670,6 @@
     if (!article) return -1;
     return article.blocks.findIndex((b) => b.type === 'p');
   });
-
   // ---- R2 三栏工作台 ----
   const PANEL_KEY_PREFIX = 'lo.readerPanels.';
   const LEFT_WIDTH_DEFAULT = 232;
@@ -717,6 +717,18 @@
 
   let leftOpen = $state(loadFlag('leftOpen', false));
   let courseMode = $state(false);
+  // The decorative drop cap belongs to English reading articles, not Chinese/course materials.
+  let articleHasHan = $derived(
+    Boolean(
+      article &&
+        article.blocks.some((block) =>
+          /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(block.text)
+        )
+    )
+  );
+  let dropcapAllowed = $derived(
+    !courseMode && article?.kind !== 'markdown' && !articleHasHan
+  );
   let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
   let courseChat = $state(false);
   let rightOpen = $state(false);
@@ -2843,7 +2855,20 @@
 
     lookupBlockIndex = blockIdx >= 0 ? blockIdx : null;
     activeQuery = word;
-    activeSentence = customSentence?.trim() || sentenceAt(blockText, start);
+    let sentenceOffset = start;
+    if (blockIdx >= 0 && blockEl) {
+      try {
+        // Formula-bearing blocks split into several text nodes; map the click back to the
+        // block's full text so the sentence context stays complete.
+        const before = document.createRange();
+        before.selectNodeContents(blockEl);
+        before.setEnd(node, start);
+        sentenceOffset = before.toString().length;
+      } catch {
+        sentenceOffset = start;
+      }
+    }
+    activeSentence = customSentence?.trim() || sentenceAt(blockText, sentenceOffset);
     activeResult = null;
     activeSaved = false;
     lookupLoading = true;
@@ -3445,6 +3470,14 @@
 </script>
 
 <svelte:window onpointermove={revealExit} onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+
+{#snippet readerBlockText(text: string, formula: boolean, inlineOnly: boolean)}
+  {#if formula}
+    <ReaderRichText source={text} {inlineOnly} />
+  {:else}
+    {text}
+  {/if}
+{/snippet}
 
 <div class="reader-page" class:immersive={focusMode} class:folded={floatingFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
   {#if article}
@@ -4622,22 +4655,29 @@
                 onclick={handleArticleClick}
               >
                 {#each article.blocks as block, idx}
+                  {@const blockFormula = block.type !== 'pre' && hasFormulaText(block.text)}
                   {#if block.type === 'h1'}
-                    <h1 class="reader-block block-h1" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h1>
+                    <h1 class="reader-block block-h1" class:has-formula={blockFormula} class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{@render readerBlockText(block.text, blockFormula, true)}</h1>
                   {:else if block.type === 'h2'}
-                    <h2 class="reader-block block-h2" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h2>
+                    <h2 class="reader-block block-h2" class:has-formula={blockFormula} class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{@render readerBlockText(block.text, blockFormula, true)}</h2>
                   {:else if block.type === 'h3'}
-                    <h3 class="reader-block block-h3" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</h3>
+                    <h3 class="reader-block block-h3" class:has-formula={blockFormula} class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{@render readerBlockText(block.text, blockFormula, true)}</h3>
                   {:else if block.type === 'quote'}
-                    <blockquote class="reader-block block-quote" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</blockquote>
+                    <blockquote class="reader-block block-quote" class:has-formula={blockFormula} class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{@render readerBlockText(block.text, blockFormula, false)}</blockquote>
                   {:else if block.type === 'pre'}
                     <pre class="reader-block block-pre" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</pre>
                   {:else if block.type === 'li'}
-                    <ul class="block-list"><li class="reader-block block-li" class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{block.text}</li></ul>
+                    <ul class="block-list"><li class="reader-block block-li" class:has-formula={blockFormula} class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)} data-block-index={idx}>{@render readerBlockText(block.text, blockFormula, true)}</li></ul>
+                  {:else if blockFormula}
+                    <div
+                      class="reader-block block-p has-formula"
+                      class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)}
+                      data-block-index={idx}
+                    >{@render readerBlockText(block.text, true, false)}</div>
                   {:else}
                     <p
                       class="reader-block block-p"
-                      class:is-dropcap={idx === firstParagraphIndex}
+                      class:is-dropcap={dropcapAllowed && idx === firstParagraphIndex}
                       class:is-reading={readingBlockIndex === idx} class:is-focus={readingFocus?.blocks.has(idx)}
                       data-block-index={idx}
                     >{block.text}</p>
@@ -7051,6 +7091,7 @@
     color: var(--green-700);
     font-weight: 600;
   }
+
 
   .block-h1 {
     font-size: 1.38em;

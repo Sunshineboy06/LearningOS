@@ -3,6 +3,11 @@
 export const APP_VERSION = '319.0.2';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
+export const OFFICIAL_SITE = 'https://learningos2026.xyz';
+export const ICP_FILING = '赣ICP备2026025570号-1';
+export const ICP_URL = 'https://beian.miit.gov.cn/';
+export const PSB_FILING = '皖公网安备34019102001581号';
+export const PSB_URL = 'https://beian.mps.gov.cn/#/query/webSearch?code=34019102001581';
 export const WHATS_NEW_KEY = 'lo.whatsNewSeen';
 
 export interface ReleaseNote {

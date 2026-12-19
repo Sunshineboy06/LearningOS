@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { ensureSampleArticle, listArticles } from '../lib';
+import { ensureSampleArticle, listArticles, createSpace, importFile } from '../lib';
 import { getReadRatioV2 } from '../components/reader/materialText';
 import ReaderView from './ReaderView.svelte';
 
@@ -82,6 +82,7 @@ describe('ReaderView new-user reading flow', () => {
     await mountSample();
 
     expect(document.querySelector('.pane-right')).toBeNull();
+    expect(document.querySelector('.block-p.is-dropcap')).not.toBeNull();
     const hint = document.querySelector('.sample-lookup-hint');
     expect(hint?.textContent).toContain('点一个词看释义');
 
@@ -136,5 +137,40 @@ describe('ReaderView new-user reading flow', () => {
       { timeout: 5000 }
     );
     expect(localStorage.getItem(`lo.readBlocks.v2.${sample.id}`)).not.toBeNull();
+  });
+
+  it('typesets LaTeX formulas in 精读文本 and skips the drop cap for Chinese course materials', async () => {
+    const space = await createSpace({
+      name: `公式课程${Math.random().toString(36).slice(2, 6)}`,
+      category: 'math'
+    });
+    const md = [
+      '# 公式讲义',
+      '',
+      '牛顿-莱布尼茨公式：$\\int_a^b f(x)dx = F(b)-F(a)$。',
+      '',
+      '$$P(B\\mid A)=\\frac{P(AB)}{P(A)}$$'
+    ].join('\n');
+    const article = await importFile(new File([md], '公式讲义.md', { type: 'text/markdown' }), {
+      spaceId: space.id,
+      sourceType: 'notes'
+    });
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+      timeout: 8000
+    });
+
+    expect(document.querySelectorAll('.reader-block.has-formula').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.reader-block.has-formula math').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('.block-p.is-dropcap')).toBeNull();
+    expect(document.querySelector('.reader-block.has-formula [data-math-display]')).not.toBeNull();
   });
 });

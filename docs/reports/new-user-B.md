@@ -76,3 +76,12 @@
 - 证据：隔离 Vite 5299 与全新 Edge 无头上下文（1366×768）独立复测：引导四个选择（读英文材料/跟一门课/快考试了/跳过）均直接抵达；跳过与收藏后今天页无虚构历史/昵称；课程资料页、考试页、阅读页及今天页刷新均不弹引导和更新说明；今天→示例阅读刷新仍为「返回今天」，课程资料→阅读刷新仍为「返回课程」，外部直达阅读链接保留「返回书架」且不弹引导；阅读页打开 AI 配置弹窗点「暂时不用」或保存本地假配置后均停留原页且未发起模型请求；远期考试（2027-05-01）首日首页可「继续备考」；收藏后首页出现「查看词本」；时间线收藏事件仅 1 条。
 - 问题：未发现新问题。
 - 复核结果：C 组针对测试 4 个文件 16 项全部通过（OnboardingFlow 5、greeting 5、words-timeline 1、today-first-run 5）；独立浏览器复核 PASS；最终全量 124 个测试文件 937 项通过、check 0 错误 0 警告、build 成功。详见 `docs/reports/new-user-deepseek-3.md`。
+
+## 后续补充：精读文本公式排版与首字下沉范围（2026-12-19）
+
+用户反馈：精读文本需要支持公式排版；首段首字放大不应套用到所有文本（不是所有材料都是英语文章）。
+
+- 新增 `src/components/reader/ReaderMath.svelte`（基于现有 `latexToMathNodes` 的 MathML 渲染）与 `ReaderRichText.svelte`（文本与公式分段渲染）；`materialText.ts` 新增 `splitFormulaSegments` / `hasFormulaText`，同时兼容带分隔符的 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`，以及 Markdown 导入后被 `markdownToBlocks` 剥离分隔符的裸 LaTeX（如 `\int_a^b ...`、`P(B\mid A)=\frac{...}{...}`、`B_1,...,B_n`）；避免把美元价格和 `snake_case` 误判为公式。
+- `ReaderView.svelte` 精读文本的标题、段落、引用、列表项遇到公式时按纯文本 + 行内/独立公式渲染（独立公式居中展示），普通文本块保持原渲染路径；查词上下文改为按整块文本偏移计算。
+- 首字下沉 `is-dropcap` 仅用于非课程、非 Markdown、且不含汉字的英文阅读文章；中文材料、课程资料和含公式的首段不再放大首字。
+- 新增/更新测试：`materialText.test.ts` 覆盖公式识别（含无分隔符裸公式、货币/蛇形命名不误判）与分段；`ReaderView.test.ts` 验证中文 Markdown 课程资料的公式渲染、无首字下沉，以及英文示例仍保留首字下沉。验证结果：`npx vitest run src/components/reader/materialText.test.ts src/views/ReaderView.test.ts` → **2 个文件、9 项通过**；`npx svelte-check --tsconfig ./tsconfig.json --fail-on-warnings` → **0 errors, 0 warnings**。
