@@ -3,28 +3,21 @@ import './study-fixture';
 import { seedCourses } from './study-fixture';
 import { setAiSettings } from './ai';
 import { createArticle, getArticle, listArticles } from './articles';
-import { createExamPlan, generateExamSheet, getExamOutlineMaterial, updateExamPlan } from './exam-plans';
+import { createExamPlan, generateExamSheet, getExamOutlineMaterial, listExamSheets, updateExamPlan } from './exam-plans';
 import { confirmLessonNotes, createLesson } from './lessons';
 
-const HEADINGS = [
-  '## 一、考试概览',
+const LOCAL_HEADINGS = [
+  '## 一、范围与资料',
   '## 二、考点总览',
   '## 三、分章节考点',
-  '## 四、题型与分值分布',
+  '## 四、重点概念与公式',
   '## 五、复习优先级',
   '## 六、自测清单'
 ];
 
-function expectFixedLayout(markdown: string) {
-  for (const heading of HEADINGS) expect(markdown).toContain(heading);
-  const top = markdown.match(/^## /gm) ?? [];
-  expect(top).toHaveLength(6);
-  let cursor = -1;
-  for (const heading of HEADINGS) {
-    const at = markdown.indexOf(heading);
-    expect(at).toBeGreaterThan(cursor);
-    cursor = at;
-  }
+function expectLocalFallbackLayout(markdown: string) {
+  for (const heading of LOCAL_HEADINGS) expect(markdown).toContain(heading);
+  expect(markdown.match(/^## /gm) ?? []).toHaveLength(6);
 }
 
 async function seedExam() {
@@ -34,7 +27,12 @@ async function seedExam() {
     kind: 'text',
     spaceId: 'course-1',
     sourceType: 'notes',
-    blocks: [{ type: 'p', text: '第一章 极限的定义与性质；第二章 导数与微分。' }]
+    blocks: [
+      { type: 'h2', text: '第一章 极限的定义与性质' },
+      { type: 'p', text: '极限的定义：当 x 趋近于 a 时 f(x) 趋近于 L。公式 $\\lim_{x\\to a} f(x)=L$。' },
+      { type: 'h2', text: '第二章 导数与微分' },
+      { type: 'p', text: '导数的定义是函数变化率的极限。' }
+    ]
   });
   const lesson = await createLesson({ spaceId: 'course-1', articleIds: [material.id], title: '第一章 极限' });
   await confirmLessonNotes(lesson.id, '# 极限定义\n- **ε-δ 定义**：任意 ε 存在 δ\n- 极限的唯一性');
@@ -46,6 +44,12 @@ async function seedExam() {
     scopeText: '第一章、第二章'
   });
   return { material, lesson, plan };
+}
+
+function jsonResponse(content: string, finishReason = 'stop'): Response {
+  return new Response(JSON.stringify({
+    choices: [{ message: { content }, finish_reason: finishReason }]
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
 function sseResponse(chunks: string[], finishReason: string): Response {
@@ -69,14 +73,19 @@ function sseResponse(chunks: string[], finishReason: string): Response {
   });
 }
 
-describe('fixed-format outline and course material', () => {
-  it('renders the same six-part local template and auto-saves/updates one course material', async () => {
+describe('outline generation, style reuse and course material', () => {
+  it('renders the grounded local fallback template and auto-saves/updates one course material', async () => {
     const { plan } = await seedExam();
     const first = await generateExamSheet(plan.id, 'outline', { useAi: false });
     expect(first.origin).toBe('local');
-    expectFixedLayout(first.markdown);
+    expectLocalFallbackLayout(first.markdown);
     expect(first.markdown).toContain('高数讲义');
-    expect(first.markdown).toContain('第一章 极限');
+    expect(first.markdown).toContain('第一章 极限的定义与性质');
+    expect(first.markdown).toContain('导数与微分');
+    expect(first.markdown).toContain('\\lim_{x\\to a} f(x)=L');
+    expect(first.markdown).not.toContain('题型与分值分布');
+    expect(first.markdown).not.toContain('常见题型');
+    expect(first.markdown).not.toContain('常见分值');
     expect(first.sources.some((source) => source.type === 'article')).toBe(true);
 
     const material = await getExamOutlineMaterial(plan.id);
@@ -93,7 +102,7 @@ describe('fixed-format outline and course material', () => {
 
     await updateExamPlan(plan.id, { scopeText: '第一章到第三章' });
     const second = await generateExamSheet(plan.id, 'outline', { useAi: false });
-    expectFixedLayout(second.markdown);
+    expectLocalFallbackLayout(second.markdown);
     expect(second.markdown).toContain('第一章到第三章');
     const updated = await getExamOutlineMaterial(plan.id);
     expect(updated?.id).toBe(material?.id);
@@ -103,52 +112,180 @@ describe('fixed-format outline and course material', () => {
     expect(outlines).toHaveLength(1);
   });
 
-  it('continues when the stream stops at finish_reason=length, then normalizes to the fixed layout', async () => {
+  it('works with uploaded reading materials only: no paper, no fabricated question types or scores', async () => {
+    await seedCourses('reading-only');
+    const article = await createArticle({
+      title: '认知心理学阅读材料',
+      kind: 'text',
+      spaceId: 'reading-only',
+      sourceType: 'textbook',
+      blocks: [
+        { type: 'h2', text: '第一章 记忆的基本过程' },
+        { type: 'p', text: '记忆包括编码、存储和提取三个基本过程。编码是把信息转化为可存储形式的过程。' },
+        { type: 'h2', text: '第二章 间隔与提取练习' },
+        { type: 'p', text: '间隔练习让每次提取都需要付出努力，从而增强长期保持。' }
+      ]
+    });
+    const plan = await createExamPlan({
+      title: '认知心理学期末',
+      date: '2099-01-12',
+      spaceIds: ['reading-only'],
+      scopeText: '整门课'
+    });
+    const sheet = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    expectLocalFallbackLayout(sheet.markdown);
+    expect(sheet.markdown).toContain('《认知心理学阅读材料》');
+    expect(sheet.markdown).toContain('记忆包括编码、存储和提取三个基本过程');
+    expect(sheet.markdown).toContain('间隔练习让每次提取都需要付出努力');
+    expect(sheet.markdown).not.toContain('题型与分值分布');
+    expect(sheet.markdown).not.toContain('常见题型');
+    expect(sheet.markdown).not.toContain('常见分值');
+    expect(sheet.markdown).not.toContain('以试卷为准');
+    expect(sheet.markdown).not.toContain('高频');
+    expect(sheet.sources.some((source) => source.id === article.id)).toBe(true);
+    const material = await getExamOutlineMaterial(plan.id);
+    expect(material).toMatchObject({
+      title: '认知心理学期末 · 考点梳理',
+      spaceId: 'reading-only',
+      kind: 'markdown'
+    });
+    // The auto-saved outline is excluded from the next scope collection.
+    const regenerated = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    expect(regenerated.markdown).not.toContain('自动保存');
+  });
+
+  it('lets the first AI generation choose freely, reuses it for another subject, and asks refresh for a different layout', async () => {
+    const { plan: planA } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const freeA = '# 高数期末 · 自由版考点\n\n## 第一章 极限\n| 要点 | 说明 |\n| --- | --- |\n| 极限定义 | 来自高数讲义 |\n\n> 复习顺序：先看定义';
+    const freeB = '```markdown\n# 线代期末·清单版\n\n1. 矩阵的秩\n2. 线性方程组\n```';
+    const freeC = '# 高数期末·刷新后的另一种版式\n\n- 极限\n- 导数\n- 自测：复述定义';
+    const freeD = '# 概率期末·沿用清单版\n\n## 随机变量\n- 分布函数';
+    const responses = [freeA, freeB, freeC, freeD];
+    const calls: Array<{ model: string; messages: Array<{ role: string; content: string }>; max_tokens: number }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse(responses[calls.length - 1] ?? freeD);
+    }));
+
+    // 1. First ever outline: free layout, no fixed template instructions.
+    const sheetA = await generateExamSheet(planA.id, 'outline');
+    expect(sheetA.origin).toBe('ai');
+    expect(sheetA.markdown).toBe(freeA);
+    expect(sheetA.markdown).not.toContain('一、范围与资料');
+    const firstSystem = calls[0].messages[0].content;
+    expect(firstSystem).toContain('首次生成');
+    expect(firstSystem).toContain('自由选择');
+    expect(firstSystem).toContain('不要推断题型');
+    expect(firstSystem).toContain('排版与公式要求');
+    expect(firstSystem).toContain('规范 LaTeX 排版');
+    expect(firstSystem).toContain('行内公式用 $...$');
+    expect(firstSystem).not.toContain('必须严格保留下面六个二级标题');
+    const firstInput = calls[0].messages[1].content;
+    expect(firstInput).toContain('高数讲义');
+    expect(firstInput).toContain('极限的定义');
+    expect(firstInput).toContain('## 课堂笔记 · 第一章 极限');
+    expect(firstInput).toContain('ε-δ 定义');
+    expect(firstInput.indexOf('ε-δ 定义')).toBeLessThan(firstInput.indexOf('## 资料原文'));
+    expect(firstInput).not.toContain('一、范围与资料');
+
+    // 2. A new subject reuses the already generated outline's layout.
+    await seedCourses('course-2');
+    await createArticle({
+      title: '线代讲义',
+      kind: 'text',
+      spaceId: 'course-2',
+      blocks: [{ type: 'p', text: '矩阵的秩与线性方程组。' }]
+    });
+    const planB = await createExamPlan({
+      title: '线代期末',
+      date: '2099-01-11',
+      spaceIds: ['course-2'],
+      scopeText: '矩阵'
+    });
+    const sheetB = await generateExamSheet(planB.id, 'outline');
+    expect(sheetB.markdown).toBe(freeB.replace(/^```markdown\n|\n```$/g, ''));
+    const secondSystem = calls[1].messages[0].content;
+    expect(secondSystem).toContain('版式参考');
+    expect(secondSystem).toContain('自由版考点');
+    expect(secondSystem).toContain('只参考版式');
+    expect(secondSystem).toContain('不要照抄');
+
+    // 3. Refreshing the same plan explicitly asks for a different layout than its previous version.
+    const refreshedA = await generateExamSheet(planA.id, 'outline');
+    expect(refreshedA.markdown).toBe(freeC);
+    const refreshSystem = calls[2].messages[0].content;
+    expect(refreshSystem).toContain('刷新一版');
+    expect(refreshSystem).toContain('换一种输出版式');
+    expect(refreshSystem).toContain('自由版考点');
+    expect(refreshSystem).not.toContain('版式参考（来自已生成的考点梳理）');
+    const planASheets = await listExamSheets(planA.id);
+    expect(planASheets.map((sheet) => sheet.markdown)).toEqual(expect.arrayContaining([freeA, freeC]));
+    expect((await getExamOutlineMaterial(planA.id))?.rawMarkdown).toBe(freeC);
+
+    // 4. The refreshed layout becomes the new reference for the next new subject.
+    await seedCourses('course-3');
+    await createArticle({
+      title: '概率讲义',
+      kind: 'text',
+      spaceId: 'course-3',
+      blocks: [{ type: 'p', text: '随机变量的分布函数。' }]
+    });
+    const planC = await createExamPlan({
+      title: '概率期末',
+      date: '2099-01-13',
+      spaceIds: ['course-3'],
+      scopeText: '随机变量'
+    });
+    const sheetC = await generateExamSheet(planC.id, 'outline');
+    expect(sheetC.markdown).toBe(freeD);
+    const thirdSystem = calls[3].messages[0].content;
+    expect(thirdSystem).toContain('版式参考');
+    expect(thirdSystem).toContain('刷新后的另一种版式');
+    expect(thirdSystem).not.toContain('自由版考点');
+  });
+
+  it('does not feed the local fallback layout back as an AI style reference', async () => {
+    const { plan } = await seedExam();
+    await generateExamSheet(plan.id, 'outline', { useAi: false });
+    await seedCourses('course-4');
+    await createArticle({
+      title: '光学讲义',
+      kind: 'text',
+      spaceId: 'course-4',
+      blocks: [{ type: 'p', text: '光的折射与反射。' }]
+    });
+    const planNext = await createExamPlan({
+      title: '光学期末',
+      date: '2099-01-14',
+      spaceIds: ['course-4'],
+      scopeText: '光学'
+    });
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse('# 光学期末自由版\n\n## 折射\n- 来自光学讲义');
+    }));
+    const sheet = await generateExamSheet(planNext.id, 'outline');
+    expect(sheet.origin).toBe('ai');
+    const system = calls[0].messages[0].content;
+    expect(system).toContain('首次生成');
+    expect(system).not.toContain('版式参考（来自已生成的考点梳理）');
+    expect(system).not.toContain('一、范围与资料');
+  });
+
+  it('continues a length-truncated stream and preserves the model free-form output', async () => {
     const { plan } = await seedExam();
     setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
-    const firstPart = [
-      '# 高数期末 · 考点与题型梳理',
-      '## 一、考试概览',
-      '- **考试范围**：第一章、第二章',
-      '- **关联课程**：course-1',
-      '- **覆盖内容**：1 节课堂、1 份资料',
-      '- **资料依据**：《高数讲义》',
-      '- **重点提醒**：极限定义',
-      '## 二、考点总览',
-      '| 章节 | 核心考点 | 常见题型 | 重要程度 | 复习建议 |',
-      '| --- | --- | --- | --- | --- |',
-      '| 第一章 极限 | ε-δ 定义 | 概念辨析 | 高 | 先看定义 |'
-    ].join('\n');
-    const rest = [
-      '## 三、分章节考点',
-      '### 1. 第一章 极限',
-      '- **核心考点**：ε-δ 定义与极限唯一性',
-      '- **必须掌握**：能写出 ε-δ 定义并判断极限',
-      '- **常见题型**：概念辨析 / 证明',
-      '- **易错提醒**：注意 ε 的任意性',
-      '## 四、题型与分值分布',
-      '| 题型 | 考查内容 | 常见分值 | 答题要点 |',
-      '| --- | --- | --- | --- |',
-      '| 概念辨析 | 极限定义 | 以试卷为准 | 先写定义 |',
-      '## 五、复习优先级',
-      '1. **先攻克**：极限定义',
-      '2. **再巩固**：极限性质',
-      '3. **最后查漏补缺**：错题',
-      '## 六、自测清单',
-      '- [ ] 能解释 ε-δ 定义',
-      '- [ ] 能证明极限唯一性'
-    ].join('\n');
-    const calls: Array<{ model: string; messages: Array<{ role: string; content: string }>; max_tokens: number }> = [];
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as {
-        model: string;
-        messages: Array<{ role: string; content: string }>;
-        max_tokens: number;
-      };
+    const firstPart = '# 高数期末·我的梳理\n\n## 第一部分 极限\n- 极限定义：当 x 趋近于 a 时 f(x) 趋近于 L';
+    const rest = '\n\n### 易错提醒\n- 注意 ε 的任意性\n\n- [ ] 复述极限定义';
+    const calls: Array<{ messages: Array<{ role: string; content: string }>; max_tokens: number }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
       calls.push(body);
       return calls.length === 1 ? sseResponse([firstPart], 'length') : sseResponse([rest], 'stop');
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    }));
 
     const sheet = await generateExamSheet(plan.id, 'outline');
     expect(sheet.origin).toBe('ai');
@@ -160,34 +297,11 @@ describe('fixed-format outline and course material', () => {
         expect.objectContaining({ role: 'user', content: expect.stringContaining('从截断处直接继续') })
       ])
     );
-    expectFixedLayout(sheet.markdown);
-    expect(sheet.markdown).toContain('ε-δ 定义与极限唯一性');
-    expect(sheet.markdown).toContain('能证明极限唯一性');
-    expect(sheet.markdown).not.toContain('## 三、分章节考点##');
+    expect(sheet.markdown).toContain('我的梳理');
+    expect(sheet.markdown).toContain('极限定义');
+    expect(sheet.markdown).toContain('复述极限定义');
+    expect(sheet.markdown).not.toContain('一、范围与资料');
+    expect(sheet.markdown).not.toContain('## 二、考点总览');
     expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(sheet.markdown);
-  });
-
-  it('drops unknown AI sections and fills missing fixed sections from the local draft', async () => {
-    const { plan } = await seedExam();
-    const requests = vi.fn(async () => new Response(JSON.stringify({
-      choices: [{
-        message: {
-          content: '# 自拟标题\n开局废话\n## 附录\n不该保留\n## 一、考试概览\n- **考试范围**：AI 概览\n## 二、考点总览\n这里不是表格\n'
-        },
-        finish_reason: 'stop'
-      }]
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
-    vi.stubGlobal('fetch', requests);
-
-    const sheet = await generateExamSheet(plan.id, 'outline');
-    expect(sheet.origin).toBe('ai');
-    expectFixedLayout(sheet.markdown);
-    expect(sheet.markdown).toContain('AI 概览');
-    expect(sheet.markdown).not.toContain('## 附录');
-    expect(sheet.markdown).not.toContain('不该保留');
-    // Invalid table and missing sections fall back to fixed local shapes.
-    expect(sheet.markdown).toContain('| 章节 | 核心考点 | 常见题型 | 重要程度 | 复习建议 |');
-    expect(sheet.markdown).toContain('能独立完成「第一章 极限」的典型题并说明依据');
   });
 });

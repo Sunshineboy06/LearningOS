@@ -54,8 +54,8 @@ async function mountList() {
   await vi.waitFor(() => expect(body()).toContain('确认迁移'));
 }
 
-describe('ExamPrepView fixed-format outline', () => {
-  it('shows the fixed six-part outline, supports 刷新一版, and opens the auto-saved course material', async () => {
+describe('ExamPrepView outline flow', () => {
+  it('shows the outline, supports 刷新一版, and opens the auto-saved course material', async () => {
     localStorage.setItem('lo.companion.examOpen', '0');
     const space = await lib.createSpace({ name: '高数测试课', category: 'math' });
     await lib.createArticle({
@@ -82,14 +82,16 @@ describe('ExamPrepView fixed-format outline', () => {
         onGoSettings: vi.fn()
       }
     });
-    await vi.waitFor(() => expect(body()).toContain('梳理考点与题型'));
+    await vi.waitFor(() => expect(body()).toContain('梳理考点'));
 
-    button('梳理考点与题型').click();
-    await vi.waitFor(() => expect(body()).toContain('一、考试概览'));
+    button('梳理考点').click();
+    await vi.waitFor(() => expect(body()).toContain('一、范围与资料'));
     await vi.waitFor(() => expect(body()).toContain('刷新一版'));
-    expect(body()).toContain('固定六部分版式');
+    expect(body()).toContain('仅据资料与笔记');
     expect(body()).toContain('已自动保存到「高数测试课」资料');
-    expect(body()).not.toContain('正在按固定版式梳理考点');
+    expect(body()).toContain('刷新一版换版式');
+    expect(body()).toContain('版式可刷新');
+    expect(body()).not.toContain('正在梳理考点');
 
     const firstMaterial = await lib.getExamOutlineMaterial(plan.id);
     expect(firstMaterial).toMatchObject({
@@ -99,9 +101,11 @@ describe('ExamPrepView fixed-format outline', () => {
       sourceType: 'notes'
     });
     const firstMarkdown = firstMaterial?.rawMarkdown ?? '';
-    for (const heading of ['## 一、考试概览', '## 二、考点总览', '## 三、分章节考点', '## 四、题型与分值分布', '## 五、复习优先级', '## 六、自测清单']) {
-      expect(firstMarkdown).toContain(heading);
-    }
+    expect(firstMarkdown).toContain('测试讲义');
+    expect(firstMarkdown).toContain('极限的定义与性质');
+    expect(firstMarkdown).not.toContain('题型与分值分布');
+    expect(firstMarkdown).not.toContain('常见题型');
+    expect(firstMarkdown).not.toContain('常见分值');
 
     const refresh = button('刷新一版');
     expect(refresh.disabled).toBe(false);

@@ -71,6 +71,12 @@
   let error = $state('');
   let busySheet = $state<ExamSheetKind | null>(null);
   let streamingSheet = $state('');
+  let outlineProgress = $state(0);
+
+  function estimateOutlineProgress(chars: number): number {
+    if (chars <= 0) return 0;
+    return Math.min(95, Math.max(1, Math.round(100 * (1 - Math.exp(-chars / 1400)))));
+  }
   let openSheetId = $state<string | null>(null);
   let showCompanion = $state(loadCompanionSidebarOpen('exam'));
   function setCompanionOpen(next: boolean) {
@@ -182,7 +188,10 @@
   let past = $derived(plans.filter((p) => p.date < todayStr));
   let latestSheet = $derived.by(() => {
     const map: Partial<Record<ExamSheetKind, ExamSheet>> = {};
-    for (const s of sheets) if (!map[s.kind]) map[s.kind] = s;
+    for (const s of sheets) {
+      const current = map[s.kind];
+      if (!current || s.createdAt > current.createdAt) map[s.kind] = s;
+    }
     return map;
   });
   let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
@@ -291,19 +300,27 @@
     if (!plan || busySheet) return;
     busySheet = kind;
     streamingSheet = '';
+    if (kind === 'outline') outlineProgress = 0;
     error = '';
     try {
       const sheet = await generateExamSheet(plan.id, kind, {
         useAi: aiReady(),
-        onDelta: (_d, full) => (streamingSheet = full)
+        onDelta: (_d, full) => {
+          streamingSheet = full;
+          if (kind === 'outline') outlineProgress = estimateOutlineProgress(full.length);
+        }
       });
       openSheetId = sheet.id;
-      if (kind === 'outline') await refresh();
+      if (kind === 'outline') {
+        outlineProgress = 100;
+        await refresh();
+      }
     } catch (err) {
       error = err instanceof Error ? err.message : '生成失败';
     } finally {
       busySheet = null;
       streamingSheet = '';
+      if (kind === 'outline') outlineProgress = 0;
     }
   }
 
@@ -519,22 +536,26 @@
                 class="btn btn-sm outline-refresh-btn"
                 disabled={busySheet !== null}
                 aria-label="刷新考点梳理"
-                title="对当前梳理有异议？按同一固定版式刷新一版"
+                title="对当前内容或版式有异议？换一种输出版式重新梳理"
                 onclick={() => void makeSheet('outline')}
               >
                 <Icon name="rotate" size={14} />刷新一版
               </button>
             {:else}
               <button type="button" class="btn btn-primary" disabled={busySheet !== null} onclick={() => void makeSheet('outline')}>
-                <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : '梳理考点与题型'}
+                <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : '梳理考点'}
               </button>
             {/if}
             <span class="v-hint outline-format-note">
-              固定六部分版式{outlineMaterial
-                ? ` · 已自动保存到「${spaceName[plan.spaceIds[0]] ?? '课程'}」资料`
-                : plan.spaceIds.length
-                  ? ' · 完成后自动保存到课程资料'
-                  : ' · 未关联课程，暂存备考'}
+              仅据资料与笔记{#if outlineMaterial}
+                {` · 已自动保存到「${spaceName[plan.spaceIds[0]] ?? '课程'}」资料 · 刷新一版换版式`}
+              {:else if latestSheet.outline}
+                {' · 刷新一版换版式'}
+              {:else if plan.spaceIds.length}
+                {' · 首次自由排版，之后沿用；完成后自动保存到课程资料'}
+              {:else}
+                {' · 首次自由排版，之后沿用；未关联课程，暂存备考'}
+              {/if}
             </span>
             {#if outlineMaterial}
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenArticle(outlineMaterial!.id)}>
@@ -585,9 +606,15 @@
 
       {#if busySheet === 'outline'}
         <article class="sheet outline-progress" role="status" aria-live="polite">
-          <p class="outline-progress-title"><Icon name="sparkles" size={15} />正在按固定版式梳理考点…</p>
+          <div class="outline-progress-head">
+            <p class="outline-progress-title"><Icon name="sparkles" size={15} />{latestSheet.outline ? '正在换一种版式梳理考点…' : '正在梳理考点…'}</p>
+            <span class="outline-progress-pct" aria-label={`梳理进度 ${outlineProgress}%`}>{outlineProgress}%</span>
+          </div>
+          <div class="outline-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={outlineProgress}>
+            <div class="outline-progress-fill" style={`width: ${outlineProgress}%`}></div>
+          </div>
           <p class="v-hint">
-            {streamingSheet ? `已生成 ${streamingSheet.length.toLocaleString()} 字，` : ''}内容较多时会自动续写完整；完成后会自动保存到课程资料。
+            首次由 AI 自由选择版式，之后沿用已生成的梳理版式；刷新一版会换一种版式。仅依据课程资料、课堂笔记与已有记录，没有试卷时不推断题型或分值；内容较多时会自动续写完整。
           </p>
         </article>
       {:else if busySheet && streamingSheet}
@@ -595,7 +622,7 @@
       {:else if openSheet}
         <section class="v-section">
           <div class="sheet-head">
-            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 固定版式' : ''}</small></h2>
+            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 版式可刷新' : ''}</small></h2>
             <div class="v-actions">
               <button type="button" class="btn btn-sm" onclick={printSheet}><Icon name="external" size={13} />打印 / 存为 PDF</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = null)}>收起</button>
@@ -770,8 +797,12 @@
   .outline-actions { align-items: center; }
   .outline-format-note { margin-left: 2px; }
   .outline-refresh-btn { white-space: nowrap; }
-  .outline-progress { display: flex; flex-direction: column; gap: 6px; }
+  .outline-progress { display: flex; flex-direction: column; gap: 8px; }
+  .outline-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .outline-progress-title { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
+  .outline-progress-pct { flex: none; font-size: 13px; font-weight: 700; color: var(--green-800); font-variant-numeric: tabular-nums; }
+  .outline-progress-track { height: 6px; border-radius: 99px; background: var(--paper); border: 1px solid var(--rule); overflow: hidden; }
+  .outline-progress-fill { height: 100%; border-radius: inherit; background: var(--green-700); transition: width 180ms ease; }
   .outline-saved-line { margin: 10px 0 0; }
   .mini-count { flex: none; min-width: 48px; padding: 4px 0; text-align: center; border-radius: 8px; font-weight: 700; font-size: 13px; background: var(--paper-2); border: 1px solid var(--rule); color: var(--ink-2); }
   .mini-count.is-near { color: #9a4a17; background: #fdf0e6; border-color: transparent; }

@@ -3,7 +3,7 @@ import type { ArticleSummary, ExamPlan, ExamScope, ExamSheet, ExamSheetKind } fr
 
 export const onExamPlansChanged = changed.subscribe;
 export const EXAM_SHEET_TITLES: Record<ExamSheetKind, string> = {
-  outline: '考点与题型梳理',
+  outline: '考点梳理',
   night_before: '考前一晚复习清单',
   morning: '考试当天早晨速记',
   review_pdf: '完整复习讲义'

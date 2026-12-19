@@ -9,8 +9,14 @@ import { changeTrash } from './study-trash';
 import { askLong, compose } from './study-ai';
 import { getSpaceWeakPoints } from './knowledge';
 import { createArticle, updateArticleMeta } from './articles';
-import { buildLocalOutline, normalizeOutlineMarkdown, OUTLINE_PROMPT } from './exam-outline';
-import type { ArticleSummary, NoteSource } from './types';
+import {
+  buildLocalOutline,
+  buildOutlinePrompt,
+  cleanOutlineOutput,
+  OUTLINE_MATERIAL_SOURCE,
+  type OutlineMaterialInput
+} from './exam-outline';
+import type { ArticleSummary, Block, NoteSource } from './types';
 import { db } from './db';
 import { recordTimelineEvent } from './timeline';
 
@@ -76,7 +82,7 @@ export async function collectExamScope(planId: string): Promise<ExamScope> {
   const lessons = await scopeLessons(plan);
   const ids = new Set(lessons.map(l => l.id));
   const articleIds = new Set([...plan.referenceArticleIds, ...lessons.flatMap(l => l.articleIds)]);
-  const [marks, inquiries, wrongQuestions, points, notes, materials] = await Promise.all([
+  const [marks, inquiries, wrongQuestions, points, notes, referencedMaterials, courseMaterials] = await Promise.all([
     db.lessonMarks.where('lessonId').anyOf([...ids]).and(active).toArray(),
     db.inquiries.filter(q => q.kind !== 'general' && active(q) && (!q.spaceId || courses.has(q.spaceId)) &&
       (ids.has(q.lessonId ?? '') || (q.examPlanId === planId && !q.lessonId))).toArray(),
@@ -84,12 +90,47 @@ export async function collectExamScope(planId: string): Promise<ExamScope> {
     Promise.all([...courses].map(id => getSpaceWeakPoints(id, Number.MAX_SAFE_INTEGER))),
     db.knowledgeNotes.filter(n => active(n) && n.layer !== 'raw' && courses.has(n.spaceId ?? '') &&
       (!n.lessonId || ids.has(n.lessonId))).toArray(),
-    db.articleSummaries.bulkGet([...articleIds])
+    db.articleSummaries.bulkGet([...articleIds]),
+    courses.size
+      ? db.articleSummaries.where('spaceId').anyOf([...courses]).and(active).toArray()
+      : Promise.resolve([])
   ]);
-  return { planId, lessons, marks, inquiries, wrongQuestions, weakPoints: points.flat(), notes, materials: materials.filter(active).filter(a => !a.spaceId || courses.has(a.spaceId)) };
+  // A course's uploaded materials are its reading corpus; plans only point at courses and lessons,
+  // so include all active course materials even when no lesson/reference id was chosen.
+  const materialMap = new Map<string, ArticleSummary>();
+  for (const material of [...referencedMaterials, ...courseMaterials]) {
+    if (!material || material.deletedAt !== undefined) continue;
+    if (material.source === OUTLINE_MATERIAL_SOURCE) continue;
+    if (material.spaceId && !courses.has(material.spaceId)) continue;
+    materialMap.set(material.id, material);
+  }
+  return {
+    planId,
+    lessons,
+    marks,
+    inquiries,
+    wrongQuestions,
+    weakPoints: points.flat(),
+    notes,
+    materials: [...materialMap.values()]
+  };
 }
 
 const OUTLINE_MATERIALS_KEY = 'exam-outline-materials-v1';
+const OUTLINE_STYLE_KEY = 'exam-outline-style-v2';
+
+async function getOutlineStyleReference(): Promise<string | undefined> {
+  try {
+    const row = await db.metadata.get(OUTLINE_STYLE_KEY);
+    return row?.value?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveOutlineStyleReference(markdown: string): Promise<void> {
+  await db.metadata.put({ key: OUTLINE_STYLE_KEY, value: markdown.slice(0, 12000) });
+}
 
 async function readOutlineMaterialMap(): Promise<Record<string, string>> {
   try {
@@ -122,33 +163,109 @@ export async function getExamOutlineMaterial(planId: string): Promise<ArticleSum
   return row && row.deletedAt === undefined ? row : undefined;
 }
 
-async function outlineAiInput(localMarkdown: string, scope: ExamScope): Promise<string> {
-  const parts = [localMarkdown];
-  let remaining = 10000;
-  const add = (label: string, raw: string | undefined) => {
+async function loadOutlineMaterials(scope: ExamScope): Promise<OutlineMaterialInput[]> {
+  const rows: OutlineMaterialInput[] = [];
+  for (const summary of scope.materials) {
+    const article = await db.articles.get(summary.id);
+    let blocks: Block[] = article?.blocks ?? [];
+    if (!blocks.length) {
+      const pages = await db.materialPages.where('articleId').equals(summary.id).toArray();
+      blocks = pages
+        .sort((a, b) => a.page - b.page)
+        .slice(0, 12)
+        .flatMap((page) =>
+          page.blocks?.length
+            ? page.blocks
+            : page.text.split(/\r?\n/).map((text) => ({ type: 'p' as const, text }))
+        )
+        .filter((block) => block.text.trim());
+    }
+    rows.push({ id: summary.id, title: summary.title, blocks });
+  }
+  return rows;
+}
+
+function materialTextForAi(blocks: Block[]): string {
+  return blocks
+    .map((block) => {
+      const prefix =
+        block.type === 'h1' ? '# '
+          : block.type === 'h2' ? '## '
+            : block.type === 'h3' ? '### '
+              : block.type === 'li' ? '- '
+                : block.type === 'quote' ? '> '
+                  : '';
+      return `${prefix}${block.text.trim()}`;
+    })
+    .filter((line) => line.trim())
+    .join('\n');
+}
+
+/**
+ * Structured source digest (old-style headings + full Markdown/LaTeX notes first), never the
+ * local fallback output template, so the first model output can freely choose a rich layout.
+ */
+function outlineAiInput(
+  plan: ExamPlan,
+  courseNames: string[],
+  scope: ExamScope,
+  materials: OutlineMaterialInput[]
+): string {
+  const parts = [
+    `# ${plan.title} · 考点梳理资料`,
+    [
+      `考试范围：${plan.scopeText.trim() || '整门课'}`,
+      `目标：${plan.goal?.trim() || '未填写'}`,
+      `关联课程：${courseNames.join('、') || (plan.spaceIds.length ? '已关联课程' : '未关联课程')}`,
+      `资料清单：${scope.materials.length ? scope.materials.map((m) => `《${m.title}》`).join('、') : '暂无已导入资料'}`
+    ].join('\n')
+  ];
+
+  const recordLines: string[] = [];
+  if (scope.weakPoints.length) {
+    recordLines.push(`- 薄弱知识点：${scope.weakPoints.slice(0, 5).map((point) => point.name).join('、')}`);
+  }
+  const openMarks = scope.marks.filter((mark) => !mark.resolved);
+  if (openMarks.length) {
+    recordLines.push(`- 课堂标记：${openMarks.slice(0, 4).map((mark) => mark.text).join('；')}`);
+  }
+  const openInquiries = scope.inquiries.filter((inquiry) => inquiry.status === 'open');
+  if (openInquiries.length) {
+    recordLines.push(`- 待验证问题：${openInquiries.slice(0, 4).map((inquiry) => inquiry.text).join('；')}`);
+  }
+  if (scope.wrongQuestions.length) recordLines.push(`- 未掌握错题：${scope.wrongQuestions.length} 道`);
+  if (recordLines.length) parts.push(`## 已有学习记录\n${recordLines.join('\n')}`);
+
+  let remaining = 18000;
+  const add = (heading: string, raw: string | undefined, maxChars = 2400) => {
     const text = raw?.trim();
     if (!text || remaining <= 0) return;
-    const piece = text.slice(0, Math.min(1500, remaining));
+    const piece = text.slice(0, Math.min(maxChars, remaining));
     remaining -= piece.length;
-    parts.push(`【${label}】\n${piece}`);
+    parts.push(`${heading}\n${piece}`);
   };
   const seen = new Set<string>();
   for (const lesson of scope.lessons) {
-    const text = lesson.notesMarkdown?.trim();
-    if (!text || seen.has(text)) continue;
-    seen.add(text);
-    add(`课堂 · ${lesson.title}`, text);
+    const notes = lesson.notesMarkdown?.trim();
+    const marks = scope.marks.filter((mark) => mark.lessonId === lesson.id && !mark.resolved);
+    const inquiries = scope.inquiries.filter((inquiry) => inquiry.lessonId === lesson.id && inquiry.status === 'open');
+    const extra = [
+      notes || '',
+      marks.length ? `课堂标记：${marks.slice(0, 4).map((mark) => mark.text).join('；')}` : '',
+      inquiries.length ? `待验证问题：${inquiries.slice(0, 4).map((inquiry) => inquiry.text).join('；')}` : ''
+    ].filter(Boolean).join('\n\n');
+    if (!extra || seen.has(extra)) continue;
+    seen.add(extra);
+    add(`## 课堂笔记 · ${lesson.title}`, extra);
   }
   for (const note of scope.notes) {
     const text = note.markdown?.trim();
     if (!text || seen.has(text)) continue;
     seen.add(text);
-    add(`笔记 · ${note.title}`, text);
+    add(`## 知识笔记 · ${note.title}`, text);
   }
-  for (const material of scope.materials) {
-    const article = await db.articles.get(material.id);
-    const text = article?.blocks.map((block) => block.text).filter(Boolean).join('\n');
-    add(`资料 · ${material.title}`, text);
+  for (const material of materials) {
+    add(`## 资料原文 · ${material.title}`, materialTextForAi(material.blocks));
   }
   return parts.join('\n\n');
 }
@@ -180,7 +297,7 @@ async function syncOutlineMaterial(plan: ExamPlan, markdown: string): Promise<st
   const created = await createArticle({
     title,
     kind: 'markdown',
-    source: '备考 · 考点梳理',
+    source: OUTLINE_MATERIAL_SOURCE,
     spaceId,
     sourceType: 'notes',
     studyStatus: 'not_started',
@@ -206,20 +323,31 @@ export async function generateExamSheet(
   if (kind === 'outline') {
     const spaces = plan.spaceIds.length ? await db.spaces.bulkGet(plan.spaceIds) : [];
     const courseNames = spaces.map((space) => space?.name ?? '').filter(Boolean);
-    const local = buildLocalOutline(plan, scope, courseNames);
+    const outlineMaterials = await loadOutlineMaterials(scope);
+    const local = buildLocalOutline(plan, scope, courseNames, outlineMaterials);
+    const previousOutline = (await listExamSheets(planId))
+      .filter((sheet) => sheet.kind === 'outline')
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
     let markdown = local.markdown;
     if (origin === 'ai') {
-      const input = await outlineAiInput(local.markdown, scope);
-      const result = await askLong('strong', 'exam_prep', OUTLINE_PROMPT, input, {
+      const styleReference = previousOutline ? undefined : await getOutlineStyleReference();
+      const prompt = buildOutlinePrompt(
+        previousOutline ? { previous: previousOutline.markdown } : { styleReference }
+      );
+      const input = outlineAiInput(plan, courseNames, scope, outlineMaterials);
+      const result = await askLong('strong', 'exam_prep', prompt, input, {
         signal: opts.signal,
         onDelta: opts.onDelta,
         spaceId: plan.spaceIds[0]
       });
-      markdown = normalizeOutlineMarkdown(result.text, plan, local);
+      const cleaned = cleanOutlineOutput(result.text);
+      if (!cleaned) throw new Error('模型未返回考点梳理内容，请重试');
+      markdown = cleaned;
     } else {
       opts.onDelta?.(local.markdown, local.markdown);
     }
     await syncOutlineMaterial(plan, markdown);
+    if (origin === 'ai') await saveOutlineStyleReference(markdown).catch(() => {});
     const sheet: ExamSheet = {
       id: crypto.randomUUID(),
       planId,
@@ -228,7 +356,7 @@ export async function generateExamSheet(
       markdown,
       sources: local.sources,
       origin,
-      createdAt: Date.now()
+      createdAt: Math.max(Date.now(), (previousOutline?.createdAt ?? 0) + 1)
     };
     await db.examSheets.add(sheet);
     changed.emit();
