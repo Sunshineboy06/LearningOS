@@ -1,5 +1,5 @@
 import { examplansChanged as changed } from './events';
-import type { ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
+import type { ArticleSummary, ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
 
 export const onExamPlansChanged = changed.subscribe;
 export const EXAM_SHEET_TITLES: Record<ExamSheetKind, string> = {
@@ -66,6 +66,11 @@ export async function generateExamSheet(
 
 export async function listExamSheets(planId: string): Promise<ExamSheet[]> {
   return (await import('./exam-plans-store')).listExamSheets(planId);
+}
+
+/** The course material that receives the plan's fixed-format 考点梳理. */
+export async function getExamOutlineMaterial(planId: string): Promise<ArticleSummary | undefined> {
+  return (await import('./exam-plans-store')).getExamOutlineMaterial(planId);
 }
 
 export async function deleteExamSheet(id: string): Promise<void> {

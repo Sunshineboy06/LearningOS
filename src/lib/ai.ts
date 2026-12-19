@@ -846,6 +846,20 @@ export async function streamComplete(
   messages: AiMessage[],
   opts: StreamCompleteOptions = {}
 ): Promise<string> {
+  return (await streamCompleteWithFinish(settings, messages, opts)).text;
+}
+
+export interface StreamCompleteWithFinishResult {
+  text: string;
+  finishReason?: string;
+}
+
+/** Internal: like streamComplete, but also reports finish_reason so long-form callers can continue. */
+export async function streamCompleteWithFinish(
+  settings: AiSettings,
+  messages: AiMessage[],
+  opts: StreamCompleteOptions = {}
+): Promise<StreamCompleteWithFinishResult> {
   if (opts.tier && !opts.providerId) {
     const provider = resolveTierProvider(opts.tier);
     if (provider) {
@@ -1171,7 +1185,7 @@ export async function streamComplete(
     articleId: opts.articleId,
     providerId: opts.providerId
   });
-  return trimmed;
+  return { text: trimmed, finishReason: lastFinishReason };
 }
 
 export async function explainInContext(word: string, sentence: string, signal?: AbortSignal): Promise<ContextMeaning> {

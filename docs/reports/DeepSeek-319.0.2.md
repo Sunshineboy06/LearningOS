@@ -296,3 +296,28 @@
 - **类型/契约（追加式）**：`src/lib/types.ts` 的 `ChatSession` 增加可选 `contextSummary?: string`、`contextSummaryUntil?: number`、`contextSummaryScope?: string`、`contextCompressedAt?: number`；`src/lib/index.ts` 导出未改（函数仅内部使用，不新增公开契约面）。
 - **测试**：新增 `src/lib/chat-context-compression.test.ts`（4 项）：模型窗口与 50% 阈值（含 GPT-3.5 8192、DeepSeek 64000 等）；未触发时 12 条历史全部发送不再 10 条截断；达到 50% 时先摘要再回答（校验摘要请求内容、主请求替换旧消息为摘要、最近消息保留、会话持久化摘要边界且本地 12 条消息仍在）；摘要请求失败时本地摘要回退并照常回答。
 - **检查/构建/安装**：`npm run check` 0 errors / 0 warnings；`npm test` **113 个文件 / 893 项全部通过**；`npm run build` 成功（502 modules）；`npm run beta:build` 退出码 0，构建产物含 `对话上下文压缩助手` / `lo:chat-context-compressed` 且无 ZCode 字样。最新 Beta 安装包 `Learning OS Beta_319.0.2_x64-setup.exe` **119,618,834 字节**（22:47:22，SHA-256 `C7D2289FAF207403151B0818A45229AE740A2999C9DA2274262F2E298EAFC18C`）；仅关闭 Beta 后静默覆盖安装退出码 0，已安装 `learning-os.exe` 106,468,864 字节（22:46:06，SHA-256 `1B411FB9381C1E31B15A2BE48B84E0F8A297E2947CFD1B51FE14FD3FAAF3EC16`；版本 319.0.2）并重启 Beta。正式版 `E:\Learning OS`（319.0.1）及进程未动；未发布 R2 / GitHub Release / 官网，未运行 git 提交类命令。注：仓库同时有其它并发构建/安装写入报告，以上为本次安装后核对值。
+
+## Beta 验收修复：考点梳理固定版式、自动续写与自动落地课程材料（2026-12-19 追加，当前最新）
+
+- **反馈**：考点梳理输出长度不够，输出一半就中断；每次生成的格式都不同；希望第一版没有异议就固定版式，有异议时在梳理考点旁有刷新按钮；梳理出的考点自动落地课程材料。
+- **根因**：
+  - 考点梳理此前复用 `ask()` 的 `maxTokens: 4096`；当模型（尤其思考模型）耗尽 token 触发 `finish_reason=length` 时，`streamComplete` 只要已有部分正文就静默返回半截，既不报错也不续写。
+  - 旧提示词只有“按章节梳理考点和题型，输出中文 Markdown 和 LaTeX”，没有版式约束，模型每次自由发挥标题、表格与章节结构。
+  - `generateExamSheet` 只写 `examSheets`，没有写回课程资料。
+- **修复**：
+  - `src/lib/ai.ts`：拆出内部 `streamCompleteWithFinish` 返回 `{ text, finishReason }`，`streamComplete` 保持原签名和返回值；不改对外契约。
+  - `src/lib/study-ai.ts`：新增 `askLong`：考点梳理专用 `maxTokens: 8192`（此前 4096），检测 `length` / `max_tokens` / `max_output_tokens` / `max_length` 后最多续写 4 轮（把已生成内容作为 assistant 上下文，要求从截断处继续、不重复），拼接时保持 Markdown 块边界；流式进度同步累计全文。
+  - 新增 `src/lib/exam-outline.ts`：考点梳理固定六部分模板（`一、考试概览`、`二、考点总览`、`三、分章节考点`、`四、题型与分值分布`、`五、复习优先级`、`六、自测清单`）；本地无 AI 时按范围/课堂/资料/笔记/错题/薄弱点生成同样版式；AI 时以本地草稿+范围资料节选（上限 10000 字）作依据，输出后规范化：只保留六个固定二级标题且按固定顺序渲染，两张表格强制固定表头与列数，章节四字段（核心考点/必须掌握/常见题型/易错提醒）校验并对常见同义标签归一，缺失或不符格式的部分用本地对应章节补齐，未知二级章节丢弃；提示词明确禁止省略、“略”、范围外章节与编造精确分值。
+  - `src/lib/exam-plans-store.ts`：`outline` 单独走 `askLong` + 规范化；生成前读取范围内课堂笔记、知识笔记与资料正文节选；生成完成后自动写入/更新课程资料：`kind: 'markdown'`、`sourceType: 'notes'`、`source: '备考 · 考点梳理'`、标题 `考试名 · 考点梳理`、`rawMarkdown` 与转换后的纯文本块，归属计划关联的第一门课程；映射保存在元数据键 `exam-outline-materials-v1`（不新增表、不改 `types.ts`），重复刷新只更新同一份资料不重复创建，资料被删除后下次刷新重新创建。新增导出 `getExamOutlineMaterial(planId)`（已登记 `docs/requests/deepseek.md`）。
+  - `src/views/ExamPrepView.svelte`：首次主按钮「梳理考点与题型」；生成中显示固定版式进度（已生成字数，不再显示半截原始格式）；已有梳理后主按钮变为「查看考点梳理」，旁边新增带旋转图标的「刷新一版」（aria-label「刷新考点梳理」，有异议时按同一固定版式重刷）；显示「固定六部分版式」和「已自动保存到「课程名」资料」，并提供「打开课程资料」/打开《…》入口；计划未关联课程时提示「未关联课程，暂存备考」。
+- **测试**：
+  - 新增 `src/lib/exam-outline.test.ts`（3 项）：固定六部分本地模板 + 自动创建/更新唯一课程资料（不重复创建）；SSE `finish_reason=length` 触发第 2 次续写请求（校验 `max_tokens >= 8192`、续写上下文含已生成部分与续写指令）、拼接后输出固定版式且无标题粘连；AI 返回未知章节/坏表格时丢弃未知章节并由本地固定格式补齐。
+  - `src/views/ExamPrepView.test.ts` 新增 1 项：界面显示固定版式、自动落地课程资料、「刷新一版」只更新同一份资料并能打开该课程资料。
+  - `npm run check`：**0 errors / 0 warnings**。
+  - `npm test`：**115 个测试文件 / 900 项全部通过**。
+  - `npm run build`：成功（504 modules，入口 JS 434.93 kB / gzip 147.34 kB）。
+- **Beta 构建与安装**：
+  - `npm run beta:build` 成功：安装包 `Learning OS Beta_319.0.2_x64-setup.exe` **119,626,719 字节**（14:41:33，SHA-256 `89D7298B1E1B41159D0736CFF75AF8BD8CCE6BD9BC77E78A80A8796196A22B10`）；静默安装退出码 0。
+  - 已安装 `%LOCALAPPDATA%\Learning OS Beta\learning-os.exe` **106,493,440 字节**（14:40:20，SHA-256 `DB02C5B452671BA06A28C584F8C342C493D6AC31AAD17E71FC4EE20AE5C1FF1C`）；Beta 已重启（PID 90912），5190/5191 监听正常；Beta 构建包已核对包含「刷新一版」「固定六部分版式」「已自动保存到」「getExamOutlineMaterial」。
+  - 正式版 `E:\Learning OS`（319.0.2）未安装/未改动；未运行 git 提交类命令。
+  - 说明：历史已生成的考点梳理不会自动重写，点「刷新一版」后会生成固定版式并写入/更新课程资料；计划关联多门课程时写入第一门课程的「资料」。

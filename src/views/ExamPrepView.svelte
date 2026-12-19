@@ -6,6 +6,7 @@
     deleteExamSheet,
     EXAM_SHEET_TITLES,
     generateExamSheet,
+    getExamOutlineMaterial,
     getExamPlan,
     listExamPlans,
     listExamSheets,
@@ -19,6 +20,7 @@
     onSpacesChanged,
     previewSpaceExamMigration,
     updateExamPlan,
+    type ArticleSummary,
     type ExamPlan,
     type ExamPlanStage,
     type ExamScope,
@@ -63,6 +65,7 @@
   let plan = $state<ExamPlan | null>(null);
   let scope = $state<ExamScope | null>(null);
   let sheets = $state<ExamSheet[]>([]);
+  let outlineMaterial = $state<ArticleSummary | null>(null);
   let allLessons = $state<Lesson[]>([]);
   let loading = $state(true);
   let error = $state('');
@@ -128,9 +131,13 @@
         scope = sc;
         sheets = sh;
         allLessons = ls;
+        outlineMaterial = (await getExamOutlineMaterial(p.id).catch(() => undefined)) ?? null;
+      } else {
+        outlineMaterial = null;
       }
     } else {
       plan = null;
+      outlineMaterial = null;
     }
     loading = false;
   }
@@ -291,6 +298,7 @@
         onDelta: (_d, full) => (streamingSheet = full)
       });
       openSheetId = sheet.id;
+      if (kind === 'outline') await refresh();
     } catch (err) {
       error = err instanceof Error ? err.message : '生成失败';
     } finally {
@@ -501,11 +509,38 @@
               </div>
             {/if}
           {/if}
-          <div class="v-actions">
-            <button type="button" class="btn btn-primary" disabled={busySheet !== null} onclick={() => makeSheet('outline')}>
-              <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : latestSheet.outline ? '重新梳理考点与题型' : '梳理考点与题型'}
-            </button>
-            {#if latestSheet.outline}<button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = latestSheet.outline!.id)}><Icon name="eye" size={16} />查看上次的梳理</button>{/if}
+          <div class="v-actions outline-actions">
+            {#if latestSheet.outline && busySheet !== 'outline'}
+              <button type="button" class="btn btn-primary" onclick={() => (openSheetId = latestSheet.outline!.id)}>
+                <Icon name="eye" size={15} />查看考点梳理
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm outline-refresh-btn"
+                disabled={busySheet !== null}
+                aria-label="刷新考点梳理"
+                title="对当前梳理有异议？按同一固定版式刷新一版"
+                onclick={() => void makeSheet('outline')}
+              >
+                <Icon name="rotate" size={14} />刷新一版
+              </button>
+            {:else}
+              <button type="button" class="btn btn-primary" disabled={busySheet !== null} onclick={() => void makeSheet('outline')}>
+                <Icon name="sparkles" size={15} />{busySheet === 'outline' ? '正在梳理…' : '梳理考点与题型'}
+              </button>
+            {/if}
+            <span class="v-hint outline-format-note">
+              固定六部分版式{outlineMaterial
+                ? ` · 已自动保存到「${spaceName[plan.spaceIds[0]] ?? '课程'}」资料`
+                : plan.spaceIds.length
+                  ? ' · 完成后自动保存到课程资料'
+                  : ' · 未关联课程，暂存备考'}
+            </span>
+            {#if outlineMaterial}
+              <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenArticle(outlineMaterial!.id)}>
+                <Icon name="library" size={15} />打开课程资料
+              </button>
+            {/if}
           </div>
         </section>
       {:else if plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock'}
@@ -548,12 +583,19 @@
         </section>
       {/if}
 
-      {#if busySheet && streamingSheet}
+      {#if busySheet === 'outline'}
+        <article class="sheet outline-progress" role="status" aria-live="polite">
+          <p class="outline-progress-title"><Icon name="sparkles" size={15} />正在按固定版式梳理考点…</p>
+          <p class="v-hint">
+            {streamingSheet ? `已生成 ${streamingSheet.length.toLocaleString()} 字，` : ''}内容较多时会自动续写完整；完成后会自动保存到课程资料。
+          </p>
+        </article>
+      {:else if busySheet && streamingSheet}
         <article class="sheet"><SafeMarkdown source={streamingSheet} /></article>
       {:else if openSheet}
         <section class="v-section">
           <div class="sheet-head">
-            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}</small></h2>
+            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 固定版式' : ''}</small></h2>
             <div class="v-actions">
               <button type="button" class="btn btn-sm" onclick={printSheet}><Icon name="external" size={13} />打印 / 存为 PDF</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = null)}>收起</button>
@@ -563,6 +605,16 @@
             </div>
           </div>
           <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} /></article>
+          {#if openSheet.kind === 'outline'}
+            <p class="v-hint outline-saved-line">
+              {#if outlineMaterial}
+                已自动保存到{spaceName[plan.spaceIds[0]] ? `「${spaceName[plan.spaceIds[0]]}」` : '课程'}资料：
+                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{outlineMaterial.title}》</button>
+              {:else}
+                生成后会自动同步为课程资料；没有关联课程时只保留在这里。
+              {/if}
+            </p>
+          {/if}
           {#if openSheet.sources.length > 0}
             <p class="v-hint">依据：{openSheet.sources.map((s) => s.label).join('、')}</p>
           {/if}
@@ -715,6 +767,12 @@
   .sheet-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
   .sheet-head .v-actions { margin: 0; }
   .sheet { padding: 24px 28px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); font-size: 15px; line-height: 1.75; }
+  .outline-actions { align-items: center; }
+  .outline-format-note { margin-left: 2px; }
+  .outline-refresh-btn { white-space: nowrap; }
+  .outline-progress { display: flex; flex-direction: column; gap: 6px; }
+  .outline-progress-title { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
+  .outline-saved-line { margin: 10px 0 0; }
   .mini-count { flex: none; min-width: 48px; padding: 4px 0; text-align: center; border-radius: 8px; font-weight: 700; font-size: 13px; background: var(--paper-2); border: 1px solid var(--rule); color: var(--ink-2); }
   .mini-count.is-near { color: #9a4a17; background: #fdf0e6; border-color: transparent; }
   .past { margin-top: 28px; }

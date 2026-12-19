@@ -670,6 +670,7 @@ export {
   collectExamScope, // (planId) => Promise<ExamScope>
   generateExamSheet, // (planId, kind, opts?) => Promise<ExamSheet>   local or AI
   listExamSheets,
+  getExamOutlineMaterial, // (planId) => Promise<ArticleSummary | undefined>  auto-saved course material
   deleteExamSheet,
   onExamPlansChanged
 } from './exam-plans';

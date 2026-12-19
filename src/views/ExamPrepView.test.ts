@@ -27,6 +27,7 @@ function button(label: string): HTMLButtonElement {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   vi.mocked(lib.previewSpaceExamMigration).mockResolvedValue([oldExam]);
   vi.mocked(lib.migrateSpaceExamDates).mockResolvedValue({ created: [{} as never], skipped: [] });
 });
@@ -52,6 +53,75 @@ async function mountList() {
   flushSync();
   await vi.waitFor(() => expect(body()).toContain('确认迁移'));
 }
+
+describe('ExamPrepView fixed-format outline', () => {
+  it('shows the fixed six-part outline, supports 刷新一版, and opens the auto-saved course material', async () => {
+    localStorage.setItem('lo.companion.examOpen', '0');
+    const space = await lib.createSpace({ name: '高数测试课', category: 'math' });
+    await lib.createArticle({
+      title: '测试讲义',
+      kind: 'text',
+      spaceId: space.id,
+      blocks: [{ type: 'p', text: '极限的定义与性质' }]
+    });
+    const plan = await lib.createExamPlan({
+      title: '高数测试期末',
+      date: '2099-01-10',
+      spaceIds: [space.id],
+      scopeText: '第一章 极限'
+    });
+    const onOpenArticle = vi.fn();
+    app = mount(ExamPrepView, {
+      target: document.body,
+      props: {
+        planId: plan.id,
+        create: false,
+        onNavigate: vi.fn(),
+        onOpenArticle,
+        onOpenSpace: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    await vi.waitFor(() => expect(body()).toContain('梳理考点与题型'));
+
+    button('梳理考点与题型').click();
+    await vi.waitFor(() => expect(body()).toContain('一、考试概览'));
+    await vi.waitFor(() => expect(body()).toContain('刷新一版'));
+    expect(body()).toContain('固定六部分版式');
+    expect(body()).toContain('已自动保存到「高数测试课」资料');
+    expect(body()).not.toContain('正在按固定版式梳理考点');
+
+    const firstMaterial = await lib.getExamOutlineMaterial(plan.id);
+    expect(firstMaterial).toMatchObject({
+      title: '高数测试期末 · 考点梳理',
+      spaceId: space.id,
+      kind: 'markdown',
+      sourceType: 'notes'
+    });
+    const firstMarkdown = firstMaterial?.rawMarkdown ?? '';
+    for (const heading of ['## 一、考试概览', '## 二、考点总览', '## 三、分章节考点', '## 四、题型与分值分布', '## 五、复习优先级', '## 六、自测清单']) {
+      expect(firstMarkdown).toContain(heading);
+    }
+
+    const refresh = button('刷新一版');
+    expect(refresh.disabled).toBe(false);
+    refresh.click();
+    await vi.waitFor(() => {
+      const current = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('刷新一版')
+      );
+      expect(current?.disabled).toBe(false);
+    });
+    const materials = (await lib.listArticles({ spaceId: space.id }))
+      .filter((item) => item.title === '高数测试期末 · 考点梳理');
+    expect(materials).toHaveLength(1);
+    const refreshed = await lib.getExamOutlineMaterial(plan.id);
+    expect(refreshed?.id).toBe(firstMaterial?.id);
+
+    button('打开课程资料').click();
+    await vi.waitFor(() => expect(onOpenArticle).toHaveBeenCalledWith(firstMaterial!.id));
+  });
+});
 
 describe('ExamPrepView course date migration prompt', () => {
   it('shows the prompt on the exam list and migrates only after confirmation', async () => {

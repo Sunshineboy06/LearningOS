@@ -15,3 +15,8 @@
 - 类型 `WithdrawChatMessageResult { removedMessageIds: string[]; removedSessionIds: string[]; removedInquiryIds: string[] }`。
 
 既有导出与签名未改，`src/lib/types.ts` 未改；界面调用点：`ReaderChatPanel.svelte`、`ChatSubWindow.svelte`、`CompanionPanel.svelte`。
+
+## 追加导出：考点梳理自动落地课程资料（2026-12-19 追加）
+
+- `getExamOutlineMaterial(planId: string): Promise<ArticleSummary | undefined>`：返回该考试计划最近一次「考点梳理」自动创建/更新的课程资料（`kind: 'markdown'`、`sourceType: 'notes'`，归属计划关联的第一门课程；已删除或不存在时返回 `undefined`）。
+- 映射存放在元数据键 `exam-outline-materials-v1`，不新增数据表；既有导出与签名未改，`src/lib/types.ts` 未改；界面调用点：`ExamPrepView.svelte`。

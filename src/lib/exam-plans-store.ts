@@ -6,9 +6,11 @@ import type { ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
 import { normalizePlan, scopeLessons } from './exam-scope';
 import { active, findActive, localDate } from './study-utils';
 import { changeTrash } from './study-trash';
-import { compose } from './study-ai';
+import { askLong, compose } from './study-ai';
 import { getSpaceWeakPoints } from './knowledge';
-import type { NoteSource } from './types';
+import { createArticle, updateArticleMeta } from './articles';
+import { buildLocalOutline, normalizeOutlineMarkdown, OUTLINE_PROMPT } from './exam-outline';
+import type { ArticleSummary, NoteSource } from './types';
 import { db } from './db';
 import { recordTimelineEvent } from './timeline';
 
@@ -87,6 +89,108 @@ export async function collectExamScope(planId: string): Promise<ExamScope> {
   return { planId, lessons, marks, inquiries, wrongQuestions, weakPoints: points.flat(), notes, materials: materials.filter(active).filter(a => !a.spaceId || courses.has(a.spaceId)) };
 }
 
+const OUTLINE_MATERIALS_KEY = 'exam-outline-materials-v1';
+
+async function readOutlineMaterialMap(): Promise<Record<string, string>> {
+  try {
+    const row = await db.metadata.get(OUTLINE_MATERIALS_KEY);
+    if (!row?.value) return {};
+    const parsed: unknown = JSON.parse(row.value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(([, value]) => typeof value === 'string')
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+async function writeOutlineMaterialId(planId: string, articleId: string): Promise<void> {
+  await db.transaction('rw', db.metadata, async () => {
+    const map = await readOutlineMaterialMap();
+    map[planId] = articleId;
+    await db.metadata.put({ key: OUTLINE_MATERIALS_KEY, value: JSON.stringify(map) });
+  });
+}
+
+/** The auto-saved course material for a plan's outline, when it still exists. */
+export async function getExamOutlineMaterial(planId: string): Promise<ArticleSummary | undefined> {
+  const map = await readOutlineMaterialMap();
+  const articleId = map[planId];
+  if (!articleId) return undefined;
+  const row = await db.articleSummaries.get(articleId);
+  return row && row.deletedAt === undefined ? row : undefined;
+}
+
+async function outlineAiInput(localMarkdown: string, scope: ExamScope): Promise<string> {
+  const parts = [localMarkdown];
+  let remaining = 10000;
+  const add = (label: string, raw: string | undefined) => {
+    const text = raw?.trim();
+    if (!text || remaining <= 0) return;
+    const piece = text.slice(0, Math.min(1500, remaining));
+    remaining -= piece.length;
+    parts.push(`【${label}】\n${piece}`);
+  };
+  const seen = new Set<string>();
+  for (const lesson of scope.lessons) {
+    const text = lesson.notesMarkdown?.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    add(`课堂 · ${lesson.title}`, text);
+  }
+  for (const note of scope.notes) {
+    const text = note.markdown?.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    add(`笔记 · ${note.title}`, text);
+  }
+  for (const material of scope.materials) {
+    const article = await db.articles.get(material.id);
+    const text = article?.blocks.map((block) => block.text).filter(Boolean).join('\n');
+    add(`资料 · ${material.title}`, text);
+  }
+  return parts.join('\n\n');
+}
+
+async function syncOutlineMaterial(plan: ExamPlan, markdown: string): Promise<string | undefined> {
+  const spaceId = plan.spaceIds[0];
+  if (!spaceId) return undefined;
+  const title = `${plan.title} · 考点梳理`;
+  const map = await readOutlineMaterialMap();
+  let existing: ArticleSummary | undefined;
+  if (map[plan.id]) {
+    const row = await db.articleSummaries.get(map[plan.id]);
+    if (row && row.deletedAt === undefined) existing = row;
+  }
+  const { markdownToBlocks } = await import('./markdown');
+  const blocks = markdownToBlocks(markdown)
+    .map((block) => ({ type: block.type, text: block.text.trim() }))
+    .filter((block) => block.text.length > 0);
+  if (existing) {
+    await updateArticleMeta(existing.id, {
+      title,
+      spaceId,
+      sourceType: 'notes',
+      blocks,
+      rawMarkdown: markdown
+    });
+    return existing.id;
+  }
+  const created = await createArticle({
+    title,
+    kind: 'markdown',
+    source: '备考 · 考点梳理',
+    spaceId,
+    sourceType: 'notes',
+    studyStatus: 'not_started',
+    blocks,
+    rawMarkdown: markdown
+  });
+  await writeOutlineMaterialId(plan.id, created.id);
+  return created.id;
+}
+
 export async function generateExamSheet(
   planId: string,
   kind: ExamSheetKind,
@@ -97,6 +201,40 @@ export async function generateExamSheet(
   if (!plan) throw new Error('找不到这场考试');
   const scope = await collectExamScope(planId);
   const title = EXAM_SHEET_TITLES[kind];
+  const origin: ExamSheet['origin'] = opts.useAi !== false && resolveTierProvider('strong') ? 'ai' : 'local';
+
+  if (kind === 'outline') {
+    const spaces = plan.spaceIds.length ? await db.spaces.bulkGet(plan.spaceIds) : [];
+    const courseNames = spaces.map((space) => space?.name ?? '').filter(Boolean);
+    const local = buildLocalOutline(plan, scope, courseNames);
+    let markdown = local.markdown;
+    if (origin === 'ai') {
+      const input = await outlineAiInput(local.markdown, scope);
+      const result = await askLong('strong', 'exam_prep', OUTLINE_PROMPT, input, {
+        signal: opts.signal,
+        onDelta: opts.onDelta,
+        spaceId: plan.spaceIds[0]
+      });
+      markdown = normalizeOutlineMarkdown(result.text, plan, local);
+    } else {
+      opts.onDelta?.(local.markdown, local.markdown);
+    }
+    await syncOutlineMaterial(plan, markdown);
+    const sheet: ExamSheet = {
+      id: crypto.randomUUID(),
+      planId,
+      kind,
+      title,
+      markdown,
+      sources: local.sources,
+      origin,
+      createdAt: Date.now()
+    };
+    await db.examSheets.add(sheet);
+    changed.emit();
+    return sheet;
+  }
+
   const sources: NoteSource[] = [];
   const morning = kind === 'morning';
   const night = kind === 'night_before';
@@ -145,9 +283,8 @@ export async function generateExamSheet(
     const text = (await db.articles.get(a.id))?.blocks.slice(0, 5).map(b => b.text).join('\n') ?? '';
     add('### ' + a.title + '\n' + text.slice(0, 1000), { type: 'article', id: a.id, label: a.title });
   }
-  const prompt = { outline: '按章节梳理考点和题型', night_before: '按课堂顺序列出未掌握错题、未解提问和薄弱点的复习清单',
+  const prompt = { night_before: '按课堂顺序列出未掌握错题、未解提问和薄弱点的复习清单',
     morning: '只列出公式、定义和易错点，不超过 500 字、10 行', review_pdf: '按章节整理完整讲义，保留已确认课堂笔记和推导' };
-  const origin = opts.useAi !== false && resolveTierProvider('strong') ? 'ai' : 'local';
   const local = lines.join(morning ? '\n' : '\n\n');
   const markdown = await compose('strong', 'exam_prep', prompt[kind] + '，输出中文 Markdown 和 LaTeX。', local,
     { ...opts, spaceId: plan.spaceIds[0] });
