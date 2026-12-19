@@ -95,3 +95,11 @@
 - **官网**：下载页主按钮改为「下载 Windows 安装包（国内加速）」指向 CNB `url`，新增「Cloudflare R2 备用下载」按钮指向 `backup_url`（无 `backup_url` 时自动隐藏），说明文字与隐私页更新为国内主线路 CNB、R2 全球仓库/备用；`site.js`/`site.css`/`config.js` 同步。`npm run website:build` 后部署到 `/srv/learningos-site/releases/20261218-234716`（上一版 `20261218-230136` 保留，可切软链回滚）。
 - **线上核验**：R2 / CNB / 官网三处 `latest.json` 均为 `version=319.0.2`、`url`=CNB、`backup_url`=R2、签名 448 字符；无头 Chrome 打开 `https://learningos2026.xyz/download/`：版本 319.0.2、状态「已读取最新版本信息。」、主按钮 href 为 CNB Release 地址且文案「下载 Windows 安装包（国内加速）」、备用按钮 href 为 R2 地址且文案「Cloudflare R2 备用下载」；CNB 公网下载 8 MB 实测 4.3 MB/s。截图已更新 `docs/reports/website/prod-319.0.2-download-1440.png`，清单快照 `docs/reports/website/prod-latest.json` 已同步为 1384 B 版本。
 - **检查**：`npm run check` 0 errors / 0 warnings；`npm test` 113 个文件 / 894 项全部通过（新增 release-desktop 主备 URL 测试 1 项）；`npm run website:build` 成功。
+
+## README 更新与多平台同步（2026-12-19）
+
+按用户要求更新仓库 `README.md` 到当前正式版 V319.0.2 的实际功能，并同步到使用的平台：
+
+- README 补充：当前版本与下载入口；多格式链接导入、PDF 阅读与界面（无级缩放、深色模式）；问答引用追问、深究子窗口三分屏、上下文达到模型窗口 50% 自动摘要；辅助记忆与图解（共享教学策略、可交互 SVG 图解、试着回忆/考考我/三分钟回忆、按需生成 FSRS 卡）；语音输入 `Ctrl+V` 与 AI 同音字校对；内置账号每日自动签到；内置离线 Piper 朗读；下载与更新（CNB 国内主线路 / Cloudflare R2 备用，Tauri 更新签名）；`npm run website:build` 与官网源码导航。
+- 同步平台：GitHub 主仓库 `Sunshineboy06/LearningOS` 的 `main` 分支；CNB 发布仓库 `sunshineboy06/learningos-release` 的 `README.md`（相对源码链接改为指向 GitHub 主仓库，保留国内 Release 入口）。
+- 本次为文档改动，未改应用代码、版本号、安装包与线上发布物。
