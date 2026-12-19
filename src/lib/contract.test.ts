@@ -24,6 +24,8 @@ const FUNCTIONS = [
   'setEnglishCoachMaterial', 'switchEnglishCoachMode', 'saveEnglishCoachDraft',
   'getEnglishCoachDraft', 'sendEnglishCoachMessage', 'completeEnglishCoachTask',
   'onEnglishCoachChanged',
+  // pronunciation scoring
+  'scorePronunciation', 'releasePronunciation',
   'listExamPlansForSpace', 'previewSpaceExamMigration', 'migrateSpaceExamDates',
   'classifyMaterial',
   'listDictionaryWords',

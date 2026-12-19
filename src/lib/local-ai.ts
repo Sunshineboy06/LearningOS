@@ -16,7 +16,7 @@ import type {
 
 const SOURCE_KEY = 'lo.modelDownloadSource';
 
-/** Status of every pack, in display order: embedding, asr-base, asr-small. */
+/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en. */
 export async function listLocalModels(): Promise<LocalModelStatus[]> {
   return (await import('./local/packs')).list();
 }
@@ -33,6 +33,7 @@ export async function installLocalModel(
 
 /** Deletes the pack's files. Indexes built with it are kept but unused until reinstalled. */
 export async function removeLocalModel(_pack: LocalModelPack): Promise<void> {
+  if (_pack === 'pronunciation-en') (await import('./pronunciation')).releasePronunciation();
   await (await import('./local/packs')).remove(_pack);
   if (_pack === 'embedding') await (await import('./local/semantic')).refresh();
 }

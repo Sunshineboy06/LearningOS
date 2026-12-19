@@ -20,7 +20,10 @@
   } from '../../lib';
 
   // Speech figures come from docs/reports/core-V3c-quality.md (10-minute lecture, 16 GB laptop).
-  const INFO: Record<LocalModelPack, { title: string; hint: string; badge?: string; need?: string }> = {
+  const INFO: Record<
+    LocalModelPack,
+    { title: string; hint: string; badge?: string; need?: string; source?: string }
+  > = {
     embedding: { title: '语义检索', hint: '按意思找笔记、板书、转写和资料，边读边问引用的出处更准。' },
     'asr-base': {
       title: '语音转写 · 标准',
@@ -32,6 +35,13 @@
       title: '语音转写 · 高精度',
       hint: '不用 AI 也更准，专业术语很少出错，适合想完全离线的时候。两个都装时转写默认用它。',
       need: '建议内存 16 GB · 转写较慢，10 分钟录音约 6 分钟'
+    },
+    'pronunciation-en': {
+      title: '英语发音评分',
+      badge: '新',
+      hint: '跟读录音在本机评分，给出句子、单词和音素反馈；只在本机计算，不上传录音。',
+      need: '约 76 MB · 需麦克风；安装后仅在跟读时加载',
+      source: 'CNB Release（learningos-release）'
     }
   };
 
@@ -158,6 +168,9 @@
       <option value="official">官方 huggingface.co</option>
     </select>
   </label>
+  <p class="source-note v-hint">
+    语义检索与语音转写使用上面的下载来源；发音评分包从 learningos-release 仓库获取。
+  </p>
 
   <label class="proofread">
     <input
@@ -187,6 +200,7 @@
 
         <div class="pack-meta">
           <span>约 {mb(p.state === 'installed' && p.installedBytes ? p.installedBytes : p.sizeBytes)}</span>
+          {#if INFO[p.pack].source}<span>来源：{INFO[p.pack].source}</span>{/if}
           <span class="model-id">{p.modelId}</span>
         </div>
 
@@ -243,8 +257,9 @@
 </section>
 
 <style>
-  .source { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); }
+  .source { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13.5px; color: var(--ink-2); }
   .source select { max-width: 300px; }
+  .source-note { margin: 0 0 14px; }
   .proofread { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; cursor: pointer; }
   .proofread input { margin-top: 3px; accent-color: var(--accent); }
   .proofread small { display: block; color: var(--ink-3); font-size: 12px; }

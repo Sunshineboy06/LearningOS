@@ -50,7 +50,7 @@
     tab?: LegacyEnglishTab;
     onTabChange?: (tab: LegacyEnglishTab) => void;
     onOpenArticle: (id: string) => void;
-    onGoSettings: (focus?: 'ai') => void;
+    onGoSettings: (focus?: 'ai' | 'local') => void;
   }
 
   let { tab: legacyTab, onOpenArticle, onGoSettings }: Props = $props();
@@ -846,7 +846,7 @@
               {/if}
             </div>
             {#if workMode === 'speaking'}
-              <span class="v-hint">仅录音回放，发音评分将在评分包接入后提供</span>
+              <span class="v-hint">录音回放与本地发音评分（安装评分包后可用）</span>
             {/if}
           </header>
           <div class="work-body">
@@ -865,7 +865,11 @@
             {:else if workMode === 'listening'}
               <ListeningPane {onOpenArticle} />
             {:else if workMode === 'speaking'}
-              <CoachShadowWorkbench bind:this={shadowRef} material={detail.material} />
+              <CoachShadowWorkbench
+                bind:this={shadowRef}
+                material={detail.material}
+                onGoSettings={() => onGoSettings('local')}
+              />
             {:else}
               <ExpressionsPane />
             {/if}

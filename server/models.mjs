@@ -49,6 +49,26 @@ async function get(url,signal,session,headers) {
   });
 }
 
+const HF_HOSTS = ['hf-mirror.com', 'huggingface.co'];
+const CNB_PREFIX = '/sunshineboy06/learningos-release/-/releases/download/pronunciation-en-v1/';
+const CNB_ASSET_PATH = /^\/assets\/t\/[A-Za-z0-9]+$/;
+
+export function isCnbSource(url) {
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+    url.hostname === 'cnb.cool' && url.pathname.startsWith(CNB_PREFIX);
+}
+
+/** Initial URL for one file of a pack. CNB packs ignore the mirror/official preference. */
+export function modelDownloadUrl(pack, name, source = 'mirror') {
+  const definition = packs[pack];
+  if (!definition) throw new Error('未知模型');
+  if (definition.source === 'cnb') {
+    return new URL(definition.baseUrl + encodeURIComponent(name));
+  }
+  const host = source === 'official' ? 'huggingface.co' : 'hf-mirror.com';
+  return new URL(`https://${host}/${definition.modelId}/resolve/${definition.revision}/${name}`);
+}
+
 // Servers that ignore a Range request answer 200 with the whole file: drop the saved prefix.
 function skipFirstBytes(stream, count) {
   const reader = stream.getReader();
@@ -75,10 +95,20 @@ function skipFirstBytes(stream, count) {
 
 export async function download(url, signal, lfs, session={}, start=0) {
   let signed = false;
+  let cnbAsset = false;
+  let startedCnb = false;
   const headers = start > 0 ? {Range:`bytes=${start}-`} : undefined;
   for (let hop = 0; hop < 6; hop++) {
-    requireValid(url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      (signed || ['hf-mirror.com','huggingface.co'].includes(url.hostname)), '模型下载跳转到未获允许的主机');
+    if (hop === 0) startedCnb = isCnbSource(url);
+    const allowedHost = hop === 0
+      ? HF_HOSTS.includes(url.hostname) || isCnbSource(url)
+      : signed
+        ? url.hostname === 'us.aws.cdn.hf.co'
+        : cnbAsset
+          ? url.hostname === 'asset.cnb.cool' && CNB_ASSET_PATH.test(url.pathname)
+          : startedCnb ? false : HF_HOSTS.includes(url.hostname);
+    requireValid(url.protocol === 'https:' && !url.username && !url.password && !url.port && allowedHost,
+      '模型下载跳转到未获允许的主机');
     const response = await get(url,signal,session,headers);
     if (response.status === 206 && response.body) {
       const range = response.headers.get('content-range') ?? '';
@@ -94,13 +124,18 @@ export async function download(url, signal, lfs, session={}, start=0) {
     await response.body?.cancel();
     const next = response.headers.get('location');
     requireValid(response.status >= 300 && response.status < 400 && next, '下载源暂不可用，请切换来源重试');
-    requireValid(!signed,'不允许文件服务器再次跳转');
+    requireValid(!signed && !cnbAsset,'不允许文件服务器再次跳转');
     const target = new URL(next,url);
     // Explicitly approved exception: a single signed LFS redirect from the official Hub only.
-    signed = lfs && url.hostname==='huggingface.co' && target.hostname==='us.aws.cdn.hf.co' &&
+    const signedHop = lfs && url.hostname==='huggingface.co' && target.hostname==='us.aws.cdn.hf.co' &&
       /^\/xet-bridge-us\/[a-f0-9]+\/[a-f0-9]+$/.test(target.pathname) &&
       ['Expires','Policy','Signature','Key-Pair-Id'].every(key=>target.searchParams.get(key)) &&
       Number(target.searchParams.get('Expires'))>Date.now()/1000;
+    // CNB release files may make exactly one hop to their asset host for the exact release prefix.
+    const cnbHop = isCnbSource(url) && target.protocol==='https:' && !target.username && !target.password && !target.port &&
+      target.hostname==='asset.cnb.cool' && CNB_ASSET_PATH.test(target.pathname);
+    signed = signedHop;
+    cnbAsset = cnbHop;
     url = target;
   }
   requireValid(false,'模型下载跳转次数过多');
@@ -146,7 +181,7 @@ export function modelRoutes(root) {
     }
     const [,pack,action] = /^\/models\/([a-z-]+)(?:\/(.+))?$/.exec(endpoint) ?? [];
     requireValid(Object.hasOwn(packs,pack),'未知模型');
-    const { modelId, revision, files } = packs[pack];
+    const { revision, files } = packs[pack];
     if (req.method === 'GET') {
       const file = files.find(f=>f.name===action);
       requireValid(file && status(root,pack),'模型文件不存在',404);
@@ -165,7 +200,6 @@ export function modelRoutes(root) {
     const input = await body(req);
     requireValid(input && Object.keys(input).length===1 && ['mirror','official'].includes(input.source),'下载来源无效');
     requireValid(!running.has(pack),'该模型正在安装');
-    const host = input.source==='mirror' ? 'hf-mirror.com' : 'huggingface.co';
     const session = {};
     const controller = new AbortController();
     res.once('close',()=>controller.abort());
@@ -180,7 +214,7 @@ export function modelRoutes(root) {
         for (const {name,size,hash} of files) {
           const baseBytes = loadedBytes;
           send({file:name,loadedBytes});
-          const url = new URL(`https://${host}/${modelId}/resolve/${revision}/${name}`);
+          const url = modelDownloadUrl(pack, name, input.source);
           const file = inside(root,tmp+'/'+name,true);
           const lfs = hash.length===64;
           fs.writeFileSync(file,Buffer.alloc(0));

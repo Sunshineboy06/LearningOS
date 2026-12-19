@@ -2113,10 +2113,10 @@ export interface PracticePrompt {
   targetWords?: string[];
 }
 
-// ---------- local model packs (V3b semantic search, V3c speech-to-text) ----------
+// ---------- local model packs (V3b semantic search, V3c speech-to-text, pronunciation scoring) ----------
 
 /** Optional packs the user installs from Settings. Nothing is downloaded until they click install. */
-export type LocalModelPack = 'embedding' | 'asr-base' | 'asr-small';
+export type LocalModelPack = 'embedding' | 'asr-base' | 'asr-small' | 'pronunciation-en';
 export type LocalModelState = 'not-installed' | 'downloading' | 'installed' | 'failed' | 'unsupported';
 /** 'mirror' = hf-mirror.com (default, reachable in mainland China); 'official' = huggingface.co. */
 export type ModelDownloadSource = 'mirror' | 'official';
@@ -2124,7 +2124,7 @@ export type ModelDownloadSource = 'mirror' | 'official';
 export interface LocalModelStatus {
   pack: LocalModelPack;
   state: LocalModelState;
-  /** Hugging Face model id, e.g. 'Xenova/multilingual-e5-small'. */
+  /** Pack model id, e.g. 'Xenova/multilingual-e5-small' or 'learningos-release/pronunciation-en-v1'. */
   modelId: string;
   /** Approximate download size in bytes, known before installing. */
   sizeBytes: number;
@@ -2185,6 +2185,49 @@ export interface ProofreadProgress {
 export interface ProofreadOptions {
   signal?: AbortSignal;
   onProgress?: (p: ProofreadProgress) => void;
+}
+
+// ---------- English pronunciation scoring (Pronunciada) ----------
+
+export interface PronunciationProgress {
+  stage: 'loading' | 'decoding' | 'scoring';
+  loadedBytes?: number;
+  totalBytes?: number;
+  file?: string;
+}
+
+export interface PronunciationPhone {
+  ipa: string;
+  prob: number;
+  start?: number;
+  end?: number;
+  omitted?: boolean;
+}
+
+export interface PronunciationWord {
+  text: string;
+  prob: number;
+  start?: number;
+  end?: number;
+  omitted?: boolean;
+  phones: PronunciationPhone[];
+}
+
+export interface PronunciationScores {
+  accuracy?: number;
+  fluency?: number;
+  prosodic?: number;
+  total?: number;
+}
+
+export interface PronunciationResult {
+  prob: number;
+  completeness?: number;
+  strictness?: number;
+  scores?: PronunciationScores;
+  warnings: string[];
+  words: PronunciationWord[];
+  durationSec?: number;
 }
 
 // ---------- desktop auto-update (Round 3) ----------

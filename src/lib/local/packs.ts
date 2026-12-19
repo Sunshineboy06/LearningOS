@@ -12,6 +12,9 @@ type Installed = Required<Pick<LocalModelStatus,'pack'|'installedBytes'|'install
 type Options = {signal?:AbortSignal; onProgress?:(p:ModelInstallProgress)=>void};
 export const cacheName = (pack:LocalModelPack) => 'lo-model-'+pack+'-'+packs[pack].revision;
 const size = (pack:LocalModelPack) => packs[pack].files.reduce((n,f)=>n+f.size,0);
+const packSource = (pack:LocalModelPack): string | undefined => (packs[pack] as { source?: string }).source;
+const browserUnsupported = (pack:LocalModelPack, desktop: boolean) => !desktop && packSource(pack) === 'cnb';
+const BROWSER_PRONUNCIATION_ERROR = '请在桌面版安装英语发音评分包';
 
 async function cached(pack:LocalModelPack):Promise<Installed|undefined> {
   const name = cacheName(pack);
@@ -28,15 +31,18 @@ export async function list():Promise<LocalModelStatus[]> {
   if (typeof Worker==='undefined' || typeof WebAssembly==='undefined' || (!desktop && !globalThis.caches)) {
     problem='当前环境不支持本地模型，请使用桌面版或新版浏览器。';
   } else {
-    try { installed = desktop ? await api<Installed[]>('/models') : await Promise.all(keys.map(cached)); }
-    catch { problem='无法读取本地模型，请检查本地服务或浏览器存储权限。'; }
+    try {
+      const queryKeys = keys.filter(pack=>!browserUnsupported(pack, desktop));
+      installed = desktop ? await api<Installed[]>('/models') : await Promise.all(queryKeys.map(cached));
+    } catch { problem='无法读取本地模型，请检查本地服务或浏览器存储权限。'; }
   }
   return keys.map(pack=>{
     const found = installed.find(i=>i?.pack===pack);
-    const error = problem ?? errors.get(pack);
+    const blocked = browserUnsupported(pack, desktop);
+    const error = blocked ? BROWSER_PRONUNCIATION_ERROR : problem ?? errors.get(pack);
     return { pack, modelId:packs[pack].modelId, sizeBytes:size(pack), error,
       ...(found && {...found,location:desktop?'data-service' as const:'browser' as const}),
-      state:downloading.has(pack)?'downloading':problem?'unsupported':found?'installed':error?'failed':'not-installed' };
+      state:blocked?'unsupported':downloading.has(pack)?'downloading':problem?'unsupported':found?'installed':error?'failed':'not-installed' };
   });
 }
 
@@ -109,6 +115,10 @@ async function browserInstall(pack:LocalModelPack,source:ModelDownloadSource,opt
 
 export async function install(pack:LocalModelPack,source:ModelDownloadSource,opts:Options={}) {
   if (!keys.includes(pack) || downloading.has(pack)) throw new Error('功能包无效或正在安装');
+  if (browserUnsupported(pack, service())) {
+    errors.set(pack, BROWSER_PRONUNCIATION_ERROR);
+    throw new Error(BROWSER_PRONUNCIATION_ERROR);
+  }
   opts.signal?.throwIfAborted();
   downloading.add(pack);
   errors.delete(pack);

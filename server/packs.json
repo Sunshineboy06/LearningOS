@@ -106,5 +106,63 @@
         "hash": "d13b786c04765fb1a06492b53587752cd67665ea"
       }
     ]
+  },
+  "pronunciation-en": {
+    "modelId": "learningos-release/pronunciation-en-v1",
+    "revision": "pronunciation-en-v1",
+    "source": "cnb",
+    "baseUrl": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/pronunciation-en-v1/",
+    "files": [
+      {
+        "name": "pronunciada-model-q4.onnx",
+        "size": 52323977,
+        "hash": "b1daf6225cd93a792c7ea2b7159eb8fed11945a38a0af4deaabea06884228308"
+      },
+      {
+        "name": "pronunciada-en.bin",
+        "size": 9588704,
+        "hash": "06974b2e2d5bee60c047f6360fe2d5c4368c9d0f8a9111425839dffd695cd283"
+      },
+      {
+        "name": "pronunciada-module.wasm",
+        "size": 13202365,
+        "hash": "1f1dfe6722468f86c09067c6fe96bc53b147101fb12d3d150b142b39932bdc9a"
+      },
+      {
+        "name": "pronunciada-en-words.json.gz",
+        "size": 1134347,
+        "hash": "0c629e9065ac0ea352a4170e3755c5a6f1fe005ea54966b540215b9ffc46f874"
+      },
+      {
+        "name": "pronunciada-en-lts.tsv.gz",
+        "size": 88142,
+        "hash": "a45806e22f85617cfc6813a10bb8c360a6dd053d9fe1dd2660f8062650171cec"
+      },
+      {
+        "name": "pronunciada-LICENSE.txt",
+        "size": 11358,
+        "hash": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "name": "pronunciada-NOTICE.txt",
+        "size": 5638,
+        "hash": "fed5b24f2cb0cf394f7021e6461ef03a5c16b5672990cb94b40d163f9ccdcec5"
+      },
+      {
+        "name": "pronunciada-lex-LICENSE.txt",
+        "size": 3208,
+        "hash": "7b354bbe02686386593a4f5bfe72e9968ac6c17d987011f9cb767d7221649638"
+      },
+      {
+        "name": "pronunciada-lex-SOURCES-eu.txt",
+        "size": 1572,
+        "hash": "cac4ab6de21e5993a0326002ace499d5967853cbfdc5f57b8a5948f22aa58dd7"
+      },
+      {
+        "name": "manifest.json",
+        "size": 2669,
+        "hash": "3c2877760b2c9be962a63baa395d2bf2e612bdb02191856f1c729d5470e63606"
+      }
+    ]
   }
 }

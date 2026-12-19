@@ -16,6 +16,8 @@ import type {
   EnglishCoachSessionDetail,
   EnglishCoachTurnResult,
   NewEnglishCoachMaterialInput,
+  PronunciationProgress,
+  PronunciationResult,
   Rating,
   SavedWord,
   VocabBookStatus,
@@ -133,6 +135,39 @@ export async function sendEnglishCoachMessage(sessionId: string, text: string): 
 }
 export async function completeEnglishCoachTask(sessionId: string): Promise<EnglishCoachSessionDetail> {
   return (await import('./english-coach')).completeEnglishCoachTask(sessionId);
+}
+// Pronunciation scoring (Pronunciada): lazy-loaded module; release stays synchronous once loaded.
+let pronunciationModule: typeof import('./pronunciation') | undefined;
+let pronunciationModulePromise: Promise<typeof import('./pronunciation')> | undefined;
+let pronunciationGeneration = 0;
+async function loadPronunciation(): Promise<typeof import('./pronunciation')> {
+  if (pronunciationModule) return pronunciationModule;
+  pronunciationModulePromise ??= import('./pronunciation').then((module) => {
+    pronunciationModule = module;
+    return module;
+  });
+  return pronunciationModulePromise;
+}
+export async function scorePronunciation(
+  audio: Blob,
+  text: string,
+  opts?: { signal?: AbortSignal; onProgress?: (p: PronunciationProgress) => void }
+): Promise<PronunciationResult> {
+  const generation = pronunciationGeneration;
+  const module = await loadPronunciation();
+  if (generation !== pronunciationGeneration || opts?.signal?.aborted) {
+    throw new DOMException('已取消', 'AbortError');
+  }
+  return module.scorePronunciation(audio, text, opts);
+}
+export function releasePronunciation(): void {
+  pronunciationGeneration++;
+  if (pronunciationModule) {
+    pronunciationModule.releasePronunciation();
+  } else if (pronunciationModulePromise) {
+    // A score call is still loading the lazy module; make sure it does not start a worker.
+    void pronunciationModulePromise.then((module) => module.releasePronunciation()).catch(() => {});
+  }
 }
 export { listExamPlansForSpace, previewSpaceExamMigration, migrateSpaceExamDates } from './exam-plans';
 export { classifyMaterial } from './material-role';

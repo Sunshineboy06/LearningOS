@@ -38,7 +38,11 @@ const mocks = vi.hoisted(() => ({
   gradeWriting: vi.fn(),
   aiConfigured: vi.fn(),
   listAiProviders: vi.fn(),
-  isProviderUsable: vi.fn()
+  isProviderUsable: vi.fn(),
+  listLocalModels: vi.fn(),
+  onLocalModelsChanged: vi.fn(),
+  scorePronunciation: vi.fn(),
+  releasePronunciation: vi.fn()
 }));
 
 vi.mock('../lib', async (importOriginal) => {
@@ -444,9 +448,16 @@ function installStoreMocks() {
   mocks.aiConfigured.mockReturnValue(false);
   mocks.listAiProviders.mockReturnValue([]);
   mocks.isProviderUsable.mockReturnValue(false);
+  mocks.listLocalModels.mockResolvedValue([]);
+  mocks.onLocalModelsChanged.mockImplementation(() => () => {});
+  mocks.scorePronunciation.mockImplementation(async () => {
+    throw new Error('not configured in tests');
+  });
+  mocks.releasePronunciation.mockImplementation(() => {});
 }
 
 let app: ReturnType<typeof mount> | null = null;
+let onGoSettingsSpy: ReturnType<typeof vi.fn>;
 
 function mountView(extra: Partial<ComponentProps<typeof EnglishView>> = {}) {
   if (app) {
@@ -454,11 +465,12 @@ function mountView(extra: Partial<ComponentProps<typeof EnglishView>> = {}) {
     app = null;
   }
   document.body.innerHTML = '';
+  onGoSettingsSpy = vi.fn();
   app = mount(EnglishView, {
     target: document.body,
     props: {
       onOpenArticle: vi.fn(),
-      onGoSettings: vi.fn(),
+      onGoSettings: onGoSettingsSpy,
       ...extra
     }
   });
@@ -640,7 +652,10 @@ describe('EnglishView Coach', () => {
     );
 
     await vi.waitFor(() => expect(document.querySelector('.shadow-workbench')).not.toBeNull());
-    expect(text()).toContain('当前仅录音回放，发音评分将在评分包接入后提供。');
+    expect(text()).toContain('录音只在本页回放，不会上传或保存原始录音');
+    await vi.waitFor(() =>
+      expect(text()).toContain('安装英语发音评分功能包后可评测发音（约 76 MB）')
+    );
     expect(text()).toContain('开始录音');
     expect(mocks.readAloud).toHaveBeenCalledTimes(1); // no auto-playback after switching
 
@@ -747,6 +762,12 @@ describe('EnglishView Coach', () => {
     await vi.waitFor(() => expect(text()).toContain('已到口语跟读'));
     expect(text()).toContain('开始录音');
     expect(composer().value).toBe('');
+
+    await vi.waitFor(() =>
+      expect(text()).toContain('安装英语发音评分功能包后可评测发音（约 76 MB）')
+    );
+    click(button(document.querySelector('.shadow-workbench')!, '去设置安装'));
+    expect(onGoSettingsSpy).toHaveBeenCalledWith('local');
   });
 
   it('lists history, confirms deletion and resets to home with 新对话', async () => {

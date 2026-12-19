@@ -20,7 +20,13 @@ vi.mock('../../lib', () => api);
 const packs = (state: Partial<Record<string, string>> = {}): Status[] => [
   { pack: 'embedding', state: state.embedding ?? 'not-installed', modelId: 'Xenova/multilingual-e5-small', sizeBytes: 118e6 },
   { pack: 'asr-base', state: state['asr-base'] ?? 'not-installed', modelId: 'Xenova/whisper-base', sizeBytes: 80e6 },
-  { pack: 'asr-small', state: state['asr-small'] ?? 'not-installed', modelId: 'Xenova/whisper-small', sizeBytes: 250e6 }
+  { pack: 'asr-small', state: state['asr-small'] ?? 'not-installed', modelId: 'Xenova/whisper-small', sizeBytes: 250e6 },
+  {
+    pack: 'pronunciation-en',
+    state: state['pronunciation-en'] ?? 'not-installed',
+    modelId: 'learningos-release/pronunciation-en-v1',
+    sizeBytes: 76e6
+  }
 ];
 
 let app: ReturnType<typeof mount>;
@@ -42,7 +48,7 @@ afterEach(async () => {
 
 async function render() {
   app = mount(LocalModelsCard, { target: document.body });
-  await vi.waitFor(() => expect(rows()).toHaveLength(3));
+  await vi.waitFor(() => expect(rows()).toHaveLength(4));
 }
 
 describe('LocalModelsCard', () => {
@@ -96,5 +102,23 @@ describe('LocalModelsCard', () => {
     select.value = 'official';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     expect(api.setModelDownloadSource).toHaveBeenCalledWith('official');
+  });
+
+  it('shows the local pronunciation pack and installs it from CNB Release', async () => {
+    api.installLocalModel.mockResolvedValue(undefined);
+    await render();
+    const pronunciation = rows().find((row) => row.textContent?.includes('英语发音评分'))!;
+    expect(pronunciation).toBeTruthy();
+    expect(pronunciation.textContent).toContain('跟读录音在本机评分');
+    expect(pronunciation.textContent).toContain('只在本机计算，不上传录音');
+    expect(pronunciation.textContent).toContain('约 76 MB');
+    expect(pronunciation.textContent).toContain('learningos-release/pronunciation-en-v1');
+    expect(pronunciation.textContent).toContain('CNB Release');
+    expect(body()).toContain('发音评分包从 learningos-release 仓库获取');
+
+    buttonIn(pronunciation, '安装').click();
+    await vi.waitFor(() =>
+      expect(api.installLocalModel).toHaveBeenCalledWith('pronunciation-en', expect.anything())
+    );
   });
 });

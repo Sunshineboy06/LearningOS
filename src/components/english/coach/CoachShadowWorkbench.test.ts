@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { EnglishCoachMaterial, ReadAloudController } from '../../../lib';
+import type {
+  EnglishCoachMaterial,
+  LocalModelStatus,
+  PronunciationProgress,
+  PronunciationResult,
+  ReadAloudController
+} from '../../../lib';
 
 const mocks = vi.hoisted(() => ({
   readAloud: vi.fn(),
-  stopSpeaking: vi.fn()
+  stopSpeaking: vi.fn(),
+  listLocalModels: vi.fn(),
+  onLocalModelsChanged: vi.fn(),
+  scorePronunciation: vi.fn(),
+  releasePronunciation: vi.fn()
 }));
 
 vi.mock('../../../lib', async (importOriginal) => {
@@ -26,6 +36,17 @@ const material: EnglishCoachMaterial = {
   createdAt: 1
 };
 
+function packList(state: 'installed' | 'not-installed'): LocalModelStatus[] {
+  return [
+    {
+      pack: 'pronunciation-en',
+      state,
+      modelId: 'learningos-release/pronunciation-en-v1',
+      sizeBytes: 76e6
+    }
+  ];
+}
+
 let controllers: Array<{
   stop: ReturnType<typeof vi.fn>;
   pause: ReturnType<typeof vi.fn>;
@@ -34,7 +55,7 @@ let controllers: Array<{
 
 let app: ReturnType<typeof mount> | null = null;
 
-function mountView() {
+function mountView(extra: Record<string, unknown> = {}) {
   if (app) {
     unmount(app);
     app = null;
@@ -42,7 +63,7 @@ function mountView() {
   document.body.innerHTML = '';
   app = mount(CoachShadowWorkbench, {
     target: document.body,
-    props: { material }
+    props: { material, ...extra }
   });
   flushSync();
 }
@@ -53,6 +74,12 @@ function button(label: string): HTMLButtonElement {
   );
   if (!found) throw new Error(`找不到按钮：${label}`);
   return found;
+}
+
+function hasButton(label: string): boolean {
+  return [...document.querySelectorAll<HTMLButtonElement>('button')].some((node) =>
+    node.textContent?.includes(label)
+  );
 }
 
 function click(el: Element) {
@@ -98,6 +125,23 @@ function setMediaDevices(getUserMedia: ReturnType<typeof vi.fn> | undefined) {
   });
 }
 
+function setupRecording() {
+  const stopTrack = vi.fn();
+  const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+  const getUserMedia = vi.fn(async () => fakeStream);
+  setMediaDevices(getUserMedia);
+  return { getUserMedia, stopTrack };
+}
+
+async function recordClip() {
+  click(button('开始录音'));
+  await vi.waitFor(() => expect(text()).toContain('正在录音…'));
+  click(button('停止录音'));
+  await vi.waitFor(() =>
+    expect(document.querySelector('audio')?.getAttribute('src')).toBe('blob:fake-recording')
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   controllers = [];
@@ -114,6 +158,12 @@ beforeEach(() => {
     } as unknown as ReadAloudController;
   });
   mocks.stopSpeaking.mockImplementation(() => {});
+  mocks.listLocalModels.mockResolvedValue([]);
+  mocks.onLocalModelsChanged.mockImplementation(() => () => {});
+  mocks.scorePronunciation.mockImplementation(async () => {
+    throw new Error('scorePronunciation mock not configured');
+  });
+  mocks.releasePronunciation.mockImplementation(() => {});
   setMediaDevices(vi.fn());
   vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
   Object.defineProperty(URL, 'createObjectURL', {
@@ -144,12 +194,17 @@ afterEach(() => {
 });
 
 describe('CoachShadowWorkbench', () => {
-  it('shows no auto playback or microphone until clicked, then reads, pauses and stops demo audio', () => {
+  it('shows no auto playback or microphone until clicked, then reads, pauses and stops demo audio', async () => {
     mountView();
-    expect(text()).toContain('当前仅录音回放，发音评分将在评分包接入后提供。');
+    await vi.waitFor(() =>
+      expect(text()).toContain('安装英语发音评分功能包后可评测发音（约 76 MB）')
+    );
+    expect(text()).toContain('录音只在本页回放，不会上传或保存原始录音');
     expect(text()).toContain('First paragraph for shadowing.');
+    expect(text()).toContain('当前评分文本：第 1 段');
     expect(mocks.readAloud).not.toHaveBeenCalled();
     expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(hasButton('评测发音')).toBe(false);
 
     click(button('读整段'));
     expect(mocks.readAloud).toHaveBeenCalledTimes(1);
@@ -168,12 +223,14 @@ describe('CoachShadowWorkbench', () => {
     expect(mocks.stopSpeaking).toHaveBeenCalled();
     expect(text()).not.toContain('正在播放示范朗读…');
 
-    // Per-paragraph playback sends just that block.
+    // Per-paragraph playback sends just that block and selects it as the scoring target.
     const paragraphButtons = [...document.querySelectorAll<HTMLButtonElement>('.passage-play')];
     expect(paragraphButtons).toHaveLength(2);
     click(paragraphButtons[1]);
     expect(mocks.readAloud).toHaveBeenCalledTimes(2);
     expect(mocks.readAloud.mock.calls[1][0]).toEqual([material.blocks[1]]);
+    expect(text()).toContain('当前评分文本：第 2 段');
+    expect(document.querySelectorAll('.passage-row.is-target')).toHaveLength(1);
   });
 
   it('records, plays back a blob URL and releases the microphone tracks', async () => {
@@ -188,10 +245,13 @@ describe('CoachShadowWorkbench', () => {
     await vi.waitFor(() => expect(text()).toContain('正在录音…'));
 
     click(button('停止录音'));
-    await vi.waitFor(() => expect(document.querySelector('audio')?.getAttribute('src')).toBe('blob:fake-recording'));
+    await vi.waitFor(() =>
+      expect(document.querySelector('audio')?.getAttribute('src')).toBe('blob:fake-recording')
+    );
     expect(stopTrack).toHaveBeenCalled();
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(text()).toContain('回放刚才的录音');
+    expect(mocks.scorePronunciation).not.toHaveBeenCalled();
 
     // A second recording is stopped and its track/URL released when the workbench unmounts.
     const secondStopTrack = vi.fn();
@@ -204,6 +264,7 @@ describe('CoachShadowWorkbench', () => {
     expect(secondStopTrack).toHaveBeenCalled();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake-recording');
     expect(FakeMediaRecorder.instances.length).toBe(2);
+    expect(mocks.releasePronunciation).toHaveBeenCalled();
   });
 
   it('shows a Chinese error when microphone permission is denied', async () => {
@@ -216,5 +277,171 @@ describe('CoachShadowWorkbench', () => {
     click(button('开始录音'));
     await vi.waitFor(() => expect(text()).toContain('没有麦克风权限'));
     expect(text()).not.toContain('正在录音…');
+  });
+
+  it('shows the install hint for a missing scoring pack and never calls scoring', async () => {
+    const onGoSettings = vi.fn();
+    setupRecording();
+    mountView({ onGoSettings });
+
+    await vi.waitFor(() =>
+      expect(text()).toContain('安装英语发音评分功能包后可评测发音（约 76 MB）')
+    );
+    const install = button('去设置安装');
+    expect(install.disabled).toBe(false);
+    click(install);
+    expect(onGoSettings).toHaveBeenCalledTimes(1);
+
+    await recordClip();
+    expect(text()).toContain('回放刚才的录音');
+    expect(hasButton('评测发音')).toBe(false);
+    expect(mocks.scorePronunciation).not.toHaveBeenCalled();
+    expect(text()).toContain('安装英语发音评分功能包后可评测发音（约 76 MB）');
+  });
+
+  it('scores a recording with the installed pack and renders score, metrics, warnings, words and phones', async () => {
+    mocks.listLocalModels.mockResolvedValue(packList('installed'));
+    setupRecording();
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('评分功能包已安装'));
+
+    const selects = [...document.querySelectorAll<HTMLButtonElement>('.passage-select')];
+    expect(selects).toHaveLength(2);
+    click(selects[1]);
+    expect(text()).toContain('当前评分文本：第 2 段');
+    expect(document.querySelectorAll('.passage-row.is-target')).toHaveLength(1);
+
+    await recordClip();
+    const scoreButton = button('评测发音');
+    expect(scoreButton).toBeTruthy();
+
+    let captured:
+      | { signal?: AbortSignal; onProgress?: (progress: PronunciationProgress) => void }
+      | undefined;
+    let resolveScore!: (result: PronunciationResult) => void;
+    mocks.scorePronunciation.mockImplementation(
+      (
+        _blob: Blob,
+        _text: string,
+        options?: { signal?: AbortSignal; onProgress?: (progress: PronunciationProgress) => void }
+      ) => {
+        captured = options;
+        return new Promise<PronunciationResult>((resolve) => {
+          resolveScore = resolve;
+        });
+      }
+    );
+
+    click(scoreButton);
+    await vi.waitFor(() => expect(mocks.scorePronunciation).toHaveBeenCalledTimes(1));
+    expect(mocks.scorePronunciation.mock.calls[0][0]).toBeInstanceOf(Blob);
+    expect(mocks.scorePronunciation.mock.calls[0][1]).toBe('Second paragraph for shadowing.');
+    expect(captured?.signal).toBeInstanceOf(AbortSignal);
+    await vi.waitFor(() => expect(text()).toContain('正在加载评分模型…'));
+
+    captured?.onProgress?.({ stage: 'decoding' });
+    flushSync();
+    expect(text()).toContain('正在解码录音…');
+    captured?.onProgress?.({ stage: 'scoring' });
+    flushSync();
+    expect(text()).toContain('正在评分…');
+
+    resolveScore({
+      prob: 0.82,
+      completeness: 0.9,
+      warnings: ['audio is silent'],
+      scores: { total: 0.78, accuracy: 0.8, fluency: 0.7, prosodic: 0.6 },
+      words: [
+        {
+          text: 'Second',
+          prob: 0.9,
+          phones: [
+            { ipa: 's', prob: 0.95 },
+            { ipa: 'ˈsek', prob: 0.72 }
+          ]
+        },
+        {
+          text: 'omitted',
+          prob: 0.1,
+          omitted: true,
+          phones: [{ ipa: 'oʊ', prob: 0.2, omitted: true }]
+        },
+        { text: 'plain', prob: 0.6, phones: [] }
+      ]
+    });
+
+    await vi.waitFor(() => expect(text()).toContain('综合评分 78'));
+    expect(text()).toContain('没有听到清晰语音，请靠近麦克风重录。');
+
+    const metrics = [...document.querySelectorAll<HTMLElement>('.score-metric')].map(
+      (node) => node.textContent ?? ''
+    );
+    expect(metrics.join(' ')).toMatch(/准确度\s*80%/);
+    expect(metrics.join(' ')).toMatch(/流利度\s*70%/);
+    expect(metrics.join(' ')).toMatch(/韵律\s*60%/);
+    expect(metrics.join(' ')).toMatch(/完整度\s*90%/);
+
+    const words = [...document.querySelectorAll<HTMLElement>('.score-word')];
+    expect(words).toHaveLength(3);
+    expect(words[0].textContent).toContain('Second');
+    expect(words[0].textContent).toContain('90%');
+    expect(words[0].className).toContain('tone-good');
+    expect(words[1].textContent).toContain('omitted');
+    expect(words[1].textContent).toContain('漏读');
+    expect(words[1].textContent).toContain('10%');
+    expect(words[1].className).toContain('tone-low');
+    expect(words[2].textContent).toContain('plain');
+    expect(words[2].textContent).toContain('60%');
+    expect(words[2].className).toContain('tone-mid');
+    expect(document.querySelectorAll('details.score-word')).toHaveLength(2);
+
+    const phones = [...document.querySelectorAll<HTMLElement>('.phone-item')].map(
+      (node) => node.textContent ?? ''
+    );
+    expect(phones).toHaveLength(3);
+    expect(phones[0]).toContain('s');
+    expect(phones[0]).toContain('95%');
+    expect(phones[1]).toContain('ˈsek');
+    expect(phones[1]).toContain('72%');
+    expect(phones[2]).toContain('oʊ');
+    expect(phones[2]).toContain('20%');
+    expect(phones[2]).toContain('漏读');
+
+    if (app) unmount(app);
+    app = null;
+    expect(mocks.releasePronunciation).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts scoring on cancel or error and releases the worker', async () => {
+    mocks.listLocalModels.mockResolvedValue(packList('installed'));
+    setupRecording();
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('评分功能包已安装'));
+    await recordClip();
+
+    let capturedSignal: AbortSignal | undefined;
+    mocks.scorePronunciation.mockImplementationOnce(
+      (_blob: Blob, _text: string, options?: { signal?: AbortSignal }) => {
+        capturedSignal = options?.signal;
+        return new Promise<PronunciationResult>(() => {});
+      }
+    );
+    click(button('评测发音'));
+    await vi.waitFor(() => expect(mocks.scorePronunciation).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(text()).toContain('正在加载评分模型…'));
+
+    click(button('取消'));
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(mocks.releasePronunciation).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('正在加载评分模型…');
+    expect(hasButton('评测发音')).toBe(true);
+
+    mocks.scorePronunciation.mockRejectedValueOnce(
+      new Error('发音评分功能包尚未安装，请先到设置安装。')
+    );
+    click(button('评测发音'));
+    await vi.waitFor(() => expect(text()).toContain('发音评分功能包尚未安装'));
+    expect(mocks.releasePronunciation).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('回放刚才的录音');
   });
 });

@@ -1,19 +1,26 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Icon from '../../Icon.svelte';
   import SpeakingPane from '../SpeakingPane.svelte';
   import {
+    listLocalModels,
+    onLocalModelsChanged,
     readAloud,
+    releasePronunciation,
+    scorePronunciation,
     stopSpeaking,
     type EnglishCoachMaterial,
+    type PronunciationProgress,
+    type PronunciationResult,
     type ReadAloudController
   } from '../../../lib';
 
   interface Props {
     material: EnglishCoachMaterial | null;
+    onGoSettings?: () => void;
   }
 
-  let { material }: Props = $props();
+  let { material, onGoSettings }: Props = $props();
 
   let blocks = $derived(material?.blocks ?? []);
 
@@ -33,11 +40,72 @@
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let chunks: BlobPart[] = [];
+  let recordedBlob = $state<Blob | null>(null);
   let destroyed = false;
+
+  // Pronunciation scoring: user picks one paragraph as the target text; the package is optional.
+  let targetIndex = $state(-1);
+  let materialKey: string | undefined;
+  let packReady = $state(false);
+  let packLoaded = $state(false);
+  let packError = $state('');
+  let offModels: (() => void) | null = null;
+
+  let scoring = $state(false);
+  let scoreProgress = $state<PronunciationProgress | null>(null);
+  let scoreError = $state('');
+  let scoreResult = $state<PronunciationResult | null>(null);
+  let scoreAbort: AbortController | null = null;
+  let pronunciationReleased = false;
+
+  let targetBlock = $derived(targetIndex >= 0 ? blocks[targetIndex] ?? null : null);
+  let targetText = $derived(targetBlock?.text.trim() ?? '');
+  let hasTarget = $derived(targetText.length > 0);
+  let progressLabel = $derived(
+    scoreProgress?.stage === 'loading'
+      ? '正在加载评分模型…'
+      : scoreProgress?.stage === 'decoding'
+        ? '正在解码录音…'
+        : '正在评分…'
+  );
+  let totalScore = $derived(scoreResult ? totalPercent(scoreResult) : 0);
+  let metricRows = $derived(scoreResult ? pronunciationMetrics(scoreResult) : []);
+  let warningMessages = $derived(
+    scoreResult ? (scoreResult.warnings ?? []).map((warning) => friendlyWarning(warning)) : []
+  );
+  let resultWords = $derived(scoreResult?.words ?? []);
+
+  $effect(() => {
+    const key = material
+      ? `${material.id}:${material.blocks.map((block) => block.text).join('\u0001')}`
+      : '';
+    if (key === materialKey) return;
+    materialKey = key;
+    stopDemo();
+    resetScore(scoring);
+    clearPlayback();
+    cleanupRecording();
+    scoreResult = null;
+    scoreError = '';
+    targetIndex = firstScorableIndex(material?.blocks ?? []);
+  });
+
+  onMount(() => {
+    void refreshPack();
+    try {
+      offModels = onLocalModelsChanged(() => void refreshPack());
+    } catch {
+      offModels = null;
+    }
+  });
 
   onDestroy(() => {
     destroyed = true;
+    offModels?.();
+    offModels = null;
     stopDemo();
+    resetScore(true);
+    releaseWorker();
     clearPlayback();
     cleanupRecording();
     if (audioEl) {
@@ -49,6 +117,188 @@
     }
     stopSpeaking();
   });
+
+  async function refreshPack() {
+    try {
+      const models = await listLocalModels();
+      if (destroyed) return;
+      const pack = models.find((item) => item.pack === 'pronunciation-en');
+      const ready = pack?.state === 'installed';
+      packReady = ready;
+      packError = '';
+      if (!ready && scoring) resetScore(true);
+    } catch (error) {
+      if (destroyed) return;
+      packReady = false;
+      packError =
+        error instanceof Error && error.message ? error.message : '读取发音评分功能包状态失败。';
+    } finally {
+      if (!destroyed) packLoaded = true;
+    }
+  }
+
+  function firstScorableIndex(list: { text: string }[]): number {
+    const index = list.findIndex((block) => block.text.trim().length > 0);
+    return index >= 0 ? index : -1;
+  }
+
+  function selectTarget(index: number) {
+    if (index === targetIndex) return;
+    const block = blocks[index];
+    if (!block || !block.text.trim()) return;
+    if (scoring) {
+      resetScore(true);
+    } else {
+      scoreResult = null;
+      scoreError = '';
+    }
+    targetIndex = index;
+  }
+
+  function clampProb(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(0, Math.min(1, value));
+  }
+
+  function toPercent(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    const pct = value <= 1 ? value * 100 : value;
+    return Math.max(0, Math.min(100, Math.round(pct)));
+  }
+
+  function totalPercent(result: PronunciationResult): number {
+    const total = result.scores?.total;
+    if (typeof total === 'number' && Number.isFinite(total)) return toPercent(total);
+    return toPercent(clampProb(result.prob));
+  }
+
+  function pronunciationMetrics(
+    result: PronunciationResult
+  ): { key: string; label: string; value: number }[] {
+    const rows: { key: string; label: string; value: number }[] = [];
+    const scores = result.scores;
+    if (scores?.accuracy !== undefined) {
+      rows.push({ key: 'accuracy', label: '准确度', value: toPercent(scores.accuracy) });
+    }
+    if (scores?.fluency !== undefined) {
+      rows.push({ key: 'fluency', label: '流利度', value: toPercent(scores.fluency) });
+    }
+    if (scores?.prosodic !== undefined) {
+      rows.push({ key: 'prosodic', label: '韵律', value: toPercent(scores.prosodic) });
+    }
+    if (result.completeness !== undefined) {
+      rows.push({ key: 'completeness', label: '完整度', value: toPercent(result.completeness) });
+    }
+    return rows;
+  }
+
+  function probTone(prob: number): 'good' | 'mid' | 'low' {
+    const value = clampProb(prob);
+    if (value >= 0.8) return 'good';
+    if (value >= 0.55) return 'mid';
+    return 'low';
+  }
+
+  function wordPercent(prob: number): number {
+    return toPercent(clampProb(prob));
+  }
+
+  function friendlyWarning(warning: string): string {
+    const text = String(warning ?? '');
+    const lower = text.toLowerCase();
+    if (lower.includes('silent')) return '没有听到清晰语音，请靠近麦克风重录。';
+    if (lower.includes('none of')) {
+      return '没有听到清晰语音，请靠近麦克风重录（录音里没有识别到与文本对应的词）。';
+    }
+    if (lower.includes('too short')) return '录音太短，请完整朗读当前段落后再评测。';
+    if (lower.includes('too long')) return '录音过长，请只朗读当前评分段落后再评测。';
+    return text || '评分时出现提示，请检查录音后重试。';
+  }
+
+  function releaseWorker() {
+    if (pronunciationReleased) return;
+    try {
+      releasePronunciation();
+    } catch {
+      // Releasing an already-stopped worker is harmless.
+    }
+    pronunciationReleased = true;
+  }
+
+  function cancelScoring(release = false) {
+    if (scoreAbort) {
+      const current = scoreAbort;
+      scoreAbort = null;
+      current.abort();
+    }
+    scoring = false;
+    scoreProgress = null;
+    if (release) releaseWorker();
+  }
+
+  function resetScore(release = false) {
+    cancelScoring(release);
+    scoreResult = null;
+    scoreError = '';
+  }
+
+  function cancelScoringFromButton() {
+    resetScore(true);
+  }
+
+  async function scoreRecording() {
+    if (scoring) return;
+    if (!recordedBlob) {
+      scoreError = '请先录一段语音，再评测发音。';
+      return;
+    }
+    if (!hasTarget) {
+      scoreError = '请先选择要评分的素材段落。';
+      return;
+    }
+    if (!packReady) return;
+
+    stopDemo();
+    if (audioEl) {
+      try {
+        audioEl.pause();
+      } catch {
+        // ignore
+      }
+    }
+    const text = targetText;
+    const blob = recordedBlob;
+    const request = new AbortController();
+    scoreAbort = request;
+    scoring = true;
+    scoreError = '';
+    scoreResult = null;
+    scoreProgress = { stage: 'loading' };
+    pronunciationReleased = false;
+    try {
+      const result = await scorePronunciation(blob, text, {
+        signal: request.signal,
+        onProgress: (progress) => {
+          if (!request.signal.aborted && scoreAbort === request) {
+            scoreProgress = { ...progress };
+          }
+        }
+      });
+      if (request.signal.aborted || scoreAbort !== request) return;
+      scoreResult = result;
+    } catch (error) {
+      if (request.signal.aborted || scoreAbort !== request) return;
+      scoreError =
+        error instanceof Error && error.message ? error.message : '发音评分失败，请稍后重试。';
+      releaseWorker();
+    } finally {
+      if (scoreAbort === request) {
+        scoreAbort = null;
+        scoring = false;
+        scoreProgress = null;
+      }
+    }
+  }
 
   function stopDemo() {
     controller?.stop();
@@ -73,6 +323,10 @@
   function playDemo(index = 0, single = false) {
     if (recording || starting) {
       demoError = '录音时不能同时播放示范，请先停止录音。';
+      return;
+    }
+    if (scoring) {
+      demoError = '评分中，请稍候或先取消评分。';
       return;
     }
     if (!material || blocks.length === 0) {
@@ -184,10 +438,19 @@
       }
     }
     audioUrl = '';
+    recordedBlob = null;
+  }
+
+  function clearRecording() {
+    if (recording || starting || scoring) return;
+    resetScore(false);
+    clearPlayback();
   }
 
   export function stopAll() {
     stopReading();
+    resetScore(true);
+    releaseWorker();
     clearPlayback();
     cleanupRecording();
     stopSpeaking();
@@ -226,7 +489,11 @@
   }
 
   async function startRecording() {
-    if (recording || starting || recorder) return;
+    if (recording || starting || recorder || scoring) return;
+    if (!hasTarget) {
+      recordError = '请先选择要评分的素材段落，再开始录音。';
+      return;
+    }
     stopDemo();
     if (audioEl) {
       try {
@@ -259,6 +526,9 @@
         starting = false;
         return;
       }
+      // Starting a fresh recording clears the previous clip, score and result.
+      resetScore(false);
+      clearPlayback();
       stream = acquired;
       chunks = [];
       const rec = new MediaRecorder(acquired);
@@ -274,6 +544,7 @@
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
         chunks = [];
         if (destroyed) return;
+        recordedBlob = blob;
         if (audioUrl) {
           try {
             URL.revokeObjectURL(audioUrl);
@@ -320,7 +591,7 @@
       <button
         type="button"
         class="btn btn-sm btn-primary"
-        disabled={blocks.length === 0 || demoPlaying}
+        disabled={blocks.length === 0 || demoPlaying || scoring}
         onclick={() => playDemo(0, false)}
       >
         <Icon name="volume" size={15} />读整段
@@ -343,14 +614,32 @@
     <div class="passage-list" aria-label="跟读素材">
       {#each blocks as block, index (index)}
         {#if block.text.trim()}
-          <div class="passage-row" class:is-reading={demoPlaying && demoIndex === index}>
-            <p class="passage-text" lang="en">{block.text}</p>
+          <div
+            class="passage-row"
+            class:is-reading={demoPlaying && demoIndex === index}
+            class:is-target={targetIndex === index}
+          >
+            <button
+              type="button"
+              class="passage-select"
+              aria-pressed={targetIndex === index}
+              title="点击设为评分文本"
+              onclick={() => selectTarget(index)}
+            >
+              {#if targetIndex === index}
+                <span class="target-badge">评分文本</span>
+              {/if}
+              <span class="passage-text" lang="en">{block.text}</span>
+            </button>
             <button
               type="button"
               class="btn btn-sm passage-play"
-              disabled={demoPlaying && demoIndex === index}
+              disabled={(demoPlaying && demoIndex === index) || scoring}
               aria-label={`朗读第 ${index + 1} 段`}
-              onclick={() => playDemo(index, true)}
+              onclick={() => {
+                selectTarget(index);
+                playDemo(index, true);
+              }}
             >
               <Icon name="volume" size={14} />读这段
             </button>
@@ -362,11 +651,11 @@
     <p class="work-hint">还没有素材。先选一篇文章或粘贴一段文本，再来跟读。</p>
   {/if}
 
-  <section class="record-box" aria-label="录音与回放">
+  <section class="record-box" aria-label="录音与发音评分">
     <div class="record-head">
       <div>
-        <h4>录音回放</h4>
-        <p class="v-hint">当前仅录音回放，发音评分将在评分包接入后提供。</p>
+        <h4>录音与发音评分</h4>
+        <p class="v-hint">录音只在本页回放，不会上传或保存原始录音；评分只在本机计算。</p>
       </div>
       <div class="record-actions">
         {#if recording}
@@ -377,7 +666,7 @@
           <button
             type="button"
             class="btn btn-sm btn-primary"
-            disabled={starting}
+            disabled={starting || !hasTarget || scoring}
             onclick={() => void startRecording()}
           >
             <Icon name="mic" size={15} />{starting ? '正在打开麦克风…' : '开始录音'}
@@ -386,6 +675,12 @@
       </div>
     </div>
 
+    {#if hasTarget}
+      <p class="target-hint v-hint">当前评分文本：第 {targetIndex + 1} 段</p>
+    {:else}
+      <p class="target-hint v-hint">当前没有可用于评分的段落，请先选择或粘贴素材。</p>
+    {/if}
+
     {#if recording}
       <p class="recording-status" role="status">
         <span class="rec-dot" aria-hidden="true"></span>正在录音… 说一段英文，完成后点「停止录音」。
@@ -393,16 +688,142 @@
     {/if}
     {#if recordError}<p class="alert alert-error" role="alert">{recordError}</p>{/if}
 
-    {#if audioUrl}
+    {#if !packLoaded}
+      <p class="v-hint pack-status" role="status">正在检查发音评分功能包…</p>
+    {:else if !packReady}
+      <div class="pack-callout">
+        <p class="v-hint">安装英语发音评分功能包后可评测发音（约 76 MB）</p>
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={!onGoSettings}
+          onclick={() => onGoSettings?.()}
+        >
+          <Icon name="settings" size={15} />去设置安装
+        </button>
+      </div>
+    {:else}
+      <p class="v-hint pack-status">评分功能包已安装，录音后可在本机评测发音。</p>
+    {/if}
+    {#if packError}<p class="alert alert-error" role="alert">{packError}</p>{/if}
+
+    {#if scoring}
+      <div class="score-progress" role="status">
+        <span class="score-spinner" aria-hidden="true"></span>
+        <span class="score-progress-label">{progressLabel}</span>
+        <button type="button" class="btn btn-sm" onclick={cancelScoringFromButton}>
+          <Icon name="stop" size={14} />取消
+        </button>
+      </div>
+    {/if}
+    {#if scoreError}<p class="alert alert-error" role="alert">{scoreError}</p>{/if}
+
+    {#if audioUrl || recordedBlob}
       <div class="playback-box">
-        <span class="v-hint">回放刚才的录音（仅保存在本次页面，不会上传或保存原始录音）</span>
-        <audio bind:this={audioEl} controls src={audioUrl} aria-label="录音回放"></audio>
+        {#if audioUrl}
+          <span class="v-hint">回放刚才的录音（仅保存在本次页面，不会上传或保存原始录音）</span>
+          <audio bind:this={audioEl} controls src={audioUrl} aria-label="录音回放"></audio>
+        {/if}
         <div class="playback-actions">
-          <button type="button" class="btn btn-sm btn-ghost" onclick={clearPlayback}>清除录音</button>
+          {#if packReady && recordedBlob}
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              disabled={scoring || !hasTarget || recording || starting}
+              onclick={() => void scoreRecording()}
+            >
+              <Icon name="sparkles" size={15} />评测发音
+            </button>
+          {/if}
+          {#if audioUrl}
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              disabled={recording || starting || scoring}
+              onclick={clearRecording}
+            >清除录音</button>
+          {/if}
         </div>
       </div>
     {/if}
   </section>
+
+  {#if scoreResult}
+    <section class="score-result" aria-label="发音评分结果">
+      <header class="score-head">
+        <div>
+          <h4>发音评分</h4>
+          <p class="v-hint">来自本机评分；分数仅供跟读练习参考。</p>
+        </div>
+        <div class="score-overall">
+          <strong class="score-title">综合评分 {totalScore}</strong>
+          <span class="score-max">/ 100</span>
+        </div>
+      </header>
+
+      {#if warningMessages.length > 0}
+        <div class="score-warnings" role="alert">
+          <strong>注意</strong>
+          <ul>
+            {#each warningMessages as warning, index (index)}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+          <p class="warning-note">这次评分可能不够可靠，建议重录后再看分数。</p>
+        </div>
+      {/if}
+
+      {#if metricRows.length > 0}
+        <div class="score-metrics" aria-label="各项得分">
+          {#each metricRows as metric (metric.key)}
+            <span class="score-metric">
+              <span class="metric-label">{metric.label}</span>
+              <strong class="metric-value">{metric.value}%</strong>
+            </span>
+          {/each}
+        </div>
+      {/if}
+
+      {#if resultWords.length > 0}
+        <div class="score-words" aria-label="逐词反馈">
+          {#each resultWords as word, index (index)}
+            {@const tone = word.omitted ? 'low' : probTone(word.prob)}
+            {@const phones = word.phones ?? []}
+            {#if phones.length > 0}
+              <details class="score-word is-expandable tone-{tone}" class:is-omitted={word.omitted}>
+                <summary>
+                  <span class="word-text" lang="en">{word.text}</span>
+                  {#if word.omitted}<span class="omitted-tag">漏读</span>{/if}
+                  <span class="word-score">{wordPercent(word.prob)}%</span>
+                </summary>
+                <div class="phone-list">
+                  {#each phones as phone, phoneIndex (phoneIndex)}
+                    {@const phoneTone = phone.omitted ? 'low' : probTone(phone.prob)}
+                    <span class="phone-item tone-{phoneTone}">
+                      <span class="phone-dot" aria-hidden="true"></span>
+                      <span class="phone-ipa">{phone.ipa}</span>
+                      <span class="phone-prob">{wordPercent(phone.prob)}%</span>
+                      {#if phone.omitted}<span class="omitted-tag">漏读</span>{/if}
+                    </span>
+                  {/each}
+                </div>
+              </details>
+            {:else}
+              <span class="score-word tone-{tone}" class:is-omitted={word.omitted}>
+                <span class="word-text" lang="en">{word.text}</span>
+                {#if word.omitted}<span class="omitted-tag">漏读</span>{/if}
+                <span class="word-score">{wordPercent(word.prob)}%</span>
+              </span>
+            {/if}
+          {/each}
+        </div>
+      {:else}
+        <p class="v-hint">这次没有返回逐词反馈，可以重新录音后再试。</p>
+      {/if}
+
+      <p class="v-hint">想再练一遍？可以先听上面的示范朗读，或重新录音后再评测。</p>
+    </section>
+  {/if}
 
   <details class="legacy-tools" ontoggle={handleLegacyToggle}>
     <summary>外部口语陪练与口语复盘（原工具）</summary>
@@ -481,9 +902,48 @@
     background: color-mix(in srgb, var(--green-wash) 42%, var(--card));
   }
 
+  .passage-row.is-target {
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--rule));
+    background: color-mix(in srgb, var(--green-wash) 26%, var(--card));
+  }
+
+  .passage-select {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .passage-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  .target-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--green-800);
+    background: var(--green-wash);
+  }
+
   .passage-text {
     margin: 0;
-    flex: 1;
+    width: 100%;
     min-width: 0;
     font-family: var(--font-display);
     font-size: 15px;
@@ -570,7 +1030,328 @@
 
   .playback-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .target-hint,
+  .pack-status {
+    margin: 0;
+  }
+
+  .pack-callout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--rule));
+    border-radius: 10px;
+    background: var(--paper-2);
+  }
+
+  .pack-callout p {
+    margin: 0;
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .score-progress {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green-800);
+  }
+
+  .score-progress-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .score-spinner {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--green-700) 25%, transparent);
+    border-top-color: var(--green-700);
+    animation: score-spin 0.8s linear infinite;
+    flex: none;
+  }
+
+  @keyframes score-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .score-result {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--card);
+  }
+
+  .score-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 14px;
+    flex-wrap: wrap;
+  }
+
+  .score-head h4 {
+    margin: 0 0 3px;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .score-head p {
+    margin: 0;
+  }
+
+  .score-overall {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .score-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--green-800);
+    white-space: nowrap;
+  }
+
+  .score-max {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .score-warnings {
+    padding: 9px 11px;
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--rule));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--danger-wash) 55%, var(--card));
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  .score-warnings strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--danger);
+  }
+
+  .score-warnings ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  .score-warnings .warning-note {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .score-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .score-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .score-metric .metric-value {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .score-words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .score-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 4px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    background: var(--paper-2);
+    font-size: 12.5px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .score-word .word-text {
+    font-family: var(--font-display);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .score-word .word-score {
+    font-size: 11px;
+    opacity: 0.82;
+  }
+
+  .score-word.is-expandable {
+    display: block;
+    padding: 0;
+    min-width: 72px;
+  }
+
+  .score-word.is-expandable > summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .score-word.is-expandable > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .score-word.is-expandable > summary::before {
+    content: '▸';
+    font-size: 10px;
+    opacity: 0.65;
+  }
+
+  .score-word.is-expandable[open] > summary::before {
+    content: '▾';
+  }
+
+  .score-word.is-expandable > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 8px;
+  }
+
+  .score-word.tone-good {
+    border-color: color-mix(in srgb, var(--success) 38%, var(--rule));
+    background: var(--success-wash);
+    color: var(--success);
+  }
+
+  .score-word.tone-mid {
+    border-color: color-mix(in srgb, var(--success) 22%, var(--danger) 22%, var(--rule));
+    background: color-mix(in srgb, var(--success-wash) 45%, var(--danger-wash));
+    color: color-mix(in srgb, var(--success) 40%, var(--danger));
+  }
+
+  .score-word.tone-low {
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--rule));
+    background: var(--danger-wash);
+    color: var(--danger);
+  }
+
+  .score-word.is-omitted {
+    border-style: dashed;
+  }
+
+  .omitted-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--danger);
+    color: var(--card);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+
+  .phone-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px 7px;
+    border-top: 1px dashed color-mix(in srgb, currentColor 24%, var(--rule));
+  }
+
+  .phone-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+
+  .phone-ipa {
+    font-family: var(--font-display);
+    color: var(--ink);
+  }
+
+  .phone-prob {
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .phone-item.tone-good .phone-dot {
+    background: var(--success);
+  }
+
+  .phone-item.tone-mid .phone-dot {
+    background: color-mix(in srgb, var(--success) 40%, var(--danger));
+  }
+
+  .phone-item.tone-low .phone-dot {
+    background: var(--danger);
+  }
+
+  .phone-item.tone-good .phone-prob {
+    color: var(--success);
+  }
+
+  .phone-item.tone-mid .phone-prob {
+    color: color-mix(in srgb, var(--success) 40%, var(--danger));
+  }
+
+  .phone-item.tone-low .phone-prob {
+    color: var(--danger);
+  }
+
+  .phone-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
   }
 
   .work-hint {
@@ -603,6 +1384,12 @@
     margin-top: 12px;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .score-spinner {
+      animation: none;
+    }
+  }
+
   @media (max-width: 719px) {
     .shadow-actions,
     .record-actions {
@@ -621,6 +1408,15 @@
 
     .passage-play {
       align-self: flex-start;
+    }
+
+    .pack-callout p {
+      min-width: 0;
+    }
+
+    .score-head {
+      flex-direction: column;
+      align-items: flex-start;
     }
   }
 </style>
