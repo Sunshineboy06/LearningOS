@@ -9,6 +9,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/src/site.css">
   <script type="module" src="/src/site.js"></script>
+  <link rel="stylesheet" href="/src/motion.css">
+  <script type="module" src="/src/motion.js"></script>
 </head>
 <body data-page="home" class="nav-on-hero">
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -20,12 +22,11 @@
       </a>
       <nav class="site-nav" aria-label="主导航">
         <a href="#features">功能</a>
-        <a href="/download/">下载</a>
+        <a href="#exam">备考</a>
+        <a href="#footprints">足迹</a>
         <a href="/privacy/">隐私</a>
-        <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
       </nav>
       <div class="nav-actions">
-        <a class="pill pill-outline" href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">看看源码</a>
         <a class="pill pill-soft" href="/changelog/">更新日志</a>
         <a class="pill pill-primary" href="/download/"><span class="cta-long">下载 Windows 版</span><span class="cta-short">下载</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
@@ -37,10 +38,10 @@
     </div>
     <nav class="nav-panel" aria-label="移动导航">
       <a href="#features">功能</a>
-      <a href="/download/">下载</a>
+      <a href="#exam">备考</a>
+      <a href="#footprints">足迹</a>
       <a href="/privacy/">隐私</a>
       <a href="/changelog/">更新日志</a>
-      <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
     </nav>
   </header>
 
@@ -67,9 +68,24 @@
         </picture>
       </div>
 
-      <svg class="hero-route" viewBox="0 0 620 330" fill="none" aria-hidden="true">
-        <path pathLength="1" d="M610 42 C 500 120, 500 210, 385 226 C 290 240, 250 205, 176 250 C 126 280, 96 300, 40 318" stroke="#2b7fff" stroke-width="13" stroke-linecap="round"/>
+      <div class="cloud-bank" aria-hidden="true"></div>
+      <svg class="hero-route" viewBox="0 0 780 210" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="flight">
+            <stop stop-color="#eafaff" stop-opacity="0"/>
+            <stop offset=".26" stop-color="#bceaff"/>
+            <stop offset=".72" stop-color="#368aff"/>
+            <stop offset="1" stop-color="#1768ef"/>
+          </linearGradient>
+        </defs>
+        <path pathLength="1" d="M0 174C175 175 288 72 396 115S555 204 668 103Q725 49 800 32" stroke="url(#flight)" stroke-width="5" stroke-linecap="round"/>
+        <g transform="translate(396 115) rotate(16)">
+          <circle r="23" fill="#fff" opacity=".18"/>
+          <path d="M-16 -2 18 -12 1 15 -3 4Z" fill="white"/>
+          <path d="M-3 4 18 -12 -7 1" fill="#82bcff"/>
+        </g>
       </svg>
+      <button class="sky-toggle" hidden aria-label="暂停天空与滚动文字">Ⅱ</button>
 
       <div class="hero-marquee" aria-hidden="true">
         <div class="marquee-track">
@@ -103,46 +119,63 @@
               <img src="/screenshots/today-light-1440.webp?v=4" srcset="/screenshots/today-light-960.webp?v=4 960w, /screenshots/today-light-1440.webp?v=4 1440w, /screenshots/today-light-2880.webp?v=4 2880w" sizes="(max-width: 980px) 92vw, 610px" width="1440" height="900" loading="lazy" decoding="async"
                 alt="Learning OS 今天首页：临近考试、待复习、本周任务和继续阅读收在一起">
             </picture>
-            <span class="float-chip is-person"><span class="avatar">雨</span>小雨 <small>演示称呼</small></span>
-            <span class="float-chip is-tag" data-feature-tag>读到这里 · 第 1 页<span class="dot"></span></span>
-            <div class="float-pill"><span data-feature-pill>memorise · 已收入词本</span><i></i></div>
+            <div class="stage" aria-hidden="true">
+              <div class="scene reading">
+                <div class="paper"><small>英文阅读 · 第 1 页</small>
+                  <p>It’s easier to <mark>memorise</mark> a word when you see it in context.</p>
+                </div>
+                <div class="detail"><b>memorise</b> <small>/ˈmeməraɪz/</small><p>动词　记住，熟记</p></div>
+                <div class="result">✓　单词和原句已收入词本</div>
+              </div>
+              <div class="scene lecture">
+                <div class="sources"><span>课件</span><span>板书照片</span><span>录音转写</span></div>
+                <div class="paper"><small>高等数学 · 第 1 讲</small>
+                  <p>拉格朗日中值定理</p>
+                  <em>f(b) − f(a) = f′(ξ) (b − a)</em>
+                </div>
+                <div class="result">为什么要在闭区间上连续？</div>
+              </div>
+              <div class="scene review">
+                <div class="sources"><span>课堂提问</span><span>板书</span><span>错题</span></div>
+                <div class="paper"><small>高等数学 · 期中考试</small><p>考前一晚清单</p>
+                  <div class="lessons"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+                </div>
+                <div class="result">先复习中值定理的三个条件</div>
+              </div>
+            </div>
+            <div class="controls" hidden>
+              <button class="original">查看原图</button>
+              <button class="play">暂停</button>
+            </div>
+            <div class="elapsed" aria-hidden="true"></div>
           </div>
 
-          <div class="tabs" role="tablist" aria-label="Learning OS 的两条主线">
+          <div class="tabs" role="group" aria-label="选择功能演示">
             <div class="tab is-active" data-tab="read" data-reveal style="--d:190ms">
-              <button type="button" class="tab-head" role="tab" aria-expanded="true">
+              <button type="button" class="tab-head" aria-expanded="true">
                 <span>读英文，把生词留下</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
                 <p class="tab-desc">读外刊、论文或 PDF 时，点一下词就有释义，连同<span class="nw">原句</span>一起<span class="nw">收进词本</span>。下次在别的文章里遇到，它会被<span class="nw">轻轻标出来</span>。</p>
-                <a class="pill pill-primary" href="/download/">下载 Windows 版
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                </a>
               </div>
             </div>
             <div class="tab" data-tab="course" data-reveal style="--d:270ms">
-              <button type="button" class="tab-head" role="tab" aria-expanded="false">
+              <button type="button" class="tab-head" aria-expanded="false">
                 <span>上好每一节课</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
                 <p class="tab-desc">课件、板书照片、录音转写和课上的提问，都收在<span class="nw">同一讲</span>里。<span class="nw">没听懂</span>的地方先标一下，<span class="nw">课后接着问</span>。</p>
-                <a class="pill pill-primary" href="/download/">下载 Windows 版
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                </a>
               </div>
             </div>
             <div class="tab" data-tab="today" data-reveal style="--d:350ms">
-              <button type="button" class="tab-head" role="tab" aria-expanded="false">
+              <button type="button" class="tab-head" aria-expanded="false">
                 <span>平时的积累，考前都在</span>
                 <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="tab-body">
                 <p class="tab-desc">读到哪里、哪些词该复习、哪门课还有任务，<span class="nw">打开首页</span>就看得到。<span class="nw">到了期末</span>，讲过的内容<span class="nw">收拢成一份考前清单</span>。</p>
-                <a class="pill pill-primary" href="/download/">下载 Windows 版
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                </a>
               </div>
             </div>
           </div>
@@ -160,7 +193,7 @@
           <p>按考点梳理、诊断测试、专项训练、<span class="nw">限时模考</span>往前走；考前一晚，还有清单、早晨速记和完整讲义。</p>
         </div>
         <div class="exam-demo" data-reveal style="--d:120ms" role="group" aria-label="从课堂到考前材料的示意">
-          <div class="exam-demo-head"><span>高等数学 · 期中考试</span><small>范围：第 1–6 讲</small></div>
+          <div class="exam-demo-head"><span>高等数学 · 期中考试</span><small>试着选择考试范围</small></div>
           <ol class="lecture-track" aria-label="本学期课堂">
             <li class="is-in has-note"><b>1</b></li>
             <li class="is-in"><b>2</b></li>
@@ -172,7 +205,8 @@
             <li><b>11</b></li><li><b>12</b></li><li><b>13</b></li><li><b>14</b></li><li><b>15</b></li><li><b>16</b></li>
           </ol>
           <p class="lecture-legend"><span><i class="k-note"></i>板书</span><span><i class="k-ask"></i>课上提问</span><span><i class="k-miss"></i>错题</span></p>
-          <div class="exam-out">
+          <div class="collection" aria-hidden="true"></div>
+          <div class="exam-out" aria-live="polite">
             <div class="exam-out-row"><strong>考前一晚清单</strong><span>6 个考点 · 2 道必须重做的错题</span></div>
             <div class="exam-out-row"><strong>当天早晨速记</strong><span>一页公式与易错条件</span></div>
             <div class="exam-out-row"><strong>完整复习讲义</strong><span>按章节排好，可打印 / 存为 PDF</span></div>
@@ -187,6 +221,7 @@
       <div class="wrap">
         <h2 id="statement-title" data-reveal>今天读的外刊，明天拿来听，<br>后天复述，下周拿来写。</h2>
         <p class="statement-sub" data-reveal style="--d:80ms">四六级和长期听说共用一份材料、一本词本：读完接着听、接着说、接着写。</p>
+        <div class="passage" data-reveal><small>英文阅读 · memorise</small><p aria-live="polite">It’s easier to memorise a word when you see it in context.</p></div>
         <ol class="journey" data-reveal style="--d:140ms">
           <li>读文章<span>外刊、论文或 PDF，点词收进词本</span></li>
           <li>盲听这一篇<span>先不看文字，听懂大意</span></li>
@@ -207,16 +242,32 @@
           <p>它会记住你确认过的偏好和易混点，回答附出处；也可以从选段开始「试着回忆」或让它「考考我」。没配 AI 也能阅读、记笔记和复习；要用 AI，登录账号或填 <span class="nw">API Key</span>。</p>
         </div>
         <div class="ai-demo" data-reveal style="--d:120ms" role="group" aria-label="问答界面示意">
-          <div class="ai-demo-head"><i></i>AI 伴学 · 辅助记忆与图解</div>
-          <div class="demo-modes" aria-label="思考模式">
+          <div class="ai-demo-head"><i></i>AI 伴学 · 辅助记忆与图解 · 交互示例</div>
+          <div class="demo-modes" role="group" aria-label="思考模式">
             <span class="is-on">深度理解</span><span>直接解答</span><span>启发引导</span><span>我来证，你挑错</span><span>探索追问</span>
           </div>
-          <div class="demo-user">这一步为什么能交换极限与积分？</div>
+          <div class="demo-user">中值定理为什么要求在闭区间上连续？</div>
           <div class="demo-ai">
-            <p>关键在于 f<sub>n</sub> 在 [a, b] 上一致收敛到 f。一致收敛时，∫|f<sub>n</sub> − f| ≤ <span class="nw">(b − a) · sup|f<sub>n</sub> − f|</span> → 0，所以积分的极限就等于极限的积分。如果只是逐点收敛，这一步不一定成立。</p>
-            <span class="demo-cite"><i></i>出处：数学分析课件 · 第 4 章 · 第 12 页</span>
+            <p>从原函数减去两端点连线对应的函数，得到两端都为零的辅助函数。闭区间上的连续性保证它能取到最大值和最小值。再结合开区间可导，就能用罗尔定理找到与割线平行的切线。</p>
+            <span class="demo-cite"><i></i>出处：高等数学 · 第 1 讲 · 中值定理</span>
           </div>
-          <div class="demo-memory"><span>辅助记忆</span>你容易忽略「一致收敛」要求对全区间统一有效 · 已记住</div>
+          <figure class="tangent" hidden>
+            <svg viewBox="0 0 300 150" role="img" aria-label="抛物线上，区间中点的切线与两端点的连线平行">
+              <path d="M20 8V132H292 M20 96H284 M20 60H284 M20 24H284" stroke="var(--rule)" fill="none"/>
+              <path d="M20 132 Q152 132 284 24" stroke="var(--primary)" stroke-width="2.5" fill="none"/>
+              <path class="secant" stroke="var(--brand)" stroke-width="2" stroke-dasharray="5 4"/>
+              <path class="parallel" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
+              <g fill="var(--brand)"><circle cx="20" cy="132" r="4"/><circle class="end" r="4"/><circle class="mid" r="5"/></g>
+              <text x="31" y="24" fill="var(--primary)" font-size="14">f(x) = x²</text>
+            </svg>
+            <figcaption>
+              <label for="endpoint">拖动右端点 b</label>
+              <input type="range" id="endpoint" min="1" max="3" step="0.1" value="2.4">
+              <output for="endpoint"></output>
+              <small>虚线是割线，蓝色实线是与它平行的切线。</small>
+            </figcaption>
+          </figure>
+          <div class="demo-memory"><span>辅助记忆</span>闭区间连续，开区间可导。端点处不要求可导。</div>
           <div class="demo-actions">
             <span class="demo-act">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>
@@ -242,12 +293,12 @@
         <div class="trail-demo" data-reveal role="group" aria-label="足迹页示意">
           <div class="trail-head"><span>我的问题</span><small>所有课程 · 所有资料</small></div>
           <ul class="trail-list">
-            <li><span class="q">为什么一致收敛才能交换极限与积分？</span><span class="st is-done">能独立做对了</span><small>数学分析 · 第 4 讲</small></li>
-            <li><span class="q">二重积分换序时，积分限怎么定？</span><span class="st is-ok">懂了</span><small>高等数学 · 第 9 讲</small></li>
+            <li><span class="q">中值定理为什么要求在闭区间上连续？</span><span class="st">待验证</span><small>高等数学 · 第 1 讲</small></li>
+            <li><span class="q">memorise 和 remember 有什么区别？</span><span class="st is-ok">懂了</span><small>英语阅读 · 第 1 页</small></li>
             <li><span class="q">条件概率里，这个积分区域是怎么画出来的？</span><span class="st">待验证</span><small>概率论 · 第 5 讲</small></li>
           </ul>
-          <div class="trail-story">
-            <span>以前不会</span><i></i><span>追问与练习</span><i></i><span>现在独立做对</span>
+          <div class="trail-story" role="group" aria-label="试着标记第一个问题的掌握程度">
+            <span>待验证</span><i></i><span>懂了</span><i></i><span>能独立做对</span>
           </div>
           <span class="demo-note">界面示意</span>
         </div>
@@ -300,9 +351,6 @@
     <div class="wrap">
       <div class="footer-top">
         <h2>平时的每一点认真，都算数。</h2>
-        <a class="pill pill-primary pill-large" href="/download/">下载 Windows 版
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-        </a>
       </div>
       <div class="footer-rule"></div>
       <div class="footer-grid">
@@ -313,12 +361,12 @@
         <div class="footer-col">
           <h3>产品</h3>
           <a href="#features">功能</a>
-          <a href="/download/">下载</a>
+          <a href="#exam">备考</a>
+          <a href="#footprints">足迹</a>
           <a href="/changelog/">更新日志</a>
         </div>
         <div class="footer-col">
           <h3>资源</h3>
-          <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
           <a href="/privacy/">隐私说明</a>
           <a href="/download/#source">从源码运行</a>
         </div>

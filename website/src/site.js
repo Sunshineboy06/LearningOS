@@ -133,49 +133,6 @@ if (reduceMotion || !('IntersectionObserver' in window)) {
   revealEls.forEach((el) => observer.observe(el));
 }
 
-/* ---------- 首页第 2 屏：选项卡切换真实界面截图 ---------- */
-const TAB_PILLS = {
-  read: 'memorise · 已收入词本',
-  course: '第 1 讲 · 中值定理',
-  today: '夜深了，小雨'
-};
-const TAB_TAGS = {
-  read: '读到这里 · 第 1 页',
-  course: '高等数学 · 第 1 讲',
-  today: '今天 · 接着来'
-};
-
-const featureTabs = [...document.querySelectorAll('.tab[data-tab]')];
-if (featureTabs.length) {
-  const pictures = [...document.querySelectorAll('.shot-card picture[data-tab-shot]')];
-  const pill = document.querySelector('[data-feature-pill]');
-  const tag = document.querySelector('[data-feature-tag]');
-
-  const selectTab = (key, animate = false) => {
-    featureTabs.forEach((tab) => {
-      const on = tab.dataset.tab === key;
-      tab.classList.toggle('is-active', on);
-      tab.querySelector('.tab-head')?.setAttribute('aria-expanded', String(on));
-    });
-    pictures.forEach((pic) => {
-      const on = pic.dataset.tabShot === key;
-      pic.classList.toggle('is-active', on);
-      if (on && animate) {
-        pic.classList.remove('is-entering');
-        void pic.offsetWidth;
-        pic.classList.add('is-entering');
-      }
-    });
-    if (pill && TAB_PILLS[key]) pill.textContent = TAB_PILLS[key];
-    if (tag && TAB_TAGS[key]) tag.innerHTML = `${TAB_TAGS[key]}<span class="dot"></span>`;
-  };
-
-  featureTabs.forEach((tab) => {
-    tab.querySelector('.tab-head')?.addEventListener('click', () => selectTab(tab.dataset.tab, true));
-  });
-  selectTab('read');
-}
-
 /* ---------- 下载页：读取 latest.json ---------- */
 const downloadStatus = document.querySelector('[data-download-status]');
 if (downloadStatus) {

@@ -231,7 +231,7 @@ code, pre { font-family: var(--font-mono); }
   content: '';
   position: absolute;
   inset: 0;
-  background: url('/images/air-sky-day.webp') center 30% / cover no-repeat;
+  background: url('/images/cloud-sea.webp') center 30% / cover no-repeat;
   filter: saturate(0.92) brightness(0.82) contrast(1.04);
   transform: scale(1.03);
   animation: sky-in 1400ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -392,68 +392,6 @@ code, pre { font-family: var(--font-mono); }
 .shot-card picture { position: absolute; inset: 0; display: none; }
 .shot-card picture.is-active { display: block; }
 .shot-card img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
-.shot-card picture.is-entering img { animation: img-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
-.float-chip {
-  position: absolute;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 6px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: 0 10px 26px rgba(19, 57, 106, 0.18);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
-  white-space: nowrap;
-}
-.float-chip .avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--primary);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 800;
-}
-.float-chip small { font-size: 10.5px; font-weight: 600; color: var(--ink-2); }
-.float-chip.is-person { top: 16%; left: 7%; }
-.float-chip.is-tag { bottom: 14%; left: 10%; }
-.float-chip.is-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); margin-left: 2px; display: inline-block; }
-.float-pill {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  z-index: 3;
-  min-width: 240px;
-  padding: 14px 20px 15px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid var(--mat-edge);
-  box-shadow: 0 18px 40px rgba(19, 57, 106, 0.18);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.float-pill span {
-  font-family: var(--font-display);
-  font-size: 18px;
-  line-height: 1.2;
-  color: var(--ink);
-  text-align: center;
-}
-.float-pill i { height: 3px; border-radius: 99px; background: rgba(19, 57, 106, 0.12); overflow: hidden; display: block; }
-.float-pill i::after { content: ''; display: block; width: 42%; height: 100%; margin-left: 48%; border-radius: inherit; background: var(--brand); }
-
 .tabs { display: flex; flex-direction: column; }
 .tab { border-top: 1px solid var(--rule); padding: 22px 0; }
 .tab:first-child { border-top: 0; padding-top: 4px; }
@@ -571,7 +509,7 @@ code, pre { font-family: var(--font-mono); }
 
 /* AI 思考模式 */
 .demo-modes { display: flex; gap: 6px; flex-wrap: wrap; }
-.demo-modes span {
+.demo-modes button {
   padding: 4px 10px;
   border-radius: 99px;
   font-size: 11.5px;
@@ -579,7 +517,7 @@ code, pre { font-family: var(--font-mono); }
   color: var(--ink-2);
   background: var(--mat-well, rgba(19, 57, 106, 0.05));
 }
-.demo-modes span.is-on { background: var(--primary); color: #fff; }
+.demo-modes button.is-on { background: var(--primary); color: #fff; }
 
 /* ---------- 大标题过渡 + 路径 ---------- */
 .statement {
@@ -1016,7 +954,6 @@ code, pre { font-family: var(--font-mono); }
 }
 @keyframes route-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes img-in { from { opacity: 0.35; transform: scale(1.015); } to { opacity: 1; transform: none; } }
 @keyframes tab-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 .hero-copy > * { opacity: 0; animation: hero-rise 760ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
@@ -1024,7 +961,7 @@ code, pre { font-family: var(--font-mono); }
 .hero-copy > .hero-sub { animation-delay: 200ms; }
 .hero-copy > .hero-cta { animation-delay: 320ms; }
 .hero-shot { opacity: 0; animation: shot-in 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 180ms forwards; }
-.hero-route path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: route-draw 1.7s cubic-bezier(0.3, 0.6, 0.2, 1) 480ms forwards; }
+.hero-route > path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: route-draw 1.7s cubic-bezier(0.3, 0.6, 0.2, 1) 480ms forwards; }
 .hero-marquee { animation: hero-rise 720ms cubic-bezier(0.2, 0.7, 0.2, 1) 520ms both; }
 
 html.js [data-reveal] {
@@ -1102,8 +1039,6 @@ html.js [data-reveal].is-in { opacity: 1; transform: translateY(0); }
   .ai-demo,
   .exam-demo,
   .trail-demo { background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .float-chip,
-  .float-pill { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .promise { background: rgba(11, 35, 68, 0.72); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
@@ -1134,7 +1069,6 @@ html.js [data-reveal].is-in { opacity: 1; transform: translateY(0); }
   .shot-card picture[data-tab-shot='read'] img { object-position: 50% 78%; }
   .shot-card picture[data-tab-shot='course'] img { object-position: 50% 42%; }
   .shot-card picture[data-tab-shot='today'] img { object-position: 50% 20%; }
-  .float-chip, .float-pill { display: none; }
   .tab-head { font-size: 16px; }
   .tab { padding: 20px 0; }
   .tab-desc { font-size: 14px; line-height: 1.78; margin-top: 12px; }
@@ -1196,8 +1130,7 @@ html.js [data-reveal].is-in { opacity: 1; transform: translateY(0); }
   .hero-shot,
   .hero-marquee,
   .marquee-track,
-  .tab.is-active .tab-body,
-  .shot-card picture.is-entering img { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .tab.is-active .tab-body { animation: none !important; opacity: 1 !important; transform: none !important; }
   .hero-route path { animation: none !important; stroke-dashoffset: 0 !important; }
   html.js [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
   .pill { transition: none; }
