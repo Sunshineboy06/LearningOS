@@ -1,14 +1,14 @@
 {
-  "version": "319.0.2",
-  "notes": "Learning OS 319.0.2：记忆与伴学系统升级（伴学默认开启、长期记忆、试着回忆/考考我、可调参数示意图）、问答引用与深究子窗口（三分屏）、上下文达模型窗口 50% 自动摘要、本机语音转文字与 AI 校对、多格式网页链接导入、阅读悬浮栏收齐与 PDF 玻璃滑块、每日自动签到、Ctrl+滚轮无级缩放、近黑深色模式与界面细节修复。",
-  "pub_date": "2026-12-18T14:58:18.851Z",
-  "size": 119603689,
-  "sha256": "512d835bfa3a4220ba82420eee10c40a60d61b04d97b0c4c116344dc8caf46e6",
+  "version": "319.0.3",
+  "notes": "新用户体验与阅读体验修复：三条路径引导直达与按需 AI 配置、引导页标题栏可拖动、旧引导状态自动重看、课程首次导入自动打开、中文按字显示、阅读进度与手动状态分离、精读文本公式排版与首字下沉范围、备考空态原地加题与往年卷、考点梳理自动落地课程资料、设置关于页官网与备案信息。",
+  "pub_date": "2026-12-19T08:34:13.554Z",
+  "size": 120523249,
+  "sha256": "6e8a9ed6d41b194a0a27978550656003aa2dcaa4f1f33add597011b0865f7f6e",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOHZCZFB0ekhMdUhXN1dubDB6OVhGcXY0aDI4R1R3dTRONmNFN3NaMWtnK3FYQm56OTlsbHcxNUFtVVJCUHNCQzh2STYvUXJBTGpDWUVyOWZ2NW55OEFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjA1ODkxCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuMgplUE9rM2JlZ0VuQStTU05iL3dIZEliVUpYdjBwZGRQeWE5bGVQM3cxeUN6VU1VV3pTYzR3U3YxOTZGNllJU3MzTTlqclFWekRUQVVtTW9OekxWSU9BZz09Cg==",
-      "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.2/LearningOS-319.0.2-x64-setup.exe",
-      "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.2-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOHFYdG5QcDJxWG1wMHRyRGd1RjF3aitScmdla3ZkNlJocFRtNS9ldUV0M0hxNnBrV1VlTFJoMXBOYUxuZmN4eVQ4ZFNMUXJqMUVDUE5ZOWhqQ0JKM1E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjY5MjQzCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuMwp3WE1LdXp0UXo2Q2FmaExpdkZocXVLellnQ3lEZVhSRjVKVTNBQWo5R2JVZkFZQnl5bkZ0eHN4QnBaR2dNSWZINEtpV3VmNHVHWi9lbUVJdU84NWZBQT09Cg==",
+      "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.3/LearningOS-319.0.3-x64-setup.exe",
+      "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.3-x64-setup.exe"
     }
   }
 }
