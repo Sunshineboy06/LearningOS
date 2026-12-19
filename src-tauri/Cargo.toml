@@ -1,6 +1,6 @@
 [package]
 name = "learning-os"
-version = "319.0.2"
+version = "319.0.3"
 description = "Learning OS 桌面端"
 authors = ["Learning OS"]
 edition = "2021"

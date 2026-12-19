@@ -1,6 +1,6 @@
 // In-app release notes and contact details. Keep this file in sync with package.json and
 // src-tauri/tauri.conf.json when a new version is released.
-export const APP_VERSION = '319.0.2';
+export const APP_VERSION = '319.0.3';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
 export const OFFICIAL_SITE = 'https://learningos2026.xyz';
@@ -18,6 +18,21 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '319.0.3',
+    date: '2026-12-19',
+    title: '新用户体验与阅读体验修复',
+    items: [
+      '首次引导改为选择方向后直接进入目标页，不再强制插入 AI 配置步骤；需要时在阅读或备考中按需打开配置，取消后仍停留原页并保留输入和阅读位置。',
+      '新人引导页标题栏支持拖动窗口、最大化和关闭；已有旧引导使用状态的用户升级后会重新看到一次改进后的三条路径引导，设置 › 关于也可随时「重新体验新人引导」（不改变课程、资料、笔记、词本、学习进度和 AI 配置）。',
+      '课程资料首次导入更顺畅：空课首屏直接显示导入区，单文件成功自动打开，多文件提供「打开第一份」和列表，部分失败时保留失败原因；状态条在空课时收起零值信息。',
+      '精读文本支持 LaTeX 公式排版（包括导入时被剥离定界符的公式）；首段首字下沉仅用于英文阅读文章，中文资料与课程材料不再放大首字。',
+      '中文资料按字数显示；阅读位置与手动标记完成状态分开，未主动滚动不再误计 43%；示例文章首屏提供点词引导，未配置 AI 时默认收起问答栏，收藏后可一键去词本。',
+      '备考页按可用题量显示真实操作：空库支持原地手动添加第一题并直接开始诊断，提供往年卷导入入口，范围与诊断入口去重；考点梳理支持自由首版、刷新换版式与跨科目沿用，并自动保存到课程资料。',
+      '新用户首日今天页与足迹修复：不出现虚构的「刚才那道题」和默认昵称；引导后今天页直达所选方向。',
+      '设置 › 关于新增官网 learningos2026.xyz 与 ICP 备案、公安备案信息。'
+    ]
+  },
   {
     version: '319.0.2',
     date: '2026-12-18',
