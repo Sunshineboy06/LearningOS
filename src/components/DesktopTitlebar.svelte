@@ -112,6 +112,7 @@
 <div
   bind:this={barEl}
   class="titlebar"
+  data-window-chrome="true"
   class:is-focus={focusHidden}
   class:is-hidden={focusHidden && !revealed}
   onfocusin={handleFocusIn}

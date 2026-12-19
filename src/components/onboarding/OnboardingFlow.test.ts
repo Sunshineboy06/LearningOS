@@ -10,7 +10,7 @@ vi.mock('../../lib', () => ({
   createExamPlan: vi.fn(async () => ({ id: 'final' }))
 }));
 
-let app: ReturnType<typeof mount>;
+let app: ReturnType<typeof mount> | undefined;
 const onNavigate = vi.fn();
 const onDone = vi.fn();
 
@@ -20,7 +20,10 @@ beforeEach(() => {
   app = mount(Onboarding, { target: document.body, props: { onNavigate, onDone } });
   flushSync();
 });
-afterEach(() => { unmount(app); });
+afterEach(() => {
+  if (app) unmount(app);
+  app = undefined;
+});
 
 function click(label: string) {
   const button = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes(label));
@@ -68,4 +71,24 @@ it('reuses the course if creating its exam has to be retried', async () => {
   click('创建');
   await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/exam/final'));
   expect(createSpace).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the desktop titlebar interactive while the guide makes the rest of the shell inert', () => {
+  if (app) unmount(app);
+  document.body.innerHTML = '';
+  const shell = document.createElement('div');
+  const titlebar = document.createElement('div');
+  titlebar.setAttribute('data-window-chrome', 'true');
+  const main = document.createElement('main');
+  shell.append(titlebar, main);
+  document.body.append(shell);
+
+  app = mount(Onboarding, { target: shell, props: { onNavigate, onDone } });
+  flushSync();
+  expect(main.hasAttribute('inert')).toBe(true);
+  expect(titlebar.hasAttribute('inert')).toBe(false);
+
+  unmount(app);
+  app = undefined;
+  expect(main.hasAttribute('inert')).toBe(false);
 });

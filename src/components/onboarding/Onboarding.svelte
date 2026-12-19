@@ -43,10 +43,13 @@
 
   onMount(() => {
     void focusStep();
-    // Keep keyboard and screen-reader focus inside the guide: the rest of the shell goes inert.
+    // Keep keyboard and screen-reader focus inside the guide: the rest of the shell goes inert,
+    // except the desktop titlebar so the window can still be dragged, minimized, maximized or closed.
     const parent = overlayEl?.parentElement;
     const blocked = parent
-      ? [...parent.children].filter((el) => el !== overlayEl && !el.hasAttribute('inert'))
+      ? [...parent.children].filter(
+          (el) => el !== overlayEl && !el.hasAttribute('inert') && !el.hasAttribute('data-window-chrome')
+        )
       : [];
     for (const el of blocked) el.setAttribute('inert', '');
     return () => {
