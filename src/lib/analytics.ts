@@ -451,9 +451,7 @@ export async function getAnalyticsOverview(
     };
   });
 
-  const completedMaterialsCount = articles.filter(
-    (a) => a.studyStatus === 'completed' || (a.studyStatus === undefined && a.progress >= 0.95)
-  ).length;
+  const completedMaterialsCount = articles.filter(a => a.studyStatus === 'completed').length;
   const flashcardsDue = flashcards.filter((f) => f.srs.due <= now).length;
   const wordsDue = wordsAll.filter((w) => w.srs.due <= now).length;
 

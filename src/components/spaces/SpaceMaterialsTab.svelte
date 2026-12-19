@@ -14,7 +14,14 @@
     type MaterialSourceType,
     type MaterialStudyStatus
   } from '../../lib';
-  import { formatRelativeTime, readingProgress } from '../format';
+  import { formatRelativeTime } from '../format';
+  import {
+    fallbackDisplayCount,
+    formatDisplayCount,
+    readingProgressForDisplay as readingProgress,
+    resolveDisplayCounts,
+    type DisplayCount
+  } from '../reader/materialText';
   import Icon from '../Icon.svelte';
 
   interface Props {
@@ -34,7 +41,7 @@
   ];
 
   const STATUS_OPTIONS: Array<{ value: MaterialStudyStatus; label: string }> = [
-    { value: 'not_started', label: '未学习' },
+    { value: 'not_started', label: '未标记' },
     { value: 'in_progress', label: '学习中' },
     { value: 'completed', label: '已学习' }
   ];
@@ -62,12 +69,16 @@
   let uploading = $state(false);
   let uploadMessage = $state('');
   let uploadError = $state('');
+  let importedItems = $state<Array<{ id: string; title: string; lastPage?: number }>>([]);
+  let multiImport = $state(false);
   let dragOver = $state(false);
   let fileInputEl = $state<HTMLInputElement | null>(null);
+  let displayCounts = $state<Record<string, DisplayCount>>({});
 
   // Link existing library materials modal
   let showLinkModal = $state(false);
   let libraryCandidates = $state<ArticleSummary[]>([]);
+  let candidateCounts = $state<Record<string, DisplayCount>>({});
   let loadingCandidates = $state(false);
   let showOtherSpaces = $state(false);
   let linkSearch = $state('');
@@ -80,12 +91,20 @@
   let confirmingDeleteId = $state<string | null>(null);
   let actionMessage = $state('');
 
+  /** Manual study status only; reading progress is shown separately as a reading record. */
   function effectiveStatus(article: ArticleSummary): MaterialStudyStatus {
-    if (article.studyStatus) return article.studyStatus;
-    const prog = readingProgress(article);
-    if (prog >= 0.95) return 'completed';
-    if (prog > 0) return 'in_progress';
-    return 'not_started';
+    return article.studyStatus ?? 'not_started';
+  }
+
+  function readingRecordLabel(article: ArticleSummary): string {
+    const pct = Math.round(readingProgress(article) * 100);
+    if (pct <= 0) return '未读';
+    if (pct >= 99) return '已读完';
+    return `读到 ${pct}%`;
+  }
+
+  function materialCountLabel(article: ArticleSummary): string {
+    return formatDisplayCount(displayCounts[article.id] ?? fallbackDisplayCount(article.wordCount));
   }
 
   function effectiveSource(article: ArticleSummary): MaterialSourceType {
@@ -100,7 +119,7 @@
   }
 
   function statusLabel(status: MaterialStudyStatus): string {
-    return STATUS_OPTIONS.find((item) => item.value === status)?.label ?? '未学习';
+    return STATUS_OPTIONS.find((item) => item.value === status)?.label ?? '未标记';
   }
 
   function alignedCopyLabel(article: ArticleSummary): string | null {
@@ -119,6 +138,9 @@
     const list = await listArticles({ spaceId });
     materials = list;
     loading = false;
+    void resolveDisplayCounts(list).then((map) => {
+      displayCounts = map;
+    });
   }
 
   $effect(() => {
@@ -187,16 +209,21 @@
     uploading = true;
     uploadError = '';
     uploadMessage = '';
+    importedItems = [];
+    multiImport = list.length > 1;
+    const wasEmpty = materials.length === 0;
     let successCount = 0;
+    const imported: Array<{ id: string; title: string; lastPage?: number }> = [];
     const errors: string[] = [];
 
     try {
       for (const file of list) {
         try {
-          await importFile(file, {
+          const article = await importFile(file, {
             spaceId,
             sourceType: uploadSourceType
           });
+          imported.push({ id: article.id, title: article.title, lastPage: article.lastPage });
           successCount++;
         } catch (err) {
           const msg =
@@ -208,12 +235,19 @@
           errors.push(`${file.name}：${msg}`);
         }
       }
+      const errorText = errors.length > 0 ? errors.join('；') : '';
       if (successCount > 0) {
+        importedItems = imported;
         uploadMessage = `已成功导入 ${successCount} 份资料到本课程。`;
+        // Publish the success notice and any partial-failure details in the same update, so a
+        // partial import never appears completely successful while listArticles() is refreshing.
+        uploadError = errorText;
         await refresh();
-      }
-      if (errors.length > 0) {
-        uploadError = errors.join('；');
+        if (list.length === 1 && successCount === 1 && wasEmpty) {
+          onOpenArticle(imported[0].id, imported[0].lastPage);
+        }
+      } else if (errorText) {
+        uploadError = errorText;
       }
     } finally {
       uploading = false;
@@ -242,8 +276,13 @@
     loadingCandidates = true;
     linkSearch = '';
     selectedLinkIds = new Set();
+    candidateCounts = {};
     try {
       libraryCandidates = await listArticles();
+      const list = libraryCandidates;
+      void resolveDisplayCounts(list).then((map) => {
+        candidateCounts = map;
+      });
     } finally {
       loadingCandidates = false;
     }
@@ -316,13 +355,17 @@
 </script>
 
 <div class="materials-tab">
-  <!-- 三态进度总览 -->
-  <section class="stats-banner tile-card" aria-label="资料学习进度统计">
+  <!-- 三态进度总览（空课只保留操作工具，收起零值统计） -->
+  <section class="stats-banner tile-card" class:is-empty={materials.length === 0} aria-label="资料学习进度统计">
     <div class="stats-top">
       <div>
-        <h2 class="section-title">资料学习进度</h2>
+        <h2 class="section-title">{materials.length === 0 ? '给这门课添加第一份资料' : '资料学习进度'}</h2>
         <p class="section-desc">
-          共 {stats.total} 份学习材料 · 完成率 <strong>{stats.rate}%</strong>
+          {#if materials.length === 0}
+            上传教材、讲义或笔记，或从书架关联已有材料。
+          {:else}
+            共 {stats.total} 份学习材料 · 完成率 <strong>{stats.rate}%</strong>
+          {/if}
         </p>
       </div>
       <div class="stats-actions">
@@ -343,52 +386,54 @@
       </div>
     </div>
 
-    <div class="progress-track" aria-hidden="true">
-      <div class="progress-fill is-completed" style="width: {stats.total ? (stats.completed / stats.total) * 100 : 0}%"></div>
-      <div class="progress-fill is-progress" style="width: {stats.total ? (stats.inProgress / stats.total) * 100 : 0}%"></div>
-    </div>
+    {#if materials.length > 0}
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill is-completed" style="width: {stats.total ? (stats.completed / stats.total) * 100 : 0}%"></div>
+        <div class="progress-fill is-progress" style="width: {stats.total ? (stats.inProgress / stats.total) * 100 : 0}%"></div>
+      </div>
 
-    <div class="stat-pills" role="group" aria-label="按学习状态筛选">
-      <button
-        type="button"
-        class="stat-pill"
-        class:is-active={statusFilter === 'all'}
-        onclick={() => (statusFilter = 'all')}
-      >
-        <span class="pill-label">全部</span>
-        <strong class="pill-num">{stats.total}</strong>
-      </button>
-      <button
-        type="button"
-        class="stat-pill is-done"
-        class:is-active={statusFilter === 'completed'}
-        onclick={() => (statusFilter = statusFilter === 'completed' ? 'all' : 'completed')}
-      >
-        <span class="dot"></span>
-        <span class="pill-label">已学习</span>
-        <strong class="pill-num">{stats.completed}</strong>
-      </button>
-      <button
-        type="button"
-        class="stat-pill is-doing"
-        class:is-active={statusFilter === 'in_progress'}
-        onclick={() => (statusFilter = statusFilter === 'in_progress' ? 'all' : 'in_progress')}
-      >
-        <span class="dot"></span>
-        <span class="pill-label">学习中</span>
-        <strong class="pill-num">{stats.inProgress}</strong>
-      </button>
-      <button
-        type="button"
-        class="stat-pill is-todo"
-        class:is-active={statusFilter === 'not_started'}
-        onclick={() => (statusFilter = statusFilter === 'not_started' ? 'all' : 'not_started')}
-      >
-        <span class="dot"></span>
-        <span class="pill-label">未学习</span>
-        <strong class="pill-num">{stats.notStarted}</strong>
-      </button>
-    </div>
+      <div class="stat-pills" role="group" aria-label="按学习状态筛选">
+        <button
+          type="button"
+          class="stat-pill"
+          class:is-active={statusFilter === 'all'}
+          onclick={() => (statusFilter = 'all')}
+        >
+          <span class="pill-label">全部</span>
+          <strong class="pill-num">{stats.total}</strong>
+        </button>
+        <button
+          type="button"
+          class="stat-pill is-done"
+          class:is-active={statusFilter === 'completed'}
+          onclick={() => (statusFilter = statusFilter === 'completed' ? 'all' : 'completed')}
+        >
+          <span class="dot"></span>
+          <span class="pill-label">已学习</span>
+          <strong class="pill-num">{stats.completed}</strong>
+        </button>
+        <button
+          type="button"
+          class="stat-pill is-doing"
+          class:is-active={statusFilter === 'in_progress'}
+          onclick={() => (statusFilter = statusFilter === 'in_progress' ? 'all' : 'in_progress')}
+        >
+          <span class="dot"></span>
+          <span class="pill-label">学习中</span>
+          <strong class="pill-num">{stats.inProgress}</strong>
+        </button>
+        <button
+          type="button"
+          class="stat-pill is-todo"
+          class:is-active={statusFilter === 'not_started'}
+          onclick={() => (statusFilter = statusFilter === 'not_started' ? 'all' : 'not_started')}
+        >
+          <span class="dot"></span>
+          <span class="pill-label">未标记</span>
+          <strong class="pill-num">{stats.notStarted}</strong>
+        </button>
+      </div>
+    {/if}
   </section>
 
   <!-- 拖拽上传区 -->
@@ -444,10 +489,44 @@
   </div>
 
   {#if uploadMessage}
-    <div class="alert alert-success" role="status">{uploadMessage}</div>
+    <div class="alert alert-success import-result" role="status">
+      <div class="import-result-head">
+        <span>{uploadMessage}</span>
+        {#if multiImport && importedItems.length > 0}
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            onclick={() => onOpenArticle(importedItems[0].id, importedItems[0].lastPage)}
+          >
+            <Icon name="play" size={13} />
+            打开第一份
+          </button>
+        {/if}
+      </div>
+      {#if multiImport && importedItems.length > 0}
+        <ul class="import-result-list" aria-label="刚导入的资料">
+          {#each importedItems as item (item.id)}
+            <li>
+              <button
+                type="button"
+                class="import-item-link"
+                onclick={() => onOpenArticle(item.id, item.lastPage)}
+              >
+                {item.title}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   {/if}
   {#if uploadError}
-    <div class="alert alert-error" role="alert">{uploadError}</div>
+    <div class="alert alert-error import-error" role="alert">
+      <span>{uploadError}</span>
+      <button type="button" class="dismiss-btn" onclick={() => (uploadError = '')} aria-label="关闭错误提示">
+        <Icon name="close" size={14} />
+      </button>
+    </div>
   {/if}
   {#if actionMessage}
     <div class="alert" role="status">
@@ -458,75 +537,62 @@
     </div>
   {/if}
 
-  <!-- 筛选与搜索 -->
-  <div class="filter-bar">
-    <div class="filter-chips" role="group" aria-label="按来源分类筛选">
-      <button
-        type="button"
-        class="filter-chip"
-        class:is-active={sourceFilter === 'all'}
-        onclick={() => (sourceFilter = 'all')}
-      >
-        全部分类
-      </button>
-      {#each SOURCE_OPTIONS as opt}
+  <!-- 筛选与搜索（空课不显示） -->
+  {#if materials.length > 0}
+    <div class="filter-bar">
+      <div class="filter-chips" role="group" aria-label="按来源分类筛选">
         <button
           type="button"
           class="filter-chip"
-          class:is-active={sourceFilter === opt.value}
-          onclick={() => (sourceFilter = sourceFilter === opt.value ? 'all' : opt.value)}
+          class:is-active={sourceFilter === 'all'}
+          onclick={() => (sourceFilter = 'all')}
         >
-          {opt.label}
+          全部分类
         </button>
-      {/each}
-    </div>
+        {#each SOURCE_OPTIONS as opt}
+          <button
+            type="button"
+            class="filter-chip"
+            class:is-active={sourceFilter === opt.value}
+            onclick={() => (sourceFilter = sourceFilter === opt.value ? 'all' : opt.value)}
+          >
+            {opt.label}
+          </button>
+        {/each}
+      </div>
 
-    <div class="search-wrap">
-      <span class="search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
-      <input
-        type="search"
-        class="search-input"
-        placeholder="搜索资料标题或文件名…"
-        bind:value={search}
-        aria-label="搜索课程资料"
-      />
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
+        <input
+          type="search"
+          class="search-input"
+          placeholder="搜索资料标题或文件名…"
+          bind:value={search}
+          aria-label="搜索课程资料"
+        />
+      </div>
     </div>
-  </div>
+  {/if}
 
   <!-- 资料列表 -->
   {#if loading}
     <div class="empty-box">正在加载课程资料…</div>
-  {:else if filteredMaterials.length === 0}
+  {:else if materials.length > 0 && filteredMaterials.length === 0}
     <div class="empty-box tile-card">
-      {#if materials.length === 0}
-        <p class="empty-title">本课程还没有学习资料</p>
-        <p class="empty-sub">上传教材 PDF、课堂讲义 PPTX、笔记或习题，或者从通用书架把已有文章关联进来。</p>
-        <div class="empty-actions">
-          <button type="button" class="btn btn-primary btn-sm" onclick={() => fileInputEl?.click()}>
-            <Icon name="upload" size={15} />
-            上传第一份资料
-          </button>
-          <button type="button" class="btn btn-sm" onclick={openLinkModal}>
-            <Icon name="library" size={15} />
-            从书架关联
-          </button>
-        </div>
-      {:else}
-        <p class="empty-title">没有符合当前筛选条件的资料</p>
-        <button
-          type="button"
-          class="btn btn-sm"
-          onclick={() => {
-            sourceFilter = 'all';
-            statusFilter = 'all';
-            search = '';
-          }}
-        ><Icon name="rotate" size={16} />
-          重置筛选条件
-        </button>
-      {/if}
+      <p class="empty-title">没有符合当前筛选条件的资料</p>
+      <button
+        type="button"
+        class="btn btn-sm"
+        onclick={() => {
+          sourceFilter = 'all';
+          statusFilter = 'all';
+          search = '';
+        }}
+      ><Icon name="rotate" size={16} />
+        重置筛选条件
+      </button>
     </div>
-  {:else}
+  {:else if materials.length > 0}
     <ul class="material-list">
       {#each filteredMaterials as item (item.id)}
         {@const st = effectiveStatus(item)}
@@ -538,7 +604,7 @@
             <div class="material-head">
               <span class="kind-badge">{KIND_LABELS[item.kind] ?? item.kind.toUpperCase()}</span>
               <span class="source-badge">{sourceLabel(src)}</span>
-              <span class="status-badge is-{st}">{statusLabel(st)}</span>
+              <span class="status-badge is-{st}" title="手动标记的学习状态">{statusLabel(st)}</span>
               {#if alignedCopyLabel(item)}
                 <span class="aligned-badge">{alignedCopyLabel(item)}</span>
               {/if}
@@ -566,15 +632,15 @@
                 <span class="meta-source" title={item.source}>{item.source}</span>
                 <span aria-hidden="true">·</span>
               {/if}
-              <span>{item.wordCount.toLocaleString()} 词</span>
+              <span>{materialCountLabel(item)}</span>
               <span aria-hidden="true">·</span>
-              <span>阅读进度 {prog}%</span>
+              <span>阅读记录：{readingRecordLabel(item)}</span>
               <span aria-hidden="true">·</span>
               <span>更新于 {formatRelativeTime(item.updatedAt)}</span>
             </div>
 
             <div class="item-progress" aria-hidden="true">
-              <div class="item-progress-fill is-{st}" style="width: {st === 'completed' ? 100 : prog}%"></div>
+              <div class="item-progress-fill is-{st}" style="width: {prog}%"></div>
             </div>
           </div>
 
@@ -593,7 +659,7 @@
                 {/each}
               </select>
 
-              <label class="sr-only" for="status-{item.id}">学习状态</label>
+              <label class="sr-only" for="status-{item.id}">手动标记的学习状态</label>
               <select
                 id="status-{item.id}"
                 class="field-select mini-select"
@@ -729,7 +795,7 @@
                 <div class="candidate-meta">
                   <span>{KIND_LABELS[cand.kind] ?? cand.kind}</span>
                   <span>·</span>
-                  <span>{cand.wordCount.toLocaleString()} 词</span>
+                  <span>{formatDisplayCount(candidateCounts[cand.id] ?? fallbackDisplayCount(cand.wordCount))}</span>
                   {#if cand.spaceId}
                     <span>·</span>
                     <span class="warn-text">将从原课程迁移</span>
@@ -774,6 +840,10 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .stats-banner.is-empty {
+    padding: 14px 18px;
   }
 
   .stats-top {
@@ -963,6 +1033,49 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .import-result {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .import-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .import-result-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .import-item-link {
+    padding: 3px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .import-item-link:hover {
+    border-color: var(--green-700);
+    color: var(--green-800);
+  }
+
+  .import-error {
+    justify-content: space-between;
+    align-items: flex-start;
   }
 
   .dismiss-btn {
@@ -1218,14 +1331,6 @@
     max-width: 440px;
     font-size: 13px;
     color: var(--ink-3);
-  }
-
-  .empty-actions {
-    margin-top: 16px;
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    flex-wrap: wrap;
   }
 
   /* Modal */

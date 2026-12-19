@@ -179,6 +179,11 @@
   let dictEnSenses = $derived(entry?.enSenses ?? []);
   let hasDictEn = $derived(dictEnSenses.length > 0 && entry?.enSource !== 'ai');
   let hasCachedAiEn = $derived(dictEnSenses.length > 0 && entry?.enSource === 'ai');
+  // Without AI and without dictionary English senses there is nothing to show in the
+  // simple-English box; hide it so the card carries one AI setup prompt, not two.
+  let showSimpleEnBox = $derived(
+    hasAi || hasDictEn || hasCachedAiEn || !!simpleEnText || !!simpleEnError || simpleEnLoading
+  );
 
   async function runSimpleEnglish(opts: {
     word: string;
@@ -551,7 +556,7 @@
       <p class="not-found">词库暂未收录 “{query}”。</p>
     {/if}
 
-    {#if !loading && headword.trim()}
+    {#if !loading && headword.trim() && showSimpleEnBox}
       <div class="simple-en-box" class:is-collapsed={!simpleEnEnabled}>
         <div class="simple-en-head">
           <span class="simple-en-title">
@@ -632,12 +637,7 @@
               {/each}
             </div>
           {:else if !hasAi}
-            <div class="simple-en-empty">
-              <span>还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后可自动补充英文释义。</span>
-              <button type="button" class="simple-en-setup-btn" onclick={onGoSettings}>
-                去设置
-              </button>
-            </div>
+            <p class="card-status">词典暂无英文释义。</p>
           {/if}
         {/if}
       </div>
@@ -694,7 +694,7 @@
         {/if}
       {:else}
         <div class="ai-setup-box">
-          <p class="ai-setup-text">还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后可以看这个词在句中的意思。</p>
+          <p class="ai-setup-text">还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后可以看这个词在句中的意思，并补充英文释义。</p>
           <button type="button" class="ai-setup-btn" onclick={onGoSettings}>去设置</button>
         </div>
       {/if}
@@ -702,19 +702,30 @@
   </div>
 
   {#if entry}
-    <button
-      type="button"
-      class="card-save-btn save-btn"
-      class:is-saved={saved}
-      class:is-pulsing={savePulse}
-      disabled={saving}
-      aria-pressed={saved}
-      title={saved ? '取消收藏 (S)' : '收藏到词本 (S)'}
-      onclick={toggleSave}
-    >
-      <Icon name={saved ? 'bookmark-filled' : 'bookmark'} size={15} />
-      <span>{saved ? '已收藏' : '收入词本'}</span>
-    </button>
+    <div class="card-save-row">
+      <button
+        type="button"
+        class="card-save-btn save-btn"
+        class:is-saved={saved}
+        class:is-pulsing={savePulse}
+        disabled={saving}
+        aria-pressed={saved}
+        title={saved ? '取消收藏 (S)' : '收藏到词本 (S)'}
+        onclick={toggleSave}
+      >
+        <Icon name={saved ? 'bookmark-filled' : 'bookmark'} size={15} />
+        <span>{saved ? '已收藏' : '收入词本'}</span>
+      </button>
+      {#if saved}
+        <a
+          class="card-vocab-link"
+          href="#/words"
+          title="去词本核对原句与语境"
+        >
+          去词本
+        </a>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -1051,8 +1062,7 @@
     color: var(--ink-2);
   }
 
-  .simple-en-error-row,
-  .simple-en-empty {
+  .simple-en-error-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1067,8 +1077,7 @@
     min-width: 0;
   }
 
-  .simple-en-retry-btn,
-  .simple-en-setup-btn {
+  .simple-en-retry-btn {
     flex-shrink: 0;
     font-size: 12px;
     font-weight: 600;
@@ -1079,8 +1088,7 @@
     transition: background-color var(--duration-fast) ease;
   }
 
-  .simple-en-retry-btn:hover,
-  .simple-en-setup-btn:hover {
+  .simple-en-retry-btn:hover {
     background: color-mix(in srgb, var(--green-500) 22%, var(--green-wash));
   }
 
@@ -1223,10 +1231,38 @@
     background: color-mix(in srgb, var(--green-500) 22%, var(--green-wash));
   }
 
-  .card-save-btn {
+  .card-save-row {
     margin-top: 12px;
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .card-vocab-link {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    background: var(--card);
+    color: var(--green-800);
+    font-size: 13px;
+    font-weight: 650;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .card-vocab-link:hover {
+    background: var(--green-wash);
+  }
+
+  .card-save-btn {
+    margin-top: 0;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-shrink: 0;
-    width: 100%;
     padding: 10px 14px;
     border: 0;
     border-radius: 10px;

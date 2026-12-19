@@ -1,6 +1,6 @@
 import { createEmptyCard, type Card } from 'ts-fsrs';
 import { db, fillMarked, wordTimestamp, type StoredWord } from './db';
-import { createSignal } from './events';
+import { createSignal, timelineChanged } from './events';
 import { nextUpdatedAt, type StoredSrsState } from './sync-types';
 import type { DictEntry, SavedWord, SrsState, WordContext } from './types';
 
@@ -57,7 +57,8 @@ function plainEntry(entry: DictEntry): DictEntry {
 
 export async function saveWord(entry: DictEntry, ctx: Omit<WordContext, 'addedAt'>): Promise<SavedWord> {
   const key = entry.word.toLowerCase();
-  const saved = await db.transaction('rw', db.words, db.wordTombstones, async () => {
+  let added = false;
+  const saved = await db.transaction('rw', [db.words, db.wordTombstones, db.timelineEvents], async () => {
     const existing = await db.words.get(key);
     const duplicate = existing?.contexts.some(context => context.sentence === ctx.sentence);
     const now = Date.now();
@@ -70,9 +71,17 @@ export async function saveWord(entry: DictEntry, ctx: Omit<WordContext, 'addedAt
     const lastMarkedAt = Math.max(now, (existing?.lastMarkedAt ?? 0) + 1);
     const stored: StoredWord = { ...saved, lastMarkedAt, updatedAt };
     await db.words.put(stored);
+    if (!existing) {
+      await db.timelineEvents.add({
+        id: crypto.randomUUID(), type: 'word_saved', title: '收藏生词 · ' + key,
+        entityId: key, createdAt: now
+      });
+      added = true;
+    }
     if (tombstone) await db.wordTombstones.delete(key);
     return stored;
   });
+  if (added) timelineChanged.emit();
   changed.emit();
   return publicWord(saved);
 }

@@ -3,6 +3,13 @@
   import CourseExamCard from './CourseExamCard.svelte';
   import { type ExamPlan } from '../../lib';
   import {
+    fallbackDisplayCount,
+    formatDisplayCount,
+    readingProgressForDisplay as readingProgress,
+    resolveDisplayCounts,
+    type DisplayCount
+  } from '../reader/materialText';
+  import {
     formatLocalDate,
     listArticles,
     listKnowledgePoints,
@@ -45,6 +52,7 @@
   }: Props = $props();
 
   let articles = $state<ArticleSummary[]>([]);
+  let displayCounts = $state<Record<string, DisplayCount>>({});
   let knowledge = $state<KnowledgePoint[]>([]);
   let calendar = $state<WeekCalendar | null>(null);
   let loading = $state(true);
@@ -106,6 +114,9 @@
       ]);
       if (seq !== loadSeq) return;
       articles = allArticles.filter((article) => article.spaceId === spaceId);
+      void resolveDisplayCounts(articles).then((map) => {
+        if (seq === loadSeq) displayCounts = map;
+      });
       knowledge = points;
       calendar = week;
       errorMsg = '';
@@ -152,10 +163,10 @@
 
   let nextMaterial = $derived(
     articles
-      .filter((article) => article.readability === 'ok' && article.studyStatus !== 'completed' && article.progress < 0.95)
+      .filter((article) => article.readability === 'ok' && article.studyStatus !== 'completed' && readingProgress(article) < 0.95)
       .sort((a, b) => {
-        const aStarted = a.progress > 0 ? 0 : 1;
-        const bStarted = b.progress > 0 ? 0 : 1;
+        const aStarted = readingProgress(a) > 0 ? 0 : 1;
+        const bStarted = readingProgress(b) > 0 ? 0 : 1;
         return aStarted - bStarted || b.updatedAt - a.updatedAt;
       })[0] ?? null
   );
@@ -199,10 +210,13 @@
           <button type="button" class="ov-link" onclick={() => onOpenTab('materials')}>全部资料</button>
         </header>
         {#if nextMaterial}
-          {@const pct = Math.round(clampProgress(nextMaterial.progress) * 100)}
+          {@const pct = Math.round(clampProgress(readingProgress(nextMaterial)) * 100)}
           <div class="continue-body">
             <h2>{nextMaterial.title}</h2>
-            <p>{nextMaterial.wordCount.toLocaleString()} 词{pct > 0 ? ` · 已学习 ${pct}%` : ' · 还未开始'}</p>
+            <p>
+              {formatDisplayCount(displayCounts[nextMaterial.id] ?? fallbackDisplayCount(nextMaterial.wordCount))}
+              {pct > 0 ? ` · 阅读位置 ${pct}%` : ' · 还未开始阅读'}
+            </p>
             <div class="ov-progress" aria-hidden="true">
               <i style="width: {pct}%"></i>
             </div>

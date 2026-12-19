@@ -1,17 +1,12 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  // C1 + C2: the first-run guide. Step one asks what the user needs most and gets them to a
-  // usable state in one move; step two offers to set up AI (skippable). Both steps can be skipped.
   import { onMount, tick } from 'svelte';
   import {
-    aiConfigured,
     createExamPlan,
     createSpace,
     listArticles,
-    onProvidersChanged,
     type ExamPlan
   } from '../../lib';
-  import AiSetup from '../settings/AiSetup.svelte';
   import { finishOnboarding, type OnboardingPath } from './onboarding';
 
   interface Props {
@@ -21,7 +16,7 @@
 
   let { onNavigate, onDone }: Props = $props();
 
-  type Step = 'choose' | 'course' | 'exam' | 'ai';
+  type Step = 'choose' | 'course' | 'exam';
 
   const KIND_OPTIONS: { id: ExamPlan['kind']; label: string }[] = [
     { id: 'quiz', label: '小测' },
@@ -38,9 +33,9 @@
   let courseName = $state('');
   let examKind = $state<ExamPlan['kind']>('final');
   let examDate = $state('');
+  let pendingCourse: { id: string; name: string } | undefined;
   let busy = $state(false);
   let error = $state('');
-  let aiReady = $state(aiConfigured());
 
   let dialogEl = $state<HTMLElement | null>(null);
 
@@ -54,11 +49,7 @@
       ? [...parent.children].filter((el) => el !== overlayEl && !el.hasAttribute('inert'))
       : [];
     for (const el of blocked) el.setAttribute('inert', '');
-    const unsub = onProvidersChanged(() => {
-      aiReady = aiConfigured();
-    });
     return () => {
-      unsub();
       for (const el of blocked) el.removeAttribute('inert');
     };
   });
@@ -74,15 +65,9 @@
     void focusStep();
   }
 
-  /** After step one: ask about AI only when it is not set up yet. */
-  function toAiStep() {
-    // Record the choice now: closing the window on the AI step must not lose it (C3 greeting).
-    if (path) finishOnboarding(path);
-    if (aiConfigured()) finish();
-    else go('ai');
-  }
-
   async function chooseRead() {
+    if (busy) return;
+    busy = true;
     path = 'read';
     try {
       const sample = (await listArticles()).find((a) => a.kind === 'sample');
@@ -90,7 +75,7 @@
     } catch {
       target = '/reading';
     }
-    toAiStep();
+    finish();
   }
 
   async function createCourse(event: SubmitEvent) {
@@ -104,10 +89,10 @@
     busy = true;
     error = '';
     try {
-      const space = await createSpace({ name });
+      const space = pendingCourse?.name === name ? pendingCourse : await createSpace({ name });
       path = 'course';
       target = `/spaces/${encodeURIComponent(space.id)}?tab=materials`;
-      toAiStep();
+      finish();
     } catch (err) {
       error = err instanceof Error ? err.message : '创建失败，请稍后再试。';
     } finally {
@@ -130,7 +115,9 @@
     busy = true;
     error = '';
     try {
-      const space = await createSpace({ name });
+      const space = pendingCourse?.name === name ? pendingCourse : await createSpace({ name });
+      // Retrying an interrupted plan save must not create another course.
+      pendingCourse = space;
       const kindLabel = KIND_OPTIONS.find((o) => o.id === examKind)?.label ?? '';
       const plan = await createExamPlan({
         title: `${name} ${kindLabel}`,
@@ -141,7 +128,7 @@
       });
       path = 'exam';
       target = `/exam/${encodeURIComponent(plan.id)}`;
-      toAiStep();
+      finish();
     } catch (err) {
       error = err instanceof Error ? err.message : '创建失败，请稍后再试。';
     } finally {
@@ -150,7 +137,7 @@
   }
 
   function finish() {
-    finishOnboarding(path);
+    finishOnboarding(path, target ?? undefined);
     onDone();
     if (target) onNavigate(target);
   }
@@ -158,9 +145,7 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || busy) return;
     event.preventDefault();
-    // Esc always means "not now": skip the choice, back out of a form, or leave the AI step.
-    if (step === 'choose') go('ai');
-    else if (step === 'ai') finish();
+    if (step === 'choose') finish();
     else go('choose');
   }
 </script>
@@ -178,27 +163,27 @@
     {#if step === 'choose'}
       <header class="head">
         <span class="brand">Learning OS</span>
-        <button type="button" class="skip" onclick={() => go('ai')}>跳过</button>
+        <button type="button" class="skip" onclick={finish} disabled={busy}>跳过</button>
       </header>
       <h2 id="onboarding-title">你现在最需要什么？</h2>
       <div class="paths">
-        <button type="button" class="path" data-autofocus onclick={() => void chooseRead()}>
+        <button type="button" class="path" disabled={busy} data-autofocus onclick={() => void chooseRead()}>
           <strong>读英文材料 <span aria-hidden="true">→</span></strong>
           <small>打开一篇示例文章，点一个词试试。</small>
         </button>
-        <button type="button" class="path" onclick={() => go('course')}>
+        <button type="button" class="path" disabled={busy} onclick={() => go('course')}>
           <strong>跟一门课 <span aria-hidden="true">→</span></strong>
           <small>填个课程名，把第一份资料拖进来。</small>
         </button>
-        <button type="button" class="path" onclick={() => go('exam')}>
+        <button type="button" class="path" disabled={busy} onclick={() => go('exam')}>
           <strong>快考试了 <span aria-hidden="true">→</span></strong>
-          <small>选好考试日期，从梳理考点开始。</small>
+          <small>选好考试日期，导入资料或添加习题。</small>
         </button>
       </div>
       <p class="note">只问这一次。选哪条都不影响其他功能，侧栏里随时都能去。</p>
     {:else if step === 'course'}
       <header class="head">
-        <button type="button" class="back" onclick={() => go('choose')}>‹ 返回</button>
+        <button type="button" class="back" disabled={busy} onclick={() => go('choose')}>‹ 返回</button>
       </header>
       <h2 id="onboarding-title">跟一门课</h2>
       <form class="form" onsubmit={createCourse} novalidate>
@@ -214,7 +199,7 @@
       <p class="note">考试日期和学习目标都可以以后再补。</p>
     {:else if step === 'exam'}
       <header class="head">
-        <button type="button" class="back" onclick={() => go('choose')}>‹ 返回</button>
+        <button type="button" class="back" disabled={busy} onclick={() => go('choose')}>‹ 返回</button>
       </header>
       <h2 id="onboarding-title">快考试了</h2>
       <form class="form" onsubmit={createExam} novalidate>
@@ -247,21 +232,7 @@
           {busy ? '正在创建…' : '创建并去备考'}
         </button>
       </form>
-      <p class="note">创建后会进入备考页，可以导入课程资料、填写考试范围，或直接开始诊断测试。不填范围默认整门课。</p>
-    {:else}
-      <header class="head">
-        <span class="brand">最后一步</span>
-      </header>
-      <h2 id="onboarding-title">配好 AI，就能边读边问、批改作文、出题诊断</h2>
-      <div class="ai">
-        <AiSetup onSaved={() => (aiReady = aiConfigured())} />
-      </div>
-      <button type="button" class="btn wide" class:btn-primary={aiReady} data-autofocus onclick={finish}>{#if aiReady}<Icon name="play" size={16} />{/if}
-        {aiReady ? '好了，开始吧' : '以后再说'}
-      </button>
-      <p class="note">
-        {aiReady ? '已经配好。' : '跳过也没关系：用到 AI 的地方会告诉你配好后能做什么，随时可以去「设置 › AI」。'}
-      </p>
+      <p class="note">创建后会进入备考页，可以导入课程资料、填写考试范围，或添加第一道题开始练习。不填范围默认整门课。</p>
     {/if}
   </div>
 </div>
@@ -425,10 +396,6 @@
     font-size: 12.5px;
     color: var(--ink-3);
     line-height: 1.6;
-  }
-
-  .ai :global(.tile-card) {
-    box-shadow: none;
   }
 
   @media (max-width: 520px) {

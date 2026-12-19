@@ -84,16 +84,29 @@
   let previewTasks = $derived(weekTasks.slice(0, 2));
   let knowledgeCount = $derived(stats?.knowledgeCount ?? 0);
   let weakCount = $derived(stats?.weakKnowledgeCount ?? 0);
+  let isEmptyCourse = $derived(
+    mastery <= 0 &&
+      knowledgeCount === 0 &&
+      (stats?.materialsTotal ?? 0) === 0 &&
+      (stats?.pendingTasksCount ?? 0) === 0 &&
+      (stats?.completedTasksCount ?? 0) === 0 &&
+      (stats?.flashcardsTotal ?? 0) === 0 &&
+      (stats?.openWrongQuestionsCount ?? 0) === 0 &&
+      weekTotal === 0 &&
+      plans.length === 0
+  );
 </script>
 
-<section class="course-status" aria-label="课程状态条">
-  <div class="mastery-card" aria-label={`综合掌握度 ${Math.round(mastery)}%`}>
-    <strong>{Math.round(mastery)}%</strong>
-    <span>综合掌握度</span>
-    <small>
-      {knowledgeCount} 个知识点{weakCount > 0 ? ` · ${weakCount} 个薄弱` : ''}
-    </small>
-  </div>
+<section class="course-status" class:is-blank={isEmptyCourse} aria-label="课程状态条">
+  {#if !isEmptyCourse}
+    <div class="mastery-card" aria-label={`综合掌握度 ${Math.round(mastery)}%`}>
+      <strong>{Math.round(mastery)}%</strong>
+      <span>综合掌握度</span>
+      <small>
+        {knowledgeCount} 个知识点{weakCount > 0 ? ` · ${weakCount} 个薄弱` : ''}
+      </small>
+    </div>
+  {/if}
 
   <div class="exam-slot">
     <CourseExamCard
@@ -121,7 +134,7 @@
       {/if}
     </span>
     <span class="week-sub">{weekTotal > 0 ? '点这里进入学习规划编辑页' : '本周还没有排任务'}</span>
-    <span class="week-bar" aria-hidden="true"><i style="width: {weekPct}%"></i></span>
+    <span class="week-bar" class:is-hidden={isEmptyCourse} aria-hidden="true"><i style="width: {weekPct}%"></i></span>
     {#if previewTasks.length > 0}
       <span class="week-tasks">
         {#each previewTasks as task (task.id)}
@@ -132,7 +145,9 @@
         {/each}
       </span>
     {/if}
-    <span class="week-open">打开规划 →</span>
+    {#if !isEmptyCourse}
+      <span class="week-open">打开规划 →</span>
+    {/if}
   </button>
 </section>
 
@@ -142,6 +157,29 @@
     grid-template-columns: 148px minmax(0, 1fr) 208px;
     gap: 14px;
     align-items: stretch;
+  }
+
+  /* Empty course: hide the zero mastery stat and fold the exam/task tools into one compact row. */
+  .course-status.is-blank {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 240px);
+    gap: 10px;
+  }
+
+  .course-status.is-blank .exam-slot :global(.exam-empty) {
+    padding: 10px 14px;
+  }
+
+  .course-status.is-blank .exam-slot :global(.exam-empty-copy span) {
+    display: none;
+  }
+
+  .course-status.is-blank .week-entry {
+    padding: 10px 14px;
+    gap: 3px;
+  }
+
+  .course-status.is-blank .week-bar.is-hidden {
+    display: none;
   }
 
   .mastery-card {
@@ -320,7 +358,8 @@
   }
 
   @media (max-width: 760px) {
-    .course-status {
+    .course-status,
+    .course-status.is-blank {
       grid-template-columns: minmax(0, 1fr);
     }
 

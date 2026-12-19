@@ -161,6 +161,29 @@ describe('parseMarkdown blocks & inline nodes', () => {
     }
   });
 
+  it('keeps table columns intact when math contains literal pipes (determinants / absolute values)', () => {
+    const md = [
+      '| 考点 | 必须掌握的要求 | 资料中的题型/例题 | 易错提醒 |',
+      '| --- | --- | --- | --- |',
+      '| 矩阵乘法与逆矩阵 | 能说明可逆的充要条件 $|A| \\neq 0$ | 与 $|B|$ 比较 | 先看 $\\left|A\\right|$ 与 \\(|C|\\) |'
+    ].join('\n');
+
+    const blocks = parseMarkdown(md);
+    expect(blocks).toHaveLength(1);
+    const table = blocks[0];
+    expect(table.type).toBe('table');
+    if (table.type === 'table') {
+      expect(table.rows[0]).toHaveLength(4);
+      expect(table.rows[0][1].some((node) => node.type === 'math' && node.raw === '|A| \\neq 0')).toBe(true);
+      expect(table.rows[0][2].some((node) => node.type === 'math' && node.raw === '|B|')).toBe(true);
+      const pitfall = table.rows[0][3];
+      expect(pitfall.some((node) => node.type === 'math' && node.raw === '\\left|A\\right|')).toBe(true);
+      expect(pitfall.some((node) => node.type === 'math' && node.raw === '|C|')).toBe(true);
+      const text = JSON.stringify(table.rows[0]);
+      expect(text).not.toContain('\\neq 0$ |');
+    }
+  });
+
   it('parses fenced code blocks (backtick & tilde) without interpreting inner syntax', () => {
     const md = [
       '```typescript',

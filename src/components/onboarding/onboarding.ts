@@ -9,6 +9,7 @@ export interface OnboardingState {
   /** The direction picked in step one; absent when the user skipped it or was never asked. */
   path?: OnboardingPath;
   at: number;
+  target?: string;
 }
 
 const KEY = 'lo.onboarding';
@@ -19,14 +20,21 @@ export function readOnboarding(): OnboardingState | null {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<OnboardingState> | null;
     if (!raw || raw.done !== true) return null;
     const path = raw.path && PATHS.has(raw.path) ? raw.path : undefined;
-    return { done: true, ...(path ? { path } : {}), at: typeof raw.at === 'number' ? raw.at : 0 };
+    return {
+      done: true,
+      ...(path ? { path } : {}),
+      ...(typeof raw.target === 'string' ? { target: raw.target } : {}),
+      at: typeof raw.at === 'number' ? raw.at : 0
+    };
   } catch {
     return null;
   }
 }
 
-export function finishOnboarding(path?: OnboardingPath): OnboardingState {
-  const state: OnboardingState = { done: true, ...(path ? { path } : {}), at: Date.now() };
+export function finishOnboarding(path?: OnboardingPath, target?: string): OnboardingState {
+  const state: OnboardingState = {
+    done: true, ...(path ? { path } : {}), ...(target ? { target } : {}), at: Date.now()
+  };
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {

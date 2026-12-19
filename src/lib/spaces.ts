@@ -332,9 +332,10 @@ export async function getSpaceStats(spaceId: string, now = Date.now()): Promise<
   let materialsCompleted = 0;
   let materialsInProgress = 0;
   for (const a of activeArticles) {
-    if (a.studyStatus === 'completed' || (a.studyStatus === undefined && a.progress >= 0.95)) {
+    // Reading position is independent of the manual status in the materials tab.
+    if (a.studyStatus === 'completed') {
       materialsCompleted++;
-    } else if (a.studyStatus === 'in_progress' || (a.studyStatus === undefined && a.progress > 0)) {
+    } else if (a.studyStatus === 'in_progress') {
       materialsInProgress++;
     }
   }

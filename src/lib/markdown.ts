@@ -1403,6 +1403,41 @@ function splitTableRow(line: string): string[] {
       i += ticks;
       continue;
     }
+    // A literal `|` inside math (e.g. determinant/absolute value `$|A| \neq 0$`)
+    // is math content, not a table column separator. Keep the whole math span.
+    if (ch === '$') {
+      if (trimmed[i + 1] === '$') {
+        const close = trimmed.indexOf('$$', i + 2);
+        if (close >= 0) {
+          cur += trimmed.slice(i, close + 2);
+          i = close + 2;
+          continue;
+        }
+      } else if (trimmed[i + 1] !== undefined && !/\s/.test(trimmed[i + 1])) {
+        const end = findInlineDollarEnd(trimmed, i + 1);
+        if (end > i + 1) {
+          cur += trimmed.slice(i, end + 1);
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    if (ch === '\\' && trimmed[i + 1] === '(') {
+      const end = findInlineParenMathEnd(trimmed, i + 2);
+      if (end > i + 2) {
+        cur += trimmed.slice(i, end + 2);
+        i = end + 2;
+        continue;
+      }
+    }
+    if (ch === '\\' && trimmed[i + 1] === '[') {
+      const close = trimmed.indexOf('\\]', i + 2);
+      if (close >= 0) {
+        cur += trimmed.slice(i, close + 2);
+        i = close + 2;
+        continue;
+      }
+    }
     if (ch === '|') {
       cells.push(cur.trim());
       cur = '';

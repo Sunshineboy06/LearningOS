@@ -285,8 +285,10 @@ describe('analytics overview & weekly report (F2)', () => {
 
     const overview = await getAnalyticsOverview(7, now);
     expect(overview.streakDays).toBe(10);
-    // art-bio-1 has explicit studyStatus='in_progress' even at progress 0.92, so only art-bio-2 counts as completed.
-    expect(overview.completedMaterialsCount).toBe(1);
+    // Neither an explicit in-progress state nor a 96% scroll position is a manual completion.
+    expect(overview.completedMaterialsCount).toBe(0);
+    await db.articleSummaries.update('art-bio-2', { studyStatus: 'completed' });
+    expect((await getAnalyticsOverview(7, now)).completedMaterialsCount).toBe(1);
 
     const spaceReport = await generateWeeklyReport(7, { spaceId: 'sp-bio', useAi: false, now });
     expect(spaceReport.wordsRead).toBe(450);

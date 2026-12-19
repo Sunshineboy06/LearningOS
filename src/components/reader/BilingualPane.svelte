@@ -964,7 +964,7 @@
     </div>
   </header>
 
-  {#if !hasUsableAi}
+  {#if !hasUsableAi && !bannerError}
     <div class="bp-notice is-warn" role="status">
       <span class="bp-notice-text">还没配好 AI。可以用账号登录，也可以自己填 API Key；已缓存的译文仍可离线查看，配好后即可开启实时流式翻译。</span>
       <button type="button" class="bp-notice-btn" onclick={() => goSettings('ai')}>
@@ -1041,7 +1041,7 @@
               <button type="button" class="retry-btn" onclick={() => void translateCurrentPage(true)}>
                 重试本页
               </button>
-              {#if bannerNeedsSettings}
+              {#if bannerNeedsSettings && !bannerError}
                 <button type="button" class="retry-btn is-secondary" onclick={() => goSettings('ai')}>
                   去设置
                 </button>

@@ -40,7 +40,16 @@
   import BookCover from '../components/BookCover.svelte';
   import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import { isFileMaterial } from '../components/bookCover';
-  import { EXAM_LABELS, readingProgress } from '../components/format';
+  import { EXAM_LABELS } from '../components/format';
+  import {
+    displayCountFromBlocks,
+    fallbackDisplayCount,
+    formatDisplayCount,
+    readingProgressForDisplay as readingProgress,
+    resolveDisplayCounts,
+    type DisplayCount
+  } from '../components/reader/materialText';
+
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
@@ -81,12 +90,13 @@
   };
 
   const STUDY_STATUS_OPTIONS: { id: MaterialStudyStatus; label: string }[] = [
-    { id: 'not_started', label: '未学习' },
+    { id: 'not_started', label: '未标记' },
     { id: 'in_progress', label: '学习中' },
     { id: 'completed', label: '已学习' }
   ];
 
   let articles = $state<ArticleSummary[]>([]);
+  let displayCounts = $state<Record<string, DisplayCount>>({});
   let loadingList = $state(true);
   let accountAvail = $state(false);
   let accountUser = $state<AccountUser | null>(null);
@@ -195,22 +205,20 @@
     return spaces.find((s) => s.id === id)?.name ?? '未知课程';
   }
 
-  /** Three-state study status: explicit meta wins, otherwise inferred from reading progress. */
+  /** Manual study status only; reading progress is shown separately as a reading record. */
   function studyStatusOf(a: ArticleSummary): MaterialStudyStatus {
-    if (a.studyStatus) return a.studyStatus;
-    const p = readingProgress(a);
-    if (p >= 0.99) return 'completed';
-    if (p > 0 || (a.lastPage ?? 1) > 1) return 'in_progress';
-    return 'not_started';
+    return a.studyStatus ?? 'not_started';
   }
 
   function studyStatusLabel(a: ArticleSummary): string {
     const status = studyStatusOf(a);
     if (status === 'completed') return '已学习';
-    if (status === 'in_progress') {
-      return a.lastPage && a.lastPage > 1 ? `学习中 · 第 ${a.lastPage} 页` : '学习中';
-    }
-    return '未学习';
+    if (status === 'in_progress') return '学习中';
+    return '未标记';
+  }
+
+  function materialCountLabel(a: ArticleSummary): string {
+    return formatDisplayCount(displayCounts[a.id] ?? fallbackDisplayCount(a.wordCount));
   }
 
   function alignedCopyLabel(a: ArticleSummary): string | null {
@@ -292,6 +300,9 @@
     articles = articleList;
     stats = homeStats;
     loadingList = false;
+    void resolveDisplayCounts(articleList).then((map) => {
+      displayCounts = map;
+    });
 
     savedFormSet = await savedForms();
     await pickContinue(articleList.filter(a => a.role === 'english-reading' && a.readability === 'ok'));
@@ -586,6 +597,12 @@
     if (pct >= 99) return '已读完';
     return `读到 ${pct}%`;
   }
+
+  let continueCount = $derived(
+    continueArticle
+      ? displayCountFromBlocks(continueArticle.wordCount, continueArticle.blocks)
+      : null
+  );
 
   function handleQuickPaste(e: ClipboardEvent) {
     const text = e.clipboardData?.getData('text/plain') ?? '';
@@ -1001,7 +1018,7 @@
             <option value={opt.id}>{opt.label}</option>
           {/each}
         </select>
-        <label class="sr-only" for="filter-study-status">按学习状态筛选</label>
+        <label class="sr-only" for="filter-study-status">按手动标记状态筛选</label>
         <select id="filter-study-status" bind:value={filterStudyStatus}>
           <option value="">全部状态</option>
           {#each STUDY_STATUS_OPTIONS as opt (opt.id)}
@@ -1081,7 +1098,7 @@
 
             <div class="badges">
               {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
-              <span class={`badge st-${status}`}>{studyStatusLabel(article)}</span>
+              <span class={`badge st-${status}`} title="手动标记的学习状态">{studyStatusLabel(article)}</span>
               {#if alignedCopyLabel(article)}
                 <span class="badge is-aligned">{alignedCopyLabel(article)}</span>
               {/if}
@@ -1094,8 +1111,8 @@
             </div>
 
             <div class="meta">
-              <span>{article.wordCount.toLocaleString()} 词</span>
-              <span>{progressLabel(readingProgress(article))}</span>
+              <span>{materialCountLabel(article)}</span>
+              <span>阅读位置：{progressLabel(readingProgress(article))}</span>
             </div>
             <div class="bar" aria-hidden="true">
               <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
@@ -1167,7 +1184,7 @@
               <div class="continue-progress">
                 <div class="bar continue-bar" aria-hidden="true"><i style="width: {pct}%"></i></div>
                 <span>
-                  {continueArticle.wordCount.toLocaleString()} 词{continueMode === 'continue' ? `，已读 ${pct}%` : continueMode === 'again' ? '，已读完' : ''}
+                  {continueCount ? formatDisplayCount(continueCount) : `${continueArticle.wordCount.toLocaleString()} 词`}{continueMode === 'continue' ? `，阅读位置 ${pct}%` : continueMode === 'again' ? '，已读完' : ''}
                 </span>
               </div>
             </div>

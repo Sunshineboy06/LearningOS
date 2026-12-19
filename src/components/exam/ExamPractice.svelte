@@ -32,15 +32,32 @@
   import QuestionInput from './QuestionInput.svelte';
 
   type Stage = 'diagnose' | 'drill' | 'mock';
+  interface AutoAction {
+    id: number;
+    kind: 'start' | 'resume-diagnose' | 'resume-mock';
+    count?: number;
+  }
   interface Props {
     plan: ExamPlan;
     stage: Stage;
     spaceName: Record<string, string>;
+    includeUnassigned?: boolean;
+    autoAction?: AutoAction | null;
+    onAutoActionHandled?: (id: number) => void;
     onOpenSpace: (id: string, tab?: string) => void;
     onGoSettings: () => void;
   }
 
-  let { plan, stage, spaceName, onOpenSpace, onGoSettings }: Props = $props();
+  let {
+    plan,
+    stage,
+    spaceName,
+    includeUnassigned = $bindable(false),
+    autoAction = null,
+    onAutoActionHandled,
+    onOpenSpace,
+    onGoSettings
+  }: Props = $props();
 
   // Records written by the W1 core carry the plan id; the base types do not declare it.
   type Tagged = { examPlanId?: string };
@@ -49,9 +66,11 @@
   let drillQueue = $state<ExamDrillItem[]>([]);
   let resumeDiag = $state<DiagnosticSession | null>(null);
   let resumeMock = $state<MockExam | null>(null);
-  let includeUnassigned = $state(false);
   let error = $state('');
   let ready = $state(aiReady());
+  let loaded = $state(false);
+  let refreshSeq = 0;
+  let handledActionId = 0;
 
   // ---- generating questions ----
   let generating = $state(false);
@@ -93,28 +112,42 @@
 
   const opts = () => ({ includeUnassigned });
 
+  function clampQuestionCount(value: number, max: number, fallback: number): number {
+    const safeMax = Math.max(1, max);
+    const n = Number.isFinite(value) ? Math.round(value) : fallback;
+    return Math.max(1, Math.min(safeMax, n));
+  }
+
+  let effectiveDiagCount = $derived(overview ? clampQuestionCount(diagCount, overview.questionCount, 8) : Math.max(1, Math.round(diagCount) || 8));
+  let effectiveMockCount = $derived(overview ? clampQuestionCount(mockCount, overview.questionCount, 10) : Math.max(1, Math.round(mockCount) || 10));
+
   async function refresh() {
+    const seq = ++refreshSeq;
+    const planId = plan.id;
+    loaded = false;
+    ready = aiReady();
     try {
-      const planId = plan.id;
       const [ov, queue, diags, exams] = await Promise.all([
         getExamPracticeOverview(planId, opts()),
         stage === 'drill' ? getExamDrillQueue(planId, opts()) : Promise.resolve([] as ExamDrillItem[]),
         stage === 'diagnose' ? Promise.all(plan.spaceIds.map((id) => listDiagnosticSessions(id))) : Promise.resolve([]),
         stage === 'mock' && plan.spaceIds[0] ? listExams(plan.spaceIds[0]) : Promise.resolve([] as MockExam[])
       ]);
-      if (planId !== plan.id) return;
+      if (seq !== refreshSeq || planId !== plan.id) return;
       overview = ov;
       drillQueue = queue;
       resumeDiag = diags.flat().find((s) => (s as Tagged).examPlanId === planId && s.status === 'in_progress' &&
         s.answers.length < s.targetQuestionCount) ?? null;
       resumeMock = exams.find((e) => (e as Tagged).examPlanId === planId && e.status !== 'submitted') ?? null;
       if (ov.questionCount > 0) {
-        diagCount = Math.min(diagCount, ov.questionCount);
-        mockCount = Math.min(mockCount, ov.questionCount);
+        diagCount = clampQuestionCount(diagCount, ov.questionCount, Math.min(8, ov.questionCount));
+        mockCount = clampQuestionCount(mockCount, ov.questionCount, Math.min(10, ov.questionCount));
       }
       error = '';
     } catch (err) {
-      error = err instanceof Error ? err.message : '加载练习数据失败';
+      if (seq === refreshSeq) error = err instanceof Error ? err.message : '加载练习数据失败';
+    } finally {
+      if (seq === refreshSeq) loaded = true;
     }
   }
 
@@ -140,6 +173,36 @@
   $effect(() => {
     void currentStage;
     return () => untrack(() => { mode = 'idle'; genAbort?.abort(); });
+  });
+
+  // A start/resume request from the plan page (after adding the first question or picking
+  // "继续上次诊断"): wait until the scope statistics and stored papers are loaded first.
+  $effect(() => {
+    const act = autoAction;
+    if (!act || act.id === handledActionId) return;
+    if (!loaded || !overview || overview.questionCount === 0) return;
+    if (act.kind === 'start') {
+      if (mode !== 'idle' || busy) return;
+      handledActionId = act.id;
+      untrack(() => {
+        onAutoActionHandled?.(act.id);
+        void startDiag(act.count);
+      });
+    } else if (act.kind === 'resume-diagnose') {
+      if (!resumeDiag) return;
+      handledActionId = act.id;
+      untrack(() => {
+        onAutoActionHandled?.(act.id);
+        void resumeDiagnostic();
+      });
+    } else if (act.kind === 'resume-mock') {
+      if (!resumeMock) return;
+      handledActionId = act.id;
+      untrack(() => {
+        onAutoActionHandled?.(act.id);
+        void continueMock();
+      });
+    }
   });
 
   async function loadQuestions() {
@@ -202,12 +265,15 @@
     shownAt = Date.now();
   }
 
-  async function startDiag() {
+  async function startDiag(maxQuestions?: number) {
     if (busy) return;
     busy = true;
     error = '';
     try {
-      const out = await startExamDiagnostic(plan.id, { ...opts(), maxQuestions: diagCount });
+      const available = overview?.questionCount ?? effectiveDiagCount;
+      const wanted = maxQuestions ?? effectiveDiagCount;
+      const count = clampQuestionCount(wanted, available, effectiveDiagCount);
+      const out = await startExamDiagnostic(plan.id, { ...opts(), maxQuestions: count });
       diagSession = out.session;
       diagQuestion = out.nextQuestion;
       diagDone = false;
@@ -320,7 +386,7 @@
     error = '';
     try {
       const assembled = await assembleExamMock(plan.id, {
-        ...opts(), questionCount: mockCount, durationMinutes: mockMinutes, examType: 'mock'
+        ...opts(), questionCount: effectiveMockCount, durationMinutes: mockMinutes, examType: 'mock'
       });
       await openMock(assembled);
     } catch (err) {
@@ -474,20 +540,33 @@
           {/if}
         </div>
       {/if}
-      <div class="v-actions">
-        <button type="button" class="btn btn-primary" disabled={busy} onclick={startDiag}>
-          <Icon name="brain" size={15} />{overview.latestDiagnostic ? '再诊断一轮' : '开始诊断'}
-        </button>
-        <label class="inline-field">题数
-          <input type="number" min="1" max={overview.questionCount} bind:value={diagCount} />
-        </label>
-        {#if resumeDiag}
-          <button type="button" class="btn btn-sm btn-ghost" onclick={resumeDiagnostic}><Icon name="play" size={16} />
-            继续上次没做完的（{resumeDiag.answers.length}/{resumeDiag.targetQuestionCount}）
+      {#if resumeDiag}
+        <div class="v-actions">
+          <button type="button" class="btn btn-primary" disabled={busy} onclick={resumeDiagnostic}>
+            <Icon name="play" size={15} />继续上次诊断（{resumeDiag.answers.length}/{resumeDiag.targetQuestionCount}）
           </button>
-        {/if}
-      </div>
-      <p class="v-hint">自适应出题：答对变难、答错变易，做完会标出范围里哪些课堂、哪些知识点最薄弱。</p>
+          <label class="inline-field">题数
+            <input type="number" min="1" max={overview.questionCount} bind:value={diagCount} />
+          </label>
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void startDiag()}>
+            重新开始一轮（{effectiveDiagCount} 题）
+          </button>
+        </div>
+      {:else}
+        <div class="v-actions">
+          <button type="button" class="btn btn-primary" disabled={busy} onclick={() => void startDiag()}>
+            <Icon name="brain" size={15} />{overview.latestDiagnostic ? '再诊断一轮' : '开始诊断'}（{effectiveDiagCount} 题）
+          </button>
+          <label class="inline-field">题数
+            <input type="number" min="1" max={overview.questionCount} bind:value={diagCount} />
+          </label>
+        </div>
+      {/if}
+      {#if overview.questionCount === 1}
+        <p class="v-hint">范围内只有 1 道题，先试做熟悉流程；不会据此给出薄弱点结论。</p>
+      {:else}
+        <p class="v-hint">自适应出题：答对变难、答错变易，做完会标出范围里哪些课堂、哪些知识点最薄弱。</p>
+      {/if}
     {:else if overview && stage === 'drill'}
       {#if drillQueue.length === 0}
         <div class="v-empty">
@@ -514,13 +593,20 @@
         {@const m = overview.latestMock}
         <div class="last"><p>上次模考 {when(m.submittedAt)}：<strong>{m.score}</strong> / {m.totalPoints} 分</p></div>
       {/if}
+      {#if resumeMock}
+        <div class="v-actions">
+          <button type="button" class="btn btn-primary" disabled={busy} onclick={continueMock}>
+            <Icon name="exam" size={16} />继续没交卷的那套
+          </button>
+          <span class="v-hint">答案已自动保存，可以接着做。</span>
+        </div>
+      {/if}
       <div class="mock-form">
         <label class="inline-field">题量<input type="number" min="1" max={overview.questionCount} bind:value={mockCount} /></label>
         <label class="inline-field">时长（分钟）<input type="number" min="5" max="300" step="5" bind:value={mockMinutes} /></label>
-        <button type="button" class="btn btn-primary" disabled={busy} onclick={startMock}><Icon name="award" size={15} />组卷并开始计时</button>
-        {#if resumeMock}
-          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={continueMock}><Icon name="exam" size={16} />继续没交卷的那套</button>
-        {/if}
+        <button type="button" class={resumeMock ? 'btn btn-sm' : 'btn btn-primary'} disabled={busy} onclick={startMock}>
+          <Icon name="award" size={15} />{resumeMock ? `重新组一套（${effectiveMockCount} 题）` : `组卷并开始计时（${effectiveMockCount} 题）`}
+        </button>
       </div>
       <p class="v-hint">从范围内的题里组卷，错题优先，{plan.spaceIds.length > 1 ? '几门课的题会混在一起，' : ''}时间到自动交卷。</p>
     {/if}
@@ -544,10 +630,14 @@
           <h3>诊断完成</h3>
           {#if diagResult}
             <p>答对 <strong>{diagResult.correctCount}</strong> / {diagResult.totalQuestions}，正确率 <strong>{diagResult.accuracy}%</strong></p>
-            {#if diagResult.weakAreas.length}
-              <p>薄弱知识点：{diagResult.weakAreas.map((w) => `${w.name}（${w.accuracy}%）`).join('、')}</p>
+            {#if diagResult.totalQuestions > 1}
+              {#if diagResult.weakAreas.length}
+                <p>薄弱知识点：{diagResult.weakAreas.map((w) => `${w.name}（${w.accuracy}%）`).join('、')}</p>
+              {/if}
+              {#each diagResult.suggestions as s (s)}<p class="v-hint">{s}</p>{/each}
+            {:else}
+              <p class="v-hint">这只做了 1 道题，先当作试做熟悉流程；多练几道后才会统计薄弱点。</p>
             {/if}
-            {#each diagResult.suggestions as s (s)}<p class="v-hint">{s}</p>{/each}
           {/if}
           <div class="v-actions"><button type="button" class="btn btn-primary" onclick={closeRunner}><Icon name="back" size={16} />回到诊断概览</button></div>
         </div>

@@ -10,6 +10,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import {
     AiError,
+    aiConfigured,
     continueAlignedTranslation,
     countWords,
     detectBilingualDirection,
@@ -72,6 +73,7 @@
   } from '../components/reader/alignedInline';
   import type { AnchorRect } from '../components/WordCard.svelte';
   import { setReadRatio } from '../components/format';
+  import { canRecordDwellRead, readingUnitsFromBlocks, setReadRatioV2 } from '../components/reader/materialText';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import { readerChatDefaultOpen } from '../components/companionPref';
 
@@ -111,7 +113,10 @@
   const MAX_LINE_HEIGHT = 2.2;
   const FONT_FAMILY_KEY = 'lo.readerFont';
 
-  const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.';
+  // v2: blocks count as read only after a real scroll (or in short single-screen articles after
+  // the dwell); legacy partial keys came from counting the first screen on open.
+  const READ_BLOCKS_KEY_PREFIX = 'lo.readBlocks.v2.';
+  const SAMPLE_HINT_DISMISSED_KEY = 'lo.reader.sampleHintDismissed';
   const DWELL_MS = 1500;
   const DEFAULT_FONT_SIZE = 19;
   const MIN_FONT_SIZE = 16;
@@ -145,6 +150,26 @@
       // Ignore storage errors
     }
   }
+
+  function loadSampleHintDismissed(): boolean {
+    try {
+      return localStorage.getItem(SAMPLE_HINT_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function dismissSampleHint() {
+    if (sampleHintDismissed) return;
+    sampleHintDismissed = true;
+    try {
+      localStorage.setItem(SAMPLE_HINT_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  let sampleHintDismissed = $state(loadSampleHintDismissed());
 
   function loadFontSize(): number {
     try {
@@ -695,6 +720,9 @@
   let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
   let courseChat = $state(false);
   let rightOpen = $state(false);
+  let sampleHintVisible = $derived(
+    article?.kind === 'sample' && !focusMode && !cardOpen && !courseMode && !sampleHintDismissed
+  );
   let recallRequest = $state<{ id: number; text: string; page?: number; blockIndex?: number } | null>(null);
   let recallRequestId = 0;
   // Enter every material with the floating bars open; the first meaningful reading scroll folds
@@ -1908,7 +1936,12 @@
         (!!loaded.spaceId && (!summary || backLabel === '课程' || backLabel === '课堂'));
       bilingualOn = !courseMode && loadFlag('bilingualOn', false);
       courseChat = !!loaded.spaceId || courseMode;
-      rightOpen = loadFlag(courseChat ? 'courseChat' : 'englishChat', readerChatDefaultOpen());
+      // No explicit choice: keep the chat pane folded until AI is configured, so an
+      // unconfigured reader is not squeezed by an empty assistant panel.
+      rightOpen = loadFlag(
+        courseChat ? 'courseChat' : 'englishChat',
+        readerChatDefaultOpen() && aiConfigured()
+      );
       mobileDrawer = 'none';
       article = loaded;
       loading = false;
@@ -1974,9 +2007,6 @@
       }
       progressRestored = true;
       persistLocation(currentPage, loaded.progress);
-      if (loaded.studyStatus !== 'completed' && (loaded.lastPage ?? 0) > 0) {
-        void setStudyStatus('in_progress');
-      }
       if (!courseMode) await refreshSavedHighlights();
       if (exercisesAvailable) void loadExercisesSection();
     }).catch(() => {
@@ -2014,9 +2044,13 @@
     if (!current || !rootEl || !progressRestored) return;
 
     const targetId = current.id;
+    // Reading ratio follows display units (characters for Chinese, words for English);
+    // reading log still reports English word counts.
+    const unitCounts = readingUnitsFromBlocks(current.blocks);
+    const computedTotal = unitCounts.reduce((sum, w) => sum + w, 0);
     const blockWordCounts = current.blocks.map((b) => countWords(b.text));
-    const computedTotal = blockWordCounts.reduce((sum, w) => sum + w, 0);
-    const totalWords = current.wordCount > 0 ? current.wordCount : computedTotal;
+    const computedWordTotal = blockWordCounts.reduce((sum, w) => sum + w, 0);
+    const totalWords = current.wordCount > 0 ? current.wordCount : computedWordTotal;
 
     // 1. Scroll restoration state (kept separate from reading statistics)
     let scrollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2043,15 +2077,25 @@
       return Math.min(1, Math.max(0, window.scrollY / maxScroll));
     }
 
-    // 2. Viewport dwell reading tracker (1.5s dwell with block bottom in viewport)
+    // 2. Viewport dwell reading tracker (1.5s dwell with block bottom in viewport).
+    // A scrollable article must be scrolled before first-screen blocks count as read:
+    // merely opening it must not report 43% progress. A short article that fits one
+    // screen has no scroll to make, so its visible blocks can count after the dwell.
     const readBlocks = loadReadBlocks(targetId, current.blocks.length, current.progress);
     let reportedWords = 0;
     for (const idx of readBlocks) {
       reportedWords += blockWordCounts[idx] ?? 0;
     }
     if (reportedWords > totalWords) reportedWords = totalWords;
-    const readBlockWords = () => [...readBlocks].reduce((n, i) => n + (blockWordCounts[i] ?? 0), 0);
-    if (computedTotal > 0) setReadRatio(targetId, readBlockWords() / computedTotal);
+    const readBlockUnits = () => [...readBlocks].reduce((n, i) => n + (unitCounts[i] ?? 0), 0);
+    const persistReadRatio = (ratio: number) => {
+      setReadRatio(targetId, ratio);
+      setReadRatioV2(targetId, ratio);
+    };
+    if (computedTotal > 0) persistReadRatio(readBlockUnits() / computedTotal);
+    const needsScrollToCount = () =>
+      document.documentElement.scrollHeight - window.innerHeight > 24;
+    let hasUserScrolled = current.progress > 0.001;
 
     const blockEls = new Map<number, HTMLElement>();
     for (const el of rootEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
@@ -2084,7 +2128,7 @@
       if (readBlocks.has(idx)) return;
       readBlocks.add(idx);
       persistReadBlocks(targetId, readBlocks);
-      if (computedTotal > 0) setReadRatio(targetId, readBlockWords() / computedTotal);
+      if (computedTotal > 0) persistReadRatio(readBlockUnits() / computedTotal);
 
       if (totalWords <= 0 || reportedWords >= totalWords) return;
       const blockWords = blockWordCounts[idx] ?? 0;
@@ -2133,12 +2177,14 @@
         cur.timer = null;
         cur.startedAt = null;
         if (document.hidden || !isBlockBottomInViewport(el)) return;
+        if (!canRecordDwellRead({ hasUserScrolled, scrollable: needsScrollToCount() })) return;
         markBlockRead(idx);
       }, waitMs);
     }
 
     function evaluateBlocks(candidateIndices: Iterable<number>) {
       if (document.hidden) return;
+      if (!canRecordDwellRead({ hasUserScrolled, scrollable: needsScrollToCount() })) return;
       for (const idx of candidateIndices) {
         if (readBlocks.has(idx)) {
           clearBlockDwell(idx);
@@ -2195,6 +2241,9 @@
     }
 
     function onScroll() {
+      if (!hasUserScrolled && (window.scrollY > 8 || document.documentElement.scrollTop > 8)) {
+        hasUserScrolled = true;
+      }
       if (cardOpen && activeRange) {
         const rect = activeRange.getBoundingClientRect();
         if (rect.bottom < 0 || rect.top > window.innerHeight) {
@@ -2769,6 +2818,7 @@
     if (!article) return;
     lastLookupViaKeyboard = viaKeyboard;
 
+    if (article.kind === 'sample') dismissSampleHint();
     const range = document.createRange();
     range.setStart(node, start);
     range.setEnd(node, end);
@@ -3388,7 +3438,7 @@
   };
 
   const STUDY_LABELS: Record<MaterialStudyStatus, string> = {
-    not_started: '未学习',
+    not_started: '未标记',
     in_progress: '学习中',
     completed: '已学习'
   };
@@ -4463,6 +4513,14 @@
                   <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
                 {/if}
               </div>
+              {#if sampleHintVisible}
+                <div class="sample-lookup-hint" role="note">
+                  <span class="sample-hint-icon" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
+                  <span class="sample-hint-text">点一个词看释义</span>
+                  <span class="sample-hint-sub">收藏后可去词本核对原句</span>
+                  <button type="button" class="sample-hint-dismiss" onclick={dismissSampleHint}>知道了</button>
+                </div>
+              {/if}
               {#if article.kind === 'pdf' && !pdfData}
                 <div class="original-note" role="note">
                   <span>这份 PDF 的原件不在本机，现在显示的是提取出来的文字，上下标、公式和版式可能不准确。</span>
@@ -6892,6 +6950,51 @@
     margin: 10px 0 0;
     font-size: 12.5px;
     color: var(--green-800);
+  }
+
+  .sample-lookup-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 0 22px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    background: color-mix(in srgb, var(--green-wash) 72%, var(--card));
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .sample-hint-icon {
+    display: inline-flex;
+    color: var(--green-700);
+  }
+
+  .sample-hint-text {
+    font-weight: 650;
+    color: var(--green-800);
+  }
+
+  .sample-hint-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .sample-hint-dismiss {
+    margin-left: auto;
+    padding: 3px 9px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .sample-hint-dismiss:hover {
+    border-color: var(--rule-strong);
+    color: var(--ink);
   }
 
   .kb-hint {

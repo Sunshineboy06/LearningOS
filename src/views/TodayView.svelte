@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
-  import { onboardingDirection } from '../components/onboarding/onboarding';
+  import { onboardingDirection, readOnboarding } from '../components/onboarding/onboarding';
   import {
     markAirIntroPlayed,
     notifyAirIntroDone,
@@ -116,12 +116,16 @@
     readingArticle: ArticleSummary | null;
     readingPage?: number;
     task?: StudyTask;
+    firstCourse?: { id: string; name: string; empty: boolean };
+    firstExam: boolean;
+    firstRead: boolean;
     exam?: {id:string; title:string; days:number};
   }
 
   const name = nickname();
   const period = greetingPeriod(new Date().getHours());
-  let greeting = $state(initialGreeting(localDateStr(), period));
+  let greeting = $state('今天想学点什么？');
+  let starting = $state(true);
   let greetingStarted = false;
 
   let loading = $state(true);
@@ -199,7 +203,19 @@
 
       const lastLocation = getLastLearningLocation();
       unavailable = articles.filter(a => a.readability === 'missing-original');
-      const readingArticle = pickReadingArticle(articles.filter(a => a.progress < 0.98 && a.readability === 'ok'), lastLocation);
+      const choice = readOnboarding();
+      // Only the first day prioritizes the chosen path over normal scheduling.
+      const fresh = choice && choice.at <= Date.now() && Date.now() - choice.at < 86_400_000 ? choice : null;
+      const course = fresh?.path === 'course'
+        ? spaces.find(s => fresh.target === '/spaces/' + encodeURIComponent(s.id) + '?tab=materials') : undefined;
+      const firstCourse = course?.status === 'active'
+        ? { id: course.id, name: course.name, empty: !articles.some(a => a.spaceId === course.id) }
+        : undefined;
+      const firstRead = fresh?.path === 'read';
+      const readable = articles.filter(a => a.readability === 'ok' && a.studyStatus !== 'completed' &&
+        (a.progress < 0.98 || a.id === lastLocation?.articleId) &&
+        (a.kind !== 'sample' || firstRead || lastLocation?.articleId === a.id || a.progress > 0));
+      const readingArticle = pickReadingArticle(readable, lastLocation);
       const tasks = (await Promise.all(spaces.map(s => listStudyTasks(s.id)))).flat();
       if (seq !== loadSeq) return;
       const end = new Date();
@@ -209,11 +225,23 @@
         .sort((a,b) => (a.dueDate || 'z').localeCompare(b.dueDate || 'z'))[0];
       const upcoming = plans.filter(p => p.date >= todayStr).sort((a,b) =>
         (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
-      if (!greetingStarted && greetingEnabled()) {
+      const chosenExam = fresh?.path === 'exam'
+        ? upcoming.find(p => fresh.target === '/exam/' + encodeURIComponent(p.id)) : undefined;
+      const next = chosenExam ?? upcoming[0];
+      const exam = next ? {id:next.id, title:next.title, days:daysUntil(next.date,todayStr)!} : undefined;
+      const hasActivity = !!(lastLocation?.articleId || home.savedCount || home.dueCount || flashcardsDue || task ||
+        articles.some(a => a.progress > 0 || (!a.builtIn && a.kind !== 'sample')));
+      starting = !hasActivity && !exam && !firstCourse;
+      if (chosenExam && exam) greeting = exam.days ? '距离' + exam.title + '还有 ' + exam.days + ' 天。' : '今天是' + exam.title + '。';
+      else if (firstCourse?.empty) greeting = firstCourse.name + '已建好，添加第一份资料吧。';
+      else if (firstRead && home.savedCount === 1) greeting = '第一个单词已经收好了，继续读下去吧。';
+      else if (!hasActivity) greeting = '今天想学点什么？';
+      else if (!greetingStarted) greeting = initialGreeting(todayStr, period);
+      if (hasActivity && !fresh?.path && !greetingStarted && greetingEnabled()) {
         greetingStarted = true;
         const last = articles.find(a => a.id === lastLocation?.articleId) ??
           articles.filter(a => a.progress > 0).sort((a,b) => b.updatedAt - a.updatedAt)[0];
-        const next = upcoming[0];
+
         void import('../components/generateGreeting').then(m => m.generateGreeting({
           day: todayStr, name, period, weekday: WEEKDAYS[new Date().getDay()],
           due: home.dueCount + flashcardsDue,
@@ -224,7 +252,7 @@
       }
       data = {
         task,
-        exam: upcoming[0] ? {id:upcoming[0].id, title:upcoming[0].title, days:daysUntil(upcoming[0].date,todayStr)!} : undefined,
+        exam, firstExam: !!chosenExam, firstCourse, firstRead,
         home,
         flashcardsDue,
         lastLocation,
@@ -275,20 +303,26 @@
     const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
     const due = home.dueCount + flashcardsDue;
     const result: Action[] = [];
-    if (exam && exam.days >= 0 && exam.days <= 14) result.push({
+    const course = data.firstCourse;
+    if (course && (course.empty || !book)) result.push({
+      title: course.name, label: course.empty ? '添加第一份资料' : '查看课程资料', icon: course.empty ? 'upload' : 'library',
+      open: () => onOpenSpace(course.id, 'materials'), warm: onPreloadSpaces });
+    if (exam && exam.days >= 0 && (data.firstExam || exam.days <= 14)) result.push({
       title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
       label: '继续备考', icon: 'exam', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
     });
     if (due) result.push({ title: '待复习 ' + due + ' 项', label: '开始复习', icon: 'review', open: onGoReview, warm: onPreloadReview });
     const read: Action | null = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
       label: '继续阅读', icon: 'library', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
+    if (data.firstRead && read) result.unshift(read);
     if (!result.length) result.push(read || { title:'从一篇文章或一份讲义开始', label:'导入第一份资料', icon:'upload', open:()=>onNavigate('/reading') });
     const question = digest?.revisit[0];
     if (question) result.push({title:'这几个问题，现在能独立讲清楚吗？',label:'试着讲讲', icon:'question',
       open:()=>onNavigate('/footprints?inquiry=' + encodeURIComponent(question.id))});
     if (task) result.push({title:'本周任务 · ' + task.title, label:'打开任务', icon:'calendar', open:()=>onOpenSpace(task.spaceId,'plan'), warm:onPreloadSpaces});
     if (read && result[0] !== read) result.push(read);
-    if (!due && result.length < 4) result.push({title:'暂无到期复习',label:'查看复习',icon:'review',open:onGoReview,warm:onPreloadReview});
+    if (data.firstRead && home.savedCount) result.push({title:'词本 · 已收藏 ' + home.savedCount + ' 词',
+      label:'查看词本',icon:'library',open:()=>onNavigate('/words')});
     return result.slice(0,4);
   });
 </script>
@@ -381,7 +415,7 @@
     <p aria-busy="true">正在加载今天的学习安排…</p>
   {:else}
     <section class="next tile-card">
-      <h2>接着来</h2>
+      <h2>{starting ? '从这里开始' : '接着来'}</h2>
       {#each actions as action, i}
         <div class="action" class:lead={i === 0}>
           <span>{action.title}</span>

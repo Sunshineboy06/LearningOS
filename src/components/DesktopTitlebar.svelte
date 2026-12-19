@@ -68,7 +68,7 @@
         clearHideTimer();
         return;
       }
-      const barHeight = barEl?.getBoundingClientRect().height ?? 32;
+      const barHeight = barEl?.getBoundingClientRect().height ?? 24;
       if (revealed && e.clientY <= barHeight) {
         clearHideTimer();
         return;
@@ -152,7 +152,7 @@
   .titlebar {
     position: fixed;
     inset: 0 0 auto 0;
-    height: var(--titlebar-h, 32px);
+    height: 24px;
     z-index: 30;
     display: flex;
     align-items: stretch;
@@ -181,15 +181,16 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-left: 12px;
-    font-size: 12px;
+    gap: 7px;
+    padding-left: 10px;
+    font-size: 11.5px;
   }
+  .drag img { width: 14px; height: 14px; }
   .controls {
     display: flex;
   }
   .controls button {
-    width: 46px;
+    width: 44px;
     border: 0;
     background: transparent;
     color: inherit;

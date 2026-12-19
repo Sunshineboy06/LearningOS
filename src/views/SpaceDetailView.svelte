@@ -5,6 +5,7 @@
     aiConfigured,
     getSpace,
     getSpaceStats,
+    listArticles,
     listLessons,
     onArticlesChanged,
     onLessonsChanged,
@@ -108,6 +109,8 @@
   let stats = $state<SpaceStats | null>(null);
   let overallMastery = $state<number>(0);
   let lessonCount = $state(0);
+  let materialsTotal = $state(0);
+  let materialsCompleted = $state(0);
   let loading = $state(true);
   let recalculating = $state(false);
   let togglingFav = $state(false);
@@ -145,14 +148,17 @@
       plans = exams;
       space = sp;
 
-      const [st, masterySummary, lessons] = await Promise.all([
+      const [st, masterySummary, lessons, articles] = await Promise.all([
         getSpaceStats(currentId),
         runRecalc ? recalculateSpaceMastery(currentId) : Promise.resolve(null),
-        listLessons(currentId)
+        listLessons(currentId),
+        listArticles({ spaceId: currentId })
       ]);
       if (seq !== loadSeq) return;
       stats = st;
       lessonCount = lessons.length;
+      materialsTotal = articles.length;
+      materialsCompleted = articles.filter((item) => item.studyStatus === 'completed').length;
       overallMastery = masterySummary ? masterySummary.overallMastery : st.averageMastery;
     } finally {
       if (seq === loadSeq) loading = false;
@@ -308,7 +314,7 @@
         <details class="summary">
           <summary>课程数据与工具</summary>
           <div class="kpi-strip">
-            <span>资料 {stats.materialsCompleted} / {stats.materialsTotal}</span>
+            <span>资料 {materialsCompleted} / {materialsTotal}</span>
             <span>薄弱点 {stats.weakKnowledgeCount}</span>
             <span>待办 {stats.pendingTasksCount}</span>
             <span>到期闪卡 {stats.dueFlashcardsCount}</span>
@@ -366,8 +372,8 @@
           <span>{tab.label}</span>
           {#if tab.id === 'lessons' && lessonCount > 0}
             <span class="tab-badge">{lessonCount}</span>
-          {:else if tab.id === 'materials' && stats && stats.materialsTotal > 0}
-            <span class="tab-badge">{stats.materialsTotal}</span>
+          {:else if tab.id === 'materials' && materialsTotal > 0}
+            <span class="tab-badge">{materialsTotal}</span>
           {:else if tab.id === 'knowledge' && stats && stats.knowledgeCount > 0}
             <span class="tab-badge">{stats.knowledgeCount}</span>
           {/if}

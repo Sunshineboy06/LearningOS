@@ -941,11 +941,11 @@
     <section class="tile-card settings-card" aria-label="称呼与问候">
       <div class="field-group">
         <label class="field-label" for="nickname">怎么称呼你</label>
-        <input id="nickname" class="field-input" placeholder="默认：ice" autocomplete="nickname"
+        <input id="nickname" class="field-input" placeholder="可选" autocomplete="nickname"
           maxlength="12" bind:value={displayName}
           oninput={e => saveNickname(e.currentTarget.value)}
           onblur={() => displayName = saveNickname(displayName)} />
-        <p class="nickname-hint">初始默认称呼是 ice；想换名字直接改这里，留空会恢复为 ice，首页问候会跟着更新。</p>
+        <p class="nickname-hint">留空时，首页问候会省略称呼。</p>
       </div>
       <div class="greeting-setting">
         <div>

@@ -8,31 +8,41 @@
     generateExamSheet,
     getExamOutlineMaterial,
     getExamPlan,
+    getExamPracticeOverview,
+    listDiagnosticSessions,
     listExamPlans,
     listExamSheets,
+    listExams,
     listLessons,
     listSpaces,
     migrateSpaceExamDates,
     onExamPlansChanged,
+    onExamsChanged,
     onInquiriesChanged,
     onLessonsChanged,
     onNotesChanged,
+    onProvidersChanged,
     onSpacesChanged,
     previewSpaceExamMigration,
     updateExamPlan,
     type ArticleSummary,
+    type BankQuestion,
+    type DiagnosticSession,
     type ExamPlan,
     type ExamPlanStage,
+    type ExamPracticeOverview,
     type ExamScope,
     type ExamSheet,
     type ExamSheetKind,
     type Lesson,
+    type MockExam,
     type StudySpace
   } from '../lib';
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
   import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import ExamPractice from '../components/exam/ExamPractice.svelte';
+  import ExamStartEmpty from '../components/exam/ExamStartEmpty.svelte';
   import QuickExamForm from '../components/exam/QuickExamForm.svelte';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
@@ -78,7 +88,30 @@
     return Math.min(95, Math.max(1, Math.round(100 * (1 - Math.exp(-chars / 1400)))));
   }
   let openSheetId = $state<string | null>(null);
-  let showCompanion = $state(loadCompanionSidebarOpen('exam'));
+  let overview = $state<ExamPracticeOverview | null>(null);
+  let overviewLoading = $state(true);
+  let overviewError = $state('');
+  let includeUnassigned = $state(false);
+  let resumeDiag = $state<DiagnosticSession | null>(null);
+  let resumeMock = $state<MockExam | null>(null);
+  let autoAction = $state<{ id: number; kind: 'start' | 'resume-diagnose' | 'resume-mock'; count?: number } | null>(null);
+  let actionSeq = 0;
+  let aiReadyNow = $state(aiReady());
+
+  // Without an AI endpoint the companion stays collapsed by default; an explicit manual
+  // expand/collapse choice is still remembered, and the 问 AI button remains available.
+  function examSidebarInitialOpen(): boolean {
+    if (aiReady()) return loadCompanionSidebarOpen('exam');
+    try {
+      const raw = localStorage.getItem('lo.companion.examOpen');
+      if (raw === '1') return true;
+      if (raw === '0') return false;
+    } catch {
+      // Storage unavailable: keep collapsed when AI is not configured.
+    }
+    return false;
+  }
+  let showCompanion = $state(examSidebarInitialOpen());
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
     saveCompanionSidebarOpen('exam', next);
@@ -88,6 +121,12 @@
   $effect(() => {
     if (!hasPlan) return;
     return registerCompanionToggle(() => setCompanionOpen(!showCompanion));
+  });
+  $effect(() => {
+    const off = onProvidersChanged(() => {
+      aiReadyNow = aiReady();
+    });
+    return () => off();
   });
   let editing = $state(false);
   let sheetEl = $state<HTMLElement | null>(null);
@@ -116,41 +155,121 @@
     return Math.round((Date.parse(date) - Date.parse(todayStr)) / 86_400_000);
   }
 
+  let refreshSeq = 0;
+  let overviewSeq = 0;
+
+  async function refreshOverview(pid: string | undefined): Promise<ExamPracticeOverview | null> {
+    const seq = ++overviewSeq;
+    if (!pid) {
+      overview = null;
+      overviewError = '';
+      overviewLoading = false;
+      return null;
+    }
+    try {
+      const ov = await getExamPracticeOverview(pid, { includeUnassigned });
+      if (seq === overviewSeq) {
+        overview = ov;
+        overviewError = '';
+      }
+      return ov;
+    } catch (err) {
+      if (seq === overviewSeq) {
+        overview = null;
+        overviewError = err instanceof Error ? err.message : '加载范围内的题目统计失败';
+      }
+      return null;
+    } finally {
+      if (seq === overviewSeq) overviewLoading = false;
+    }
+  }
+
   async function refresh() {
+    const seq = ++refreshSeq;
     const [list, sp, preview] = await Promise.all([
       listExamPlans(),
       listSpaces(),
       planId ? Promise.resolve([]) : previewSpaceExamMigration()
     ]);
+    if (seq !== refreshSeq) return;
     plans = list;
     spaces = sp;
     migrationCandidates = preview;
     if (planId) {
       const p = (await getExamPlan(planId)) ?? null;
+      if (seq !== refreshSeq) return;
       plan = p;
       if (p) {
-        const [sc, sh, ls] = await Promise.all([
+        const [sc, sh, ls, diagLists, exams] = await Promise.all([
           collectExamScope(p.id).catch(() => null),
           listExamSheets(p.id),
-          listLessons()
+          listLessons(),
+          Promise.all(p.spaceIds.map((id) => listDiagnosticSessions(id).catch(() => [] as DiagnosticSession[]))),
+          p.spaceIds[0] ? listExams(p.spaceIds[0]).catch(() => [] as MockExam[]) : Promise.resolve([] as MockExam[])
         ]);
+        if (seq !== refreshSeq) return;
         scope = sc;
         sheets = sh;
         allLessons = ls;
+        type TaggedSession = DiagnosticSession & { examPlanId?: string };
+        type TaggedMock = MockExam & { examPlanId?: string };
+        resumeDiag =
+          diagLists
+            .flat()
+            .find(
+              (s) =>
+                (s as TaggedSession).examPlanId === p.id &&
+                s.status === 'in_progress' &&
+                s.answers.length < s.targetQuestionCount
+            ) ?? null;
+        resumeMock = exams.find((e) => (e as TaggedMock).examPlanId === p.id && e.status !== 'submitted') ?? null;
+        // An unfinished diagnostic/mock remembers whether its scope counted unassigned questions.
+        // On first load restore that choice so a lesson-limited exam can resume the same paper
+        // instead of falling back to the "add unassigned questions" prompt. When both exist,
+        // follow the current stage so one paper's scope never silently widens the other.
+        const activeResume =
+          p.stage === 'mock'
+            ? resumeMock
+            : p.stage === 'diagnose'
+              ? resumeDiag
+              : (resumeDiag ?? resumeMock);
+        if (loading && p.lessonIds.length > 0 && activeResume?.includeUnassigned) {
+          includeUnassigned = true;
+        }
         outlineMaterial = (await getExamOutlineMaterial(p.id).catch(() => undefined)) ?? null;
+        await refreshOverview(p.id);
       } else {
+        scope = null;
+        sheets = [];
         outlineMaterial = null;
+        overview = null;
+        overviewError = '';
+        overviewLoading = false;
+        resumeDiag = null;
+        resumeMock = null;
       }
     } else {
       plan = null;
       outlineMaterial = null;
+      overview = null;
+      overviewError = '';
+      overviewLoading = false;
+      resumeDiag = null;
+      resumeMock = null;
     }
-    loading = false;
+    if (seq === refreshSeq) loading = false;
   }
 
   $effect(() => {
     void planId;
     loading = true;
+    overviewLoading = true;
+    overview = null;
+    overviewError = '';
+    includeUnassigned = false;
+    autoAction = null;
+    resumeDiag = null;
+    resumeMock = null;
     editing = false;
     void refresh();
     // Questions, lessons and notes asked or written elsewhere change the scope counts; coalesce bursts.
@@ -164,6 +283,7 @@
     };
     const unsubs = [
       onExamPlansChanged(schedule),
+      onExamsChanged(schedule),
       onSpacesChanged(schedule),
       onInquiriesChanged(schedule),
       onLessonsChanged(schedule),
@@ -173,6 +293,15 @@
       for (const u of unsubs) u();
       if (timer) clearTimeout(timer);
     };
+  });
+
+  $effect(() => {
+    void planId;
+    void includeUnassigned;
+    untrack(() => {
+      if (!planId) return;
+      void refreshOverview(planId);
+    });
   });
 
   // Open the form once when arriving at #/exam?new (after courses have loaded), never again on refreshes.
@@ -195,25 +324,44 @@
     return map;
   });
   let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
-  let scopeEmpty = $derived(
-    !!plan &&
-      !plan.scopeText.trim() &&
-      (scope
-        ? scope.lessons.length +
-            scope.materials.length +
-            scope.notes.length +
-            scope.inquiries.length +
-            scope.wrongQuestions.length +
-            scope.weakPoints.length +
-            scope.marks.length ===
-          0
-        : true)
-  );
-
-  function openMaterials() {
-    if (plan?.spaceIds[0] && onOpenSpace) onOpenSpace(plan.spaceIds[0], 'materials');
-    else onNavigate('/spaces');
-  }
+  let hasScopeContent = $derived.by(() => {
+    if (!plan) return false;
+    if (plan.scopeText.trim()) return true;
+    if (outlineMaterial || sheets.length > 0) return true;
+    if (!scope) return false;
+    return (
+      scope.lessons.length +
+        scope.materials.length +
+        scope.notes.length +
+        scope.inquiries.length +
+        scope.wrongQuestions.length +
+        scope.weakPoints.length +
+        scope.marks.length >
+      0
+    );
+  });
+  let studyMaterialChars = $derived.by(() => {
+    if (!scope) return 0;
+    let n = 0;
+    for (const l of scope.lessons) n += (l.notesMarkdown ?? l.draftMarkdown ?? '').trim().length;
+    for (const note of scope.notes) n += (note.markdown ?? '').trim().length;
+    for (const q of scope.inquiries) n += (q.text ?? '').trim().length;
+    return n;
+  });
+  let hasStudyMaterial = $derived(studyMaterialChars >= 300);
+  let canAutoGenerate = $derived(aiReadyNow && hasStudyMaterial);
+  let showReadyBar = $derived.by(() => {
+    if (!plan || !overview || overview.questionCount === 0) return false;
+    if (plan.stage === 'outline' || plan.stage === 'final') return true;
+    if (plan.stage === 'drill' && (resumeDiag || resumeMock)) return true;
+    return false;
+  });
+  let showOutlineSection = $derived.by(() => {
+    if (!plan || !overview || overviewLoading) return false;
+    if (overview.questionCount > 0) return plan.stage === 'outline';
+    if (overview.unassignedCount > 0 && !includeUnassigned) return false;
+    return plan.stage === 'outline' && hasScopeContent;
+  });
 
   function openCreate() {
     showForm = true;
@@ -293,7 +441,51 @@
   }
 
   async function setStage(stage: ExamPlanStage) {
-    if (plan && plan.stage !== stage) await updateExamPlan(plan.id, { stage });
+    if (!plan || plan.stage === stage) return;
+    const updated = await updateExamPlan(plan.id, { stage });
+    if (updated) plan = updated;
+  }
+
+  function sendAutoAction(kind: 'start' | 'resume-diagnose' | 'resume-mock', count?: number) {
+    actionSeq += 1;
+    autoAction = { id: actionSeq, kind, count };
+  }
+
+  function handleAutoActionHandled(id: number) {
+    if (autoAction?.id === id) autoAction = null;
+  }
+
+  async function runBarAction(kind: 'start' | 'resume-diagnose' | 'resume-mock', countOverride?: number) {
+    if (!plan) return;
+    const targetStage: ExamPlanStage = kind === 'resume-mock' ? 'mock' : 'diagnose';
+    if (plan.stage !== targetStage) {
+      const updated = await updateExamPlan(plan.id, { stage: targetStage });
+      if (updated) plan = updated;
+      void refresh();
+    }
+    sendAutoAction(kind, kind === 'start' ? (countOverride ?? overview?.questionCount) : undefined);
+  }
+
+  async function includeUnassignedAndStart() {
+    if (!plan) return;
+    includeUnassigned = true;
+    const ov = await refreshOverview(plan.id);
+    const count = ov?.questionCount ?? 0;
+    if (count === 0) return;
+    await runBarAction('start', count);
+  }
+
+  async function handleQuestionSaved(_question: BankQuestion, _spaceId: string) {
+    if (!plan) return;
+    if (plan.lessonIds.length > 0) includeUnassigned = true;
+    if (plan.stage !== 'diagnose') {
+      const updated = await updateExamPlan(plan.id, { stage: 'diagnose' });
+      if (updated) plan = updated;
+    }
+    const ov = await refreshOverview(plan.id);
+    void refresh();
+    const count = ov?.questionCount ?? overview?.questionCount ?? 0;
+    if (count > 0) sendAutoAction('start', count);
   }
 
   async function makeSheet(kind: ExamSheetKind) {
@@ -431,61 +623,86 @@
       {/if}
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
-      {#if scopeEmpty && !editing}
-        <section class="exam-onboard" aria-label="开始准备这场考试">
-          <div class="exam-onboard-head">
-            <strong>开始准备这场考试</strong>
-            <span>按顺序做准备，也可以随时跳过前面的步骤</span>
-          </div>
-          <ol class="exam-onboard-steps">
+      {#if overviewLoading || (!overview && !overviewError)}
+        <p class="v-empty" role="status">正在统计范围内的题目…</p>
+      {:else if !overview}
+        <p class="alert alert-error" role="alert">{overviewError || '暂时无法统计范围内的题目。'}</p>
+        <div class="v-actions">
+          <button type="button" class="btn btn-sm" onclick={() => void refreshOverview(plan?.id)}>重试</button>
+        </div>
+      {:else if overview.questionCount === 0}
+        {#if overview.unassignedCount > 0 && !includeUnassigned}
+          <section class="exam-state-card" aria-label="纳入未归课堂的题目">
+            <div class="exam-state-copy">
+              <strong>题库里有 {overview.unassignedCount} 道题还没归到课堂</strong>
+              <p>这场考试限定了具体课堂，这些题暂时不算在范围内。要把它们一起算进来做诊断吗？</p>
+            </div>
+            <div class="v-actions">
+              <button type="button" class="btn btn-primary" onclick={() => void includeUnassignedAndStart()}>
+                <Icon name="play" size={15} />纳入并开始诊断（{overview.unassignedCount} 题）
+              </button>
+            </div>
+          </section>
+        {:else}
+          <ExamStartEmpty
+            {plan}
+            {spaces}
+            {spaceName}
+            aiReady={aiReadyNow}
+            {canAutoGenerate}
+            {hasStudyMaterial}
+            onOpenArticle={(id) => onOpenArticle(id)}
+            onOpenSpace={(id, tab) => onOpenSpace(id, tab)}
+            {onGoSettings}
+            onQuestionSaved={handleQuestionSaved}
+          />
+        {/if}
+      {:else}
+        {#if showReadyBar}
+          <section class="exam-next" aria-label="下一步">
+            <div class="exam-next-copy">
+              <strong>
+                {#if resumeDiag}上次诊断还有 {resumeDiag.targetQuestionCount - resumeDiag.answers.length} 题没做完
+                {:else if resumeMock}有一套模考还没交卷
+                {:else}范围内的题准备好了{/if}
+              </strong>
+              <span class="v-hint">
+                范围内共 {overview.questionCount} 道题{#if overview.openWrong} · {overview.openWrong} 道错题待练{/if}{#if overview.questionCount === 1} · 只有 1 道题，先试做熟悉流程{/if}
+              </span>
+            </div>
+            <div class="v-actions">
+              {#if resumeDiag}
+                <button type="button" class="btn btn-primary" onclick={() => void runBarAction('resume-diagnose')}>
+                  <Icon name="play" size={15} />继续上次诊断（{resumeDiag.answers.length}/{resumeDiag.targetQuestionCount}）
+                </button>
+              {:else if resumeMock}
+                <button type="button" class="btn btn-primary" onclick={() => void runBarAction('resume-mock')}>
+                  <Icon name="exam" size={15} />继续没交卷的模考
+                </button>
+              {:else}
+                <button type="button" class="btn btn-primary" onclick={() => void runBarAction('start')}>
+                  <Icon name="brain" size={15} />开始诊断（{overview.questionCount} 题）
+                </button>
+              {/if}
+            </div>
+          </section>
+        {/if}
+
+        <ol class="stages" aria-label="备考阶段">
+          {#each STAGES as s, i (s.id)}
+            {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
             <li>
-              <span class="onboard-n">1</span>
-              <div class="onboard-copy">
-                <strong>导入资料</strong>
-                <p>把教材、课件或往年试卷放进这门课的「资料」，之后的梳理和诊断都会用到。</p>
-              </div>
-              <button type="button" class="btn btn-sm" onclick={openMaterials}>
-                <Icon name="upload" size={14} />去课程导入资料
+              <button type="button" class="stage" class:is-current={s.id === plan.stage} class:is-done={i < idx} onclick={() => setStage(s.id)}>
+                <span class="stage-n">{i + 1}</span>
+                <span class="stage-label">{s.label}</span>
               </button>
             </li>
-            <li>
-              <span class="onboard-n">2</span>
-              <div class="onboard-copy">
-                <strong>划定考试范围</strong>
-                <p>写下老师划的章节和重点，或勾选要考的课堂；不填默认整门课。</p>
-              </div>
-              <button type="button" class="btn btn-sm" onclick={startEdit}>
-                <Icon name="pen" size={13} />填写考试范围
-              </button>
-            </li>
-            <li>
-              <span class="onboard-n">3</span>
-              <div class="onboard-copy">
-                <strong>开始复习</strong>
-                <p>还没资料也可以先做诊断测试，做完会标出薄弱点，再回到考点梳理。</p>
-              </div>
-              <button type="button" class="btn btn-sm btn-primary" onclick={() => void setStage('diagnose')}>
-                <Icon name="play" size={13} />开始诊断测试
-              </button>
-            </li>
-          </ol>
-        </section>
+          {/each}
+        </ol>
+        <p class="v-hint stage-hint">{STAGES.find((s) => s.id === plan!.stage)?.hint}</p>
       {/if}
 
-      <ol class="stages" aria-label="备考阶段">
-        {#each STAGES as s, i (s.id)}
-          {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
-          <li>
-            <button type="button" class="stage" class:is-current={s.id === plan.stage} class:is-done={i < idx} onclick={() => setStage(s.id)}>
-              <span class="stage-n">{i + 1}</span>
-              <span class="stage-label">{s.label}</span>
-            </button>
-          </li>
-        {/each}
-      </ol>
-      <p class="v-hint stage-hint">{STAGES.find((s) => s.id === plan!.stage)?.hint}</p>
-
-      {#if plan.stage === 'outline'}
+      {#if showOutlineSection}
         <section class="v-section">
           <h2 class="v-section-title">这学期在范围里留下的 <small>来自课堂、提问、错题和笔记</small></h2>
           {#if !scope}
@@ -510,20 +727,7 @@
                 </span></li>
             </ul>
             {#if scope.lessons.length + scope.inquiries.length + scope.wrongQuestions.length === 0}
-              <div class="scope-empty-box">
-                <p class="v-hint">范围里还几乎没有积累。可以先导入课程资料、划定范围，或者直接做一轮诊断测试。</p>
-                <div class="v-actions">
-                  <button type="button" class="btn btn-sm" onclick={openMaterials}>
-                    <Icon name="upload" size={14} />导入课程资料
-                  </button>
-                  <button type="button" class="btn btn-sm" onclick={startEdit}>
-                    <Icon name="pen" size={13} />填写考试范围
-                  </button>
-                  <button type="button" class="btn btn-sm btn-primary" onclick={() => void setStage('diagnose')}>
-                    <Icon name="play" size={13} />开始诊断测试
-                  </button>
-                </div>
-              </div>
+              <p class="v-hint">范围里还几乎没有积累。导入课程资料或写好课堂笔记后，考点梳理会更完整。</p>
             {/if}
           {/if}
           <div class="v-actions outline-actions">
@@ -564,7 +768,7 @@
             {/if}
           </div>
         </section>
-      {:else if plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock'}
+      {:else if overview && overview.questionCount > 0 && (plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock')}
         <section class="v-section">
           <h2 class="v-section-title">{STAGES.find((s) => s.id === plan!.stage)?.label}
             <small>{plan.lessonIds.length ? `只用范围内 ${plan.lessonIds.length} 节课堂的题` : '用所选课程全部课堂的题'}</small></h2>
@@ -575,12 +779,15 @@
               {plan}
               stage={plan.stage}
               {spaceName}
+              bind:includeUnassigned
+              {autoAction}
+              onAutoActionHandled={handleAutoActionHandled}
               onOpenSpace={(id, tab) => onOpenSpace(id, tab)}
               onGoSettings={() => onGoSettings('ai')}
             />
           {/if}
         </section>
-      {:else}
+      {:else if overview && overview.questionCount > 0}
         <section class="v-section">
           <h2 class="v-section-title">考前资料 <small>{aiReady() ? '有 AI 时由强推理模型撰写，没有时本地整理' : '没配 AI，按你的积累本地整理'}</small></h2>
           <ul class="v-list">
@@ -808,48 +1015,37 @@
   .mini-count.is-near { color: #9a4a17; background: #fdf0e6; border-color: transparent; }
   .past { margin-top: 28px; }
   .past summary { cursor: pointer; font-size: 13.5px; color: var(--ink-3); margin-bottom: 8px; }
-  .exam-onboard {
-    margin: 14px 0 18px;
-    padding: 16px 18px;
-    border-radius: 14px;
-    border: 1px solid color-mix(in srgb, var(--green-700) 22%, var(--rule));
-    background: color-mix(in srgb, var(--primary-wash, var(--green-wash)) 62%, var(--card));
-  }
-  .exam-onboard-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
-  .exam-onboard-head strong { font-size: 15px; color: var(--ink); }
-  .exam-onboard-head span { font-size: 12px; color: var(--ink-3); }
-  .exam-onboard-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .exam-onboard-steps li {
+  .exam-state-card {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    padding: 10px 0;
-    border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 14px 0 18px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
   }
-  .exam-onboard-steps li:first-child { border-top: 0; }
-  .onboard-n {
-    flex: none;
-    width: 24px;
-    height: 24px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--card);
-    border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
-    color: var(--green-800);
-    font-size: 12px;
-    font-weight: 700;
+  .exam-state-copy { min-width: 0; }
+  .exam-state-copy strong { display: block; font-size: 14.5px; color: var(--ink); }
+  .exam-state-copy p { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+  .exam-state-card .v-actions { margin: 0; }
+  .exam-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 12px 0 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
   }
-  .onboard-copy { flex: 1; min-width: 0; }
-  .onboard-copy strong { display: block; font-size: 13.5px; color: var(--ink); }
-  .onboard-copy p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
-  .exam-onboard-steps .btn { flex: none; }
-  .scope-empty-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--rule-strong, var(--rule)); background: var(--paper-2); }
-  .scope-empty-box .v-actions { margin-top: 10px; }
-  @media (max-width: 720px) {
-    .exam-onboard-steps li { flex-wrap: wrap; align-items: flex-start; }
-    .exam-onboard-steps .btn { margin-left: 36px; }
-  }
+  .exam-next-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .exam-next-copy strong { font-size: 14.5px; color: var(--ink); }
+  .exam-next .v-actions { margin: 0; }
   @media (max-width: 1000px) {
     .exam-layout.with-side { grid-template-columns: minmax(0, 1fr); }
     .exam-side { position: static; height: 520px; margin: 0 16px 24px; }

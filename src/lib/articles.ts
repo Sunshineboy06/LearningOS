@@ -352,6 +352,7 @@ export async function ensureSampleArticle(): Promise<void> {
   if (isBetaBuild()) {
     // A bundled convenience material must never block first paint or onboarding.
     await ensureSamplePdfArticle().catch(() => {});
+    await (await import('./beta-demo')).ensureBetaDemoData().catch(() => {});
   }
 }
 

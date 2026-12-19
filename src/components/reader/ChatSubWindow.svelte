@@ -379,7 +379,7 @@
     </div>
   {/if}
 
-  {#if !hasUsableAi}
+  {#if !hasUsableAi && !error}
     <div class="sub-notice is-warn" role="status">
       <span>还没配好 AI，可以在设置里配置后继续追问。</span>
       {#if onGoSettings}

@@ -82,6 +82,19 @@ describe('study spaces (R8)', () => {
     unsub();
   });
 
+  it('keeps the last reading position separate from manual course status', async () => {
+    const space = await createSpace({ name: '课程状态' });
+    await db.articleSummaries.add({
+      id: 'last-page', title: '一页讲义', kind: 'text', wordCount: 20, createdAt: 1, updatedAt: 1,
+      progress: 1, spaceId: space.id
+    });
+    expect(await getSpaceStats(space.id)).toMatchObject({
+      materialsTotal: 1, materialsCompleted: 0, materialsInProgress: 0
+    });
+    await db.articleSummaries.update('last-page', { studyStatus: 'completed' });
+    expect((await getSpaceStats(space.id)).materialsCompleted).toBe(1);
+  });
+
   it('aggregates space stats accurately while ignoring soft-deleted items', async () => {
     const space = await createSpace({ name: '数据结构', category: 'programming' });
     const now = Date.now();

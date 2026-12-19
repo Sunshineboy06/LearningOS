@@ -56,7 +56,7 @@
   // Desktop shell (Tauri): the window has no native frame, so we draw a title bar and reserve
   // its height for everything anchored to the top of the viewport via --titlebar-h.
   const desktopShell = isDesktopShell();
-  if (desktopShell) document.documentElement.style.setProperty('--titlebar-h', '32px');
+  if (desktopShell) document.documentElement.style.setProperty('--titlebar-h', '24px');
   // E1: below 900px the sidebar gives way to floating glass: a logo ball, a tool pill and a glass
   // scroll thumb. The breakpoint matches the @media (max-width: 900px) rules below.
   const COMPACT_QUERY = '(max-width: 900px)';
@@ -351,8 +351,21 @@
 
   let route = $state<Route>(initialRoute);
 
-  let readerOrigin = $state({ label: '书架', hash: '/reading' });
-  let directReader = $state(initialRoute.name === 'read');
+  function readerSource(source: Route) {
+    const labels: Partial<Record<Route['name'], string>> = {
+      'space-detail': '课程', lesson: '课堂', review: '复习', words: '词本', today: '今天',
+      english: '英语训练', exam: '备考', footprints: '足迹', search: '检索'
+    };
+    const label = labels[source.name];
+    return label ? { label, hash: routeToHash(source) } : { label: '书架', hash: '/reading' };
+  }
+
+  // Keep the origin on this history entry only. Pasted links retain direct-reader behavior.
+  const savedOrigin = initialRoute.name === 'read' && history.state?.article === initialRoute.id
+    && typeof history.state?.readerFrom === 'string' ? history.state.readerFrom : null;
+  let readerOrigin = $state(savedOrigin ? readerSource(parseHash('#' + savedOrigin)) : { label: '书架', hash: '/reading' });
+  let directReader = $state(initialRoute.name === 'read' && !savedOrigin);
+  let aiSetupOpen = $state(false);
   let privacyBackHash = $state('/settings');
   let dueTotal = $state(0);
   let unreadAlerts = $state(0);
@@ -858,14 +871,17 @@
 
   function commitRoute(next: Route) {
     moreDialog?.close();
-    if (next.name === 'read' && route.name !== 'read') {
+    aiSetupOpen = false;
+    if (next.name === 'read') {
+      const source = history.state?.article === next.id ? history.state.readerFrom : null;
+      if (typeof source === 'string') readerOrigin = readerSource(parseHash('#' + source));
+      else if (route.name !== 'read') readerOrigin = readerSource(route);
       directReader = false;
-      const ORIGIN_LABELS: Partial<Record<Route['name'], string>> = {
-        'space-detail': '课程', lesson: '课堂', review: '复习', words: '词本', today: '今天',
-        english: '英语训练', exam: '备考', footprints: '足迹', search: '检索'
-      };
-      const label = ORIGIN_LABELS[route.name];
-      readerOrigin = label ? { label, hash: routeToHash(route) } : { label: '书架', hash: '/reading' };
+      try {
+        history.replaceState({ ...history.state, article: next.id, readerFrom: readerOrigin.hash }, '');
+      } catch {
+        // Restricted webviews can still navigate using the in-memory origin.
+      }
     }
     if (route.name !== 'privacy' && next.name === 'privacy') {
       privacyBackHash = routeToHash(route);
@@ -951,6 +967,17 @@
   }
 
   function goToSettings(focus?: SettingsFocus) {
+    if (focus === 'ai' && route.name !== 'settings') {
+      const origin = route;
+      void import('./components/onboarding/existing').then(({ aiConfigured }) => {
+        if (origin !== route) return;
+        if (aiConfigured()) navigate('/settings?tab=ai');
+        else aiSetupOpen = true;
+      }).catch(() => {
+        if (origin === route) navigate('/settings?tab=ai');
+      });
+      return;
+    }
     navigate(focus ? `/settings?tab=${focus}` : '/settings');
   }
 
@@ -1097,7 +1124,10 @@
             waitForAirIntroDone(),
             new Promise<void>((resolve) => setTimeout(resolve, 2400))
           ]);
-          if (alive) onboardingModule = import('./components/onboarding/Onboarding.svelte');
+          if (alive && untrack(() => route.name) === 'today') {
+            markWhatsNewSeen();
+            onboardingModule = import('./components/onboarding/Onboarding.svelte');
+          }
           return;
         }
         let seen = '';
@@ -1164,6 +1194,7 @@
     };
 
     const onGlobalKeydown = (e: KeyboardEvent) => {
+      if (aiSetupOpen) return;
       if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         if (paletteOpen) {
@@ -1565,6 +1596,14 @@
       {#if paletteOpen}
         <button class="companion-hint" onclick={() => {paletteOpen = false; paletteModule = undefined;}}>快速跳转加载失败，点击关闭后重试</button>
       {/if}
+    {/await}
+  {/if}
+
+  {#if aiSetupOpen}
+    {#await import('./components/onboarding/ConnectAi.svelte') then module}
+      <module.default onClose={() => aiSetupOpen = false} />
+    {:catch}
+      <button class="companion-hint" onclick={() => aiSetupOpen = false}>连接面板加载失败，点击关闭</button>
     {/await}
   {/if}
 

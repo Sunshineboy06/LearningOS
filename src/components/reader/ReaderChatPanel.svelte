@@ -1577,7 +1577,7 @@
     {/if}
   </header>
 
-  {#if !hasUsableAi}
+  {#if !hasUsableAi && !errorBanner}
     <div class="notice-bar is-warn" role="status">
       <div class="notice-text">还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可边读边问。</div>
       <button type="button" class="notice-action" onclick={() => goSettings('ai')}>

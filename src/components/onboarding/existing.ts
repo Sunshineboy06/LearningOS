@@ -1,5 +1,4 @@
-// Loaded lazily by App: `hasUserConfiguredAi` pulls in the AI modules, which must stay out of the
-// first-load bundle. Only a user with no `lo.onboarding` record ever loads this.
+// Load AI checks only for first-run detection or an explicit request to configure AI.
 import { hasUserConfiguredAi, listArticles, listSpaces } from '../../lib';
 import type { ExistingData } from './onboarding';
 
@@ -11,3 +10,5 @@ export async function existingData(): Promise<ExistingData> {
     aiReady: hasUserConfiguredAi()
   };
 }
+
+export { aiConfigured } from '../../lib';

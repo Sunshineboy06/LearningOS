@@ -156,6 +156,8 @@ describe('CourseStatus', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('本周还没有排任务'));
     expect(document.querySelector('.week-entry')?.textContent).toContain('去排任务');
     expect(document.body.textContent).toContain('这门课还没有考试');
+    expect(document.querySelector('.course-status')?.classList.contains('is-blank')).toBe(true);
+    expect(document.querySelector('.mastery-card')).toBeNull();
 
     // Skipped tasks are ignored; a planner change refreshes the entry.
     api.listWeekCalendar.mockResolvedValue(calendar([task('t4', '跳过的事', 'skipped')]));
