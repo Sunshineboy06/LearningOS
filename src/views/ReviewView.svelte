@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import {
     dueFlashcardCount,
@@ -10,6 +11,7 @@
     reviewFlashcard,
     reviewWord,
     speakWord,
+    stopSpeaking,
     ttsSupported,
     type Flashcard,
     type Rating,
@@ -19,6 +21,7 @@
   import Icon from '../components/Icon.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
+  import VocabListStudy from '../components/VocabListStudy.svelte';
 
   interface Props {
     tab?: Tab;
@@ -37,6 +40,7 @@
   let wordDueTotal = $state(0);
   let cardDueTotal = $state(0);
   let loading = $state(true);
+  let view = $state<'card' | 'list'>('card');
   let revealed = $state(false);
   let submitting = $state(false);
   let reviewedWords = $state(0);
@@ -100,6 +104,8 @@
     void tab;
     revealed = false;
     reviewError = '';
+    view = 'card';
+    stopSpeaking();
   });
 
   // 「全部到期」先词后卡；其余 Tab 只看对应队列。
@@ -107,6 +113,21 @@
   let currentCard = $derived(
     tab === 'words' ? null : currentWord ? null : (cardQueue[0] ?? null)
   );
+
+  // A word card is read aloud once when it appears; switching cards or leaving stops it.
+  $effect(() => {
+    const word = view === 'card' && currentWord ? currentWord.word : undefined;
+    if (!word) return;
+    speakWord(word);
+    return () => stopSpeaking();
+  });
+
+  // Once the word list is finished, return to the card view (for knowledge flashcards or done state).
+  $effect(() => {
+    if (view === 'list' && !loading && wordQueue.length === 0) view = 'card';
+  });
+
+  onDestroy(() => stopSpeaking());
   let remaining = $derived(
     tab === 'words'
       ? wordQueue.length
@@ -169,7 +190,26 @@
     }
   }
 
+  async function rateListWord(word: string, rating: Rating) {
+    await reviewWord(word, rating);
+    reviewedWords += 1;
+    wordQueue = wordQueue.filter((w) => w.word !== word);
+    wordDueTotal = wordQueue.length;
+    cardDueTotal = cardQueue.length;
+    onReviewed();
+    if (wordQueue.length === 0 && cardQueue.length === 0) await refreshCounts();
+  }
+
+  function setView(next: 'card' | 'list') {
+    if (view === next) return;
+    stopSpeaking();
+    view = next;
+    revealed = false;
+    reviewError = '';
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
+    if (view === 'list') return;
     if (!currentWord && !currentCard) return;
     if (submitting || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
     const target = e.target as HTMLElement | null;
@@ -223,8 +263,29 @@
     {/each}
   </div>
 
+  {#if tab !== 'cards' && wordQueue.length > 0}
+    <div class="view-bar" role="group" aria-label="单词背诵方式">
+      <button
+        type="button"
+        class="btn btn-sm"
+        class:is-active={view === 'card'}
+        aria-pressed={view === 'card'}
+        onclick={() => setView('card')}
+      >卡片背诵</button>
+      <button
+        type="button"
+        class="btn btn-sm"
+        class:is-active={view === 'list'}
+        aria-pressed={view === 'list'}
+        onclick={() => setView('list')}
+      >列表背诵</button>
+    </div>
+  {/if}
+
   {#if loading}
     <p class="status-text">正在检查待复习内容…</p>
+  {:else if view === 'list' && tab !== 'cards' && wordQueue.length > 0}
+    <VocabListStudy words={wordQueue} onRate={rateListWord} emptyText="没有待复习的单词。" />
   {:else if currentWord}
     {#key `${currentWord.word}-${cardKey}`}
       <section class="review-card" aria-label="复习卡片">
@@ -467,7 +528,21 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 42px;
+    margin-bottom: 18px;
+  }
+
+  .view-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 26px;
+  }
+
+  .view-bar .btn.is-active {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+    font-weight: 650;
   }
 
   .tab-btn {

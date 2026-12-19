@@ -72,4 +72,28 @@ describe('LibraryView reading record and display counts', () => {
     const stored = (await listArticles()).find((item) => item.id === chinese.id);
     expect(stored?.wordCount).toBe(0);
   });
+
+  it('keeps non-English materials that are not attached to a course visible under 其他资料', async () => {
+    const material = await importText('这是一份暂未归属任何课程的中文材料。', '中文未归属材料');
+    expect((await listArticles()).find((item) => item.id === material.id)?.role).toBe('course-material');
+
+    app = mount(LibraryView, {
+      target: document.body,
+      props: {
+        onOpenArticle: vi.fn(),
+        onGoReview: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+
+    await vi.waitFor(
+      () => expect(document.querySelector('section[aria-label="其他资料"]')?.textContent).toContain('中文未归属材料'),
+      { timeout: 8000 }
+    );
+    const other = document.querySelector('section[aria-label="其他资料"]');
+    expect(other?.textContent).toContain('中文未归属材料');
+    const shelf = document.querySelector('section[aria-label="我的书架"]');
+    expect(shelf?.textContent).not.toContain('中文未归属材料');
+  });
 });

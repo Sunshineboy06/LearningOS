@@ -12,6 +12,8 @@
     RELEASE_NOTES
   } from './releaseNotes';
 
+  // In-app release notes show the latest version only; the full history lives on the official site.
+  const latestNote = RELEASE_NOTES[0];
   let copied = $state(false);
 
   async function copyEmail() {
@@ -72,21 +74,24 @@
     </div>
 
     <div class="about-panel">
-      <h3>更新说明</h3>
-      {#each RELEASE_NOTES as note (note.version)}
-        <details class="note" open={note.version === APP_VERSION}>
-          <summary>
-            <strong>{note.version}</strong>
-            <span>{note.title}</span>
-            <time>{note.date}</time>
-          </summary>
+      <h3>最新更新说明</h3>
+      {#if latestNote}
+        <div class="note is-open">
+          <div class="note-head">
+            <strong>{latestNote.version}</strong>
+            <span>{latestNote.title}</span>
+            <time>{latestNote.date}</time>
+          </div>
           <ul>
-            {#each note.items as item (item)}
+            {#each latestNote.items as item (item)}
               <li>{item}</li>
             {/each}
           </ul>
-        </details>
-      {/each}
+        </div>
+      {/if}
+      <a class="note-history" href={`${OFFICIAL_SITE}/changelog/`} target="_blank" rel="noopener noreferrer">
+        <Icon name="external" size={13} /> 查看历史更新日志
+      </a>
     </div>
   </div>
 </section>
@@ -198,19 +203,16 @@
     border-top: 1px solid var(--rule);
     padding-top: 8px;
   }
-  .note:first-of-type { border-top: 0; padding-top: 0; }
-  .note summary {
+  .note.is-open { border-top: 0; padding-top: 0; }
+  .note-head {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    cursor: pointer;
-    list-style: none;
     font-size: 13px;
     color: var(--ink-2);
   }
-  .note summary::-webkit-details-marker { display: none; }
-  .note summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-  .note summary time { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .note-head strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .note-head time { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
   .note ul {
     margin: 8px 0 4px;
     padding-left: 18px;
@@ -220,6 +222,18 @@
     line-height: 1.6;
     color: var(--ink-2);
   }
+  .note-history {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    margin-top: 2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--green-700);
+    text-decoration: none;
+  }
+  .note-history:hover { text-decoration: underline; }
   @media (max-width: 820px) {
     .about-grid { grid-template-columns: minmax(0, 1fr); }
   }

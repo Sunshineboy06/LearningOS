@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { listVoices, readAloud, setVoiceId, speakWord } from './tts';
+import { listVoices, readAloud, setVoiceId, speakWord, stopSpeaking } from './tts';
 
 class TestUtterance {
   voice?: SpeechSynthesisVoice;
@@ -150,4 +150,16 @@ it('ignores events from narration replaced by a word lookup', () => {
   expect(onEnd).not.toHaveBeenCalled();
   expect(controller.playing).toBe(false);
   expect(synth.speak).toHaveBeenCalledTimes(2);
+});
+
+it('stopSpeaking cancels the current utterance and ignores stale finish events', () => {
+  synth.voices = [natural];
+  const onEnd = vi.fn();
+  const controller = readAloud([{ type: 'p', text: 'First.' }], 0, { onEnd });
+  expect(controller.playing).toBe(true);
+  stopSpeaking();
+  expect(synth.cancel).toHaveBeenCalled();
+  finishUtterance(0);
+  expect(onEnd).not.toHaveBeenCalled();
+  expect(controller.playing).toBe(false);
 });

@@ -18,6 +18,8 @@ export interface Site {
   image?: string;
   /** Usually unreachable from mainland China without a proxy. */
   vpn?: boolean;
+  /** Verified representative video for a curated channel, shown under the description. */
+  proof?: string;
 }
 
 export interface SiteGroup {
@@ -261,6 +263,77 @@ export const SITE_GROUPS: SiteGroup[] = [
         levels: ['入门', '四级'],
         import: 'none',
         image: 'sites/elllo.jpg'
+      }
+    ]
+  },
+  {
+    id: 'bilibili',
+    title: 'B站英语频道',
+    desc: '在 B 站跟着 UP 主学英语：知识讲解、YouTube 搬运合集和 BBC 听力。以下每位 UP 主都至少有一条播放量 10 万+ 的视频（2026-12 核对）。',
+    sites: [
+      {
+        name: '英语兔',
+        url: 'https://space.bilibili.com/483162496',
+        desc: '从零讲透英语语法、音标和词汇，体系清楚、免费内容多。',
+        proof: '代表作《英语语法精讲合集》播放 4721.3 万',
+        levels: ['入门', '四级', '六级', '雅思托福'],
+        import: 'none'
+      },
+      {
+        name: 'TED官方精选',
+        url: 'https://space.bilibili.com/256724889',
+        desc: '搬运整理 TED-ED 知识动画，中英字幕，覆盖人文、历史和科普。',
+        proof: '《TED-ED 动画全系列（1-142 集）》播放 54.7 万',
+        levels: ['四级', '六级', '雅思托福'],
+        import: 'none'
+      },
+      {
+        name: '圣诞节南瓜灯',
+        url: 'https://space.bilibili.com/319176130',
+        desc: '大量 TED-ED 知识动画和 BBC 英语听力合集，适合沉浸式磨耳朵。',
+        proof: '《1000 集 TED-ED【中英 CC 字幕】》播放 1248.3 万',
+        levels: ['四级', '六级', '雅思托福'],
+        import: 'none'
+      },
+      {
+        name: 'YouTube外语大课堂',
+        url: 'https://space.bilibili.com/1068407669',
+        desc: '搬运整理 BBC 6 Minute English、英文播客和口语素材，带中英字幕。',
+        proof: '《BBC六分钟英语 - 6 Minute English - 中英字幕》播放 202.8 万',
+        levels: ['入门', '四级', '六级'],
+        import: 'none'
+      },
+      {
+        name: '飞岩App',
+        url: 'https://space.bilibili.com/238152886',
+        desc: '长期整理 BBC Learning English 听力合集，适合逐集精听和磨耳朵。',
+        proof: '《【BBC Learning English】【2024全集】6 Minute English》播放 101.2 万',
+        levels: ['入门', '四级', '六级'],
+        import: 'none'
+      },
+      {
+        name: 'Freedom__00',
+        url: 'https://space.bilibili.com/1436003887',
+        desc: '搬运 BBC Real Easy English、6 分钟英语等播客，适合入门听力。',
+        proof: '《BBC Real Easy English 真正简单的英语 系列播客 2024》播放 16.7 万',
+        levels: ['入门', '四级'],
+        import: 'none'
+      },
+      {
+        name: 'YouTube口语精选',
+        url: 'https://space.bilibili.com/454755309',
+        desc: '整理 YouTube 慢速英语播客、TED 演讲精读等口语和听力素材。',
+        proof: '《TED演讲/精读合集》播放 27.8 万；《慢速英语播客·精听版》22.3 万',
+        levels: ['入门', '四级', '六级'],
+        import: 'none'
+      },
+      {
+        name: 'TED光速单词',
+        url: 'https://space.bilibili.com/439465191',
+        desc: 'TED 科普、每日英语听力和词汇速记合集，适合搭配背单词使用。',
+        proof: '《65 集全 单词记忆课｜20000+ 词汇场景分类速记》播放 11.3 万',
+        levels: ['四级', '六级', '雅思托福'],
+        import: 'none'
       }
     ]
   },

@@ -9,6 +9,41 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/src/site.css">
   <script type="module" src="/src/site.js"></script>
+  <style>
+    .changelog-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .cl-count { font-size: 12.5px; color: var(--ink-2); }
+    .cl-btns { display: inline-flex; gap: 6px; }
+    .cl-btns button { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--rule); background: rgba(255,255,255,.66); color: var(--ink-2); font-size: 12px; font-weight: 650; transition: border-color .18s ease, color .18s ease, background-color .18s ease; }
+    .cl-btns button:hover { border-color: var(--brand); color: var(--brand-ink); background: #fff; }
+    .changelog-list { display: flex; flex-direction: column; gap: 12px; }
+    .cl-entry { border: 1px solid var(--rule); border-radius: 16px; background: rgba(255,255,255,.62); overflow: hidden; transition: border-color .18s ease, background-color .18s ease; }
+    .cl-entry[open] { background: rgba(255,255,255,.86); border-color: color-mix(in srgb, var(--brand) 34%, var(--rule)); }
+    .cl-entry summary { list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 15px 18px; cursor: pointer; }
+    .cl-entry summary::-webkit-details-marker { display: none; }
+    .cl-entry summary:hover .cl-title { color: var(--brand-ink); }
+    .cl-date { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+    .cl-version { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--brand-ink); padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--brand) 11%, transparent); white-space: nowrap; }
+    .cl-title { font-family: var(--font-display); font-size: 18px; line-height: 1.35; color: var(--ink); flex: 1 1 240px; transition: color .18s ease; }
+    .cl-brief { flex-basis: 100%; font-size: 13px; line-height: 1.65; color: var(--ink-2); margin-top: -2px; }
+    .cl-toggle { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--rule); background: #fff; color: var(--ink-2); margin-left: auto; transition: transform .2s ease, color .18s ease, border-color .18s ease; }
+    .cl-toggle::before { content: ''; width: 7px; height: 7px; border-right: 1.7px solid currentColor; border-bottom: 1.7px solid currentColor; transform: rotate(45deg) translateY(-1px); }
+    .cl-entry[open] .cl-toggle { transform: rotate(180deg); color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 45%, var(--rule)); }
+    .cl-body { padding: 2px 20px 18px; border-top: 1px solid color-mix(in srgb, var(--brand) 16%, var(--rule)); margin-top: 2px; }
+    .cl-body ul { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
+    .cl-body li { list-style: disc; font-size: 13.8px; line-height: 1.75; color: var(--ink-2); }
+    .cl-body li::marker { color: color-mix(in srgb, var(--brand) 55%, var(--ink-3)); }
+    .cl-body li strong { color: var(--ink); font-weight: 700; }
+    @media (max-width: 640px) {
+      .cl-entry summary { padding: 13px 14px; gap: 7px; }
+      .cl-title { font-size: 16px; flex-basis: 100%; order: 3; }
+      .cl-toggle { order: 2; }
+      .cl-brief { order: 4; }
+      .cl-body { padding: 2px 14px 15px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cl-entry, .cl-title, .cl-toggle, .cl-btns button { transition: none; }
+    }
+  </style>
 </head>
 <body data-page="changelog">
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -49,35 +84,84 @@
       <div class="wrap">
         <span class="eyebrow"><i></i>更新日志</span>
         <h1>更新日志</h1>
-        <p class="lede">每个版本的一句话说明，最新在前。桌面版会在启动后检查新版本，下载完成后由你确认安装。</p>
+        <p class="lede">每个版本的详细更新内容，最新在前。点开任意版本即可查看全部改动；应用内「关于」只显示最新一版，完整历史都在这里。</p>
       </div>
     </section>
 
     <section class="page-body">
       <div class="wrap">
         <div class="panel">
-          <table class="changelog-table">
-            <thead>
-              <tr><th scope="col">日期</th><th scope="col">版本</th><th scope="col">更新内容</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>2026-12-19</td>
-                <td>319.0.3</td>
-                <td>新用户体验与阅读体验修复：三条路径引导直达与按需 AI 配置、引导页标题栏可拖动与旧引导状态自动重看、课程首次导入自动打开、中文按字与阅读进度修正、精读文本公式排版、备考空态原地加题与往年卷、考点梳理自动落地课程资料、设置关于页官网与备案信息。</td>
-              </tr>
-              <tr>
-                <td>2026-12-18</td>
-                <td>319.0.2</td>
-                <td>记忆与伴学升级：辅助记忆系统（长期记忆、试着回忆 / 考考我、可调参数的示意图、共享教学策略）、问答引用与深究子窗口（三分屏）、上下文达模型窗口 50% 自动摘要、本机语音转文字与 AI 校对、多格式网页链接导入、阅读悬浮栏收齐与 PDF 玻璃滑块、每日自动签到、Ctrl+滚轮无级缩放、近黑深色模式与界面细节修复。</td>
-              </tr>
-              <tr>
-                <td>2026-12-18</td>
-                <td>319.0.1</td>
-                <td>第一版正式版：英语阅读与课程学习两条主线、足迹与备考，桌面版自动更新与官网下载。</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="changelog-toolbar">
+            <span class="cl-count">共 3 个版本 · 点击版本标题展开或收起详细改动</span>
+            <span class="cl-btns">
+              <button type="button" data-cl-open>展开全部</button>
+              <button type="button" data-cl-close>收起全部</button>
+            </span>
+          </div>
+          <div class="changelog-list">
+            <details class="cl-entry" open>
+              <summary>
+                <span class="cl-date">2026-12-19</span>
+                <span class="cl-version">319.0.3</span>
+                <span class="cl-title">新用户体验与阅读体验修复</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">三条路径引导直达与按需 AI 配置、常见新用户流程修正、精读文本公式排版与备考体验修复。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>引导与 AI 配置</strong>：首次引导改为选择方向后直接进入目标页，不再强制插入 AI 配置步骤；需要时在阅读或备考中按需打开配置，取消后仍停留原页并保留输入和阅读位置。</li>
+                  <li><strong>引导页与旧用户迁移</strong>：新人引导页标题栏支持拖动窗口、最大化和关闭；已有旧引导使用状态的用户升级后会重新看到一次改进后的三条路径引导，设置 › 关于也可随时「重新体验新人引导」（不改变课程、资料、笔记、词本、学习进度和 AI 配置）。</li>
+                  <li><strong>课程首次导入</strong>：空课首屏直接显示导入区，单文件成功自动打开，多文件提供「打开第一份」和列表，部分失败时保留失败原因；状态条在空课时收起零值信息。</li>
+                  <li><strong>阅读与排版</strong>：精读文本支持 LaTeX 公式排版（包括导入时被剥离定界符的公式）；首段首字下沉仅用于英文阅读文章，中文资料与课程材料不再放大首字。</li>
+                  <li><strong>阅读进度与首页引导</strong>：中文资料按字数显示；阅读位置与手动标记完成状态分开，未主动滚动不再误计 43%；示例文章首屏提供点词引导，未配置 AI 时默认收起问答栏，收藏后可一键去词本。</li>
+                  <li><strong>备考与考点梳理</strong>：备考页按可用题量显示真实操作：空库支持原地手动添加第一题并直接开始诊断，提供往年卷导入入口，范围与诊断入口去重；考点梳理支持自由首版、刷新换版式与跨科目沿用，并自动保存到课程资料。</li>
+                  <li><strong>新用户首日修复</strong>：今天页与足迹不再出现虚构的「刚才那道题」和默认昵称；引导后今天页直达所选方向。</li>
+                  <li><strong>关于页</strong>：设置 › 关于新增官网 learningos2026.xyz 与 ICP 备案、公安备案信息。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
+              <summary>
+                <span class="cl-date">2026-12-18</span>
+                <span class="cl-version">319.0.2</span>
+                <span class="cl-title">记忆与伴学升级</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">辅助记忆系统、问答引用与深究子窗口、本机语音转文字、多格式网页导入、阅读悬浮栏与深色模式等。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>辅助记忆与伴学</strong>：新增长期记忆、共享教学策略与可调参数本地 SVG 示意图；伴学默认开启（可在设置「伴学与回忆」关闭）；右侧新增「试着回忆」（线索 / 换个记法 / 遮词→提纲→独立复述 / 本地检查缺口 / 保存修正 / 三分钟回忆）与「考考我」收起答案一次一题；用户确认后才建 FSRS 卡并去重。</li>
+                  <li><strong>问答引用与深究子窗口</strong>：问答栏支持引用 AI 回答继续追问；选中回答文字可新开深究子窗口（左侧阅读、中间主问答、右侧子窗口三分屏），返回后选中文字保留标记，点击标记或「已深究」条目可重新打开已用子窗口；子窗口只引用选中片段，由你继续提问。</li>
+                  <li><strong>上下文自动摘要</strong>：问答上下文达到当前模型上下文窗口的 50% 时，自动把较早对话压缩成摘要继续回答，并在顶部提示；本地聊天记录不会被删除。</li>
+                  <li><strong>本机语音</strong>：边读边问、子窗口、伴学问答、英语写作/口语、知识笔记、回忆练习等输入框加入本机语音转文字（需安装本地语音转写功能包），支持 Ctrl+V 开始/结束（Ctrl+Shift+V 仍为普通粘贴）；默认对中文转写结果做 AI 同音字校对。</li>
+                  <li><strong>网页链接导入</strong>：桌面版支持直接输入网址读取网页、PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown 链接，旧浏览器版继续使用书签导入并补充说明。</li>
+                  <li><strong>阅读器</strong>：左侧悬浮栏收起/展开不再挤压正文和 PDF；进入阅读时悬浮窗默认展开，滑动阅读后统一收齐，左侧与右上收起状态同步；PDF 改为玻璃滑块滚动；去掉右侧多余留白和常驻 PDF 底部提示。</li>
+                  <li><strong>英语与备考空态</strong>：英语顶部导航放大「读 / 词 / 练」，「书架 / 发现」切换更醒目；词库改为按形近词组团展示，并支持输入页码一键跳转；备考新建考试后的空状态补上导入资料、划定范围和开始复习入口。</li>
+                  <li><strong>账号与签到</strong>：登录内置模型账号后，每天首次打开应用自动签到领取积分（WorkBuddy、Trae、CodeArts；企业账号除外），账号卡片同步显示签到结果。</li>
+                  <li><strong>深色模式</strong>：改为近黑夜色（#0f1419）背景、深灰面板与天青强调色（#7dd3fc），并优化深色模式下的页面显示。</li>
+                  <li><strong>缩放</strong>：桌面版支持 Ctrl + 鼠标滚轮在 80%–150% 之间连续无级缩放界面；设置中的界面缩放改为连续滑块与百分比显示。</li>
+                  <li><strong>界面与设置</strong>：开场动画恢复自动播放，首次引导在开场动画结束后出现；适配不同屏幕缩放；设置新增「关于」与更新说明、反馈邮箱与 GitHub 反馈入口；服务商、模型与思考方式选择改用统一的圆角菜单；回收站提升为设置单独分区，并在命令面板与设置顶部可直接进入。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
+              <summary>
+                <span class="cl-date">2026-12-18</span>
+                <span class="cl-version">319.0.1</span>
+                <span class="cl-title">第一版正式版</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">英语阅读与大学课程两条主线、足迹与备考，桌面版自动更新与官网下载。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li>第一版正式版：英语阅读与大学课程两条主线、足迹与备考。</li>
+                  <li>桌面自动更新与官网下载。</li>
+                </ul>
+              </div>
+            </details>
+          </div>
           <p class="muted" style="margin-top:18px">更早的内部版本没有单独发布记录；版本信息与下载页读取同一份 <code>latest.json</code>。</p>
         </div>
       </div>
@@ -129,5 +213,18 @@
       </div>
     </div>
   </footer>
+  <script>
+    (function () {
+      var list = document.querySelector('.changelog-list');
+      if (!list) return;
+      var entries = Array.prototype.slice.call(list.querySelectorAll('details'));
+      document.querySelectorAll('[data-cl-open]').forEach(function (button) {
+        button.addEventListener('click', function () { entries.forEach(function (entry) { entry.open = true; }); });
+      });
+      document.querySelectorAll('[data-cl-close]').forEach(function (button) {
+        button.addEventListener('click', function () { entries.forEach(function (entry) { entry.open = false; }); });
+      });
+    })();
+  </script>
 </body>
 </html>

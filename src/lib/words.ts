@@ -43,7 +43,7 @@ export function cardFromSrs(state: StoredSrsState): Card {
   };
 }
 
-function plainEntry(entry: DictEntry): DictEntry {
+export function plainEntry(entry: DictEntry): DictEntry {
   const enSenses = entry.enSenses?.map(({ pos, meaning }) => ({ pos, meaning }));
   // IndexedDB cannot clone the proxies Svelte uses for reactive state.
   return {

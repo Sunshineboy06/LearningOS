@@ -14,6 +14,7 @@ const LEVELS: readonly VocabLevel[] = ['junior', 'senior', 'cet4', 'cet6', 'ky',
 
 const changed = createSignal();
 export const onVocabChanged = changed.subscribe;
+export const emitVocabChanged = changed.emit;
 
 const known = new Set<string>();
 

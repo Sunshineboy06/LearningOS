@@ -85,7 +85,13 @@ const DATA_TABLE_NAMES = [
   'speakingReviews',
   'translationParagraphs',
   'contextMeanings',
-  'vocabPlans'
+  'vocabPlans',
+  'vocabBooks',
+  'englishCoachSessions',
+  'englishCoachMaterials',
+  'englishCoachTasks',
+  'englishCoachDrafts',
+  'englishCoachMessages'
 ] as const;
 
 type DataTableName = (typeof DATA_TABLE_NAMES)[number];
@@ -224,7 +230,7 @@ function isProtectedSnapshot(snapshot: LocalBackupSnapshot): boolean {
   return reason === 'pre_restore' || reason === 'safety';
 }
 
-import { lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged } from './events';
+import { lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, englishCoachChanged, examplansChanged } from './events';
 
 export function emitAllDataSignals(): void {
   emitArticlesChanged();
@@ -242,7 +248,7 @@ export function emitAllDataSignals(): void {
   notificationsChanged.emit();
   trashChanged.emit();
   providersChanged.emit();
-  for (const signal of [lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, examplansChanged]) signal.emit();
+  for (const signal of [lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, englishCoachChanged, examplansChanged]) signal.emit();
 }
 
 async function exportOriginals(envelope: BackupPayloadEnvelope): Promise<SkippedOriginal[]> {
@@ -361,7 +367,11 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons')
     : schemaVersion === 8 ? DATA_TABLE_NAMES.indexOf('translationParagraphs')
     : schemaVersion === 9 ? DATA_TABLE_NAMES.indexOf('vocabPlans') : DATA_TABLE_NAMES.length;
-  const required = schemaVersion === 6 ? [] : DATA_TABLE_NAMES.slice(0, firstUnsupported);
+  // vocabBooks was added after schema version 10: v10 backups may omit it (it is still accepted
+  // and validated when present), while older partial fixtures keep their existing required tables.
+  const required = schemaVersion === 6 ? []
+    : schemaVersion === 10 ? DATA_TABLE_NAMES.slice(0, DATA_TABLE_NAMES.indexOf('vocabBooks'))
+    : DATA_TABLE_NAMES.slice(0, firstUnsupported);
   for (const name of new Set([...required, ...Object.keys(counts), ...Object.keys(tables)])) {
     const rows = tables[name];
     const position = DATA_TABLE_NAMES.indexOf(name as DataTableName);

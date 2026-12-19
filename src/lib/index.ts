@@ -4,13 +4,136 @@
 // dictionary) so the UI can be built immediately; Codex replaces their insides without
 // changing a single exported signature.
 
-import type { Article, ConvertOutput, ConvertTarget } from './types';
+import type {
+  Article,
+  ConvertOutput,
+  ConvertTarget,
+  EnglishCoachDraft,
+  EnglishCoachHomeState,
+  EnglishCoachMaterial,
+  EnglishCoachMode,
+  EnglishCoachSession,
+  EnglishCoachSessionDetail,
+  EnglishCoachTurnResult,
+  NewEnglishCoachMaterialInput,
+  Rating,
+  SavedWord,
+  VocabBookStatus,
+  VocabBookToday,
+  VocabGoal,
+  VocabGoalState
+} from './types';
 import type { ConvertedDocument, ImportConvertedOptions } from './convert';
 
 export * from './types';
 export { attachArticleOriginal } from './articles';
 export { nextPracticePrompt, generatePracticePrompt, savePassageToShelf } from './english';
 export { getVocabPlan, setVocabPlan, getVocabToday, markNewWordLearned } from './vocab';
+// Vocabulary books (word-book system): goals, my books, active book and global memorized state.
+// Kept behind dynamic import so the catalogue and word-list loaders stay out of the entry chunk.
+export async function getVocabGoalState(): Promise<VocabGoalState> {
+  return (await import('./vocab-books')).getVocabGoalState();
+}
+export async function chooseVocabGoals(goals: VocabGoal[]): Promise<void> {
+  return (await import('./vocab-books')).chooseVocabGoals(goals);
+}
+export async function listVocabBooks(): Promise<VocabBookStatus[]> {
+  return (await import('./vocab-books')).listVocabBooks();
+}
+export async function listMyVocabBooks(): Promise<VocabBookStatus[]> {
+  return (await import('./vocab-books')).listMyVocabBooks();
+}
+export async function addVocabBook(bookId: string): Promise<void> {
+  return (await import('./vocab-books')).addVocabBook(bookId);
+}
+export async function removeVocabBook(bookId: string): Promise<void> {
+  return (await import('./vocab-books')).removeVocabBook(bookId);
+}
+export async function setActiveVocabBook(bookId: string): Promise<void> {
+  return (await import('./vocab-books')).setActiveVocabBook(bookId);
+}
+export async function setVocabDailyNew(count: number): Promise<void> {
+  return (await import('./vocab-books')).setVocabDailyNew(count);
+}
+export async function getVocabBookToday(): Promise<VocabBookToday> {
+  return (await import('./vocab-books')).getVocabBookToday();
+}
+export async function learnVocabBookWord(word: string, rating: Rating): Promise<SavedWord> {
+  return (await import('./vocab-books')).learnVocabBookWord(word, rating);
+}
+export async function setWordMemorized(word: string, memorized: boolean): Promise<SavedWord | undefined> {
+  return (await import('./vocab-books')).setWordMemorized(word, memorized);
+}
+// English "练" Coach: sessions, material snapshots, tasks, drafts, messages and home state.
+// Heavy logic stays behind dynamic import; the change signal is exposed synchronously.
+export { onEnglishCoachChanged } from './events';
+export async function getEnglishCoachHome(): Promise<EnglishCoachHomeState> {
+  return (await import('./english-coach')).getEnglishCoachHome();
+}
+export async function listEnglishCoachSessions(limit?: number): Promise<EnglishCoachSession[]> {
+  return (await import('./english-coach')).listEnglishCoachSessions(limit);
+}
+export async function getEnglishCoachSession(id: string): Promise<EnglishCoachSessionDetail | null> {
+  return (await import('./english-coach')).getEnglishCoachSession(id);
+}
+export async function getLastEnglishCoachSession(): Promise<EnglishCoachSessionDetail | null> {
+  return (await import('./english-coach')).getLastEnglishCoachSession();
+}
+export async function createEnglishCoachSession(input?: {
+  title?: string;
+  mode?: EnglishCoachMode;
+  material?: NewEnglishCoachMaterialInput;
+}): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).createEnglishCoachSession(input);
+}
+export async function deleteEnglishCoachSession(id: string): Promise<void> {
+  return (await import('./english-coach')).deleteEnglishCoachSession(id);
+}
+export async function createEnglishCoachMaterial(
+  sessionId: string,
+  input: NewEnglishCoachMaterialInput
+): Promise<EnglishCoachMaterial> {
+  return (await import('./english-coach')).createEnglishCoachMaterial(sessionId, input);
+}
+export async function createEnglishCoachMaterialFromArticle(
+  sessionId: string,
+  articleId: string,
+  opts?: { title?: string; blockIndex?: number; start?: number; end?: number; selection?: string }
+): Promise<EnglishCoachMaterial> {
+  return (await import('./english-coach')).createEnglishCoachMaterialFromArticle(sessionId, articleId, opts);
+}
+export async function setEnglishCoachMaterial(
+  sessionId: string,
+  materialId: string
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).setEnglishCoachMaterial(sessionId, materialId);
+}
+export async function switchEnglishCoachMode(
+  sessionId: string,
+  mode: EnglishCoachMode,
+  opts?: { materialId?: string }
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).switchEnglishCoachMode(sessionId, mode, opts);
+}
+export async function saveEnglishCoachDraft(
+  sessionId: string,
+  mode: EnglishCoachMode,
+  draft: { content: string; cursor?: number; scrollTop?: number }
+): Promise<EnglishCoachDraft> {
+  return (await import('./english-coach')).saveEnglishCoachDraft(sessionId, mode, draft);
+}
+export async function getEnglishCoachDraft(
+  sessionId: string,
+  mode: EnglishCoachMode
+): Promise<EnglishCoachDraft | null> {
+  return (await import('./english-coach')).getEnglishCoachDraft(sessionId, mode);
+}
+export async function sendEnglishCoachMessage(sessionId: string, text: string): Promise<EnglishCoachTurnResult> {
+  return (await import('./english-coach')).sendEnglishCoachMessage(sessionId, text);
+}
+export async function completeEnglishCoachTask(sessionId: string): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).completeEnglishCoachTask(sessionId);
+}
 export { listExamPlansForSpace, previewSpaceExamMigration, migrateSpaceExamDates } from './exam-plans';
 export { classifyMaterial } from './material-role';
 export { listDictionaryWords } from './words';
@@ -51,6 +174,9 @@ export {
 export type { ImportOptions, ImportErrorCode } from './import';
 // Largest single file for import, re-attaching an original and conversion (200 MB).
 export { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './import/limits';
+// Garbled-text detection/repair shared by imports, outline review and Markdown display.
+export { repairGarbledText } from './text-garble';
+export type { GarbleCheck } from './text-garble';
 
 // Safe Markdown + LaTeX→MathML AST parser (zero {@html}).
 export {
@@ -139,6 +265,7 @@ export {
   getVoiceId, // () => string | null
   setVoiceId, // (id | null) => void
   speakWord, // (word) => void
+  stopSpeaking, // () => void   stop current word/narration playback
   readAloud // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
 } from './tts';
 

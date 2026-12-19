@@ -838,7 +838,7 @@
               </button>
             </div>
           </div>
-          <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} /></article>
+          <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} strict={true} /></article>
           {#if openSheet.kind === 'outline'}
             <p class="v-hint outline-saved-line">
               {#if outlineMaterial}

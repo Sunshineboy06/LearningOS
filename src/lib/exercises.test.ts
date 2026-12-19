@@ -332,7 +332,7 @@ describe('grading and persistence', () => {
     expect(await db.metadata.get('device-id')).toEqual({ key: 'device-id', value: 'existing-device' });
     expect(await db.readingDays.get('2026-11-18')).toMatchObject({ words: 12 });
     expect(await db.translations.get(['test', 'ai'])).toMatchObject({ text: '译文' });
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(13);
     fakeAi();
     const other = await articleFrom();
     const sets = await Promise.all([generateExercises(summary.id), generateExercises(summary.id), generateExercises(other.id)]);

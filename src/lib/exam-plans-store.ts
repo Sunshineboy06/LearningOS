@@ -14,6 +14,8 @@ import {
   buildOutlinePrompt,
   cleanOutlineOutput,
   OUTLINE_MATERIAL_SOURCE,
+  OUTLINE_REPAIR_PROMPT,
+  repairOutlineText,
   type OutlineMaterialInput
 } from './exam-outline';
 import type { ArticleSummary, Block, NoteSource } from './types';
@@ -318,7 +320,7 @@ export async function generateExamSheet(
   if (!plan) throw new Error('找不到这场考试');
   const scope = await collectExamScope(planId);
   const title = EXAM_SHEET_TITLES[kind];
-  const origin: ExamSheet['origin'] = opts.useAi !== false && resolveTierProvider('strong') ? 'ai' : 'local';
+  let origin: ExamSheet['origin'] = opts.useAi !== false && resolveTierProvider('strong') ? 'ai' : 'local';
 
   if (kind === 'outline') {
     const spaces = plan.spaceIds.length ? await db.spaces.bulkGet(plan.spaceIds) : [];
@@ -342,9 +344,35 @@ export async function generateExamSheet(
       });
       const cleaned = cleanOutlineOutput(result.text);
       if (!cleaned) throw new Error('模型未返回考点梳理内容，请重试');
-      markdown = cleaned;
+      let review = repairOutlineText(cleaned);
+      markdown = review.text;
+      // 复核：检测到任何乱码迹象时，让模型只修复乱码后再检查一次；仍不可修复则退回本地梳理。
+      if (review.needsReview) {
+        let repaired = '';
+        try {
+          const fix = await askLong('strong', 'exam_prep', OUTLINE_REPAIR_PROMPT, markdown, {
+            signal: opts.signal,
+            spaceId: plan.spaceIds[0]
+          });
+          repaired = cleanOutlineOutput(fix.text);
+        } catch (error) {
+          if (opts.signal?.aborted) throw error;
+        }
+        if (repaired) {
+          const after = repairOutlineText(repaired);
+          review = after;
+          markdown = after.text;
+        }
+        if (review.needsReview) {
+          const localCheck = repairOutlineText(local.markdown);
+          markdown = localCheck.text;
+          origin = 'local';
+        }
+      }
     } else {
-      opts.onDelta?.(local.markdown, local.markdown);
+      const localCheck = repairOutlineText(local.markdown);
+      markdown = localCheck.text;
+      opts.onDelta?.(markdown, markdown);
     }
     await syncOutlineMaterial(plan, markdown);
     if (origin === 'ai') await saveOutlineStyleReference(markdown).catch(() => {});

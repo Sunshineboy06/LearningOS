@@ -203,6 +203,9 @@ export interface SavedWord {
   contexts: WordContext[];
   savedAt: number;
   srs: SrsState;
+  /** 全局「已背诵」状态，所有词书与总词库共享 */
+  memorized?: boolean;
+  memorizedAt?: number;
 }
 
 /** 1 重来 (Again), 2 困难 (Hard), 3 良好 (Good), 4 简单 (Easy) */
@@ -1938,6 +1941,163 @@ export interface VocabToday {
   newWords: { word: string; entry: DictEntry; example?: { sentence: string; articleId: string; articleTitle: string } }[];
   learnedToday: number;
   dueCount: number;
+}
+
+// ---------- vocabulary books (English word-book system) ----------
+
+export type VocabGoal = 'cet4' | 'cet6' | 'kaoyan' | 'ielts' | 'toefl';
+
+export type VocabDifficulty = 'basic' | 'core' | 'advanced' | 'hard';
+
+export interface VocabWordMeta {
+  word: string;
+  /** ECDICT 通用词频排名（越小越高频），未知缺省 */
+  rank?: number;
+  /** CEFR 参考等级，如 A2/B1/B2/C1，未知缺省 */
+  cefr?: string;
+  /** 本地难度分级 */
+  difficulty: VocabDifficulty;
+  /** 真题语料中的出现次数（仅真题考频词书提供） */
+  examFrequency?: number;
+}
+
+export interface VocabBookInfo {
+  id: string;
+  goal: VocabGoal;
+  title: string;
+  subtitle: string;
+  description: string;
+  wordCount: number;
+  /** 如 "真题考频（76 套四级真题）" / "通用词频排序" */
+  frequencyLabel: string;
+  /** 如 "基础 / 核心 / 进阶 / 高阶" 或范围说明 */
+  difficultyLabel: string;
+  sourceNote: string;
+  recommendedOrder: number;
+}
+
+export interface VocabBookStatus extends VocabBookInfo {
+  added: boolean;
+  active: boolean;
+  memorizedCount: number;
+  /** 0..1 */
+  progress: number;
+}
+
+export interface VocabBookWord {
+  word: string;
+  entry: DictEntry;
+  order: number;
+  meta: VocabWordMeta;
+  /** 真题例句（有则提供，纯文本） */
+  example?: string;
+}
+
+export interface VocabBookToday {
+  book: VocabBookStatus | null;
+  newWords: VocabBookWord[];
+  learnedToday: number;
+  dailyNew: number;
+  dueCount: number;
+  otherBooks: { id: string; title: string; progress: number; remaining: number }[];
+}
+
+export interface VocabGoalState {
+  onboarded: boolean;
+  goals: VocabGoal[];
+}
+
+// ---------- English Coach (英语「练」) ----------
+
+export type EnglishCoachMode = 'listening' | 'speaking' | 'writing' | 'translation' | 'expressions';
+
+export type EnglishCoachMaterialSource = 'reading' | 'text' | 'generated' | 'attempt';
+
+export type EnglishCoachTaskStatus = 'active' | 'paused' | 'done';
+
+export interface EnglishCoachMaterial {
+  id: string;
+  sessionId: string;
+  title: string;
+  sourceType: EnglishCoachMaterialSource;
+  sourceId?: string;
+  sourceTitle?: string;
+  sourceBlockIndex?: number;
+  selection?: string;
+  blocks: Block[];
+  createdAt: number;
+}
+
+export interface EnglishCoachDraft {
+  id: string;
+  sessionId: string;
+  mode: EnglishCoachMode;
+  content: string;
+  cursor?: number;
+  scrollTop?: number;
+  updatedAt: number;
+}
+
+export interface EnglishCoachMessage {
+  id: string;
+  sessionId: string;
+  role: 'user' | 'coach';
+  content: string;
+  createdAt: number;
+}
+
+export interface EnglishCoachTask {
+  id: string;
+  sessionId: string;
+  mode: EnglishCoachMode;
+  status: EnglishCoachTaskStatus;
+  materialId: string | null;
+  blockIndex?: number;
+  selection?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface EnglishCoachSession {
+  id: string;
+  title: string;
+  mode: EnglishCoachMode;
+  activeTaskId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface EnglishCoachSessionDetail {
+  session: EnglishCoachSession;
+  tasks: EnglishCoachTask[];
+  activeTask: EnglishCoachTask | null;
+  material: EnglishCoachMaterial | null;
+  materials: EnglishCoachMaterial[];
+  draft: EnglishCoachDraft | null;
+  messages: EnglishCoachMessage[];
+}
+
+export interface EnglishCoachHomeState {
+  recent: EnglishCoachSession[];
+  lastSession: EnglishCoachSessionDetail | null;
+}
+
+export interface NewEnglishCoachMaterialInput {
+  title?: string;
+  text?: string;
+  blocks?: Block[];
+  sourceType?: EnglishCoachMaterialSource;
+  sourceId?: string;
+  sourceTitle?: string;
+  sourceBlockIndex?: number;
+  selection?: string;
+}
+
+export interface EnglishCoachTurnResult {
+  detail: EnglishCoachSessionDetail;
+  reply: string;
+  effect?: 'read' | 'stop-reading' | 'record';
+  clarify?: string[];
 }
 
 export interface PracticePrompt {

@@ -12,6 +12,7 @@ import { isDesktopShell } from '../desktop-env';
 import { request, token } from '../storage/api';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './limits';
 import { ImportError } from './errors';
+import { cleanImportedTitle, repairGarbledText } from '../text-garble';
 
 export { ImportError } from './errors';
 export type { ImportErrorCode } from './errors';
@@ -40,7 +41,7 @@ function textArticle(
   const blocks = textToBlocks(text);
   if (blocks.length === 0) throw new ImportError('empty', '没有可导入的文字');
   return {
-    title: title?.trim() || blocks[0].text.slice(0, 60),
+    title: cleanImportedTitle([title, blocks[0].text.slice(0, 60)], '未命名资料'),
     kind: 'text',
     blocks,
     source,
@@ -105,19 +106,55 @@ export async function importHtml(
   return article;
 }
 
+function decodePercentFileName(raw: string): string {
+  if (!/%[0-9a-f]{2}/i.test(raw)) return raw;
+  const bytes: number[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '%' && /^[0-9a-f]{2}$/i.test(raw.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(raw.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      const code = raw.charCodeAt(i);
+      if (code > 0xff) return raw;
+      bytes.push(code);
+    }
+  }
+  for (const encoding of ['utf-8', 'gbk']) {
+    try {
+      const decoded = new TextDecoder(encoding, { fatal: true }).decode(Uint8Array.from(bytes));
+      if (decoded && !decoded.includes('\uFFFD')) return decoded;
+    } catch {
+      // Try the next encoding.
+    }
+  }
+  return raw;
+}
+
+function cleanRemoteFileName(raw: string): string {
+  if (!raw) return '';
+  const check = repairGarbledText(raw);
+  if (!check.remaining) return check.text.trim();
+  return decodePercentFileName(raw).trim();
+}
+
 function headerValue(response: Response, name: string, fallback: string): string {
   const raw = response.headers.get(name);
   if (!raw) return fallback;
+  let value = raw;
   try {
-    return decodeURIComponent(raw);
+    value = decodeURIComponent(raw);
   } catch {
-    return raw;
+    value = decodePercentFileName(raw);
   }
+  // Response header names can arrive as percent-encoded GBK or Latin-1 mojibake.
+  return cleanRemoteFileName(value) || fallback;
 }
 
 function fileNameFromUrl(url: string): string {
   try {
-    return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || '');
+    const raw = new URL(url).pathname.split('/').filter(Boolean).pop() || '';
+    return cleanRemoteFileName(decodePercentFileName(raw));
   } catch {
     return '';
   }
@@ -228,8 +265,10 @@ export async function parseFile(file: File, opts?: ImportOptions) {
   if (file.size > MAX_IMPORT_BYTES) {
     throw new ImportError('too-large', `文件超过 ${MAX_IMPORT_LABEL}，请压缩或拆分后再导入`);
   }
-  const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase();
-  const baseTitle = extension ? file.name.slice(0, -(extension.length + 1)) : file.name;
+  const cleanedFileName = cleanImportedTitle([file.name], file.name);
+  const extension = cleanedFileName.match(/\.([^.]+)$/)?.[1].toLowerCase();
+  const rawBaseTitle = extension ? cleanedFileName.slice(0, -(extension.length + 1)) : cleanedFileName;
+  const baseTitle = cleanImportedTitle([rawBaseTitle], rawBaseTitle);
 
   if (extension === 'pdf') {
     const { extractPdfWithAssets } = await import('./pdf');
@@ -265,9 +304,9 @@ export async function parseFile(file: File, opts?: ImportOptions) {
 
       return prepared(
         {
-          title: parsed.title || baseTitle || file.name,
+          title: cleanImportedTitle([parsed.title, baseTitle, cleanedFileName], '未命名资料'),
           kind: extension,
-          source: file.name,
+          source: cleanedFileName,
           blocks: parsed.blocks,
           rawMarkdown: parsed.markdown,
           studyStatus: 'not_started',
@@ -295,9 +334,9 @@ export async function parseFile(file: File, opts?: ImportOptions) {
     const blocks = normalizeMarkdownBlocks(markdownToBlocks(text));
     if (blocks.length === 0) throw new ImportError('empty', '没有可导入的文字');
     return prepared({
-      title: baseTitle.trim() || blocks[0].text.slice(0, 60),
+      title: cleanImportedTitle([baseTitle, blocks[0].text.slice(0, 60)], '未命名资料'),
       kind: 'markdown',
-      source: file.name,
+      source: cleanedFileName,
       blocks,
       rawMarkdown: text,
       studyStatus: 'not_started',
@@ -307,14 +346,14 @@ export async function parseFile(file: File, opts?: ImportOptions) {
   }
 
   if (extension === 'txt') {
-    return prepared(textArticle(text, baseTitle, file.name, opts));
+    return prepared(textArticle(text, baseTitle, cleanedFileName, opts));
   }
 
   const { extractHtml } = await import('./html');
   const extracted = await extractHtml(text, undefined, baseTitle);
   return prepared({
     ...extracted,
-    source: file.name,
+    source: cleanedFileName,
     ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
     ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
   });

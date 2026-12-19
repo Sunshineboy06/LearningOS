@@ -123,35 +123,97 @@ function sniffWebResource(buffer) {
   return null;
 }
 function decodeWebText(bytes, contentType) {
-  let charset = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType || '')?.[1] ?? '';
-  if (!charset) {
-    const head = bytes.subarray(0, 4096).toString('latin1');
-    charset = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1] ?? '';
+  const headerCharset = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType || '')?.[1] ?? '';
+  const head = bytes.subarray(0, 4096).toString('latin1');
+  const metaCharset = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1] ?? '';
+  const candidates = [];
+  const latin = /^(?:iso-8859-1|latin1|windows-1252|us-ascii)$/i;
+  if (headerCharset && latin.test(headerCharset) && metaCharset) {
+    // Many Chinese pages omit a real HTTP charset (or send ISO-8859-1) while declaring GBK in meta.
+    candidates.push(metaCharset, headerCharset);
+  } else {
+    if (headerCharset) candidates.push(headerCharset);
+    if (metaCharset) candidates.push(metaCharset);
   }
-  try {
-    return new TextDecoder(charset || 'utf-8').decode(bytes);
-  } catch {
-    return bytes.toString('utf8');
+  candidates.push('utf-8', 'gbk');
+  let best = '';
+  const tried = new Set();
+  for (const raw of candidates) {
+    const charset = String(raw || '').trim().toLowerCase();
+    if (!charset || tried.has(charset)) continue;
+    tried.add(charset);
+    try {
+      const text = new TextDecoder(charset).decode(bytes);
+      if (!text.includes('\uFFFD')) return text;
+      if (!best) best = text;
+    } catch {
+      // Unknown charset: try the next one.
+    }
   }
+  return best || bytes.toString('utf8');
+}
+function decodeLegacyFileNameBytes(bytes) {
+  const utf8 = (() => {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return ''; }
+  })();
+  if (utf8 && !utf8.includes('\uFFFD') && /[\u4e00-\u9fff]/.test(utf8)) return utf8;
+  const gbk = (() => {
+    try { return new TextDecoder('gbk', { fatal: true }).decode(bytes); } catch { return ''; }
+  })();
+  if (gbk && !gbk.includes('\uFFFD') && /[\u4e00-\u9fff]/.test(gbk)) return gbk;
+  if (utf8 && !utf8.includes('\uFFFD') && /[\u00c0-\u024f]/.test(utf8)) return utf8;
+  if (utf8 && !utf8.includes('\uFFFD') && !/[\u0080-\u00ff]/.test(utf8)) return utf8;
+  return '';
+}
+function decodePercentFileName(raw) {
+  if (!/%[0-9a-f]{2}/i.test(raw)) return '';
+  const bytes = [];
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '%' && /^[0-9a-f]{2}$/i.test(raw.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(raw.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      const code = raw.charCodeAt(i);
+      if (code > 0xff) return '';
+      bytes.push(code);
+    }
+  }
+  return decodeLegacyFileNameBytes(Buffer.from(bytes));
+}
+function decodeHeaderFileName(raw) {
+  const trimmed = String(raw ?? '').trim().replace(/^"|"$/g, '');
+  if (!trimmed) return '';
+  const percent = decodePercentFileName(trimmed);
+  if (percent) return percent;
+  let name = trimmed;
+  try { name = decodeURIComponent(trimmed); } catch { /* keep raw */ }
+  if (/%[0-9a-f]{2}/i.test(name)) {
+    const fallback = decodePercentFileName(name);
+    if (fallback) return fallback;
+  }
+  // Node exposes raw header bytes as Latin-1; Chinese sites often send GBK or UTF-8 bytes.
+  if (/[^\x00-\x7f]/.test(name) && !/[^\x00-\xff]/.test(name)) {
+    const decoded = decodeLegacyFileNameBytes(Buffer.from(name, 'latin1'));
+    if (decoded) return decoded;
+  }
+  return name;
 }
 function safeWebFileName(raw) {
-  return String(raw ?? '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 160);
+  return String(raw ?? '').replace(/[\uFFFD\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 160);
 }
 function webFileName(finalUrl, info, disposition) {
   let name = '';
   const star = /filename\*\s*=\s*(?:UTF-8''|[^']*'[^']*')([^;]+)/i.exec(disposition || '');
-  if (star) {
-    try { name = decodeURIComponent(star[1].trim().replace(/^"|"$/g, '')); } catch { name = star[1].trim(); }
-  }
+  if (star) name = decodeHeaderFileName(star[1]);
   if (!name) {
     const simple = /filename\s*=\s*"([^"]+)"/i.exec(disposition || '') || /filename\s*=\s*([^;]+)/i.exec(disposition || '');
-    if (simple) {
-      try { name = decodeURIComponent(simple[1].trim()); } catch { name = simple[1].trim(); }
-    }
+    if (simple) name = decodeHeaderFileName(simple[1]);
   }
   if (!name) {
     try {
-      name = decodeURIComponent(new URL(finalUrl).pathname.split('/').filter(Boolean).pop() || '');
+      const last = new URL(finalUrl).pathname.split('/').filter(Boolean).pop() || '';
+      name = decodeHeaderFileName(last);
     } catch {
       name = '';
     }

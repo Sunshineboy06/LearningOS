@@ -304,4 +304,40 @@ describe('outline generation, style reuse and course material', () => {
     expect(sheet.markdown).not.toContain('## 二、考点总览');
     expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(sheet.markdown);
   });
+
+  it('reviews garbled AI outline output and repairs it before saving', async () => {
+    const { plan } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const garbled = '# 高数期末\n\n## 第一章 极限\n- 考点 \uFFFD\uFFFD 乱码内容';
+    const fixed = '# 高数期末\n\n## 第一章 极限\n- 极限定义与性质';
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse(calls.length === 1 ? garbled : fixed);
+    }));
+
+    const sheet = await generateExamSheet(plan.id, 'outline');
+    expect(sheet.origin).toBe('ai');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].messages[0].content).toContain('乱码');
+    expect(sheet.markdown).toBe(fixed);
+    expect(sheet.markdown).not.toContain('\uFFFD');
+    expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(fixed);
+  });
+
+  it('falls back to the local outline when garbled AI output stays unrepairable', async () => {
+    const { plan } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const calls: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse('# 高数期末\n\n## 第一章\n- \uFFFD\uFFFD\uFFFD');
+    }));
+
+    const sheet = await generateExamSheet(plan.id, 'outline');
+    expect(calls).toHaveLength(2);
+    expect(sheet.origin).toBe('local');
+    expect(sheet.markdown).not.toContain('\uFFFD');
+    expectLocalFallbackLayout(sheet.markdown);
+  });
 });

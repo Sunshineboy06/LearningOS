@@ -243,9 +243,15 @@
     }
   }
 
+  let shelfArticles = $derived(articles.filter((a) => a.role === group));
+  // Non-English materials not yet attached to a course have no course page to live on.
+  // Keep them visible on the shelf instead of silently dropping them after import.
+  let otherArticles = $derived(
+    articles.filter((a) => a.role === 'course-material' && !a.spaceId)
+  );
+
   let filteredArticles = $derived(
-    articles.filter((a) => {
-      if (a.role !== group) return false;
+    shelfArticles.filter((a) => {
       if (filterSpaceId === '__none__' && a.spaceId) return false;
       if (filterSpaceId && filterSpaceId !== '__none__' && a.spaceId !== filterSpaceId) return false;
       if (filterSourceType && (a.sourceType ?? '') !== filterSourceType) return false;
@@ -253,6 +259,17 @@
       return true;
     })
   );
+
+  let filteredOtherArticles = $derived(
+    otherArticles.filter((a) => {
+      if (filterSpaceId && filterSpaceId !== '__none__') return false;
+      if (filterSourceType && (a.sourceType ?? '') !== filterSourceType) return false;
+      if (filterStudyStatus && studyStatusOf(a) !== filterStudyStatus) return false;
+      return true;
+    })
+  );
+
+  let shelfTotal = $derived(shelfArticles.length + otherArticles.length);
 
   const hasActiveFilters = $derived(
     filterSpaceId !== '' || filterSourceType !== '' || filterStudyStatus !== ''
@@ -753,9 +770,124 @@
   </div>
 {/if}
 
+{#snippet bookCard(article: ArticleSummary)}
+  {@const status = studyStatusOf(article)}
+  <div class="book">
+    <div class="cover-wrap">
+      <button
+        type="button"
+        class={coverClasses(article.id)}
+        class:is-file-cover={isFileMaterial(article)}
+        onmouseenter={() => onPreloadReader?.()}
+        onfocusin={() => onPreloadReader?.()}
+        onclick={() => article.readability === 'missing-original' ? repairId = article.id : onOpenArticle(article.id, article.lastPage)}
+      >
+        <BookCover {article} originLabel={articleOriginLabel(article)} />
+      </button>
+
+      {#if confirmingId === article.id}
+        <div class="book-confirm" role="group" aria-label="确认删除">
+          <span>确认删除？</span>
+          <div class="book-confirm-btns">
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              disabled={deletingId === article.id}
+              onclick={() => confirmDelete(article.id)}
+            >
+              删除
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              onclick={() => (confirmingId = null)}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      {:else}
+        <button
+          type="button"
+          class="book-del"
+          aria-label={`删除 ${article.title}`}
+          title="删除文章"
+          onclick={(e) => {
+            e.stopPropagation();
+            confirmingId = article.id;
+          }}
+        >
+          <Icon name="trash" size={14} />
+        </button>
+      {/if}
+    </div>
+
+    <div class="badges">
+      {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
+      <span class={`badge st-${status}`} title="手动标记的学习状态">{studyStatusLabel(article)}</span>
+      {#if alignedCopyLabel(article)}
+        <span class="badge is-aligned">{alignedCopyLabel(article)}</span>
+      {/if}
+      {#if article.sourceType}
+        <span class="badge">{MATERIAL_TYPE_LABELS[article.sourceType]}</span>
+      {/if}
+      {#if article.spaceId}
+        <span class="badge">{spaceName(article.spaceId)}</span>
+      {/if}
+    </div>
+
+    <div class="meta">
+      <span>{materialCountLabel(article)}</span>
+      <span>阅读位置：{progressLabel(readingProgress(article))}</span>
+    </div>
+    <div class="bar" aria-hidden="true">
+      <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
+    </div>
+
+    <div class="book-foot">
+      <button
+        type="button"
+        class="book-manage-toggle"
+        aria-expanded={manageId === article.id}
+        aria-label={`整理《${article.title}》：分组与归属课程`}
+        onclick={() => (manageId = manageId === article.id ? '' : article.id)}
+      >整理 <span aria-hidden="true">{manageId === article.id ? '▴' : '▾'}</span></button>
+      {#if article.spaceId && onOpenSpace}
+        <button
+          type="button"
+          class="sub-link"
+          onclick={() => onOpenSpace?.(article.spaceId as string)}
+        >
+          进入课程
+        </button>
+      {/if}
+      {#if manageId === article.id}
+        <div class="book-actions">
+          <select aria-label={`调整《${article.title}》的分组`} value={article.roleOverride ?? ''} onchange={e => regroup(article.id, e.currentTarget.value)}>
+            <option value="">自动分组</option><option value="english-reading">英文阅读</option><option value="course-material">课程资料</option>
+          </select>
+          {#if spaces.length}
+            <label class="sr-only" for={`assign-${article.id}`}>归属课程</label>
+            <select
+              id={`assign-${article.id}`}
+              disabled={assigningId === article.id}
+              onchange={(e) => void assignSpace(article.id, e.currentTarget.value)}
+            >
+              <option value="" selected={!article.spaceId}>未归属课程</option>
+              {#each spaces as space (space.id)}
+                <option value={space.id} selected={article.spaceId === space.id}>{space.name}</option>
+              {/each}
+            </select>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 <div class="home-main">
   <header class="shelf-head">
-    <h1 class="page-title">我的书架 <small>{articles.length} 篇</small></h1>
+    <h1 class="page-title">我的书架 <small>{shelfTotal} 篇</small></h1>
     <button type="button" class="btn btn-primary" disabled={importing} onclick={() => fileInputEl?.click()}>
       <Icon name="upload" size={16} />导入文件
     </button>
@@ -917,7 +1049,7 @@
             {/if}
           </div>
         </details>
-        <span class="sub-note">课件和讲义请到<a class="sub-link course-link" href="#/spaces">课程</a>里导入</span>
+        <span class="sub-note">课件和讲义请到<a class="sub-link course-link" href="#/spaces">课程</a>里导入；未归属课程的中文等其他资料会放在下方「其他资料」</span>
       </div>
 
       {#if importStatus}
@@ -1045,122 +1177,25 @@
     {:else}
       <div class="shelf">
         {#each filteredArticles as article (article.id)}
-          {@const status = studyStatusOf(article)}
-          <div class="book">
-            <div class="cover-wrap">
-              <button
-                type="button"
-                class={coverClasses(article.id)}
-                class:is-file-cover={isFileMaterial(article)}
-                onmouseenter={() => onPreloadReader?.()}
-                onfocusin={() => onPreloadReader?.()}
-                onclick={() => article.readability === 'missing-original' ? repairId = article.id : onOpenArticle(article.id, article.lastPage)}
-              >
-                <BookCover {article} originLabel={articleOriginLabel(article)} />
-              </button>
-
-              {#if confirmingId === article.id}
-                <div class="book-confirm" role="group" aria-label="确认删除">
-                  <span>确认删除？</span>
-                  <div class="book-confirm-btns">
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-danger"
-                      disabled={deletingId === article.id}
-                      onclick={() => confirmDelete(article.id)}
-                    >
-                      删除
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      onclick={() => (confirmingId = null)}
-                    >
-                      取消
-                    </button>
-                  </div>
-                </div>
-              {:else}
-                <button
-                  type="button"
-                  class="book-del"
-                  aria-label={`删除 ${article.title}`}
-                  title="删除文章"
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    confirmingId = article.id;
-                  }}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
-              {/if}
-            </div>
-
-            <div class="badges">
-              {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
-              <span class={`badge st-${status}`} title="手动标记的学习状态">{studyStatusLabel(article)}</span>
-              {#if alignedCopyLabel(article)}
-                <span class="badge is-aligned">{alignedCopyLabel(article)}</span>
-              {/if}
-              {#if article.sourceType}
-                <span class="badge">{MATERIAL_TYPE_LABELS[article.sourceType]}</span>
-              {/if}
-              {#if article.spaceId}
-                <span class="badge">{spaceName(article.spaceId)}</span>
-              {/if}
-            </div>
-
-            <div class="meta">
-              <span>{materialCountLabel(article)}</span>
-              <span>阅读位置：{progressLabel(readingProgress(article))}</span>
-            </div>
-            <div class="bar" aria-hidden="true">
-              <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
-            </div>
-
-            <div class="book-foot">
-              <button
-                type="button"
-                class="book-manage-toggle"
-                aria-expanded={manageId === article.id}
-                aria-label={`整理《${article.title}》：分组与归属课程`}
-                onclick={() => (manageId = manageId === article.id ? '' : article.id)}
-              >整理 <span aria-hidden="true">{manageId === article.id ? '▴' : '▾'}</span></button>
-              {#if article.spaceId && onOpenSpace}
-                <button
-                  type="button"
-                  class="sub-link"
-                  onclick={() => onOpenSpace?.(article.spaceId as string)}
-                >
-                  进入课程
-                </button>
-              {/if}
-              {#if manageId === article.id}
-                <div class="book-actions">
-                  <select aria-label={`调整《${article.title}》的分组`} value={article.roleOverride ?? ''} onchange={e => regroup(article.id, e.currentTarget.value)}>
-                    <option value="">自动分组</option><option value="english-reading">英文阅读</option><option value="course-material">课程资料</option>
-                  </select>
-                  {#if spaces.length}
-                    <label class="sr-only" for={`assign-${article.id}`}>归属课程</label>
-                    <select
-                      id={`assign-${article.id}`}
-                      disabled={assigningId === article.id}
-                      onchange={(e) => void assignSpace(article.id, e.currentTarget.value)}
-                    >
-                      <option value="" selected={!article.spaceId}>未归属课程</option>
-                      {#each spaces as space (space.id)}
-                        <option value={space.id} selected={article.spaceId === space.id}>{space.name}</option>
-                      {/each}
-                    </select>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-          </div>
+          {@render bookCard(article)}
         {/each}
       </div>
     {/if}
   </section>
+
+  {#if !loadingList && filteredOtherArticles.length > 0}
+    <section aria-label="其他资料">
+      <div class="list-head">
+        <h2>其他资料 · {filteredOtherArticles.length} 篇</h2>
+      </div>
+      <p class="sub-note other-note">不属于课程、也不是英文读物的资料会收在这里；点卡片下方「整理」可归属课程或改为英文阅读。</p>
+      <div class="shelf">
+        {#each filteredOtherArticles as article (article.id)}
+          {@render bookCard(article)}
+        {/each}
+      </div>
+    </section>
+  {/if}
 
   <!-- 4. Continue reading: an excerpt of the article to pick up, and a 词条 card for one word in it -->
   {#if continueArticle}
@@ -1756,6 +1791,7 @@
     margin-inline: 2px;
     color: var(--green-700);
   }
+  .other-note { margin: -4px 0 14px; }
 
   .sub-link:hover {
     color: var(--green-700);

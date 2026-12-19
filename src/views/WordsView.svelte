@@ -3,6 +3,7 @@
     listSavedWords,
     onWordsChanged,
     saveWord,
+    setWordMemorized,
     speakWord,
     ttsSupported,
     unsaveWord,
@@ -25,6 +26,9 @@
   let loading = $state(true);
   let search = $state('');
   let selectedTag = $state<ExamTag | 'all'>('all');
+  let masteryFilter = $state<'all' | 'memorized' | 'unmemorized'>('all');
+  let busyWord = $state<string | null>(null);
+  let actionError = $state('');
   let expandedWords = $state<Set<string>>(new Set());
 
   // Undo toast for removed word
@@ -57,9 +61,15 @@
     return EXAM_ORDER.filter((t) => present.has(t));
   });
 
+  let memorizedCount = $derived(words.filter((w) => w.memorized === true).length);
+  let unmemorizedCount = $derived(words.length - memorizedCount);
+
   let filteredWords = $derived.by(() => {
     const q = search.trim().toLowerCase();
     return words.filter((w) => {
+      const memorized = w.memorized === true;
+      if (masteryFilter === 'memorized' && !memorized) return false;
+      if (masteryFilter === 'unmemorized' && memorized) return false;
       if (selectedTag !== 'all' && !w.entry.tags.includes(selectedTag)) return false;
       if (!q) return true;
       if (w.word.toLowerCase().includes(q)) return true;
@@ -68,6 +78,35 @@
       return false;
     });
   });
+
+  async function toggleMemorized(item: SavedWord) {
+    if (busyWord) return;
+    const next = !(item.memorized === true);
+    busyWord = item.word;
+    actionError = '';
+    try {
+      const updated = await setWordMemorized(item.word, next);
+      words = words.map((w) =>
+        w.word === item.word
+          ? {
+              ...w,
+              ...(updated ?? {}),
+              memorized: updated?.memorized ?? next,
+              memorizedAt: next ? (updated?.memorizedAt ?? Date.now()) : undefined
+            }
+          : w
+      );
+      try {
+        words = await listSavedWords();
+      } catch {
+        // Keep the optimistic local state if the list refresh fails.
+      }
+    } catch (err) {
+      actionError = err instanceof Error && err.message ? err.message : '更新已背诵状态失败，请重试。';
+    } finally {
+      busyWord = null;
+    }
+  }
 
   function toggleExpand(word: string) {
     const next = new Set(expandedWords);
@@ -121,16 +160,23 @@
         });
       }
     }
+    if (item.memorized === true) {
+      try {
+        await setWordMemorized(item.word, true);
+      } catch {
+        // Restoring the memorized flag is best-effort; the word itself is already back.
+      }
+    }
   }
 </script>
 
 <div class="page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词</small>{/if}</h1>
+      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已背诵 {memorizedCount}</small>{/if}</h1>
       <p class="page-subtitle">
         {#if words.length > 0}
-          已收藏的单词在阅读所有文章时都会自动标出点缀色下划线。
+          已收藏的单词在阅读所有文章时都会自动标出点缀色下划线；标记「已背诵」后会同步到所有词书。
         {:else}
           收藏的生词会带着出处原句留在这里，并在后续阅读中提醒你。
         {/if}
@@ -154,30 +200,72 @@
         />
       </div>
 
-      {#if availableTags.length > 0}
-        <div class="filter-chips" role="group" aria-label="按考试标签筛选">
-          <button
-            type="button"
-            class="filter-chip"
-            class:is-active={selectedTag === 'all'}
-            onclick={() => (selectedTag = 'all')}
-          >
-            全部
-          </button>
-          {#each availableTags as tag}
+      <div class="filter-row">
+        <div class="filter-group">
+          <span class="filter-label">背诵状态</span>
+          <div class="filter-chips" role="group" aria-label="按背诵状态筛选">
             <button
               type="button"
               class="filter-chip"
-              class:is-active={selectedTag === tag}
-              onclick={() => (selectedTag = selectedTag === tag ? 'all' : tag)}
+              class:is-active={masteryFilter === 'all'}
+              aria-pressed={masteryFilter === 'all'}
+              onclick={() => (masteryFilter = 'all')}
             >
-              {EXAM_LABELS[tag]}
+              全部 <span class="chip-count">{words.length}</span>
             </button>
-          {/each}
+            <button
+              type="button"
+              class="filter-chip"
+              class:is-active={masteryFilter === 'memorized'}
+              aria-pressed={masteryFilter === 'memorized'}
+              onclick={() => (masteryFilter = 'memorized')}
+            >
+              已背诵 <span class="chip-count">{memorizedCount}</span>
+            </button>
+            <button
+              type="button"
+              class="filter-chip"
+              class:is-active={masteryFilter === 'unmemorized'}
+              aria-pressed={masteryFilter === 'unmemorized'}
+              onclick={() => (masteryFilter = 'unmemorized')}
+            >
+              未背诵 <span class="chip-count">{unmemorizedCount}</span>
+            </button>
+          </div>
         </div>
-      {/if}
+
+        {#if availableTags.length > 0}
+          <div class="filter-group">
+            <span class="filter-label">考试标签</span>
+            <div class="filter-chips" role="group" aria-label="按考试标签筛选">
+              <button
+                type="button"
+                class="filter-chip"
+                class:is-active={selectedTag === 'all'}
+                aria-pressed={selectedTag === 'all'}
+                onclick={() => (selectedTag = 'all')}
+              >
+                全部
+              </button>
+              {#each availableTags as tag}
+                <button
+                  type="button"
+                  class="filter-chip"
+                  class:is-active={selectedTag === tag}
+                  aria-pressed={selectedTag === tag}
+                  onclick={() => (selectedTag = selectedTag === tag ? 'all' : tag)}
+                >
+                  {EXAM_LABELS[tag]}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
   {/if}
+
+  {#if actionError}<p class="alert alert-error" role="alert">{actionError}</p>{/if}
 
   {#if loading}
     <p class="empty-hint">正在加载词本…</p>
@@ -191,13 +279,23 @@
   {:else if filteredWords.length === 0}
     <div class="empty-state tile-card">
       <p class="empty-title">没有匹配的单词</p>
-      <p class="empty-desc">试试清空搜索关键词或切换考试标签。</p>
+      <p class="empty-desc">试试清空搜索关键词，或切换背诵状态、考试标签。</p>
+      <button
+        type="button"
+        class="btn btn-sm"
+        onclick={() => {
+          search = '';
+          selectedTag = 'all';
+          masteryFilter = 'all';
+        }}
+      >清除筛选</button>
     </div>
   {:else}
     <ul class="word-list">
       {#each filteredWords as item (item.word)}
         {@const isExpanded = expandedWords.has(item.word)}
         {@const firstSense = item.entry.senses[0]}
+        {@const memorized = item.memorized === true}
         <li class="word-card tile-card">
           <div class="word-row-main">
             <div class="word-info">
@@ -244,6 +342,20 @@
             </div>
 
             <div class="word-actions">
+              <button
+                type="button"
+                class="memorized-btn"
+                class:is-memorized={memorized}
+                aria-pressed={memorized}
+                aria-busy={busyWord === item.word}
+                aria-label={memorized ? `将 ${item.entry.word} 标记为未背诵` : `将 ${item.entry.word} 标记为已背诵`}
+                title={memorized ? '点击取消已背诵' : '点击标记为已背诵'}
+                disabled={busyWord !== null}
+                onclick={() => void toggleMemorized(item)}
+              >
+                <Icon name={memorized ? 'check' : 'bookmark'} size={14} />
+                <span>{memorized ? '已背诵' : '未背诵'}</span>
+              </button>
               <button
                 type="button"
                 class="btn btn-sm btn-ghost"
@@ -391,10 +503,38 @@
     color: var(--ink-3);
   }
 
+  .filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+  }
+
+  .filter-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .filter-label {
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
   .filter-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 7px;
+  }
+
+  .chip-count {
+    margin-left: 3px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.78;
   }
 
   .filter-chip {
@@ -511,8 +651,46 @@
   .word-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
     flex-shrink: 0;
+  }
+
+  .memorized-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    padding: 5px 11px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .memorized-btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--green-700) 40%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .memorized-btn.is-memorized {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+  }
+
+  .memorized-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .remove-btn {
@@ -612,6 +790,10 @@
     color: var(--ink-2);
   }
 
+  .empty-state .btn {
+    margin-top: 12px;
+  }
+
   .undo-toast {
     position: fixed;
     right: 24px;
@@ -642,6 +824,14 @@
   @media (max-width: 719px) {
     .page {
       padding: var(--page-top-pad, 16px) 16px 36px;
+    }
+
+    .word-row-main {
+      flex-wrap: wrap;
+    }
+
+    .word-actions {
+      width: 100%;
     }
 
     .word-card {

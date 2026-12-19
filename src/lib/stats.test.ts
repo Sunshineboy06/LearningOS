@@ -148,8 +148,8 @@ describe('reading migration', () => {
     }
 
     await logReading(summary.id, 12, time(4));
-    expect(db.verno).toBe(11);
-    expect(db.backendDB().version).toBe(110);
+    expect(db.verno).toBe(13);
+    expect(db.backendDB().version).toBe(130);
     expect(await getArticle(summary.id)).toEqual({ ...summary, blocks });
     expect(await getSavedWord(word.word)).toEqual({...word,lastMarkedAt:word.savedAt});
     expect(await db.metadata.get(marker.key)).toEqual(marker);

@@ -82,6 +82,10 @@
     });
   });
   import { formatRelativeTime } from './components/format';
+  import {
+    writeEnglishCoachHandoff,
+    type EnglishCoachHandoff
+  } from './components/english/coach/handoff';
   import Icon, { type IconName } from './components/Icon.svelte';
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
@@ -957,6 +961,11 @@
     navigate(page && page > 1 ? `${base}?page=${page}` : base);
   }
 
+  function openEnglishPractice(payload: EnglishCoachHandoff) {
+    writeEnglishCoachHandoff(payload);
+    navigate('/english?from=read');
+  }
+
   function openSpace(id: string, tab?: string, mode?: 'sprint') {
     const base = `/spaces/${encodeURIComponent(id)}`;
     const params = new URLSearchParams();
@@ -1488,6 +1497,7 @@
         onGoSettings={goToSettings}
         onOpenSpace={openSpace}
         onFocusModeChange={(on: boolean) => (readerFocusMode = on)}
+        onOpenEnglishPractice={openEnglishPractice}
       />
     {:else if route.name === 'spaces' && LoadedSpaces}
       <LoadedSpaces onGoCards={() => navigate('/review?tab=cards')} onOpenSpace={openSpace} create={route.create} />

@@ -150,7 +150,14 @@ vi.mock('../../lib', () => ({
   parseMarkdown: (source: string) =>
     source
       ? [{ type: 'paragraph', children: [{ type: 'text', text: source }] }]
-      : []
+      : [],
+  repairGarbledText: (text: string) => ({
+    garbled: false,
+    text,
+    repaired: false,
+    remaining: false,
+    reasons: []
+  })
 }));
 
 import ReaderChatPanel from './ReaderChatPanel.svelte';

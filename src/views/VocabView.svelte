@@ -1,110 +1,1884 @@
 <script lang="ts">
+  import { onDestroy, onMount, tick } from 'svelte';
+  import type { ComponentProps } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
-  import type { ComponentProps } from 'svelte';
-  import { getVocabPlan, getVocabToday, setVocabPlan, markNewWordLearned, speakWord, ttsSupported, type Rating, type ExamTag, type VocabToday } from '../lib';
-  import { EXAM_LABELS } from '../components/format';
+  import VocabListStudy from '../components/VocabListStudy.svelte';
+  import VocabMetaBadges from '../components/VocabMetaBadges.svelte';
   import ReviewView from './ReviewView.svelte';
+  import {
+    addVocabBook,
+    chooseVocabGoals,
+    getVocabBookToday,
+    getVocabGoalState,
+    learnVocabBookWord,
+    listMyVocabBooks,
+    listVocabBooks,
+    removeVocabBook,
+    setActiveVocabBook,
+    setVocabDailyNew,
+    speakWord,
+    stopSpeaking,
+    ttsSupported,
+    type Rating,
+    type VocabBookStatus,
+    type VocabBookToday,
+    type VocabGoal,
+    type VocabGoalState
+  } from '../lib';
 
   let props: ComponentProps<typeof ReviewView> = $props();
-  let learn = $state(false);
-  let tag = $state<ExamTag>('cet4');
-  let dailyNew = $state(10);
-  let today = $state<VocabToday>();
-  let current = $derived(today?.newWords[0]);
-  let planChanged = $derived(today?.plan && (tag !== today.plan.tag || dailyNew !== today.plan.dailyNew));
-  let revealed = $state(false);
-  let error = $state('');
-  let busy = $state(false);
 
-  async function refresh(action: 'load' | 'save' | Rating) {
-    if (busy) return;
-    busy = true;
-    error = '';
+  type Tab = 'review' | 'learn' | 'books';
+  type ViewMode = 'card' | 'list';
+
+  const GOAL_ORDER: VocabGoal[] = ['cet4', 'cet6', 'kaoyan', 'ielts', 'toefl'];
+  const GOAL_LABELS: Record<VocabGoal, string> = {
+    cet4: '四级',
+    cet6: '六级',
+    kaoyan: '考研',
+    ielts: '雅思',
+    toefl: '托福'
+  };
+  const GOAL_CARDS: { id: VocabGoal; label: string; en: string; desc: string }[] = [
+    { id: 'cet4', label: '四级', en: 'CET-4', desc: '大学英语四级：先背真题高频词，再补大纲词。' },
+    { id: 'cet6', label: '六级', en: 'CET-6', desc: '大学英语六级：高频词、大纲新增词与全量词。' },
+    { id: 'kaoyan', label: '考研', en: '考研英语', desc: '考研英语一 / 二：高频词与大纲词。' },
+    { id: 'ielts', label: '雅思', en: 'IELTS', desc: '雅思阅读与写作：学术核心词与高频词。' },
+    { id: 'toefl', label: '托福', en: 'TOEFL', desc: '托福阅读与听力：核心高频词与大纲词。' }
+  ];
+  const RATINGS: { rating: Rating; label: string; tone: string }[] = [
+    { rating: 1, label: '忘了', tone: 'again' },
+    { rating: 2, label: '困难', tone: 'hard' },
+    { rating: 3, label: '记得', tone: 'good' },
+    { rating: 4, label: '容易', tone: 'easy' }
+  ];
+
+  let tab = $state<Tab>('learn');
+  let loading = $state(true);
+  let loadError = $state('');
+  let goalState = $state<VocabGoalState>({ onboarded: false, goals: [] });
+  let catalog = $state<VocabBookStatus[]>([]);
+  let myBooks = $state<VocabBookStatus[]>([]);
+  let today = $state<VocabBookToday>({
+    book: null,
+    newWords: [],
+    learnedToday: 0,
+    dailyNew: 10,
+    dueCount: 0,
+    otherBooks: []
+  });
+
+  let view = $state<ViewMode>('card');
+  let revealed = $state(false);
+  let ratingBusy = $state(false);
+  let studyError = $state('');
+  let goalBusy = $state<VocabGoal | null>(null);
+  let goalError = $state('');
+  let bookBusy = $state<string | null>(null);
+  let bookError = $state('');
+  let actionNotice = $state('');
+  let catalogGoal = $state<VocabGoal | 'all'>('all');
+  let dailyNew = $state(10);
+  let dailyNewDirty = $state(false);
+  let dailySaving = $state(false);
+  let dailyNewError = $state('');
+
+  let current = $derived(today.newWords[0]);
+  let showGoalChooser = $derived(!goalState.onboarded || myBooks.length === 0);
+  let bookFinished = $derived(
+    today.book !== null &&
+      today.book.wordCount > 0 &&
+      today.book.memorizedCount >= today.book.wordCount
+  );
+  let nextBook = $derived.by(() => {
+    const active = today.book;
+    if (!active) return null;
+    return (
+      myBooks
+        .filter((book) => book.id !== active.id)
+        .filter((book) => !(book.wordCount > 0 && book.memorizedCount >= book.wordCount))
+        .sort((a, b) => a.recommendedOrder - b.recommendedOrder)[0] ?? null
+    );
+  });
+  let filteredCatalog = $derived(
+    catalog
+      .filter((book) => catalogGoal === 'all' || book.goal === catalogGoal)
+      .sort((a, b) => a.recommendedOrder - b.recommendedOrder)
+  );
+  // Only the visible card in the 「学新词」 tab reads aloud; list mode and other tabs stay silent.
+  let cardWord = $derived(
+    tab === 'learn' && !loading && !showGoalChooser && view === 'card' && today.book && current
+      ? current.word
+      : undefined
+  );
+
+  $effect(() => {
+    if (!cardWord) return;
+    speakWord(cardWord);
+    return () => stopSpeaking();
+  });
+
+  onMount(() => {
+    // Deep links /review?tab=words or ?tab=cards open 今日复习 directly; otherwise start with 学新词.
+    if (props.tab === 'words' || props.tab === 'cards') tab = 'review';
+    void init();
+  });
+
+  onDestroy(() => stopSpeaking());
+
+  function errorText(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
+  }
+
+  function ratioPercent(progress: number): number {
+    const raw = Number.isFinite(progress) ? progress : 0;
+    const ratio = raw > 1 ? raw / 100 : raw;
+    return Math.max(0, Math.min(100, Math.round(ratio * 100)));
+  }
+
+  function progressPercent(book: {
+    progress: number;
+    wordCount: number;
+    memorizedCount: number;
+  }): number {
+    if (
+      book.wordCount > 0 &&
+      book.memorizedCount > 0 &&
+      (!Number.isFinite(book.progress) || book.progress === 0)
+    ) {
+      return Math.max(0, Math.min(100, Math.round((book.memorizedCount / book.wordCount) * 100)));
+    }
+    return ratioPercent(book.progress);
+  }
+
+  function booksForGoal(goal: VocabGoal): VocabBookStatus[] {
+    return catalog
+      .filter((book) => book.goal === goal)
+      .sort((a, b) => a.recommendedOrder - b.recommendedOrder);
+  }
+
+  function goalLabel(goal: VocabGoal): string {
+    return GOAL_LABELS[goal] ?? goal;
+  }
+
+  async function applyCoreData() {
+    const [nextGoalState, nextCatalog, nextMine, nextToday] = await Promise.all([
+      getVocabGoalState(),
+      listVocabBooks(),
+      listMyVocabBooks(),
+      getVocabBookToday()
+    ]);
+    goalState = nextGoalState;
+    catalog = nextCatalog;
+    myBooks = nextMine;
+    today = nextToday;
+    if (!dailyNewDirty) dailyNew = nextToday.dailyNew;
+  }
+
+  async function refreshBookData() {
+    const [nextCatalog, nextMine, nextToday] = await Promise.all([
+      listVocabBooks(),
+      listMyVocabBooks(),
+      getVocabBookToday()
+    ]);
+    catalog = nextCatalog;
+    myBooks = nextMine;
+    today = nextToday;
+    if (!dailyNewDirty) dailyNew = nextToday.dailyNew;
+  }
+
+  async function init() {
+    loading = true;
+    loadError = '';
     try {
-      if (action === 'save') {
-        if (planChanged && !confirm('修改计划会重新安排今天的新词，已经学过的词会保留。继续吗？')) return;
-        await setVocabPlan({tag, dailyNew});
+      await applyCoreData();
+    } catch (error) {
+      loadError = errorText(error, '读取词书数据失败，请重试。');
+    } finally {
+      loading = false;
+    }
+  }
+
+  function selectTab(next: Tab) {
+    if (tab === next) return;
+    stopSpeaking();
+    tab = next;
+    view = 'card';
+    revealed = false;
+    studyError = '';
+    bookError = '';
+    actionNotice = '';
+    goalError = '';
+    dailyNewError = '';
+    if (!loading && !loadError && next !== 'review') {
+      void refreshBookData().catch((error) => {
+        const message = errorText(error, '刷新词书进度失败，请重试。');
+        if (next === 'books') bookError = message;
+        else studyError = message;
+      });
+    }
+  }
+
+  async function openBooks(section: 'my' | 'add') {
+    if (tab !== 'books') selectTab('books');
+    await tick();
+    const targetId = section === 'add' ? 'vocab-book-catalog' : 'my-vocab-books';
+    try {
+      document.getElementById(targetId)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    } catch {
+      // Scrolling to a section is a progressive enhancement.
+    }
+  }
+
+  function setView(next: ViewMode) {
+    if (view === next) return;
+    stopSpeaking();
+    view = next;
+    revealed = false;
+    studyError = '';
+  }
+
+  function onDailyInput() {
+    dailyNewDirty = true;
+    dailyNewError = '';
+  }
+
+  async function saveDailyNew() {
+    if (dailySaving || loading) return;
+    const raw = Number(dailyNew);
+    if (!Number.isFinite(raw)) {
+      dailyNewError = '每日新词数量需为 1–200 之间的整数。';
+      return;
+    }
+    const count = Math.round(raw);
+    if (count < 1 || count > 200) {
+      dailyNewError = '每日新词数量需为 1–200 之间的整数。';
+      return;
+    }
+    dailyNewError = '';
+    if (!dailyNewDirty && count === today.dailyNew) {
+      dailyNew = count;
+      return;
+    }
+    dailySaving = true;
+    try {
+      await setVocabDailyNew(count);
+      dailyNewDirty = false;
+      dailyNew = count;
+      today = { ...today, dailyNew: count };
+      try {
+        const day = await getVocabBookToday();
+        today = day;
+        dailyNew = day.dailyNew;
+      } catch (error) {
+        dailyNewError = errorText(error, '已保存每日新词数量，但刷新今日新词失败，请稍后重试。');
       }
-      else if (action === 'load') {
-        const plan = await getVocabPlan();
-        if (plan) { tag = plan.tag; dailyNew = plan.dailyNew; }
-      } else if (current) {
-        await markNewWordLearned(current.word, action);
-        props.onReviewed();
-      }
+    } catch (error) {
+      dailyNewError = errorText(error, '保存每日新词数量失败，请重试。');
+      dailyNewDirty = true;
+    } finally {
+      dailySaving = false;
+    }
+  }
+
+  async function chooseGoal(goal: VocabGoal) {
+    if (goalBusy) return;
+    goalBusy = goal;
+    goalError = '';
+    try {
+      await chooseVocabGoals([goal]);
+    } catch (error) {
+      goalError = errorText(error, '保存学习用途失败，请重试。');
+      goalBusy = null;
+      return;
+    }
+    try {
+      await applyCoreData();
+      tab = 'learn';
+      view = 'card';
       revealed = false;
-      today = await getVocabToday();
-    } catch (e) { error = e instanceof Error ? e.message : '读取学习计划失败，请重试。'; }
-    finally { busy = false; }
+      studyError = '';
+    } catch (error) {
+      goalError = errorText(error, '已保存用途，但刷新词书失败，请重试。');
+    } finally {
+      goalBusy = null;
+    }
+  }
+
+  async function rateCard(rating: Rating) {
+    if (ratingBusy || !current) return;
+    const word = current.word;
+    ratingBusy = true;
+    studyError = '';
+    stopSpeaking();
+    try {
+      await learnVocabBookWord(word, rating);
+    } catch (error) {
+      studyError = errorText(error, '记录新词失败，请重试。');
+      ratingBusy = false;
+      return;
+    }
+    revealed = false;
+    try {
+      props.onReviewed();
+    } catch {
+      // Parent notification is best-effort; the word is already saved.
+    }
+    try {
+      await refreshBookData();
+    } catch (error) {
+      today = {
+        ...today,
+        newWords: today.newWords.filter((item) => item.word.toLowerCase() !== word.toLowerCase())
+      };
+      studyError = errorText(error, '新词已记录，但刷新学习进度失败，请重试。');
+    } finally {
+      ratingBusy = false;
+    }
+  }
+
+  async function rateListWord(word: string, rating: Rating) {
+    if (ratingBusy) return;
+    ratingBusy = true;
+    studyError = '';
+    try {
+      await learnVocabBookWord(word, rating);
+    } catch (error) {
+      ratingBusy = false;
+      throw new Error(errorText(error, '记录新词失败，请重试。'));
+    }
+    try {
+      props.onReviewed();
+    } catch {
+      // Parent notification is best-effort; the word is already saved.
+    }
+    try {
+      await refreshBookData();
+    } catch (error) {
+      today = {
+        ...today,
+        newWords: today.newWords.filter((item) => item.word.toLowerCase() !== word.toLowerCase())
+      };
+      studyError = errorText(error, '新词已记录，但刷新学习进度失败，请重试。');
+    } finally {
+      ratingBusy = false;
+    }
+  }
+
+  async function activateBook(bookId: string, goLearn = false) {
+    if (bookBusy) return;
+    stopSpeaking();
+    bookBusy = bookId;
+    bookError = '';
+    actionNotice = '';
+    try {
+      await setActiveVocabBook(bookId);
+      revealed = false;
+      view = 'card';
+      await refreshBookData();
+      if (goLearn) {
+        tab = 'learn';
+        studyError = '';
+      }
+    } catch (error) {
+      const message = errorText(error, '切换当前词书失败，请重试。');
+      if (goLearn) bookError = message;
+      else studyError = message;
+    } finally {
+      bookBusy = null;
+    }
+  }
+
+  async function startNextBook(bookId: string) {
+    if (bookBusy) return;
+    stopSpeaking();
+    bookBusy = bookId;
+    studyError = '';
+    try {
+      await setActiveVocabBook(bookId);
+      revealed = false;
+      view = 'card';
+      await refreshBookData();
+    } catch (error) {
+      studyError = errorText(error, '切换到下一本词书失败，请重试。');
+    } finally {
+      bookBusy = null;
+    }
+  }
+
+  async function addBook(bookId: string) {
+    if (bookBusy) return;
+    bookBusy = bookId;
+    bookError = '';
+    actionNotice = '';
+    try {
+      await addVocabBook(bookId);
+      await refreshBookData();
+      const added = catalog.find((book) => book.id === bookId);
+      actionNotice = added ? `已添加《${added.title}》到我的词书。` : '已添加到我的词书。';
+    } catch (error) {
+      bookError = errorText(error, '添加词书失败，请重试。');
+    } finally {
+      bookBusy = null;
+    }
+  }
+
+  async function removeBook(book: VocabBookStatus) {
+    if (bookBusy) return;
+    const ok = confirm(
+      `从「我的词书」移出《${book.title}》？\n\n只移出词书列表，不影响总词库中已标记的已背诵状态，也不影响其他词书。`
+    );
+    if (!ok) return;
+    stopSpeaking();
+    bookBusy = book.id;
+    bookError = '';
+    actionNotice = '';
+    try {
+      await removeVocabBook(book.id);
+      await refreshBookData();
+      actionNotice = `已从我的词书移出《${book.title}》。`;
+    } catch (error) {
+      bookError = errorText(error, '移除词书失败，请重试。');
+    } finally {
+      bookBusy = null;
+    }
   }
 </script>
 
 <div class="page vocab">
   <header class="page-head"><h1 class="page-title">背单词 <Guide id="vocab"/></h1></header>
   <div class="v-tabs" role="tablist" aria-label="背单词">
-    <button class="v-tab" aria-selected={!learn} role="tab" onclick={() => learn = false}>今日复习</button>
-    <button class="v-tab" aria-selected={learn} role="tab" onclick={() => { learn = true; void refresh('load'); }}>学新词</button>
+    <button
+      type="button"
+      class="v-tab"
+      role="tab"
+      aria-selected={tab === 'review'}
+      onclick={() => selectTab('review')}
+    >今日复习</button>
+    <button
+      type="button"
+      class="v-tab"
+      role="tab"
+      aria-selected={tab === 'learn'}
+      onclick={() => selectTab('learn')}
+    >学新词</button>
+    <button
+      type="button"
+      class="v-tab"
+      role="tab"
+      aria-selected={tab === 'books'}
+      onclick={() => selectTab('books')}
+    >我的词书</button>
   </div>
 
-  {#if learn}
-    <form onsubmit={e => {e.preventDefault(); void refresh('save');}}>
-      <label>考试词库
-        <select bind:value={tag} disabled={busy}>
-          {#each Object.entries(EXAM_LABELS) as [key,label]}<option value={key}>{label}</option>{/each}
-        </select>
-      </label>
-      <label>每日新词 <input type="number" min="1" step="1" required bind:value={dailyNew} disabled={busy}/></label>
-      <button class="btn btn-primary" disabled={busy}><Icon name="check" size={16} />保存计划</button>
-    </form>
-    {#if error}<p role="alert">{error} <button class="btn btn-sm" onclick={() => refresh('load')}><Icon name="rotate" size={16} />刷新计划</button></p>{/if}
-    {#if today?.plan}
-      <p class="v-hint">{EXAM_LABELS[today.plan.tag]} · 今日已学 {today.learnedToday} 词 · 剩余 {today.newWords.length} 词 · 待复习 {today.dueCount} 词</p>
-      <article class="tile-card" aria-live="polite">
-        {#if current}
-          <h2 lang="en">{current.word}</h2>
-          {#if current.entry.phonetic}<p>/{current.entry.phonetic}/</p>{/if}
-          {#if ttsSupported()}<button class="btn btn-ghost" onclick={() => current && speakWord(current.word)}><Icon name="volume" size={16} />听发音</button>{/if}
-          {#if current.example}
-            <blockquote lang="en">{current.example.sentence}</blockquote>
-            <button class="btn btn-ghost" onclick={() => current?.example && props.onOpenArticle(current.example.articleId)}>出自《{current.example.articleTitle}》</button>
-          {/if}
-          {#if revealed}
-            {#each current.entry.senses as s}<p>{s.pos} {s.meaning}</p>{/each}
-            <div class="ratings">
-              {#each ['忘了','困难','记得','容易'] as label,i}
-                <button class="btn" disabled={busy} onclick={() => refresh((i+1) as Rating)}>{label}</button>
-              {/each}
+  {#if tab === 'review'}
+    <ReviewView {...props} />
+  {:else if loading}
+    <p class="status-text" role="status">正在读取词书…</p>
+  {:else if loadError}
+    <div class="load-error alert alert-error" role="alert">
+      <span>{loadError}</span>
+      <button type="button" class="btn btn-sm" onclick={() => void init()}>
+        <Icon name="rotate" size={15} />重试
+      </button>
+    </div>
+  {:else if tab === 'learn'}
+    {#if showGoalChooser}
+      <section class="goal-onboarding" aria-labelledby="goal-title">
+        <div class="goal-intro">
+          <h2 id="goal-title" class="goal-title">你主要用英语做什么？</h2>
+          <p class="goal-desc">
+            选择后添加对应词书，可一本一本背；已背诵单词会在所有词书和总词库同步；之后可在「我的词书」切换或添加其他词书。
+          </p>
+        </div>
+        {#if goalError}<p class="alert alert-error" role="alert">{goalError}</p>{/if}
+        {#if goalBusy}<p class="v-hint" role="status">正在添加词书…</p>{/if}
+        <div class="goal-grid">
+          {#each GOAL_CARDS as card (card.id)}
+            {@const books = booksForGoal(card.id)}
+            {@const totalWords = books.reduce((sum, book) => sum + book.wordCount, 0)}
+            <button
+              type="button"
+              class="goal-card"
+              disabled={goalBusy !== null}
+              aria-label={`选择${card.label}用途并添加对应词书`}
+              onclick={() => void chooseGoal(card.id)}
+            >
+              <span class="goal-card-head">
+                <span class="goal-name">{card.label}</span>
+                <span class="goal-en">{card.en}</span>
+              </span>
+              <span class="goal-card-desc">{card.desc}</span>
+              <span class="goal-books">
+                <span class="goal-books-summary">
+                  {#if books.length > 0}
+                    {books.length} 本词书 · 共 {totalWords} 词
+                  {:else}
+                    暂无词书
+                  {/if}
+                </span>
+                {#if books.length > 0}
+                  <span class="goal-book-names">{books.map((book) => book.title).join('、')}</span>
+                {/if}
+              </span>
+              <span class="goal-cta">
+                {#if goalBusy === card.id}
+                  正在添加…
+                {:else}
+                  选择并开始背 <span aria-hidden="true">→</span>
+                {/if}
+              </span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {:else if !today.book}
+      <div class="done-card tile-card">
+        <p class="done-title">还没有当前词书</p>
+        <p class="done-desc">从「我的词书」里选一本作为当前背诵，就可以开始学新词了。</p>
+        <button type="button" class="btn btn-primary" onclick={() => void openBooks('my')}>
+          <Icon name="bookmark" size={16} />去我的词书选择
+        </button>
+      </div>
+    {:else}
+      {@const book = today.book}
+      {@const pct = progressPercent(book)}
+      <section class="book-bar tile-card" aria-label="当前词书">
+        <div class="book-bar-main">
+          <div class="book-bar-title-row">
+            <h2 class="book-bar-title">{book.title}</h2>
+            <span class="goal-chip">{goalLabel(book.goal)}</span>
+            {#if book.active}<span class="active-chip">当前背诵</span>{/if}
+          </div>
+          <p class="book-bar-sub">{book.subtitle}</p>
+          <p class="book-bar-desc">{book.description}</p>
+          <div class="book-bar-tags">
+            <span class="meta-tag">{book.frequencyLabel}</span>
+            <span class="meta-tag">{book.difficultyLabel}</span>
+            <span class="book-total">共 {book.wordCount} 词</span>
+          </div>
+          <div class="book-progress">
+            <div class="progress-text">
+              <span>已背诵 {book.memorizedCount} / {book.wordCount}</span>
+              <span>{pct}%</span>
             </div>
-          {:else}
-            <div><button class="btn btn-primary" disabled={busy} onclick={() => revealed = true}><Icon name="eye" size={16} />查看释义</button></div>
-          {/if}
+            <div
+              class="progress-track"
+              role="progressbar"
+              aria-label="词书已背诵进度"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={pct}
+            >
+              <div class="progress-fill" style:width={`${pct}%`}></div>
+            </div>
+          </div>
+          <p class="book-source">{book.sourceNote}</p>
+        </div>
+        <div class="book-bar-actions">
+          <button type="button" class="btn btn-sm" onclick={() => void openBooks('my')}>
+            <Icon name="sync" size={15} />切换词书
+          </button>
+          <button type="button" class="btn btn-sm" onclick={() => void openBooks('add')}>
+            <Icon name="plus" size={15} />添加词书
+          </button>
+        </div>
+      </section>
+
+      {#if today.otherBooks.length > 0}
+        <div class="other-books" aria-label="其他在学词书">
+          <span class="other-books-label">其他在学词书</span>
+          {#each today.otherBooks as other (other.id)}
+            <button
+              type="button"
+              class="other-book"
+              disabled={bookBusy !== null}
+              onclick={() => void activateBook(other.id)}
+            >
+              <span class="other-book-title">{other.title}</span>
+              <span class="other-book-meta">
+                {bookBusy === other.id
+                  ? '切换中…'
+                  : `已背 ${ratioPercent(other.progress)}% · 剩 ${other.remaining} 词`}
+              </span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="study-toolbar">
+        <p class="study-stats">
+          今日已学 <b>{today.learnedToday}</b> 词 · 剩余 <b>{today.newWords.length}</b> 词 · 待复习
+          <b>{today.dueCount}</b> 词
+        </p>
+        <form
+          class="daily-form"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void saveDailyNew();
+          }}
+        >
+          <label for="vocab-daily-new">每日新词</label>
+          <input
+            id="vocab-daily-new"
+            type="number"
+            min="1"
+            max="200"
+            step="1"
+            inputmode="numeric"
+            bind:value={dailyNew}
+            disabled={dailySaving || ratingBusy}
+            aria-describedby="vocab-daily-hint"
+            oninput={onDailyInput}
+            onchange={() => void saveDailyNew()}
+            onblur={() => void saveDailyNew()}
+          />
+          <button type="submit" class="btn btn-sm" disabled={dailySaving || ratingBusy}>
+            {dailySaving ? '保存中…' : '保存'}
+          </button>
+          <span id="vocab-daily-hint" class="daily-hint">1–200</span>
+        </form>
+      </div>
+      {#if dailyNewError}<p class="alert alert-error" role="alert">{dailyNewError}</p>{/if}
+      {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
+
+      {#if current}
+        <div class="view-bar" role="group" aria-label="新词背诵方式">
+          <button
+            type="button"
+            class="btn btn-sm"
+            class:is-active={view === 'card'}
+            aria-pressed={view === 'card'}
+            disabled={ratingBusy}
+            onclick={() => setView('card')}
+          >卡片背诵</button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            class:is-active={view === 'list'}
+            aria-pressed={view === 'list'}
+            disabled={ratingBusy}
+            onclick={() => setView('list')}
+          >列表背诵</button>
+        </div>
+
+        {#if view === 'list'}
+          <VocabListStudy
+            words={today.newWords}
+            onRate={rateListWord}
+            emptyText="今天没有剩余新词了。"
+          />
         {:else}
-          <p>今天没有剩余新词了。</p><button class="btn" onclick={() => learn = false}><Icon name="review" size={16} />去复习</button>
+          <article class="study-card" aria-label="新词卡片" aria-live="polite">
+            <div class="card-top">
+              <div class="word-title-row">
+                <h2 class="word-title" lang="en">{current.word}</h2>
+                {#if current.entry.phonetic}<span class="ipa">/{current.entry.phonetic}/</span>{/if}
+              </div>
+              {#if current.meta || ttsSupported()}
+                <div class="card-sub">
+                  {#if current.meta}<VocabMetaBadges meta={current.meta} />{/if}
+                  {#if ttsSupported()}
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm speak-word-btn"
+                      aria-label={`听发音 ${current.word}`}
+                      onclick={() => current && speakWord(current.word)}
+                    >
+                      <Icon name="volume" size={16} />听发音
+                    </button>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+
+            {#if current.example}
+              <blockquote class="card-example" lang="en">{current.example}</blockquote>
+            {/if}
+
+            {#if revealed}
+              <div class="answer-area">
+                <ul class="senses">
+                  {#each current.entry.senses as sense, index (index)}
+                    <li class="sense-item">
+                      {#if sense.pos}<em>{sense.pos}</em>{/if}
+                      <span>{sense.meaning}</span>
+                    </li>
+                  {/each}
+                  {#if current.entry.senses.length === 0}
+                    <li class="sense-item">暂无释义</li>
+                  {/if}
+                </ul>
+                <div class="ratings" role="group" aria-label="回忆程度评分">
+                  {#each RATINGS as item (item.rating)}
+                    <button
+                      type="button"
+                      class="rating-btn tone-{item.tone}"
+                      disabled={ratingBusy}
+                      onclick={() => void rateCard(item.rating)}
+                    >{item.label}</button>
+                  {/each}
+                </div>
+                {#if ratingBusy}<p class="v-hint" role="status">正在记录…</p>{/if}
+              </div>
+            {:else}
+              <div class="reveal-area">
+                <button
+                  type="button"
+                  class="btn btn-primary reveal-btn"
+                  disabled={ratingBusy}
+                  onclick={() => (revealed = true)}
+                >
+                  <Icon name="eye" size={16} />查看释义
+                </button>
+              </div>
+            {/if}
+          </article>
         {/if}
-      </article>
-    {:else if !busy && !error}
-      <p>保存计划后，从高频词开始学。每个新词评分后会自动加入复习。</p>
+      {:else if bookFinished}
+        <div class="done-card tile-card">
+          <p class="done-title">本书已背完</p>
+          <p class="done-desc">《{book.title}》的 {book.wordCount} 个单词已全部标记为已背诵。</p>
+          {#if nextBook}
+            <div class="next-book">
+              <span class="next-label">下一本推荐</span>
+              <strong>{nextBook.title}</strong>
+              <span class="v-hint">
+                {nextBook.subtitle} · 还剩 {Math.max(0, nextBook.wordCount - nextBook.memorizedCount)} 词
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary"
+              disabled={bookBusy !== null}
+              onclick={() => nextBook && void startNextBook(nextBook.id)}
+            >
+              <Icon name="bookmark" size={16} />{bookBusy === nextBook.id ? '正在切换…' : '开始下一本'}
+            </button>
+          {:else}
+            <p class="done-desc">已添加的词书都已背完，可以到「我的词书」添加新的词书。</p>
+            <button type="button" class="btn btn-primary" onclick={() => void openBooks('add')}>
+              <Icon name="library" size={16} />去我的词书
+            </button>
+          {/if}
+          <button type="button" class="btn btn-sm btn-ghost" onclick={() => selectTab('review')}>
+            <Icon name="review" size={15} />去复习
+          </button>
+        </div>
+      {:else}
+        <div class="done-card tile-card">
+          <p class="done-title">今天的新词已学完</p>
+          <p class="done-desc">
+            今天没有剩余新词：今日已学 {today.learnedToday} 词 · 每日新词 {today.dailyNew} 词。可以调高每日新词数量，或先去复习到期单词。
+          </p>
+          <div class="done-actions">
+            <button type="button" class="btn btn-primary" onclick={() => selectTab('review')}>
+              <Icon name="review" size={16} />去复习
+            </button>
+            {#if today.dueCount > 0}<span class="v-hint">待复习 {today.dueCount} 词</span>{/if}
+          </div>
+        </div>
+      {/if}
     {/if}
-    {#if busy}<p role="status">正在准备新词…</p>{/if}
   {:else}
-    <ReviewView {...props}/>
+    {#if bookError}<p class="alert alert-error" role="alert">{bookError}</p>{/if}
+    {#if actionNotice}<p class="alert alert-success" role="status">{actionNotice}</p>{/if}
+    <p class="books-note">
+      同一单词可能出现在多本词书；已背诵状态全局同步：在任一词书或总词库标记后，其他词书也会同步显示为已背诵。
+    </p>
+
+    <section class="books-section" id="my-vocab-books" aria-labelledby="my-books-title">
+      <div class="section-head">
+        <h2 id="my-books-title" class="section-title">我的词书 <small>{myBooks.length} 本</small></h2>
+      </div>
+      {#if myBooks.length === 0}
+        <div class="empty-card tile-card">
+          <p class="empty-title">还没有添加词书</p>
+          <p class="empty-desc">先在「学新词」里选择用途，或从下面的词书目录里添加一本。</p>
+          <button type="button" class="btn btn-primary" onclick={() => selectTab('learn')}>
+            <Icon name="compass" size={16} />去选择用途
+          </button>
+        </div>
+      {:else}
+        <div class="my-books">
+          {#each myBooks as book (book.id)}
+            {@const pct = progressPercent(book)}
+            <article class="my-book tile-card" class:is-active={book.active} aria-label={book.title}>
+              <div class="book-head">
+                <div class="book-head-main">
+                  <h3 class="book-title">{book.title}</h3>
+                  <div class="book-chips">
+                    <span class="goal-chip">{goalLabel(book.goal)}</span>
+                    {#if book.active}<span class="active-chip">当前背诵</span>{/if}
+                  </div>
+                </div>
+                <span class="book-count">共 {book.wordCount} 词</span>
+              </div>
+              <p class="book-subtitle">{book.subtitle}</p>
+              <p class="book-desc">{book.description}</p>
+              <div class="book-tags">
+                <span class="meta-tag">{book.frequencyLabel}</span>
+                <span class="meta-tag">{book.difficultyLabel}</span>
+              </div>
+              <div class="book-progress">
+                <div class="progress-text">
+                  <span>已背诵 {book.memorizedCount} / {book.wordCount}</span>
+                  <span>{pct}%</span>
+                </div>
+                <div
+                  class="progress-track"
+                  role="progressbar"
+                  aria-label={`${book.title} 已背诵进度`}
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={pct}
+                >
+                  <div class="progress-fill" style:width={`${pct}%`}></div>
+                </div>
+              </div>
+              <p class="book-source">{book.sourceNote}</p>
+              <div class="book-actions">
+                {#if book.active}
+                  <span class="in-study-tag"><Icon name="check" size={14} />在学中</span>
+                {:else}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    disabled={bookBusy !== null}
+                    onclick={() => void activateBook(book.id, true)}
+                  >
+                    <Icon name="play" size={14} />{bookBusy === book.id ? '切换中…' : '设为当前'}
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  disabled={bookBusy !== null}
+                  onclick={() => void removeBook(book)}
+                >
+                  <Icon name="trash" size={14} />移除
+                </button>
+              </div>
+            </article>
+          {/each}
+        </div>
+      {/if}
+    </section>
+
+    <section class="books-section" id="vocab-book-catalog" aria-labelledby="catalog-title">
+      <div class="section-head">
+        <h2 id="catalog-title" class="section-title">添加词书 <small>{catalog.length} 本词书</small></h2>
+      </div>
+      <div class="filter-chips" role="group" aria-label="按用途筛选词书">
+        <button
+          type="button"
+          class="filter-chip"
+          class:is-active={catalogGoal === 'all'}
+          aria-pressed={catalogGoal === 'all'}
+          onclick={() => (catalogGoal = 'all')}
+        >全部</button>
+        {#each GOAL_ORDER as goal (goal)}
+          <button
+            type="button"
+            class="filter-chip"
+            class:is-active={catalogGoal === goal}
+            aria-pressed={catalogGoal === goal}
+            onclick={() => (catalogGoal = goal)}
+          >{GOAL_LABELS[goal]}</button>
+        {/each}
+      </div>
+      {#if filteredCatalog.length === 0}
+        <p class="v-empty">这个分类下暂时没有词书。</p>
+      {:else}
+        <div class="catalog-grid">
+          {#each filteredCatalog as book (book.id)}
+            <article class="catalog-book tile-card" aria-label={book.title}>
+              <div class="book-head">
+                <h3 class="book-title">{book.title}</h3>
+                <span class="goal-chip">{goalLabel(book.goal)}</span>
+              </div>
+              <p class="book-subtitle">{book.subtitle}</p>
+              <p class="book-desc">{book.description}</p>
+              <div class="book-tags">
+                <span class="meta-tag">共 {book.wordCount} 词</span>
+                <span class="meta-tag">{book.frequencyLabel}</span>
+                <span class="meta-tag">{book.difficultyLabel}</span>
+              </div>
+              <p class="book-source">{book.sourceNote}</p>
+              <div class="book-actions">
+                {#if book.added}
+                  <button type="button" class="btn btn-sm is-added" disabled aria-disabled="true">
+                    <Icon name={book.active ? 'check' : 'bookmark'} size={14} />{book.active ? '在学中' : '已添加'}
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    disabled={bookBusy !== null}
+                    onclick={() => void addBook(book.id)}
+                  >
+                    <Icon name="plus" size={14} />{bookBusy === book.id ? '添加中…' : '添加'}
+                  </button>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
+      {/if}
+    </section>
   {/if}
 </div>
 
 <style>
-  .vocab { max-width:940px; margin:0 auto; padding:var(--page-top-pad,24px) var(--page-gutter,24px) 72px; }
-  .page-head { margin-bottom:18px; }
-  .page-title { font: 700 var(--page-title-size, 34px)/var(--page-title-line, 1.2) var(--font-display); }
-  .v-tabs { margin-bottom:22px; }
-  .vocab :global(h2.page-title) { font-size:22px; }
-  .vocab :global(.page) { padding:0; }
-  form, .ratings { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:20px 0; }
-  input,select { color:var(--ink); background:var(--card); padding:8px; border-radius:8px; border:1px solid var(--rule); }
-  input { width:80px; }
-  article { margin:18px auto; padding:clamp(18px,5vw,48px); text-align:center; }
-  h2 { font:600 clamp(24px,4vw,44px) var(--font-display); overflow-wrap:anywhere; }
-  article p,article div,blockquote { margin:16px 0; }
-  blockquote { font:18px/1.7 var(--font-display); }
-  .ratings { justify-content:center; }
+  .vocab {
+    max-width: 940px;
+    width: 100%;
+    margin: 0 auto;
+    padding: var(--page-top-pad, 24px) var(--page-gutter, 24px) 72px;
+  }
+
+  .page-head {
+    margin-bottom: 18px;
+  }
+
+  .page-title {
+    font: 700 var(--page-title-size, 34px) / var(--page-title-line, 1.2) var(--font-display);
+  }
+
+  .v-tabs {
+    margin-bottom: 22px;
+  }
+
+  .vocab :global(h2.page-title) {
+    font-size: 22px;
+  }
+
+  .vocab :global(.page) {
+    padding: 0;
+  }
+
+  .status-text {
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+
+  .load-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* ---- 用途选择 ---- */
+  .goal-onboarding {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .goal-intro {
+    max-width: 700px;
+  }
+
+  .goal-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(22px, 2.4vw, 28px);
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .goal-desc {
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .goal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+
+  .goal-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 16px 18px 14px;
+    text-align: left;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      transform var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+  }
+
+  .goal-card:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--green-700) 45%, var(--rule));
+    background: color-mix(in srgb, var(--green-wash) 38%, var(--card));
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+  }
+
+  .goal-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .goal-card:disabled {
+    opacity: 0.62;
+  }
+
+  .goal-card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .goal-name {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--green-800);
+  }
+
+  .goal-en {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-3);
+    letter-spacing: 0.02em;
+  }
+
+  .goal-card-desc {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .goal-books {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+
+  .goal-books-summary {
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .goal-book-names {
+    overflow-wrap: anywhere;
+  }
+
+  .goal-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--green-700);
+  }
+
+  /* ---- 当前词书栏 ---- */
+  .book-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px 18px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+  }
+
+  .book-bar-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .book-bar-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .book-bar-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .goal-chip,
+  .active-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .goal-chip {
+    background: var(--surface-subtle);
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+  }
+
+  .active-chip {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .book-bar-sub {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .book-bar-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .book-bar-tags,
+  .book-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .meta-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .book-total {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .book-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  .progress-text {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .progress-track {
+    height: 7px;
+    border-radius: 99px;
+    background: var(--ring-track);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--green-700), var(--green-500));
+    transition: width var(--duration-card) var(--ease-out-spring);
+  }
+
+  .book-source {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .book-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .other-books {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin: 0 0 14px;
+  }
+
+  .other-books-label {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .other-book {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 99px;
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.5;
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .other-book:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .other-book-title {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .other-book-meta {
+    color: var(--ink-3);
+  }
+
+  /* ---- 今日学习条 ---- */
+  .study-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+    flex-wrap: wrap;
+    margin: 0 0 4px;
+  }
+
+  .study-stats {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .study-stats b {
+    color: var(--green-800);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .daily-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .daily-form label {
+    font-weight: 600;
+  }
+
+  .daily-form input {
+    width: 68px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .daily-form input:focus {
+    outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+
+  .daily-hint {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .vocab :global(.alert) {
+    margin: 10px 0;
+  }
+
+  /* ---- 新模式切换 ---- */
+  .view-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 14px 0 12px;
+  }
+
+  .view-bar .btn.is-active {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+    font-weight: 650;
+  }
+
+  /* ---- 新词卡片 ---- */
+  .study-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 28px;
+    padding: 26px 28px 24px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 4px 16px 16px 16px;
+    box-shadow: var(--shadow-card);
+    animation: card-enter var(--duration-card) var(--ease-out-spring);
+  }
+
+  .study-card::before {
+    content: '新词卡';
+    position: absolute;
+    top: -25px;
+    left: -1px;
+    padding: 4px 14px 7px;
+    border-radius: 8px 8px 0 0;
+    background: var(--card-tag-bg);
+    color: var(--card-tag-fg);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .card-top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .word-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .word-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(30px, 4vw, 40px);
+    font-weight: 600;
+    line-height: 1.12;
+    color: var(--green-800);
+    overflow-wrap: anywhere;
+  }
+
+  .ipa {
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+
+  .card-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+
+  .speak-word-btn {
+    color: var(--green-700);
+  }
+
+  .card-example {
+    margin: 0;
+    padding: 14px 16px;
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .reveal-area {
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  .reveal-btn {
+    min-height: 42px;
+    padding: 10px 22px;
+  }
+
+  .answer-area {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--rule);
+    animation: answer-fade var(--duration-fast) ease-out;
+  }
+
+  @keyframes answer-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .senses {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sense-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--ink);
+  }
+
+  .sense-item em {
+    min-width: 26px;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 14px;
+    color: var(--brass-ink);
+  }
+
+  .ratings {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .rating-btn {
+    flex: 1;
+    min-width: 64px;
+    min-height: 42px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      transform var(--duration-fast) ease;
+  }
+
+  .rating-btn:hover:not(:disabled) {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .rating-btn.tone-again:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--danger-wash);
+  }
+
+  .rating-btn.tone-hard:hover:not(:disabled) {
+    border-color: var(--brass);
+    background: var(--brass-wash);
+  }
+
+  .rating-btn.tone-good:hover:not(:disabled),
+  .rating-btn.tone-easy:hover:not(:disabled) {
+    border-color: var(--green-700);
+    background: var(--green-wash);
+  }
+
+  .rating-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  /* ---- 完成状态 ---- */
+  .done-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-top: 22px;
+    padding: 36px 28px;
+    text-align: center;
+  }
+
+  .done-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .done-desc {
+    margin: 0;
+    max-width: 460px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
+  .done-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .next-book {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px dashed var(--rule);
+    background: var(--paper-2);
+  }
+
+  .next-book strong {
+    font-family: var(--font-display);
+    font-size: 16px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .next-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--green-700);
+    letter-spacing: 0.02em;
+  }
+
+  /* ---- 我的词书 / 添加词书 ---- */
+  .books-note {
+    margin: 0 0 18px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  .books-section {
+    margin-bottom: 30px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .section-title small {
+    margin-left: 8px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+
+  .my-books {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .my-book,
+  .catalog-book {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 18px 20px;
+  }
+
+  .my-books .my-book.is-active {
+    border-color: color-mix(in srgb, var(--green-700) 42%, var(--rule));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--green-700) 12%, transparent);
+  }
+
+  .book-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .book-head-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .book-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .book-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .book-count {
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .book-subtitle {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .book-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
+  .book-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .in-study-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+
+  .filter-chip {
+    padding: 5px 13px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .filter-chip:hover {
+    border-color: var(--rule-strong);
+    color: var(--ink);
+  }
+
+  .filter-chip.is-active {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, transparent);
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  .filter-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 12px;
+  }
+
+  .empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 30px 24px;
+    text-align: center;
+  }
+
+  .empty-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .empty-desc {
+    margin: 0 0 4px;
+    max-width: 420px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
+  .btn.is-added {
+    color: var(--ink-2);
+    opacity: 0.8;
+  }
+
+  @media (max-width: 719px) {
+    .vocab {
+      padding: var(--page-top-pad, 18px) 16px 40px;
+    }
+
+    .page-title {
+      font-size: 26px;
+    }
+
+    .goal-grid,
+    .catalog-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .book-bar {
+      padding: 16px;
+    }
+
+    .book-bar-actions {
+      width: 100%;
+    }
+
+    .book-bar-actions .btn {
+      flex: 1;
+    }
+
+    .study-toolbar {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .daily-form {
+      width: 100%;
+    }
+
+    .study-card {
+      margin-top: 26px;
+      padding: 20px 16px 18px;
+    }
+
+    .word-title {
+      font-size: 32px;
+    }
+
+    .ratings {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .my-book,
+    .catalog-book {
+      padding: 16px;
+    }
+  }
 </style>

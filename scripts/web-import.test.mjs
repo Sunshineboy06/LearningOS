@@ -128,3 +128,39 @@ it('downloads supported file links as original bytes with filename and source he
   expect(unsupported.status).toBe(400);
   expect((await unsupported.json()).error.message).toContain('暂不支持');
 });
+
+it('decodes GBK filenames and GBK pages when the server sends a generic Latin-1 charset', async () => {
+  const l1 = (bytes) => Buffer.from(bytes).toString('latin1');
+  const gbkName = l1([0xce, 0xc4, 0xb5, 0xb5, 0x2e, 0x70, 0x64, 0x66]); // 文档.pdf
+  const gbkText = l1([0xd6, 0xd0, 0xce, 0xc4, 0xb2, 0xe2, 0xca, 0xd4]); // 中文测试
+  const gbkHtml = Buffer.concat([
+    Buffer.from('<html><head><meta charset="gbk"><title>'),
+    Buffer.from(gbkText, 'latin1'),
+    Buffer.from('</title></head><body><main><p>'),
+    Buffer.from(gbkText, 'latin1'),
+    Buffer.from('</p></main></body></html>')
+  ]);
+  vi.stubGlobal('fetch', async (target) => {
+    if (target.href === 'https://example.test/gbk.pdf') {
+      const headers = new Headers();
+      headers.set('content-type', 'application/pdf');
+      headers.set('content-disposition', `attachment; filename="${gbkName}"`);
+      return new Response(Buffer.from('%PDF-1.4'), { status: 200, headers });
+    }
+    if (target.href === 'https://example.test/gbk-page') {
+      return new Response(gbkHtml, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=ISO-8859-1' }
+      });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const pdf = await post({ url: 'https://example.test/gbk.pdf' });
+  expect(pdf.status).toBe(200);
+  expect(decodeURIComponent(pdf.headers.get('x-lo-file-name') || '')).toBe('文档.pdf');
+
+  const page = await post({ url: 'https://example.test/gbk-page' });
+  expect(page.status).toBe(200);
+  expect((await page.json()).html).toContain('中文测试');
+});

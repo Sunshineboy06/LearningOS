@@ -4,6 +4,7 @@
     DIAGRAM_FENCE,
     parseDiagramSpec,
     parseMarkdown,
+    repairGarbledText,
     type MathNode,
     type MdBlock,
     type MdInline
@@ -18,11 +19,22 @@
     streaming?: boolean;
     /** Start diagram annotation labels hidden (recall practice copies). */
     diagramLabelsHidden?: boolean;
+    /** Markdown files (读材料 / 考点梳理): pause display when unrepairable garbled text remains. */
+    strict?: boolean;
   }
 
-  let { source, compact = false, diagrams = false, streaming = false, diagramLabelsHidden = false }: Props = $props();
+  let { source, compact = false, diagrams = false, streaming = false, diagramLabelsHidden = false, strict = false }: Props = $props();
 
-  let blocks = $derived(parseMarkdown(source || ''));
+  let garble = $derived(repairGarbledText(source || ''));
+  let blocks = $derived(parseMarkdown(garble.text || ''));
+  let showUnrepaired = $state(false);
+  let lastSource = $state('');
+  $effect(() => {
+    if (source !== lastSource) {
+      lastSource = source;
+      showUnrepaired = false;
+    }
+  });
   let copiedIndex = $state<number | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   const diagramCache = new Map<string, ReturnType<typeof parseDiagramSpec>>();
@@ -326,7 +338,22 @@
 {/snippet}
 
 <div class="safe-md" class:is-compact={compact}>
-  {@render renderBlocks(blocks, 0)}
+  {#if garble.repaired && !garble.remaining && !compact}
+    <p class="md-garble-note" role="status">检测到乱码，已自动修复后再显示。</p>
+  {:else if garble.repaired && garble.remaining && !compact}
+    <p class="md-garble-note" role="status">检测到部分乱码，已尽量修复后再显示。</p>
+  {/if}
+  {#if garble.remaining && strict && !showUnrepaired}
+    <div class="md-garble-block" role="alert">
+      <p class="md-garble-title">检测到乱码，已暂停显示这份内容</p>
+      <p class="md-garble-desc">
+        这段 Markdown 里有无法自动修复的乱码字符。建议重新生成或重新导入；如果你确定要看，也可以展开原文。
+      </p>
+      <button type="button" class="md-garble-btn" onclick={() => (showUnrepaired = true)}>仍然显示</button>
+    </div>
+  {:else}
+    {@render renderBlocks(blocks, 0)}
+  {/if}
 </div>
 
 <style>
@@ -337,6 +364,40 @@
     word-break: break-word;
     overflow-wrap: anywhere;
   }
+  .md-garble-note {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: var(--brass-wash, #fff3dc);
+    color: var(--brass-ink, #8a5a12);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .md-garble-block {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px dashed color-mix(in srgb, var(--danger, #a4442d) 45%, var(--rule));
+    background: color-mix(in srgb, var(--danger, #a4442d) 6%, var(--card));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .md-garble-title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+  .md-garble-desc { margin: 0; font-size: 12.8px; line-height: 1.6; color: var(--ink-2); }
+  .md-garble-btn {
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .md-garble-btn:hover { border-color: var(--danger, #a4442d); color: var(--danger, #a4442d); }
 
   .safe-md.is-compact {
     font-size: 13.5px;

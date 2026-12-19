@@ -16,6 +16,11 @@ import type {
   ChatSession,
   DiagnosticSession,
   DictEnCacheRecord,
+  EnglishCoachDraft,
+  EnglishCoachMaterial,
+  EnglishCoachMessage,
+  EnglishCoachSession,
+  EnglishCoachTask,
   ExerciseAnswer,
   ExerciseResult,
   ExerciseSet,
@@ -43,6 +48,8 @@ type ReadingRecord = ReadingDay & { articleId: string };
 type Metadata = { key: string; value?: string };
 export type DeviceReadingDay = ReadingDay & { deviceId: string; updatedAt: number; deleted?: boolean };
 export type StoredWord = SavedWord & { updatedAt?: number };
+/** An added vocabulary book; global memorized state lives on `words`, not here. */
+export type StoredVocabBook = { id: string; addedAt: number; updatedAt?: number };
 type Translation = Omit<TranslationResult, 'cached'> & { source: string; lastUsed: number };
 type ExerciseAttempt = { id?: number; setId: string; answer: ExerciseAnswer; result: ExerciseResult };
 
@@ -89,6 +96,12 @@ type StoredSkills = WordSkills & {
 
 class LearningDatabase extends Dexie {
   vocabPlans!: Table<import('./vocab-store').StoredPlan, string>;
+  vocabBooks!: Table<StoredVocabBook, string>;
+  englishCoachSessions!: Table<EnglishCoachSession, string>;
+  englishCoachMaterials!: Table<EnglishCoachMaterial, string>;
+  englishCoachTasks!: Table<EnglishCoachTask, string>;
+  englishCoachDrafts!: Table<EnglishCoachDraft, string>;
+  englishCoachMessages!: Table<EnglishCoachMessage, string>;
   lessons!: Table<Lesson, string>;
   lessonAssets!: Table<LessonAsset, string>;
   objects!: Table<LessonObject, string>;
@@ -248,6 +261,14 @@ class LearningDatabase extends Dexie {
       await tx.table<StoredWord>('words').toCollection().modify(fillMarked);
     });
     this.version(11).stores({ semanticVectors:'id' });
+    this.version(12).stores({ vocabBooks: 'id' });
+    this.version(13).stores({
+      englishCoachSessions: 'id, updatedAt, createdAt',
+      englishCoachMaterials: 'id, sessionId, createdAt',
+      englishCoachTasks: 'id, sessionId, status, updatedAt',
+      englishCoachDrafts: 'id, sessionId, updatedAt',
+      englishCoachMessages: 'id, sessionId, createdAt'
+    });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }
 }

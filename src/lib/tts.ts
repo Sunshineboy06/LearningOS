@@ -236,6 +236,11 @@ export function speakWord(word: string): void {
   speakWordWithBrowser(word, version);
 }
 
+/** Stop any word/narration playback and discard pending synthesis results. */
+export function stopSpeaking(): void {
+  nextPlaybackVersion();
+}
+
 function* speechChunks(text: string, limit: number): IterableIterator<{ start: number; end: number }> {
   const first = text.search(/\S/);
   if (first < 0) return;

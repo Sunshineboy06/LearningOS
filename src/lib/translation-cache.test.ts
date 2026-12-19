@@ -244,7 +244,10 @@ it('round trips both tables through backups and rebuilds missing paragraphs for 
   expect((await run(second, 'block:2')).translatedText).toBe('重复有帮助。');
   const legacy = JSON.parse(backup.json);
   legacy.schemaVersion = 8;
-  for (const name of ['translationParagraphs', 'contextMeanings','vocabPlans']) {
+  for (const name of [
+    'translationParagraphs', 'contextMeanings', 'vocabPlans', 'vocabBooks',
+    'englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages'
+  ]) {
     delete legacy.tables[name];
     delete legacy.counts[name];
   }

@@ -1,0 +1,1433 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>英语「练」新格局演示 · 训练台 Studio</title>
+<style>
+  :root {
+    --ink: #1b2d43; --ink-2: #445a71; --ink-3: #7b8fa4;
+    --paper: #edf3f9; --paper-2: #f7fafd; --card: #fff; --rule: #d9e4ef;
+    --blue: #165ab8; --blue-700: #114b9e; --blue-wash: #e6f0fe;
+    --green: #1c7a58; --green-wash: #e2f5ec;
+    --warm: #8a5a12; --warm-wash: #fff3dc;
+    --danger: #a4442d; --danger-wash: #ffe8e2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1100px 640px at 76% -10%, #f6fbff 0%, transparent 60%),
+      linear-gradient(130deg, #d9e9fa 0%, #eef5fc 46%, #e1ecfa 100%);
+    color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    min-height: 100vh;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  .demo-bar { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; background: rgba(255,255,255,.86); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255,255,255,.8); box-shadow: 0 6px 22px -18px #264a7738; font-size: 12.5px; color: var(--ink-2); }
+  .demo-bar b { color: var(--blue-700); }
+  .demo-bar .sep { width: 4px; height: 4px; border-radius: 50%; background: #a6bbcf; }
+
+  .shell { display: flex; min-height: calc(100vh - 38px); }
+  .side { width: 210px; flex: none; position: sticky; top: 38px; height: calc(100vh - 38px); display: flex; flex-direction: column; gap: 20px; padding: 22px 12px 16px; background: rgba(245,250,255,.72); border-right: 1px solid rgba(255,255,255,.9); backdrop-filter: blur(16px); }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; font-size: 18px; font-weight: 750; letter-spacing: -.5px; }
+  .brand i { width: 29px; height: 29px; border-radius: 9px; display: grid; place-items: center; background: var(--blue-700); color: #fff; font-style: normal; font-size: 14px; font-weight: 800; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav span { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 11px; border-radius: 10px; color: var(--ink-2); font-size: 13.5px; }
+  .nav span.on { background: #dbeaff; color: var(--blue-700); font-weight: 700; }
+  .nav .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .55; }
+  .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(217,228,239,.8); }
+
+  .main { flex: 1; min-width: 0; padding: 14px 24px 60px; }
+  .main-inner { max-width: 1320px; margin: 0 auto; }
+  .topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .page-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .page-title h1 { margin: 0; font-size: 25px; letter-spacing: -.5px; }
+  .page-title .slash { color: var(--ink-3); font-size: 20px; }
+  .page-title .tag { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+  .top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .top-actions .source-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--rule); background: rgba(255,255,255,.66); font-size: 12px; color: var(--ink-2); backdrop-filter: blur(8px); }
+  .top-actions .source-pill b { color: var(--ink); font-weight: 650; }
+  .goal-picker { display: inline-flex; align-items: center; gap: 6px; padding: 4px 5px 4px 10px; border-radius: 99px; border: 1px solid #b9d3f3; background: rgba(255,255,255,.82); font-size: 11.5px; color: var(--ink-3); font-weight: 600; backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 #fff; }
+  .goal-picker select { border: 0; outline: 0; background: var(--blue-wash); color: var(--blue-700); font-size: 11.5px; font-weight: 700; border-radius: 99px; padding: 4px 6px; cursor: pointer; max-width: 190px; }
+  .goal-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+  .goal-chips button { padding: 3px 7px; border-radius: 99px; border: 1px solid var(--rule); background: #fff; font-size: 10.5px; font-weight: 650; color: var(--ink-2); }
+  .goal-chips button:hover { border-color: #a9c6ec; color: var(--blue-700); }
+  .goal-chips button.on { background: var(--blue-wash); border-color: #b7d3f7; color: var(--blue-700); }
+  .goal-group-label { font-size: 10px; color: var(--ink-3); margin: 3px 0 2px; }
+
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 99px; background: var(--blue-wash); color: var(--blue-700); font-size: 11px; font-weight: 650; white-space: nowrap; }
+  .chip.warm { background: var(--warm-wash); color: var(--warm); }
+  .chip.green { background: var(--green-wash); color: var(--green); }
+  .chip.plain { background: #eff5fb; color: var(--ink-2); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 11px; border-radius: 9px; border: 1px solid #cfdcea; background: #fff; color: #24405e; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .btn:hover { border-color: #a9c6ec; color: var(--blue-700); }
+  .btn.primary { background: var(--blue-700); border-color: var(--blue-700); color: #fff; }
+  .btn.primary:hover { color: #fff; filter: brightness(1.06); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--blue-700); }
+  .btn.sm { padding: 4px 8px; font-size: 11.5px; }
+
+  /* 三栏训练台 */
+  .studio { display: grid; grid-template-columns: 204px minmax(0, 1fr) 248px; gap: 14px; align-items: start; }
+  .rail, .evidence-rail { display: flex; flex-direction: column; gap: 11px; position: sticky; top: 52px; }
+  .rail-card, .ev-card { border-radius: 16px; border: 1px solid rgba(255,255,255,.92); background: rgba(255,255,255,.72); backdrop-filter: blur(10px); box-shadow: 0 10px 26px -24px #244a7b70; padding: 12px; }
+  .rail-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 7px; }
+  .rail-title small { font-weight: 500; color: var(--ink-3); font-size: 11px; }
+  .mode-rail-list { display: flex; flex-direction: column; gap: 4px; }
+  .mode-rail-list button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 8px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--ink-2); }
+  .mode-rail-list button:hover { background: #f2f8ff; }
+  .mode-rail-list button.on { background: var(--blue-wash); border-color: #c6dbf7; color: var(--blue-700); }
+  .mode-rail-list i { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,.8); border: 1px solid var(--rule); font-style: normal; font-size: 13px; flex: none; }
+  .mode-rail-list button.on i { background: var(--blue-700); color: #fff; border-color: var(--blue-700); }
+  .mode-rail-list span { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .mode-rail-list b { font-size: 12.8px; font-weight: 650; }
+  .mode-rail-list small { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mode-rail-list button.on small { color: color-mix(in srgb, var(--blue-700) 72%, var(--ink-3)); }
+  .mode-rail-list em { font-style: normal; font-size: 11px; color: var(--ink-3); }
+  .source-mini { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); }
+  .source-mini b { color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+  .rail-foot { font-size: 10.8px; color: var(--ink-3); line-height: 1.55; padding: 0 3px; }
+
+  .stage { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .mode-view { display: none; }
+  .mode-view.is-active { display: flex; flex-direction: column; gap: 12px; }
+  .stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--blue-700); text-transform: uppercase; }
+  .stage-head h2 { margin: 2px 0 0; font-size: 19px; letter-spacing: -.2px; }
+  .stage-head .sub { margin: 3px 0 0; font-size: 12px; color: var(--ink-3); }
+  .head-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .seg-group { display: inline-flex; padding: 3px; border-radius: 10px; border: 1px solid var(--rule); background: rgba(255,255,255,.72); }
+  .seg-group button { padding: 4px 9px; border: 0; border-radius: 7px; background: transparent; font-size: 11.5px; font-weight: 650; color: var(--ink-2); }
+  .seg-group button.on { background: var(--blue-wash); color: var(--blue-700); }
+
+  .card { border-radius: 16px; border: 1px solid rgba(255,255,255,.94); background: rgba(255,255,255,.8); backdrop-filter: blur(10px); box-shadow: 0 12px 28px -26px #244a7b70; padding: 14px 16px; }
+  .card-label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .prompt { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 14.5px; line-height: 1.7; color: #213750; }
+  .bilingual-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+  .bilingual-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .paper-card { border-radius: 16px; border: 1px solid rgba(255,255,255,.95); background: linear-gradient(180deg, rgba(255,255,255,.94), rgba(247,251,255,.88)); box-shadow: 0 14px 32px -26px #244a7b70; overflow: hidden; }
+  .paper-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid #e6eff8; font-size: 12px; color: var(--ink-2); font-weight: 650; }
+  .paper-head .wc { font-variant-numeric: tabular-nums; color: var(--ink-3); font-weight: 500; }
+  .paper-card textarea { display: block; width: 100%; border: 0; outline: 0; resize: vertical; background: transparent; padding: 12px 15px; font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.8; color: #20344d; min-height: 210px; }
+  .paper-foot { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 9px 12px; border-top: 1px solid #e6eff8; background: rgba(246,251,255,.75); }
+  .paper-foot .hint { margin-left: auto; font-size: 11px; color: var(--ink-3); }
+  .source-box { padding: 10px 12px; border-radius: 11px; background: #f5faff; border: 1px solid #e0ecfa; font-size: 13.5px; line-height: 1.75; color: #213750; }
+  .source-box.zh { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .source-box.en { font-family: Georgia, serif; }
+
+  /* 右侧即时反馈 */
+  .feedback-panel { border-radius: 16px; border: 1px solid rgba(255,255,255,.94); background: rgba(255,255,255,.82); backdrop-filter: blur(10px); box-shadow: 0 14px 30px -26px #244a7b70; padding: 12px 13px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 52px; }
+  .score-block { display: flex; align-items: center; gap: 12px; }
+  .ring { --p: 0; --ring-color: var(--blue-700); position: relative; width: 82px; height: 82px; flex: none; border-radius: 50%; background: conic-gradient(var(--ring-color) calc(var(--p) * 1%), #e4eef9 0); display: grid; place-items: center; }
+  .ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1px #eef5fc; }
+  .ring span { position: relative; font-family: Georgia, serif; font-size: 24px; font-weight: 700; color: var(--blue-700); line-height: 1; text-align: center; }
+  .ring span small { display: block; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 10px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+  .ring.green { --ring-color: var(--green); }
+  .ring.green span { color: var(--green); }
+  .score-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .metric { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); }
+  .metric span { width: 42px; color: var(--ink-3); }
+  .metric .bar { flex: 1; height: 5px; border-radius: 99px; background: #e7f0fa; overflow: hidden; }
+  .metric .bar i { display: block; height: 100%; border-radius: 99px; background: var(--blue-700); }
+  .metric b { width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+  .fb-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--rule); background: #f7fafd; }
+  .fb-tabs button { flex: 1; padding: 5px 4px; border: 0; border-radius: 7px; background: transparent; font-size: 11.5px; font-weight: 650; color: var(--ink-2); white-space: nowrap; }
+  .fb-tabs button.on { background: #fff; color: var(--blue-700); box-shadow: 0 2px 6px -4px #1e4f8a66; }
+  .fb-pane { display: none; }
+  .fb-pane.on { display: flex; flex-direction: column; gap: 8px; }
+  .issue { display: flex; flex-direction: column; gap: 3px; padding: 8px 9px; border-radius: 10px; background: #f6faff; border: 1px solid #e2ecf8; }
+  .issue-head { display: flex; align-items: center; gap: 5px; }
+  .issue p { margin: 0; font-size: 12.2px; line-height: 1.6; color: var(--ink-2); }
+  .issue .ex { font-family: Georgia, serif; font-size: 12.8px; }
+  .issue .ex del { color: var(--danger); text-decoration-thickness: 1px; }
+  .issue .ex ins { color: var(--green); text-decoration: none; font-weight: 650; }
+  .rewrite-text { margin: 0; padding: 9px 10px; border-radius: 10px; background: #f6faff; border: 1px solid #e2ecf8; font-family: Georgia, serif; font-size: 13px; line-height: 1.72; color: #213750; white-space: pre-line; }
+  .expr-chips { display: flex; flex-direction: column; gap: 6px; }
+  .expr-chip { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 7px 9px; border-radius: 9px; background: #f3f8ff; border: 1px solid #dbe9fb; font-family: Georgia, serif; font-size: 12.8px; }
+  .expr-chip button { padding: 3px 7px; border-radius: 7px; border: 1px solid #c9dcf5; background: #fff; color: var(--blue-700); font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 10.5px; font-weight: 650; }
+  .expr-chip button:disabled { color: var(--ink-3); border-color: var(--rule); }
+  .ask-box { display: flex; flex-direction: column; gap: 6px; }
+  .ask-box textarea { width: 100%; border-radius: 9px; border: 1px solid var(--rule); background: #fff; padding: 7px 9px; font-size: 12.5px; resize: vertical; min-height: 58px; outline: 0; }
+  .ask-box textarea:focus { border-color: #9fc0ef; }
+  .ask-reply { padding: 8px 9px; border-radius: 9px; background: #f6faff; border: 1px solid #e2ecf8; font-size: 12.2px; line-height: 1.6; color: var(--ink-2); }
+  .ask-reply:empty { display: none; }
+  .ref-mask { position: relative; }
+  .ref-text.is-hidden { filter: blur(6px); user-select: none; opacity: .55; }
+  .ref-cover { position: absolute; inset: 0; display: grid; place-items: center; }
+  .ref-cover button { pointer-events: auto; }
+  .ref-wrap { position: relative; }
+  .ref-wrap.is-revealed .ref-cover { display: none; }
+  .ref-wrap:not(.is-revealed) .ref-text { filter: blur(6px); opacity: .45; user-select: none; }
+  .ref-wrap:not(.is-revealed) .ref-cover { position: absolute; inset: 0; display: grid; place-items: center; }
+  .ref-wrap.is-revealed .ref-cover { display: none; }
+
+  /* 精听 */
+  .listen-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+  .listen-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .stage-ladder { display: flex; gap: 5px; flex-wrap: wrap; }
+  .stage-ladder button { padding: 5px 10px; border-radius: 99px; border: 1px solid var(--rule); background: #fff; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+  .stage-ladder button.on { background: var(--blue-wash); border-color: #b7d3f7; color: var(--blue-700); font-weight: 700; }
+  .stage-ladder button.done { background: var(--green-wash); border-color: #bfe6d5; color: var(--green); }
+  .player-bar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .play-round { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--blue-700); color: #fff; display: grid; place-items: center; font-size: 14px; flex: none; }
+  .progress-track { flex: 1; min-width: 120px; height: 5px; border-radius: 99px; background: #dfeaf6; overflow: hidden; }
+  .progress-track i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #1e6fd9, #6fb6ff); transition: width .1s linear; }
+  .time-text { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .listen-hint { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); }
+  .sentence-list { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
+  .sentence-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 11px; border: 1px solid transparent; background: #f7fbff; transition: background-color .18s ease, border-color .18s ease; }
+  .sentence-row:hover { border-color: #d5e6f8; }
+  .sentence-row.is-current { background: #fff; border-color: #b9d5f7; box-shadow: 0 8px 20px -20px #1e4f8a99; }
+  .sentence-row .num { width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; background: var(--blue-wash); color: var(--blue-700); font-size: 10.5px; font-weight: 750; flex: none; margin-top: 1px; }
+  .sentence-row .body { min-width: 0; flex: 1; }
+  .sentence-row .en { font-family: Georgia, serif; font-size: 14px; line-height: 1.65; color: #20344d; }
+  .sentence-row .zh { display: none; margin-top: 4px; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
+  .sentence-row.show-zh .zh { display: block; }
+  .sentence-row.is-hard { border-left: 3px solid #d9705a; }
+  .sentence-row.blind .en { filter: blur(7px); opacity: .3; user-select: none; }
+  .sentence-tools { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 4px; }
+  .sentence-tools button { border: 0; background: transparent; padding: 0; color: var(--blue-700); font-size: 11px; font-weight: 650; }
+  .sentence-tools button.muted { color: var(--ink-3); }
+  .sentence-tools button.on { color: var(--warm); }
+  .heard-box { margin-top: 9px; padding-top: 9px; border-top: 1px dashed #dbe7f5; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2); }
+  .heard-box b { font-family: Georgia, serif; font-size: 12.5px; }
+
+  /* 口语聚焦训练 */
+  .speak-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+  .speak-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .focus-card { position: relative; border-radius: 18px; border: 1px solid rgba(255,255,255,.96); background: linear-gradient(165deg, rgba(255,255,255,.95), rgba(238,246,255,.86)); box-shadow: 0 18px 38px -30px #1e4f8a88; padding: 16px 18px 14px; }
+  .focus-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .focus-top .pos { font-size: 11.5px; font-weight: 700; color: var(--blue-700); letter-spacing: .03em; }
+  .focus-sentence { margin: 14px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: 24px; line-height: 1.55; color: var(--ink); letter-spacing: -.1px; }
+  .focus-sentence .fw { border-radius: 5px; padding: 0 2px; transition: background-color .16s ease, color .16s ease; }
+  .focus-sentence .fw.spoken { background: #dcecff; color: var(--blue-700); }
+  .focus-sentence .fw.warn { color: var(--warm); text-decoration: underline wavy #d9a04a; text-underline-offset: 4px; }
+  .focus-sentence .fw.missed { color: var(--danger); text-decoration: underline wavy #e08d7d; text-underline-offset: 4px; }
+  .focus-translation { margin-top: 9px; font-size: 12.5px; color: var(--ink-3); line-height: 1.65; }
+  .record-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e6eff8; }
+  .wave { display: inline-flex; align-items: center; gap: 2.5px; height: 26px; flex: 1; min-width: 120px; }
+  .wave i { width: 3px; border-radius: 3px; background: #b7cce3; height: 8px; }
+  .wave.is-live i { background: var(--blue-700); animation: wave-pulse .65s ease-in-out infinite alternate; }
+  @keyframes wave-pulse { from { transform: scaleY(.45); } to { transform: scaleY(1.15); } }
+  .mic-big { display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 99px; border: 1px solid #f3b8ae; background: #ffe9e5; color: var(--danger); font-size: 13px; font-weight: 700; }
+  .mic-big.is-recording { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .play-ghost { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 99px; border: 1px solid var(--rule); background: #fff; font-size: 12px; font-weight: 650; color: var(--ink-2); }
+  .rail-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+  .rail-title-row small { font-weight: 500; color: var(--ink-3); font-size: 11px; }
+  .sentence-rail { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+  .sentence-chip { flex: none; width: 86px; padding: 7px 8px; border-radius: 11px; border: 1px solid var(--rule); background: #fff; text-align: left; display: flex; flex-direction: column; gap: 3px; }
+  .sentence-chip b { font-size: 10.5px; color: var(--ink-3); font-weight: 650; }
+  .sentence-chip span { font-family: Georgia, serif; font-size: 12px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .sentence-chip.is-active { border-color: #9fc0ef; background: var(--blue-wash); box-shadow: 0 5px 14px -10px #1e4f8a66; }
+  .sentence-chip.is-active b { color: var(--blue-700); }
+  .sentence-chip.is-done span { color: var(--green); }
+  .sentence-chip.is-low span { color: var(--warm); }
+  .fulltext-panel { display: none; margin-top: 8px; border-radius: 13px; border: 1px solid #dce9f7; background: #fff; padding: 8px; max-height: 250px; overflow-y: auto; }
+  .fulltext-panel.is-open { display: block; }
+  .fulltext-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 7px 8px; border-radius: 9px; border: 0; background: transparent; font-family: Georgia, serif; font-size: 12.8px; line-height: 1.55; color: var(--ink-2); }
+  .fulltext-item:hover { background: #f5f9fe; }
+  .fulltext-item.is-active { background: var(--blue-wash); color: var(--blue-700); font-weight: 600; }
+  .fulltext-item b { flex: none; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 10.5px; color: var(--ink-3); font-weight: 650; }
+  .fulltext-item.is-active b { color: var(--blue-700); }
+
+  /* 表达库 */
+  .expr-layout { display: grid; grid-template-columns: minmax(0, 1fr) 282px; gap: 12px; align-items: start; }
+  .expr-main { min-width: 0; display: flex; flex-direction: column; gap: 11px; }
+  .expr-toolbar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .expr-search { flex: 1; min-width: 170px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--rule); background: #fff; font-size: 13px; outline: 0; }
+  .expr-search:focus { border-color: #9fc0ef; box-shadow: 0 0 0 3px #2b7fff1a; }
+  .filter-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .filter-chips button { padding: 4px 9px; border-radius: 99px; border: 1px solid var(--rule); background: #fff; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+  .filter-chips button.on { background: var(--blue-wash); border-color: #b7d3f7; color: var(--blue-700); }
+  .expr-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .expr-item { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; border-radius: 13px; border: 1px solid #e1ecf8; background: rgba(255,255,255,.86); }
+  .expr-item b { font-family: Georgia, serif; font-size: 14.5px; color: var(--ink); line-height: 1.45; }
+  .expr-item .meaning { font-size: 12px; color: var(--ink-2); }
+  .expr-item .example { font-family: Georgia, serif; font-size: 12px; color: var(--ink-3); font-style: italic; line-height: 1.5; }
+  .expr-item .foot { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 3px; }
+  .dims { display: flex; gap: 3px; }
+  .dims span { width: 21px; height: 19px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--rule); font-size: 10px; color: var(--ink-3); }
+  .dims span.on { background: var(--green-wash); border-color: #bfe6d5; color: var(--green); font-weight: 700; }
+  .expr-add-form { display: flex; flex-direction: column; gap: 7px; }
+  .field { width: 100%; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--rule); background: #fff; font-size: 12.5px; outline: 0; }
+  .field:focus { border-color: #9fc0ef; }
+  .rule-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+
+  /* 右侧证据栏 */
+  .ev-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .ev-stat { padding: 8px 9px; border-radius: 10px; background: #f5f9fe; }
+  .ev-stat b { display: block; font-size: 19px; line-height: 1.15; color: var(--blue-700); font-variant-numeric: tabular-nums; }
+  .ev-stat small { font-size: 10.5px; color: var(--ink-3); }
+  .weak-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ev-list { display: flex; flex-direction: column; gap: 5px; }
+  .ev-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 9px; border: 0; background: #f5f9fe; font-size: 11.8px; color: var(--ink-2); }
+  .ev-list button:hover { background: var(--blue-wash); color: var(--blue-700); }
+  .ev-list button em { font-style: normal; font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+  .ev-link { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--rule); background: #fff; font-size: 12px; font-weight: 650; color: var(--blue-700); }
+  .ev-link:hover { border-color: #a9c6ec; }
+  .stage-caption { margin: 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+
+  .toast { position: fixed; left: 50%; bottom: 25px; z-index: 100; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; padding: 9px 16px; border-radius: 99px; background: rgba(20, 40, 66, .92); color: #fff; font-size: 12.5px; transition: opacity .2s ease, transform .2s ease; }
+  .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1180px) {
+    .studio { grid-template-columns: 188px minmax(0, 1fr); }
+    .evidence-rail { display: none; }
+  }
+  @media (max-width: 960px) {
+    .side { display: none; }
+    .main { padding: 12px 14px 48px; }
+    .studio { grid-template-columns: minmax(0, 1fr); }
+    .rail { position: static; }
+    .mode-rail-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+    .mode-rail-list button { min-width: 132px; }
+    .rail .source-mini, .rail-foot { display: none; }
+    .bilingual-grid, .listen-layout, .speak-layout, .expr-layout { grid-template-columns: minmax(0, 1fr); }
+    .feedback-panel { position: static; }
+    .focus-sentence { font-size: 20px; }
+  }
+  @media (max-width: 620px) {
+    .expr-card-list { grid-template-columns: minmax(0, 1fr); }
+    .paper-card textarea { min-height: 160px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="demo-bar">
+    <b>英语「练」新格局示例 · 训练台 Studio</b>
+    <span class="sep"></span>
+    <span>左侧模式轨 + 中间练习画布/右侧即时反馈 + 右侧证据栏 · 五个功能可切换 · 学习目标含四六级 / 考研 / 雅思 / 托福 / 终生学习</span>
+  </div>
+
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><i>LO</i>Learning OS</div>
+      <nav class="nav">
+        <span><i class="dot"></i>今天</span>
+        <span><i class="dot"></i>课程</span>
+        <span class="on"><i class="dot"></i>英语</span>
+        <span><i class="dot"></i>备考</span>
+        <span><i class="dot"></i>足迹</span>
+      </nav>
+      <div class="side-foot nav">
+        <span><i class="dot"></i>消息提醒</span>
+        <span><i class="dot"></i>设置</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="main-inner">
+        <header class="topbar">
+          <div class="page-title">
+            <h1>英语训练</h1><span class="slash">/</span><span class="tag">练 · 训练台</span>
+          </div>
+          <div class="top-actions">
+            <label class="goal-picker" title="短期备考：四六级 / 考研 / 雅思 / 托福；长期学习：通用 / 学术 / 职场 / 兴趣">
+              学习目标
+              <select id="goalSelect" aria-label="学习目标">
+                <optgroup label="考试备考（短期）">
+                  <option value="cet4">四六级 · 四级</option>
+                  <option value="cet6">四六级 · 六级</option>
+                  <option value="kaoyan">考研英语</option>
+                  <option value="ielts" selected>雅思 IELTS · 6.5</option>
+                  <option value="toefl">托福 TOEFL · 90</option>
+                </optgroup>
+                <optgroup label="长期学习">
+                  <option value="general">通用英语 · 日常交流</option>
+                  <option value="academic">学术英语 · 阅读写作</option>
+                  <option value="work">职场英语 · 表达邮件</option>
+                  <option value="interest">兴趣英语 · 影视播客原版书</option>
+                </optgroup>
+              </select>
+            </label>
+            <span class="source-pill">素材来自 <b>《The Quietest Job at the Show》</b></span>
+            <span class="source-pill">收藏词 <b>adapt · opportunity</b></span>
+            <button type="button" class="btn sm">切换文章</button>
+          </div>
+        </header>
+
+        <div class="studio">
+          <!-- 左：训练模式轨 -->
+          <aside class="rail">
+            <div class="rail-card">
+              <div class="rail-title"><span>今日训练</span><small>已完成 3 / 5</small></div>
+              <div class="mode-rail-list" role="tablist" aria-label="练的功能">
+                <button type="button" class="on" data-mode="writing" role="tab" aria-selected="true">
+                  <i>✎</i><span><b>写作批改</b><small data-goal-rail>IELTS 6.5 · 2 篇</small></span><em>›</em>
+                </button>
+                <button type="button" data-mode="translate" role="tab" aria-selected="false">
+                  <i>文</i><span><b>汉译英</b><small>78 词 · 1/2 收藏词</small></span><em>›</em>
+                </button>
+                <button type="button" data-mode="listening" role="tab" aria-selected="false">
+                  <i>♪</i><span><b>精听</b><small>第 2 阶 · 3 个难句</small></span><em>›</em>
+                </button>
+                <button type="button" data-mode="speaking" role="tab" aria-selected="false">
+                  <i>◉</i><span><b>口语跟读</b><small>已读 2/8 · 均分 89</small></span><em>›</em>
+                </button>
+                <button type="button" data-mode="expressions" role="tab" aria-selected="false">
+                  <i>✦</i><span><b>表达库</b><small>24 条 · 本次 +0</small></span><em>›</em>
+                </button>
+              </div>
+            </div>
+            <div class="rail-card">
+              <div class="rail-title"><span>学习目标</span><small>可随时切换</small></div>
+              <div class="goal-group-label">考试备考（短期）</div>
+              <div class="goal-chips">
+                <button type="button" data-goal-option="cet4">四六级</button>
+                <button type="button" data-goal-option="kaoyan">考研</button>
+                <button type="button" data-goal-option="ielts">雅思</button>
+                <button type="button" data-goal-option="toefl">托福</button>
+              </div>
+              <div class="goal-group-label">终生学习（长期）</div>
+              <div class="goal-chips">
+                <button type="button" data-goal-option="general">通用</button>
+                <button type="button" data-goal-option="academic">学术</button>
+                <button type="button" data-goal-option="work">职场</button>
+                <button type="button" data-goal-option="interest">兴趣</button>
+              </div>
+              <p class="stage-caption">评分维度、建议词数会随目标调整；不局限于四六级。</p>
+            </div>
+            <div class="rail-card">
+              <div class="rail-title"><span>练习素材</span><small>最近读过</small></div>
+              <div class="source-mini">
+                <b>The Quietest Job at the Show</b>
+                <span>8 个句子 · 3 个收藏词</span>
+                <span class="chip green" style="width:fit-content">按读过的内容出题</span>
+              </div>
+            </div>
+            <p class="rail-foot">练完的证据会进入「足迹」、词本四维与表达库；未配置 AI 时精听、跟读、表达库仍可离线使用。</p>
+          </aside>
+
+          <!-- 中：训练画布 -->
+          <section class="stage">
+            <!-- ① 写作批改 -->
+            <div class="mode-view is-active" data-view="writing">
+              <div class="stage-head">
+                <div>
+                  <span class="eyebrow">写作批改 · 第 3 轮</span>
+                  <h2>围绕读过的文章写一段</h2>
+                  <p class="sub">考试备考（四六级 / 考研 / 雅思 / 托福）与长期学习（通用 / 学术 / 职场 / 兴趣）共用同一训练台；切换目标会调整评分维度与建议词数。</p>
+                </div>
+                <div class="head-tools">
+                  <span class="chip" data-goal-label>雅思 IELTS · 6.5</span>
+                  <button type="button" class="btn sm js-swap">换一题</button>
+                </div>
+              </div>
+              <div class="bilingual-grid">
+                <div class="bilingual-main">
+                  <div class="card">
+                    <div class="card-label">
+                      <span class="chip green">来自《The Quietest Job at the Show》</span>
+                      <span class="chip warm">用上收藏词 adapt · opportunity</span>
+                      <span class="chip plain" data-goal-label>雅思 IELTS · 6.5</span>
+                    </div>
+                    <p class="prompt js-prompt">Write a short paragraph about a time when a small change you made helped a group activity go more smoothly. Use at least two of your saved words: <b>adapt</b> and <b>opportunity</b>.</p>
+                  </div>
+                  <div class="paper-card">
+                    <div class="paper-head"><span>我的作文</span><span class="wc"><b id="wordCount">146</b> 词 · 建议 <span id="wordRec">150–200 词</span></span></div>
+                    <textarea id="essayInput" aria-label="我的作文">Last term, our group had to prepare a short play in only three days. At first, everyone talked at the same time and nobody knew what to do. I noticed that we wasted a lot of time looking for props before each practice. I decided to adapt our plan and made a simple list of every object we needed. Although some classmates doubted the idea at first, they soon found it saved us many minutes. On the night of the show, one paper hat broke, but I had prepared another one in advance. This small change gave us a real opportunity to focus on acting instead of searching for things.</textarea>
+                    <div class="paper-foot">
+                      <button type="button" class="btn sm">🎙 语音输入</button>
+                      <span class="hint">只在点「批改这篇」时请求 AI · 原文与历史会保存</span>
+                      <button type="button" class="btn primary" id="gradeBtn">批改这篇</button>
+                    </div>
+                  </div>
+                </div>
+                <aside class="feedback-panel" id="writeFeedback">
+                  <div class="score-block">
+                    <div class="ring" id="writeRing" style="--p:72"><span id="writeScore">6.5<small>/ 9</small></span></div>
+                    <div class="score-info" id="writeMetrics">
+                      <div class="metric"><span data-metric-label>任务回应</span><div class="bar"><i data-metric-bar style="width:70%"></i></div><b data-metric-value>7.0</b></div>
+                      <div class="metric"><span data-metric-label>连贯衔接</span><div class="bar"><i data-metric-bar style="width:66%"></i></div><b data-metric-value>6.0</b></div>
+                      <div class="metric"><span data-metric-label>词汇资源</span><div class="bar"><i data-metric-bar style="width:72%"></i></div><b data-metric-value>7.0</b></div>
+                      <div class="metric"><span data-metric-label>语法多样</span><div class="bar"><i data-metric-bar style="width:64%"></i></div><b data-metric-value>6.0</b></div>
+                    </div>
+                  </div>
+                  <div class="fb-tabs" role="tablist" aria-label="写作反馈">
+                    <button type="button" class="on" data-fbtab="issues">问题 2</button>
+                    <button type="button" data-fbtab="rewrite">参考改写</button>
+                    <button type="button" data-fbtab="expr">好表达</button>
+                    <button type="button" data-fbtab="ask">追问</button>
+                  </div>
+                  <div class="fb-pane on" data-fbpane="issues">
+                    <div class="issue">
+                      <div class="issue-head"><span class="chip warm">语法</span></div>
+                      <p class="ex"><del>they soon found it saved us many minutes</del> → <ins>they soon found that it saved us many minutes</ins></p>
+                      <p>find 后接宾语从句时补 that 更完整；口语中可以省略。</p>
+                    </div>
+                    <div class="issue">
+                      <div class="issue-head"><span class="chip warm">用词</span></div>
+                      <p class="ex"><del>searching for things</del> → <ins>looking for props</ins></p>
+                      <p>与上文 props 保持一致，指代更明确。</p>
+                    </div>
+                  </div>
+                  <div class="fb-pane" data-fbpane="rewrite">
+                    <p class="rewrite-text">Last term, our group had only three days to prepare a short play. At first, everyone spoke at once and nobody was sure what to do. I noticed that we were wasting a lot of time searching for props before each rehearsal. I decided to adapt our plan and made a list of every object we needed, then marked a place near the stage for each item. Although some classmates doubted the idea at first, they soon found that it saved us many minutes…</p>
+                  </div>
+                  <div class="fb-pane" data-fbpane="expr">
+                    <div class="expr-chips">
+                      <div class="expr-chip"><span>waste a lot of time doing …</span><button type="button" class="js-save-expr" data-expr="waste a lot of time doing …" data-meaning="花很多时间做……" data-example="…we wasted a lot of time looking for props.">存表达</button></div>
+                      <div class="expr-chip"><span>adapt our plan</span><button type="button" class="js-save-expr" data-expr="adapt our plan" data-meaning="调整计划" data-example="I decided to adapt our plan.">存表达</button></div>
+                      <div class="expr-chip"><span>in advance</span><button type="button" class="js-save-expr" data-expr="in advance" data-meaning="提前" data-example="I had prepared another one in advance.">存表达</button></div>
+                    </div>
+                  </div>
+                  <div class="fb-pane" data-fbpane="ask">
+                    <div class="ask-box">
+                      <textarea placeholder="问教练：为什么这里用 despite 更好？"></textarea>
+                      <button type="button" class="btn sm primary js-ask">问教练</button>
+                      <div class="ask-reply js-ask-reply"></div>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </div>
+
+            <!-- ② 汉译英 -->
+            <div class="mode-view" data-view="translate">
+              <div class="stage-head">
+                <div>
+                  <span class="eyebrow">汉译英 · 茶文化段落</span>
+                  <h2>中文原文 → 我的译文 → 参考译文</h2>
+                  <p class="sub">参考译文默认模糊，先自己译完再揭开；修改建议贴着我的译文显示。</p>
+                </div>
+                <div class="head-tools">
+                  <span class="chip" data-goal-label>雅思 IELTS · 6.5</span>
+                  <button type="button" class="btn sm">换一题</button>
+                </div>
+              </div>
+              <div class="bilingual-grid">
+                <div class="bilingual-main">
+                  <div class="card">
+                    <div class="card-label"><span class="chip green">来自读过的文章</span><span class="chip warm">收藏词 adapt · opportunity</span></div>
+                    <div class="source-box zh">中国的茶文化历史悠久。人们不仅用茶待客，也在品茶时交流思想、放慢节奏。对许多年轻人来说，了解茶文化是重新认识传统的一种机会。</div>
+                  </div>
+                  <div class="paper-card">
+                    <div class="paper-head"><span>我的译文</span><span class="wc"><b>78</b> 词</span></div>
+                    <textarea aria-label="我的译文">Chinese tea culture has a long history. People not only use tea to treat guests, but also exchange ideas and slow down when they drink tea. For many young people, learning about tea culture is an opportunity to understand tradition again.</textarea>
+                    <div class="paper-foot">
+                      <button type="button" class="btn sm">🎙 语音输入</button>
+                      <span class="hint">中文原文与参考译文来自文章素材</span>
+                      <button type="button" class="btn primary">批改译文</button>
+                    </div>
+                  </div>
+                </div>
+                <aside class="feedback-panel">
+                  <div class="fb-tabs" role="tablist" aria-label="翻译反馈">
+                    <button type="button" class="on" data-fbtab="issues">问题 2</button>
+                    <button type="button" data-fbtab="rewrite">参考译文</button>
+                    <button type="button" data-fbtab="expr">好表达</button>
+                    <button type="button" data-fbtab="ask">追问</button>
+                  </div>
+                  <div class="fb-pane on" data-fbpane="issues">
+                    <div class="issue">
+                      <div class="issue-head"><span class="chip warm">用词</span></div>
+                      <p class="ex"><del>use tea to treat guests</del> → <ins>serve tea to guests</ins></p>
+                      <p>serve tea 更贴近「用茶待客」的固定搭配。</p>
+                    </div>
+                    <div class="issue">
+                      <div class="issue-head"><span class="chip warm">搭配</span></div>
+                      <p class="ex"><del>understand tradition again</del> → <ins>reconnect with tradition</ins></p>
+                      <p>「重新认识传统」用 reconnect / rediscover 更自然。</p>
+                    </div>
+                  </div>
+                  <div class="fb-pane" data-fbpane="rewrite">
+                    <div class="ref-wrap" id="refWrap">
+                      <p class="rewrite-text ref-text">Chinese tea culture has a long history. People not only serve tea to guests, but also exchange ideas and slow down while enjoying it. For many young people, learning about tea culture is an opportunity to rediscover tradition.</p>
+                      <div class="ref-cover"><button type="button" class="btn sm" id="revealRefBtn">显示参考译文</button></div>
+                    </div>
+                    <p class="stage-caption" style="margin-top:5px">参考译法只是一种写法，不要求逐字一致。</p>
+                  </div>
+                  <div class="fb-pane" data-fbpane="expr">
+                    <div class="expr-chips">
+                      <div class="expr-chip"><span>serve tea to guests</span><button type="button" class="js-save-expr" data-expr="serve tea to guests" data-meaning="用茶待客" data-example="People not only serve tea to guests…">存表达</button></div>
+                      <div class="expr-chip"><span>reconnect with tradition</span><button type="button" class="js-save-expr" data-expr="reconnect with tradition" data-meaning="重新连接传统" data-example="…an opportunity to reconnect with tradition.">存表达</button></div>
+                    </div>
+                  </div>
+                  <div class="fb-pane" data-fbpane="ask">
+                    <div class="ask-box">
+                      <textarea placeholder="问教练：reconnect 和 rediscover 哪个更适合四六级？"></textarea>
+                      <button type="button" class="btn sm primary js-ask">问教练</button>
+                      <div class="ask-reply js-ask-reply"></div>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </div>
+
+            <!-- ③ 精听 -->
+            <div class="mode-view" data-view="listening">
+              <div class="stage-head">
+                <div>
+                  <span class="eyebrow">精听 · 第 2 阶 英文字幕</span>
+                  <h2>边听边选句，右侧记录证据</h2>
+                  <p class="sub">阶梯在上，句子列表在下；点任意句成为当前句，可听这段、看中文、标难句。</p>
+                </div>
+                <div class="head-tools">
+                  <span class="chip" data-goal-label>雅思 IELTS · 6.5</span>
+                  <button type="button" class="btn sm primary">从读到的位置开始</button>
+                  <button type="button" class="btn sm">换一篇</button>
+                </div>
+              </div>
+              <div class="listen-layout">
+                <div class="listen-main">
+                  <div class="card">
+                    <div class="card-label" style="justify-content:space-between">
+                      <span class="chip plain">《The Quietest Job at the Show》</span>
+                      <div class="stage-ladder" role="group" aria-label="精听阶梯">
+                        <button type="button" data-stage="blind">1 盲听</button>
+                        <button type="button" data-stage="en_sub" class="on">2 英文字幕</button>
+                        <button type="button" data-stage="bilingual">3 双语对照</button>
+                        <button type="button" data-stage="intensive">4 逐句精听</button>
+                        <button type="button" data-stage="shadow">5 跟读复述</button>
+                      </div>
+                    </div>
+                    <div class="player-bar">
+                      <button type="button" class="play-round" id="listenPlay" aria-label="播放">▶</button>
+                      <div class="progress-track"><i id="listenProgress"></i></div>
+                      <span class="time-text" id="listenTime">0:00 / 0:42</span>
+                      <button type="button" class="btn sm" id="listenSpeed">1×</button>
+                      <button type="button" class="btn sm ghost">0.9×</button>
+                      <button type="button" class="btn sm ghost">1.15×</button>
+                    </div>
+                    <p class="listen-hint" id="listenHint">对着英文再听一遍，找出没听出来的词。点任意一句成为当前句。</p>
+                    <div class="sentence-list" id="listenList">
+                      <div class="sentence-row" data-index="0">
+                        <span class="num">1</span>
+                        <div class="body">
+                          <div class="en">Everyone in our class wanted to be on stage at the spring show.</div>
+                          <div class="zh">班里每个人都想参加春季演出的舞台表演。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="1">
+                        <span class="num">2</span>
+                        <div class="body">
+                          <div class="en">I had missed the first meeting, so the only job left was looking after the things the actors needed.</div>
+                          <div class="zh">我错过了第一次会议，所以唯一剩下的工作是照看演员们需要的东西。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row is-current" data-index="2">
+                        <span class="num">3</span>
+                        <div class="body">
+                          <div class="en">During practice I noticed that an actor had only a few seconds to put down a heavy bag and pick up a newspaper.</div>
+                          <div class="zh">练习时我注意到，一名演员只有几秒钟放下沉重的包，再拿起一份报纸。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="3">
+                        <span class="num">4</span>
+                        <div class="body">
+                          <div class="en">He often dropped one of them.</div>
+                          <div class="zh">他经常把其中一样东西弄掉。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="4">
+                        <span class="num">5</span>
+                        <div class="body">
+                          <div class="en">I placed a narrow table near the stage door and marked a space for each object with tape.</div>
+                          <div class="zh">我在舞台门附近放了一张窄桌，并用胶带为每样东西标出位置。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="5">
+                        <span class="num">6</span>
+                        <div class="body">
+                          <div class="en">Soon the other actors started asking for similar changes.</div>
+                          <div class="zh">很快其他演员也开始要求类似的改动。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="6">
+                        <span class="num">7</span>
+                        <div class="body">
+                          <div class="en">On the night of the show, everything went smoothly until a paper hat broke in half.</div>
+                          <div class="zh">演出当晚一切都很顺利，直到一顶纸帽裂成了两半。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                      <div class="sentence-row" data-index="7">
+                        <span class="num">8</span>
+                        <div class="body">
+                          <div class="en">When my friends came out to thank the audience, they pulled me onto the stage too.</div>
+                          <div class="zh">当朋友们出来感谢观众时，他们也把我拉上了舞台。</div>
+                          <div class="sentence-tools"><button type="button" class="js-listen-sentence">听这句</button><button type="button" class="js-listen-zh">看中文</button><button type="button" class="js-listen-hard">标难句</button></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <aside class="feedback-panel">
+                  <div class="rail-title"><span>本段证据</span><small>已自动保存</small></div>
+                  <div class="ev-stats">
+                    <div class="ev-stat"><b>2/5</b><small>完成阶段</small></div>
+                    <div class="ev-stat"><b>3</b><small>难句</small></div>
+                    <div class="ev-stat"><b>1</b><small>听出收藏词</small></div>
+                    <div class="ev-stat"><b>8</b><small>总句数</small></div>
+                  </div>
+                  <div class="heard-box">
+                    <span>这段里的收藏词，刚才听出来了吗？</span>
+                    <b>opportunity</b>
+                    <span class="chip green">听出了</span>
+                    <button type="button" class="btn sm ghost">没听出</button>
+                  </div>
+                  <div class="rail-title" style="margin-top:2px"><span>难句</span><small>点击跳转</small></div>
+                  <div class="ev-list" id="hardList">
+                    <button type="button"><span>第 3 句 · During practice…</span><em>难句</em></button>
+                    <button type="button"><span>第 5 句 · I placed a narrow table…</span><em>难句</em></button>
+                  </div>
+                  <button type="button" class="btn primary js-go-speaking" style="width:100%">进入跟读复述评分</button>
+                  <p class="stage-caption">听辨与难句证据会进入词本「听」维度与下次精听默认重点。</p>
+                </aside>
+              </div>
+            </div>
+
+            <!-- ④ 口语跟读 -->
+            <div class="mode-view" data-view="speaking">
+              <div class="stage-head">
+                <div>
+                  <span class="eyebrow">口语跟读 · 逐句评分</span>
+                  <h2>聚焦当前句，横向句子轨道推进</h2>
+                  <p class="sub">原音试听 → 跟读录音 → 完整度 / 识别匹配 / 流利度评分 → 重录或下一句；可随时浏览全文。</p>
+                </div>
+                <div class="head-tools">
+                  <span class="chip" data-goal-label>雅思 IELTS · 6.5</span>
+                  <button type="button" class="btn sm" id="toggleFulltext">浏览全文</button>
+                  <button type="button" class="btn sm">换一篇</button>
+                </div>
+              </div>
+              <div class="speak-layout">
+                <div class="speak-main">
+                  <div class="focus-card">
+                    <div class="focus-top">
+                      <span class="pos" id="speakPos">第 2 / 8 句 · 当前句</span>
+                      <div class="head-tools">
+                        <button type="button" class="play-ghost" id="playSentence">▶ 原音试听</button>
+                        <span class="chip plain">美音 · 1×</span>
+                      </div>
+                    </div>
+                    <div class="focus-sentence" id="focusSentence">I had missed the first meeting, so the only job left was looking after the things the actors needed.</div>
+                    <div class="focus-translation" id="focusTranslation">我错过了第一次会议，所以唯一剩下的工作是照看演员们需要的东西。</div>
+                    <div class="record-row">
+                      <button type="button" class="mic-big" id="recordSentence">🎙 跟读当前句</button>
+                      <div class="wave" id="wave" aria-hidden="true">
+                        <i style="animation-delay:0ms"></i><i style="animation-delay:120ms"></i><i style="animation-delay:240ms"></i><i style="animation-delay:90ms"></i><i style="animation-delay:180ms"></i><i style="animation-delay:300ms"></i><i style="animation-delay:60ms"></i><i style="animation-delay:220ms"></i><i style="animation-delay:140ms"></i><i style="animation-delay:280ms"></i><i style="animation-delay:30ms"></i><i style="animation-delay:200ms"></i>
+                      </div>
+                      <span class="time-text" id="recordTime">点击开始跟读</span>
+                    </div>
+                    <div class="fulltext-panel" id="fulltextPanel" aria-label="跟读文章全文"></div>
+                  </div>
+                  <div class="card">
+                    <div class="rail-title-row"><span>本段句子轨道</span><small>点任意句跳转；圆点显示已得分</small></div>
+                    <div class="sentence-rail" id="sentenceRail"></div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px">
+                      <span class="stage-caption">读完会记录「说」维度证据；录音只在内存中用于当前回放，不上传。</span>
+                      <div head-tools style="display:flex;gap:6px">
+                        <button type="button" class="btn sm ghost" id="prevSentence">上一句</button>
+                        <button type="button" class="btn sm ghost">从最低分句子重练</button>
+                        <button type="button" class="btn sm ghost" id="nextSentence">下一句</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <aside class="feedback-panel">
+                  <div class="rail-title"><span>当前句评分</span><small id="speakScoreLabel">86 分 · 可重录</small></div>
+                  <div class="score-block">
+                    <div class="ring green" id="speakRing" style="--p:86"><span id="speakOverall">86<small>/ 100</small></span></div>
+                    <div class="score-info">
+                      <div class="metric"><span>完整度</span><div class="bar"><i id="barComplete" style="width:90%"></i></div><b id="numComplete">90</b></div>
+                      <div class="metric"><span>识别匹配</span><div class="bar"><i id="barAccuracy" style="width:82%"></i></div><b id="numAccuracy">82</b></div>
+                      <div class="metric"><span>流利度</span><div class="bar"><i id="barFluency" style="width:88%"></i></div><b id="numFluency">88</b></div>
+                    </div>
+                  </div>
+                  <div id="speakTip" class="issue">
+                    <div class="issue-head"><span class="chip warm">发音提示</span></div>
+                    <p>“things” 的 th 需要咬舌；“the actors” 可以连读，重音落在 <b>ac</b> 上。</p>
+                  </div>
+                  <div id="speakTranscript" class="ask-reply">识别文本：I had missed the first meeting, so the only job left was looking after the things the actors needed.</div>
+                  <div class="rail-title" style="margin-top:2px"><span>本段跟读</span><small>已读 <b id="readCount">2</b> / 8 句</small></div>
+                  <div class="ev-stats">
+                    <div class="ev-stat"><b>89</b><small>当前平均分</small></div>
+                    <div class="ev-stat"><b>92</b><small>最高分</small></div>
+                    <div class="ev-stat"><b id="pendingCount">1</b><small>待重录</small></div>
+                    <div class="ev-stat"><b id="attemptCount">2</b><small>跟读次数</small></div>
+                  </div>
+                  <div class="rail-title" style="margin-top:2px"><span>旧版口语</span><small>保留为次级入口</small></div>
+                  <button type="button" class="ev-list" style="display:block;width:100%;text-align:left;padding:8px 9px;border-radius:9px;border:0;background:#f5f9fe;font-size:11.8px;color:var(--ink-2)">生成提示词 → 外部 AI 对话 → 贴回复盘</button>
+                </aside>
+              </div>
+            </div>
+
+            <!-- ⑤ 表达库 -->
+            <div class="mode-view" data-view="expressions">
+              <div class="stage-head">
+                <div>
+                  <span class="eyebrow">表达库 · 24 条</span>
+                  <h2>收集能直接用的说法</h2>
+                  <p class="sub">从写作、译文、跟读与阅读里一键收集；读 / 听 / 写 / 说四维只在真实用对时点亮。</p>
+                </div>
+                <div class="head-tools">
+                  <span class="chip" data-goal-label>雅思 IELTS · 6.5</span>
+                  <span class="chip green">本次练习 +<b id="sessionExprCount">0</b></span>
+                </div>
+              </div>
+              <div class="expr-layout">
+                <div class="expr-main">
+                  <div class="card">
+                    <div class="expr-toolbar">
+                      <input class="expr-search" id="exprSearch" type="search" placeholder="搜表达、释义或例句…" aria-label="搜索表达">
+                      <div class="filter-chips" role="group" aria-label="来源筛选">
+                        <button type="button" class="on" data-source="all">全部</button>
+                        <button type="button" data-source="writing">写作</button>
+                        <button type="button" data-source="translate">汉译英</button>
+                        <button type="button" data-source="speaking">口语</button>
+                        <button type="button" data-source="manual">手动</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="expr-card-list" id="exprList"></div>
+                </div>
+                <aside class="feedback-panel">
+                  <div class="rail-title"><span>添加表达</span><small>手动存入</small></div>
+                  <div class="expr-add-form">
+                    <input class="field" id="newExprText" placeholder="表达，如 play a pivotal role in">
+                    <input class="field" id="newExprMeaning" placeholder="意思（可不填）">
+                    <input class="field" id="newExprExample" placeholder="例句（可不填）">
+                    <button type="button" class="btn primary" id="addExprBtn">存入表达库</button>
+                  </div>
+                  <div class="rail-title" style="margin-top:2px"><span>四维掌握</span><small>来自真实练习</small></div>
+                  <ul class="rule-list">
+                    <li><b>读</b>：阅读/查词时真实看到；</li>
+                    <li><b>听</b>：精听里听出收藏词；</li>
+                    <li><b>写</b>：作文/翻译里用上；</li>
+                    <li><b>说</b>：口语跟读中准确读出。</li>
+                  </ul>
+                  <p class="stage-caption">表达与词本、复习和备份共用本地数据；不额外接入在线服务。</p>
+                </aside>
+              </div>
+            </div>
+          </section>
+
+          <!-- 右：证据栏 -->
+          <aside class="evidence-rail">
+            <div class="ev-card">
+              <div class="rail-title"><span>本次证据</span><small>自动保存</small></div>
+              <div class="ev-stats">
+                <div class="ev-stat"><b data-goal-score>6.5</b><small data-goal-score-unit>写作 / 9</small></div>
+                <div class="ev-stat"><b>1/2</b><small>收藏词用上</small></div>
+                <div class="ev-stat"><b>89</b><small>跟读均分</small></div>
+                <div class="ev-stat"><b>24</b><small>表达库</small></div>
+              </div>
+            </div>
+            <div class="ev-card">
+              <div class="rail-title"><span>薄弱项</span><small>近 8 次</small></div>
+              <div class="weak-tags">
+                <span class="chip warm">语法 5</span><span class="chip warm">用词 3</span><span class="chip plain">结构 2</span>
+              </div>
+              <p class="stage-caption" style="margin-top:7px">高频错因用于 AI 出题与练习重点。</p>
+            </div>
+            <div class="ev-card">
+              <div class="rail-title"><span>最近记录</span><small>点击重开</small></div>
+              <div class="ev-list">
+                <button type="button" class="js-open-record"><span>今天 14:02 · 写作批改</span><em>12 分 ›</em></button>
+                <button type="button" class="js-open-record"><span>今天 14:20 · 汉译英</span><em>1/2 词 ›</em></button>
+                <button type="button" class="js-open-record"><span>今天 14:32 · 精听</span><em>第 2 阶 ›</em></button>
+                <button type="button" class="js-open-record"><span>今天 14:40 · 口语跟读</span><em>89 分 ›</em></button>
+              </div>
+            </div>
+            <button type="button" class="ev-link" data-mode="expressions"><span>打开表达库</span><span>→</span></button>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    (function () {
+      var toastEl = document.getElementById('toast');
+      var toastTimer = null;
+      function toast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add('is-on');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('is-on'); }, 2200);
+      }
+
+      /* ---------- 模式切换 ---------- */
+      var modeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-mode]'));
+      var modeViews = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
+      function setMode(mode) {
+        modeViews.forEach(function (view) { view.classList.toggle('is-active', view.getAttribute('data-view') === mode); });
+        modeButtons.forEach(function (button) {
+          var on = button.getAttribute('data-mode') === mode;
+          if (button.closest('.mode-rail-list')) {
+            button.classList.toggle('on', on);
+            button.setAttribute('aria-selected', on ? 'true' : 'false');
+          }
+        });
+      }
+      modeButtons.forEach(function (button) {
+        button.addEventListener('click', function () { setMode(button.getAttribute('data-mode')); });
+      });
+
+      /* ---------- 学习目标轨道（短期考试 + 长期学习） ---------- */
+      var goalData = {
+        cet4: { label: '四六级 · 四级', rail: '12/15', score: '12', max: '15', pct: 80,
+          metrics: [['语法', 70, '2'], ['用词', 84, '1'], ['结构', 90, '1'], ['词数', 92, '146']], words: '120–180 词' },
+        cet6: { label: '四六级 · 六级', rail: '11/15', score: '11', max: '15', pct: 73,
+          metrics: [['语法', 74, '1'], ['用词', 80, '2'], ['结构', 86, '1'], ['词数', 88, '162']], words: '150–200 词' },
+        kaoyan: { label: '考研英语', rail: '16/20', score: '16', max: '20', pct: 80,
+          metrics: [['内容', 78, '4'], ['语言', 82, '4'], ['结构', 80, '4'], ['词数', 86, '158']], words: '160–200 词' },
+        ielts: { label: '雅思 IELTS · 6.5', rail: 'IELTS 6.5', score: '6.5', max: '9', pct: 72,
+          metrics: [['任务回应', 70, '7.0'], ['连贯衔接', 66, '6.0'], ['词汇资源', 72, '7.0'], ['语法多样', 64, '6.0']], words: '150–200 词' },
+        toefl: { label: '托福 TOEFL · 90', rail: 'TOEFL 24', score: '24', max: '30', pct: 80,
+          metrics: [['任务回应', 78, '24'], ['组织连贯', 82, '25'], ['语言运用', 78, '23'], ['词数', 86, '174']], words: '150–200 词' },
+        general: { label: '通用英语 · 日常交流', rail: '82/100', score: '82', max: '100', pct: 82,
+          metrics: [['清晰度', 84, '84'], ['自然度', 80, '80'], ['准确度', 82, '82'], ['词数', 90, '146']], words: '不限词数' },
+        academic: { label: '学术英语 · 阅读写作', rail: '80/100', score: '80', max: '100', pct: 80,
+          metrics: [['论证', 80, '80'], ['结构', 82, '82'], ['学术用语', 76, '76'], ['词数', 88, '160']], words: '150–220 词' },
+        work: { label: '职场英语 · 表达邮件', rail: '84/100', score: '84', max: '100', pct: 84,
+          metrics: [['明确度', 86, '86'], ['礼貌度', 84, '84'], ['专业性', 82, '82'], ['词数', 90, '120']], words: '80–150 词' },
+        interest: { label: '兴趣英语 · 影视播客原版书', rail: '86/100', score: '86', max: '100', pct: 86,
+          metrics: [['表达', 86, '86'], ['语感', 88, '88'], ['流畅度', 84, '84'], ['词数', 92, '146']], words: '自由表达' }
+      };
+      var goalSelect = document.getElementById('goalSelect');
+      function applyGoal(key) {
+        var goal = goalData[key] || goalData.ielts;
+        if (goalSelect && goalSelect.value !== key) goalSelect.value = key;
+        document.querySelectorAll('[data-goal-label]').forEach(function (el) { el.textContent = goal.label; });
+        document.querySelectorAll('[data-goal-rail]').forEach(function (el) { el.textContent = goal.rail + ' · 2 篇'; });
+        document.querySelectorAll('[data-goal-score]').forEach(function (el) { el.textContent = goal.score; });
+        document.querySelectorAll('[data-goal-score-unit]').forEach(function (el) { el.textContent = '写作 / ' + goal.max; });
+        var ring = document.getElementById('writeRing');
+        var scoreEl = document.getElementById('writeScore');
+        if (ring && scoreEl) {
+          ring.style.setProperty('--p', goal.pct);
+          scoreEl.innerHTML = goal.score + '<small>/ ' + goal.max + '</small>';
+        }
+        var rows = Array.prototype.slice.call(document.querySelectorAll('#writeMetrics .metric'));
+        rows.forEach(function (row, i) {
+          var meta = goal.metrics[i] || ['', 0, '—'];
+          var label = row.querySelector('[data-metric-label]');
+          var bar = row.querySelector('[data-metric-bar]');
+          var val = row.querySelector('[data-metric-value]');
+          if (label) label.textContent = meta[0];
+          if (bar) bar.style.width = meta[1] + '%';
+          if (val) val.textContent = meta[2];
+        });
+        var rec = document.getElementById('wordRec');
+        if (rec) rec.textContent = goal.words;
+        document.querySelectorAll('[data-goal-option]').forEach(function (button) {
+          var value = button.getAttribute('data-goal-option');
+          var active = value === key || (key === 'cet6' && value === 'cet4');
+          button.classList.toggle('on', active);
+        });
+      }
+      if (goalSelect) goalSelect.addEventListener('change', function () { applyGoal(goalSelect.value); });
+      document.querySelectorAll('[data-goal-option]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var key = button.getAttribute('data-goal-option');
+          applyGoal(key);
+          toast('学习目标已切换：' + goalData[key].label);
+        });
+      });
+      applyGoal('ielts');
+
+      /* ---------- 写作 ---------- */
+      var essay = document.getElementById('essayInput');
+      var wordCount = document.getElementById('wordCount');
+      function updateWordCount() {
+        var words = (essay.value.trim().match(/[A-Za-z0-9]+(?:'[A-Za-z]+)?/g) || []).length;
+        wordCount.textContent = String(words);
+      }
+      essay.addEventListener('input', updateWordCount);
+      updateWordCount();
+      var prompts = [
+        'Write a short paragraph (120–180 words) about a time when a small change you made helped a group activity go more smoothly. Use at least two of your saved words: <b>adapt</b> and <b>opportunity</b>.',
+        'Write a short paragraph (120–180 words) about a time you had to solve an unexpected problem with limited time. Use at least two of your saved words: <b>adapt</b> and <b>opportunity</b>.'
+      ];
+      var promptIdx = 0;
+      document.querySelectorAll('.js-swap').forEach(function (button) {
+        button.addEventListener('click', function () {
+          promptIdx = (promptIdx + 1) % prompts.length;
+          document.querySelector('.js-prompt').innerHTML = prompts[promptIdx];
+          toast('已换一题（演示）');
+        });
+      });
+      var gradeBtn = document.getElementById('gradeBtn');
+      gradeBtn.addEventListener('click', function () {
+        gradeBtn.disabled = true;
+        gradeBtn.textContent = '批改中…';
+        setTimeout(function () {
+          gradeBtn.disabled = false;
+          gradeBtn.textContent = '批改这篇';
+          toast('批改完成（演示）：右侧显示问题、参考改写与好表达');
+        }, 650);
+      });
+      document.querySelectorAll('.fb-tabs').forEach(function (tabs) {
+        tabs.querySelectorAll('[data-fbtab]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var panel = tabs.closest('.feedback-panel');
+            var name = button.getAttribute('data-fbtab');
+            tabs.querySelectorAll('[data-fbtab]').forEach(function (b) { b.classList.toggle('on', b === button); });
+            panel.querySelectorAll('[data-fbpane]').forEach(function (pane) {
+              pane.classList.toggle('on', pane.getAttribute('data-fbpane') === name);
+            });
+          });
+        });
+      });
+      document.querySelectorAll('.js-ask').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var box = button.closest('.ask-box');
+          var textarea = box.querySelector('textarea');
+          var reply = box.querySelector('.js-ask-reply');
+          var text = textarea.value.trim();
+          if (!text) { toast('先输入你想问的问题'); textarea.focus(); return; }
+          reply.textContent = '教练（演示）：' + (text.indexOf('despite') >= 0
+            ? 'despite 后接名词或动名词，更紧凑；although 后要接完整句子。你这句也可以写成 Despite some classmates’ doubts, they soon found that…。'
+            : '收到。实现中这里会把当前题目、你的回答和右侧批改结果作为上下文，只发送文本，不发送录音。');
+          textarea.value = '';
+        });
+      });
+
+      /* ---------- 汉译英参考译文 ---------- */
+      var revealRef = document.getElementById('revealRefBtn');
+      revealRef.addEventListener('click', function () {
+        document.getElementById('refWrap').classList.add('is-revealed');
+        toast('已显示参考译文；它只是一种参考写法');
+      });
+
+      /* ---------- 精听 ---------- */
+      var stageMeta = {
+        blind: { label: '盲听', hint: '先不看文字，听懂大意就行。', blind: true },
+        en_sub: { label: '英文字幕', hint: '对着英文再听一遍，找出没听出来的词。', blind: false },
+        bilingual: { label: '双语对照', hint: '卡住的句子点「看中文」，弄清意思。', blind: false },
+        intensive: { label: '逐句精听', hint: '一句一句反复听，把难句标出来；点任意句成为当前句。', blind: false },
+        shadow: { label: '跟读复述', hint: '每句播完停一会儿跟着说；完成后可进入跟读评分。', blind: false }
+      };
+      var stageOrder = ['blind', 'en_sub', 'bilingual', 'intensive', 'shadow'];
+      var listenView = document.querySelector('[data-view="listening"]');
+      var listenRows = Array.prototype.slice.call(listenView.querySelectorAll('.sentence-row'));
+      var listenHint = document.getElementById('listenHint');
+      var listenProgress = document.getElementById('listenProgress');
+      var listenTime = document.getElementById('listenTime');
+      var listenPlay = document.getElementById('listenPlay');
+      var listenTimer = null;
+      var listenPlaying = false;
+      var listenIndex = 2;
+      var listenPct = 0;
+      var listenSpeedValue = 1;
+
+      function selectListenRow(index) {
+        listenIndex = Math.max(0, Math.min(listenRows.length - 1, index));
+        listenRows.forEach(function (row, i) { row.classList.toggle('is-current', i === listenIndex); });
+      }
+      function setListenStage(stage) {
+        var meta = stageMeta[stage];
+        listenView.querySelectorAll('.stage-ladder button').forEach(function (button) {
+          var on = button.getAttribute('data-stage') === stage;
+          button.classList.toggle('on', on);
+          button.classList.toggle('done', stageOrder.indexOf(button.getAttribute('data-stage')) < stageOrder.indexOf(stage));
+        });
+        listenRows.forEach(function (row) { row.classList.toggle('blind', meta.blind); });
+        listenHint.textContent = meta.hint;
+        var eyebrow = listenView.querySelector('.eyebrow');
+        eyebrow.textContent = '精听 · 第 ' + (stageOrder.indexOf(stage) + 1) + ' 阶 ' + meta.label;
+        toast(meta.hint);
+      }
+      listenView.querySelectorAll('.stage-ladder button').forEach(function (button) {
+        button.addEventListener('click', function () { setListenStage(button.getAttribute('data-stage')); });
+      });
+      listenRows.forEach(function (row, i) {
+        row.addEventListener('click', function () { selectListenRow(i); });
+        row.querySelector('.js-listen-zh').addEventListener('click', function (event) {
+          event.stopPropagation();
+          row.classList.toggle('show-zh');
+        });
+        row.querySelector('.js-listen-hard').addEventListener('click', function (event) {
+          event.stopPropagation();
+          var on = row.classList.toggle('is-hard');
+          this.classList.toggle('on', on);
+          this.textContent = on ? '已标难句' : '标难句';
+          if (on) toast('已标为难句：第 ' + (i + 1) + ' 句');
+        });
+        row.querySelector('.js-listen-sentence').addEventListener('click', function (event) {
+          event.stopPropagation();
+          selectListenRow(i);
+          toast('播放第 ' + (i + 1) + ' 句原音（演示）');
+        });
+      });
+      function stopListenPlay() {
+        listenPlaying = false;
+        listenPlay.textContent = '▶';
+        if (listenTimer) { clearInterval(listenTimer); listenTimer = null; }
+      }
+      function startListenPlay() {
+        stopListenPlay();
+        listenPlaying = true;
+        listenPlay.textContent = '⏸';
+        listenTimer = setInterval(function () {
+          listenPct += 1.1 * listenSpeedValue;
+          if (listenPct >= 100) {
+            listenPct = 100;
+            if (listenIndex < listenRows.length - 1) {
+              selectListenRow(listenIndex + 1);
+              listenPct = 0;
+            } else {
+              stopListenPlay();
+            }
+          }
+          listenProgress.style.width = listenPct + '%';
+          listenTime.textContent = '0:' + String(Math.floor(42 * listenPct / 100)).padStart(2, '0') + ' / 0:42';
+        }, 120);
+      }
+      listenPlay.addEventListener('click', function () {
+        if (listenPlaying) stopListenPlay(); else startListenPlay();
+      });
+      document.getElementById('listenSpeed').addEventListener('click', function () {
+        var speeds = [0.9, 1, 1.15];
+        var idx = speeds.indexOf(listenSpeedValue);
+        listenSpeedValue = speeds[(idx + 1) % speeds.length];
+        this.textContent = listenSpeedValue + '×';
+        toast('播放语速 ' + listenSpeedValue + '×（演示）');
+      });
+      document.querySelector('.js-go-speaking').addEventListener('click', function () {
+        setMode('speaking');
+        toast('已带着这篇文章进入口语逐句跟读');
+      });
+
+      /* ---------- 口语跟读 ---------- */
+      var speakSentences = [
+        { text: 'Everyone in our class wanted to be on stage at the spring show.', zh: '班里每个人都想参加春季演出的舞台表演。', score: 92, weak: ['stage'] },
+        { text: 'I had missed the first meeting, so the only job left was looking after the things the actors needed.', zh: '我错过了第一次会议，所以唯一剩下的工作是照看演员们需要的东西。', score: 86, weak: ['things', 'actors'] },
+        { text: 'During practice I noticed that an actor had only a few seconds to put down a heavy bag and pick up a newspaper.', zh: '练习时我注意到，一名演员只有几秒钟放下沉重的包，再拿起一份报纸。', score: 88, weak: ['noticed', 'newspaper'] },
+        { text: 'He often dropped one of them.', zh: '他经常把其中一样东西弄掉。', score: 90, weak: [] },
+        { text: 'I placed a narrow table near the stage door and marked a space for each object with tape.', zh: '我在舞台门附近放了一张窄桌，并用胶带为每样东西标出位置。', score: 85, weak: ['narrow', 'marked'] },
+        { text: 'Soon the other actors started asking for similar changes.', zh: '很快其他演员也开始要求类似的改动。', score: 89, weak: ['similar'] },
+        { text: 'On the night of the show, everything went smoothly until a paper hat broke in half.', zh: '演出当晚一切都很顺利，直到一顶纸帽裂成了两半。', score: 87, weak: ['smoothly', 'broke'] },
+        { text: 'When my friends came out to thank the audience, they pulled me onto the stage too.', zh: '当朋友们出来感谢观众时，他们也把我拉上了舞台。', score: 91, weak: ['audience'] }
+      ];
+      var speakScored = new Set([0, 1]);
+      var speakActive = 1;
+      var speakAttempts = 2;
+      var speakView = document.querySelector('[data-view="speaking"]');
+      var focusSentence = document.getElementById('focusSentence');
+      var focusTranslation = document.getElementById('focusTranslation');
+      var speakPos = document.getElementById('speakPos');
+      var sentenceRail = document.getElementById('sentenceRail');
+      var fulltextPanel = document.getElementById('fulltextPanel');
+      var recordBtn = document.getElementById('recordSentence');
+      var recordTime = document.getElementById('recordTime');
+      var wave = document.getElementById('wave');
+      var speakTimer = null;
+      var speakPlaying = false;
+      var recordTimer = null;
+      var recording = false;
+
+      function escapeHtml(text) {
+        return text.replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function renderFocusSentence() {
+        var item = speakSentences[speakActive];
+        var scored = speakScored.has(speakActive);
+        var html = item.text.split(/(\s+)/).map(function (part) {
+          if (!part.trim()) return part;
+          var clean = part.toLowerCase().replace(/[^a-z']/g, '');
+          var cls = 'fw';
+          if (scored && item.weak.indexOf(clean) >= 0) cls += ' warn';
+          return '<span class="' + cls + '">' + escapeHtml(part) + '</span>';
+        }).join('');
+        focusSentence.innerHTML = html;
+        focusTranslation.textContent = item.zh;
+        speakPos.textContent = '第 ' + (speakActive + 1) + ' / ' + speakSentences.length + ' 句 · ' + (scored ? '已评分' : '当前句');
+      }
+      function renderSpeakScores() {
+        var item = speakSentences[speakActive];
+        var scored = speakScored.has(speakActive);
+        var score = scored ? item.score : 0;
+        var ring = document.getElementById('speakRing');
+        var overall = document.getElementById('speakOverall');
+        var label = document.getElementById('speakScoreLabel');
+        var tip = document.getElementById('speakTip');
+        var transcript = document.getElementById('speakTranscript');
+        if (scored) {
+          var accuracy = Math.max(0, Math.min(100, score - 4));
+          var fluency = Math.max(0, Math.min(100, score + 2));
+          var complete = Math.max(0, Math.min(100, score + 4));
+          ring.style.setProperty('--p', score);
+          ring.className = 'ring ' + (score >= 88 ? 'green' : '');
+          ring.querySelector('span').innerHTML = score + '<small>/ 100</small>';
+          label.textContent = score + ' 分' + (score < 88 ? ' · 可重录' : '');
+          document.getElementById('barComplete').style.width = complete + '%';
+          document.getElementById('numComplete').textContent = String(complete);
+          document.getElementById('barAccuracy').style.width = accuracy + '%';
+          document.getElementById('numAccuracy').textContent = String(accuracy);
+          document.getElementById('barFluency').style.width = fluency + '%';
+          document.getElementById('numFluency').textContent = String(fluency);
+          if (item.weak.length) {
+            tip.innerHTML = '<div class="issue-head"><span class="chip warm">发音提示</span></div><p>留意 ' + item.weak.map(function (w) { return '<b>' + escapeHtml(w) + '</b>'; }).join('、') + ' 的发音；点击「跟读当前句」重录，可保留更高分。</p>';
+          } else {
+            tip.innerHTML = '<div class="issue-head"><span class="chip green">读得不错</span></div><p>这句话命中稳定，可以继续下一句或听原音核对重音。</p>';
+          }
+          transcript.textContent = '识别文本：' + item.text;
+        } else {
+          ring.style.setProperty('--p', 0);
+          ring.className = 'ring';
+          ring.querySelector('span').innerHTML = '—<small>/ 100</small>';
+          label.textContent = '未评分 · 等待跟读';
+          ['Complete', 'Accuracy', 'Fluency'].forEach(function (name) {
+            document.getElementById('bar' + name).style.width = '0%';
+            document.getElementById('num' + name).textContent = '—';
+          });
+          tip.innerHTML = '<div class="issue-head"><span class="chip plain">提示</span></div><p>点「跟读当前句」录下这一句，结束后会给出完整度、识别匹配分和流利度评分。</p>';
+          transcript.textContent = '识别文本：（尚未跟读）';
+        }
+        document.getElementById('readCount').textContent = String(speakScored.size);
+        var pending = 0;
+        speakScored.forEach(function (i) { if (speakSentences[i].score < 88) pending += 1; });
+        document.getElementById('pendingCount').textContent = String(pending);
+        document.getElementById('attemptCount').textContent = String(speakAttempts);
+      }
+      function renderRail() {
+        sentenceRail.innerHTML = '';
+        speakSentences.forEach(function (item, i) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'sentence-chip' + (i === speakActive ? ' is-active' : '') + (speakScored.has(i) ? (item.score < 88 ? ' is-low' : ' is-done') : '');
+          var label = document.createElement('b');
+          label.textContent = '第 ' + (i + 1) + ' 句';
+          var value = document.createElement('span');
+          value.textContent = speakScored.has(i) ? item.score + ' 分' : '未读';
+          button.appendChild(label);
+          button.appendChild(value);
+          button.addEventListener('click', function () { selectSpeak(i); });
+          sentenceRail.appendChild(button);
+        });
+        fulltextPanel.innerHTML = '';
+        speakSentences.forEach(function (item, i) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'fulltext-item' + (i === speakActive ? ' is-active' : '');
+          var text = document.createElement('span');
+          text.textContent = (i + 1) + '. ' + item.text;
+          var badge = document.createElement('b');
+          badge.textContent = speakScored.has(i) ? item.score + ' 分' : '未读';
+          button.appendChild(text);
+          button.appendChild(badge);
+          button.addEventListener('click', function () { selectSpeak(i); });
+          fulltextPanel.appendChild(button);
+        });
+      }
+      function selectSpeak(index) {
+        stopRecording();
+        stopSentencePlay();
+        speakActive = Math.max(0, Math.min(speakSentences.length - 1, index));
+        renderFocusSentence();
+        renderSpeakScores();
+        renderRail();
+      }
+      function stopSentencePlay() {
+        speakPlaying = false;
+        var btn = document.getElementById('playSentence');
+        btn.textContent = '▶ 原音试听';
+        if (speakTimer) { clearInterval(speakTimer); speakTimer = null; }
+        focusSentence.querySelectorAll('.fw.spoken').forEach(function (w) { w.classList.remove('spoken'); });
+      }
+      document.getElementById('playSentence').addEventListener('click', function () {
+        var btn = document.getElementById('playSentence');
+        if (speakPlaying) { stopSentencePlay(); return; }
+        stopRecording();
+        speakPlaying = true;
+        btn.textContent = '⏸ 停止试听';
+        var words = Array.prototype.slice.call(focusSentence.querySelectorAll('.fw'));
+        var i = 0;
+        speakTimer = setInterval(function () {
+          if (i > 0) words[i - 1] && words[i - 1].classList.remove('spoken');
+          if (i >= words.length) { stopSentencePlay(); return; }
+          words[i] && words[i].classList.add('spoken');
+          i += 1;
+        }, Math.max(160, 2600 / Math.max(1, words.length)));
+      });
+      function stopRecording(keep) {
+        if (recordTimer) { clearInterval(recordTimer); recordTimer = null; }
+        if (recording) {
+          recording = false;
+          recordBtn.classList.remove('is-recording');
+          recordBtn.textContent = '🎙 跟读当前句';
+          wave.classList.remove('is-live');
+          if (!keep) recordTime.textContent = '点击开始跟读';
+        }
+      }
+      recordBtn.addEventListener('click', function () {
+        if (recording) {
+          finishRecording();
+          return;
+        }
+        stopSentencePlay();
+        recording = true;
+        recordBtn.classList.add('is-recording');
+        recordBtn.textContent = '● 正在跟读 · 点击结束';
+        wave.classList.add('is-live');
+        var pct = 0;
+        recordTime.textContent = '录音中 0.0 秒';
+        recordTimer = setInterval(function () {
+          pct += 2.4;
+          recordTime.textContent = '录音中 ' + (pct / 100 * 2.4).toFixed(1) + ' 秒';
+          if (pct >= 100) finishRecording();
+        }, 80);
+      });
+      function finishRecording() {
+        stopRecording(true);
+        speakAttempts += 1;
+        speakScored.add(speakActive);
+        recordTime.textContent = '评分完成 · 已记录';
+        toast('第 ' + (speakActive + 1) + ' 句评分：' + speakSentences[speakActive].score + ' 分（演示）');
+        renderFocusSentence();
+        renderSpeakScores();
+        renderRail();
+      }
+      document.getElementById('prevSentence').addEventListener('click', function () { selectSpeak(speakActive - 1); });
+      document.getElementById('nextSentence').addEventListener('click', function () { selectSpeak(speakActive + 1); });
+      document.getElementById('toggleFulltext').addEventListener('click', function () {
+        var open = fulltextPanel.classList.toggle('is-open');
+        this.textContent = open ? '收起全文' : '浏览全文';
+        if (open) fulltextPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+
+      /* ---------- 表达库 ---------- */
+      var expressions = [
+        { text: 'play a pivotal role in', meaning: '在……中起关键作用', example: 'Reading widely plays a pivotal role in language learning.', source: 'writing', dims: ['read', 'write', 'speak'] },
+        { text: 'slow down while enjoying it', meaning: '慢慢品味', example: '…exchange ideas and slow down while enjoying it.', source: 'translate', dims: ['read', 'listen', 'write'] },
+        { text: 'in advance', meaning: '提前', example: 'I had prepared another one in advance.', source: 'writing', dims: ['read', 'listen', 'write', 'speak'] },
+        { text: 'reconnect with tradition', meaning: '重新连接传统', example: '…an opportunity to reconnect with tradition.', source: 'translate', dims: [] },
+        { text: 'serve tea to guests', meaning: '用茶待客', example: 'People not only serve tea to guests, but also exchange ideas.', source: 'translate', dims: ['read', 'write'] },
+        { text: 'look after the props', meaning: '照看道具', example: 'He was left to look after the props.', source: 'speaking', dims: ['listen', 'speak'] }
+      ];
+      var exprListEl = document.getElementById('exprList');
+      var exprFilter = 'all';
+      var exprQuery = '';
+      var exprSourceLabels = { writing: '写作', translate: '汉译英', speaking: '口语', manual: '手动', reading: '阅读' };
+      function renderExpressions() {
+        exprListEl.innerHTML = '';
+        var list = expressions.filter(function (item) {
+          if (exprFilter !== 'all' && item.source !== exprFilter) return false;
+          if (exprQuery && !(item.text + ' ' + item.meaning + ' ' + item.example).toLowerCase().includes(exprQuery)) return false;
+          return true;
+        });
+        if (!list.length) {
+          var empty = document.createElement('p');
+          empty.className = 'stage-caption';
+          empty.textContent = '没有符合条件的表达。';
+          exprListEl.appendChild(empty);
+          return;
+        }
+        list.forEach(function (item, i) {
+          var card = document.createElement('div');
+          card.className = 'expr-item';
+          var b = document.createElement('b');
+          b.textContent = item.text;
+          var meaning = document.createElement('div');
+          meaning.className = 'meaning';
+          meaning.textContent = item.meaning || '';
+          var example = document.createElement('div');
+          example.className = 'example';
+          example.textContent = item.example || '';
+          var foot = document.createElement('div');
+          foot.className = 'foot';
+          var dims = document.createElement('div');
+          dims.className = 'dims';
+          [['read', '读'], ['listen', '听'], ['write', '写'], ['speak', '说']].forEach(function (pair) {
+            var span = document.createElement('span');
+            span.textContent = pair[1];
+            if (item.dims.indexOf(pair[0]) >= 0) span.className = 'on';
+            dims.appendChild(span);
+          });
+          var chip = document.createElement('span');
+          chip.className = 'chip plain';
+          chip.textContent = exprSourceLabels[item.source] || '手动';
+          foot.appendChild(dims);
+          foot.appendChild(chip);
+          card.appendChild(b);
+          if (item.meaning) card.appendChild(meaning);
+          if (item.example) card.appendChild(example);
+          card.appendChild(foot);
+          exprListEl.appendChild(card);
+        });
+      }
+      var sessionExprCount = document.getElementById('sessionExprCount');
+      var sessionSaved = 0;
+      document.querySelectorAll('.js-save-expr').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var text = button.getAttribute('data-expr');
+          if (expressions.some(function (item) { return item.text === text; })) {
+            toast('这条表达已经在表达库里了');
+            button.textContent = '已存入';
+            button.disabled = true;
+            return;
+          }
+          expressions.unshift({
+            text: text,
+            meaning: button.getAttribute('data-meaning') || '',
+            example: button.getAttribute('data-example') || '',
+            source: button.closest('[data-view="translate"]') ? 'translate' : 'writing',
+            dims: ['read', 'write']
+          });
+          sessionSaved += 1;
+          sessionExprCount.textContent = String(sessionSaved);
+          button.textContent = '已存入';
+          button.disabled = true;
+          renderExpressions();
+          toast('已存入表达库：' + text);
+        });
+      });
+      document.getElementById('exprSearch').addEventListener('input', function (event) {
+        exprQuery = String(event.target.value || '').trim().toLowerCase();
+        renderExpressions();
+      });
+      document.querySelectorAll('.filter-chips button').forEach(function (button) {
+        button.addEventListener('click', function () {
+          document.querySelectorAll('.filter-chips button').forEach(function (b) { b.classList.toggle('on', b === button); });
+          exprFilter = button.getAttribute('data-source');
+          renderExpressions();
+        });
+      });
+      document.getElementById('addExprBtn').addEventListener('click', function () {
+        var textInput = document.getElementById('newExprText');
+        var meaningInput = document.getElementById('newExprMeaning');
+        var exampleInput = document.getElementById('newExprExample');
+        var text = textInput.value.trim();
+        if (!text) { toast('请先输入表达'); textInput.focus(); return; }
+        if (expressions.some(function (item) { return item.text.toLowerCase() === text.toLowerCase(); })) {
+          toast('这条表达已经存在');
+          return;
+        }
+        expressions.unshift({ text: text, meaning: meaningInput.value.trim(), example: exampleInput.value.trim(), source: 'manual', dims: [] });
+        textInput.value = ''; meaningInput.value = ''; exampleInput.value = '';
+        renderExpressions();
+        toast('已添加到表达库：' + text);
+      });
+
+      /* ---------- 证据栏 ---------- */
+      document.querySelectorAll('.js-open-record').forEach(function (button) {
+        button.addEventListener('click', function () {
+          toast('演示：这里会重开对应的历史练习记录');
+        });
+      });
+
+      renderExpressions();
+      renderFocusSentence();
+      renderSpeakScores();
+      renderRail();
+      setMode('writing');
+    })();
+  </script>
+</body>
+</html>

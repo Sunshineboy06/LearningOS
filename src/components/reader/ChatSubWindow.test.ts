@@ -40,7 +40,16 @@ const api = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../lib', () => ({ ...api }));
+vi.mock('../../lib', () => ({
+  ...api,
+  repairGarbledText: (text: string) => ({
+    garbled: false,
+    text,
+    repaired: false,
+    remaining: false,
+    reasons: []
+  })
+}));
 
 import ChatSubWindow from './ChatSubWindow.svelte';
 

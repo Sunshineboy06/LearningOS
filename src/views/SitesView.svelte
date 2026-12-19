@@ -33,7 +33,10 @@
     })).filter((g) => g.sites.length > 0)
   );
 
-  const host = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+  const host = (url: string) => {
+    const hostname = new URL(url).hostname.replace(/^www\./, '');
+    return hostname === 'space.bilibili.com' ? '哔哩哔哩 · UP 主' : hostname;
+  };
   const assetUrl = (path: string) =>
     typeof document === 'undefined' ? `./${path}` : new URL(path, document.baseURI).href;
   let failedShots = $state<string[]>([]);
@@ -108,6 +111,9 @@
                 </div>
                 <span class="site-host">{host(site.url)}</span>
                 <p class="site-desc">{site.desc}</p>
+                {#if site.proof}
+                  <p class="site-proof"><Icon name="play" size={11} />{site.proof}</p>
+                {/if}
                 <div class="site-meta">
                   <span class="site-levels">{site.levels.join(' / ')}</span>
                   <span class="site-import" class:is-direct={site.import !== 'none'}>{IMPORT_HINT[site.import]}</span>
@@ -426,6 +432,27 @@
     font-size: 15.5px;
     line-height: 1.5;
     color: var(--ink);
+  }
+
+  .site-proof {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    width: fit-content;
+    max-width: 100%;
+    margin: -4px 0 12px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--green-wash);
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .site-proof :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--green-700);
   }
 
   .site-meta {

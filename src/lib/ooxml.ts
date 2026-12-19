@@ -1,4 +1,5 @@
 import type { Block, BlockType } from './types';
+import { cleanImportedTitle, repairGarbledText } from './text-garble';
 
 export interface ParsedPage {
   page: number;
@@ -837,7 +838,10 @@ function extractCoreTitle(files: Map<string, Uint8Array>): string | undefined {
   const doc = parseXml(coreXml);
   const titleEl = findFirst(doc, 'title');
   const text = titleEl ? elementText(titleEl).trim() : '';
-  return text || undefined;
+  if (!text) return undefined;
+  const check = repairGarbledText(text);
+  if (check.remaining) return undefined;
+  return check.text.trim() || undefined;
 }
 
 // ---------- Markdown Table Formatting Helper ----------
@@ -1136,12 +1140,10 @@ export async function parseDocx(data: ArrayBuffer, fallbackTitle?: string): Prom
     markdown += chunk.text;
   }
 
-  const title =
-    detectedTitle ||
-    coreTitle ||
-    fallbackTitle?.trim() ||
-    blocks[0]?.text.slice(0, 80) ||
-    'Untitled Document';
+  const title = cleanImportedTitle(
+    [detectedTitle, coreTitle, fallbackTitle, blocks[0]?.text.slice(0, 80)],
+    'Untitled Document'
+  );
 
   return { title, markdown, blocks };
 }
@@ -1307,11 +1309,10 @@ export async function parsePptx(data: ArrayBuffer, fallbackTitle?: string): Prom
     pageMarkdowns.push(slideMd);
   }
 
-  const title =
-    firstSlideTitle ||
-    coreTitle ||
-    fallbackTitle?.trim() ||
-    'Untitled Presentation';
+  const title = cleanImportedTitle(
+    [firstSlideTitle, coreTitle, fallbackTitle],
+    'Untitled Presentation'
+  );
 
   return {
     title,
@@ -1502,11 +1503,10 @@ export async function parseXlsx(data: ArrayBuffer, fallbackTitle?: string): Prom
     });
   }
 
-  const title =
-    coreTitle ||
-    fallbackTitle?.trim() ||
-    sheetRefs[0]?.name ||
-    'Untitled Spreadsheet';
+  const title = cleanImportedTitle(
+    [coreTitle, fallbackTitle, sheetRefs[0]?.name],
+    'Untitled Spreadsheet'
+  );
 
   return {
     title,
@@ -1521,7 +1521,7 @@ export async function parseXlsx(data: ArrayBuffer, fallbackTitle?: string): Prom
 
 /** Parses RFC 4180 CSV text (quoted fields, escaped quotes, embedded commas and newlines). */
 export function parseCsv(text: string, fallbackTitle?: string): ParsedDocument {
-  const title = fallbackTitle?.trim() || 'Untitled CSV';
+  const title = cleanImportedTitle([fallbackTitle], 'Untitled CSV');
   const source = text.startsWith('\ufeff') ? text.slice(1) : text;
   if (!source.trim()) {
     return { title, markdown: '', blocks: [] };

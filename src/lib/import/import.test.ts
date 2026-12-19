@@ -141,6 +141,14 @@ describe('HTML and file import', () => {
     expect(text).not.toMatch(/Ada Chen|3 hours ago|Share|分享|微信|View PDF|HTML \(experimental\)|Revision history|\[v1\]/);
   });
 
+  it('repairs garbled HTML titles before naming the imported article', async () => {
+    const body = 'This article explains how a small change in a coastal wetland can protect nearby homes from storm waves. '.repeat(4);
+    const article = await importHtml(
+      `<html><head><title>\u00ce\u00c4\u00b5\u00b5\u00b1\u00ea\u00cc\u00e2</title></head><body><main><h1>Wetland notes</h1><p>${body}</p><p>${body}</p></main></body></html>`
+    );
+    expect(article.title).toBe('文档标题');
+  });
+
   it('imports markdown, text and local HTML with their filenames as the source', async () => {
     const mdSource = 'First line\ncontinues.\n\nSecond paragraph.';
     const text = await importFile(new File([mdSource], 'Reading.MD'));

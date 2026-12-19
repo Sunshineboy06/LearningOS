@@ -88,7 +88,14 @@ const api = vi.hoisted(() => {
 vi.mock('../lib', () => ({
   ...api,
   classifyMaterial: () => 'course-material',
-  parseMarkdown: () => []
+  parseMarkdown: () => [],
+  repairGarbledText: (text: string) => ({
+    garbled: false,
+    text,
+    repaired: false,
+    remaining: false,
+    reasons: []
+  })
 }));
 
 import CompanionPanel from './CompanionPanel.svelte';

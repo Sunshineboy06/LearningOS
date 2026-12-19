@@ -5,6 +5,7 @@
     APP_VERSION,
     FEEDBACK_EMAIL,
     FEEDBACK_GITHUB,
+    OFFICIAL_SITE,
     RELEASE_NOTES
   } from './settings/releaseNotes';
 
@@ -57,6 +58,7 @@
         <span>有建议或遇到问题？</span>
         <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>
         <a class="wn-github" href={FEEDBACK_GITHUB} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+        <a href={`${OFFICIAL_SITE}/changelog/`} target="_blank" rel="noopener noreferrer">历史更新日志</a>
       </div>
       <button type="button" class="btn btn-primary" data-autofocus onclick={onClose}>知道了</button>
     </footer>

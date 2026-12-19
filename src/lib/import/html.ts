@@ -1,5 +1,6 @@
 import type { Block, BlockType, NewArticle } from '../types';
 import { ImportError } from './errors';
+import { cleanImportedTitle } from '../text-garble';
 
 const blockTypes: Record<string, BlockType> = {
   h1: 'h1', h2: 'h2', h3: 'h3', p: 'p', li: 'li', blockquote: 'quote', pre: 'pre'
@@ -183,7 +184,10 @@ export async function extractHtml(html: string, url?: string, fallbackTitle?: st
     if (blocks.length === 0) throw new ImportError('empty', '网页没有可导入的正文');
 
     return {
-      title: result?.title?.trim() || title || fallbackTitle?.trim() || blocks[0].text.slice(0, 60),
+      title: cleanImportedTitle(
+        [result?.title, title, fallbackTitle, blocks[0].text.slice(0, 60)],
+        '未命名网页'
+      ),
       kind: 'web',
       source: url,
       siteName: result?.siteName?.trim() || undefined,

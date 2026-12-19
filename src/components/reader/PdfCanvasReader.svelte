@@ -68,6 +68,10 @@
   let hDragging = $state(false);
   let hVisible = $state(false);
   let scrollHideTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrollRaf = 0;
+  let pointerRaf = 0;
+  let metricsRaf = 0;
+  let scrollMetrics = { scrollHeight: 0, clientHeight: 0, scrollWidth: 0, clientWidth: 0, maxY: 0, maxX: 0 };
   let dragState = { axis: 'v' as 'v' | 'h', startPos: 0, startScroll: 0, range: 1, max: 0 };
 
   // A transient message-style reminder shown when the reader opens, never pinned at the bottom.
@@ -183,7 +187,11 @@
     if (!el) return;
     const sh = el.scrollHeight;
     const ch = el.clientHeight;
+    const sw = el.scrollWidth;
+    const cw = el.clientWidth;
     const maxY = Math.max(0, sh - ch);
+    const maxX = Math.max(0, sw - cw);
+    scrollMetrics = { scrollHeight: sh, clientHeight: ch, scrollWidth: sw, clientWidth: cw, maxY, maxX };
     vScrollable = maxY > 2;
     if (vScrollable && vTrackEl) {
       const trackH = vTrackEl.clientHeight;
@@ -194,9 +202,6 @@
       thumbTop = 0;
     }
 
-    const sw = el.scrollWidth;
-    const cw = el.clientWidth;
-    const maxX = Math.max(0, sw - cw);
     hScrollable = maxX > 2;
     if (hScrollable && hTrackEl) {
       const trackW = hTrackEl.clientWidth;
@@ -225,14 +230,25 @@
   }
 
   function handleViewportScroll() {
-    revealScrollbar();
+    // Coalesce scroll metrics + thumb updates into one animation frame to avoid layout thrash.
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      revealScrollbar();
+    });
   }
 
   function handleViewportPointer(e: PointerEvent) {
-    const el = viewportEl;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (e.clientX > rect.right - 32 || e.clientY > rect.bottom - 26) revealScrollbar();
+    if (pointerRaf) return;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    pointerRaf = requestAnimationFrame(() => {
+      pointerRaf = 0;
+      const el = viewportEl;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (clientX > rect.right - 32 || clientY > rect.bottom - 26) revealScrollbar();
+    });
   }
 
   function startThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
@@ -277,7 +293,12 @@
     const clamped = Math.max(0, Math.min(dragState.max, next));
     if (axis === 'v') viewportEl.scrollTop = clamped;
     else viewportEl.scrollLeft = clamped;
-    updateScrollMetrics();
+    if (!metricsRaf) {
+      metricsRaf = requestAnimationFrame(() => {
+        metricsRaf = 0;
+        updateScrollMetrics();
+      });
+    }
   }
 
   function endThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
@@ -553,7 +574,8 @@
     if (!scroller || e.deltaY === 0) return;
 
     const dir = e.deltaY > 0 ? 1 : -1;
-    const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    if (scrollMetrics.scrollHeight <= 0) updateScrollMetrics();
+    const atBottom = scroller.scrollTop >= scrollMetrics.maxY - 2;
     const atTop = scroller.scrollTop <= 2;
     const canTurn = dir > 0 ? atBottom && page < numPages : atTop && page > 1;
     if (!canTurn) {
@@ -686,6 +708,9 @@
     if (scrollHideTimer) clearTimeout(scrollHideTimer);
     if (hintTimer) clearTimeout(hintTimer);
     if (wheelResetTimer) clearTimeout(wheelResetTimer);
+    if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    if (pointerRaf) cancelAnimationFrame(pointerRaf);
+    if (metricsRaf) cancelAnimationFrame(metricsRaf);
   });
 </script>
 

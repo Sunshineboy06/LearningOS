@@ -88,9 +88,17 @@
     onOpenSpace?: (id: string, tab?: string) => void;
     /** L2: desktop shell hides its titlebar while focus mode is active. */
     onFocusModeChange?: (on: boolean) => void;
+    /** Handoff a selection from non-course reading to English Coach. */
+    onOpenEnglishPractice?: (payload: {
+      articleId: string;
+      articleTitle: string;
+      text: string;
+      blockIndex?: number;
+      page?: number;
+    }) => void;
   }
 
-  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace, onFocusModeChange }: Props = $props();
+  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace, onFocusModeChange, onOpenEnglishPractice }: Props = $props();
 
   interface PdfRectBox {
     left: number;
@@ -2093,6 +2101,17 @@
     // A scrollable article must be scrolled before first-screen blocks count as read:
     // merely opening it must not report 43% progress. A short article that fits one
     // screen has no scroll to make, so its visible blocks can count after the dwell.
+    const topbarEl = document.querySelector<HTMLElement>('.reader-topbar');
+    let viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    let minViewportY = 0;
+    const measureViewport = () => {
+      viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      minViewportY = topbarEl ? Math.max(0, topbarEl.getBoundingClientRect().bottom - 4) : 0;
+    };
+    measureViewport();
+    let dwellRaf = 0;
+    let pendingDwellIndices = new Set<number>();
+
     const readBlocks = loadReadBlocks(targetId, current.blocks.length, current.progress);
     let reportedWords = 0;
     for (const idx of readBlocks) {
@@ -2129,10 +2148,7 @@
     function isBlockBottomInViewport(el: HTMLElement): boolean {
       const rect = el.getBoundingClientRect();
       if (rect.height === 0 && rect.width === 0) return false;
-      const vh = window.innerHeight || document.documentElement.clientHeight;
-      const topbar = document.querySelector('.reader-topbar');
-      const minY = topbar ? Math.max(0, topbar.getBoundingClientRect().bottom - 4) : 0;
-      return rect.bottom > minY && rect.bottom <= vh + 2 && rect.top < vh;
+      return rect.bottom > minViewportY && rect.bottom <= viewportHeight + 2 && rect.top < viewportHeight;
     }
 
     function markBlockRead(idx: number) {
@@ -2218,6 +2234,17 @@
       );
     }
 
+    function scheduleEvaluate(indices: Iterable<number>) {
+      for (const idx of indices) pendingDwellIndices.add(idx);
+      if (dwellRaf) return;
+      dwellRaf = requestAnimationFrame(() => {
+        dwellRaf = 0;
+        const batch = pendingDwellIndices;
+        pendingDwellIndices = new Set();
+        evaluateBlocks(batch);
+      });
+    }
+
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver(
@@ -2233,15 +2260,15 @@
             }
             changed.push(idx);
           }
-          if (changed.length > 0) evaluateBlocks(changed);
+          if (changed.length > 0) scheduleEvaluate(changed);
         },
-        { threshold: [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1] }
+        { threshold: [0, 0.5, 1] }
       );
       for (const el of blockEls.values()) {
         observer.observe(el);
       }
     } else {
-      evaluateBlocks(blockEls.keys());
+      scheduleEvaluate(blockEls.keys());
     }
 
     function onVisibilityChange() {
@@ -2291,15 +2318,13 @@
       if (!dwellCheckTimer) {
         dwellCheckTimer = setTimeout(() => {
           dwellCheckTimer = null;
-          evaluateAllIntersecting();
-        }, 120);
+          scheduleEvaluate(intersectingBlocks.size > 0 ? intersectingBlocks : blockEls.keys());
+        }, 150);
       }
 
+      // No layout reads during scroll: compute progress only after scrolling settles.
       if (isCurrentArticleHash()) {
-        const liveProgress = computeScrollProgress();
-        latestArticleScroll = liveProgress;
-        hasDirtyScroll = Math.abs(liveProgress - lastSavedScroll) >= 0.005;
-
+        hasDirtyScroll = true;
         if (!scrollTimer) {
           scrollTimer = setTimeout(() => {
             scrollTimer = null;
@@ -2317,7 +2342,8 @@
     }
 
     function onResize() {
-      evaluateAllIntersecting();
+      measureViewport();
+      scheduleEvaluate(intersectingBlocks.size > 0 ? intersectingBlocks : blockEls.keys());
     }
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -2331,13 +2357,15 @@
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (scrollTimer) clearTimeout(scrollTimer);
       if (dwellCheckTimer) clearTimeout(dwellCheckTimer);
+      if (dwellRaf) cancelAnimationFrame(dwellRaf);
       for (const entry of activeDwells.values()) {
         if (entry.timer) clearTimeout(entry.timer);
       }
       activeDwells.clear();
 
-      if (hasDirtyScroll && Math.abs(latestArticleScroll - lastSavedScroll) >= 0.005) {
-        void updateProgress(targetId, latestArticleScroll);
+      if (hasDirtyScroll) {
+        const p = computeScrollProgress();
+        if (Math.abs(p - lastSavedScroll) >= 0.005) void updateProgress(targetId, p);
       }
     };
   });
@@ -2564,6 +2592,22 @@
   function handleToolbarSpeak() {
     if (!toolbarText) return;
     speakWord(toolbarText);
+  }
+
+  function handleToolbarPractice() {
+    if (!article || !onOpenEnglishPractice) return;
+    const text = toolbarText.trim();
+    if (!text) return;
+    const payload = {
+      articleId: article.id,
+      articleTitle: article.title,
+      text,
+      ...(selectionBlockIndex !== null ? { blockIndex: selectionBlockIndex } : {}),
+      ...(selectionPage !== null ? { page: selectionPage } : {})
+    };
+    closeToolbar();
+    window.getSelection()?.removeAllRanges();
+    onOpenEnglishPractice(payload);
   }
 
   async function handleToolbarCopy() {
@@ -4525,7 +4569,7 @@
                 {/if}
               </div>
               <div class="markdown-body">
-                <SafeMarkdown source={article.rawMarkdown} />
+                <SafeMarkdown source={article.rawMarkdown} strict={true} />
               </div>
             </div>
           {:else}
@@ -5130,6 +5174,7 @@
     copied={toolbarCopied}
     onTranslate={courseMode ? undefined : handleToolbarTranslate}
     onSpeak={courseMode ? undefined : handleToolbarSpeak}
+    onPractice={!courseMode && onOpenEnglishPractice ? handleToolbarPractice : undefined}
     onRecall={handleRecallFromSelection}
     onCopy={handleToolbarCopy}
     articleId={article.id}

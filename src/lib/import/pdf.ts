@@ -1,6 +1,7 @@
 import type { Block, MaterialBlob, MaterialPage, NewArticle } from '../types';
 import { lookup } from '../dict';
 import { ImportError } from './errors';
+import { cleanImportedTitle, repairGarbledText } from '../text-garble';
 import { reconstructPdf } from './pdf-layout';
 import type { PdfTextPage } from './pdf-layout';
 
@@ -57,7 +58,7 @@ export async function extractPdfWithAssets(
     const metadata = await document.getMetadata().catch(() => undefined);
     const infoTitle = (metadata?.info as { Title?: unknown } | undefined)?.Title;
     const xmpTitle: unknown = metadata?.metadata?.get('dc:title');
-    const metadataTitle = [infoTitle, xmpTitle].find(
+    const metadataTitles = [infoTitle, xmpTitle].filter(
       (value): value is string => typeof value === 'string' && Boolean(value.trim())
     );
 
@@ -109,10 +110,13 @@ export async function extractPdfWithAssets(
       })
     );
 
+    const fileName = repairGarbledText(file.name).text.trim() || file.name;
+    const fileTitle = stripPdfExtension(fileName);
+    const articleTitle = cleanImportedTitle([...metadataTitles, title, fileTitle], fileTitle || '未命名资料');
     const article: NewArticle = {
-      title: metadataTitle?.trim() || title || stripPdfExtension(file.name),
+      title: articleTitle,
       kind: 'pdf',
-      source: file.name,
+      source: fileName,
       blocks,
       pageCount: document.numPages,
       lastPage: 1,
@@ -126,7 +130,7 @@ export async function extractPdfWithAssets(
         mimeType: file.type || 'application/pdf',
         data: rawBuffer,
         size: rawBuffer.byteLength,
-        fileName: file.name
+        fileName
       },
       pages: materialPages
     };

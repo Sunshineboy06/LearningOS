@@ -114,7 +114,7 @@ export async function markNewWordLearned(word:string,rating:Rating): Promise<Sav
     if (batch.learned.includes(key)) throw new Error('该词已从词本移除');
     const now = Date.now();
     const srs = srsFromCard(fsrs().next(createEmptyCard(now),now,rating).card);
-    const saved = {word:key,entry,srs,savedAt:now,lastMarkedAt:now,
+    const saved = {word:key,entry,srs,savedAt:now,lastMarkedAt:now,memorized:true,memorizedAt:now,
       contexts:item.example ? [{...item.example,addedAt:now}] : []};
     const removed = await db.wordTombstones.get(key);
     await db.words.add({...saved,updatedAt:nextUpdatedAt(removed?.updatedAt)});

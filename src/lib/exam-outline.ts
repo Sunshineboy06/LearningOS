@@ -1,4 +1,5 @@
 import type { Block, ExamPlan, ExamScope, Inquiry, Lesson, LessonMark, NoteSource } from './types';
+import { repairGarbledText } from './text-garble';
 
 /** Marks the material written back by 考点梳理 so it is never fed back into the next outline. */
 export const OUTLINE_MATERIAL_SOURCE = '备考 · 考点梳理';
@@ -75,6 +76,16 @@ export function cleanOutlineOutput(text: string): string {
     .replace(/^\s*```(?:markdown|md)?\s*\n?/i, '')
     .replace(/\n?```\s*$/i, '')
     .trim();
+}
+
+export const OUTLINE_REPAIR_PROMPT = `你是文本校对助手。下面是一份《考点梳理》Markdown，其中可能混入了乱码字符（例如 U+FFFD 替换符、锛、銆、鈥、锟斤拷、Ã、Â、â€ 等编码错误，或无法识别的异常字符）。
+请复核全文并只修复乱码：不要改写或删减正常内容，不要改变章节结构、表格、清单和 LaTeX 公式；无法确定原意时按上下文补全合理文字。
+只输出修复后的完整 Markdown，不要代码围栏，不要开场白或解释。`;
+
+/** Local post-check for generated outline text: repairs confident mojibake and flags anything left. */
+export function repairOutlineText(text: string): { text: string; needsReview: boolean } {
+  const check = repairGarbledText(text);
+  return { text: check.text, needsReview: check.garbled || check.remaining };
 }
 
 interface OutlineChapter {

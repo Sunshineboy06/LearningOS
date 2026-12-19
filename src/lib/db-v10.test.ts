@@ -26,6 +26,12 @@ it('reads v9 backups without a plans table and keeps a manual inquiry choice',as
   old.schemaVersion = 9;
   delete old.tables.vocabPlans;
   delete old.counts.vocabPlans;
+  delete old.tables.vocabBooks;
+  delete old.counts.vocabBooks;
+  for (const name of ['englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages']) {
+    delete old.tables[name];
+    delete old.counts[name];
+  }
   old.tables.inquiries = [{id:'old',text:'帮我总结'}, {id:'manual',text:'你好',kind:'knowledge',kindSource:'user'}];
   old.counts.inquiries = 2;
   await importBackupJson(JSON.stringify(old), {mode:'replace',skipPreRestoreSnapshot:true});

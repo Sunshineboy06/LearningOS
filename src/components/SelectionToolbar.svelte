@@ -8,6 +8,7 @@
     copied: boolean;
     onTranslate?: () => void;
     onSpeak?: () => void;
+    onPractice?: () => void;
     onRecall?: () => void;
     onCopy: () => void;
     articleId?: string;
@@ -24,6 +25,7 @@
     copied,
     onTranslate,
     onSpeak,
+    onPractice,
     onRecall,
     onCopy,
     articleId,
@@ -152,27 +154,34 @@
 >
   <div class="tool-row">
     {#if onTranslate && onSpeak}
-    <button type="button" class="tool-btn is-primary" onclick={onTranslate}>
-      <Icon name="translate" size={15} />
-      <span>翻译</span>
-    </button>
+      <button type="button" class="tool-btn is-primary" onclick={onTranslate}>
+        <Icon name="translate" size={15} />
+        <span>翻译</span>
+      </button>
 
-    <span class="sep" aria-hidden="true"></span>
+      <span class="sep" aria-hidden="true"></span>
 
-    <button type="button" class="tool-btn" onclick={onSpeak}>
-      <Icon name="volume" size={15} />
-      <span>朗读</span>
-    </button>
-
-    <span class="sep" aria-hidden="true"></span>
-
+      <button type="button" class="tool-btn" onclick={onSpeak}>
+        <Icon name="volume" size={15} />
+        <span>朗读</span>
+      </button>
+    {/if}
+    {#if onPractice}
+      {#if onTranslate && onSpeak}<span class="sep" aria-hidden="true"></span>{/if}
+      <button type="button" class="tool-btn" onclick={onPractice}>
+        <Icon name="pen" size={14} />
+        <span>去练</span>
+      </button>
     {/if}
     {#if onRecall}
-      <span class="sep" aria-hidden="true"></span>
+      {#if (onTranslate && onSpeak) || onPractice}<span class="sep" aria-hidden="true"></span>{/if}
       <button type="button" class="tool-btn" onclick={onRecall}>
         <Icon name="brain" size={14} />
         <span>试着回忆</span>
       </button>
+    {/if}
+    {#if (onTranslate && onSpeak) || onPractice || onRecall}
+      <span class="sep" aria-hidden="true"></span>
     {/if}
     <button type="button" class="tool-btn" class:is-copied={copied} onclick={onCopy}>
       <Icon name={copied ? 'check' : 'copy'} size={14} />
