@@ -1,6 +1,6 @@
 # Learning OS
 
-Learning OS 是一款面向中国大学生的个人学习系统，桌面端优先、本地优先，支持 Windows 桌面端和浏览器。它**以资料阅读为起点，以 AI 为学习伙伴，以个人认知成长为长期积累**。
+Learning OS 是一款面向中国大学生的个人学习系统，桌面端、本地优先，提供 Windows 10 / 11（64 位）桌面应用。它**以资料阅读为起点，以 AI 为学习伙伴，以个人认知成长为长期积累**。
 
 当前正式版为 **V319.0.2**，Windows 安装包可从[官网下载页](https://learningos2026.xyz/download/)或 [GitHub Releases](https://github.com/Sunshineboy06/LearningOS/releases) 获取，详见[下载与更新](#下载与更新)。
 
@@ -31,7 +31,7 @@ Learning OS 是一款面向中国大学生的个人学习系统，桌面端优�
 
 ### 阅读与界面
 
-桌面版在书架粘贴网页或文件链接，即可由本机服务读取网页正文和 PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown 文件；浏览器版可用一键导入书签或直接粘贴正文。
+在书架粘贴网页或文件链接，即可由本机服务读取网页正文和 PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown 文件，也可以直接粘贴正文。
 
 PDF 阅读区铺满可用区域，用自绘玻璃滑块滚动；进入阅读时悬浮栏默认展开，开始滑动阅读后自动收齐。桌面版按住 `Ctrl` 滚动鼠标滚轮可在 80%–150% 之间连续无级缩放界面，设置 › 外观 也提供相同范围的连续滑块和百分比显示。深色模式采用近黑夜色与天青强调色。
 
@@ -89,12 +89,11 @@ PDF 阅读区铺满可用区域，用自绘玻璃滑块滚动；进入阅读时�
 
 ## 技术架构
 
-浏览器和桌面端共用一套 Svelte 5 + TypeScript 前端，由 Vite 7 构建。阅读、复习、课堂和考试的业务逻辑运行在前端。Windows 桌面版通过 Tauri 2 和 WebView2 加载同一套界面，由 Rust 主程序管理窗口、文件拖放、全局快捷键和两个本机服务进程。
+桌面端使用 Svelte 5 + TypeScript 前端，由 Vite 7 构建；阅读、复习、课堂和考试的业务逻辑运行在前端。Windows 桌面应用通过 Tauri 2 和 WebView2 加载界面，由 Rust 主程序管理窗口、文件拖放、全局快捷键和两个本机服务进程。
 
 ```mermaid
 flowchart TD
-    Web["浏览器 / PWA"] --> UI["Svelte 界面"]
-    Desktop["Windows · Tauri 2 / WebView2"] --> UI
+    Desktop["Windows 桌面端 · Tauri 2 / WebView2"] --> UI["Svelte 界面"]
     UI --> Core["TypeScript 业务模块"]
     Core --> IDB["Dexie / IndexedDB"]
     IDB <-->|增量同步| Data["Node.js 本地数据服务"]
@@ -106,7 +105,7 @@ flowchart TD
     Gateway --> Provider["用户已登录的模型平台"]
 ```
 
-图中展示逻辑关系。桌面版默认由 Node.js 服务在本机 `5181` 端口接收请求，处理 `/api/v1/` 数据接口，并将 `/gw/` 请求转交给 `5180` 端口的 C# 网关。浏览器版可仅使用 IndexedDB 运行。仓库中的 Python / Flask 服务用于可选的账号与同步功能，桌面端的本地存储不依赖它。
+图中展示逻辑关系。桌面版启动本机 Node.js 服务在 `5181` 端口接收请求，处理 `/api/v1/` 数据接口，并将 `/gw/` 请求转交给 `5180` 端口的 C# 网关。仓库中的 Python / Flask 服务用于可选的账号与同步功能，桌面端的本地存储不依赖它。
 
 | 模块 | 实现方式 |
 | --- | --- |
@@ -118,9 +117,9 @@ flowchart TD
 
 ## 数据与隐私
 
-- **学习记录**保存在当前浏览器或桌面 WebView 的 IndexedDB 中。启用本地数据服务后，通过发送队列和增量同步将记录写入 SQLite，原件按内容哈希去重保存。Windows 默认数据目录为 `%USERPROFILE%\Documents\LearningOS-Data`。
-- **备份与迁移**可以使用设置中的 JSON 导出和导入。需要带走 PDF、板书图片或录音时，请勾选「同时导出原件」。本地快照不含原件。浏览器和桌面版各有独立的本地存储，换环境后应先核对数据来源。
-- **使用 AI 时**，问题、相关资料片段、图片、已启用的学习记忆，以及开启 AI 校对时识别出的文字都可能随请求发送给所选模型服务；语音输入和课堂录音本身在本机转写，不上传音频。模型平台的登录凭据由本机网关管理，网页不直接持有这些凭据。
+- **学习记录**保存在桌面 WebView 的 IndexedDB 中。启用本地数据服务后，通过发送队列和增量同步将记录写入 SQLite，原件按内容哈希去重保存。Windows 默认数据目录为 `%USERPROFILE%\Documents\LearningOS-Data`。
+- **备份与迁移**可以使用设置中的 JSON 导出和导入。需要带走 PDF、板书图片或录音时，请勾选「同时导出原件」。本地快照不含原件。换电脑或重装前应先导出备份，并核对数据来源。
+- **使用 AI 时**，问题、相关资料片段、图片、已启用的学习记忆，以及开启 AI 校对时识别出的文字都可能随请求发送给所选模型服务；语音输入和课堂录音本身在本机转写，不上传音频。模型平台的登录凭据由本机网关管理，应用界面不直接持有这些凭据。
 - **本机模型包**只在你点击「安装」时从 hf-mirror.com 或 huggingface.co 下载模型文件，推理不联网。问答上下文自动压缩后，本地聊天记录仍完整保留，不会被删除。
 
 ## 下载与更新
@@ -133,16 +132,18 @@ flowchart TD
 
 桌面版启动后会自动检查更新，也可以随时手动检查；更新安装包会使用 Tauri 更新签名校验，校验不通过不会安装。国内下载主线路为 CNB，Cloudflare R2 作为全球仓库与备用线路。Windows 安装包目前未做 Authenticode 代码签名，首次运行时可能出现 SmartScreen 提示。
 
+早期通过浏览器打开的本地网页版已停止使用，不再提供更新；请使用 Windows 桌面版。
+
 ## 本地运行
 
-建议使用 Node.js 24 和 npm。在项目根目录执行以下命令，然后打开 Vite 输出的本地地址。
+建议使用 Node.js 24 和 npm。前端开发预览可在项目根目录执行以下命令，然后打开 Vite 输出的本地地址。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-初次体验可以直接打开书架里的示例文章。运行网页端无需启动桌面服务。需要开发 Windows 桌面端时，先准备 Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2，再用 PowerShell 编译网关并启动 Tauri。
+初次体验可以使用安装好的 Windows 桌面版，或打开开发预览里的书架示例文章。开发或运行完整 Windows 桌面端时，先准备 Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2，再用 PowerShell 编译网关并启动 Tauri。
 
 ```powershell
 .\launcher\build.ps1
@@ -153,7 +154,7 @@ npm run tauri dev
 | --- | --- |
 | `npm run check` | Svelte 与 TypeScript 静态检查 |
 | `npm test` | 运行 Vitest 测试 |
-| `npm run build` | 构建 Web 版到 `dist/` |
+| `npm run build` | 构建前端资源到 `dist/` |
 | `npm run tauri build` | 构建 Windows 桌面应用和 NSIS 安装包 |
 | `npm run website:build` | 构建官网到 `website/dist/` |
 

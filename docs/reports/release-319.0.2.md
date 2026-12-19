@@ -102,4 +102,6 @@
 
 - README 补充：当前版本与下载入口；多格式链接导入、PDF 阅读与界面（无级缩放、深色模式）；问答引用追问、深究子窗口三分屏、上下文达到模型窗口 50% 自动摘要；辅助记忆与图解（共享教学策略、可交互 SVG 图解、试着回忆/考考我/三分钟回忆、按需生成 FSRS 卡）；语音输入 `Ctrl+V` 与 AI 同音字校对；内置账号每日自动签到；内置离线 Piper 朗读；下载与更新（CNB 国内主线路 / Cloudflare R2 备用，Tauri 更新签名）；`npm run website:build` 与官网源码导航。
 - 同步平台：GitHub 主仓库 `Sunshineboy06/LearningOS` 的 `main` 分支；CNB 发布仓库 `sunshineboy06/learningos-release` 的 `README.md`（相对源码链接改为指向 GitHub 主仓库，保留国内 Release 入口）。
-- 本次为文档改动，未改应用代码、版本号、安装包与线上发布物。
+- **桌面端收敛（2026-12-19 追加）**：按用户要求清理旧网页版并同步 README：技术架构 Mermaid 图移除 `浏览器 / PWA` 分支，只保留 Windows 桌面端；删除浏览器版一键导入书签、浏览器独立存储与「Web 版」等表述；下载与更新注明早期通过浏览器打开的本地网页版已停止使用、不再提供更新。
+- **旧网页版清理（2026-12-19，本机 Edge）**：关闭 Edge 后备份书签与会话（`%TEMP%\lo-edge-backup-20261219`），删除默认配置中 `http://localhost:5180`、`http://localhost:5190`、`http://127.0.0.1:5181` 三个旧来源的 IndexedDB（含 115 MB 原件 blob）、Service Worker `CacheStorage` 三个旧外壳缓存目录与对应 `ScriptCache` 脚本缓存，释放约 400 MB；重新打开 Edge 后通过收藏夹管理页（`edge://favorites/`）删除旧书签「Learning OS」（`http://localhost:5180/#/settings`）与旧导入书签「导入 Learning OS 拖到书签栏」，避免被 Edge 同步还原；恢复原 13 个标签页，验证 `http://localhost:5180/` 只返回 `Not found`，旧版不再可打开。未清理其他站点数据、其他站点 Service Worker 或 Edge 全局缓存。
+- 本次为文档与本机旧网页版清理，未改应用代码、版本号、安装包与线上发布物。
