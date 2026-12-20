@@ -1,7 +1,7 @@
 import type { Block, ReadAloudCallbacks, ReadAloudController, VoiceInfo } from './types';
 import { sentenceRanges } from './text';
 import { isBetaBuild } from './beta-env';
-import { piperSupported, piperUsable, prewarmPiper, resetPiper, synthesizePiper, type PiperVoice } from './piper';
+import { piperUsable, resetPiper, synthesizePiper, type PiperVoice } from './piper';
 
 const VOICE_KEY = 'lo.voice';
 /** Saved in `lo.voice` to select the standard female Piper voice. */
@@ -603,34 +603,6 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
   return startBrowserReadAloud(blocks, startIndex, cb, rate);
 }
 
-// Prime the selected local voice on the first user gesture so the first read click is fast.
-// Installed/local desktop shells also start warming after first paint; hosted web pages wait
-// for a gesture so visitors do not download the voice model unasked.
-if (typeof window !== 'undefined' && piperSupported()) {
-  let primed = false;
-  const prime = () => {
-    if (primed) return;
-    primed = true;
-    prewarmPiper(piperVoice());
-  };
-  window.addEventListener('pointerdown', prime, { once: true, capture: true, passive: true });
-  window.addEventListener('keydown', prime, { once: true, capture: true });
-  try {
-    const localShell =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      location.hostname === 'localhost' ||
-      location.hostname === '127.0.0.1';
-    if (localShell) {
-      const idleWindow = window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      };
-      if (typeof idleWindow.requestIdleCallback === 'function') {
-        idleWindow.requestIdleCallback(prime, { timeout: 2500 });
-      } else {
-        setTimeout(prime, 1200);
-      }
-    }
-  } catch {
-    // Ignore environment probe failures; gesture priming still applies.
-  }
-}
+// Local voice models are loaded on demand (first speak/read action), not on app startup or on
+// unrelated clicks: keeping a 63 MB model + WASM runtime warm while idle adds ~200-300 MB.
+// `piper.ts` releases the worker again after a period without TTS requests.

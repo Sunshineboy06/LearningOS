@@ -23,14 +23,36 @@ interface Pending {
 }
 
 const MISSING_VOICE_RE = /未安装|未找到|内置语音文件|需要在桌面版|没有可用语音|HTTP\s*404|not found/i;
+/** Release the WASM/ONNX worker after this long without TTS activity so idle memory stays low. */
+const IDLE_RELEASE_MS = 45_000;
 
 let worker: Worker | null = null;
 let workerVoice: PiperVoice | null = null;
 let requestSeq = 0;
 let failed = false;
 let prewarmed: PiperVoice | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
 const unavailable = new Set<PiperVoice>();
 const pending = new Map<number, Pending>();
+
+function clearIdleTimer(): void {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+}
+
+function releaseIdleWorker(): void {
+  idleTimer = null;
+  if (pending.size > 0 || !worker) return;
+  teardownWorker();
+}
+
+function scheduleIdleRelease(): void {
+  clearIdleTimer();
+  if (!worker || pending.size > 0) return;
+  idleTimer = setTimeout(releaseIdleWorker, IDLE_RELEASE_MS);
+}
 
 export function piperSupported(): boolean {
   return (
@@ -52,6 +74,7 @@ export function resetPiper(): void {
   failed = false;
   unavailable.clear();
   prewarmed = null;
+  clearIdleTimer();
   const current = worker;
   worker = null;
   workerVoice = null;
@@ -83,6 +106,7 @@ function teardownWorker(target?: Worker | null) {
     }
     return;
   }
+  clearIdleTimer();
   const current = worker;
   worker = null;
   workerVoice = null;
@@ -107,6 +131,7 @@ async function piperStorage(): Promise<{ origin: string; token: string } | undef
 }
 
 function ensureWorker(voice: PiperVoice): Worker {
+  clearIdleTimer();
   if (worker && workerVoice === voice) return worker;
   if (worker) teardownWorker();
   const created = new Worker(workerUrl());
@@ -133,6 +158,7 @@ function ensureWorker(voice: PiperVoice): Worker {
       if (!item) return;
       pending.delete(msg.id);
       item.resolve({ wav: msg.wav as ArrayBuffer, duration: Number(msg.duration) || 0 });
+      scheduleIdleRelease();
       return;
     }
     if (msg.type === 'error' && typeof msg.id === 'number') {
@@ -143,6 +169,8 @@ function ensureWorker(voice: PiperVoice): Worker {
       if (MISSING_VOICE_RE.test(message)) {
         unavailable.add(item.voice);
         if (worker === created) teardownWorker(created);
+      } else {
+        scheduleIdleRelease();
       }
       item.reject(new Error(message));
       return;
@@ -157,6 +185,7 @@ function ensureWorker(voice: PiperVoice): Worker {
         teardownWorker(created);
       } else if (workerVoice) {
         prewarmed = workerVoice;
+        scheduleIdleRelease();
       }
     }
   };
@@ -183,6 +212,7 @@ export function prewarmPiper(voice: PiperVoice = 'tts-std-female'): void {
 export function synthesizePiper(text: string, rate: number, voice: PiperVoice = 'tts-std-female'): Promise<PiperAudio> {
   if (!piperUsable()) return Promise.reject(new Error('Piper unavailable'));
   if (unavailable.has(voice)) return Promise.reject(new Error('Piper voice unavailable'));
+  clearIdleTimer();
   return new Promise<PiperAudio>((resolve, reject) => {
     void piperStorage().then((storage) => {
       if (!piperUsable()) {
@@ -199,6 +229,7 @@ export function synthesizePiper(text: string, rate: number, voice: PiperVoice = 
         created.postMessage({ type: 'synthesize', id, text, rate, voice, storage });
       } catch (err) {
         if (id) pending.delete(id);
+        scheduleIdleRelease();
         reject(err instanceof Error ? err : new Error(String(err)));
       }
     }).catch((err) => {

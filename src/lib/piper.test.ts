@@ -87,4 +87,19 @@ describe('piper runtime state', () => {
     expect(FakeWorker.instances[0].terminated).toBe(true);
     expect(FakeWorker.instances[1].messages.at(-1)).toMatchObject({ type: 'synthesize', voice: 'tts-std-male' });
   });
+
+  it('releases the idle worker after 45 seconds without TTS requests', async () => {
+    vi.useFakeTimers();
+    try {
+      await synthesizePiper('hello', 1, 'tts-std-female');
+      expect(FakeWorker.instances).toHaveLength(1);
+      expect(FakeWorker.instances[0].terminated).toBe(false);
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(FakeWorker.instances[0].terminated).toBe(true);
+      await synthesizePiper('hello', 1, 'tts-std-female');
+      expect(FakeWorker.instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
