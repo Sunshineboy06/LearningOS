@@ -3,6 +3,7 @@
   import Guide from '../Guide.svelte';
   import { setVoiceProofreadEnabled, voiceProofreadEnabled } from '../dictation';
   import {
+    BUNDLED_PIPER_VOICE_AVAILABLE,
     getModelDownloadSource,
     getSemanticIndexStatus,
     installLocalModel,
@@ -42,8 +43,23 @@
       hint: '跟读录音在本机评分，给出句子、单词和音素反馈；只在本机计算，不上传录音。',
       need: '约 76 MB · 需麦克风；安装后仅在跟读时加载',
       source: 'CNB Release（learningos-release）'
+    },
+    'tts-std-female': {
+      title: '英语标准女声',
+      badge: '可选',
+      hint: 'LJSpeech 标准女声（22 kHz，美音，公有领域），响应快、占用低，适合日常朗读与背单词；发布版不内置，安装后在「阅读与语音 › 朗读语音」里切换，只在本机合成。',
+      need: '约 64 MB · 仅桌面版；Beta 版已内置',
+      source: 'CNB Release（learningos-release）'
+    },
+    'tts-std-male': {
+      title: '英语标准男声',
+      badge: '可选',
+      hint: 'Joe 标准男声（22 kHz，美音，CC0），适合英语对话或更偏好男声的朗读；发布版不内置，安装后在「阅读与语音 › 朗读语音」里切换，只在本机合成。',
+      need: '约 63 MB · 仅桌面版；Beta 版已内置',
+      source: 'CNB Release（learningos-release）'
     }
   };
+  const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male']);
 
   let packs = $state<LocalModelStatus[]>([]);
   let source = $state<ModelDownloadSource>(getModelDownloadSource());
@@ -82,6 +98,7 @@
   }
 
   function stateLabel(p: LocalModelStatus): string {
+    if (BUNDLED_PIPER_VOICE_AVAILABLE && VOICE_PACKS.has(p.pack)) return '已内置';
     if (progress[p.pack] !== undefined || p.state === 'downloading') return '下载中';
     if (p.state === 'installed') return p.location === 'browser' ? '已安装（存在浏览器里）' : '已安装';
     if (p.state === 'failed') return '安装失败';
@@ -169,7 +186,7 @@
     </select>
   </label>
   <p class="source-note v-hint">
-    语义检索与语音转写使用上面的下载来源；发音评分包从 learningos-release 仓库获取。
+    语义检索与语音转写使用上面的下载来源；发音评分包与英语语音包从 learningos-release 仓库获取。发布版不内置语音包，由你选择后再下载。
   </p>
 
   <label class="proofread">
@@ -195,7 +212,7 @@
             <span>{INFO[p.pack].hint}</span>
             {#if INFO[p.pack].need}<span class="need">{INFO[p.pack].need}</span>{/if}
           </div>
-          <span class="state" class:on={p.state === 'installed'}>{stateLabel(p)}</span>
+          <span class="state" class:on={p.state === 'installed' || (BUNDLED_PIPER_VOICE_AVAILABLE && VOICE_PACKS.has(p.pack))}>{stateLabel(p)}</span>
         </div>
 
         <div class="pack-meta">
@@ -217,7 +234,9 @@
         {#if err}<p class="err" role="alert">{err}</p>{/if}
 
         <div class="actions">
-          {#if busy(p.pack)}
+          {#if BUNDLED_PIPER_VOICE_AVAILABLE && VOICE_PACKS.has(p.pack)}
+            <p class="bundled-note">Beta 测试版已内置该语音，无需下载；正式发布版会改为由用户按需选择下载。</p>
+          {:else if busy(p.pack)}
             <button type="button" class="btn btn-sm" onclick={() => cancel(p.pack)}><Icon name="close" size={16} />取消下载</button>
           {:else if p.state === 'installed'}
             <button type="button" class="btn btn-sm" class:btn-danger={confirmRemove === p.pack}
@@ -281,6 +300,7 @@
   .prog-line { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
   .err { margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #b42318); line-height: 1.6; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .bundled-note { margin: 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
   .index-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule); font-size: 12.5px; color: var(--ink-2); }
   @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }

@@ -15,8 +15,27 @@ import type {
 } from './types';
 
 const SOURCE_KEY = 'lo.modelDownloadSource';
+const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male']);
 
-/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en. */
+async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promise<void> {
+  try {
+    (await import('./piper')).resetPiper();
+  } catch {
+    // Worker unavailable; nothing to reset.
+  }
+  try {
+    const { PIPER_FEMALE_VOICE_ID, PIPER_MALE_VOICE_ID, clearWordAudioCache } = await import('./tts');
+    clearWordAudioCache();
+    if (clearSelectedVoiceFor) {
+      const voiceId = clearSelectedVoiceFor === 'tts-std-female' ? PIPER_FEMALE_VOICE_ID : PIPER_MALE_VOICE_ID;
+      if (localStorage.getItem('lo.voice') === voiceId) localStorage.removeItem('lo.voice');
+    }
+  } catch {
+    // Storage unavailable: the worker falls back to browser voices until the next reload.
+  }
+}
+
+/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male. */
 export async function listLocalModels(): Promise<LocalModelStatus[]> {
   return (await import('./local/packs')).list();
 }
@@ -27,6 +46,7 @@ export async function installLocalModel(
   _opts?: { signal?: AbortSignal; onProgress?: (p: ModelInstallProgress) => void }
 ): Promise<LocalModelStatus> {
   const result = await (await import('./local/packs')).install(_pack, getModelDownloadSource(), _opts);
+  if (VOICE_PACKS.has(_pack)) await resetVoiceRuntime();
   if (_pack === 'embedding') await (await import('./local/semantic')).refresh();
   return result;
 }
@@ -35,6 +55,7 @@ export async function installLocalModel(
 export async function removeLocalModel(_pack: LocalModelPack): Promise<void> {
   if (_pack === 'pronunciation-en') (await import('./pronunciation')).releasePronunciation();
   await (await import('./local/packs')).remove(_pack);
+  if (VOICE_PACKS.has(_pack)) await resetVoiceRuntime(_pack);
   if (_pack === 'embedding') await (await import('./local/semantic')).refresh();
 }
 

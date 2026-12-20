@@ -14,7 +14,12 @@ export const cacheName = (pack:LocalModelPack) => 'lo-model-'+pack+'-'+packs[pac
 const size = (pack:LocalModelPack) => packs[pack].files.reduce((n,f)=>n+f.size,0);
 const packSource = (pack:LocalModelPack): string | undefined => (packs[pack] as { source?: string }).source;
 const browserUnsupported = (pack:LocalModelPack, desktop: boolean) => !desktop && packSource(pack) === 'cnb';
-const BROWSER_PRONUNCIATION_ERROR = '请在桌面版安装英语发音评分包';
+const BROWSER_PACK_ERRORS: Partial<Record<LocalModelPack, string>> = {
+  'pronunciation-en': '请在桌面版安装英语发音评分包',
+  'tts-std-female': '请在桌面版安装标准女声语音包',
+  'tts-std-male': '请在桌面版安装标准男声语音包'
+};
+const browserPackError = (pack: LocalModelPack) => BROWSER_PACK_ERRORS[pack] ?? '请在桌面版安装该功能包';
 
 async function cached(pack:LocalModelPack):Promise<Installed|undefined> {
   const name = cacheName(pack);
@@ -39,7 +44,7 @@ export async function list():Promise<LocalModelStatus[]> {
   return keys.map(pack=>{
     const found = installed.find(i=>i?.pack===pack);
     const blocked = browserUnsupported(pack, desktop);
-    const error = blocked ? BROWSER_PRONUNCIATION_ERROR : problem ?? errors.get(pack);
+    const error = blocked ? browserPackError(pack) : problem ?? errors.get(pack);
     return { pack, modelId:packs[pack].modelId, sizeBytes:size(pack), error,
       ...(found && {...found,location:desktop?'data-service' as const:'browser' as const}),
       state:blocked?'unsupported':downloading.has(pack)?'downloading':problem?'unsupported':found?'installed':error?'failed':'not-installed' };
@@ -116,8 +121,9 @@ async function browserInstall(pack:LocalModelPack,source:ModelDownloadSource,opt
 export async function install(pack:LocalModelPack,source:ModelDownloadSource,opts:Options={}) {
   if (!keys.includes(pack) || downloading.has(pack)) throw new Error('功能包无效或正在安装');
   if (browserUnsupported(pack, service())) {
-    errors.set(pack, BROWSER_PRONUNCIATION_ERROR);
-    throw new Error(BROWSER_PRONUNCIATION_ERROR);
+    const message = browserPackError(pack);
+    errors.set(pack, message);
+    throw new Error(message);
   }
   opts.signal?.throwIfAborted();
   downloading.add(pack);

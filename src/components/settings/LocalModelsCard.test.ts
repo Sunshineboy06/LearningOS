@@ -5,6 +5,7 @@ import LocalModelsCard from './LocalModelsCard.svelte';
 type Status = { pack: string; state: string; modelId: string; sizeBytes: number; installedBytes?: number; error?: string };
 
 const api = vi.hoisted(() => ({
+  BUNDLED_PIPER_VOICE_AVAILABLE: false,
   listLocalModels: vi.fn(),
   installLocalModel: vi.fn(),
   removeLocalModel: vi.fn(async () => {}),
@@ -26,6 +27,18 @@ const packs = (state: Partial<Record<string, string>> = {}): Status[] => [
     state: state['pronunciation-en'] ?? 'not-installed',
     modelId: 'learningos-release/pronunciation-en-v1',
     sizeBytes: 76e6
+  },
+  {
+    pack: 'tts-std-female',
+    state: state['tts-std-female'] ?? 'not-installed',
+    modelId: 'learningos-release/tts-en-ljspeech-medium-v1',
+    sizeBytes: 63.537987e6
+  },
+  {
+    pack: 'tts-std-male',
+    state: state['tts-std-male'] ?? 'not-installed',
+    modelId: 'learningos-release/tts-en-joe-medium-v1',
+    sizeBytes: 63.229749e6
   }
 ];
 
@@ -48,7 +61,7 @@ afterEach(async () => {
 
 async function render() {
   app = mount(LocalModelsCard, { target: document.body });
-  await vi.waitFor(() => expect(rows()).toHaveLength(4));
+  await vi.waitFor(() => expect(rows()).toHaveLength(6));
 }
 
 describe('LocalModelsCard', () => {
@@ -114,11 +127,57 @@ describe('LocalModelsCard', () => {
     expect(pronunciation.textContent).toContain('约 76 MB');
     expect(pronunciation.textContent).toContain('learningos-release/pronunciation-en-v1');
     expect(pronunciation.textContent).toContain('CNB Release');
-    expect(body()).toContain('发音评分包从 learningos-release 仓库获取');
+    expect(body()).toContain('英语语音包从 learningos-release 仓库获取');
+    expect(body()).toContain('发布版不内置语音包');
 
     buttonIn(pronunciation, '安装').click();
     await vi.waitFor(() =>
       expect(api.installLocalModel).toHaveBeenCalledWith('pronunciation-en', expect.anything())
     );
+  });
+
+  it('shows the optional standard female and male voice packs and installs them from CNB Release', async () => {
+    api.installLocalModel.mockClear();
+    api.installLocalModel.mockResolvedValue(undefined);
+    await render();
+    const female = rows().find((row) => row.textContent?.includes('英语标准女声'))!;
+    expect(female).toBeTruthy();
+    expect(female.textContent).toContain('LJSpeech 标准女声');
+    expect(female.textContent).toContain('约 64 MB');
+    expect(female.textContent).toContain('learningos-release/tts-en-ljspeech-medium-v1');
+    expect(female.textContent).toContain('CNB Release');
+    buttonIn(female, '安装').click();
+    await vi.waitFor(() =>
+      expect(api.installLocalModel).toHaveBeenCalledWith('tts-std-female', expect.anything())
+    );
+
+    const male = rows().find((row) => row.textContent?.includes('英语标准男声'))!;
+    expect(male).toBeTruthy();
+    expect(male.textContent).toContain('Joe 标准男声');
+    expect(male.textContent).toContain('约 63 MB');
+    expect(male.textContent).toContain('learningos-release/tts-en-joe-medium-v1');
+    buttonIn(male, '安装').click();
+    await vi.waitFor(() =>
+      expect(api.installLocalModel).toHaveBeenCalledWith('tts-std-male', expect.anything())
+    );
+  });
+
+  it('lists only the two standard voices and removes the unused high-quality pack', async () => {
+    await render();
+    expect(body()).not.toContain('高清英语朗读语音');
+    expect(body()).not.toContain('Lessac');
+  });
+
+  it('shows built-in voices without download buttons in Beta builds', async () => {
+    api.BUNDLED_PIPER_VOICE_AVAILABLE = true;
+    try {
+      await render();
+      const female = rows().find((row) => row.textContent?.includes('英语标准女声'))!;
+      expect(female.textContent).toContain('已内置');
+      expect(female.textContent).toContain('发布版会改为由用户按需选择下载');
+      expect(Array.from(female.querySelectorAll('button'))).toHaveLength(0);
+    } finally {
+      api.BUNDLED_PIPER_VOICE_AVAILABLE = false;
+    }
   });
 });

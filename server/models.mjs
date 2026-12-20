@@ -50,12 +50,14 @@ async function get(url,signal,session,headers) {
 }
 
 const HF_HOSTS = ['hf-mirror.com', 'huggingface.co'];
-const CNB_PREFIX = '/sunshineboy06/learningos-release/-/releases/download/pronunciation-en-v1/';
+const CNB_PREFIXES = Object.values(packs)
+  .filter((pack) => pack.source === 'cnb' && typeof pack.baseUrl === 'string')
+  .map((pack) => new URL(pack.baseUrl).pathname);
 const CNB_ASSET_PATH = /^\/assets\/t\/[A-Za-z0-9]+$/;
 
 export function isCnbSource(url) {
   return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-    url.hostname === 'cnb.cool' && url.pathname.startsWith(CNB_PREFIX);
+    url.hostname === 'cnb.cool' && CNB_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
 }
 
 /** Initial URL for one file of a pack. CNB packs ignore the mirror/official preference. */

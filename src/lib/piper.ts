@@ -1,8 +1,15 @@
 /**
  * Offline Piper English TTS bridge.
  * The worker (public/tts/piper-worker.js) owns the ONNX session and phonemizer; this module
- * keeps one worker per page, serializes requests, and exposes a tiny promise API.
+ * keeps a single worker for the active voice, serializes requests, and exposes a tiny promise API.
+ * Beta builds read bundled voices; release builds read the installed voice pack through the local
+ * data service. Only one voice engine is kept in memory at a time; switching voices terminates the
+ * old worker so we never retain two ONNX sessions.
  */
+import { desktopServiceOrigin, getDesktopConfig, isDesktopShell } from './desktop-env';
+import { token } from './storage/api';
+
+export type PiperVoice = 'tts-std-female' | 'tts-std-male';
 
 export interface PiperAudio {
   wav: ArrayBuffer;
@@ -12,12 +19,17 @@ export interface PiperAudio {
 interface Pending {
   resolve: (value: PiperAudio) => void;
   reject: (reason: Error) => void;
+  voice: PiperVoice;
 }
 
+const MISSING_VOICE_RE = /未安装|未找到|内置语音文件|需要在桌面版|没有可用语音|HTTP\s*404|not found/i;
+
 let worker: Worker | null = null;
+let workerVoice: PiperVoice | null = null;
 let requestSeq = 0;
 let failed = false;
-let prewarmed = false;
+let prewarmed: PiperVoice | null = null;
+const unavailable = new Set<PiperVoice>();
 const pending = new Map<number, Pending>();
 
 export function piperSupported(): boolean {
@@ -35,15 +47,22 @@ export function piperUsable(): boolean {
   return piperSupported() && !failed;
 }
 
-export function disablePiper(): void {
-  failed = true;
-  if (worker) {
-    worker.terminate();
-    worker = null;
+/** Drops the worker and all cached failures so a newly installed pack works without a reload. */
+export function resetPiper(): void {
+  failed = false;
+  unavailable.clear();
+  prewarmed = null;
+  const current = worker;
+  worker = null;
+  workerVoice = null;
+  if (current) {
+    try {
+      current.terminate();
+    } catch {
+      // ignore
+    }
   }
-  for (const item of pending.values()) item.reject(new Error('Piper disabled'));
-  pending.clear();
-  prewarmed = false;
+  rejectPending('Piper reset');
 }
 
 function workerUrl(): string {
@@ -55,14 +74,57 @@ function rejectPending(message: string) {
   pending.clear();
 }
 
-function ensureWorker(): Worker {
-  if (worker) return worker;
+function teardownWorker(target?: Worker | null) {
+  if (target && target !== worker) {
+    try {
+      target.terminate();
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  const current = worker;
+  worker = null;
+  workerVoice = null;
+  prewarmed = null;
+  if (current) {
+    try {
+      current.terminate();
+    } catch {
+      // ignore
+    }
+  }
+  rejectPending('Piper worker stopped');
+}
+
+async function piperStorage(): Promise<{ origin: string; token: string } | undefined> {
+  if (!isDesktopShell()) return undefined;
+  await getDesktopConfig();
+  const origin = desktopServiceOrigin();
+  const key = token();
+  if (!origin || !key) return undefined;
+  return { origin, token: key };
+}
+
+function ensureWorker(voice: PiperVoice): Worker {
+  if (worker && workerVoice === voice) return worker;
+  if (worker) teardownWorker();
   const created = new Worker(workerUrl());
+  worker = created;
+  workerVoice = voice;
+  prewarmed = null;
   created.onerror = (event) => {
+    if (worker !== created) return;
     failed = true;
+    worker = null;
+    workerVoice = null;
+    prewarmed = null;
     rejectPending(event.message || 'Piper worker failed');
-    created.terminate();
-    if (worker === created) worker = null;
+    try {
+      created.terminate();
+    } catch {
+      // ignore
+    }
   };
   created.onmessage = (event: MessageEvent) => {
     const msg = event.data || {};
@@ -77,42 +139,70 @@ function ensureWorker(): Worker {
       const item = pending.get(msg.id);
       if (!item) return;
       pending.delete(msg.id);
-      item.reject(new Error(String(msg.error || 'Piper synthesis failed')));
+      const message = String(msg.error || 'Piper synthesis failed');
+      if (MISSING_VOICE_RE.test(message)) {
+        unavailable.add(item.voice);
+        if (worker === created) teardownWorker(created);
+      }
+      item.reject(new Error(message));
       return;
     }
     if (msg.type === 'prewarmed') {
-      prewarmed = false;
+      if (worker !== created) return;
       if (!msg.ok) {
-        // Missing/corrupt local assets: fall back to browser voices for this session.
-        failed = true;
+        const message = String(msg.error || '');
+        if (workerVoice && MISSING_VOICE_RE.test(message)) unavailable.add(workerVoice);
+        // Never keep a worker (and its WASM/ORT memory) alive after a failed prewarm; a later
+        // pack install calls resetPiper() so reading can start without restarting the app.
+        teardownWorker(created);
+      } else if (workerVoice) {
+        prewarmed = workerVoice;
       }
     }
   };
-  worker = created;
   return created;
 }
 
-export function prewarmPiper(): void {
-  if (!piperUsable() || prewarmed) return;
-  prewarmed = true;
-  try {
-    ensureWorker().postMessage({ type: 'prewarm' });
-  } catch {
-    prewarmed = false;
-    failed = true;
-  }
+export function prewarmPiper(voice: PiperVoice = 'tts-std-female'): void {
+  if (!piperUsable() || unavailable.has(voice)) return;
+  if (prewarmed === voice && worker && workerVoice === voice) return;
+  if (worker && workerVoice !== voice) teardownWorker();
+  void piperStorage().then((storage) => {
+    if (!piperUsable() || unavailable.has(voice)) return;
+    try {
+      const created = ensureWorker(voice);
+      created.postMessage({ type: 'prewarm', voice, storage });
+    } catch {
+      failed = true;
+    }
+  }).catch(() => {
+    // Desktop storage unavailable; reading can still retry on a later user gesture.
+  });
 }
 
-export function synthesizePiper(text: string, rate: number): Promise<PiperAudio> {
+export function synthesizePiper(text: string, rate: number, voice: PiperVoice = 'tts-std-female'): Promise<PiperAudio> {
   if (!piperUsable()) return Promise.reject(new Error('Piper unavailable'));
+  if (unavailable.has(voice)) return Promise.reject(new Error('Piper voice unavailable'));
   return new Promise<PiperAudio>((resolve, reject) => {
-    const id = ++requestSeq;
-    pending.set(id, { resolve, reject });
-    try {
-      ensureWorker().postMessage({ type: 'synthesize', id, text, rate });
-    } catch (err) {
-      pending.delete(id);
+    void piperStorage().then((storage) => {
+      if (!piperUsable()) {
+        reject(new Error('Piper unavailable'));
+        return;
+      }
+      let id = 0;
+      try {
+        // Switching voice stops the previous worker before this request is registered, so a
+        // voice change does not reject the request that triggered it.
+        const created = ensureWorker(voice);
+        id = ++requestSeq;
+        pending.set(id, { resolve, reject, voice });
+        created.postMessage({ type: 'synthesize', id, text, rate, voice, storage });
+      } catch (err) {
+        if (id) pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    }).catch((err) => {
       reject(err instanceof Error ? err : new Error(String(err)));
-    }
+    });
   });
 }

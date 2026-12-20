@@ -1,12 +1,49 @@
 import type { Block, ReadAloudCallbacks, ReadAloudController, VoiceInfo } from './types';
 import { sentenceRanges } from './text';
-import { disablePiper, piperSupported, piperUsable, prewarmPiper, synthesizePiper } from './piper';
+import { isBetaBuild } from './beta-env';
+import { piperSupported, piperUsable, prewarmPiper, resetPiper, synthesizePiper, type PiperVoice } from './piper';
 
 const VOICE_KEY = 'lo.voice';
+/** Saved in `lo.voice` to select the standard female Piper voice. */
+export const PIPER_FEMALE_VOICE_ID = 'piper:female';
+/** Saved in `lo.voice` to select the standard male Piper voice pack. */
+export const PIPER_MALE_VOICE_ID = 'piper:male';
+/** Beta/dev builds bundle both standard voices; release builds strip them and download on demand. */
+export const BUNDLED_PIPER_VOICE_AVAILABLE = isBetaBuild() || Boolean(import.meta.env.DEV);
+
+const PIPER_VOICE_BY_ID: Record<string, PiperVoice> = {
+  [PIPER_FEMALE_VOICE_ID]: 'tts-std-female',
+  [PIPER_MALE_VOICE_ID]: 'tts-std-male'
+};
 const VOICE_WAIT_MS = 1_000;
+const WORD_CACHE_LIMIT = 160;
 let playbackVersion = 0;
 let stopCurrentAudio: (() => void) | null = null;
 let currentAudioEl: HTMLAudioElement | null = null;
+const wordAudioCache = new Map<string, ArrayBuffer>();
+
+export function clearWordAudioCache(): void {
+  wordAudioCache.clear();
+}
+
+function getCachedWordAudio(key: string): ArrayBuffer | undefined {
+  const wav = wordAudioCache.get(key);
+  if (!wav) return undefined;
+  wordAudioCache.delete(key);
+  wordAudioCache.set(key, wav);
+  return wav;
+}
+
+function cacheWordAudio(key: string, wav: ArrayBuffer): void {
+  if (wav.byteLength > 512 * 1024) return;
+  wordAudioCache.delete(key);
+  wordAudioCache.set(key, wav);
+  while (wordAudioCache.size > WORD_CACHE_LIMIT) {
+    const oldest = wordAudioCache.keys().next();
+    if (oldest.done) break;
+    wordAudioCache.delete(oldest.value);
+  }
+}
 
 export const ttsSupported = (): boolean => typeof window !== 'undefined'
   && Boolean(window.speechSynthesis)
@@ -58,8 +95,13 @@ export async function listVoices(): Promise<VoiceInfo[]> {
 
 export const getVoiceId = (): string | null => localStorage.getItem(VOICE_KEY);
 export const setVoiceId = (id: string | null): void => {
+  const previous = getVoiceId();
   if (id) localStorage.setItem(VOICE_KEY, id);
   else localStorage.removeItem(VOICE_KEY);
+  if (id !== previous) {
+    wordAudioCache.clear();
+    resetPiper();
+  }
 };
 
 function chooseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
@@ -107,7 +149,13 @@ function nextPlaybackVersion(): number {
 }
 
 function canUsePiper(): boolean {
-  return piperUsable() && !getVoiceId();
+  const id = getVoiceId();
+  return piperUsable() && (!id || Object.prototype.hasOwnProperty.call(PIPER_VOICE_BY_ID, id));
+}
+
+function piperVoice(): PiperVoice {
+  const id = getVoiceId();
+  return (id && PIPER_VOICE_BY_ID[id]) || 'tts-std-female';
 }
 
 function playSingleWav(wav: ArrayBuffer): Promise<'ended' | 'stopped' | 'error'> {
@@ -219,8 +267,18 @@ export function speakWord(word: string): void {
   if (!ttsSupported() && !piperUsable()) return;
   const version = nextPlaybackVersion();
   if (canUsePiper()) {
-    void synthesizePiper(word, 0.9)
+    const voice = piperVoice();
+    const key = `${voice}|${word.trim().toLowerCase()}`;
+    const cached = getCachedWordAudio(key);
+    if (cached) {
+      void playSingleWav(cached).then((result) => {
+        if (result === 'error' && version === playbackVersion) speakWordWithBrowser(word, version);
+      });
+      return;
+    }
+    void synthesizePiper(word, 0.9, voice)
       .then(({ wav }) => {
+        cacheWordAudio(key, wav);
         if (version !== playbackVersion) return;
         return playSingleWav(wav).then((result) => {
           if (result === 'error' && version === playbackVersion) speakWordWithBrowser(word, version);
@@ -228,7 +286,6 @@ export function speakWord(word: string): void {
       })
       .catch(() => {
         if (version !== playbackVersion) return;
-        disablePiper();
         speakWordWithBrowser(word, version);
       });
     return;
@@ -282,6 +339,22 @@ function englishWordRanges(text: string, start: number, end: number): WordRange[
   return ranges;
 }
 
+interface NarrationJob {
+  index: number;
+  text: string;
+  start: number;
+  end: number;
+  chunkText: string;
+}
+
+interface NarrationSynth {
+  job: NarrationJob;
+  promise: Promise<
+    | { ok: true; result: { wav: ArrayBuffer; duration: number } }
+    | { ok: false; error: unknown }
+  >;
+}
+
 function startPiperReadAloud(
   blocks: Block[],
   startIndex: number,
@@ -313,61 +386,73 @@ function startPiperReadAloud(
   };
 
   const run = async () => {
-    let synthFailed = false;
     try {
-      for (let index = currentBlock; index < blocks.length; index++) {
-        if (!active()) return;
-        currentBlock = index;
-        const text = blocks[index].text;
-        const limit = Math.max(120, Math.min(280, Math.floor(220 * rate)));
-        const chunks = Array.from(speechChunks(text, limit));
-        let blockAnnounced = false;
-        for (const chunk of chunks) {
-          if (!active()) return;
-          await waitIfPaused();
-          if (!active()) return;
-          if (!blockAnnounced) {
-            cb.onBlock?.(index);
-            blockAnnounced = true;
+      const limit = Math.max(120, Math.min(280, Math.floor(220 * rate)));
+      const jobs = function* (): IterableIterator<NarrationJob> {
+        for (let index = currentBlock; index < blocks.length; index++) {
+          const text = blocks[index].text;
+          for (const chunk of speechChunks(text, limit)) {
+            const chunkText = text.slice(chunk.start, chunk.end);
+            if (!chunkText.trim()) continue;
+            yield { index, text, start: chunk.start, end: chunk.end, chunkText };
           }
-          const chunkText = text.slice(chunk.start, chunk.end);
-          if (!chunkText.trim()) continue;
-          let result: { wav: ArrayBuffer; duration: number };
-          try {
-            result = await synthesizePiper(chunkText, rate);
-          } catch (err) {
-            synthFailed = true;
-            throw err;
-          }
-          if (!active()) return;
-          await waitIfPaused();
-          if (!active()) return;
-          const words = englishWordRanges(text, chunk.start, chunk.end);
-          let lastWordKey = -1;
-          const onProgress = (progress: number) => {
-            if (!words.length || !active()) return;
-            const pos = chunk.start + progress * (chunk.end - chunk.start);
-            let pick = words[0];
-            for (const word of words) {
-              if (word.start <= pos) pick = word;
-              else break;
-            }
-            const key = pick.start * 1_000_000 + pick.end;
-            if (key === lastWordKey) return;
-            lastWordKey = key;
-            cb.onWord?.(index, pick.start, pick.end);
-          };
-          const played = await playChunkAudio(result.wav, result.duration, onProgress);
-          if (played === 'stopped') return;
-          if (played === 'error') throw new Error('audio playback failed');
         }
+      };
+      const startSynth = (job: NarrationJob): NarrationSynth => ({
+        job,
+        promise: synthesizePiper(job.chunkText, rate, piperVoice()).then(
+          (result) => ({ ok: true as const, result }),
+          (error) => ({ ok: false as const, error })
+        )
+      });
+      const iterator = jobs();
+      const first = iterator.next();
+      let current: NarrationSynth | null = first.done ? null : startSynth(first.value);
+      let announcedBlock = -1;
+      while (current) {
+        if (!active()) return;
+        await waitIfPaused();
+        if (!active()) return;
+        const job = current.job;
+        currentBlock = job.index;
+        if (job.index !== announcedBlock) {
+          cb.onBlock?.(job.index);
+          announcedBlock = job.index;
+        }
+        const outcome = await current.promise;
+        if (!active()) return;
+        if (!outcome.ok) throw outcome.error;
+        await waitIfPaused();
+        if (!active()) return;
+        // Synthesize the next chunk while the current one is playing; the worker serializes
+        // requests, so this hides sentence gaps without keeping more than one extra WAV.
+        const nextJob = iterator.next();
+        const next = nextJob.done ? null : startSynth(nextJob.value);
+        const words = englishWordRanges(job.text, job.start, job.end);
+        let lastWordKey = -1;
+        const onProgress = (progress: number) => {
+          if (!words.length || !active()) return;
+          const pos = job.start + progress * (job.end - job.start);
+          let pick = words[0];
+          for (const word of words) {
+            if (word.start <= pos) pick = word;
+            else break;
+          }
+          const key = pick.start * 1_000_000 + pick.end;
+          if (key === lastWordKey) return;
+          lastWordKey = key;
+          cb.onWord?.(job.index, pick.start, pick.end);
+        };
+        const played = await playChunkAudio(outcome.result.wav, outcome.result.duration, onProgress);
+        if (played === 'stopped') return;
+        if (played === 'error') throw new Error('audio playback failed');
+        current = next;
       }
       if (!active()) return;
       finished = true;
       cb.onEnd?.();
     } catch {
       if (stopped || version !== playbackVersion) return;
-      if (synthFailed) disablePiper();
       beginFallback();
     }
   };
@@ -518,15 +603,15 @@ export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCall
   return startBrowserReadAloud(blocks, startIndex, cb, rate);
 }
 
-// Prime the bundled local voice on the first user gesture so the first read click is fast.
+// Prime the selected local voice on the first user gesture so the first read click is fast.
 // Installed/local desktop shells also start warming after first paint; hosted web pages wait
-// for a gesture so visitors do not download the 90 MB voice model unasked.
+// for a gesture so visitors do not download the voice model unasked.
 if (typeof window !== 'undefined' && piperSupported()) {
   let primed = false;
   const prime = () => {
     if (primed) return;
     primed = true;
-    prewarmPiper();
+    prewarmPiper(piperVoice());
   };
   window.addEventListener('pointerdown', prime, { once: true, capture: true, passive: true });
   window.addEventListener('keydown', prime, { once: true, capture: true });

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { CORS_PROXY_HOSTS } from './src/lib/ai-hosts';
 import { aiForwarder } from './scripts/ai-forwarder.mjs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -174,6 +174,28 @@ function pdfjsStaticAssets(): Plugin {
   };
 }
 
+// Release installers must not bundle voice models: users pick a voice in Settings and download
+// its pack from CNB on demand. Beta builds (mode "beta") keep the bundled voices for local testing.
+function stripBundledVoiceModels(): Plugin {
+  let ttsDir = '';
+  let strip = false;
+  return {
+    name: 'learningos-strip-bundled-voice-models',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      ttsDir = resolve(config.root, config.build.outDir, 'tts');
+      strip = config.mode !== 'beta';
+    },
+    closeBundle() {
+      if (!strip || !existsSync(ttsDir)) return;
+      for (const name of readdirSync(ttsDir)) {
+        if (name.endsWith('.onnx')) rmSync(join(ttsDir, name), { force: true });
+      }
+    }
+  };
+}
+
 function localAiForwarder(): Plugin {
   const handle = aiForwarder(CORS_PROXY_HOSTS);
   return {
@@ -277,7 +299,7 @@ const devProxy = { ...localGatewayProxy(), ...localDataProxy(), ...(accountProxy
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
-  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), ortStaticAssets(), localAiForwarder(), localDataToken()],
+  plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), ortStaticAssets(), stripBundledVoiceModels(), localAiForwarder(), localDataToken()],
   // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   server: { proxy: devProxy },

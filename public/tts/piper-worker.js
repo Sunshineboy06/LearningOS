@@ -1,35 +1,61 @@
 /* Offline Piper English TTS worker.
  * Runs espeak-ng phonemization (piper_phonemize) and ONNX Runtime Web inference locally.
- * All assets live beside this file under /tts/, so no network is needed at runtime.
+ * Beta builds bundle the standard female and male voices beside this file under /tts/. Release
+ * builds strip the *.onnx models: the selected voice is then read from its installed local pack
+ * through the authenticated loopback data service; never the network.
  */
 /* global createPiperPhonemize, ort */
 'use strict';
 
 const BASE = new URL('./', self.location.href).href;
-const VOICE = 'en_US-lessac-medium';
 importScripts(new URL('piper_phonemize.js', BASE).href);
-let enginePromise = null;
+
+const DEFAULT_VOICE = 'tts-std-female';
+const VOICES = {
+  'tts-std-female': {
+    pack: 'tts-std-female',
+    model: 'en_US-ljspeech-medium.onnx',
+    config: 'en_US-ljspeech-medium.onnx.json',
+    bundled: true
+  },
+  'tts-std-male': {
+    pack: 'tts-std-male',
+    model: 'en_US-joe-medium.onnx',
+    config: 'en_US-joe-medium.onnx.json',
+    bundled: true
+  }
+};
+
+function normalizeVoice(key) {
+  if (key === 'bundled') return DEFAULT_VOICE;
+  return Object.prototype.hasOwnProperty.call(VOICES, key) ? key : DEFAULT_VOICE;
+}
+
+let ortPromise = null;
+let phonemizerPromise = null;
 let phonemeCallback = null;
+let currentEngine = null;
 
-function initEngine() {
-  if (enginePromise) return enginePromise;
-  enginePromise = (async () => {
-    const ortMod = await import(new URL('ort.wasm.min.mjs', BASE).href);
-    const ortRuntime = ortMod.default ?? ortMod;
-    ortRuntime.env.wasm.wasmPaths = BASE;
-    ortRuntime.env.wasm.numThreads = 1;
-    ortRuntime.env.wasm.simd = true;
+function getOrt() {
+  if (!ortPromise) {
+    ortPromise = (async () => {
+      const ortMod = await import(new URL('ort.wasm.min.mjs', BASE).href);
+      const ortRuntime = ortMod.default ?? ortMod;
+      ortRuntime.env.wasm.wasmPaths = BASE;
+      ortRuntime.env.wasm.numThreads = 1;
+      ortRuntime.env.wasm.simd = true;
+      return ortRuntime;
+    })().catch((err) => {
+      ortPromise = null;
+      throw err;
+    });
+  }
+  return ortPromise;
+}
 
-    const [configRes, modelRes] = await Promise.all([
-      fetch(new URL(`${VOICE}.onnx.json`, BASE)),
-      fetch(new URL(`${VOICE}.onnx`, BASE))
-    ]);
-    if (!configRes.ok) throw new Error(`Voice config HTTP ${configRes.status}`);
-    if (!modelRes.ok) throw new Error(`Voice model HTTP ${modelRes.status}`);
-    const config = await configRes.json();
-    const modelBytes = await modelRes.arrayBuffer();
-
-    const phonemizer = await createPiperPhonemize({
+function getPhonemizer() {
+  if (!phonemizerPromise) {
+    phonemizerPromise = createPiperPhonemize({
       print: (line) => {
         const cb = phonemeCallback;
         phonemeCallback = null;
@@ -50,17 +76,90 @@ function initEngine() {
         if (url.endsWith('.data')) return new URL('piper_phonemize.data', BASE).href;
         return new URL(url, BASE).href;
       }
+    }).catch((err) => {
+      phonemizerPromise = null;
+      throw err;
     });
+  }
+  return phonemizerPromise;
+}
 
-    const session = await ortRuntime.InferenceSession.create(modelBytes, {
-      executionProviders: ['wasm']
-    });
-    return { ort: ortRuntime, session, config, phonemizer };
-  })().catch((err) => {
-    enginePromise = null;
+function looksLikeHtml(bytes) {
+  const head = new TextDecoder()
+    .decode(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 256)))
+    .trimStart()
+    .toLowerCase();
+  return head.startsWith('<!doctype html') || head.startsWith('<html');
+}
+
+async function readVoiceBytes(voiceKey, name, storage) {
+  const voice = VOICES[voiceKey];
+  if (voice.bundled) {
+    try {
+      const response = await fetch(new URL(name, BASE));
+      if (response.ok) {
+        // Tauri serves .onnx assets with a text/html content-type even when the binary is
+        // valid, so inspect the body instead: a missing asset returns the SPA HTML fallback.
+        const bytes = await response.arrayBuffer();
+        if (!looksLikeHtml(bytes)) return bytes;
+      }
+    } catch {
+      // Bundled files are stripped from release builds; fall through to the installed pack.
+    }
+  }
+  if (!storage || !storage.origin || !storage.token) {
+    if (voice.bundled) throw new Error(`内置语音文件 ${name} 不可用`);
+    throw new Error('英语语音包需要在桌面版中读取');
+  }
+  const response = await fetch(`${storage.origin}/api/v1/models/${voice.pack}/${encodeURIComponent(name)}`, {
+    headers: { Authorization: 'Bearer ' + storage.token },
+    credentials: 'omit',
+    redirect: 'error'
+  });
+  if (!response.ok) throw new Error('英语语音包未安装或文件不完整');
+  return response.arrayBuffer();
+}
+
+async function initEngine(voiceKey, storage) {
+  const voice = VOICES[voiceKey];
+  // Read voice files first so a missing pack fails fast without loading ORT/phonemizer (~29 MB).
+  const [configBytes, modelBytes] = await Promise.all([
+    readVoiceBytes(voiceKey, voice.config, storage),
+    readVoiceBytes(voiceKey, voice.model, storage)
+  ]);
+  const config = JSON.parse(new TextDecoder().decode(configBytes));
+  const [ortRuntime, phonemizer] = await Promise.all([getOrt(), getPhonemizer()]);
+  const session = await ortRuntime.InferenceSession.create(modelBytes, {
+    executionProviders: ['wasm']
+  });
+  return { ort: ortRuntime, session, config, phonemizer, key: voiceKey };
+}
+
+function disposeEngine() {
+  const old = currentEngine;
+  currentEngine = null;
+  if (!old) return;
+  old.promise
+    .then((engine) => {
+      try {
+        engine.session.release?.();
+      } catch {
+        // ignore
+      }
+    })
+    .catch(() => {});
+}
+
+function getEngine(voiceKey, storage) {
+  if (currentEngine && currentEngine.key === voiceKey) return currentEngine.promise;
+  disposeEngine();
+  let promise;
+  promise = initEngine(voiceKey, storage).catch((err) => {
+    if (currentEngine && currentEngine.promise === promise) currentEngine = null;
     throw err;
   });
-  return enginePromise;
+  currentEngine = { key: voiceKey, promise };
+  return promise;
 }
 
 function phonemize(engine, text) {
@@ -69,7 +168,7 @@ function phonemize(engine, text) {
     try {
       engine.phonemizer.callMain([
         '-l',
-        engine.config.espeak.voice,
+        engine.config.espeak?.voice || 'en-us',
         '--input',
         JSON.stringify([{ text }]),
         '--espeak_data',
@@ -113,8 +212,24 @@ function encodeWav(samples, sampleRate) {
   return buffer;
 }
 
-async function synthesize(text, rate) {
-  const engine = await initEngine();
+async function resolveEngine(voiceKey, storage) {
+  const requested = normalizeVoice(voiceKey);
+  try {
+    return await getEngine(requested, storage);
+  } catch (err) {
+    if (requested === DEFAULT_VOICE) throw err;
+    // Missing/invalid selected voice: never break all reading; fall back to the default voice
+    // (bundled in Beta builds, or the installed standard female pack in release builds).
+    try {
+      return await getEngine(DEFAULT_VOICE, storage);
+    } catch {
+      throw err;
+    }
+  }
+}
+
+async function synthesize(text, rate, voiceKey, storage) {
+  const engine = await resolveEngine(voiceKey, storage);
   const trimmed = String(text ?? '').trim();
   if (!trimmed) throw new Error('Empty text');
   const data = await phonemize(engine, trimmed);
@@ -143,7 +258,12 @@ async function synthesize(text, rate) {
   const output = outputs.output ?? outputs[Object.keys(outputs)[0]];
   const samples = output.data;
   const wav = encodeWav(samples, config.audio.sample_rate);
-  return { wav, sampleRate: config.audio.sample_rate, duration: samples.length / config.audio.sample_rate };
+  return {
+    wav,
+    sampleRate: config.audio.sample_rate,
+    duration: samples.length / config.audio.sample_rate,
+    voice: engine.key
+  };
 }
 
 let chain = Promise.resolve();
@@ -151,8 +271,8 @@ let chain = Promise.resolve();
 async function handleMessage(msg) {
   if (msg.type === 'prewarm') {
     try {
-      await initEngine();
-      self.postMessage({ type: 'prewarmed', ok: true });
+      const engine = await resolveEngine(msg.voice, msg.storage);
+      self.postMessage({ type: 'prewarmed', ok: true, voice: engine.key });
     } catch (err) {
       self.postMessage({ type: 'prewarmed', ok: false, error: String(err?.message || err) });
     }
@@ -160,9 +280,9 @@ async function handleMessage(msg) {
   }
   if (msg.type === 'synthesize') {
     try {
-      const result = await synthesize(msg.text, msg.rate);
+      const result = await synthesize(msg.text, msg.rate, msg.voice, msg.storage);
       self.postMessage(
-        { type: 'result', id: msg.id, wav: result.wav, sampleRate: result.sampleRate, duration: result.duration },
+        { type: 'result', id: msg.id, wav: result.wav, sampleRate: result.sampleRate, duration: result.duration, voice: result.voice },
         [result.wav]
       );
     } catch (err) {

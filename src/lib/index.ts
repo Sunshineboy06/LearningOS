@@ -301,7 +301,10 @@ export {
   setVoiceId, // (id | null) => void
   speakWord, // (word) => void
   stopSpeaking, // () => void   stop current word/narration playback
-  readAloud // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
+  readAloud, // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
+  PIPER_FEMALE_VOICE_ID, // 'piper:female'  lo.voice value selecting the standard female voice
+  PIPER_MALE_VOICE_ID, // 'piper:male'  lo.voice value selecting the standard male voice
+  BUNDLED_PIPER_VOICE_AVAILABLE // true in Beta/dev builds where both bundled standard voice models are present
 } from './tts';
 
 // AI (user's own OpenAI-compatible key, called directly from the browser).

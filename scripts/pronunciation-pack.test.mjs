@@ -20,8 +20,10 @@ const EXPECTED_FILES = [
 ];
 
 describe('pronunciation-en pack manifest and CNB downloads', () => {
-  it('keeps the three existing packs and pins all ten pronunciation files', () => {
-    expect(Object.keys(packs)).toEqual(['embedding', 'asr-base', 'asr-small', 'pronunciation-en']);
+  it('keeps the three existing packs and pins pronunciation plus both standard voice packs', () => {
+    expect(Object.keys(packs)).toEqual([
+      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male'
+    ]);
     const pack = packs['pronunciation-en'];
     expect(pack).toMatchObject({
       modelId: 'learningos-release/pronunciation-en-v1',
@@ -36,6 +38,35 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
       expect(file).toEqual({ name, size, hash });
       expect(file.hash).toMatch(/^[0-9a-f]{64}$/);
     });
+    expect(packs['tts-high-en']).toBeUndefined();
+    const FEMALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-ljspeech-medium-v1/';
+    expect(packs['tts-std-female']).toMatchObject({
+      modelId: 'learningos-release/tts-en-ljspeech-medium-v1',
+      revision: 'tts-en-ljspeech-medium-v1',
+      source: 'cnb',
+      baseUrl: FEMALE_BASE
+    });
+    expect(packs['tts-std-female'].files).toEqual([
+      { name: 'en_US-ljspeech-medium.onnx', size: 63531379, hash: '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22' },
+      { name: 'en_US-ljspeech-medium.onnx.json', size: 4972, hash: '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860' },
+      { name: 'MODEL_CARD', size: 517, hash: 'fbee1529c89d36b3fe76d7e9f3f832dce17f44900a52d76a9bda735654766b4d' },
+      { name: 'manifest.json', size: 1119, hash: '17734bbf4973bc45660ebab2e2dfe0b0fdf0b7dd166cea42753a15e0507514a1' }
+    ]);
+    expect(packs['tts-std-female'].files.reduce((sum, file) => sum + file.size, 0)).toBe(63537987);
+    const MALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-joe-medium-v1/';
+    expect(packs['tts-std-male']).toMatchObject({
+      modelId: 'learningos-release/tts-en-joe-medium-v1',
+      revision: 'tts-en-joe-medium-v1',
+      source: 'cnb',
+      baseUrl: MALE_BASE
+    });
+    expect(packs['tts-std-male'].files).toEqual([
+      { name: 'en_US-joe-medium.onnx', size: 63221984, hash: 'abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2' },
+      { name: 'en_US-joe-medium.onnx.json', size: 6284, hash: '9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56' },
+      { name: 'MODEL_CARD', size: 423, hash: '4b319248135916e8f5433ce7a9fe5271026b05cb598bab05807b22cb17fd129b' },
+      { name: 'manifest.json', size: 1058, hash: 'e16e7a991183be0cc8b6aa695f38d92f5bf4c528271893985cdc8cffd0fb3040' }
+    ]);
+    expect(packs['tts-std-male'].files.reduce((sum, file) => sum + file.size, 0)).toBe(63229749);
   });
 
   it('builds CNB URLs ignoring source and keeps HF URLs unchanged', () => {
@@ -47,6 +78,14 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
     expect(modelDownloadUrl('embedding', 'config.json', 'official').href)
       .toBe('https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/config.json');
     expect(isCnbSource(new URL(BASE + name))).toBe(true);
+    const FEMALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-ljspeech-medium-v1/';
+    expect(modelDownloadUrl('tts-std-female', 'en_US-ljspeech-medium.onnx', 'official').href).toBe(FEMALE_BASE + 'en_US-ljspeech-medium.onnx');
+    expect(isCnbSource(new URL(FEMALE_BASE + 'en_US-ljspeech-medium.onnx'))).toBe(true);
+    expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-lessac-high-v1/en_US-lessac-high.onnx'))).toBe(false);
+    expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-lessac-medium-v1/en_US-lessac-medium.onnx'))).toBe(false);
+    const MALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-joe-medium-v1/';
+    expect(modelDownloadUrl('tts-std-male', 'en_US-joe-medium.onnx', 'mirror').href).toBe(MALE_BASE + 'en_US-joe-medium.onnx');
+    expect(isCnbSource(new URL(MALE_BASE + 'en_US-joe-medium.onnx'))).toBe(true);
     expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/other/pronunciation-en-v1/' + name))).toBe(false);
     expect(isCnbSource(new URL('https://cnb.cool.evil.test' + BASE.slice(8) + name))).toBe(false);
     expect(isCnbSource(new URL('http://cnb.cool' + new URL(BASE).pathname + name))).toBe(false);

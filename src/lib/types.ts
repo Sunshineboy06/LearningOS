@@ -2113,10 +2113,16 @@ export interface PracticePrompt {
   targetWords?: string[];
 }
 
-// ---------- local model packs (V3b semantic search, V3c speech-to-text, pronunciation scoring) ----------
+// ---------- local model packs (V3b semantic search, V3c speech-to-text, pronunciation scoring, English voices) ----------
 
 /** Optional packs the user installs from Settings. Nothing is downloaded until they click install. */
-export type LocalModelPack = 'embedding' | 'asr-base' | 'asr-small' | 'pronunciation-en';
+export type LocalModelPack =
+  | 'embedding'
+  | 'asr-base'
+  | 'asr-small'
+  | 'pronunciation-en'
+  | 'tts-std-female'
+  | 'tts-std-male';
 export type LocalModelState = 'not-installed' | 'downloading' | 'installed' | 'failed' | 'unsupported';
 /** 'mirror' = hf-mirror.com (default, reachable in mainland China); 'official' = huggingface.co. */
 export type ModelDownloadSource = 'mirror' | 'official';
