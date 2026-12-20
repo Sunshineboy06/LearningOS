@@ -14,6 +14,7 @@
     type PronunciationResult,
     type ReadAloudController
   } from '../../../lib';
+  import { dismissTtsPackPrompt, shouldShowTtsPackPromptNow } from '../../ttsPrompt';
 
   interface Props {
     material: EnglishCoachMaterial | null;
@@ -28,6 +29,8 @@
   let demoPaused = $state(false);
   let demoIndex = $state<number | null>(null);
   let demoError = $state('');
+  let showTtsPackPrompt = $state(false);
+  let ttsPromptToken = 0;
   let controller: ReadAloudController | null = null;
 
   let recording = $state(false);
@@ -366,12 +369,26 @@
         },
         1
       );
+      void maybeShowTtsPackPrompt();
     } catch (error) {
       controller = null;
       demoPlaying = false;
       demoPaused = false;
       demoError = error instanceof Error && error.message ? error.message : '朗读失败，请检查语音设置后重试。';
     }
+  }
+
+  async function maybeShowTtsPackPrompt() {
+    if (showTtsPackPrompt) return;
+    const token = ++ttsPromptToken;
+    const show = await shouldShowTtsPackPromptNow();
+    if (token === ttsPromptToken) showTtsPackPrompt = show;
+  }
+
+  function closeTtsPackPrompt() {
+    dismissTtsPackPrompt();
+    ttsPromptToken++;
+    showTtsPackPrompt = false;
   }
 
   export function readDemo() {
@@ -609,6 +626,20 @@
     <p class="v-hint demo-status" role="status">{demoPaused ? '示范朗读已暂停' : '正在播放示范朗读…'}</p>
   {/if}
   {#if demoError}<p class="alert alert-error" role="alert">{demoError}</p>{/if}
+  {#if showTtsPackPrompt}
+    <div class="tts-pack-prompt" role="note">
+      <span>当前使用系统语音，下载离线英语语音包后发音更清晰</span>
+      <span class="tts-prompt-sep" aria-hidden="true">·</span>
+      <a class="tts-prompt-link" href="#/settings?tab=reading">选择语音</a>
+      <button
+        type="button"
+        class="tts-prompt-close"
+        aria-label="关闭语音提示"
+        title="不再提示"
+        onclick={closeTtsPackPrompt}
+      >×</button>
+    </div>
+  {/if}
 
   {#if material && blocks.length > 0}
     <div class="passage-list" aria-label="跟读素材">
@@ -873,6 +904,47 @@
 
   .demo-status {
     margin: 0;
+  }
+
+  .tts-pack-prompt {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 8px 11px;
+    border: 1px dashed color-mix(in srgb, var(--accent) 32%, var(--rule));
+    border-radius: 12px;
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .tts-prompt-sep { color: var(--ink-3); }
+  .tts-prompt-link {
+    color: var(--green-700);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .tts-prompt-link:hover { text-decoration: underline; }
+  .tts-prompt-close {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 999px;
+    color: var(--ink-3);
+    font-size: 16px;
+    line-height: 1;
+  }
+  .tts-prompt-close:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .tts-prompt-close:focus-visible,
+  .tts-prompt-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .passage-list {

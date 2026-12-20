@@ -9,7 +9,7 @@
 import { desktopServiceOrigin, getDesktopConfig, isDesktopShell } from './desktop-env';
 import { token } from './storage/api';
 
-export type PiperVoice = 'tts-std-female' | 'tts-std-male';
+export type PiperVoice = 'tts-std-female' | 'tts-std-male' | 'tts-std-gb-female';
 
 export interface PiperAudio {
   wav: ArrayBuffer;

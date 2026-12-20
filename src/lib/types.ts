@@ -2122,7 +2122,8 @@ export type LocalModelPack =
   | 'asr-small'
   | 'pronunciation-en'
   | 'tts-std-female'
-  | 'tts-std-male';
+  | 'tts-std-male'
+  | 'tts-std-gb-female';
 export type LocalModelState = 'not-installed' | 'downloading' | 'installed' | 'failed' | 'unsupported';
 /** 'mirror' = hf-mirror.com (default, reachable in mainland China); 'official' = huggingface.co. */
 export type ModelDownloadSource = 'mirror' | 'official';

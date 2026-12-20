@@ -36,7 +36,7 @@ const FUNCTIONS = [
   'lookup',
   'saveWord', 'unsaveWord', 'getSavedWord', 'listSavedWords', 'savedForms', 'onWordsChanged',
   'dueWords', 'dueCount', 'reviewWord', 'previewIntervals',
-  'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'stopSpeaking', 'readAloud',
+  'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'stopSpeaking', 'playVoicePreview', 'readAloud',
   'gatewayAvailable', 'listGatewayAccounts', 'startGatewayLogin', 'pollGatewayLogin', 'logoutGateway',
   'getGatewayCredits', 'claimGatewayCheckin', 'listGatewayModels', 'isProviderUsable',
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',

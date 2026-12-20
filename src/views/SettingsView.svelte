@@ -15,20 +15,13 @@
 
     getMonthlyAiUsage,
     getTrashStats,
-    getVoiceId,
     importBackupJson,
     isDesktopShell,
     listAiProviders,
     listBackupSnapshots,
-    listLocalModels,
     listTrashItems,
-    listVoices,
-    onLocalModelsChanged,
     onProvidersChanged,
     onTrashChanged,
-    BUNDLED_PIPER_VOICE_AVAILABLE,
-    PIPER_FEMALE_VOICE_ID,
-    PIPER_MALE_VOICE_ID,
     previewBackupRetention,
     purgeTrashItem,
     restoreBackupSnapshot,
@@ -37,10 +30,7 @@
     setAiBudget,
     setDefaultAiProvider,
     setDesktopUiZoom,
-    setVoiceId,
-    speakWord,
     testAiConnection,
-    ttsSupported,
     type AiFeatureKind,
     type AiProviderConfig,
     type BackupRetentionPreview,
@@ -48,8 +38,7 @@
     type MonthlyAiUsage,
     type TrashEntityType,
     type TrashItem,
-    type TrashStats,
-    type VoiceInfo
+    type TrashStats
   } from '../lib';
   import { formatRelativeTime } from '../components/format';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
@@ -65,6 +54,7 @@
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
+  import VoiceSettingsCard from '../components/settings/VoiceSettingsCard.svelte';
   import AboutCard from '../components/settings/AboutCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
@@ -295,82 +285,11 @@
     await fitDesktopWindowToScreen();
   }
 
-  // Voice settings state
-  const hasBrowserTts = ttsSupported();
-  const hasPiper = typeof Worker !== 'undefined' && typeof Audio !== 'undefined' && typeof WebAssembly !== 'undefined';
-  const hasTts = hasBrowserTts || hasPiper;
-  let voices = $state<VoiceInfo[]>([]);
-  let loadingVoices = $state(hasBrowserTts);
-  let selectedVoiceId = $state(
-    getVoiceId() ?? (BUNDLED_PIPER_VOICE_AVAILABLE ? PIPER_FEMALE_VOICE_ID : '')
-  );
-  let femaleVoiceInstalled = $state(false);
-  let maleVoiceInstalled = $state(false);
-
-  const localVoiceAvailable = (id: string) => {
-    if (id === PIPER_FEMALE_VOICE_ID) return BUNDLED_PIPER_VOICE_AVAILABLE || femaleVoiceInstalled;
-    if (id === PIPER_MALE_VOICE_ID) return BUNDLED_PIPER_VOICE_AVAILABLE || maleVoiceInstalled;
-    return false;
-  };
-
-  let localVoiceInstalled = $derived(
-    BUNDLED_PIPER_VOICE_AVAILABLE || femaleVoiceInstalled || maleVoiceInstalled
-  );
-  let displayedVoiceId = $derived.by(() => {
-    if (localVoiceAvailable(selectedVoiceId)) return selectedVoiceId;
-    if (selectedVoiceId && voices.some((v) => v.id === selectedVoiceId)) return selectedVoiceId;
-    if (BUNDLED_PIPER_VOICE_AVAILABLE) return PIPER_FEMALE_VOICE_ID;
-    if (femaleVoiceInstalled) return PIPER_FEMALE_VOICE_ID;
-    if (maleVoiceInstalled) return PIPER_MALE_VOICE_ID;
-    return '';
-  });
-
-  function isLocalVoiceId(id: string): boolean {
-    return id === PIPER_FEMALE_VOICE_ID || id === PIPER_MALE_VOICE_ID;
-  }
-
-  async function refreshVoicePacks() {
-    try {
-      const models = await listLocalModels();
-      femaleVoiceInstalled = models.some((m) => m.pack === 'tts-std-female' && m.state === 'installed');
-      maleVoiceInstalled = models.some((m) => m.pack === 'tts-std-male' && m.state === 'installed');
-    } catch {
-      femaleVoiceInstalled = false;
-      maleVoiceInstalled = false;
-    }
-    const current = getVoiceId();
-    const preferred = BUNDLED_PIPER_VOICE_AVAILABLE
-      ? PIPER_FEMALE_VOICE_ID
-      : femaleVoiceInstalled
-        ? PIPER_FEMALE_VOICE_ID
-        : maleVoiceInstalled
-          ? PIPER_MALE_VOICE_ID
-          : '';
-    if (current && isLocalVoiceId(current) && !localVoiceAvailable(current)) {
-      // The selected offline voice pack was removed: switch to another installed voice or clear.
-      selectedVoiceId = preferred;
-      setVoiceId(preferred || null);
-    } else if (!current) {
-      // No saved preference: pick the bundled/installed local voice and persist it so the
-      // synthesizer uses the same voice shown in the dropdown.
-      selectedVoiceId = preferred;
-      if (preferred) setVoiceId(preferred);
-    } else {
-      selectedVoiceId = current;
-    }
-  }
-
   // Bookmarklet state
   let copied = $state(false);
   let bookmarkletHint = $state('');
   let appUrl = $derived(typeof window !== 'undefined' ? window.location.href.split('#')[0] : '');
   let bookmarkletHref = $derived(appUrl ? bookmarkletSource(appUrl) : 'javascript:void(0)');
-
-  function onVoiceChange(e: Event) {
-    const val = (e.currentTarget as HTMLSelectElement).value;
-    selectedVoiceId = val;
-    setVoiceId(val || null);
-  }
 
   async function copyBookmarklet() {
     try {
@@ -961,26 +880,11 @@
     }
   }
 
-  // Effects: voices, providers, trash, backup
+  // Effects: providers, trash, backup
   $effect(() => {
-    let cancelled = false;
-    let refreshVoices: (() => void) | null = null;
-    if (hasBrowserTts) {
-      refreshVoices = () => {
-        void listVoices().then((list) => {
-          if (!cancelled) {
-            voices = list;
-            loadingVoices = false;
-          }
-        });
-      };
-      refreshVoices();
-      window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
-    }
-
     untrack(() => {
       syncPricingFromDefaultProvider();
-      void Promise.all([refreshBudgetUsage(), refreshSnapshots(), refreshVoicePacks()]);
+      void Promise.all([refreshBudgetUsage(), refreshSnapshots()]);
     });
 
     const unsubProviders = onProvidersChanged(() => {
@@ -992,18 +896,9 @@
       void refreshTrash();
     });
 
-    const unsubModels = onLocalModelsChanged(() => {
-      void refreshVoicePacks();
-    });
-
     return () => {
-      cancelled = true;
-      if (hasBrowserTts && refreshVoices) {
-        window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
-      }
       unsubProviders();
       unsubTrash();
-      unsubModels();
     };
   });
 
@@ -1193,65 +1088,7 @@
     <p class="privacy-note"><a href="#/privacy">隐私说明</a></p>
   </div>
   <div class="sections" hidden={active !== 'reading'}>
-    <section class="tile-card settings-card" aria-labelledby="voice-heading">
-      <div class="section-head">
-        <h2 id="voice-heading" class="section-title">朗读语音</h2>
-        <p class="section-desc">
-          {#if BUNDLED_PIPER_VOICE_AVAILABLE}
-            Beta 测试版已内置离线标准女声（美音）与标准男声（Joe），无需下载即可在下方切换；阅读内容不会上传到网络。
-          {:else}
-            正式版不内置语音包：请先在「设置 › 数据 › 本地功能包」选择并下载标准女声或标准男声，再在这里切换；阅读内容不会上传到网络。
-          {/if}
-        </p>
-      </div>
-      {#if !hasTts}
-        <p class="muted-note">当前浏览器不支持本地语音朗读。</p>
-      {:else}
-        <div class="voice-controls">
-          <div class="voice-select-wrap">
-            <label class="sr-only" for="voice-select">选择朗读语音</label>
-            <select id="voice-select" class="field-select"
-              disabled={loadingVoices && !voices.length && !localVoiceInstalled}
-              value={displayedVoiceId} onchange={onVoiceChange}>
-              {#if !localVoiceInstalled}
-                <option value="" disabled>请先安装英语语音包或选择系统语音</option>
-              {/if}
-              {#if localVoiceAvailable(PIPER_FEMALE_VOICE_ID)}
-                <option value={PIPER_FEMALE_VOICE_ID}>
-                  {BUNDLED_PIPER_VOICE_AVAILABLE ? '内置标准女声（LJSpeech，推荐）' : '标准女声（LJSpeech，离线）'}
-                </option>
-              {/if}
-              {#if localVoiceAvailable(PIPER_MALE_VOICE_ID)}
-                <option value={PIPER_MALE_VOICE_ID}>
-                  {BUNDLED_PIPER_VOICE_AVAILABLE ? '内置标准男声（Joe）' : '标准男声（Joe，离线）'}
-                </option>
-              {/if}
-              {#if voices.length}
-                <optgroup label="系统语音（备选）">
-                  {#each voices as v (v.id)}
-                    <option value={v.id}>{v.name} ({v.lang}){v.natural ? ' · 自然语音' : ''}</option>
-                  {/each}
-                </optgroup>
-              {/if}
-            </select>
-          </div>
-          <button type="button" class="btn btn-accent" disabled={loadingVoices && !voices.length && !localVoiceInstalled}
-            onclick={() => speakWord('Reading makes a full person.')}><Icon name="volume" size={16}/> 试听</button>
-        </div>
-        {#if BUNDLED_PIPER_VOICE_AVAILABLE}
-          <p class="muted-note">当前为 Beta 测试版：标准女声与标准男声均已内置，可直接切换试听；正式发布版不会内置语音包。</p>
-        {:else if localVoiceInstalled}
-          <p class="muted-note">已安装的本地语音可在上方切换；如需另一种声音，可到 <a href="#/settings?tab=backup">设置 › 数据 › 本地功能包</a> 继续安装（约 63–64 MB）。</p>
-        {:else if hasPiper}
-          <p class="muted-note">还没有安装本地英语语音包：请到 <a href="#/settings?tab=backup">设置 › 数据 › 本地功能包</a> 选择并下载「英语标准女声」或「英语标准男声」（约 63–64 MB）；未安装时也可以使用下方系统语音。</p>
-        {/if}
-        {#if voices.length}
-          <p class="muted-note">如需改用系统语音，可在上方下拉框中选择具体系统语音（不会上传阅读内容）。</p>
-        {:else if !loadingVoices && hasPiper}
-          <p class="muted-note">当前系统没有可用的本机语音；{BUNDLED_PIPER_VOICE_AVAILABLE || localVoiceInstalled ? '可使用已内置/已安装的离线英语语音。' : '请先安装英语语音包。'}</p>
-        {/if}
-      {/if}
-    </section>
+    <VoiceSettingsCard />
     <section class="tile-card settings-card" aria-labelledby="companion-default-heading">
       <div class="section-head">
         <h2 id="companion-default-heading" class="section-title">伴学与回忆</h2>
@@ -2907,18 +2744,7 @@
   }
 
   /* Page view table */
-  /* Voice & Bookmarklet (Preserved 100%) */
-  .voice-controls {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .voice-select-wrap {
-    flex: 1;
-    min-width: 0;
-  }
-
+  /* Bookmarklet (Preserved 100%) */
   .muted-note {
     margin: 0;
     font-size: 13px;
@@ -3024,7 +2850,6 @@
       grid-template-columns: 1fr;
     }
 
-    .voice-controls,
     .snapshot-create-form {
       flex-direction: column;
       align-items: stretch;

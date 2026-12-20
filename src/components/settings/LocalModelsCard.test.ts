@@ -39,6 +39,12 @@ const packs = (state: Partial<Record<string, string>> = {}): Status[] => [
     state: state['tts-std-male'] ?? 'not-installed',
     modelId: 'learningos-release/tts-en-joe-medium-v1',
     sizeBytes: 63.229749e6
+  },
+  {
+    pack: 'tts-std-gb-female',
+    state: state['tts-std-gb-female'] ?? 'not-installed',
+    modelId: 'learningos-release/tts-en-cori-medium-v1',
+    sizeBytes: 63.4e6
   }
 ];
 
@@ -61,7 +67,7 @@ afterEach(async () => {
 
 async function render() {
   app = mount(LocalModelsCard, { target: document.body });
-  await vi.waitFor(() => expect(rows()).toHaveLength(6));
+  await vi.waitFor(() => expect(rows()).toHaveLength(7));
 }
 
 describe('LocalModelsCard', () => {
@@ -71,6 +77,26 @@ describe('LocalModelsCard', () => {
     expect(body()).toContain('语音转写 · 标准');
     expect(body()).toContain('约 250 MB');
     expect(api.installLocalModel).not.toHaveBeenCalled();
+  });
+
+  it('keeps the four AI packs on top and folds the three voice packs into one compact group', async () => {
+    await render();
+    const core = Array.from(document.querySelectorAll('ul.packs:not(.voice-packs) > li.pack'));
+    const voice = Array.from(document.querySelectorAll('ul.voice-packs > li.pack'));
+    expect(core).toHaveLength(4);
+    expect(voice).toHaveLength(3);
+    expect(core.every((node) => !node.textContent?.includes('英语标准'))).toBe(true);
+
+    const group = document.querySelector<HTMLElement>('.voice-group');
+    expect(group).not.toBeNull();
+    expect(group!.textContent).toContain('英语离线语音包');
+    expect(group!.textContent).toContain('已安装 0 / 3 · 全套约 190 MB');
+    const link = group!.querySelector<HTMLAnchorElement>('.voice-group-link');
+    expect(link?.getAttribute('href')).toBe('#/settings?tab=reading');
+    expect(link?.textContent).toContain('前往阅读与语音试听或切换');
+    const details = group!.querySelector<HTMLDetailsElement>('details.voice-group-details');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toContain('管理语音包');
   });
 
   it('shows progress while installing and lets the user cancel', async () => {
@@ -89,6 +115,14 @@ describe('LocalModelsCard', () => {
     expect(signal?.aborted).toBe(true);
     await vi.waitFor(() => expect(body()).not.toContain('40 MB / 80 MB'));
     expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('reports only the installed voice packs size while keeping the full-set size visible', async () => {
+    api.listLocalModels.mockResolvedValue(packs({ 'tts-std-gb-female': 'installed' }));
+    await render();
+    const group = document.querySelector<HTMLElement>('.voice-group')!;
+    expect(group.textContent).toContain('已安装 1 / 3 · 已占 63 MB（全套约 190 MB）');
+    expect(group.textContent).not.toContain('已安装 0 / 3');
   });
 
   it('shows the install error in Chinese', async () => {
@@ -160,9 +194,21 @@ describe('LocalModelsCard', () => {
     await vi.waitFor(() =>
       expect(api.installLocalModel).toHaveBeenCalledWith('tts-std-male', expect.anything())
     );
+
+    const gb = rows().find((row) => row.textContent?.includes('英语标准英音女声'))!;
+    expect(gb).toBeTruthy();
+    expect(gb.textContent).toContain('Cori 标准英音女声');
+    expect(gb.textContent).toContain('英音');
+    expect(gb.textContent).toContain('CC BY 4.0');
+    expect(gb.textContent).toContain('约 63 MB');
+    expect(gb.textContent).toContain('learningos-release/tts-en-cori-medium-v1');
+    buttonIn(gb, '安装').click();
+    await vi.waitFor(() =>
+      expect(api.installLocalModel).toHaveBeenCalledWith('tts-std-gb-female', expect.anything())
+    );
   });
 
-  it('lists only the two standard voices and removes the unused high-quality pack', async () => {
+  it('lists only the three standard voices and removes the unused high-quality pack', async () => {
     await render();
     expect(body()).not.toContain('高清英语朗读语音');
     expect(body()).not.toContain('Lessac');
@@ -176,6 +222,11 @@ describe('LocalModelsCard', () => {
       expect(female.textContent).toContain('已内置');
       expect(female.textContent).toContain('发布版会改为由用户按需选择下载');
       expect(Array.from(female.querySelectorAll('button'))).toHaveLength(0);
+      const group = document.querySelector<HTMLElement>('.voice-group')!;
+      expect(group.textContent).toContain('已安装 2 / 3 · 已占 127 MB（全套约 190 MB）');
+      const gb = rows().find((row) => row.textContent?.includes('英语标准英音女声'))!;
+      expect(gb.textContent).toContain('未安装');
+      expect(gb.querySelectorAll('button')).toHaveLength(1);
     } finally {
       api.BUNDLED_PIPER_VOICE_AVAILABLE = false;
     }

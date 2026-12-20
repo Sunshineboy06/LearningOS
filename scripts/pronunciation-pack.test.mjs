@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { runInNewContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { download, isCnbSource, modelDownloadUrl } from '../server/models.mjs';
 
@@ -20,9 +21,9 @@ const EXPECTED_FILES = [
 ];
 
 describe('pronunciation-en pack manifest and CNB downloads', () => {
-  it('keeps the three existing packs and pins pronunciation plus both standard voice packs', () => {
+  it('keeps the three existing packs and pins pronunciation plus all three standard voice packs', () => {
     expect(Object.keys(packs)).toEqual([
-      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male'
+      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-std-gb-female'
     ]);
     const pack = packs['pronunciation-en'];
     expect(pack).toMatchObject({
@@ -67,6 +68,18 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
       { name: 'manifest.json', size: 1058, hash: 'e16e7a991183be0cc8b6aa695f38d92f5bf4c528271893985cdc8cffd0fb3040' }
     ]);
     expect(packs['tts-std-male'].files.reduce((sum, file) => sum + file.size, 0)).toBe(63229749);
+    expect(packs['tts-std-gb-female']).toEqual({
+      modelId: 'learningos-release/tts-en-cori-medium-v1',
+      revision: 'tts-en-cori-medium-v1',
+      source: 'cnb',
+      baseUrl: 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/',
+      files: [
+        { name: 'en_GB-cori-medium.onnx', size: 63221984, hash: '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995' },
+        { name: 'en_GB-cori-medium.onnx.json', size: 6354, hash: '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac' },
+        { name: 'MODEL_CARD', size: 1171, hash: 'b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8' },
+        { name: 'manifest.json', size: 776, hash: 'faafec6dfdd61cb37b1431635d587530e329d9c599096eb8124ecbeb9b46144e' }
+      ]
+    });
   });
 
   it('builds CNB URLs ignoring source and keeps HF URLs unchanged', () => {
@@ -86,13 +99,19 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
     const MALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-joe-medium-v1/';
     expect(modelDownloadUrl('tts-std-male', 'en_US-joe-medium.onnx', 'mirror').href).toBe(MALE_BASE + 'en_US-joe-medium.onnx');
     expect(isCnbSource(new URL(MALE_BASE + 'en_US-joe-medium.onnx'))).toBe(true);
+    const cori = modelDownloadUrl('tts-std-gb-female', 'en_GB-cori-medium.onnx', 'official');
+    expect(cori.href).toBe('https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/en_GB-cori-medium.onnx');
+    expect(isCnbSource(cori)).toBe(true);
     expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/other/pronunciation-en-v1/' + name))).toBe(false);
     expect(isCnbSource(new URL('https://cnb.cool.evil.test' + BASE.slice(8) + name))).toBe(false);
     expect(isCnbSource(new URL('http://cnb.cool' + new URL(BASE).pathname + name))).toBe(false);
   });
 
-  it('allows exactly one CNB hop to asset.cnb.cool with the release asset path', async () => {
-    const initial = new URL(BASE + 'pronunciada-model-q4.onnx');
+  it.each([
+    ['pronunciation-en-v1', 'pronunciada-model-q4.onnx'],
+    ['tts-en-cori-medium-v1', 'en_GB-cori-medium.onnx']
+  ])('allows exactly one CNB hop to asset.cnb.cool for %s', async (tag, name) => {
+    const initial = new URL(`https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/${tag}/${name}`);
     const calls = [];
     const mock = vi.fn(async (target, init) => {
       calls.push([target.hostname, target.pathname, init.redirect]);
@@ -106,7 +125,7 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
     try {
       expect(await new Response(await download(initial, undefined, true)).text()).toBe('payload');
       expect(calls).toEqual([
-        ['cnb.cool', '/sunshineboy06/learningos-release/-/releases/download/pronunciation-en-v1/pronunciada-model-q4.onnx', 'manual'],
+        ['cnb.cool', initial.pathname, 'manual'],
         ['asset.cnb.cool', '/assets/t/Abc123', 'manual']
       ]);
     } finally {
@@ -191,5 +210,50 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('Piper worker model input', () => {
+  const read = name => readFileSync(new URL('../public/tts/' + name, import.meta.url), 'utf8');
+  const worker = runInNewContext(read('piper-worker.js') + '\n({ synthesize, modelPhonemeIds })', {
+    URL, self: { location: { href: 'http://localhost/tts/piper-worker.js' } }, importScripts() {}
+  });
+
+  it.each(['en_GB-cori-medium', 'en_US-joe-medium'])('encodes all diphthongs for %s before inference', async name => {
+    const config = JSON.parse(read(name + '.onnx.json'));
+    const data = { phonemes: [...'aɪaʊɔɪeɪoʊ'], phoneme_ids: [1, 0, 14, 0, 74, 0, 2] };
+    const run = vi.fn(async () => ({ output: { data: [0] } }));
+    const engine = {
+      config, session: { run },
+      ort: { Tensor: class { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } } }
+    };
+    const synth = runInNewContext(read('piper-worker.js') + `
+      resolveEngine = async () => engine;
+      phonemize = async () => data;
+      synthesize
+    `, { URL, self: { location: { href: 'http://localhost/tts/piper-worker.js' } }, importScripts() {}, engine, data });
+    await synth('test', 1, name);
+    const { input, input_lengths } = run.mock.calls[0][0];
+    expect(Array.from(input.data, Number)).toEqual([1, 0, 161, 0, 162, 0, 163, 0, 164, 0, 165, 0, 2]);
+    expect(input.dims).toEqual([1, 13]);
+    expect(input_lengths.data[0]).toBe(13n);
+    expect(worker.modelPhonemeIds({ phonemes: [...'əʊ'] }, config)).toEqual([1, 0, 59, 0, 100, 0, 2]);
+    expect(() => worker.modelPhonemeIds({ phoneme_ids: [14] }, config)).toThrow();
+  });
+
+  it('uses the longest contiguous match, remaps symbols and pads each mapped phoneme', () => {
+    const config = {
+      vowel_clusters: [['a', 'b'], ['a', 'b', 'c']],
+      phoneme_map: { abc: ['x', 'y'] },
+      phoneme_id_map: { '^': [9], _: [8], '$': [7], ab: [6], x: [5, 4], y: [3], a: [2], ' ': [1], b: [0] }
+    };
+    expect(worker.modelPhonemeIds({ phonemes: [...'abcaba b'] }, config))
+      .toEqual([9, 8, 5, 4, 8, 3, 8, 6, 8, 2, 8, 1, 8, 0, 8, 7]);
+  });
+
+  it('keeps the original WASM ids for LJSpeech', () => {
+    const config = JSON.parse(read('en_US-ljspeech-medium.onnx.json'));
+    const ids = [1, 0, 14, 0, 74, 0, 2];
+    expect(worker.modelPhonemeIds({ phoneme_ids: ids }, config)).toBe(ids);
   });
 });

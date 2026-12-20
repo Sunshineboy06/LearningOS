@@ -39,4 +39,28 @@ describe('AboutCard', () => {
     expect(text).not.toContain('319.0.2');
     expect(text).not.toContain('第一版正式版');
   });
+
+  it('includes the collapsed third-party voice model and open-source credits, with CC BY 4.0 attribution', () => {
+    app = mount(AboutCard, { target: document.body });
+    flushSync();
+
+    const details = document.querySelector<HTMLDetailsElement>('.about-card details.third-party');
+    expect(details).not.toBeNull();
+    expect(details!.open).toBe(false);
+    expect(details!.querySelector('summary')?.textContent).toContain('第三方语音模型与开源署名');
+    const text = details!.textContent ?? '';
+    expect(text).toContain('en_GB-cori-medium');
+    expect(text.toLowerCase()).toContain('cc by 4.0');
+    expect(text.toLowerCase()).toContain('nvidia hi-fi tts');
+    expect(text).toContain('en_US-ljspeech-medium');
+    expect(text).toContain('en_US-joe-medium');
+    expect(text).toContain('CC0');
+    expect(text).toContain('Public Domain');
+    expect(text).toContain('ECDICT');
+    expect(text).toContain('PDF.js');
+    expect(text).toContain('ONNX Runtime');
+    expect(text).toContain('eSpeak NG');
+    expect(text).toContain('GPLv3');
+    expect(text).toContain('OFL-1.1');
+  });
 });

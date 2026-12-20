@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
   listLocalModels: vi.fn(),
   onLocalModelsChanged: vi.fn(),
   scorePronunciation: vi.fn(),
-  releasePronunciation: vi.fn()
+  releasePronunciation: vi.fn(),
+  isDesktopShell: vi.fn(() => true),
+  getVoiceId: vi.fn<() => string | null>(() => null),
+  BUNDLED_PIPER_VOICE_AVAILABLE: false
 }));
 
 vi.mock('../../../lib', async (importOriginal) => {
@@ -160,6 +163,7 @@ beforeEach(() => {
   mocks.stopSpeaking.mockImplementation(() => {});
   mocks.listLocalModels.mockResolvedValue([]);
   mocks.onLocalModelsChanged.mockImplementation(() => () => {});
+  localStorage.clear();
   mocks.scorePronunciation.mockImplementation(async () => {
     throw new Error('scorePronunciation mock not configured');
   });
@@ -410,6 +414,51 @@ describe('CoachShadowWorkbench', () => {
     if (app) unmount(app);
     app = null;
     expect(mocks.releasePronunciation).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the voice-pack hint after playing the demo, links to voice settings and remembers dismissal', async () => {
+    mountView();
+    click(button('读整段'));
+    expect(mocks.readAloud).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.tts-pack-prompt')).not.toBeNull()
+    );
+    const prompt = document.querySelector<HTMLElement>('.tts-pack-prompt')!;
+    expect(prompt.textContent).toContain('当前使用系统语音，下载离线英语语音包后发音更清晰');
+    expect(prompt.querySelector<HTMLAnchorElement>('.tts-prompt-link')?.getAttribute('href')).toBe(
+      '#/settings?tab=reading'
+    );
+    click(prompt.querySelector<HTMLButtonElement>('.tts-prompt-close')!);
+    expect(document.querySelector('.tts-pack-prompt')).toBeNull();
+    expect(localStorage.getItem('lo.tts.packPromptDismissed')).toBe('1');
+
+    mountView();
+    mocks.readAloud.mockClear();
+    click(button('读整段'));
+    expect(mocks.readAloud).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(document.querySelector('.tts-pack-prompt')).toBeNull();
+  });
+
+  it('hides the voice-pack hint when an offline voice pack is installed', async () => {
+    mocks.listLocalModels.mockResolvedValue([
+      ...packList('installed'),
+      {
+        pack: 'tts-std-gb-female',
+        state: 'installed',
+        modelId: 'learningos-release/tts-en-cori-medium-v1',
+        sizeBytes: 63.4e6
+      }
+    ]);
+    mountView();
+    click(button('读整段'));
+    expect(mocks.readAloud).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(document.querySelector('.tts-pack-prompt')).toBeNull();
   });
 
   it('aborts scoring on cancel or error and releases the worker', async () => {

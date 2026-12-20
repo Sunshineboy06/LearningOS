@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { listVoices, readAloud, setVoiceId, speakWord, stopSpeaking } from './tts';
+import * as piper from './piper';
+import { PIPER_GB_FEMALE_VOICE_ID, playVoicePreview, listVoices, readAloud, setVoiceId, speakWord, stopSpeaking } from './tts';
 
 class TestUtterance {
   voice?: SpeechSynthesisVoice;
@@ -162,4 +163,70 @@ it('stopSpeaking cancels the current utterance and ignores stale finish events',
   finishUtterance(0);
   expect(onEnd).not.toHaveBeenCalled();
   expect(controller.playing).toBe(false);
+});
+
+class PreviewAudio {
+  static instances: PreviewAudio[] = [];
+  pause = vi.fn();
+  play = vi.fn(async () => {});
+  onended?: () => void;
+  onerror?: () => void;
+  constructor(readonly src: string) {
+    PreviewAudio.instances.push(this);
+  }
+}
+
+it('plays only local previews, interrupting each previous clip without starting a worker', async () => {
+  const worker = vi.fn();
+  vi.stubGlobal('Worker', worker);
+  vi.stubGlobal('Audio', PreviewAudio);
+  PreviewAudio.instances = [];
+  const first = playVoicePreview('piper:female');
+  const second = playVoicePreview('piper:male');
+  const third = playVoicePreview(PIPER_GB_FEMALE_VOICE_ID);
+  const clips = PreviewAudio.instances;
+  expect(clips.map(c => c.src)).toEqual(['us-female', 'us-male', 'gb-female'].map(
+    name => new URL(`tts/previews/${name}.mp3`, document.baseURI).href
+  ));
+  expect(clips[0].pause).toHaveBeenCalledOnce();
+  expect(clips[1].pause).toHaveBeenCalledOnce();
+  clips[2].onended?.();
+  expect(await Promise.all([first, second, third])).toEqual(['stopped', 'stopped', 'ended']);
+  await expect(playVoicePreview('constructor')).resolves.toBe('error');
+  expect(clips).toHaveLength(3);
+  const failed = playVoicePreview('piper:male');
+  clips[3].onerror?.();
+  await expect(failed).resolves.toBe('error');
+  await Promise.resolve();
+  expect(worker).not.toHaveBeenCalled();
+});
+
+it('stops previews on stop, word playback or narration', async () => {
+  vi.stubGlobal('Audio', PreviewAudio);
+  synth.voices = [standard];
+  setVoiceId('standard');
+  for (const interrupt of [stopSpeaking, () => speakWord('test'),
+    () => readAloud([{ type: 'p', text: 'Hello.' }], 0, {})]) {
+    const preview = playVoicePreview(PIPER_GB_FEMALE_VOICE_ID);
+    interrupt();
+    await expect(preview).resolves.toBe('stopped');
+  }
+});
+
+it('clears the word cache even when switching back from Cori', async () => {
+  vi.stubGlobal('Audio', PreviewAudio);
+  vi.stubGlobal('Worker', vi.fn());
+  const generate = vi.spyOn(piper, 'synthesizePiper').mockResolvedValue({ wav: new ArrayBuffer(8), duration: 1 });
+  try {
+    for (const id of ['piper:female', 'piper:female', PIPER_GB_FEMALE_VOICE_ID, 'piper:female']) {
+      setVoiceId(id);
+      speakWord('reading');
+      await Promise.resolve();
+    }
+    expect(generate.mock.calls.map(call => call[2])).toEqual(['tts-std-female', 'tts-std-gb-female', 'tts-std-female']);
+  } finally {
+    stopSpeaking();
+    setVoiceId(null);
+    generate.mockRestore();
+  }
 });

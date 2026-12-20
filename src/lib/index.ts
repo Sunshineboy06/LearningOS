@@ -299,6 +299,8 @@ export {
   listVoices, // () => Promise<VoiceInfo[]>             English voices, natural first
   getVoiceId, // () => string | null
   setVoiceId, // (id | null) => void
+  PIPER_GB_FEMALE_VOICE_ID,
+  playVoicePreview,
   speakWord, // (word) => void
   stopSpeaking, // () => void   stop current word/narration playback
   readAloud, // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController

@@ -4,6 +4,7 @@
   import CoachComposer from '../components/english/coach/CoachComposer.svelte';
   import CoachDraftWorkbench from '../components/english/coach/CoachDraftWorkbench.svelte';
   import CoachHome from '../components/english/coach/CoachHome.svelte';
+  import CoachListeningWorkbench from '../components/english/coach/CoachListeningWorkbench.svelte';
   import CoachModal from '../components/english/coach/CoachModal.svelte';
   import CoachShadowWorkbench from '../components/english/coach/CoachShadowWorkbench.svelte';
   import ExpressionsPane from '../components/english/ExpressionsPane.svelte';
@@ -359,6 +360,11 @@
           coachError = errorText(error, '切换到口语失败，请重试。');
           return;
         }
+      }
+      const latest = detail && detail.session.id === next.session.id ? detail : next;
+      if (!latest.material || latest.material.blocks.every((block) => !block.text.trim())) {
+        coachNotice = '还没有素材：先在左侧「换素材」选一篇、粘贴文本，或告诉 Coach 想练的主题生成一篇。';
+        return;
       }
       coachNotice = '已到口语跟读：点击右侧「开始录音」就可以录音并回放。';
     }
@@ -863,7 +869,11 @@
                 />
               {/key}
             {:else if workMode === 'listening'}
-              <ListeningPane {onOpenArticle} />
+              {#if detail.material}
+                <CoachListeningWorkbench material={detail.material} />
+              {:else}
+                <ListeningPane {onOpenArticle} />
+              {/if}
             {:else if workMode === 'speaking'}
               <CoachShadowWorkbench
                 bind:this={shadowRef}

@@ -23,6 +23,12 @@ const VOICES = {
     model: 'en_US-joe-medium.onnx',
     config: 'en_US-joe-medium.onnx.json',
     bundled: true
+  },
+  'tts-std-gb-female': {
+    pack: 'tts-std-gb-female',
+    model: 'en_GB-cori-medium.onnx',
+    config: 'en_GB-cori-medium.onnx.json',
+    bundled: false
   }
 };
 
@@ -228,12 +234,36 @@ async function resolveEngine(voiceKey, storage) {
   }
 }
 
+// The bundled phonemizer predates Piper 1.5 and encodes diphthongs as separate IDs.
+function modelPhonemeIds(data, config) {
+  if (!config.vowel_clusters?.length) return data.phoneme_ids;
+  const phones = data.phonemes;
+  if (!Array.isArray(phones) || !phones.length) throw new Error('Missing Piper phonemes');
+
+  const clusters = [...config.vowel_clusters].sort((a, b) => b.length - a.length);
+  const map = config.phoneme_id_map;
+  const ids = [...map['^'], ...map['_']];
+  for (let i = 0; i < phones.length;) {
+    const match = clusters.find(parts =>
+      parts.length && parts.every((part, offset) => phones[i + offset] === part)
+    );
+    const symbol = match ? match.join('') : phones[i];
+    i += match ? match.length : 1;
+    for (const phone of config.phoneme_map?.[symbol] ?? [symbol]) {
+      const encoded = map[phone];
+      if (encoded?.length) ids.push(...encoded, ...map['_']);
+    }
+  }
+  ids.push(...map['$']);
+  return ids;
+}
+
 async function synthesize(text, rate, voiceKey, storage) {
   const engine = await resolveEngine(voiceKey, storage);
   const trimmed = String(text ?? '').trim();
   if (!trimmed) throw new Error('Empty text');
   const data = await phonemize(engine, trimmed);
-  const ids = data.phoneme_ids;
+  const ids = modelPhonemeIds(data, engine.config);
   if (!Array.isArray(ids) || ids.length === 0) throw new Error('Empty phoneme sequence');
 
   const { ort, session, config } = engine;

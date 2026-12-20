@@ -77,6 +77,7 @@
   import { canRecordDwellRead, hasFormulaText, readingUnitsFromBlocks, setReadRatioV2 } from '../components/reader/materialText';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import { readerChatDefaultOpen } from '../components/companionPref';
+  import { dismissTtsPackPrompt, shouldShowTtsPackPromptNow } from '../components/ttsPrompt';
 
   interface Props {
     articleId: string;
@@ -414,6 +415,8 @@
   let ttsRate = $state<number>(1);
   let readingBlockIndex = $state<number | null>(null);
   let ttsError = $state('');
+  let showTtsPackPrompt = $state(false);
+  let ttsPackPromptToken = 0;
 
   const supportsHighlight =
     typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
@@ -2754,6 +2757,20 @@
       },
       ttsRate
     );
+    void maybeShowTtsPackPrompt();
+  }
+
+  async function maybeShowTtsPackPrompt() {
+    if (showTtsPackPrompt) return;
+    const token = ++ttsPackPromptToken;
+    const show = await shouldShowTtsPackPromptNow();
+    if (token === ttsPackPromptToken) showTtsPackPrompt = show;
+  }
+
+  function closeTtsPackPrompt() {
+    dismissTtsPackPrompt();
+    ttsPackPromptToken++;
+    showTtsPackPrompt = false;
   }
 
   function togglePlayPause() {
@@ -5152,6 +5169,21 @@
       {/if}
     </div>
     {/if}
+
+    {#if showTtsPackPrompt}
+      <div class="tts-pack-prompt" role="note">
+        <span class="tts-prompt-text">当前使用系统语音，下载离线英语语音包后发音更清晰</span>
+        <span class="tts-prompt-sep" aria-hidden="true">·</span>
+        <a class="tts-prompt-link" href="#/settings?tab=reading">选择语音</a>
+        <button
+          type="button"
+          class="tts-prompt-close"
+          aria-label="关闭语音提示"
+          title="不再提示"
+          onclick={closeTtsPackPrompt}
+        >×</button>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -7035,6 +7067,56 @@
     margin: 10px 0 0;
     font-size: 12.5px;
     color: var(--green-800);
+  }
+
+  .tts-pack-prompt {
+    position: fixed;
+    left: 50%;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    z-index: 29;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    max-width: calc(100vw - 28px);
+    padding: 8px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    box-shadow: var(--shadow-soft);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.5;
+    translate: -50% 0;
+  }
+
+  .tts-prompt-text { color: var(--ink-2); }
+  .tts-prompt-sep { color: var(--ink-3); }
+  .tts-prompt-link {
+    color: var(--green-700);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .tts-prompt-link:hover { text-decoration: underline; }
+  .tts-prompt-close {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 999px;
+    color: var(--ink-3);
+    font-size: 16px;
+    line-height: 1;
+  }
+  .tts-prompt-close:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .tts-prompt-close:focus-visible,
+  .tts-prompt-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .sample-lookup-hint {

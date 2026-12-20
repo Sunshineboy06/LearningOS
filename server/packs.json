@@ -220,5 +220,33 @@
         "hash": "e16e7a991183be0cc8b6aa695f38d92f5bf4c528271893985cdc8cffd0fb3040"
       }
     ]
+  },
+  "tts-std-gb-female": {
+    "modelId": "learningos-release/tts-en-cori-medium-v1",
+    "revision": "tts-en-cori-medium-v1",
+    "source": "cnb",
+    "baseUrl": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/",
+    "files": [
+      {
+        "name": "en_GB-cori-medium.onnx",
+        "size": 63221984,
+        "hash": "2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995"
+      },
+      {
+        "name": "en_GB-cori-medium.onnx.json",
+        "size": 6354,
+        "hash": "7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac"
+      },
+      {
+        "name": "MODEL_CARD",
+        "size": 1171,
+        "hash": "b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8"
+      },
+      {
+        "name": "manifest.json",
+        "size": 776,
+        "hash": "faafec6dfdd61cb37b1431635d587530e329d9c599096eb8124ecbeb9b46144e"
+      }
+    ]
   }
 }

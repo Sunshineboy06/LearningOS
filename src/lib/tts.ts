@@ -8,12 +8,14 @@ const VOICE_KEY = 'lo.voice';
 export const PIPER_FEMALE_VOICE_ID = 'piper:female';
 /** Saved in `lo.voice` to select the standard male Piper voice pack. */
 export const PIPER_MALE_VOICE_ID = 'piper:male';
+export const PIPER_GB_FEMALE_VOICE_ID = 'piper:gb-female';
 /** Beta/dev builds bundle both standard voices; release builds strip them and download on demand. */
 export const BUNDLED_PIPER_VOICE_AVAILABLE = isBetaBuild() || Boolean(import.meta.env.DEV);
 
 const PIPER_VOICE_BY_ID: Record<string, PiperVoice> = {
   [PIPER_FEMALE_VOICE_ID]: 'tts-std-female',
-  [PIPER_MALE_VOICE_ID]: 'tts-std-male'
+  [PIPER_MALE_VOICE_ID]: 'tts-std-male',
+  [PIPER_GB_FEMALE_VOICE_ID]: 'tts-std-gb-female'
 };
 const VOICE_WAIT_MS = 1_000;
 const WORD_CACHE_LIMIT = 160;
@@ -158,19 +160,27 @@ function piperVoice(): PiperVoice {
   return (id && PIPER_VOICE_BY_ID[id]) || 'tts-std-female';
 }
 
-function playSingleWav(wav: ArrayBuffer): Promise<'ended' | 'stopped' | 'error'> {
+const previewFiles = new Map([
+  [PIPER_FEMALE_VOICE_ID, 'us-female.mp3'],
+  [PIPER_MALE_VOICE_ID, 'us-male.mp3'],
+  [PIPER_GB_FEMALE_VOICE_ID, 'gb-female.mp3']
+]);
+
+export function playVoicePreview(voiceId: string): Promise<'ended' | 'stopped' | 'error'> {
+  const file = previewFiles.get(voiceId);
+  if (!file) return Promise.resolve('error');
+  nextPlaybackVersion();
+  return playSingleAudio(file);
+}
+
+function playSingleAudio(source: ArrayBuffer | string): Promise<'ended' | 'stopped' | 'error'> {
   return new Promise((resolve) => {
     let settled = false;
     let url = '';
     let audio: HTMLAudioElement | null = null;
-    let timer: ReturnType<typeof setInterval> | null = null;
     const finish = (result: 'ended' | 'stopped' | 'error') => {
       if (settled) return;
       settled = true;
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
       if (audio) {
         audio.onended = null;
         audio.onerror = null;
@@ -181,14 +191,16 @@ function playSingleWav(wav: ArrayBuffer): Promise<'ended' | 'stopped' | 'error'>
         }
       }
       if (currentAudioEl === audio) currentAudioEl = null;
-      if (url) URL.revokeObjectURL(url);
+      if (url && typeof source !== 'string') URL.revokeObjectURL(url);
       if (stopCurrentAudio === stop) stopCurrentAudio = null;
       resolve(result);
     };
     const stop = () => finish('stopped');
     stopCurrentAudio = stop;
     try {
-      url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      url = typeof source === 'string'
+        ? new URL(`tts/previews/${source}`, document.baseURI).href
+        : URL.createObjectURL(new Blob([source], { type: 'audio/wav' }));
       audio = new Audio(url);
       currentAudioEl = audio;
       audio.onended = () => finish('ended');
@@ -264,14 +276,14 @@ function speakWordWithBrowser(word: string, version: number): void {
 }
 
 export function speakWord(word: string): void {
-  if (!ttsSupported() && !piperUsable()) return;
   const version = nextPlaybackVersion();
+  if (!ttsSupported() && !piperUsable()) return;
   if (canUsePiper()) {
     const voice = piperVoice();
     const key = `${voice}|${word.trim().toLowerCase()}`;
     const cached = getCachedWordAudio(key);
     if (cached) {
-      void playSingleWav(cached).then((result) => {
+      void playSingleAudio(cached).then((result) => {
         if (result === 'error' && version === playbackVersion) speakWordWithBrowser(word, version);
       });
       return;
@@ -280,7 +292,7 @@ export function speakWord(word: string): void {
       .then(({ wav }) => {
         cacheWordAudio(key, wav);
         if (version !== playbackVersion) return;
-        return playSingleWav(wav).then((result) => {
+        return playSingleAudio(wav).then((result) => {
           if (result === 'error' && version === playbackVersion) speakWordWithBrowser(word, version);
         });
       })
@@ -503,6 +515,7 @@ function startBrowserReadAloud(
   rate = 1
 ): ReadAloudController {
   if (!ttsSupported()) {
+    stopAudio();
     cb.onError?.('这个浏览器不支持朗读');
     return { pause() {}, resume() {}, stop() {}, playing: false };
   }

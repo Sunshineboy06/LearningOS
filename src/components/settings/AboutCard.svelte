@@ -94,6 +94,34 @@
       </a>
     </div>
   </div>
+
+  <details class="third-party">
+    <summary>第三方语音模型与开源署名</summary>
+    <div class="third-party-body">
+      <div>
+        <h4>英语离线语音模型</h4>
+        <ul>
+          <li>
+            <strong>英式女声（en_GB-cori-medium）</strong>：来源 Rhasspy Piper Voices / NVIDIA Hi-Fi TTS，
+            许可 <strong>CC BY 4.0</strong>（NVIDIA Hi-Fi TTS）。
+          </li>
+          <li>
+            <strong>美式女声（en_US-ljspeech-medium）</strong>：来源 LJ Speech 数据集，Public Domain。
+          </li>
+          <li>
+            <strong>美式男声（en_US-joe-medium）</strong>：来源 Rhasspy Piper Voices，CC0。
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h4>基础组件摘要</h4>
+        <p>
+          ECDICT、PDF.js、ONNX Runtime、eSpeak NG（GPLv3，仅用于本地离线音素化，随源码仓库提供对应说明）
+          与字体（OFL-1.1）。
+        </p>
+      </div>
+    </div>
+  </details>
 </section>
 
 <style>
@@ -234,6 +262,47 @@
     text-decoration: none;
   }
   .note-history:hover { text-decoration: underline; }
+  .third-party {
+    margin-top: 16px;
+    border-top: 1px dashed var(--rule);
+    padding-top: 12px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .third-party > summary {
+    width: fit-content;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .third-party > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .third-party-body {
+    display: grid;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .third-party-body h4 {
+    margin: 0 0 5px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .third-party-body ul {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 4px;
+    line-height: 1.65;
+  }
+  .third-party-body p {
+    margin: 0;
+    line-height: 1.65;
+  }
+  .third-party-body strong { color: var(--ink); }
   @media (max-width: 820px) {
     .about-grid { grid-template-columns: minmax(0, 1fr); }
   }
