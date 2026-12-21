@@ -26,7 +26,7 @@
   import Icon from '../components/Icon.svelte';
 
   interface Props {
-    onGoCards: () => void;
+    onGoCards: (spaceId?: string) => void;
     create?: boolean;
     onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
   }
@@ -566,7 +566,7 @@
                 <span>待办任务</span>
                 <strong>{st?.pendingTasksCount ?? 0}</strong>
               </button>
-              <button type="button" class="metric-chip" onclick={onGoCards}>
+              <button type="button" class="metric-chip" onclick={() => onGoCards(sp.id)}>
                 <span>到期闪卡</span>
                 <strong>{st?.dueFlashcardsCount ?? 0}</strong>
               </button>

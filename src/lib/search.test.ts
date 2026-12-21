@@ -17,7 +17,9 @@ beforeEach(async () => {
     db.questionBank.clear(),
     db.wrongQuestions.clear(),
     db.studyTasks.clear(),
-    db.memories.clear()
+    db.memories.clear(),
+    db.lessons.clear(),
+    db.examPlans.clear()
   ]);
 });
 
@@ -142,7 +144,8 @@ describe('global knowledge search (G1)', () => {
     const zhResult = await globalSearch({ query: '特征值' });
     expect(zhResult.total).toBeGreaterThanOrEqual(6);
     expect(zhResult.hits.some((h) => h.type === 'knowledge' && h.route === '#/spaces/sp-lin?tab=knowledge&kp=kp-eig')).toBe(true);
-    expect(zhResult.hits.some((h) => h.type === 'wrong_question' && h.route === '#/spaces/sp-lin?tab=exams&wrong=wq-1')).toBe(true);
+    expect(zhResult.hits.some((h) => h.type === 'flashcard' && h.route === '#/review?tab=cards&space=sp-lin&card=fc-eig')).toBe(true);
+    expect(zhResult.hits.some((h) => h.type === 'wrong_question' && h.route === '#/spaces/sp-lin?tab=wrongs&wrong=wq-1')).toBe(true);
     expect(zhResult.hits.some((h) => h.type === 'chat' && h.route === '#/read/art-pdf?tab=chat&session=sess-1')).toBe(true);
     expect(zhResult.hits.some((h) => h.type === 'word' && h.route === '#/words?q=eigenvalue')).toBe(true);
 
@@ -322,5 +325,304 @@ describe('global knowledge search (G1)', () => {
     expect(allRes.hits.some((h) => h.id === 'knowledge:kp-in-deleted-space')).toBe(false);
     expect(allRes.hits.some((h) => h.id === 'capture:cap-orphan')).toBe(false);
     expect(allRes.hits.some((h) => h.id === 'chat:msg-orphan')).toBe(false);
+  });
+
+  it('generates N07/N10/N11/N12 precision routes with encodeURIComponent and filters deleted/mismatched chat & wrong_question targets', async () => {
+    const now = Date.now();
+    await db.spaces.bulkPut([
+      {
+        id: 'sp/math 1',
+        name: '高等数学',
+        category: 'math',
+        description: '',
+        status: 'active',
+        isFavorite: false,
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'sp-other',
+        name: '大学物理',
+        category: 'science',
+        description: '',
+        status: 'active',
+        isFavorite: false,
+        createdAt: now,
+        updatedAt: now
+      }
+    ]);
+
+    await db.articleSummaries.put({
+      id: 'art/1&a',
+      title: '导数讲义',
+      kind: 'text',
+      wordCount: 100,
+      progress: 0,
+      spaceId: 'sp/math 1',
+      createdAt: now,
+      updatedAt: now
+    });
+    await db.articles.put({ id: 'art/1&a', blocks: [{ type: 'p', text: 'NavTarget article block' }] });
+
+    await db.lessons.bulkPut([
+      {
+        id: 'lsn/1',
+        spaceId: 'sp/math 1',
+        title: '第一讲',
+        index: 1,
+        date: '2026-12-20',
+        status: 'organized',
+        articleIds: [],
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'lsn-deleted',
+        spaceId: 'sp/math 1',
+        title: '已删课堂',
+        index: 2,
+        date: '2026-12-20',
+        status: 'live',
+        articleIds: [],
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: now
+      }
+    ]);
+
+    await db.examPlans.bulkPut([
+      {
+        id: 'exm/1',
+        title: '高数期中',
+        date: '2026-12-30',
+        kind: 'midterm',
+        spaceIds: ['sp/math 1'],
+        scopeText: '第1-3章',
+        lessonIds: [],
+        knowledgePointIds: [],
+        referenceArticleIds: [],
+        stage: 'drill',
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'exm-deleted',
+        title: '已删考试',
+        date: '2026-12-30',
+        kind: 'quiz',
+        spaceIds: ['sp/math 1'],
+        scopeText: '',
+        lessonIds: [],
+        knowledgePointIds: [],
+        referenceArticleIds: [],
+        stage: 'outline',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: now
+      }
+    ]);
+
+    // N07: unassigned vs space-scoped flashcards with special chars
+    await db.flashcards.bulkPut([
+      {
+        id: 'fc free/1',
+        front: 'NavTarget Orbitonly',
+        back: 'free flashcard',
+        sourceType: 'manual',
+        createdAt: now,
+        updatedAt: now,
+        srs: { due: now, stability: 1, difficulty: 5, elapsedDays: 0, scheduledDays: 1, reps: 0, lapses: 0, state: 0 }
+      },
+      {
+        id: 'fc/course?2',
+        front: 'NavTarget Courseonly',
+        back: 'scoped flashcard',
+        spaceId: 'sp/math 1',
+        sourceType: 'manual',
+        createdAt: now,
+        updatedAt: now,
+        srs: { due: now, stability: 1, difficulty: 5, elapsedDays: 0, scheduledDays: 1, reps: 0, lapses: 0, state: 0 }
+      },
+      {
+        id: 'fc-deleted',
+        front: 'NavTarget DeletedCard',
+        back: 'gone',
+        spaceId: 'sp/math 1',
+        sourceType: 'manual',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: now,
+        srs: { due: now, stability: 1, difficulty: 5, elapsedDays: 0, scheduledDays: 1, reps: 0, lapses: 0, state: 0 }
+      }
+    ]);
+
+    // N10: valid question & wrong_question + deleted/mismatched/orphan wrong_question counterexamples
+    await db.questionBank.bulkPut([
+      {
+        id: 'q/valid&1',
+        spaceId: 'sp/math 1',
+        type: 'choice',
+        prompt: 'NavTarget BankQuestion 求极限',
+        answer: 'A',
+        difficulty: 2,
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'q-soft-deleted',
+        spaceId: 'sp/math 1',
+        type: 'choice',
+        prompt: 'NavTarget DeletedBankQ',
+        answer: 'B',
+        difficulty: 2,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: now
+      },
+      {
+        id: 'q-other-space',
+        spaceId: 'sp-other',
+        type: 'choice',
+        prompt: 'NavTarget CrossSpaceQ',
+        answer: 'C',
+        difficulty: 2,
+        createdAt: now,
+        updatedAt: now
+      }
+    ]);
+    await db.wrongQuestions.bulkPut([
+      {
+        id: 'wq/valid&1',
+        spaceId: 'sp/math 1',
+        questionId: 'q/valid&1',
+        lastWrongAnswer: 'B',
+        errorReason: 'NavTarget ValidWrong 概念不清',
+        wrongCount: 1,
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'wq-deleted-target',
+        spaceId: 'sp/math 1',
+        questionId: 'q-soft-deleted',
+        lastWrongAnswer: 'A',
+        errorReason: 'NavTarget WrongPointingDeletedQuestion',
+        wrongCount: 1,
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'wq-missing-target',
+        spaceId: 'sp/math 1',
+        questionId: 'q-does-not-exist',
+        lastWrongAnswer: 'A',
+        errorReason: 'NavTarget WrongMissingTarget',
+        wrongCount: 1,
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'wq-cross-space',
+        spaceId: 'sp/math 1',
+        questionId: 'q-other-space',
+        lastWrongAnswer: 'A',
+        errorReason: 'NavTarget WrongCrossSpaceMismatch',
+        wrongCount: 1,
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        createdAt: now,
+        updatedAt: now
+      }
+    ]);
+
+    // N11: 4 valid chat destinations + 4 invalid/deleted/orphan counterexamples
+    await db.chatSessions.bulkPut([
+      { id: 'sess/art', articleId: 'art/1&a', spaceId: 'sp/math 1', title: '文章答疑', createdAt: now, updatedAt: now },
+      { id: 'sess/lsn', lessonId: 'lsn/1', spaceId: 'sp/math 1', title: '课堂伴读', createdAt: now, updatedAt: now },
+      { id: 'sess/exm', examPlanId: 'exm/1', spaceId: 'sp/math 1', title: '考前问答', createdAt: now, updatedAt: now },
+      { id: 'sess/sp', spaceId: 'sp/math 1', title: '课程伴读', createdAt: now, updatedAt: now },
+      { id: 'sess-del-lsn', lessonId: 'lsn-deleted', spaceId: 'sp/math 1', title: '已删课堂', createdAt: now, updatedAt: now },
+      { id: 'sess-bad-lsn-space', lessonId: 'lsn/1', spaceId: 'sp-other', title: '错配课堂', createdAt: now, updatedAt: now },
+      { id: 'sess-del-exm', examPlanId: 'exm-deleted', spaceId: 'sp/math 1', title: '已删考试', createdAt: now, updatedAt: now },
+      { id: 'sess-naked', title: '无上下文对话', createdAt: now, updatedAt: now }
+    ]);
+    await db.chatMessages.bulkPut([
+      { id: 'cm-art', sessionId: 'sess/art', role: 'user', content: 'NavTarget ChatArticle', createdAt: now },
+      { id: 'cm-lsn', sessionId: 'sess/lsn', role: 'user', content: 'NavTarget ChatLesson', createdAt: now },
+      { id: 'cm-exm', sessionId: 'sess/exm', role: 'user', content: 'NavTarget ChatExam', createdAt: now },
+      { id: 'cm-sp', sessionId: 'sess/sp', role: 'user', content: 'NavTarget ChatSpaceOnly', createdAt: now },
+      { id: 'cm-del-lsn', sessionId: 'sess-del-lsn', role: 'user', content: 'NavTarget ChatDeletedLesson', createdAt: now },
+      { id: 'cm-bad-lsn', sessionId: 'sess-bad-lsn-space', role: 'user', content: 'NavTarget ChatMismatchLesson', createdAt: now },
+      { id: 'cm-del-exm', sessionId: 'sess-del-exm', role: 'user', content: 'NavTarget ChatDeletedExam', createdAt: now },
+      { id: 'cm-naked', sessionId: 'sess-naked', role: 'user', content: 'NavTarget ChatNakedOrphan', createdAt: now }
+    ]);
+
+    // N12: knowledge point + word with special chars
+    await db.knowledgePoints.put({
+      id: 'kp/named concept',
+      spaceId: 'sp/math 1',
+      name: 'NavTarget NamedConcept',
+      description: '中值定理',
+      level: 1,
+      masteryScore: 70,
+      attemptCount: 1,
+      correctCount: 1,
+      createdAt: now,
+      updatedAt: now
+    });
+    await db.words.put({
+      word: 'approach',
+      entry: {
+        word: 'approach',
+        senses: [{ pos: 'n.', meaning: 'NavTarget WordApproach 方法' }],
+        tags: [],
+        collins: 3,
+        oxford: true,
+        forms: ['approach', 'approaches']
+      },
+      contexts: [],
+      savedAt: now,
+      srs: { due: now, stability: 1, difficulty: 5, elapsedDays: 0, scheduledDays: 1, reps: 0, lapses: 0, state: 0 }
+    });
+
+    const result = await globalSearch({ query: 'NavTarget', mode: 'keyword', topK: 50 });
+    const byId = new Map(result.hits.map((h) => [h.id, h]));
+
+    // N07
+    expect(byId.get('flashcard:fc free/1')?.route).toBe('#/review?tab=cards&card=fc%20free%2F1');
+    expect(byId.get('flashcard:fc/course?2')?.route).toBe('#/review?tab=cards&space=sp%2Fmath%201&card=fc%2Fcourse%3F2');
+    expect(byId.has('flashcard:fc-deleted')).toBe(false);
+
+    // N10
+    expect(byId.get('question:q/valid&1')?.route).toBe('#/spaces/sp%2Fmath%201?tab=exams&question=q%2Fvalid%261');
+    expect(byId.get('wrong_question:wq/valid&1')?.route).toBe('#/spaces/sp%2Fmath%201?tab=wrongs&wrong=wq%2Fvalid%261');
+    expect(byId.has('wrong_question:wq-deleted-target')).toBe(false);
+    expect(byId.has('wrong_question:wq-missing-target')).toBe(false);
+    expect(byId.has('wrong_question:wq-cross-space')).toBe(false);
+
+    // N11
+    expect(byId.get('chat:cm-art')?.route).toBe('#/read/art%2F1%26a?tab=chat&session=sess%2Fart');
+    expect(byId.get('chat:cm-lsn')?.route).toBe('#/lessons/lsn%2F1?chat=sess%2Flsn');
+    expect(byId.get('chat:cm-exm')?.route).toBe('#/exam/exm%2F1?chat=sess%2Fexm');
+    expect(byId.get('chat:cm-sp')?.route).toBe('#/spaces/sp%2Fmath%201?tab=chat&session=sess%2Fsp');
+    expect(byId.has('chat:cm-del-lsn')).toBe(false);
+    expect(byId.has('chat:cm-bad-lsn')).toBe(false);
+    expect(byId.has('chat:cm-del-exm')).toBe(false);
+    expect(byId.has('chat:cm-naked')).toBe(false);
+    expect(result.hits.some((h) => (h.route ?? '').includes('#/chat/'))).toBe(false);
+
+    // N12
+    expect(byId.get('knowledge:kp/named concept')?.route).toBe('#/spaces/sp%2Fmath%201?tab=knowledge&kp=kp%2Fnamed%20concept');
+    expect(byId.get('word:approach')?.route).toBe('#/words?q=approach');
   });
 });

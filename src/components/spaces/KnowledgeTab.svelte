@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
     classifyMasteryStatus,
     createKnowledgePoint,
@@ -20,9 +21,10 @@
     spaceId: string;
     /** Inside the course "知识与练习" page: the course status bar already shows mastery. */
     embedded?: boolean;
+    focusKpId?: string;
   }
 
-  let { spaceId, embedded = false }: Props = $props();
+  let { spaceId, embedded = false, focusKpId }: Props = $props();
 
   interface TreeRow {
     kp: KnowledgePoint;
@@ -61,6 +63,8 @@
   let collapsedIds = $state<Set<string>>(new Set());
   let expandedDetailIds = $state<Set<string>>(new Set());
   let highlightedId = $state<string | null>(null);
+  let kpTargetMessage = $state('');
+  let locatedKpKey = '';
 
   // Recalculate & messages
   let recalculating = $state(false);
@@ -105,6 +109,32 @@
       unsubKp();
       unsubFc();
     };
+  });
+
+  // Locate a deep-linked knowledge point once data is loaded: clear filters, expand it (and its
+  // ancestors), highlight and scroll into view; missing targets get an explicit notice.
+  $effect(() => {
+    if (loading) return;
+    const id = focusKpId?.trim() || '';
+    if (!id) return;
+    const key = `${spaceId}|${id}`;
+    if (locatedKpKey === key) return;
+    locatedKpKey = key;
+    const found = points.find((item) => item.id === id);
+    if (!found) {
+      kpTargetMessage = '找不到这个知识点，它可能已被删除或不属于当前课程。';
+      return;
+    }
+    kpTargetMessage = '';
+    statusFilter = 'all';
+    search = '';
+    focusNode(id);
+    void tick().then(() => {
+      const target = Array.from(document.querySelectorAll<HTMLElement>('[data-kp-id]')).find(
+        (node) => node.dataset.kpId === id
+      );
+      target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
   });
 
   let cardCountByKp = $derived.by(() => {
@@ -543,6 +573,9 @@
   {#if errorMsg}
     <div class="alert alert-error" role="alert">{errorMsg}</div>
   {/if}
+  {#if kpTargetMessage}
+    <div class="alert alert-error target-alert" role="alert">{kpTargetMessage}</div>
+  {/if}
 
   <!-- 纯 SVG 知识层级关系与掌握度分布图 -->
   {#if points.length > 0}
@@ -811,6 +844,7 @@
         <li
           class="kp-item tile-card"
           class:is-highlight={isHighlight}
+          data-kp-id={row.kp.id}
           style="--depth: {Math.min(row.depth, 5)}"
         >
           <div class="kp-row">

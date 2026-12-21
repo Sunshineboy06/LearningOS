@@ -1,3 +1,110 @@
+<script module lang="ts">
+  import type { AppNotification } from '../lib';
+
+  function resolveReviewDueFallback(item: AppNotification): string {
+    if (item.dedupeKey?.startsWith('review_due_words:')) return '#/review?tab=words';
+    if (item.dedupeKey?.startsWith('review_due_cards:')) return '#/review?tab=cards';
+    const text = `${item.title ?? ''} ${item.message ?? ''}`;
+    if (text.includes('闪卡') || text.includes('卡片')) return '#/review?tab=cards';
+    return '#/review?tab=words';
+  }
+
+  function resolveFallbackByType(item: AppNotification): string {
+    switch (item.type) {
+      case 'review_due':
+        return resolveReviewDueFallback(item);
+      case 'task_due':
+        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}?tab=plan` : '#/spaces';
+      case 'exam_upcoming':
+        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}` : '#/spaces';
+      case 'budget_warning':
+      case 'system':
+        return '#/settings?tab=ai';
+      case 'backup_reminder':
+        return '#/settings?tab=backup';
+      case 'memory_candidate':
+        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}?tab=memory` : '#/spaces';
+      case 'sync_status':
+        return '#/settings?tab=account';
+      default:
+        return item.articleId
+          ? `#/read/${encodeURIComponent(item.articleId)}`
+          : item.spaceId
+            ? `#/spaces/${encodeURIComponent(item.spaceId)}`
+            : '#/reading';
+    }
+  }
+
+  function encodeQuery(pairs: Array<[string, string | undefined]>): string {
+    return pairs
+      .filter(([, v]) => Boolean(v?.trim()))
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v!.trim())}`)
+      .join('&');
+  }
+
+  function parseNotificationRoute(raw: string): { path: string; params: URLSearchParams } | null {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('#/') && !trimmed.startsWith('/')) return null;
+    if (/[\s{}[\]"]/.test(trimmed.split('?')[0] ?? '')) return null;
+    const withoutHash = trimmed.replace(/^#/, '');
+    const qIdx = withoutHash.indexOf('?');
+    const path = (qIdx >= 0 ? withoutHash.slice(0, qIdx) : withoutHash).replace(/\/+$/, '') || '/';
+    const query = qIdx >= 0 ? withoutHash.slice(qIdx + 1) : '';
+    return { path, params: new URLSearchParams(query) };
+  }
+
+  export function resolveNotificationRoute(item: AppNotification): string {
+    if (typeof item.actionRoute === 'string' && item.actionRoute.trim()) {
+      const parsed = parseNotificationRoute(item.actionRoute);
+      if (parsed) {
+        const { path, params } = parsed;
+
+        // Bare /review on legacy review_due alerts must not return bare #/review
+        if (path === '/review' && !params.get('tab') && item.type === 'review_due') {
+          return resolveReviewDueFallback(item);
+        }
+
+        // Legacy /spaces/<id>?tab=flashcards -> /review?tab=cards&space=<id>
+        if (path.startsWith('/spaces/') && params.get('tab') === 'flashcards') {
+          const spaceSeg = decodeURIComponent(path.slice('/spaces/'.length).split('/')[0] ?? '') || item.spaceId;
+          const card = params.get('card')?.trim();
+          const qs = encodeQuery([
+            ['tab', 'cards'],
+            ['space', spaceSeg],
+            ['card', card]
+          ]);
+          return `#/review?${qs}`;
+        }
+
+        // Legacy /spaces/<id>?tab=exams&wrong=<wid> -> /spaces/<id>?tab=wrongs&wrong=<wid>
+        if (path.startsWith('/spaces/') && params.get('tab') === 'exams' && params.get('wrong')) {
+          params.set('tab', 'wrongs');
+          return `#${path}?${encodeQuery([...params.entries()])}`;
+        }
+
+        // Dead /chat/<sessionId> -> redirect to article or space chat if known, else type fallback
+        if (path.startsWith('/chat/')) {
+          const sid = decodeURIComponent(path.slice('/chat/'.length).split('/')[0] ?? '');
+          if (sid && item.articleId) {
+            return `#/read/${encodeURIComponent(item.articleId)}?tab=chat&session=${encodeURIComponent(sid)}`;
+          }
+          if (sid && item.spaceId) {
+            return `#/spaces/${encodeURIComponent(item.spaceId)}?tab=chat&session=${encodeURIComponent(sid)}`;
+          }
+          return resolveFallbackByType(item);
+        }
+
+        // Never drop to Today (#/) when an explicit notification target exists
+        if (path !== '/') {
+          const qs = encodeQuery([...params.entries()]);
+          return `#${path}${qs ? `?${qs}` : ''}`;
+        }
+      }
+    }
+    return resolveFallbackByType(item);
+  }
+</script>
+
 <script lang="ts">
   import {
     dismissNotification,
@@ -6,7 +113,6 @@
     markNotificationRead,
     onNotificationsChanged,
     refreshNotifications,
-    type AppNotification,
     type NotificationLevel,
     type NotificationType
   } from '../lib';
@@ -122,32 +228,7 @@
   });
 
   function resolveRoute(item: AppNotification): string {
-    if (item.actionRoute) {
-      return item.actionRoute.startsWith('#') ? item.actionRoute : `#${item.actionRoute}`;
-    }
-    switch (item.type) {
-      case 'review_due':
-        return '#/review';
-      case 'task_due':
-        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}?tab=plan` : '#/spaces';
-      case 'exam_upcoming':
-        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}` : '#/spaces';
-      case 'budget_warning':
-      case 'system':
-        return '#/settings?tab=ai';
-      case 'backup_reminder':
-        return '#/settings?tab=backup';
-      case 'memory_candidate':
-        return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}?tab=memory` : '#/spaces';
-      case 'sync_status':
-        return '#/settings?tab=account';
-      default:
-        return item.articleId
-          ? `#/read/${encodeURIComponent(item.articleId)}`
-          : item.spaceId
-            ? `#/spaces/${encodeURIComponent(item.spaceId)}`
-            : '#/reading';
-    }
+    return resolveNotificationRoute(item);
   }
 
   function actionLabel(item: AppNotification): string {

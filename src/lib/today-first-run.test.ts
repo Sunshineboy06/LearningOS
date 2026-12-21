@@ -3,7 +3,7 @@ import { mount, unmount } from 'svelte';
 import TodayView from '../views/TodayView.svelte';
 import { finishOnboarding } from '../components/onboarding/onboarding';
 import {
-  createArticle, createSpace, createExamPlan, ensureSampleArticle, saveLastLearningLocation,
+  createArticle, createFlashcard, createSpace, createExamPlan, ensureSampleArticle, saveLastLearningLocation,
   saveWord, updateArticleMeta
 } from '../lib';
 import './study-fixture';
@@ -64,6 +64,26 @@ it('offers the word book after the first save while keeping reading first', asyn
     { articleId: 'sample', articleTitle: 'Reading', sentence: 'Review this.' });
   expect((await firstAction()).textContent).toContain('继续阅读');
   expect(document.body.textContent).toContain('查看词本');
+});
+
+it('shows English words and knowledge flashcards as separate due tasks', async () => {
+  finishOnboarding('read');
+  await saveWord({ word: 'review', forms: ['review'], senses: [], tags: [], oxford: false, collins: 0 },
+    { articleId: 'sample', articleTitle: 'Reading', sentence: 'Review this.' });
+  await createFlashcard({ front: '什么是条件概率？', back: 'P(B|A)=P(AB)/P(A)' });
+  view = mount(TodayView, { target: document.body, props });
+  await vi.waitFor(() => expect(document.body.textContent).toContain('待复习 1 个英语生词'));
+  expect(document.body.textContent).toContain('待复习 1 张知识闪卡');
+
+  const wordAction = [...document.querySelectorAll<HTMLButtonElement>('.action button')]
+    .find((node) => node.textContent?.includes('去背单词'))!;
+  wordAction.click();
+  expect(props.onGoReview).toHaveBeenCalled();
+
+  const cardAction = [...document.querySelectorAll<HTMLButtonElement>('.action button')]
+    .find((node) => node.textContent?.includes('复习闪卡'))!;
+  cardAction.click();
+  expect(props.onNavigate).toHaveBeenCalledWith('/review?tab=cards');
 });
 
 it('respects a manual completion even if the reader was closed near the top', async () => {

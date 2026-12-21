@@ -83,6 +83,23 @@
   });
   import { formatRelativeTime } from './components/format';
   import {
+    canonicalHash,
+    canReturnToSource,
+    currentSourceHash,
+    initNavigation,
+    isFlashcardReturnSource,
+    normalizeHashTarget,
+    parseHash,
+    replaceCurrentHash,
+    routeToHash,
+    routeToPathOnly,
+    syncNavigation,
+    type EnglishTab,
+    type FootprintsTab,
+    type Route,
+    type SettingsFocus
+  } from './components/navigation';
+  import {
     writeEnglishCoachHandoff,
     type EnglishCoachHandoff
   } from './components/english/coach/handoff';
@@ -92,212 +109,12 @@
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
 
-  type SettingsFocus = 'ai' | 'account' | 'backup' | 'trash' | 'reading' | 'bookmarklet' | 'local' | 'appearance' | 'about';
   type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
-  type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
-  type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
-  type Route =
-    | { name: 'today' }
-    | { name: 'library' }
-    | { name: 'read'; id: string; page?: number }
-    | { name: 'spaces'; create?: boolean }
-    | { name: 'space-detail'; id: string; tab?: string; mode?: 'sprint' }
-    | { name: 'lesson'; id: string }
-    | { name: 'english'; tab?: EnglishTab }
-    | { name: 'exam'; id?: string; create?: boolean }
-    | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string; memoryId?: string; spaceId?: string }
-    | { name: 'review'; tab?: 'words' | 'cards'; cardId?: string; spaceId?: string }
-    | { name: 'words' }
-    | { name: 'sites' }
-    | { name: 'notifications' }
-    | { name: 'search' }
-    | { name: 'convert' }
-    | { name: 'settings'; focus?: SettingsFocus }
-    | { name: 'import' }
-    | { name: 'privacy' }
-    | { name: 'glass-lab' };
-
   type LazyRouteName = Exclude<Route['name'], 'today'>;
-
-  const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>(['ai', 'account', 'backup', 'trash', 'reading', 'bookmarklet', 'local', 'appearance', 'about']);
-
-  function safeDecode(value: string): string {
-    try {
-      return decodeURIComponent(value);
-    } catch {
-      return value;
-    }
-  }
-
-  function parseSettingsFocus(raw: string | null): SettingsFocus | undefined {
-    if (!raw) return undefined;
-    const normalized = raw.trim().toLowerCase() as SettingsFocus;
-    return VALID_SETTINGS_FOCUS.has(normalized) ? normalized : undefined;
-  }
-
-  function parseHash(hash: string): Route {
-    const withoutHash = hash.replace(/^#/, '') || '/';
-    const qIndex = withoutHash.indexOf('?');
-    const rawPath = qIndex >= 0 ? withoutHash.slice(0, qIndex) : withoutHash;
-    const rawQuery = qIndex >= 0 ? withoutHash.slice(qIndex + 1) : '';
-    const params = new URLSearchParams(rawQuery);
-    const clean = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '') || '/';
-
-    if (clean === '/' || clean === '' || clean === '/home' || clean === '/today') {
-      return { name: 'today' };
-    }
-    if (clean === '/reading' || clean === '/library') {
-      return { name: 'library' };
-    }
-    if (clean.startsWith('/read/')) {
-      const id = safeDecode(clean.slice('/read/'.length)).split('/')[0];
-      if (id) {
-        const rawPage = params.get('page');
-        const parsedPage = rawPage ? Number(rawPage) : NaN;
-        const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : undefined;
-        return page ? { name: 'read', id, page } : { name: 'read', id };
-      }
-    }
-    if (clean === '/spaces') return { name: 'spaces', create: params.has('new') };
-    if (clean.startsWith('/spaces/')) {
-      const id = safeDecode(clean.slice('/spaces/'.length)).split('/')[0];
-      // Older search results address a lesson as /spaces/<course>?tab=lessons&lesson=<id>.
-      const lessonParam = params.get('lesson')?.trim();
-      if (id && lessonParam) return { name: 'lesson', id: lessonParam };
-      if (id) {
-        const tab = params.get('tab')?.trim() || undefined;
-        const mode = params.get('mode')?.trim().toLowerCase() === 'sprint' ? 'sprint' : undefined;
-        if (tab === 'memory') return {name:'footprints',tab:'memory',spaceId:id};
-        if (tab && mode) return { name: 'space-detail', id, tab, mode };
-        if (tab) return { name: 'space-detail', id, tab };
-        if (mode) return { name: 'space-detail', id, mode };
-        return { name: 'space-detail', id };
-      }
-    }
-    if (clean.startsWith('/lessons/')) {
-      const id = safeDecode(clean.slice('/lessons/'.length)).split('/')[0];
-      if (id) return { name: 'lesson', id };
-    }
-    if (clean === '/english') {
-      const tab = params.get('tab');
-      return tab === 'writing' || tab === 'translate' || tab === 'speaking' || tab === 'listening' || tab === 'expressions'
-        ? { name: 'english', tab }
-        : { name: 'english' };
-    }
-    if (clean === '/exam') return params.has('new') ? { name: 'exam', create: true } : { name: 'exam' };
-    if (clean.startsWith('/exam/')) {
-      const id = safeDecode(clean.slice('/exam/'.length)).split('/')[0];
-      if (id) return { name: 'exam', id };
-    }
-    if (clean === '/footprints') {
-      const tab = params.get('tab');
-      const inquiryId = params.get('inquiry') || undefined;
-      const memoryId = params.get('memory') || undefined;
-      const noteId = params.get('note') || undefined;
-      const parsedTab: FootprintsTab | undefined =
-        tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' || tab === 'timeline' || tab === 'stats' ? tab : undefined;
-      return {
-        name: 'footprints', ...(parsedTab ? { tab: parsedTab } : {}), ...(inquiryId ? { inquiryId } : {}),
-        ...(memoryId ? { memoryId } : {}), ...(noteId ? { noteId } : {}), spaceId: params.get('space') || undefined
-      };
-    }
-    if (clean.startsWith('/footprints/notes/')) {
-      const noteId = safeDecode(clean.slice('/footprints/notes/'.length)).split('/')[0];
-      if (noteId) return { name: 'footprints', tab: 'notes', noteId };
-    }
-    if (clean === '/review') {
-      const tab = params.get('tab');
-      if (tab === 'cards' && params.get('card')) {
-        return { name: 'review', tab, cardId: params.get('card')!, spaceId: params.get('space') || undefined };
-      }
-      return tab === 'words' || tab === 'cards' ? { name: 'review', tab } : { name: 'review' };
-    }
-    if (clean === '/words') return { name: 'words' };
-    if (clean === '/sites') return { name: 'sites' };
-    if (clean === '/timeline') return { name: 'footprints', tab:'timeline' };
-    // B6: the statistics page moved into 足迹 › 成长 › 学习数据; old links land there.
-    if (clean === '/analytics') return { name: 'footprints', tab: 'stats' };
-    if (clean === '/notifications') return { name: 'notifications' };
-    if (clean === '/search') return { name: 'search' };
-    if (clean === '/convert') return { name: 'convert' };
-    if (clean === '/settings') {
-      const focus = parseSettingsFocus(params.get('tab') ?? params.get('focus'));
-      return focus ? { name: 'settings', focus } : { name: 'settings' };
-    }
-    if (clean === '/import') return { name: 'import' };
-    if (clean === '/privacy') return { name: 'privacy' };
-    if (clean === '/lab/glass') return { name: 'glass-lab' };
-
-    return { name: 'today' };
-  }
-
-  // F1: the old statistics address now lives at 足迹 › 成长 › 学习数据. Rewrite the bar in
-  // place (no new history entry) so the address matches what is on screen.
-  function canonicalHash(hash: string): string {
-    const withoutHash = hash.replace(/^#/, '');
-    const path = (withoutHash.split('?')[0] || '/').replace(/\/+$/, '') || '/';
-    return path === '/analytics' ? '#/footprints?tab=stats' : hash;
-  }
-
-  function replaceLegacyHash(): void {
-    const target = canonicalHash(window.location.hash);
-    if (target !== window.location.hash) history.replaceState(null, '', target);
-  }
-
-  function routeToHash(r: Route): string {
-    if (r.name === 'today') return '/';
-    if (r.name === 'library') return '/reading';
-    if (r.name === 'review' && r.cardId) {
-      const params = new URLSearchParams({ tab: 'cards', card: r.cardId });
-      if (r.spaceId) params.set('space', r.spaceId);
-      return `/review?${params}`;
-    }
-    if (r.name === 'review' && r.tab) return `/review?tab=${r.tab}`;
-    if (r.name === 'read') {
-      const base = `/read/${encodeURIComponent(r.id)}`;
-      return r.page && r.page > 1 ? `${base}?page=${r.page}` : base;
-    }
-    if (r.name === 'spaces') return '/spaces';
-    if (r.name === 'space-detail') {
-      const base = `/spaces/${encodeURIComponent(r.id)}`;
-      const params = new URLSearchParams();
-      if (r.tab) params.set('tab', r.tab);
-      if (r.mode) params.set('mode', r.mode);
-      const query = params.toString();
-      return query ? `${base}?${query}` : base;
-    }
-    if (r.name === 'settings') {
-      return r.focus ? `/settings?tab=${r.focus}` : '/settings';
-    }
-    if (r.name === 'glass-lab') return '/lab/glass';
-    if (r.name === 'lesson') return `/lessons/${encodeURIComponent(r.id)}`;
-    if (r.name === 'english') return r.tab ? `/english?tab=${r.tab}` : '/english';
-    if (r.name === 'exam') return r.id ? `/exam/${encodeURIComponent(r.id)}` : '/exam';
-    if (r.name === 'footprints') {
-      const params = new URLSearchParams();
-      if (r.tab && r.tab !== 'questions') params.set('tab', r.tab);
-      if (r.inquiryId) params.set('inquiry', r.inquiryId);
-      if (r.spaceId) params.set('space', r.spaceId);
-      if (r.memoryId) params.set('memory', r.memoryId);
-      if (r.noteId) params.set('note', r.noteId);
-      const query = params.toString();
-      return query ? `/footprints?${query}` : '/footprints';
-    }
-    return `/${r.name}`;
-  }
-
-  function routeToPathOnly(r: Route): string {
-    if (r.name === 'today') return '/';
-    if (r.name === 'library') return '/reading';
-    if (r.name === 'read') return `/read/${encodeURIComponent(r.id)}`;
-    if (r.name === 'space-detail') return `/spaces/${encodeURIComponent(r.id)}`;
-    if (r.name === 'lesson') return `/lessons/${encodeURIComponent(r.id)}`;
-    if (r.name === 'exam' && r.id) return `/exam/${encodeURIComponent(r.id)}`;
-    return `/${r.name}`;
-  }
 
   function routeSection(r: Route): SectionKey | null {
     if (r.name === 'today') return 'today';
+    if (r.name === 'review' && r.tab === 'cards') return 'spaces';
     if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'review' || r.name === 'english') return 'english';
     if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
     if (r.name === 'exam') return 'exam';
@@ -328,7 +145,7 @@
       case 'footprints':
         return '足迹';
       case 'review':
-        return '背单词';
+        return r.tab === 'cards' ? '知识闪卡' : '背单词';
       case 'words':
         return '英语词本';
       case 'sites':
@@ -350,36 +167,50 @@
     }
   }
 
-  function normalizeHashTarget(hashPath: string): string {
-    const trimmed = hashPath.trim();
-    if (!trimmed || trimmed === '#') return '#/';
-    if (trimmed.startsWith('#/')) return trimmed;
-    if (trimmed.startsWith('#')) return `#/${trimmed.slice(1)}`;
-    if (trimmed.startsWith('/')) return `#${trimmed}`;
-    return `#/${trimmed}`;
-  }
-
-  const initialRoute = parseHash(typeof window !== 'undefined' ? window.location.hash : '#/');
+  const rawInitialHash =
+    typeof window !== 'undefined' && window.location.hash ? window.location.hash : '#/';
+  const initialNavEntry = initNavigation(rawInitialHash);
+  const initialCanonicalHash = canonicalHash(rawInitialHash);
+  if (initialCanonicalHash !== rawInitialHash) replaceCurrentHash(initialCanonicalHash);
+  const initialRoute = parseHash(initialCanonicalHash);
 
   let route = $state<Route>(initialRoute);
+  let navFromHash = $state<string | null>(initialNavEntry.from ?? null);
 
   function readerSource(source: Route) {
-    const labels: Partial<Record<Route['name'], string>> = {
-      'space-detail': '课程', lesson: '课堂', review: '复习', words: '词本', today: '今天',
-      english: '英语训练', exam: '备考', footprints: '足迹', search: '检索'
-    };
-    const label = labels[source.name];
+    let label: string | undefined;
+    if (source.name === 'review') label = '复习';
+    else if (source.name === 'footprints' && source.tab === 'timeline') label = '时间线';
+    else {
+      const labels: Partial<Record<Route['name'], string>> = {
+        spaces: '课程',
+        'space-detail': '课程',
+        lesson: '课堂',
+        words: '词本',
+        today: '今天',
+        english: '英语训练',
+        exam: '备考',
+        footprints: '足迹',
+        search: '检索',
+        library: '书架',
+        sites: '发现'
+      };
+      label = labels[source.name];
+    }
     return label ? { label, hash: routeToHash(source) } : { label: '书架', hash: '/reading' };
   }
 
-  // Keep the origin on this history entry only. Pasted links retain direct-reader behavior.
-  const savedOrigin = initialRoute.name === 'read' && history.state?.article === initialRoute.id
-    && typeof history.state?.readerFrom === 'string' ? history.state.readerFrom : null;
-  let readerOrigin = $state(savedOrigin ? readerSource(parseHash('#' + savedOrigin)) : { label: '书架', hash: '/reading' });
-  let directReader = $state(initialRoute.name === 'read' && !savedOrigin);
+  // The reader talks about the entry it came from; direct links keep bookshelf fallback behavior.
+  let readerOrigin = $state(
+    initialRoute.name === 'read' && initialNavEntry.from
+      ? readerSource(parseHash(initialNavEntry.from))
+      : { label: '书架', hash: '/reading' }
+  );
+  let directReader = $state(initialRoute.name === 'read' && !initialNavEntry.from);
   let aiSetupOpen = $state(false);
   let privacyBackHash = $state('/settings');
-  let dueTotal = $state(0);
+  let wordsDueTotal = $state(0);
+  let cardsDueTotal = $state(0);
   let unreadAlerts = $state(0);
   let settingsFocus = $state<SettingsFocus | null>(
     initialRoute.name === 'settings' ? (initialRoute.focus ?? null) : null
@@ -636,6 +467,22 @@
   let activeSpaceMode = $derived(route.name === 'space-detail' ? route.mode : undefined);
   let activeArticleId = $derived(route.name === 'read' ? route.id : '');
   let activeArticlePage = $derived(route.name === 'read' ? route.page : undefined);
+  let currentSourceRoute = $derived(navFromHash ? parseHash(navFromHash) : null);
+  let examReturnCourse = $derived.by(() => {
+    if (route.name !== 'exam' || !route.id) return null;
+    const source = currentSourceRoute;
+    if (!source || source.name !== 'space-detail') return null;
+    return {
+      spaceId: source.id,
+      ...(source.tab ? { tab: source.tab } : {})
+    };
+  });
+  let lessonReturnExamId = $derived.by(() => {
+    if (route.name !== 'lesson') return null;
+    const source = currentSourceRoute;
+    if (!source || source.name !== 'exam' || !source.id) return null;
+    return source.id;
+  });
 
   let syncIndicator = $derived.by(() => {
     if (!accountUser) return null;
@@ -687,8 +534,8 @@
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
   let LoadedSpaceDetail = $state<typeof import('./views/SpaceDetailView.svelte').default | null>(null);
-  let LoadedFlashcards = $state<typeof import('./views/FlashcardReviewView.svelte').default | null>(null);
   let LoadedReview = $state<typeof import('./views/VocabView.svelte').default | null>(null);
+  let LoadedFlashcards = $state<typeof import('./views/FlashcardReviewView.svelte').default | null>(null);
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
   let LoadedNotifications = $state<typeof import('./views/NotificationsView.svelte').default | null>(null);
@@ -767,12 +614,15 @@
         case 'space-detail':
           LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
           break;
-        case 'review':
-          [LoadedReview, LoadedFlashcards] = await Promise.all([
-            import('./views/VocabView.svelte').then((m) => m.default),
-            import('./views/FlashcardReviewView.svelte').then((m) => m.default)
+        case 'review': {
+          const [vocab, flashcards] = await Promise.all([
+            import('./views/VocabView.svelte'),
+            import('./views/FlashcardReviewView.svelte')
           ]);
+          LoadedReview = vocab.default;
+          LoadedFlashcards = flashcards.default;
           break;
+        }
         case 'words':
           LoadedWords = (await import('./views/WordsView.svelte')).default;
           break;
@@ -829,7 +679,8 @@
   async function refreshNavCounts() {
     try {
       const [wordsDue, flashcardsDue] = await Promise.all([dueCount(), dueFlashcardCount()]);
-      dueTotal = wordsDue + flashcardsDue;
+      wordsDueTotal = wordsDue;
+      cardsDueTotal = flashcardsDue;
     } catch {
       // Keep last known count on transient DB errors
     }
@@ -885,22 +736,18 @@
 
   let activeTransition: ViewTransitionHandle | null = null;
 
-  let cardHasStudyOrigin = false;
-
   function commitRoute(next: Route) {
-    cardHasStudyOrigin = next.name === 'review' && !!next.cardId &&
-      (route.name === 'lesson' || route.name === 'exam' || route.name === 'space-detail');
     moreDialog?.close();
     aiSetupOpen = false;
+    navFromHash = currentSourceHash();
     if (next.name === 'read') {
-      const source = history.state?.article === next.id ? history.state.readerFrom : null;
-      if (typeof source === 'string') readerOrigin = readerSource(parseHash('#' + source));
-      else if (route.name !== 'read') readerOrigin = readerSource(route);
-      directReader = false;
-      try {
-        history.replaceState({ ...history.state, article: next.id, readerFrom: readerOrigin.hash }, '');
-      } catch {
-        // Restricted webviews can still navigate using the in-memory origin.
+      const source = navFromHash;
+      if (source) {
+        readerOrigin = readerSource(parseHash(source));
+        directReader = false;
+      } else {
+        readerOrigin = { label: '书架', hash: '/reading' };
+        directReader = true;
       }
     }
     if (route.name !== 'privacy' && next.name === 'privacy') {
@@ -963,6 +810,74 @@
     commitRoute(next);
   }
 
+  /**
+   * Return to the recorded source only when the previous history entry is confirmed to be it;
+   * otherwise replace the current entry with a valid parent (never push a fake "back" item).
+   */
+  function returnToSource(fallbackHash: string, expected?: (sourceHash: string) => boolean): void {
+    if (canReturnToSource(expected)) {
+      history.back();
+      return;
+    }
+    const normalized = normalizeHashTarget(fallbackHash);
+    replaceCurrentHash(normalized, { clearSource: true });
+    navFromHash = null;
+    void applyRoute(parseHash(normalized));
+  }
+
+  function leaveFlashcards() {
+    const spaceId = route.name === 'review' ? route.spaceId : undefined;
+    const fallback = spaceId
+      ? `/spaces/${encodeURIComponent(spaceId)}?tab=knowledge`
+      : '/spaces';
+    returnToSource(fallback, isFlashcardReturnSource);
+  }
+
+  function handleReaderBack() {
+    if (route.name !== 'read') return;
+    returnToSource(readerOrigin.hash || '/reading');
+  }
+
+  function handleDirectReaderBack(spaceId: string) {
+    returnToSource(`/spaces/${encodeURIComponent(spaceId)}?tab=materials`);
+  }
+
+  function handleReturnExam() {
+    const source = currentSourceHash();
+    if (source) {
+      const parsed = parseHash(source);
+      if (parsed.name === 'exam') {
+        returnToSource(source, (hash) => parseHash(hash).name === 'exam');
+        return;
+      }
+    }
+    returnToSource('/exam');
+  }
+
+  function handleReturnCourse() {
+    const source = currentSourceHash();
+    if (source) {
+      const parsed = parseHash(source);
+      if (parsed.name === 'space-detail') {
+        returnToSource(source, (hash) => parseHash(hash).name === 'space-detail');
+        return;
+      }
+    }
+    returnToSource('/spaces');
+  }
+
+  function handleReviewTabChange(nextTab: 'learn' | 'words' | 'books') {
+    if (route.name !== 'review') return;
+    const nextRoute: Route = {
+      name: 'review',
+      tab: nextTab,
+      ...(route.spaceId ? { spaceId: route.spaceId } : {})
+    };
+    const targetHash = `#${routeToHash(nextRoute)}`;
+    if (window.location.hash !== targetHash) replaceCurrentHash(targetHash);
+    route = nextRoute;
+  }
+
   function navigate(hashPath: string) {
     const targetHash = normalizeHashTarget(hashPath);
     if (window.location.hash === targetHash) {
@@ -991,6 +906,16 @@
     navigate(query ? `${base}?${query}` : base);
   }
 
+  function openLessonFromSpace(id: string) {
+    const mode = route.name === 'space-detail' ? route.mode : undefined;
+    navigate(`/lessons/${encodeURIComponent(id)}${mode === 'sprint' ? '?mode=sprint' : ''}`);
+  }
+
+  function backToLessonCourse(spaceId: string) {
+    const mode = route.name === 'lesson' ? route.mode : undefined;
+    openSpace(spaceId, 'lessons', mode);
+  }
+
   function goToSettings(focus?: SettingsFocus) {
     if (focus === 'ai' && route.name !== 'settings') {
       const origin = route;
@@ -1014,7 +939,8 @@
     const query = params.toString();
     const targetHash = `#/spaces/${encodeURIComponent(spaceId)}${query ? `?${query}` : ''}`;
     if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, '', targetHash);
+      replaceCurrentHash(targetHash);
+      navFromHash = currentSourceHash();
     }
     if (route.name === 'space-detail' && route.id === spaceId) {
       route = {
@@ -1103,13 +1029,20 @@
     'spaces', 'space-detail', 'english', 'library', 'sites', 'words', 'review',
     'exam', 'footprints', 'search', 'settings', 'notifications'
   ]);
-  let showPageBand = $derived(BAND_ROUTES.has(route.name));
+  let showPageBand = $derived(
+    BAND_ROUTES.has(route.name) && !(route.name === 'review' && route.tab === 'cards')
+  );
 
   function warm(name: Route['name']) {
     if (name !== 'today') void preloadView(name);
   }
 
-  let dueBadgeText = $derived(dueTotal > 0 ? (dueTotal > 99 ? '99+' : String(dueTotal)) : null);
+  let wordsDueBadgeText = $derived(
+    wordsDueTotal > 0 ? (wordsDueTotal > 99 ? '99+' : String(wordsDueTotal)) : null
+  );
+  let cardsDueBadgeText = $derived(
+    cardsDueTotal > 0 ? (cardsDueTotal > 99 ? '99+' : String(cardsDueTotal)) : null
+  );
   let alertBadgeText = $derived(
     unreadAlerts > 0 ? (unreadAlerts > 99 ? '99+' : String(unreadAlerts)) : null
   );
@@ -1127,7 +1060,6 @@
     if ('scrollRestoration' in history) {
       history.scrollRestoration = 'manual';
     }
-    replaceLegacyHash();
 
     let alive = true;
     void ensureSampleArticle()
@@ -1214,8 +1146,15 @@
     }, 30_000);
 
     const onHashChange = () => {
-      replaceLegacyHash();
-      void applyRoute(parseHash(window.location.hash));
+      const entry = syncNavigation(window.location.hash);
+      navFromHash = entry.from ?? null;
+      let hash = window.location.hash || '#/';
+      const target = canonicalHash(hash);
+      if (target !== hash) {
+        replaceCurrentHash(target);
+        hash = target;
+      }
+      void applyRoute(parseHash(hash));
     };
 
     const onGlobalKeydown = (e: KeyboardEvent) => {
@@ -1421,6 +1360,8 @@
             <a class="destination" href={item.hash} aria-current={currentSection === item.section ? 'page' : undefined}
               onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
               <Icon name={item.icon} size={18} />{item.label}
+              {#if item.name === 'spaces' && cardsDueBadgeText}<b>{cardsDueBadgeText}</b>{/if}
+              {#if item.name === 'library' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
             </a>
           {/each}
         </div>
@@ -1429,7 +1370,6 @@
             <a class="destination" href={item.hash} aria-current={item.name === route.name ? 'page' : undefined}
               onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
               <Icon name={item.icon} size={16} />{item.label}
-              {#if item.name === 'review' && dueBadgeText}<b>{dueBadgeText}</b>{/if}
             </a>
           {/each}
         </div>
@@ -1488,7 +1428,7 @@
         onOpenArticle={openArticle}
         onOpenSpace={openSpace}
         onNavigate={navigate}
-        onGoReview={() => navigate('/review')}
+        onGoReview={() => navigate('/review?tab=words')}
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSpaces={() => void preloadView('spaces')}
@@ -1497,7 +1437,7 @@
       <LoadedLibrary
         onOpenArticle={openArticle}
         onOpenSpace={openSpace}
-        onGoReview={() => navigate('/review')}
+        onGoReview={() => navigate('/review?tab=words')}
         onGoSettings={goToSettings}
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
@@ -1507,44 +1447,56 @@
       <LoadedReader
         articleId={activeArticleId}
         initialPage={activeArticlePage}
+        initialTab={route.tab}
+        chatSessionId={route.sessionId}
         backLabel={readerOrigin.label}
         direct={directReader}
-        onBack={() => navigate(readerOrigin.hash)}
+        onBack={handleReaderBack}
+        onDirectBack={handleDirectReaderBack}
         onGoSettings={goToSettings}
         onOpenSpace={openSpace}
         onFocusModeChange={(on: boolean) => (readerFocusMode = on)}
         onOpenEnglishPractice={openEnglishPractice}
       />
     {:else if route.name === 'spaces' && LoadedSpaces}
-      <LoadedSpaces onGoCards={() => navigate('/review?tab=cards')} onOpenSpace={openSpace} create={route.create} />
+      <LoadedSpaces
+        onGoCards={(spaceId?: string) =>
+          navigate(spaceId ? `/review?tab=cards&space=${encodeURIComponent(spaceId)}` : '/review?tab=cards')}
+        onOpenSpace={openSpace}
+        create={route.create}
+      />
     {:else if route.name === 'space-detail' && LoadedSpaceDetail}
       <LoadedSpaceDetail
         spaceId={activeSpaceId}
         initialTab={activeSpaceTab}
         initialMode={activeSpaceMode}
+        initialWrongId={route.wrongId}
+        initialQuestionId={route.questionId}
+        initialKpId={route.kpId}
+        chatSessionId={route.chatSessionId}
         onBack={() => navigate('/spaces')}
         onOpenArticle={openArticle}
         onGoSettings={goToSettings}
-        onGoReview={() => navigate('/review?tab=cards')}
+        onGoReview={() => navigate(`/review?tab=cards&space=${encodeURIComponent(activeSpaceId)}`)}
         onTabChange={(tab: string) => handleSpaceTabChange(activeSpaceId, tab)}
         onModeChange={(mode) => handleSpaceModeChange(activeSpaceId, mode)}
-        onOpenLesson={(id: string) => navigate(`/lessons/${encodeURIComponent(id)}`)}
+        onOpenLesson={openLessonFromSpace}
       />
-    {:else if route.name === 'review' && route.cardId && LoadedFlashcards}
+    {:else if route.name === 'review' && route.tab === 'cards' && LoadedFlashcards}
       <LoadedFlashcards
         spaceId={route.spaceId}
         cardId={route.cardId}
         onOpenArticle={openArticle}
-        onGoBack={() => cardHasStudyOrigin ? history.back() : navigate('/review?tab=cards')}
+        onGoBack={leaveFlashcards}
         onReviewed={() => {
           void refreshNavCounts();
           scheduleAlertRefresh();
         }}
       />
-    {:else if route.name === 'review' && LoadedReview}
+    {:else if route.name === 'review' && route.tab !== 'cards' && LoadedReview}
       <LoadedReview
-        tab={route.tab}
-        onSwitch={(tab) => navigate(tab === 'all' ? '/review' : `/review?tab=${tab}`)}
+        tab={route.tab === 'words' ? 'words' : route.tab === 'books' ? 'books' : 'learn'}
+        onTabChange={handleReviewTabChange}
         onOpenArticle={openArticle}
         onGoLibrary={() => navigate('/reading')}
         onReviewed={() => {
@@ -1553,7 +1505,7 @@
         }}
       />
     {:else if route.name === 'words' && LoadedWords}
-      <LoadedWords onOpenArticle={(id) => openArticle(id)} />
+      <LoadedWords initialQuery={route.q} onOpenArticle={(id) => openArticle(id)} />
     {:else if route.name === 'sites' && LoadedSites}
       <LoadedSites />
     {:else if route.name === 'notifications' && LoadedNotifications}
@@ -1562,7 +1514,13 @@
         onUpdated={() => void refreshAlerts(false)}
       />
     {:else if route.name === 'search' && LoadedSearch}
-      <LoadedSearch onNavigate={navigate} />
+      <LoadedSearch
+        initialQuery={route.q}
+        initialMode={route.mode}
+        initialSpaceId={route.spaceId}
+        initialTypes={route.types}
+        onNavigate={navigate}
+      />
     {:else if route.name === 'convert' && LoadedConvert}
       <LoadedConvert onOpenArticle={openArticle} onOpenSpace={openSpace} />
     {:else if route.name === 'settings' && LoadedSettings}
@@ -1586,7 +1544,11 @@
       {#key route.id}
         <LoadedLesson
           lessonId={route.id}
-          onBack={(spaceId: string) => openSpace(spaceId, 'lessons')}
+          chatSessionId={route.chatSessionId}
+          mode={route.mode}
+          returnExamId={lessonReturnExamId}
+          onReturnExam={handleReturnExam}
+          onBack={backToLessonCourse}
           onOpenArticle={openArticle}
           onGoSettings={goToSettings}
           onNavigate={navigate}
@@ -1603,6 +1565,9 @@
       <LoadedExam
         planId={route.id}
         create={route.create}
+        chatSessionId={route.chatSessionId}
+        returnCourse={examReturnCourse}
+        onReturnCourse={handleReturnCourse}
         onNavigate={navigate}
         onOpenArticle={openArticle}
         onOpenSpace={openSpace}
@@ -1828,7 +1793,6 @@
       {#each utilityNav as item}
         <a class="destination" href={item.hash} onclick={() => moreDialog.close()}>
           <Icon name={item.icon} />{item.label}
-          {#if item.name === 'review' && dueBadgeText}<b>{dueBadgeText}</b>{/if}
         </a>
       {/each}
     </div>
@@ -1855,6 +1819,11 @@
       >
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
+          {#if item.name === 'spaces' && cardsDueBadgeText}
+            <span class="tab-badge is-due">{cardsDueBadgeText}</span>
+          {:else if item.name === 'library' && wordsDueBadgeText}
+            <span class="tab-badge is-due">{wordsDueBadgeText}</span>
+          {/if}
         </span>
         <span class="tab-label">{item.label}</span>
       </a>
@@ -1869,9 +1838,7 @@
     >
       <span class="tab-icon-wrap">
         <Icon name="more" size={19} />
-        {#if dueBadgeText}
-          <span class="tab-badge is-due">{dueBadgeText}</span>
-        {:else if unreadAlerts > 0}
+        {#if unreadAlerts > 0}
           <span class="tab-dot" aria-hidden="true"></span>
         {/if}
       </span>

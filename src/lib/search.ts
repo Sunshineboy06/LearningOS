@@ -4,6 +4,8 @@ import type {
   ArticleSummary,
   BankQuestion,
   ChatSession,
+  ExamPlan,
+  Lesson,
   SearchHit,
   SearchHitType,
   SearchMode,
@@ -25,6 +27,8 @@ interface SearchCandidate {
   body: string;
   spaceId?: string;
   articleId?: string;
+  lessonId?: string;
+  examPlanId?: string;
   page?: number;
   route: string;
   updatedAt?: number;
@@ -232,11 +236,15 @@ async function collectCandidates(
       if (type === 'lesson' && !activeSpaceIds.has(row.spaceId ?? '')) continue;
       if (row.deletedAt !== undefined || (spaceId && row.spaceId !== spaceId)) continue;
       const hit = 'text' in row
-        ? { title: row.text, body: row.tags?.join(' ') ?? '', route: `/footprints?inquiry=${row.id}` }
+        ? { title: row.text, body: row.tags?.join(' ') ?? '', route: `/footprints?inquiry=${encodeURIComponent(row.id)}` }
         : 'markdown' in row
-          ? { title: row.title, body: row.markdown, route: `/footprints/notes/${row.id}` }
-          : { title: row.title, body: row.notesMarkdown ?? row.draftMarkdown ?? '',
-              route: `/spaces/${row.spaceId}?tab=lessons&lesson=${row.id}` };
+          ? { title: row.title, body: row.markdown, route: `/footprints/notes/${encodeURIComponent(row.id)}` }
+          : {
+              title: row.title,
+              body: row.notesMarkdown ?? row.draftMarkdown ?? '',
+              lessonId: row.id,
+              route: `/spaces/${encodeURIComponent(row.spaceId ?? '')}?tab=lessons&lesson=${encodeURIComponent(row.id)}`
+            };
       candidates.push({ id: type + ':' + row.id, type, spaceId: row.spaceId, updatedAt: row.updatedAt, ...hit });
     }
   }
@@ -264,7 +272,7 @@ async function collectCandidates(
         title: sp.name,
         body: [sp.description, sp.category, ...forCourse(sp).map(p => [p.title,p.date,p.time,p.scopeText,p.targetScore].join(' '))].filter(Boolean).join(' '),
         spaceId: sp.id,
-        route: `#/spaces/${sp.id}`,
+        route: `#/spaces/${encodeURIComponent(sp.id)}`,
         updatedAt: sp.updatedAt
       });
     }
@@ -285,7 +293,7 @@ async function collectCandidates(
         body: [summary.source ?? '', summary.siteName ?? '', blocksText].filter(Boolean).join(' '),
         spaceId: summary.spaceId,
         articleId: summary.id,
-        route: `#/read/${summary.id}`,
+        route: `#/read/${encodeURIComponent(summary.id)}`,
         updatedAt: summary.updatedAt
       });
     }
@@ -305,7 +313,7 @@ async function collectCandidates(
         spaceId: summary.spaceId,
         articleId: p.articleId,
         page: p.page,
-        route: `#/read/${p.articleId}?page=${p.page}`,
+        route: `#/read/${encodeURIComponent(p.articleId)}?page=${p.page}`,
         updatedAt: summary.updatedAt
       });
     }
@@ -327,7 +335,7 @@ async function collectCandidates(
         spaceId: effectiveSpaceId,
         articleId: c.articleId,
         page: c.page,
-        route: `#/read/${c.articleId}${c.page ? `?page=${c.page}` : ''}`,
+        route: `#/read/${encodeURIComponent(c.articleId)}${c.page ? `?page=${c.page}` : ''}`,
         updatedAt: c.updatedAt ?? c.createdAt
       });
     }
@@ -344,7 +352,7 @@ async function collectCandidates(
         title: kp.name,
         body: kp.description,
         spaceId: kp.spaceId,
-        route: `#/spaces/${kp.spaceId}?tab=knowledge&kp=${kp.id}`,
+        route: `#/spaces/${encodeURIComponent(kp.spaceId)}?tab=knowledge&kp=${encodeURIComponent(kp.id)}`,
         updatedAt: kp.updatedAt
       });
     }
@@ -355,6 +363,10 @@ async function collectCandidates(
       (f) => !f.deletedAt && (!f.spaceId || activeSpaceIds.has(f.spaceId)) && (!spaceId || f.spaceId === spaceId)
     );
     for (const fc of cards) {
+      const cardParam = `card=${encodeURIComponent(fc.id)}`;
+      const route = fc.spaceId
+        ? `#/review?tab=cards&space=${encodeURIComponent(fc.spaceId)}&${cardParam}`
+        : `#/review?tab=cards&${cardParam}`;
       candidates.push({
         id: `flashcard:${fc.id}`,
         type: 'flashcard',
@@ -363,7 +375,7 @@ async function collectCandidates(
         spaceId: fc.spaceId,
         articleId: fc.articleId,
         page: fc.page,
-        route: fc.spaceId ? `#/spaces/${fc.spaceId}?tab=flashcards` : '#/review',
+        route,
         updatedAt: fc.updatedAt
       });
     }
@@ -372,6 +384,7 @@ async function collectCandidates(
   if (typeSet.has('word')) {
     const words = await db.words.toArray();
     for (const w of words) {
+      if (!w.word?.trim()) continue;
       if (spaceId) {
         const belongsToSpace = w.contexts.some((ctx) => articleMap.get(ctx.articleId)?.spaceId === spaceId);
         if (!belongsToSpace) continue;
@@ -390,29 +403,82 @@ async function collectCandidates(
   }
 
   if (typeSet.has('chat')) {
-    const [sessions, messages] = await Promise.all([
+    const [sessions, messages, lessons, examPlans] = await Promise.all([
       db.chatSessions.toArray(),
-      db.chatMessages.toArray()
+      db.chatMessages.toArray(),
+      db.lessons.toArray(),
+      db.examPlans.toArray()
     ]);
     const sessionMap = new Map<string, ChatSession>(sessions.map((s) => [s.id, s]));
+    const activeLessonMap = new Map<string, Lesson>(
+      lessons
+        .filter((l) => l.deletedAt === undefined && activeSpaceIds.has(l.spaceId))
+        .map((l) => [l.id, l])
+    );
+    const activeExamPlanMap = new Map<string, ExamPlan>(
+      examPlans
+        .filter(
+          (ep) =>
+            ep.deletedAt === undefined &&
+            (ep.spaceIds.length === 0 || ep.spaceIds.some((sid) => activeSpaceIds.has(sid)))
+        )
+        .map((ep) => [ep.id, ep])
+    );
+
     for (const msg of messages) {
       const session = sessionMap.get(msg.sessionId);
-      if (session?.articleId && !articleMap.has(session.articleId)) continue;
-      const effectiveSpaceId = session?.spaceId ?? (session?.articleId ? articleMap.get(session.articleId)?.spaceId : undefined);
-      if (effectiveSpaceId && !activeSpaceIds.has(effectiveSpaceId)) continue;
-      if (spaceId && effectiveSpaceId !== spaceId) continue;
-      const route = session?.articleId
-        ? `#/read/${session.articleId}?tab=chat&session=${session.id}`
-        : effectiveSpaceId
-          ? `#/spaces/${effectiveSpaceId}?tab=chat&session=${msg.sessionId}`
-          : `#/chat/${msg.sessionId}`;
+      if (!session) continue;
+
+      let effectiveSpaceId: string | undefined;
+      let route: string | null = null;
+      let matchedLessonId: string | undefined;
+      let matchedExamPlanId: string | undefined;
+      let matchedArticleId: string | undefined;
+
+      if (session.articleId) {
+        const article = articleMap.get(session.articleId);
+        if (!article) continue;
+        if (session.spaceId && article.spaceId && session.spaceId !== article.spaceId) continue;
+        effectiveSpaceId = session.spaceId ?? article.spaceId;
+        if (effectiveSpaceId && !activeSpaceIds.has(effectiveSpaceId)) continue;
+        if (spaceId && effectiveSpaceId !== spaceId) continue;
+        matchedArticleId = session.articleId;
+        route = `#/read/${encodeURIComponent(session.articleId)}?tab=chat&session=${encodeURIComponent(session.id)}`;
+      } else if (session.lessonId) {
+        const lesson = activeLessonMap.get(session.lessonId);
+        if (!lesson) continue;
+        if (session.spaceId && lesson.spaceId !== session.spaceId) continue;
+        effectiveSpaceId = lesson.spaceId;
+        if (spaceId && effectiveSpaceId !== spaceId) continue;
+        matchedLessonId = lesson.id;
+        route = `#/lessons/${encodeURIComponent(lesson.id)}?chat=${encodeURIComponent(session.id)}`;
+      } else if (session.examPlanId) {
+        const ep = activeExamPlanMap.get(session.examPlanId);
+        if (!ep) continue;
+        if (session.spaceId && ep.spaceIds.length > 0 && !ep.spaceIds.includes(session.spaceId)) continue;
+        effectiveSpaceId = session.spaceId ?? ep.spaceIds.find((sid) => activeSpaceIds.has(sid));
+        if (spaceId && effectiveSpaceId !== spaceId && !ep.spaceIds.includes(spaceId)) continue;
+        matchedExamPlanId = ep.id;
+        route = `#/exam/${encodeURIComponent(ep.id)}?chat=${encodeURIComponent(session.id)}`;
+      } else if (session.spaceId) {
+        if (!activeSpaceIds.has(session.spaceId)) continue;
+        if (spaceId && session.spaceId !== spaceId) continue;
+        effectiveSpaceId = session.spaceId;
+        route = `#/spaces/${encodeURIComponent(session.spaceId)}?tab=chat&session=${encodeURIComponent(session.id)}`;
+      } else {
+        continue;
+      }
+
+      if (!route) continue;
       candidates.push({
         id: `chat:${msg.id}`,
         type: 'chat',
-        title: session?.title ? `对话：${session.title}` : (msg.role === 'user' ? '学习提问' : 'AI 伴读回复'),
+        title: session.title ? `对话：${session.title}` : (msg.role === 'user' ? '学习提问' : 'AI 伴读回复'),
         body: msg.content,
         spaceId: effectiveSpaceId,
-        articleId: session?.articleId,
+        articleId: matchedArticleId,
+        lessonId: matchedLessonId,
+        examPlanId: matchedExamPlanId,
         route,
         updatedAt: msg.createdAt
       });
@@ -420,13 +486,14 @@ async function collectCandidates(
   }
 
   if (typeSet.has('wrong_question') || typeSet.has('question')) {
-    const questions = (await db.questionBank.toArray()).filter(
+    const allQuestions = await db.questionBank.toArray();
+    const allQuestionMap = new Map<string, BankQuestion>(allQuestions.map((q) => [q.id, q]));
+    const activeQuestions = allQuestions.filter(
       (q) => !q.deletedAt && activeSpaceIds.has(q.spaceId) && (!spaceId || q.spaceId === spaceId)
     );
-    const questionMap = new Map<string, BankQuestion>(questions.map((q) => [q.id, q]));
 
     if (typeSet.has('question')) {
-      for (const q of questions) {
+      for (const q of activeQuestions) {
         candidates.push({
           id: `question:${q.id}`,
           type: 'question',
@@ -434,7 +501,7 @@ async function collectCandidates(
           body: [q.prompt, ...(q.options ?? []), q.explanation ?? '', ...(q.tags ?? [])].filter(Boolean).join(' '),
           spaceId: q.spaceId,
           articleId: q.articleId,
-          route: `#/spaces/${q.spaceId}?tab=exams`,
+          route: `#/spaces/${encodeURIComponent(q.spaceId)}?tab=exams&question=${encodeURIComponent(q.id)}`,
           updatedAt: q.updatedAt
         });
       }
@@ -445,7 +512,14 @@ async function collectCandidates(
         (w) => !w.deletedAt && activeSpaceIds.has(w.spaceId) && (!spaceId || w.spaceId === spaceId)
       );
       for (const wq of wrongs) {
-        const q = wq.questionSnapshot ?? questionMap.get(wq.questionId);
+        const liveQuestion = allQuestionMap.get(wq.questionId);
+        if (wq.questionSnapshot) {
+          if (wq.questionSnapshot.spaceId && wq.questionSnapshot.spaceId !== wq.spaceId) continue;
+          if (liveQuestion && (liveQuestion.deletedAt !== undefined || liveQuestion.spaceId !== wq.spaceId)) continue;
+        } else {
+          if (!liveQuestion || liveQuestion.deletedAt !== undefined || liveQuestion.spaceId !== wq.spaceId) continue;
+        }
+        const q = wq.questionSnapshot ?? liveQuestion;
         const prompt = q?.prompt ?? `错题 #${wq.questionId}`;
         candidates.push({
           id: `wrong_question:${wq.id}`,
@@ -456,7 +530,7 @@ async function collectCandidates(
             .join(' '),
           spaceId: wq.spaceId,
           articleId: q?.articleId,
-          route: `#/spaces/${wq.spaceId}?tab=exams&wrong=${wq.id}`,
+          route: `#/spaces/${encodeURIComponent(wq.spaceId)}?tab=wrongs&wrong=${encodeURIComponent(wq.id)}`,
           updatedAt: wq.updatedAt
         });
       }
@@ -475,7 +549,7 @@ async function collectCandidates(
         body: [task.description ?? '', task.dueDate ?? ''].filter(Boolean).join(' '),
         spaceId: task.spaceId,
         articleId: task.articleId,
-        route: `#/spaces/${task.spaceId}?tab=plan`,
+        route: `#/spaces/${encodeURIComponent(task.spaceId)}?tab=plan`,
         updatedAt: task.updatedAt
       });
     }
@@ -496,7 +570,7 @@ async function collectCandidates(
         title: mem.content.slice(0, 60),
         body: [mem.content, mem.evidence ?? '', ...(mem.tags ?? [])].filter(Boolean).join(' '),
         spaceId: mem.spaceId ?? undefined,
-        route: mem.spaceId ? `#/spaces/${mem.spaceId}?tab=memory` : '#/settings?tab=memory',
+        route: mem.spaceId ? `#/spaces/${encodeURIComponent(mem.spaceId)}?tab=memory` : '#/settings?tab=memory',
         updatedAt: mem.updatedAt
       });
     }

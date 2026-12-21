@@ -133,14 +133,34 @@
       run: () => go('#/spaces')
     },
     {
-      id: 'page-review',
+      id: 'page-review-learn',
       group: 'pages',
-      title: '背单词 · 今日复习',
-      subtitle: '英语生词与知识闪卡 FSRS 间隔重复统一复习队列',
+      title: '背单词 · 学新词',
+      subtitle: '按当前词书学习今天的新词',
       meta: '#/review',
-      keywords: 'review fsrs flashcards srs 复习 闪卡 记忆 间隔重复',
+      keywords: 'review learn vocab words 背单词 学新词 新词 英语 词书',
       icon: 'review',
       run: () => go('#/review')
+    },
+    {
+      id: 'page-review-words',
+      group: 'pages',
+      title: '英语生词 · 今日复习',
+      subtitle: '只复习到期的英语生词（FSRS 间隔重复）',
+      meta: '#/review?tab=words',
+      keywords: 'review words vocab srs fsrs 英语 生词 今日复习 复习 单词',
+      icon: 'words',
+      run: () => go('#/review?tab=words')
+    },
+    {
+      id: 'page-review-cards',
+      group: 'pages',
+      title: '知识闪卡',
+      subtitle: '复习各课程与未归属课程的知识闪卡（FSRS 间隔重复）',
+      meta: '#/review?tab=cards',
+      keywords: 'review flashcards srs fsrs 知识闪卡 闪卡 复习 记忆 间隔重复',
+      icon: 'note',
+      run: () => go('#/review?tab=cards')
     },
     {
       id: 'page-sites',

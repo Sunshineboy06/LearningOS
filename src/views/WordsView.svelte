@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import { replaceCurrentHash } from '../components/navigation';
   import {
     listSavedWords,
     onWordsChanged,
@@ -17,14 +19,18 @@
   import TextHighlight from '../components/TextHighlight.svelte';
 
   interface Props {
+    initialQuery?: string;
     onOpenArticle: (id: string) => void;
   }
 
-  let { onOpenArticle }: Props = $props();
+  let { initialQuery, onOpenArticle }: Props = $props();
 
   let words = $state<SavedWord[]>([]);
   let loading = $state(true);
-  let search = $state('');
+  const initialQueryValue = untrack(() => initialQuery?.trim() ?? '');
+  let search = $state(initialQueryValue);
+  let targetQuery = $state(initialQueryValue);
+  let lastQueryProp = initialQueryValue;
   let selectedTag = $state<ExamTag | 'all'>('all');
   let masteryFilter = $state<'all' | 'memorized' | 'unmemorized'>('all');
   let busyWord = $state<string | null>(null);
@@ -63,6 +69,55 @@
 
   let memorizedCount = $derived(words.filter((w) => w.memorized === true).length);
   let unmemorizedCount = $derived(words.length - memorizedCount);
+  let targetFound = $derived.by(() => {
+    if (!targetQuery) return true;
+    const q = targetQuery.toLowerCase();
+    return words.some((w) => w.entry.word.toLowerCase() === q);
+  });
+  let highlightedFor = '';
+
+  $effect(() => {
+    const incoming = (initialQuery ?? '').trim();
+    if (incoming === lastQueryProp) return;
+    lastQueryProp = incoming;
+    targetQuery = incoming;
+    search = incoming;
+    if (incoming) {
+      selectedTag = 'all';
+      masteryFilter = 'all';
+    }
+  });
+
+  // Deep links like #/words?q=approach prefill/filter and bring the matching card into view.
+  $effect(() => {
+    if (loading) return;
+    const q = targetQuery;
+    if (!q || !targetFound || highlightedFor === q) return;
+    highlightedFor = q;
+    const match = words.find((w) => w.entry.word.toLowerCase() === q.toLowerCase());
+    if (!match) return;
+    if (!expandedWords.has(match.word)) {
+      const next = new Set(expandedWords);
+      next.add(match.word);
+      expandedWords = next;
+    }
+    void tick().then(() => {
+      document.querySelector<HTMLElement>('.word-card.is-highlight')?.scrollIntoView?.({
+        block: 'center'
+      });
+    });
+  });
+
+  function clearQuery() {
+    search = '';
+    targetQuery = '';
+    selectedTag = 'all';
+    masteryFilter = 'all';
+    highlightedFor = '';
+    if (typeof window !== 'undefined' && /[?&]q=/.test(window.location.hash)) {
+      replaceCurrentHash('#/words');
+    }
+  }
 
   let filteredWords = $derived.by(() => {
     const q = search.trim().toLowerCase();
@@ -267,6 +322,13 @@
 
   {#if actionError}<p class="alert alert-error" role="alert">{actionError}</p>{/if}
 
+  {#if targetQuery && !loading && !targetFound}
+    <div class="alert alert-error target-missing" role="status">
+      <span>词本里没有找到「{targetQuery}」。它可能尚未收藏，或已被移除。</span>
+      <button type="button" class="btn btn-sm" onclick={clearQuery}>清空搜索</button>
+    </div>
+  {/if}
+
   {#if loading}
     <p class="empty-hint">正在加载词本…</p>
   {:else if words.length === 0}
@@ -283,11 +345,7 @@
       <button
         type="button"
         class="btn btn-sm"
-        onclick={() => {
-          search = '';
-          selectedTag = 'all';
-          masteryFilter = 'all';
-        }}
+        onclick={clearQuery}
       >清除筛选</button>
     </div>
   {:else}
@@ -296,7 +354,11 @@
         {@const isExpanded = expandedWords.has(item.word)}
         {@const firstSense = item.entry.senses[0]}
         {@const memorized = item.memorized === true}
-        <li class="word-card tile-card">
+        <li
+          class="word-card tile-card"
+          class:is-highlight={Boolean(targetQuery) &&
+            item.word.toLowerCase() === targetQuery.toLowerCase()}
+        >
           <div class="word-row-main">
             <div class="word-info">
               <div class="word-line">

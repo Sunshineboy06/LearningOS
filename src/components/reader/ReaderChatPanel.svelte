@@ -105,6 +105,8 @@
     /** Explicit "试着回忆" request from the reader selection toolbar. */
     recallRequest?: RecallRequestProp | null;
     onRecallRequestHandled?: () => void;
+    /** Deep link (?tab=chat&session=<id>): activate this specific conversation. */
+    initialSessionId?: string;
   }
 
   interface SelectedExcerpt {
@@ -125,11 +127,16 @@
     onSplitChange,
     selection,
     recallRequest,
-    onRecallRequestHandled
+    onRecallRequestHandled,
+    initialSessionId
   }: Props = $props();
 
   let session = $state<ChatSession | null>(null);
   let messages = $state<ChatMessage[]>([]);
+  let sessionNotice = $state('');
+  let ignoreInitialSession = $state(false);
+  let lastSessionProp = untrack(() => initialSessionId) ?? '';
+  let sessionReload = $state(0);
   let loadingSession = $state(true);
   let panelEl = $state<HTMLElement | null>(null);
   let selectedExcerpt = $state<SelectedExcerpt | null>(null);
@@ -223,7 +230,9 @@
   let hasUsableAi = $derived(usableProviders.length > 0 || hasLegacyKey);
 
   // Re-run only when the actual target changes; parent re-renders with the same ids must not reset the chat.
-  let sessionKey = $derived(`${articleId}\u0000${spaceId ?? ''}`);
+  let sessionKey = $derived(
+    `${articleId}\u0000${spaceId ?? ''}\u0000${initialSessionId ?? ''}\u0000${sessionReload}`
+  );
   let welcomeArticleKey = $derived(articleId);
 
   // Load the material's title/type for the welcome line alongside the session.
@@ -473,6 +482,13 @@
     void sessionKey;
     const targetArticleId = untrack(() => articleId);
     const targetSpaceId = untrack(() => spaceId);
+    const sessionId = untrack(() => initialSessionId);
+    if ((initialSessionId ?? '') !== lastSessionProp) {
+      lastSessionProp = initialSessionId ?? '';
+      ignoreInitialSession = false;
+    }
+    const useInitial = untrack(() => ignoreInitialSession);
+    const targetSessionId = useInitial ? undefined : sessionId;
     const seq = ++sessionLoadSeq;
 
     untrack(() => {
@@ -483,6 +499,7 @@
       streamingText = '';
       errorBanner = '';
       errorNeedsSettings = false;
+      sessionNotice = '';
       failedSend = null;
       loadingSession = true;
       autoFollow = true;
@@ -509,8 +526,26 @@
 
     void (async () => {
       try {
-        const s = await getOrCreateArticleChatSession(targetArticleId, targetSpaceId);
-        if (seq !== sessionLoadSeq) return;
+        let s: ChatSession | null = null;
+        if (targetSessionId) {
+          const candidate = await getChatSession(targetSessionId).catch(() => undefined);
+          if (seq !== sessionLoadSeq) return;
+          if (
+            !candidate ||
+            (candidate.articleId && candidate.articleId !== targetArticleId)
+          ) {
+            session = null;
+            messages = [];
+            loadingSession = false;
+            showWelcome = false;
+            sessionNotice = '找不到这个对话，它可能已被删除或不存在。';
+            return;
+          }
+          s = candidate;
+        } else {
+          s = await getOrCreateArticleChatSession(targetArticleId, targetSpaceId);
+          if (seq !== sessionLoadSeq) return;
+        }
         session = s;
         if (s.sourceMode === 'chat' || s.sourceMode === 'material_assisted') {
           sourceMode = s.sourceMode;
@@ -1181,6 +1216,7 @@
 
     errorBanner = '';
     errorNeedsSettings = false;
+    sessionNotice = '';
     proactiveHint = null;
     recurrence = null;
     failedSend = null;
@@ -1609,6 +1645,25 @@
           onclick={() => (errorBanner = '')}
         >
           <Icon name="close" size={12} />
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  {#if sessionNotice}
+    <div class="notice-bar is-error" role="alert">
+      <div class="notice-text">{sessionNotice}</div>
+      <div class="notice-actions">
+        <button
+          type="button"
+          class="notice-action"
+          onclick={() => {
+            ignoreInitialSession = true;
+            sessionNotice = '';
+            sessionReload += 1;
+          }}
+        >
+          打开当前文章的对话
         </button>
       </div>
     </div>

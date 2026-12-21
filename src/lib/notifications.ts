@@ -1,6 +1,8 @@
 import { formatMonthKey, getMonthlyAiUsage } from './ai-providers';
 import { db } from './db';
 import { notificationsChanged } from './events';
+import { dueFlashcardCount } from './flashcards';
+import { dueCount } from './review';
 import type { AppNotification, NotificationLevel, NotificationType } from './types';
 
 export const onNotificationsChanged = notificationsChanged.subscribe;
@@ -10,6 +12,8 @@ const EXAM_LOOKAHEAD_DAYS = 14;
 const AI_CONSECUTIVE_FAIL_THRESHOLD = 3;
 const DERIVED_DEDUPE_PREFIXES = [
   'review_due:',
+  'review_due_words:',
+  'review_due_cards:',
   'task_due:',
   'exam_upcoming:',
   'budget_warning:',
@@ -66,9 +70,9 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
   const todayStart = parseIsoDateStart(todayStr)!;
   const monthKey = formatMonthKey(now);
 
-  const [wordsDue, flashcardsRaw, tasksRaw, spacesRaw, budgetUsage, recentLogs] = await Promise.all([
-    db.words.where('srs.due').belowOrEqual(now).count(),
-    db.flashcards.where('srs.due').belowOrEqual(now).toArray(),
+  const [wordsDue, flashcardsDue, tasksRaw, spacesRaw, budgetUsage, recentLogs] = await Promise.all([
+    dueCount(now),
+    dueFlashcardCount(now),
     db.studyTasks.toArray(),
     db.spaces.toArray(),
     getMonthlyAiUsage(monthKey, now),
@@ -77,20 +81,25 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
 
   const candidates: CandidateNotification[] = [];
 
-  // 1. Due words + due knowledge flashcards.
-  const flashcardsDue = flashcardsRaw.filter((f) => !f.deletedAt).length;
-  const totalDue = wordsDue + flashcardsDue;
-  if (totalDue > 0) {
-    const parts: string[] = [];
-    if (wordsDue > 0) parts.push(`${wordsDue} 个生词`);
-    if (flashcardsDue > 0) parts.push(`${flashcardsDue} 张知识闪卡`);
+  // 1. Due words and due knowledge flashcards use separate dedupe keys and action routes.
+  if (wordsDue > 0) {
     candidates.push({
-      dedupeKey: `review_due:${todayStr}`,
+      dedupeKey: `review_due_words:${todayStr}`,
       type: 'review_due',
-      level: totalDue >= 20 ? 'warning' : 'info',
-      title: `今日有 ${totalDue} 项待复习`,
-      message: `包含 ${parts.join('和')}，建议趁记忆曲线窗口及时完成巩固。`,
-      actionRoute: '#/review'
+      level: wordsDue >= 20 ? 'warning' : 'info',
+      title: `今日有 ${wordsDue} 个英语生词待复习`,
+      message: `英语生词复习队列已有 ${wordsDue} 个到期单词，建议趁记忆曲线窗口及时完成巩固。`,
+      actionRoute: '#/review?tab=words'
+    });
+  }
+  if (flashcardsDue > 0) {
+    candidates.push({
+      dedupeKey: `review_due_cards:${todayStr}`,
+      type: 'review_due',
+      level: flashcardsDue >= 20 ? 'warning' : 'info',
+      title: `今日有 ${flashcardsDue} 张知识闪卡待复习`,
+      message: `课程与知识闪卡队列已有 ${flashcardsDue} 张到期卡片，建议及时完成巩固。`,
+      actionRoute: '#/review?tab=cards'
     });
   }
 
@@ -113,7 +122,7 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
         : `${spaceName ? `【${spaceName}】` : ''}预计投入 ${task.estimatedMinutes} 分钟，今日到期。`,
       spaceId: task.spaceId,
       articleId: task.articleId,
-      actionRoute: `#/spaces/${task.spaceId}?tab=plan`
+      actionRoute: `#/spaces/${encodeURIComponent(task.spaceId)}?tab=plan`
     });
   }
 
@@ -138,7 +147,7 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
         : `【${space.name}】距考试还有 ${daysLeft} 天`,
       message: `${next.title} · ${next.date}。建议重点回看错题本并完成考前模拟。`,
       spaceId: space.id,
-      actionRoute: legacy ? `#/spaces/${space.id}` : `#/exam/${next.id}`
+      actionRoute: legacy ? `#/spaces/${encodeURIComponent(space.id)}` : `#/exam/${encodeURIComponent(next.id)}`
     });
   }
 

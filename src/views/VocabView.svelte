@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
-  import type { ComponentProps } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import VocabListStudy from '../components/VocabListStudy.svelte';
@@ -27,10 +26,30 @@
     type VocabGoalState
   } from '../lib';
 
-  let props: ComponentProps<typeof ReviewView> = $props();
+  interface Props {
+    tab?: 'learn' | 'words' | 'books' | 'cards';
+    onOpenArticle: (id: string, page?: number) => void;
+    onGoLibrary: () => void;
+    onReviewed: () => void;
+    onTabChange?: (tab: 'learn' | 'words' | 'books') => void;
+  }
+
+  let { tab: routeTab, onTabChange, onOpenArticle, onGoLibrary, onReviewed }: Props = $props();
 
   type Tab = 'review' | 'learn' | 'books';
   type ViewMode = 'card' | 'list';
+
+  function routeTabToInternal(raw: string | undefined): Tab {
+    if (raw === 'words' || raw === 'review') return 'review';
+    if (raw === 'books') return 'books';
+    return 'learn';
+  }
+
+  function internalToRouteTab(value: Tab): 'learn' | 'words' | 'books' {
+    if (value === 'review') return 'words';
+    if (value === 'books') return 'books';
+    return 'learn';
+  }
 
   const GOAL_ORDER: VocabGoal[] = ['cet4', 'cet6', 'kaoyan', 'ielts', 'toefl'];
   const GOAL_LABELS: Record<VocabGoal, string> = {
@@ -54,7 +73,9 @@
     { rating: 4, label: '容易', tone: 'easy' }
   ];
 
-  let tab = $state<Tab>('learn');
+  const initialRouteTab = routeTabToInternal(untrack(() => routeTab));
+  let tab = $state<Tab>(initialRouteTab);
+  let lastRouteTabProp = initialRouteTab;
   let loading = $state(true);
   let loadError = $state('');
   let goalState = $state<VocabGoalState>({ onboarded: false, goals: [] });
@@ -120,8 +141,6 @@
   });
 
   onMount(() => {
-    // Deep links /review?tab=words or ?tab=cards open 今日复习 directly; otherwise start with 学新词.
-    if (props.tab === 'words' || props.tab === 'cards') tab = 'review';
     void init();
   });
 
@@ -200,7 +219,17 @@
     }
   }
 
-  function selectTab(next: Tab) {
+  // The address is the source of truth: external route changes switch the visible tab while the
+  // component stays mounted, and internal switches report back so App can replace the hash.
+  $effect(() => {
+    const incoming = routeTabToInternal(routeTab);
+    if (incoming === lastRouteTabProp) return;
+    lastRouteTabProp = incoming;
+    if (incoming === tab) return;
+    applyTabSwitch(incoming);
+  });
+
+  function applyTabSwitch(next: Tab) {
     if (tab === next) return;
     stopSpeaking();
     tab = next;
@@ -218,6 +247,18 @@
         else studyError = message;
       });
     }
+  }
+
+  function selectTab(next: Tab) {
+    if (tab === next) return;
+    applyTabSwitch(next);
+    onTabChange?.(internalToRouteTab(next));
+  }
+
+  function syncLearnTab() {
+    if (tab === 'learn') return;
+    tab = 'learn';
+    onTabChange?.('learn');
   }
 
   async function openBooks(section: 'my' | 'add') {
@@ -295,7 +336,7 @@
     }
     try {
       await applyCoreData();
-      tab = 'learn';
+      syncLearnTab();
       view = 'card';
       revealed = false;
       studyError = '';
@@ -321,7 +362,7 @@
     }
     revealed = false;
     try {
-      props.onReviewed();
+      onReviewed();
     } catch {
       // Parent notification is best-effort; the word is already saved.
     }
@@ -349,7 +390,7 @@
       throw new Error(errorText(error, '记录新词失败，请重试。'));
     }
     try {
-      props.onReviewed();
+      onReviewed();
     } catch {
       // Parent notification is best-effort; the word is already saved.
     }
@@ -378,7 +419,7 @@
       view = 'card';
       await refreshBookData();
       if (goLearn) {
-        tab = 'learn';
+        syncLearnTab();
         studyError = '';
       }
     } catch (error) {
@@ -473,7 +514,7 @@
   </div>
 
   {#if tab === 'review'}
-    <ReviewView {...props} />
+    <ReviewView {onOpenArticle} {onGoLibrary} {onReviewed} />
   {:else if loading}
     <p class="status-text" role="status">正在读取词书…</p>
   {:else if loadError}

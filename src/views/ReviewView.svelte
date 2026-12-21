@@ -2,49 +2,35 @@
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import {
-    dueFlashcardCount,
-    dueFlashcards,
     dueWords,
     listSavedWords,
-    previewFlashcardIntervals,
     previewIntervals,
-    reviewFlashcard,
     reviewWord,
     speakWord,
     stopSpeaking,
     ttsSupported,
-    type Flashcard,
     type Rating,
     type SavedWord
   } from '../lib';
   import { EXAM_LABELS, formatDueDelta } from '../components/format';
   import Icon from '../components/Icon.svelte';
-  import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
   import VocabListStudy from '../components/VocabListStudy.svelte';
 
   interface Props {
-    tab?: Tab;
-    onSwitch: (tab: Tab) => void;
     onOpenArticle: (id: string, page?: number) => void;
     onGoLibrary: () => void;
     onReviewed: () => void;
   }
 
-  let { tab = 'all', onSwitch, onOpenArticle, onGoLibrary, onReviewed }: Props = $props();
-
-  type Tab = 'all' | 'words' | 'cards';
+  let { onOpenArticle, onGoLibrary, onReviewed }: Props = $props();
 
   let wordQueue = $state<SavedWord[]>([]);
-  let cardQueue = $state<Flashcard[]>([]);
-  let wordDueTotal = $state(0);
-  let cardDueTotal = $state(0);
   let loading = $state(true);
   let view = $state<'card' | 'list'>('card');
   let revealed = $state(false);
   let submitting = $state(false);
   let reviewedWords = $state(0);
-  let reviewedCards = $state(0);
   let totalSaved = $state(0);
   let nextDueAt = $state<number | null>(null);
   let reviewError = $state('');
@@ -57,26 +43,12 @@
     { rating: 4, label: '简单', keyHint: '4', tone: 'easy' }
   ];
 
-  const TABS: { id: Tab; label: string }[] = [
-    { id: 'all', label: '全部到期' },
-    { id: 'words', label: '英语词本' },
-    { id: 'cards', label: '知识闪卡' }
-  ];
-
   async function loadDue() {
     loading = true;
     reviewError = '';
     try {
-      const [due, cards, all, cardCount] = await Promise.all([
-        dueWords(),
-        dueFlashcards(),
-        listSavedWords(),
-        dueFlashcardCount()
-      ]);
+      const [due, all] = await Promise.all([dueWords(), listSavedWords()]);
       wordQueue = due;
-      cardQueue = cards;
-      wordDueTotal = due.length;
-      cardDueTotal = cardCount;
       totalSaved = all.length;
       nextDueAt = computeNextDue(all);
       revealed = false;
@@ -100,20 +72,7 @@
     void loadDue();
   });
 
-  $effect(() => {
-    void tab;
-    revealed = false;
-    reviewError = '';
-    view = 'card';
-    stopSpeaking();
-  });
-
-  // 「全部到期」先词后卡；其余 Tab 只看对应队列。
-  let currentWord = $derived(tab === 'cards' ? null : (wordQueue[0] ?? null));
-  let currentCard = $derived(
-    tab === 'words' ? null : currentWord ? null : (cardQueue[0] ?? null)
-  );
-
+  let currentWord = $derived(wordQueue[0] ?? null);
   // A word card is read aloud once when it appears; switching cards or leaving stops it.
   $effect(() => {
     const word = view === 'card' && currentWord ? currentWord.word : undefined;
@@ -122,66 +81,36 @@
     return () => stopSpeaking();
   });
 
-  // Once the word list is finished, return to the card view (for knowledge flashcards or done state).
+  // Once the word list is finished, return to the card view (done state).
   $effect(() => {
     if (view === 'list' && !loading && wordQueue.length === 0) view = 'card';
   });
 
   onDestroy(() => stopSpeaking());
-  let remaining = $derived(
-    tab === 'words'
-      ? wordQueue.length
-      : tab === 'cards'
-        ? cardQueue.length
-        : wordQueue.length + cardQueue.length
-  );
 
-  let intervals = $derived(
-    currentWord
-      ? previewIntervals(currentWord)
-      : currentCard
-        ? previewFlashcardIntervals(currentCard)
-        : null
-  );
+  let intervals = $derived(currentWord ? previewIntervals(currentWord) : null);
 
   async function refreshCounts() {
-    const [words, cards, all, cardCount] = await Promise.all([
-      dueWords(),
-      dueFlashcards(),
-      listSavedWords(),
-      dueFlashcardCount()
-    ]);
+    const [words, all] = await Promise.all([dueWords(), listSavedWords()]);
     wordQueue = words;
-    cardQueue = cards;
-    wordDueTotal = words.length;
-    cardDueTotal = cardCount;
     totalSaved = all.length;
     nextDueAt = computeNextDue(all);
   }
 
   async function rate(rating: Rating) {
     if (submitting) return;
-    if (!currentWord && !currentCard) return;
+    if (!currentWord) return;
     submitting = true;
     reviewError = '';
     try {
-      if (currentWord) {
-        await reviewWord(currentWord.word, rating);
-        reviewedWords += 1;
-        wordQueue = wordQueue.slice(1);
-      } else if (currentCard) {
-        await reviewFlashcard(currentCard.id, rating);
-        reviewedCards += 1;
-        cardQueue = cardQueue.slice(1);
-      }
+      await reviewWord(currentWord.word, rating);
+      reviewedWords += 1;
+      wordQueue = wordQueue.slice(1);
       revealed = false;
       cardKey += 1;
       onReviewed();
-      if (wordQueue.length === 0 && cardQueue.length === 0) {
+      if (wordQueue.length === 0) {
         await refreshCounts();
-      } else {
-        wordDueTotal = wordQueue.length;
-        cardDueTotal = cardQueue.length;
       }
     } catch (err) {
       reviewError = err instanceof Error ? err.message : '记录复习结果失败，请重试。';
@@ -194,10 +123,8 @@
     await reviewWord(word, rating);
     reviewedWords += 1;
     wordQueue = wordQueue.filter((w) => w.word !== word);
-    wordDueTotal = wordQueue.length;
-    cardDueTotal = cardQueue.length;
     onReviewed();
-    if (wordQueue.length === 0 && cardQueue.length === 0) await refreshCounts();
+    if (wordQueue.length === 0) await refreshCounts();
   }
 
   function setView(next: 'card' | 'list') {
@@ -210,7 +137,7 @@
 
   function handleKeyDown(e: KeyboardEvent) {
     if (view === 'list') return;
-    if (!currentWord && !currentCard) return;
+    if (!currentWord) return;
     if (submitting || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
@@ -228,13 +155,6 @@
       void rate(Number(e.key) as Rating);
     }
   }
-
-  function tabCount(id: Tab): number {
-    return id === 'all' ? wordDueTotal + cardDueTotal : id === 'words' ? wordDueTotal : cardDueTotal;
-  }
-
-  let allDone = $derived(!currentWord && !currentCard);
-  let reviewedTotal = $derived(reviewedWords + reviewedCards);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
@@ -242,28 +162,12 @@
 <div class="page">
   <header class="page-head">
     <h2 class="page-title">今日复习</h2>
-    {#if !loading && !allDone}
-      <span class="due-counter">剩余 <b>{remaining}</b> 项</span>
+    {#if !loading && wordQueue.length > 0}
+      <span class="due-counter">剩余 <b>{wordQueue.length}</b> 词</span>
     {/if}
   </header>
 
-  <div class="tab-row" role="tablist" aria-label="复习类型">
-    {#each TABS as item (item.id)}
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn"
-        class:is-active={tab === item.id}
-        aria-selected={tab === item.id}
-        onclick={() => onSwitch(item.id)}
-      >
-        <span>{item.label}</span>
-        <span class="tab-count">{tabCount(item.id)}</span>
-      </button>
-    {/each}
-  </div>
-
-  {#if tab !== 'cards' && wordQueue.length > 0}
+  {#if !loading && wordQueue.length > 0}
     <div class="view-bar" role="group" aria-label="单词背诵方式">
       <button
         type="button"
@@ -284,7 +188,7 @@
 
   {#if loading}
     <p class="status-text">正在检查待复习内容…</p>
-  {:else if view === 'list' && tab !== 'cards' && wordQueue.length > 0}
+  {:else if view === 'list' && wordQueue.length > 0}
     <VocabListStudy words={wordQueue} onRate={rateListWord} emptyText="没有待复习的单词。" />
   {:else if currentWord}
     {#key `${currentWord.word}-${cardKey}`}
@@ -385,101 +289,29 @@
         {/if}
       </section>
     {/key}
-  {:else if currentCard}
-    {#key `${currentCard.id}-${cardKey}`}
-      <section class="review-card is-flashcard" aria-label="知识闪卡">
-        <div class="card-top">
-          <h2 class="card-front">{currentCard.front}</h2>
-
-          <div class="source-row">
-            {#if currentCard.articleId}
-              <button
-                type="button"
-                class="sentence-source"
-                onclick={() => onOpenArticle(currentCard.articleId ?? '', currentCard.page)}
-              >
-                出自：{currentCard.articleTitle || '原文章'}{currentCard.page
-                  ? ` · 第 ${currentCard.page} 页`
-                  : ''}
-              </button>
-            {:else if currentCard.articleTitle}
-              <span class="source-static">出自：{currentCard.articleTitle}</span>
-            {:else}
-              <span class="source-static">手动添加的闪卡</span>
-            {/if}
-          </div>
-
-          {#if currentCard.tags && currentCard.tags.length > 0}
-            <div class="tag-row">
-              {#each currentCard.tags as tag}
-                <span class="exam-chip">{tag}</span>
-              {/each}
-            </div>
-          {/if}
-        </div>
-
-        {#if !revealed}
-          <div class="reveal-area">
-            <button
-              type="button"
-              class="btn btn-primary reveal-btn"
-              onclick={() => (revealed = true)}
-            ><Icon name="eye" size={16} />
-              翻到背面 <span class="key-hint">Space</span>
-            </button>
-          </div>
-        {:else}
-          <div class="answer-area">
-            <div class="card-back">
-              <SafeMarkdown source={currentCard.back} diagrams={true} />
-            </div>
-
-            {#if reviewError}
-              <p class="alert alert-error" role="alert">{reviewError}</p>
-            {/if}
-
-            <div class="rating-grid" role="group" aria-label="回忆程度评分">
-              {#each RATINGS as item}
-                <button
-                  type="button"
-                  class="rate-btn tone-{item.tone}"
-                  disabled={submitting}
-                  onclick={() => rate(item.rating)}
-                >
-                  <span class="rate-label">
-                    {item.label}
-                    <kbd class="rate-kbd">{item.keyHint}</kbd>
-                  </span>
-                  <span class="rate-interval">{intervals?.[item.rating] ?? ''}</span>
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      </section>
-    {/key}
+  {:else if totalSaved === 0}
+    <div class="done-card tile-card">
+      <StudyArt kind="review" />
+      <p class="done-title">词本里还没有单词</p>
+      <p class="done-desc">先去读一篇文章，点击并收藏不认识的词，之后就能按记忆曲线在这里复习。</p>
+      <button type="button" class="btn btn-primary" onclick={onGoLibrary}>
+        <Icon name="library" size={16} />去书架读文章
+      </button>
+    </div>
   {:else}
     <div class="done-card tile-card">
       <StudyArt kind="review" />
-      {#if tab === 'cards' && cardDueTotal === 0}
-        <p class="done-title">当前没有到期的知识闪卡</p>
-        <p class="done-desc">在阅读时用划词工具条的「摘录入库」或问答面板的「转成复习卡」，就能把重点变成闪卡。</p>
-        <button type="button" class="btn btn-primary" onclick={onGoLibrary}><Icon name="library" size={16} />去书架读文章</button>
-      {:else if totalSaved === 0 && cardDueTotal === 0}
-        <p class="done-title">词本里还没有单词</p>
-        <p class="done-desc">先去读一篇文章，点击并收藏不认识的词，之后就能按记忆曲线在这里复习。</p>
-        <button type="button" class="btn btn-primary" onclick={onGoLibrary}><Icon name="library" size={16} />去书架读文章</button>
+      <p class="done-title">
+        {reviewedWords > 0 ? `本轮已完成，复习了 ${reviewedWords} 个词` : '当前没有到期的英语生词'}
+      </p>
+      {#if nextDueAt !== null}
+        <p class="done-desc">下一次复习时间：{formatDueDelta(nextDueAt)}</p>
       {:else}
-        <p class="done-title">
-          {reviewedTotal > 0
-            ? `本轮已完成，复习了 ${reviewedWords} 个词、${reviewedCards} 张闪卡`
-            : '当前没有到期的复习内容'}
-        </p>
-        {#if nextDueAt !== null}
-          <p class="done-desc">下一次复习时间：{formatDueDelta(nextDueAt)}</p>
-        {/if}
-        <button type="button" class="btn btn-accent" onclick={onGoLibrary}><Icon name="back" size={16} />回书架继续阅读</button>
+        <p class="done-desc">到期的英语单词已经全部复习完了。</p>
       {/if}
+      <button type="button" class="btn btn-accent" onclick={onGoLibrary}>
+        <Icon name="back" size={16} />回书架继续阅读
+      </button>
     </div>
   {/if}
 </div>
@@ -496,13 +328,14 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 34px;
+    margin-bottom: 28px;
   }
 
   .page-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(32px, 3.2vw, 43.7px); line-height: 1.1;
+    font-size: clamp(32px, 3.2vw, 43.7px);
+    line-height: 1.1;
     font-weight: 700;
     letter-spacing: -0.015em;
     color: var(--ink);
@@ -523,14 +356,6 @@
     color: var(--ink-2);
   }
 
-  /* ---- 三态 Tab ---- */
-  .tab-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 18px;
-  }
-
   .view-bar {
     display: flex;
     flex-wrap: wrap;
@@ -545,88 +370,6 @@
     font-weight: 650;
   }
 
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 99px;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    color: var(--ink-2);
-    font-size: 13.5px;
-    font-weight: 500;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease,
-      border-color var(--duration-fast) ease;
-  }
-
-  .tab-btn:hover {
-    color: var(--ink);
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
-  }
-
-  .tab-btn.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
-    color: var(--green-800);
-  }
-
-  .tab-count {
-    display: inline-grid;
-    place-items: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 99px;
-    background: var(--paper-2);
-    font-size: 11.5px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-2);
-  }
-
-  .tab-btn.is-active .tab-count {
-    background: var(--card);
-    color: var(--green-800);
-  }
-
-  /* ---- 知识闪卡 ---- */
-  .review-card.is-flashcard::before {
-    content: '知识闪卡';
-  }
-
-  .card-front {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.45;
-    color: var(--ink);
-    word-break: break-word;
-  }
-
-  .source-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .source-static {
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  .card-back {
-    font-size: 15.5px;
-    line-height: 1.7;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  /* Index card style matching final-home .card */
   .review-card {
     position: relative;
     background: var(--card);
@@ -774,6 +517,7 @@
     gap: 8px;
     font-size: 15px;
     line-height: 1.65;
+    color: var(--ink);
   }
 
   .sense-item em {

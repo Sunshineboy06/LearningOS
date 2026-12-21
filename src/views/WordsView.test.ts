@@ -85,7 +85,7 @@ function resetWords() {
 
 let app: ReturnType<typeof mount> | null = null;
 
-function mountView() {
+function mountView(extra: Record<string, unknown> = {}) {
   if (app) {
     unmount(app);
     app = null;
@@ -93,7 +93,7 @@ function mountView() {
   document.body.innerHTML = '';
   app = mount(WordsView, {
     target: document.body,
-    props: { onOpenArticle: vi.fn() }
+    props: { onOpenArticle: vi.fn(), ...extra }
   });
   flushSync();
 }
@@ -161,6 +161,8 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = '';
+  sessionStorage.clear();
+  history.replaceState(null, '', '#/');
 });
 
 describe('WordsView memorized state', () => {
@@ -238,5 +240,25 @@ describe('WordsView memorized state', () => {
     await vi.waitFor(() => expect(text()).toContain('写入失败，请重试。'));
     expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未背诵');
     expect(text()).toContain('3 词 · 已背诵 1');
+  });
+
+  it('prefills, filters and highlights a deep-linked word, and explains when it is missing', async () => {
+    mountView({ initialQuery: 'abandon' });
+    await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(1));
+    const input = document.querySelector<HTMLInputElement>('#word-search')!;
+    expect(input.value).toBe('abandon');
+    expect(card('abandon').classList.contains('is-highlight')).toBe(true);
+    expect(document.querySelector('.target-missing')).toBeNull();
+
+    history.replaceState(null, '', '#/words?q=ghost');
+    mountView({ initialQuery: 'ghost' });
+    await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(0));
+    await vi.waitFor(() => expect(text()).toContain('词本里没有找到「ghost」'));
+    const clear = document.querySelector<HTMLButtonElement>('.target-missing button')!;
+    click(clear);
+    expect(document.querySelector<HTMLInputElement>('#word-search')!.value).toBe('');
+    expect(document.querySelectorAll('.word-card')).toHaveLength(3);
+    expect(window.location.hash).toBe('#/words');
+    expect(document.querySelector('.target-missing')).toBeNull();
   });
 });

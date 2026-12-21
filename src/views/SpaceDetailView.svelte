@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { nearest } from '../components/spaces/examDates';
   import { listExamPlansForSpace, onExamPlansChanged, type ExamPlan } from '../lib';
   import {
     aiConfigured,
+    getChatSession,
     getSpace,
     getSpaceStats,
     listArticles,
+    listChatMessages,
     listLessons,
     onArticlesChanged,
     onLessonsChanged,
@@ -18,10 +21,13 @@
     recalculateSpaceMastery,
     saveLastLearningLocation,
     toggleSpaceFavorite,
+    type ChatMessage,
+    type ChatSession,
     type SpaceCategory,
     type SpaceStats,
     type StudySpace
   } from '../lib';
+  import { readCourseReturn, rememberCourseReturn } from '../components/navigation';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import KnowledgeTab from '../components/spaces/KnowledgeTab.svelte';
   import PlannerTab from '../components/spaces/PlannerTab.svelte';
@@ -34,6 +40,10 @@
     spaceId: string;
     initialTab?: string;
     initialMode?: 'sprint';
+    initialWrongId?: string;
+    initialQuestionId?: string;
+    initialKpId?: string;
+    chatSessionId?: string;
     onBack: () => void;
     onOpenArticle: (id: string, page?: number) => void;
     onGoSettings: (focus?: 'ai' | 'account') => void;
@@ -46,6 +56,10 @@
   let {
     spaceId,
     initialTab,
+    initialWrongId,
+    initialQuestionId,
+    initialKpId,
+    chatSessionId,
     onBack,
     onOpenArticle,
     onGoSettings,
@@ -95,13 +109,38 @@
     return 'lessons';
   }
 
-  let selectedTab = $state<DetailTab | null>(null);
-  let plannerOpen = $state(false);
+  function returnKeyForRoute(raw: string, wrongId?: string): string {
+    const clean = raw.trim().toLowerCase();
+    if (clean === 'plan' || clean === 'chat') return '';
+    if (clean === 'wrongs') return 'wrongs';
+    if (clean === 'exams') return wrongId ? 'wrongs' : 'exams';
+    if (clean === 'knowledge') return wrongId ? 'wrongs' : 'knowledge';
+    if (clean === 'materials') return 'materials';
+    if (clean === 'lessons' || clean === '' || clean === 'overview') return 'lessons';
+    if (clean === 'practice' || clean === 'mock' || clean === 'diagnostic') return 'knowledge';
+    return clean || 'lessons';
+  }
+
+  const initialRawTab = untrack(() => (initialTab ?? '').trim().toLowerCase());
+  const initialWrongIdValue = untrack(() => initialWrongId);
   let initialTabKey = $derived((initialTab ?? '').trim().toLowerCase());
-  let initialRoute = $derived(normalizeRoute(initialTab));
-  let activeTab = $derived<DetailTab>(
-    selectedTab ?? (initialRoute === 'plan' ? 'lessons' : initialRoute)
+  let selectedTab = $state<DetailTab>(
+    initialRawTab === 'plan' || initialRawTab === 'chat'
+      ? 'lessons'
+      : (normalizeRoute(initialRawTab) as DetailTab)
   );
+  let plannerOpen = $state(initialRawTab === 'plan');
+  let currentSubKey = $state(initialRawTab === 'plan' || initialRawTab === 'chat' ? 'lessons' : returnKeyForRoute(initialRawTab, initialWrongIdValue));
+  let returnTabBeforePlan = $state('');
+  let chatRouteActive = $state(initialRawTab === 'chat');
+  let chatLoading = $state(false);
+  let chatMissing = $state(false);
+  let chatSession = $state<ChatSession | null>(null);
+  let chatMessages = $state<ChatMessage[]>([]);
+  let chatLoadSeq = 0;
+  let lastRouteEffectKey = '';
+  let lastEffectSpaceId = '';
+  let activeTab = $derived<DetailTab>(selectedTab);
   let plans = $state<ExamPlan[]>([]);
   let selectedId = $state('');
   let selected = $derived(plans.find(p => p.id === selectedId) ?? nearest(plans));
@@ -119,12 +158,78 @@
 
   let hasAi = $derived(aiConfigured());
 
-  // Reset local overrides whenever the external route tab changes; ?tab=plan opens the planner editor.
+  // External route changes drive the visible tab; ?tab=plan opens the planner while remembering
+  // which tab/subpage/mode the user came from so "返回课程" restores it.
   $effect(() => {
-    const route = initialRoute;
-    selectedTab = null;
-    plannerOpen = route === 'plan';
+    const raw = (initialTab ?? '').trim().toLowerCase();
+    const wrongId = initialWrongId?.trim() || undefined;
+    const questionId = initialQuestionId?.trim() || undefined;
+    const kpId = initialKpId?.trim() || undefined;
+    const sessionId = chatSessionId?.trim() || undefined;
+    const key = `${spaceId}|${raw}|${wrongId ?? ''}|${questionId ?? ''}|${kpId ?? ''}|${sessionId ?? ''}`;
+    if (key === lastRouteEffectKey) return;
+    lastRouteEffectKey = key;
+    if (spaceId !== lastEffectSpaceId) {
+      lastEffectSpaceId = spaceId;
+      returnTabBeforePlan = '';
+      currentSubKey = 'lessons';
+    }
+    if (raw === 'chat') {
+      plannerOpen = false;
+      chatRouteActive = true;
+      void loadChatFallback(sessionId);
+      return;
+    }
+    chatRouteActive = false;
+    chatLoadSeq += 1;
+    if (raw === 'plan') {
+      plannerOpen = true;
+      selectedTab = normalizeRoute(currentSubKey || returnTabBeforePlan) as DetailTab;
+      if (!returnTabBeforePlan) {
+        const saved = readCourseReturn(spaceId);
+        returnTabBeforePlan = saved?.tab || currentSubKey || 'lessons';
+      }
+      return;
+    }
+    const nextTab = normalizeRoute(raw) as DetailTab;
+    plannerOpen = false;
+    selectedTab = nextTab;
+    const subKey = returnKeyForRoute(raw, wrongId);
+    if (subKey) {
+      currentSubKey = subKey;
+      returnTabBeforePlan = subKey;
+      rememberCourseReturn(spaceId, subKey);
+    }
   });
+
+  async function loadChatFallback(sessionId?: string) {
+    const seq = ++chatLoadSeq;
+    chatLoading = true;
+    chatMissing = false;
+    chatSession = null;
+    chatMessages = [];
+    if (!sessionId) {
+      chatLoading = false;
+      chatMissing = true;
+      return;
+    }
+    try {
+      const found = await getChatSession(sessionId);
+      if (seq !== chatLoadSeq) return;
+      if (!found || (found.spaceId && found.spaceId !== spaceId)) {
+        chatMissing = true;
+        return;
+      }
+      chatSession = found;
+      const rows = await listChatMessages(found.id);
+      if (seq !== chatLoadSeq) return;
+      chatMessages = rows;
+    } catch {
+      if (seq === chatLoadSeq) chatMissing = true;
+    } finally {
+      if (seq === chatLoadSeq) chatLoading = false;
+    }
+  }
 
   async function refresh(runRecalc = false) {
     const seq = ++loadSeq;
@@ -189,7 +294,7 @@
 
   // Record last learning location whenever space, tab or planner state changes
   $effect(() => {
-    if (!space) return;
+    if (!space || chatRouteActive) return;
     const tabMeta = TABS.find((t) => t.id === activeTab);
     saveLastLearningLocation({
       route: `#/spaces/${encodeURIComponent(space.id)}?tab=${plannerOpen ? 'plan' : activeTab}`,
@@ -206,21 +311,38 @@
     }
     const target: DetailTab = route;
     const needsRoute = target !== activeTab || plannerOpen || initialTabKey === 'plan' ||
-      (initialTabKey !== '' && initialTabKey !== target);
+      initialTabKey === 'chat' || (initialTabKey !== '' && initialTabKey !== target);
     plannerOpen = false;
     selectedTab = target;
+    currentSubKey = target;
+    returnTabBeforePlan = target;
+    rememberCourseReturn(spaceId, target);
     if (needsRoute) onTabChange?.(target);
   }
 
+  function handleExamsPaneChange(pane: string) {
+    const key = pane === 'wrongs' ? 'wrongs' : 'exams';
+    currentSubKey = key;
+    returnTabBeforePlan = key;
+    rememberCourseReturn(spaceId, key);
+    onTabChange?.(pane);
+  }
+
   function openPlanner() {
+    returnTabBeforePlan =
+      currentSubKey || returnKeyForRoute(initialTabKey, initialWrongId) || 'lessons';
+    rememberCourseReturn(spaceId, returnTabBeforePlan);
     plannerOpen = true;
     onTabChange?.('plan');
   }
 
   function closePlanner() {
-    const target = activeTab;
+    const target = returnTabBeforePlan || readCourseReturn(spaceId)?.tab || activeTab || 'lessons';
     plannerOpen = false;
-    selectedTab = target;
+    selectedTab = normalizeRoute(target) as DetailTab;
+    currentSubKey = target;
+    returnTabBeforePlan = target;
+    rememberCourseReturn(spaceId, target);
     onTabChange?.(target);
   }
 
@@ -345,6 +467,49 @@
       {/if}
     </header>
 
+    {#if chatRouteActive}
+      <section class="tile-card chat-fallback" aria-label="课程旧对话">
+        {#if chatLoading}
+          <p class="v-hint" role="status">正在加载对话内容…</p>
+        {:else if chatMissing}
+          <h2 class="chat-fallback-title">找不到这个对话</h2>
+          <p class="v-hint">
+            {chatSessionId
+              ? '这个对话可能已被删除，或不属于当前课程。你可以返回课堂继续学习。'
+              : '这个链接缺少对话编号，无法打开原对话。请返回课堂继续学习。'}
+          </p>
+          <div class="chat-fallback-actions">
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => switchTab('lessons')}>
+              <Icon name="back" size={14} />返回课堂
+            </button>
+            <button type="button" class="btn btn-sm" onclick={onBack}>全部课程</button>
+          </div>
+        {:else if chatSession}
+          <h2 class="chat-fallback-title">关于本课程的旧对话</h2>
+          <p class="v-hint">
+            这个对话没有关联到具体课堂或考试，已在这里显示原有对话内容：{chatSession.title}
+          </p>
+          {#if chatMessages.length === 0}
+            <p class="v-hint">这个对话还没有消息。</p>
+          {:else}
+            <ul class="chat-fallback-list">
+              {#each chatMessages as msg (msg.id)}
+                <li class="chat-fallback-msg is-{msg.role}">
+                  <span class="chat-fallback-role">{msg.role === 'user' ? '我' : 'AI'}</span>
+                  <p class="chat-fallback-text">{msg.content}</p>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="chat-fallback-actions">
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => switchTab('lessons')}>
+              <Icon name="back" size={14} />返回课堂
+            </button>
+            <button type="button" class="btn btn-sm" onclick={onBack}>全部课程</button>
+          </div>
+        {/if}
+      </section>
+    {:else}
     <!-- 顶部课程状态条：掌握度 + 考试卡 + 本周任务入口 -->
     <CourseStatus
       {spaceId}
@@ -403,11 +568,20 @@
         <SpaceMaterialsTab {spaceId} {onOpenArticle} />
       {:else if activeTab === 'knowledge'}
         <div class="practice-sections">
-          <KnowledgeTab {spaceId} embedded />
-          <ExamsTab {spaceId} pane={initialTab} onPaneChange={onTabChange} onChanged={handleChildChanged} {onOpenArticle} />
+          <KnowledgeTab {spaceId} embedded focusKpId={initialKpId} />
+          <ExamsTab
+            {spaceId}
+            pane={initialTab}
+            initialWrongId={initialWrongId}
+            initialQuestionId={initialQuestionId}
+            onPaneChange={handleExamsPaneChange}
+            onChanged={handleChildChanged}
+            {onOpenArticle}
+          />
         </div>
       {/if}
     </section>
+    {/if}
   {/if}
 </div>
 
@@ -596,6 +770,62 @@
     flex-direction: column;
     gap: 20px;
     min-width: 0;
+  }
+
+  .chat-fallback {
+    padding: 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .chat-fallback-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+    color: var(--ink);
+  }
+
+  .chat-fallback-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chat-fallback-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 520px;
+    overflow: auto;
+  }
+
+  .chat-fallback-msg {
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper-2);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chat-fallback-role {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .chat-fallback-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ink);
   }
 
   .planner-shell {

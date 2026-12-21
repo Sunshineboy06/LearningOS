@@ -1,3 +1,175 @@
+<script module lang="ts">
+  import type { TimelineEvent } from '../lib';
+
+  function parseRouteParts(raw: string): { path: string; params: URLSearchParams } | null {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('#/') && !trimmed.startsWith('/')) return null;
+    const withoutHash = trimmed.replace(/^#/, '');
+    const qIdx = withoutHash.indexOf('?');
+    const path = (qIdx >= 0 ? withoutHash.slice(0, qIdx) : withoutHash).replace(/\/+$/, '') || '/';
+    const query = qIdx >= 0 ? withoutHash.slice(qIdx + 1) : '';
+    return { path, params: new URLSearchParams(query) };
+  }
+
+  function encodeQuery(pairs: Array<[string, string | undefined]>): string {
+    return pairs
+      .filter(([, v]) => Boolean(v?.trim()))
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v!.trim())}`)
+      .join('&');
+  }
+
+  function buildReviewCardsRoute(cardId?: string, spaceId?: string): string {
+    const qs = encodeQuery([
+      ['tab', 'cards'],
+      ['space', spaceId],
+      ['card', cardId]
+    ]);
+    return `#/review?${qs}`;
+  }
+
+  function normalizeLegacyMetaRoute(raw: string, ev: TimelineEvent): string | null {
+    const parsed = parseRouteParts(raw);
+    if (!parsed) return null;
+    const { path, params } = parsed;
+
+    // 1. Bare /review without tab -> infer from event type
+    if (path === '/review' && !params.get('tab')) {
+      if (ev.type === 'flashcard_created' || ev.type === 'flashcard_reviewed') {
+        return buildReviewCardsRoute(params.get('card') || ev.entityId, params.get('space') || ev.spaceId);
+      }
+      return '#/review?tab=words';
+    }
+
+    // 2. Retired /spaces/<id>?tab=flashcards -> /review?tab=cards[&space=<id>][&card=<cid>]
+    if (path.startsWith('/spaces/') && params.get('tab') === 'flashcards') {
+      const segId = decodeURIComponent(path.slice('/spaces/'.length).split('/')[0] ?? '');
+      const space = segId || ev.spaceId;
+      const card = params.get('card') || ev.entityId;
+      return buildReviewCardsRoute(card, space);
+    }
+
+    // 3. Legacy /spaces/<id>?tab=exams&wrong=<wid> -> /spaces/<id>?tab=wrongs&wrong=<wid>
+    if (path.startsWith('/spaces/') && params.get('tab') === 'exams' && params.get('wrong')) {
+      params.set('tab', 'wrongs');
+      const qs = encodeQuery([...params.entries()]);
+      return `#${path}?${qs}`;
+    }
+
+    // 4. Dead /chat/<sessionId> -> redirect to article or space chat if available, else let event fallback handle
+    if (path.startsWith('/chat/')) {
+      const sid = decodeURIComponent(path.slice('/chat/'.length).split('/')[0] ?? '');
+      if (!sid) return null;
+      if (ev.articleId) {
+        return `#/read/${encodeURIComponent(ev.articleId)}?tab=chat&session=${encodeURIComponent(sid)}`;
+      }
+      if (ev.spaceId) {
+        return `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=chat&session=${encodeURIComponent(sid)}`;
+      }
+      return null;
+    }
+
+    const qs = encodeQuery([...params.entries()]);
+    return `#${path}${qs ? `?${qs}` : ''}`;
+  }
+
+  export function resolveEventRoute(ev: TimelineEvent): string | null {
+    // N08: Flashcard events always prioritize entityId over any legacy meta.route
+    if (ev.type === 'flashcard_created' || ev.type === 'flashcard_reviewed') {
+      const cardId = ev.entityId?.trim();
+      if (cardId) {
+        return buildReviewCardsRoute(cardId, ev.spaceId);
+      }
+      const metaRaw = typeof ev.meta?.route === 'string' ? ev.meta.route : '';
+      const metaParsed = metaRaw ? parseRouteParts(metaRaw) : null;
+      const metaCard = metaParsed?.params.get('card')?.trim();
+      const metaSpace = metaParsed?.params.get('space')?.trim()
+        || (metaParsed?.path.startsWith('/spaces/')
+          ? decodeURIComponent(metaParsed.path.slice('/spaces/'.length).split('/')[0] ?? '')
+          : undefined);
+      return buildReviewCardsRoute(metaCard || undefined, ev.spaceId ?? (metaSpace || undefined));
+    }
+
+    const metaRoute = ev.meta?.route;
+    if (typeof metaRoute === 'string') {
+      const normalized = normalizeLegacyMetaRoute(metaRoute, ev);
+      if (normalized) return normalized;
+    }
+
+    const page = typeof ev.meta?.page === 'number' && ev.meta.page > 0 ? Math.floor(ev.meta.page) : undefined;
+    const articleRoute = ev.articleId
+      ? `#/read/${encodeURIComponent(ev.articleId)}${page ? `?page=${page}` : ''}`
+      : null;
+
+    switch (ev.type) {
+      case 'material_import':
+      case 'material_read':
+      case 'capture_created':
+      case 'translation_used':
+      case 'exercise_completed':
+        return articleRoute ?? (ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : '#/reading');
+      case 'chat_asked': {
+        const sessionId = typeof ev.meta?.sessionId === 'string' ? ev.meta.sessionId.trim() : '';
+        const lessonId = typeof ev.meta?.lessonId === 'string' ? ev.meta.lessonId.trim() : '';
+        const examPlanId = typeof ev.meta?.examPlanId === 'string' ? ev.meta.examPlanId.trim() : '';
+        if (ev.articleId) {
+          const qs = encodeQuery([['tab', 'chat'], ['session', sessionId]]);
+          return `#/read/${encodeURIComponent(ev.articleId)}?${qs}`;
+        }
+        if (lessonId) {
+          const qs = encodeQuery([['chat', sessionId]]);
+          return `#/lessons/${encodeURIComponent(lessonId)}${qs ? `?${qs}` : ''}`;
+        }
+        if (examPlanId) {
+          const qs = encodeQuery([['chat', sessionId]]);
+          return `#/exam/${encodeURIComponent(examPlanId)}${qs ? `?${qs}` : ''}`;
+        }
+        if (ev.spaceId) {
+          const qs = encodeQuery([['tab', 'chat'], ['session', sessionId]]);
+          return `#/spaces/${encodeURIComponent(ev.spaceId)}?${qs}`;
+        }
+        return '#/reading';
+      }
+      case 'word_saved':
+        return ev.entityId?.trim() ? `#/words?q=${encodeURIComponent(ev.entityId.trim())}` : '#/words';
+      case 'word_reviewed':
+        return '#/review?tab=words';
+      case 'exam_completed':
+      case 'diagnostic_completed':
+        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=exams` : '#/spaces';
+      case 'task_completed':
+        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=plan` : '#/spaces';
+      case 'knowledge_updated':
+        if (!ev.spaceId) return '#/spaces';
+        return ev.entityId?.trim()
+          ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=knowledge&kp=${encodeURIComponent(ev.entityId.trim())}`
+          : `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=knowledge`;
+      case 'memory_confirmed':
+        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=memory` : '#/spaces';
+      case 'space_created':
+        return ev.spaceId || ev.entityId
+          ? `#/spaces/${encodeURIComponent(ev.spaceId ?? ev.entityId!)}`
+          : '#/spaces';
+      case 'document_converted':
+        return '#/convert';
+      case 'lesson_created':
+      case 'lesson_organized':
+        return ev.entityId
+          ? `#/lessons/${encodeURIComponent(ev.entityId)}`
+          : ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=lessons` : '#/spaces';
+      case 'inquiry_resolved':
+        return ev.entityId ? `#/footprints?inquiry=${encodeURIComponent(ev.entityId)}` : '#/footprints';
+      case 'note_confirmed':
+        return ev.entityId ? `#/footprints/notes/${encodeURIComponent(ev.entityId)}` : '#/footprints?tab=notes';
+      case 'exam_plan_created':
+        return ev.entityId ? `#/exam/${encodeURIComponent(ev.entityId)}` : '#/exam';
+      case 'writing_graded':
+        return ev.title.startsWith('汉译英') ? '#/english?tab=translate' : '#/english?tab=writing';
+      default:
+        return articleRoute ?? (ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : null);
+    }
+  }
+</script>
+
 <script lang="ts">
   import {
     clearTimeline,
@@ -6,7 +178,6 @@
     onSpacesChanged,
     onTimelineChanged,
     type StudySpace,
-    type TimelineEvent,
     type TimelineEventType
   } from '../lib';
   import { formatRelativeTime } from '../components/format';
@@ -261,64 +432,12 @@
     return badges.slice(0, 4);
   }
 
-  function resolveEventRoute(ev: TimelineEvent): string | null {
-    const metaRoute = ev.meta?.route;
-    if (typeof metaRoute === 'string' && (metaRoute.startsWith('#/') || metaRoute.startsWith('/'))) {
-      return metaRoute.startsWith('#') ? metaRoute : `#${metaRoute}`;
+  function jumpLabel(ev: TimelineEvent): string {
+    if (ev.type === 'flashcard_created' || ev.type === 'flashcard_reviewed') {
+      if (ev.entityId?.trim()) return '查看原卡';
+      return ev.spaceId ? '查看课程闪卡' : '查看闪卡';
     }
-
-    const page = typeof ev.meta?.page === 'number' && ev.meta.page > 0 ? Math.floor(ev.meta.page) : undefined;
-    const articleRoute = ev.articleId
-      ? `#/read/${encodeURIComponent(ev.articleId)}${page ? `?page=${page}` : ''}`
-      : null;
-
-    switch (ev.type) {
-      case 'material_import':
-      case 'material_read':
-      case 'capture_created':
-      case 'translation_used':
-      case 'exercise_completed':
-        return articleRoute ?? (ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : '#/reading');
-      case 'chat_asked':
-        return articleRoute ?? (ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : '#/reading');
-      case 'word_saved':
-        return '#/words';
-      case 'word_reviewed':
-        return '#/review';
-      case 'flashcard_created':
-      case 'flashcard_reviewed':
-        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : '#/review';
-      case 'exam_completed':
-      case 'diagnostic_completed':
-        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=exams` : '#/spaces';
-      case 'task_completed':
-        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=plan` : '#/spaces';
-      case 'knowledge_updated':
-        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=knowledge` : '#/spaces';
-      case 'memory_confirmed':
-        return ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=memory` : '#/spaces';
-      case 'space_created':
-        return ev.spaceId || ev.entityId
-          ? `#/spaces/${encodeURIComponent(ev.spaceId ?? ev.entityId!)}`
-          : '#/spaces';
-      case 'document_converted':
-        return '#/convert';
-      case 'lesson_created':
-      case 'lesson_organized':
-        return ev.entityId
-          ? `#/lessons/${encodeURIComponent(ev.entityId)}`
-          : ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}?tab=lessons` : '#/spaces';
-      case 'inquiry_resolved':
-        return ev.entityId ? `#/footprints?inquiry=${encodeURIComponent(ev.entityId)}` : '#/footprints';
-      case 'note_confirmed':
-        return ev.entityId ? `#/footprints/notes/${encodeURIComponent(ev.entityId)}` : '#/footprints?tab=notes';
-      case 'exam_plan_created':
-        return ev.entityId ? `#/exam/${encodeURIComponent(ev.entityId)}` : '#/exam';
-      case 'writing_graded':
-        return ev.title.startsWith('汉译英') ? '#/english?tab=translate' : '#/english?tab=writing';
-      default:
-        return articleRoute ?? (ev.spaceId ? `#/spaces/${encodeURIComponent(ev.spaceId)}` : null);
-    }
+    return '直达页面';
   }
 
   let groupedEvents = $derived.by(() => {
@@ -570,7 +689,7 @@
                         {/each}
                       </div>
                       <span class="jump-hint">
-                        <span>直达页面</span>
+                        <span>{jumpLabel(ev)}</span>
                         <Icon name="external" size={13} />
                       </span>
                     </div>

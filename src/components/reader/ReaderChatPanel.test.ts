@@ -787,3 +787,43 @@ describe('ReaderChatPanel recall and quiz integration (R1/R3/M4)', () => {
     expect(document.querySelector('.recall-hint-bar')).toBeNull();
   });
 });
+
+describe('ReaderChatPanel deep-linked session', () => {
+  it('activates the requested article session and reports missing sessions', async () => {
+    const deepSession = {
+      id: 'deep-session',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      title: '指定文章会话',
+      sourceMode: 'material_assisted',
+      createdAt: 1,
+      updatedAt: 2
+    } as unknown as Awaited<ReturnType<typeof api.getChatSession>>;
+    api.getChatSession.mockResolvedValueOnce(deepSession);
+    rows = [
+      {
+        id: 'm-deep',
+        sessionId: 'deep-session',
+        role: 'user',
+        content: '指定文章会话里的内容',
+        createdAt: 2
+      }
+    ];
+    mountPanel(2, { initialSessionId: 'deep-session' });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('指定文章会话里的内容'));
+    expect(api.getChatSession).toHaveBeenCalledWith('deep-session');
+    expect(api.getOrCreateArticleChatSession).not.toHaveBeenCalled();
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    rows = [];
+    api.getChatSession.mockResolvedValueOnce(undefined);
+    mountPanel(2, { initialSessionId: 'gone-session' });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('找不到这个对话'));
+    const openDefault = document.querySelector<HTMLButtonElement>('.notice-bar .notice-action');
+    expect(openDefault?.textContent).toContain('打开当前文章的对话');
+    openDefault!.click();
+    await vi.waitFor(() => expect(api.getOrCreateArticleChatSession).toHaveBeenCalled());
+  });
+});

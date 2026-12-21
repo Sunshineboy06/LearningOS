@@ -43,6 +43,7 @@ vi.mock('../lib', async (importOriginal) => {
 });
 
 import VocabView from './VocabView.svelte';
+import VocabViewRouteHarness from './VocabViewRouteHarness.svelte';
 
 function makeEntry(word: string, phonetic: string, meaning: string): DictEntry {
   return {
@@ -313,8 +314,6 @@ function mountView(extra: Partial<ComponentProps<typeof VocabView>> = {}) {
   app = mount(VocabView, {
     target: document.body,
     props: {
-      tab: 'all',
-      onSwitch: vi.fn(),
       onOpenArticle: vi.fn(),
       onGoLibrary: vi.fn(),
       onReviewed,
@@ -395,15 +394,62 @@ describe('VocabView', () => {
     expect(mocks.speakWord).toHaveBeenCalledWith('abandon');
   });
 
-  it('keeps direct review deep links on the 今日复习 tab', async () => {
+  it('keeps the ?tab=words deep link on 今日复习 and reviews only English words', async () => {
     createStore({ onboarded: false, myIds: [], activeId: null });
-    mountView({ tab: 'cards' });
+    mountView({ tab: 'words' });
 
     await vi.waitFor(() =>
       expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('今日复习')
     );
-    expect(mocks.dueFlashcards).toHaveBeenCalled();
-    await vi.waitFor(() => expect(text()).toContain('当前没有到期的知识闪卡'));
+    expect(mocks.dueWords).toHaveBeenCalled();
+    expect(mocks.dueFlashcards).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(text()).toContain('词本里还没有单词'));
+    expect(text()).not.toContain('知识闪卡');
+  });
+
+  it('syncs external route tab changes while mounted and reports internal tab switches', async () => {
+    createStore({ onboarded: false, myIds: [], activeId: null });
+    const harness = mount(VocabViewRouteHarness, {
+      target: document.body,
+      props: {
+        onOpenArticle: vi.fn(),
+        onGoLibrary: vi.fn(),
+        onReviewed: vi.fn()
+      }
+    }) as unknown as ReturnType<typeof mount> & {
+      setRouteTab: (tab: 'learn' | 'words' | 'books' | 'cards') => void;
+      lastTabChange: () => 'learn' | 'words' | 'books' | null;
+    };
+    app = harness;
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('你主要用英语做什么？'));
+
+    // Address-driven change while the component is already mounted, without a remount.
+    harness.setRouteTab('words');
+    flushSync();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('今日复习')
+    );
+    await vi.waitFor(() => expect(text()).toContain('词本里还没有单词'));
+    expect(text()).not.toContain('你主要用英语做什么？');
+
+    harness.setRouteTab('books');
+    flushSync();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('我的词书')
+    );
+
+    // Internal tab clicks report the public address tab back to App.
+    const tabButton = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('.v-tab')].find((node) =>
+        node.textContent?.includes(label)
+      )!;
+    click(tabButton('学新词'));
+    expect(harness.lastTabChange()).toBe('learn');
+    click(tabButton('今日复习'));
+    expect(harness.lastTabChange()).toBe('words');
+    click(tabButton('我的词书'));
+    expect(harness.lastTabChange()).toBe('books');
   });
 
   it('shows the active book, meta badges and example, then rates a card with learnVocabBookWord', async () => {

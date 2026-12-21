@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordAiUsage, setAiBudget } from './ai-providers';
 import { db } from './db';
+import { createFlashcard, deleteFlashcard, dueFlashcardCount, reviewFlashcard } from './flashcards';
 import {
   dismissNotification,
   listNotifications,
@@ -10,6 +11,8 @@ import {
   refreshNotifications,
   unreadNotificationCount
 } from './notifications';
+import { dueCount, reviewWord } from './review';
+import { saveWord } from './words';
 
 beforeEach(async () => {
   localStorage.clear();
@@ -19,6 +22,7 @@ beforeEach(async () => {
     db.flashcards.clear(),
     db.studyTasks.clear(),
     db.spaces.clear(),
+    db.examPlans.clear(),
     db.aiUsageLogs.clear()
   ]);
 });
@@ -97,34 +101,37 @@ describe('notifications center (F3)', () => {
     }
 
     const first = await refreshNotifications(now);
-    expect(first).toHaveLength(5);
+    expect(first).toHaveLength(6);
     expect(first.map((n) => n.type).sort()).toEqual([
       'budget_warning',
       'exam_upcoming',
       'review_due',
+      'review_due',
       'system',
       'task_due'
     ]);
-    expect(await unreadNotificationCount()).toBe(5);
+    expect(first.find((n) => n.dedupeKey?.startsWith('review_due_words:'))?.actionRoute).toBe('#/review?tab=words');
+    expect(first.find((n) => n.dedupeKey?.startsWith('review_due_cards:'))?.actionRoute).toBe('#/review?tab=cards');
+    expect(await unreadNotificationCount()).toBe(6);
 
     // Re-running refresh is idempotent (no duplicate rows).
     const second = await refreshNotifications(now + 1000);
-    expect(second).toHaveLength(5);
+    expect(second).toHaveLength(6);
 
     // Mark one read and dismiss another; subsequent refresh preserves read/dismissed state.
-    const reviewItem = first.find((n) => n.type === 'review_due')!;
+    const reviewItem = first.find((n) => n.dedupeKey?.startsWith('review_due_words:'))!;
     const systemItem = first.find((n) => n.type === 'system')!;
     await markNotificationRead(reviewItem.id);
     await dismissNotification(systemItem.id);
-    expect(await unreadNotificationCount()).toBe(3);
+    expect(await unreadNotificationCount()).toBe(4);
 
     await refreshNotifications(now + 2000);
     const afterRefresh = await listNotifications();
-    expect(afterRefresh).toHaveLength(4);
+    expect(afterRefresh).toHaveLength(5);
     expect(afterRefresh.find((n) => n.id === reviewItem.id)?.read).toBe(true);
 
     const markedAll = await markAllNotificationsRead();
-    expect(markedAll).toBe(3);
+    expect(markedAll).toBe(4);
     expect(await unreadNotificationCount()).toBe(0);
     expect(await listNotifications({ unreadOnly: true })).toHaveLength(0);
     expect(spy).toHaveBeenCalled();
@@ -194,5 +201,177 @@ describe('notifications center (F3)', () => {
     const afterResolved = await refreshNotifications(now + 2000);
     expect(afterResolved).toHaveLength(0);
     expect(await unreadNotificationCount()).toBe(0);
+  });
+
+  it('splits word and flashcard notifications across 0/6, 3/0, 3/6, 0/0, multi-space, legacy migration, and cross-day dedupe', async () => {
+    const day1 = new Date(2026, 4, 21, 9, 0, 0).getTime();
+    const day2 = new Date(2026, 4, 22, 9, 0, 0).getTime();
+
+    // Seed legacy combined notification (must be auto-dismissed without blocking or duplicating)
+    await db.notifications.add({
+      id: 'legacy-review-due',
+      type: 'review_due',
+      level: 'info',
+      title: '今日有 6 项待复习',
+      message: '包含 6 张知识闪卡',
+      actionRoute: '#/review',
+      read: false,
+      dismissed: false,
+      dedupeKey: 'review_due:2026-05-21',
+      createdAt: day1 - 60_000
+    });
+
+    // Case 0/0 -> neither notification generated, legacy auto-dismissed
+    const emptyRes = await refreshNotifications(day1);
+    expect(emptyRes.filter((n) => n.type === 'review_due')).toHaveLength(0);
+    expect((await db.notifications.get('legacy-review-due'))?.dismissed).toBe(true);
+
+    // Seed 6 due flashcards across 2 spaces + unassigned, plus 1 soft-deleted and 1 future card (not due)
+    const c1 = await createFlashcard({ front: 'Math Q1', back: 'A1', spaceId: 'sp-a', now: day1 - 10_000 });
+    const c2 = await createFlashcard({ front: 'Math Q2', back: 'A2', spaceId: 'sp-a', now: day1 - 9_000 });
+    const c3 = await createFlashcard({ front: 'CS Q1', back: 'A3', spaceId: 'sp-b', now: day1 - 8_000 });
+    const c4 = await createFlashcard({ front: 'CS Q2', back: 'A4', spaceId: 'sp-b', now: day1 - 7_000 });
+    const c5 = await createFlashcard({ front: 'Global Q1', back: 'A5', now: day1 - 6_000 });
+    await createFlashcard({ front: 'Global Q2', back: 'A6', now: day1 - 5_000 });
+    const deletedCard = await createFlashcard({ front: 'Trash Q', back: 'A7', now: day1 - 4_000 });
+    await deleteFlashcard(deletedCard.id);
+    await createFlashcard({
+      front: 'Future Q',
+      back: 'A8',
+      now: day1 - 3_000,
+      initialDelayMs: 7 * 24 * 60 * 60 * 1000
+    });
+
+    // Case 0/6 -> only flashcard notification (#/review?tab=cards)
+    expect(await dueCount(day1)).toBe(0);
+    expect(await dueFlashcardCount(day1)).toBe(6);
+    const res06 = await refreshNotifications(day1);
+    expect(res06.map((n) => [n.dedupeKey, n.actionRoute, n.title])).toEqual([
+      ['review_due_cards:2026-05-21', '#/review?tab=cards', '今日有 6 张知识闪卡待复习']
+    ]);
+
+    // Case 3/6 -> add 3 due words, both queues emit distinct notifications
+    for (const w of ['alpha', 'beta', 'gamma']) {
+      const saved = await saveWord(
+        { word: w, forms: [w], senses: [{ pos: 'n.', meaning: w }], tags: [], oxford: false, collins: 0 },
+        { articleId: 'art-1', articleTitle: 'Essay', sentence: `Sample ${w}.` }
+      );
+      await db.words.update(saved.word, { srs: { ...saved.srs, due: day1 - 1000 } });
+    }
+    const res36 = await refreshNotifications(day1 + 500);
+    const byKey36 = new Map(res36.map((n) => [n.dedupeKey, n]));
+    expect(byKey36.get('review_due_words:2026-05-21')?.title).toBe('今日有 3 个英语生词待复习');
+    expect(byKey36.get('review_due_words:2026-05-21')?.actionRoute).toBe('#/review?tab=words');
+    expect(byKey36.get('review_due_cards:2026-05-21')?.title).toBe('今日有 6 张知识闪卡待复习');
+    expect(byKey36.get('review_due_cards:2026-05-21')?.actionRoute).toBe('#/review?tab=cards');
+
+    // Rating one flashcard does not affect word queue; rating one word does not affect flashcards
+    await reviewFlashcard(c1.id, 4, day1);
+    expect(await dueCount(day1)).toBe(3);
+    expect(await dueFlashcardCount(day1)).toBe(5);
+    await reviewWord('alpha', 4, day1);
+    expect(await dueCount(day1)).toBe(2);
+    expect(await dueFlashcardCount(day1)).toBe(5);
+
+    // Clear flashcards to verify Case 3/0 (using 3 words)
+    await db.flashcards.clear();
+    await db.words.update('alpha', { srs: { ...(await db.words.get('alpha'))!.srs, due: day1 - 1000 } });
+    const res30 = await refreshNotifications(day1 + 1000);
+    expect(res30.map((n) => [n.dedupeKey, n.actionRoute, n.title])).toEqual([
+      ['review_due_words:2026-05-21', '#/review?tab=words', '今日有 3 个英语生词待复习']
+    ]);
+
+    // Same-day dismiss stays dismissed; cross-day creates fresh dedupeKey
+    await dismissNotification(res30[0].id);
+    expect(await refreshNotifications(day1 + 2000)).toHaveLength(0);
+    const crossDay = await refreshNotifications(day2);
+    expect(crossDay.map((n) => n.dedupeKey)).toEqual(['review_due_words:2026-05-22']);
+    expect(c2.id && c3.id && c4.id && c5.id).toBeTruthy();
+  });
+
+  it('encodes spaceId/examId in task_due and exam_upcoming routes and repairs missing actionRoute on review_due rows', async () => {
+    const now = new Date(2026, 4, 21, 9, 0, 0).getTime();
+
+    await db.spaces.put({
+      id: 'sp/high math',
+      name: '高等数学',
+      category: 'math',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now - 50_000,
+      updatedAt: now - 50_000
+    });
+    await db.examPlans.put({
+      id: 'exm/mid 1',
+      title: '期中测验',
+      date: '2026-05-24',
+      kind: 'midterm',
+      spaceIds: ['sp/high math'],
+      scopeText: '第1章',
+      lessonIds: [],
+      knowledgePointIds: [],
+      referenceArticleIds: [],
+      stage: 'outline',
+      createdAt: now - 40_000,
+      updatedAt: now - 40_000
+    });
+    await db.studyTasks.put({
+      id: 'task-enc',
+      spaceId: 'sp/high math',
+      title: '完成第一章练习',
+      priority: 1,
+      estimatedMinutes: 25,
+      dueDate: '2026-05-21',
+      status: 'todo',
+      sourceType: 'manual',
+      createdAt: now - 30_000,
+      updatedAt: now - 30_000
+    });
+
+    await saveWord(
+      { word: 'matrix', forms: ['matrix'], senses: [{ pos: 'n.', meaning: '矩阵' }], tags: [], oxford: false, collins: 0 },
+      { articleId: 'art-1', articleTitle: 'Math', sentence: 'Diagonalize a matrix.' }
+    );
+    await db.words.update('matrix', { srs: { ...(await db.words.get('matrix'))!.srs, due: now - 1000 } });
+    await createFlashcard({ front: 'Q', back: 'A', now: now - 1000 });
+
+    // Seed legacy rows lacking actionRoute
+    await db.notifications.bulkAdd([
+      {
+        id: 'old-no-route-combined',
+        type: 'review_due',
+        level: 'info',
+        title: '旧混合到期通知',
+        message: '无 actionRoute',
+        read: false,
+        dismissed: false,
+        dedupeKey: 'review_due:2026-05-21',
+        createdAt: now - 20_000
+      },
+      {
+        id: 'old-no-route-words',
+        type: 'review_due',
+        level: 'info',
+        title: '旧生词通知',
+        message: '缺失 actionRoute',
+        read: false,
+        dismissed: false,
+        dedupeKey: 'review_due_words:2026-05-21',
+        createdAt: now - 19_000
+      }
+    ]);
+
+    const items = await refreshNotifications(now);
+    const taskAlert = items.find((n) => n.type === 'task_due');
+    const examAlert = items.find((n) => n.type === 'exam_upcoming');
+    const wordsAlert = items.find((n) => n.dedupeKey === 'review_due_words:2026-05-21');
+    const cardsAlert = items.find((n) => n.dedupeKey === 'review_due_cards:2026-05-21');
+
+    expect(taskAlert?.actionRoute).toBe('#/spaces/sp%2Fhigh%20math?tab=plan');
+    expect(examAlert?.actionRoute).toBe('#/exam/exm%2Fmid%201');
+    expect(wordsAlert?.actionRoute).toBe('#/review?tab=words');
+    expect(cardsAlert?.actionRoute).toBe('#/review?tab=cards');
+    expect((await db.notifications.get('old-no-route-combined'))?.dismissed).toBe(true);
   });
 });

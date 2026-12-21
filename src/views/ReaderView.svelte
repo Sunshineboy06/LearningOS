@@ -82,9 +82,14 @@
   interface Props {
     articleId: string;
     initialPage?: number;
+    /** ?tab=chat opens the chat pane; ?session=<id> activates that conversation. */
+    initialTab?: string;
+    chatSessionId?: string;
     backLabel?: string;
     direct?: boolean;
     onBack: () => void;
+    /** Direct course-material links replace the current entry instead of pushing a fake back. */
+    onDirectBack?: (spaceId: string) => void;
     onGoSettings: (focus?: 'ai' | 'account') => void;
     onOpenSpace?: (id: string, tab?: string) => void;
     /** L2: desktop shell hides its titlebar while focus mode is active. */
@@ -99,7 +104,7 @@
     }) => void;
   }
 
-  let { articleId, initialPage, backLabel = '书架', direct = false, onBack, onGoSettings, onOpenSpace, onFocusModeChange, onOpenEnglishPractice }: Props = $props();
+  let { articleId, initialPage, initialTab, chatSessionId, backLabel = '书架', direct = false, onBack, onDirectBack, onGoSettings, onOpenSpace, onFocusModeChange, onOpenEnglishPractice }: Props = $props();
 
   interface PdfRectBox {
     left: number;
@@ -326,6 +331,16 @@
   $effect(() => {
     const wantChat = isNarrow ? mobileDrawer === 'chat' : rightOpen;
     if (!wantChat) return;
+    void loadChatPanel();
+  });
+
+  // Deep links (?tab=chat&session=<id>) or hash updates on the same article open the chat pane.
+  $effect(() => {
+    const tab = initialTab;
+    const sessionId = chatSessionId;
+    if (tab !== 'chat' && !sessionId) return;
+    if (isNarrow) mobileDrawer = 'chat';
+    else rightOpen = true;
     void loadChatPanel();
   });
 
@@ -1961,11 +1976,14 @@
       courseChat = !!loaded.spaceId || courseMode;
       // No explicit choice: keep the chat pane folded until AI is configured, so an
       // unconfigured reader is not squeezed by an empty assistant panel.
-      rightOpen = loadFlag(
-        courseChat ? 'courseChat' : 'englishChat',
-        readerChatDefaultOpen() && aiConfigured()
-      );
-      mobileDrawer = 'none';
+      const openChatFromRoute = initialTab === 'chat' || Boolean(chatSessionId);
+      rightOpen = openChatFromRoute
+        ? true
+        : loadFlag(
+            courseChat ? 'courseChat' : 'englishChat',
+            readerChatDefaultOpen() && aiConfigured()
+          );
+      mobileDrawer = openChatFromRoute && isNarrow ? 'chat' : 'none';
       article = loaded;
       loading = false;
       if (needsLinkedLookup) {
@@ -3575,7 +3593,10 @@
         class="top-ball top-left"
         aria-label="返回{directCourse ? '课程' : backLabel}"
         title="返回{directCourse ? '课程' : backLabel}"
-        onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
+        onclick={() =>
+          directCourse
+            ? (onDirectBack ? onDirectBack(directCourse) : onOpenSpace?.(directCourse, 'materials'))
+            : onBack()}
         use:liquid={BALL_GLASS}
       >
         <Icon name="back" size={16} />
@@ -3586,7 +3607,10 @@
           type="button"
           class="topbar-btn back-btn"
           aria-label="返回{directCourse ? '课程' : backLabel}"
-          onclick={() => directCourse ? onOpenSpace?.(directCourse, 'materials') : onBack()}
+          onclick={() =>
+            directCourse
+              ? (onDirectBack ? onDirectBack(directCourse) : onOpenSpace?.(directCourse, 'materials'))
+              : onBack()}
         >
           <Icon name="back" size={16} />
           <span class="back-label">{directCourse ? '课程' : backLabel}</span>
@@ -4836,6 +4860,7 @@
           <LoadedChatPanel
             articleId={article.id}
             spaceId={article.spaceId}
+            initialSessionId={chatSessionId}
             currentPage={currentPage}
             selection={toolbarOpen ? toolbarText : undefined}
             {recallRequest}
@@ -4874,6 +4899,7 @@
               <LoadedChatPanel
                 articleId={article.id}
                 spaceId={article.spaceId}
+                initialSessionId={chatSessionId}
                 currentPage={currentPage}
                 selection={toolbarOpen ? toolbarText : undefined}
                 {recallRequest}

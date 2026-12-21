@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
   import {
     aiConfigured,
     createQuestion,
@@ -41,13 +42,23 @@
 
   interface Props {
     pane?: string;
+    initialWrongId?: string;
+    initialQuestionId?: string;
     onPaneChange?: (tab: string) => void;
     spaceId: string;
     onChanged?: () => void;
     onOpenArticle?: (id: string, page?: number) => void;
   }
 
-  let { spaceId, pane, onPaneChange, onChanged, onOpenArticle }: Props = $props();
+  let {
+    spaceId,
+    pane,
+    initialWrongId,
+    initialQuestionId,
+    onPaneChange,
+    onChanged,
+    onOpenArticle
+  }: Props = $props();
 
   type BankPane = 'questions' | 'wrongs';
 
@@ -65,12 +76,109 @@
   };
 
   // mock / diagnostic are no longer panes here; old links land on 题库与错题.
-  let bankPane = $derived<BankPane>(pane === 'wrongs' ? 'wrongs' : 'questions');
+  const initialPane = untrack(() => (pane ?? '').trim().toLowerCase());
+  let bankPane = $state<BankPane>(
+    untrack(() => initialWrongId)?.trim() || initialPane === 'wrongs' ? 'wrongs' : 'questions'
+  );
+  let lastPaneToken = `${initialPane}|${untrack(() => initialWrongId) ?? ''}|${untrack(() => initialQuestionId) ?? ''}`;
+  let highlightedWrongId = $state('');
+  let highlightedQuestionId = $state('');
+  let targetMessage = $state('');
+  let locatedWrongKey = '';
+  let locatedQuestionKey = '';
+
+  $effect(() => {
+    const rawPane = (pane ?? '').trim().toLowerCase();
+    const wrongId = initialWrongId?.trim() || '';
+    const questionId = initialQuestionId?.trim() || '';
+    const token = `${rawPane}|${wrongId}|${questionId}`;
+    if (token === lastPaneToken) return;
+    lastPaneToken = token;
+    targetMessage = '';
+    if (!wrongId) {
+      highlightedWrongId = '';
+      locatedWrongKey = '';
+    }
+    if (!questionId) {
+      highlightedQuestionId = '';
+      locatedQuestionKey = '';
+    }
+    if (wrongId) bankPane = 'wrongs';
+    else if (questionId) bankPane = 'questions';
+    else if (rawPane === 'wrongs') bankPane = 'wrongs';
+    else if (rawPane === 'exams' || rawPane === 'questions' || rawPane === 'knowledge') {
+      bankPane = 'questions';
+    }
+  });
 
   function selectPane(next: 'exams' | 'wrongs') {
     bankPane = next === 'wrongs' ? 'wrongs' : 'questions';
+    targetMessage = '';
+    highlightedWrongId = '';
+    highlightedQuestionId = '';
+    locatedWrongKey = '';
+    locatedQuestionKey = '';
     onPaneChange?.(next);
   }
+
+  async function locateWrong(wrongId: string) {
+    const key = `${spaceId}|${wrongId}`;
+    if (locatedWrongKey === key) return;
+    if (loading) return;
+    locatedWrongKey = key;
+    const found = wrongQuestions.find((item) => item.id === wrongId);
+    if (!found) {
+      highlightedWrongId = '';
+      targetMessage = '找不到这道错题，它可能已被删除或移出当前课程。';
+      return;
+    }
+    bankPane = 'wrongs';
+    wrongStatusFilter = 'all';
+    highlightedWrongId = wrongId;
+    highlightedQuestionId = '';
+    targetMessage = '';
+    await tick();
+    const target = Array.from(document.querySelectorAll<HTMLElement>('[data-wrong-id]')).find(
+      (node) => node.dataset.wrongId === wrongId
+    );
+    target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+
+  async function locateQuestion(questionId: string) {
+    const key = `${spaceId}|${questionId}`;
+    if (locatedQuestionKey === key) return;
+    if (loading) return;
+    locatedQuestionKey = key;
+    const found = questions.find((item) => item.id === questionId);
+    if (!found) {
+      highlightedQuestionId = '';
+      targetMessage = '找不到这道题目，它可能已被删除或移出当前课程题库。';
+      return;
+    }
+    bankPane = 'questions';
+    typeFilter = 'all';
+    kpFilter = '';
+    search = '';
+    highlightedQuestionId = questionId;
+    highlightedWrongId = '';
+    targetMessage = '';
+    await tick();
+    const target = Array.from(document.querySelectorAll<HTMLElement>('[data-question-id]')).find(
+      (node) => node.dataset.questionId === questionId
+    );
+    target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+
+  $effect(() => {
+    if (loading) return;
+    const wrongId = initialWrongId?.trim() || '';
+    const questionId = initialQuestionId?.trim() || '';
+    // Track the loaded lists so the target is located once data arrives/refreshes.
+    void wrongQuestions;
+    void questions;
+    if (wrongId) void locateWrong(wrongId);
+    else if (questionId) void locateQuestion(questionId);
+  });
 
   let space = $state<StudySpace | undefined>(undefined);
   let questions = $state<BankQuestion[]>([]);
@@ -534,6 +642,11 @@
       </button>
     </div>
   {/if}
+  {#if targetMessage}
+    <div class="alert alert-error target-alert" role="alert">
+      <span>{targetMessage}</span>
+    </div>
+  {/if}
 
   {#if viewingReport}
       <!-- 考后完整分析报告 -->
@@ -982,7 +1095,11 @@
             {@const draft = practiceDrafts[q.id] ?? ''}
             {@const busy = practicingIds.has(q.id)}
             {@const linkedArticle = q.articleId ? articleMap.get(q.articleId) : undefined}
-            <li class="q-card tile-card">
+            <li
+              class="q-card tile-card"
+              class:is-located={highlightedQuestionId === q.id}
+              data-question-id={q.id}
+            >
               <div class="q-card-head">
                 <div class="q-badges">
                   <span class="q-badge">{TYPE_LABELS[q.type]}</span>
@@ -1170,7 +1287,11 @@
             {@const retryDraft = practiceDrafts[w.questionId] ?? ''}
             {@const retryRes = practiceResults[w.questionId]}
             {@const retrying = practicingIds.has(w.questionId)}
-            <li class="q-card tile-card">
+            <li
+              class="q-card tile-card"
+              class:is-located={highlightedWrongId === w.id}
+              data-wrong-id={w.id}
+            >
               <div class="q-card-head">
                 <div class="q-badges">
                   <span class="wrong-status-badge is-{w.status}">{WRONG_STATUS_LABELS[w.status]}</span>
@@ -1642,6 +1763,11 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .q-card.is-located {
+    border-color: var(--green-700);
+    box-shadow: 0 0 0 2px var(--green-wash);
   }
 
   .q-card-head {

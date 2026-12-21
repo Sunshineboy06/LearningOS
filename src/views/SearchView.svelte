@@ -1,7 +1,14 @@
 <script lang="ts">
   import MissingOriginal from '../components/MissingOriginal.svelte';
   let repairId = $state('');
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import {
+    buildSearchHash,
+    normalizeSearchMode,
+    readCurrentScroll,
+    replaceCurrentHash,
+    saveCurrentScroll
+  } from '../components/navigation';
   import {
     globalSearch, listArticles,
     listSpaces,
@@ -17,10 +24,14 @@
   import Guide from '../components/Guide.svelte';
 
   interface Props {
+    initialQuery?: string;
+    initialMode?: SearchMode;
+    initialSpaceId?: string;
+    initialTypes?: string[];
     onNavigate: (hash: string) => void;
   }
 
-  let { onNavigate }: Props = $props();
+  let { initialQuery, initialMode, initialSpaceId, initialTypes, onNavigate }: Props = $props();
 
   const HISTORY_KEY = 'lo.search.history';
   const MAX_HISTORY = 8;
@@ -54,6 +65,21 @@
   ];
 
   const HIT_TYPE_MAP = new Map<SearchHitType, HitTypeMeta>(HIT_TYPES.map((item) => [item.type, item]));
+  const VALID_HIT_TYPES = new Set<SearchHitType>(HIT_TYPES.map((item) => item.type));
+
+  function normalizeTypes(raw?: string[]): SearchHitType[] {
+    if (!raw || raw.length === 0) return [];
+    const seen = new Set<SearchHitType>();
+    const next: SearchHitType[] = [];
+    for (const item of raw) {
+      const type = item.trim() as SearchHitType;
+      if (VALID_HIT_TYPES.has(type) && !seen.has(type)) {
+        seen.add(type);
+        next.push(type);
+      }
+    }
+    return next;
+  }
 
   const SEARCH_MODES: Array<{ value: SearchMode; label: string; desc: string }> = [
     { value: 'all', label: '混合检索', desc: '综合关键词精确匹配与中英双语语义相关度' },
@@ -84,11 +110,24 @@
     }
   }
 
+  const initialSearchProps = untrack(() => ({
+    query: initialQuery ?? '',
+    mode: normalizeSearchMode(initialMode),
+    spaceId: initialSpaceId?.trim() ?? '',
+    types: normalizeTypes(initialTypes)
+  }));
   let inputEl = $state<HTMLInputElement | null>(null);
-  let query = $state('');
-  let mode = $state<SearchMode>('all');
-  let spaceId = $state('');
-  let selectedTypes = $state<SearchHitType[]>([]);
+  let query = $state(initialSearchProps.query);
+  let mode = $state<SearchMode>(initialSearchProps.mode);
+  let spaceId = $state(initialSearchProps.spaceId);
+  let selectedTypes = $state<SearchHitType[]>(initialSearchProps.types);
+  let lastPropToken = `${initialSearchProps.query}|${initialSearchProps.mode}|${initialSearchProps.spaceId}|${initialSearchProps.types.join(',')}`;
+  let pendingScrollRestore = readCurrentScroll() || null;
+  let scrollSaveFrame = 0;
+  // Until a saved scroll position is restored, ignore mount-time scroll resets (App scrolls to
+  // the top when committing a route) so they cannot write 0 back into the history entry.
+  let scrollSaveEnabled = pendingScrollRestore === null;
+  let shouldFocusAfterRestore = pendingScrollRestore !== null;
 
   let spaces = $state<StudySpace[]>([]);
   let history = $state<string[]>(readHistory());
@@ -207,6 +246,41 @@
         searching = false;
       }
     }
+
+    if (seq === searchSeq && pendingScrollRestore !== null && result) {
+      const restoreY = pendingScrollRestore;
+      pendingScrollRestore = null;
+      await tick();
+      if (seq !== searchSeq) return;
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: restoreY, behavior: 'instant' as ScrollBehavior });
+      }
+      // Let any queued mount-time scroll events settle before recording the restored position
+      // and re-enabling scroll persistence.
+      await new Promise<void>((resolve) => {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+        else setTimeout(resolve, 0);
+      });
+      if (seq !== searchSeq) return;
+      if (typeof window !== 'undefined') {
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        saveCurrentScroll(y);
+      }
+      scrollSaveEnabled = true;
+      if (shouldFocusAfterRestore) {
+        shouldFocusAfterRestore = false;
+        focusSearchInput();
+      }
+    } else if (seq === searchSeq && pendingScrollRestore !== null && !searching) {
+      // Failure/empty result cannot restore a results position; release focus instead of
+      // leaving auto-focus blocked forever.
+      pendingScrollRestore = null;
+      scrollSaveEnabled = true;
+      if (shouldFocusAfterRestore) {
+        shouldFocusAfterRestore = false;
+        focusSearchInput();
+      }
+    }
   }
 
   function scheduleSearch(immediate = false, saveHistory = false) {
@@ -239,7 +313,7 @@
   function applyHistoryTerm(term: string) {
     query = term;
     scheduleSearch(true, true);
-    inputEl?.focus();
+    focusSearchInput();
   }
 
   function handleFormSubmit(e: SubmitEvent) {
@@ -265,6 +339,7 @@
   }
 
   function openHit(hit: SearchHit) {
+    saveScrollNow();
     if (query.trim()) {
       pushHistory(query.trim());
     }
@@ -298,27 +373,100 @@
     return HIT_TYPE_MAP.get(type) ?? { type, label: type, shortLabel: type, tone: 'neutral' };
   }
 
+  function saveScrollNow() {
+    if (typeof window === 'undefined') return;
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    saveCurrentScroll(y);
+  }
+
+  function focusSearchInput() {
+    const el = inputEl;
+    if (!el) return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  }
+
+  function handleWindowScroll() {
+    if (!scrollSaveEnabled || pendingScrollRestore !== null) return;
+    if (scrollSaveFrame) return;
+    const run = () => {
+      scrollSaveFrame = 0;
+      if (!scrollSaveEnabled || pendingScrollRestore !== null) return;
+      saveScrollNow();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      scrollSaveFrame = requestAnimationFrame(run);
+    } else {
+      scrollSaveFrame = setTimeout(run, 60) as unknown as number;
+    }
+  }
+
+  $effect(() => {
+    const incomingTypes = normalizeTypes(initialTypes);
+    const token = `${initialQuery ?? ''}|${normalizeSearchMode(initialMode)}|${initialSpaceId ?? ''}|${incomingTypes.join(',')}`;
+    if (token === lastPropToken) return;
+    lastPropToken = token;
+    query = initialQuery ?? '';
+    mode = normalizeSearchMode(initialMode);
+    spaceId = initialSpaceId?.trim() ?? '';
+    selectedTypes = incomingTypes;
+  });
+
+  // Keep the address in sync without adding history entries for every keystroke/filter change.
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const target = `#${buildSearchHash({
+      q: query,
+      mode,
+      spaceId,
+      types: selectedTypes
+    })}`;
+    void query;
+    void mode;
+    void spaceId;
+    void selectedTypes;
+    if (!window.location.hash.startsWith('#/search')) return;
+    if (window.location.hash !== target) replaceCurrentHash(target);
+  });
+
   $effect(() => {
     void loadSpaces();
     const unsub = onSpacesChanged(() => {
       void loadSpaces();
     });
-    // Auto-focus search box on entry
-    const raf = requestAnimationFrame(() => {
-      inputEl?.focus();
-    });
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    // Auto-focus search box on entry. When a saved scroll position is being restored, defer
+    // focus until after the restore (and never let focus scroll the page away from results).
+    let raf = 0;
+    if (pendingScrollRestore === null) {
+      raf = requestAnimationFrame(() => {
+        focusSearchInput();
+      });
+    }
     return () => {
       unsub();
-      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', handleWindowScroll);
+      if (scrollSaveFrame) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(scrollSaveFrame);
+        else clearTimeout(scrollSaveFrame);
+      }
+      if (raf) cancelAnimationFrame(raf);
       if (debounceTimer !== null) clearTimeout(debounceTimer);
     };
   });
 
-  // Trigger debounced search when query changes
+  // Trigger debounced search when query changes; the first run (deep link / restored search)
+  // runs immediately.
+  let firstQueryEffect = true;
   $effect(() => {
     const q = query;
+    const first = firstQueryEffect;
+    firstQueryEffect = false;
     untrack(() => {
-      if (!q.trim()) {
+      if (!q.trim() || first) {
         scheduleSearch(true, false);
       } else {
         scheduleSearch(false, false);

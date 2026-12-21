@@ -301,7 +301,6 @@
   let actions = $derived.by(() => {
     if (!data) return [];
     const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
-    const due = home.dueCount + flashcardsDue;
     const result: Action[] = [];
     const course = data.firstCourse;
     if (course && (course.empty || !book)) result.push({
@@ -311,7 +310,20 @@
       title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
       label: '继续备考', icon: 'exam', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
     });
-    if (due) result.push({ title: '待复习 ' + due + ' 项', label: '开始复习', icon: 'review', open: onGoReview, warm: onPreloadReview });
+    if (home.dueCount > 0) result.push({
+      title: '待复习 ' + home.dueCount + ' 个英语生词',
+      label: '去背单词',
+      icon: 'review',
+      open: onGoReview,
+      warm: onPreloadReview
+    });
+    if (flashcardsDue > 0) result.push({
+      title: '待复习 ' + flashcardsDue + ' 张知识闪卡',
+      label: '复习闪卡',
+      icon: 'note',
+      open: () => onNavigate('/review?tab=cards'),
+      warm: onPreloadReview
+    });
     const read: Action | null = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
       label: '继续阅读', icon: 'library', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
     if (data.firstRead && read) result.unshift(read);
@@ -323,7 +335,7 @@
     if (read && result[0] !== read) result.push(read);
     if (data.firstRead && home.savedCount) result.push({title:'词本 · 已收藏 ' + home.savedCount + ' 词',
       label:'查看词本',icon:'library',open:()=>onNavigate('/words')});
-    return result.slice(0,4);
+    return result.slice(0,5);
   });
 </script>
 
