@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+
+const openBookBrowser = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib')>();
+  return { ...actual, openBookBrowser };
+});
+
 import {
   createSpace,
   importFile,
@@ -56,6 +63,17 @@ describe('SpaceMaterialsTab', () => {
     );
     expect(buttons).toContain('上传新资料');
     expect(buttons).toContain('从书架关联材料');
+
+    // The Z-Library entry is present but only opens the site after an explicit click.
+    openBookBrowser.mockClear();
+    const findBook = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('去 Z-Library 找书')
+    );
+    expect(findBook).toBeTruthy();
+    expect(openBookBrowser).not.toHaveBeenCalled();
+    findBook!.click();
+    await vi.waitFor(() => expect(openBookBrowser).toHaveBeenCalledTimes(1));
+    expect(openBookBrowser).toHaveBeenCalledWith('');
   });
 
   it('auto-opens the article after the first single-file import', async () => {

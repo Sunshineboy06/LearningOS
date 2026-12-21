@@ -2,6 +2,11 @@ import { db } from './db';
 import { active } from './study-utils';
 import type { ExamPlan } from './types';
 
+export function examScopeKey(plan: ExamPlan) {
+  return JSON.stringify([plan.id, plan.spaceIds, plan.lessonIds, plan.referenceArticleIds,
+    plan.knowledgePointIds, plan.scopeText]);
+}
+
 export async function scopeLessons(plan: ExamPlan) {
   const courses = new Set(plan.spaceIds);
   const selected = new Set(plan.lessonIds);

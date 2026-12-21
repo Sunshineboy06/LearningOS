@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     collectExamScope,
     deleteExamPlan,
@@ -42,8 +42,10 @@
   import CompanionPanel from '../components/CompanionPanel.svelte';
   import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import ExamPractice from '../components/exam/ExamPractice.svelte';
+  import ExamMaterials from '../components/exam/ExamMaterials.svelte';
   import ExamStartEmpty from '../components/exam/ExamStartEmpty.svelte';
   import QuickExamForm from '../components/exam/QuickExamForm.svelte';
+  import type { PracticeRequest } from '../components/agent/contract';
   import { registerCompanionToggle } from '../components/companionHotkey';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
@@ -52,13 +54,26 @@
   interface Props {
     planId?: string;
     create?: boolean;
+    chatSessionId?: string;
+    returnCourse?: { spaceId: string; tab?: string } | null;
+    onReturnCourse?: () => void;
     onNavigate: (hash: string) => void;
     onOpenArticle: (id: string, page?: number) => void;
     onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
     onGoSettings: (focus?: 'ai') => void;
   }
 
-  let { planId, create = false, onNavigate, onOpenArticle, onOpenSpace, onGoSettings }: Props = $props();
+  let {
+    planId,
+    create = false,
+    chatSessionId,
+    returnCourse,
+    onReturnCourse,
+    onNavigate,
+    onOpenArticle,
+    onOpenSpace,
+    onGoSettings
+  }: Props = $props();
 
   const KIND_LABEL: Record<ExamPlan['kind'], string> = { quiz: '小测', midterm: '期中', final: '期末', other: '其他' };
   const STAGES: { id: ExamPlanStage; label: string; hint: string }[] = [
@@ -97,6 +112,21 @@
   let autoAction = $state<{ id: number; kind: 'start' | 'resume-diagnose' | 'resume-mock'; count?: number } | null>(null);
   let actionSeq = 0;
   let aiReadyNow = $state(aiReady());
+  // A study result's verified question group opened from the companion; never auto-starts a mock.
+  let practiceSet = $state<PracticeRequest | null>(null);
+
+  function openPracticeSet(target: { planId: string; questionIds: string[]; label?: string }) {
+    if (!plan || target.planId !== plan.id) {
+      onNavigate(`/exam/${encodeURIComponent(target.planId)}`);
+      return;
+    }
+    practiceSet = {
+      id: `set:${target.planId}:${target.questionIds.join(',')}`,
+      planId: target.planId,
+      questionIds: target.questionIds.slice(),
+      ...(target.label ? { label: target.label } : {})
+    };
+  }
 
   // Without an AI endpoint the companion stays collapsed by default; an explicit manual
   // expand/collapse choice is still remembered, and the 问 AI button remains available.
@@ -111,11 +141,15 @@
     }
     return false;
   }
-  let showCompanion = $state(examSidebarInitialOpen());
+  let showCompanion = $state(examSidebarInitialOpen() || Boolean(untrack(() => chatSessionId)));
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
     saveCompanionSidebarOpen('exam', next);
   }
+  // Deep links (?chat=<sessionId>) always expand the companion panel to show the conversation.
+  $effect(() => {
+    if (chatSessionId) showCompanion = true;
+  });
   let hasPlan = $derived(plan !== null);
   // Ctrl+J opens the exam Q&A only on a plan's page (the list has no companion).
   $effect(() => {
@@ -271,6 +305,7 @@
     resumeDiag = null;
     resumeMock = null;
     editing = false;
+    practiceSet = null;
     void refresh();
     // Questions, lessons and notes asked or written elsewhere change the scope counts; coalesce bursts.
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -313,6 +348,46 @@
   });
 
   let spaceName = $derived(Object.fromEntries(spaces.map((s) => [s.id, s.name])) as Record<string, string>);
+  let companionContextLabel = $derived.by(() => {
+    if (!plan) return '考试范围内的笔记、板书、转写与参考资料，回答会标出处';
+    const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
+    if (names.length > 1) {
+      return `考试涉及：${names.join('、')}；范围内的笔记、板书、转写与参考资料。保存笔记或闪卡时会先确认归属；考点梳理默认只保存在本次备考`;
+    }
+    return '考试范围内的笔记、板书、转写与参考资料，回答会标出处';
+  });
+  // Where the outline material actually lives right now. Never assume the first course:
+  // an old mapping can point at an earlier target, and a new version can stay exam-only.
+  let outlineMaterialPlace = $derived.by(() => {
+    if (!outlineMaterial) return '';
+    const targetId = outlineMaterial.spaceId;
+    const targetName = targetId ? (spaceName[targetId] ?? '原关联课程') : '';
+    return targetId ? `「${targetName}」资料` : '资料库';
+  });
+  let outlineMaterialLabel = $derived.by(() => {
+    if (!outlineMaterial) return '';
+    const location = outlineMaterialPlace;
+    const targetId = outlineMaterial.spaceId;
+    if (!plan) return location;
+    const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
+    const outside = Boolean(targetId && !plan.spaceIds.includes(targetId));
+    if (outside) return `${location}（该课程不在当前考试范围）`;
+    if (plan.spaceIds.length > 1) {
+      const scope = names.length > 1 ? `（考试涉及 ${names.join('、')}；只写入了这一门）` : '';
+      return `${location}${scope}`;
+    }
+    return location;
+  });
+  function normalizeOutline(text: string | undefined): string {
+    return (text ?? '').replace(/\r\n/g, '\n').trim();
+  }
+  let outlineBeforeGenerateNote = $derived.by(() => {
+    if (!plan) return '';
+    const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
+    if (names.length > 1) return '首次自由排版，之后沿用；仅保存在本次备考，不会自动写入某门课程的资料';
+    if (names.length === 1) return `首次自由排版，之后沿用；完成后保存到「${names[0]}」资料`;
+    return '首次自由排版，之后沿用；未关联课程，仅保存在本次备考';
+  });
   let upcoming = $derived(plans.filter((p) => p.date >= todayStr));
   let past = $derived(plans.filter((p) => p.date < todayStr));
   let latestSheet = $derived.by(() => {
@@ -324,6 +399,44 @@
     return map;
   });
   let openSheet = $derived(sheets.find((s) => s.id === openSheetId) ?? null);
+  let outlines = $derived(sheets.filter(s => s.kind === 'outline'));
+  let openOutlineMaterialState = $derived.by(() => {
+    if (!openSheet || openSheet.kind !== 'outline') {
+      return { state: 'none' as const, target: '', title: '', id: '' };
+    }
+    const info = outlineMaterial
+      ? {
+          target: outlineMaterialPlace,
+          title: outlineMaterial.title,
+          id: outlineMaterial.id
+        }
+      : { target: '', title: '', id: '' };
+    if (!outlineMaterial) return { state: 'exam-only' as const, ...info };
+    if (normalizeOutline(outlineMaterial.rawMarkdown) === normalizeOutline(openSheet.markdown)) {
+      return { state: 'saved' as const, ...info };
+    }
+    const isLatest = outlines[0]?.id === openSheet.id;
+    return { state: isLatest ? ('mismatch-latest' as const) : ('history' as const), ...info };
+  });
+  async function showOutline(id: string) {
+    const examId = plan?.id;
+    if (!examId) return;
+    const [versions, material] = await Promise.all([
+      listExamSheets(examId).catch(() => null),
+      getExamOutlineMaterial(examId).catch(() => undefined)
+    ]);
+    if (plan?.id !== examId) return;
+    if (!versions?.some(s => s.id === id && s.kind === 'outline')) {
+      error = '无法打开这版考点梳理，请检查它是否已删除。';
+      return;
+    }
+    error = '';
+    sheets = versions;
+    outlineMaterial = material ?? null;
+    openSheetId = id;
+    await tick();
+    sheetEl?.closest('section')?.scrollIntoView?.({ block: 'start' });
+  }
   let hasScopeContent = $derived.by(() => {
     if (!plan) return false;
     if (plan.scopeText.trim()) return true;
@@ -584,16 +697,30 @@
 
 {#if loading}
   <div class="v-page"><p class="v-empty" role="status">正在加载…</p></div>
-{:else if planId && !plan}
+  {:else if planId && !plan}
   <div class="v-page">
     <div class="v-empty"><strong>找不到这场考试</strong>它可能已经被删除了。</div>
-    <button type="button" class="btn" onclick={() => onNavigate('/exam')}><Icon name="back" size={16} />返回备考</button>
+    <div class="v-actions">
+      {#if returnCourse && onReturnCourse}
+        <button type="button" class="btn btn-primary" onclick={() => onReturnCourse?.()}>
+          <Icon name="back" size={16} />返回课程
+        </button>
+      {/if}
+      <button type="button" class="btn" onclick={() => onNavigate('/exam')}><Icon name="back" size={16} />返回备考</button>
+    </div>
   </div>
 {:else if plan}
   {@const left = daysLeft(plan.date)}
   <div class="exam-layout" class:with-side={showCompanion}>
     <div class="v-page exam-main">
-      <button type="button" class="back" onclick={() => onNavigate('/exam')}><Icon name="back" size={14} />全部考试</button>
+      <div class="exam-back-row">
+        <button type="button" class="back" onclick={() => onNavigate('/exam')}><Icon name="back" size={14} />全部考试</button>
+        {#if returnCourse && onReturnCourse}
+          <button type="button" class="btn btn-sm return-course-btn" onclick={() => onReturnCourse?.()}>
+            <Icon name="back" size={14} />返回课程
+          </button>
+        {/if}
+      </div>
       <header class="v-head">
         <div class="v-head-row">
           <div>
@@ -622,6 +749,28 @@
         {@render planForm(submitEdit, '保存', () => (editing = false), true)}
       {/if}
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
+
+      {#if practiceSet && practiceSet.planId === plan.id}
+        <section class="v-section practice-set" aria-label="本次题组">
+          <div class="sheet-head">
+            <h2 class="v-section-title">本次题组 <small>{practiceSet.label ?? `${practiceSet.questionIds.length} 道题`}</small></h2>
+            <div class="v-actions">
+              <button type="button" class="btn btn-sm btn-ghost" onclick={() => (practiceSet = null)}>收起</button>
+            </div>
+          </div>
+          {#key practiceSet.id}
+            <ExamPractice
+              {plan}
+              stage={plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock' ? plan.stage : 'drill'}
+              {spaceName}
+              questionSet={practiceSet}
+              onCloseQuestionSet={() => (practiceSet = null)}
+              onOpenSpace={(id, tab) => onOpenSpace(id, tab)}
+              onGoSettings={() => onGoSettings('ai')}
+            />
+          {/key}
+        </section>
+      {/if}
 
       {#if overviewLoading || (!overview && !overviewError)}
         <p class="v-empty" role="status">正在统计范围内的题目…</p>
@@ -702,6 +851,10 @@
         <p class="v-hint stage-hint">{STAGES.find((s) => s.id === plan!.stage)?.hint}</p>
       {/if}
 
+      {#key plan.id}
+        <ExamMaterials {plan} names={spaceName} empty={scope?.materials.length === 0} onOpen={onOpenArticle} />
+      {/key}
+
       {#if showOutlineSection}
         <section class="v-section">
           <h2 class="v-section-title">这学期在范围里留下的 <small>来自课堂、提问、错题和笔记</small></h2>
@@ -752,13 +905,11 @@
             {/if}
             <span class="v-hint outline-format-note">
               仅据资料与笔记{#if outlineMaterial}
-                {` · 已自动保存到「${spaceName[plan.spaceIds[0]] ?? '课程'}」资料 · 刷新一版换版式`}
+                {` · 实际保存位置：已同步到${outlineMaterialLabel} · 刷新一版换版式`}
               {:else if latestSheet.outline}
-                {' · 刷新一版换版式'}
-              {:else if plan.spaceIds.length}
-                {' · 首次自由排版，之后沿用；完成后自动保存到课程资料'}
+                {' · 仅保存在本次备考，不会自动写入课程资料 · 刷新一版换版式'}
               {:else}
-                {' · 首次自由排版，之后沿用；未关联课程，暂存备考'}
+                {` · ${outlineBeforeGenerateNote}`}
               {/if}
             </span>
             {#if outlineMaterial}
@@ -838,14 +989,35 @@
               </button>
             </div>
           </div>
+          {#if openSheet.kind === 'outline'}
+            <div class="v-actions">
+              {#if outlines.length > 1}
+                <select aria-label="考点梳理版本" value={openSheet.id} onchange={e => openSheetId = e.currentTarget.value}>
+                  {#each outlines as version, i (version.id)}
+                    <option value={version.id}>第 {outlines.length - i} 版{i === 0 ? '（最新）' : ''} · {new Date(version.createdAt).toLocaleString('zh-CN')}</option>
+                  {/each}
+                </select>
+              {/if}
+              {#if !showCompanion}
+                <button type="button" class="btn btn-sm" onclick={() => setCompanionOpen(true)}>和 AI 改这版</button>
+              {/if}
+              <span class="v-hint">在备考问答里说出修改要求，改稿会另存为新版。</span>
+            </div>
+          {/if}
           <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} strict={true} /></article>
           {#if openSheet.kind === 'outline'}
             <p class="v-hint outline-saved-line">
-              {#if outlineMaterial}
-                已自动保存到{spaceName[plan.spaceIds[0]] ? `「${spaceName[plan.spaceIds[0]]}」` : '课程'}资料：
-                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{outlineMaterial.title}》</button>
+              {#if openOutlineMaterialState.state === 'saved'}
+                这版已保存到{openOutlineMaterialState.target}：
+                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
+              {:else if openOutlineMaterialState.state === 'mismatch-latest'}
+                当前这版仅保存在本次备考；{openOutlineMaterialState.target}中的同名文档与当前版本不同（是另一个版本或已被手动修改）：
+                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
+              {:else if openOutlineMaterialState.state === 'history'}
+                正在查看历史版本，这版仅保存在本次备考；{openOutlineMaterialState.target}中保存的是另一版：
+                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
               {:else}
-                生成后会自动同步为课程资料；没有关联课程时只保留在这里。
+                这版仅保存在本次备考，没有写入任何课程资料。
               {/if}
             </p>
           {/if}
@@ -862,8 +1034,12 @@
           title="备考问答"
           spaceId={plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined}
           examPlanId={plan.id}
+          outlineId={openSheet?.kind === 'outline' ? openSheet.id : undefined}
+          onOpenOutline={showOutline}
+          onOpenPractice={openPracticeSet}
+          initialSessionId={chatSessionId}
           sessionTitle={`${plan.title} · 备考`}
-          contextLabel="考试范围内的笔记、板书、转写与参考资料，回答会标出处"
+          contextLabel={companionContextLabel}
           emptyHint="AI 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
           allowImages={true}
           onGoSettings={() => onGoSettings('ai')}
@@ -967,6 +1143,9 @@
   .exam-side { position: sticky; top: calc(var(--titlebar-h, 0px) + 16px); height: calc(100dvh - 32px - var(--titlebar-h, 0px)); margin: 16px 16px 16px 0; padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
   .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; margin: 0 0 8px -6px; border-radius: 6px; }
   .back:hover { background: var(--nav-hover); }
+  .exam-back-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px -6px; }
+  .exam-back-row .back { margin: 0; }
+  .return-course-btn { display: inline-flex; align-items: center; gap: 4px; }
   .countdown { text-align: right; color: var(--ink-2); }
   .countdown strong { display: block; font-family: var(--font-display); font-size: 44px; line-height: 1; color: var(--ink); }
   .countdown span { font-size: 13px; }

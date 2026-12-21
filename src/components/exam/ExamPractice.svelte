@@ -29,7 +29,9 @@
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import SafeMarkdown from '../SafeMarkdown.svelte';
   import QuestionInput from './QuestionInput.svelte';
+  import type { PracticeRequest } from '../agent/contract';
 
   type Stage = 'diagnose' | 'drill' | 'mock';
   interface AutoAction {
@@ -44,6 +46,9 @@
     includeUnassigned?: boolean;
     autoAction?: AutoAction | null;
     onAutoActionHandled?: (id: number) => void;
+    /** When present, run exactly these saved questions one by one instead of diagnose/drill/mock. */
+    questionSet?: PracticeRequest | null;
+    onCloseQuestionSet?: () => void;
     onOpenSpace: (id: string, tab?: string) => void;
     onGoSettings: () => void;
   }
@@ -55,6 +60,8 @@
     includeUnassigned = $bindable(false),
     autoAction = null,
     onAutoActionHandled,
+    questionSet = null,
+    onCloseQuestionSet,
     onOpenSpace,
     onGoSettings
   }: Props = $props();
@@ -458,6 +465,108 @@
   let weak = $derived(overview?.latestDiagnostic?.weak ?? []);
   let pct = (x: number) => `${Math.round(x * 100)}%`;
   let when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  // ---------------- question set (from a study result, exact order, no generation/mock) ----------------
+  let setActive = $derived(Boolean(questionSet && questionSet.planId === plan.id));
+  let setLoading = $state(false);
+  let setIssue = $state('');
+  let setQuestions = $state<BankQuestion[]>([]);
+  let setMissing = $state(0);
+  let setTotal = $state(0);
+  let setIndex = $state(0);
+  let setRight = $state(0);
+  let setFinished = $state(false);
+  let setAnswer = $state('');
+  let setBusy = $state(false);
+  let setGraded = $state<QuestionAttemptResult | null>(null);
+  let setShownAt = Date.now();
+  let setLoadedKey = '';
+
+  let setCurrent = $derived(setQuestions[setIndex] ?? null);
+
+  function resetSetAnswer() {
+    setAnswer = '';
+    setGraded = null;
+    setShownAt = Date.now();
+  }
+
+  async function loadQuestionSet(req: PracticeRequest) {
+    setLoading = true;
+    setIssue = '';
+    setQuestions = [];
+    setMissing = 0;
+    setTotal = req.questionIds.length;
+    setIndex = 0;
+    setRight = 0;
+    setFinished = false;
+    setBusy = false;
+    resetSetAnswer();
+    try {
+      const lists = await Promise.all(plan.spaceIds.map((id) => listQuestions(id)));
+      const byQuestionId = new Map(lists.flat().map((q) => [q.id, q]));
+      const found: BankQuestion[] = [];
+      for (const id of req.questionIds) {
+        const q = byQuestionId.get(id);
+        if (q) found.push(q);
+      }
+      setQuestions = found;
+      setMissing = req.questionIds.length - found.length;
+      if (!found.length) setIssue = '这组题已从题库中删除，没有可练习的题目。';
+    } catch (err) {
+      setIssue = err instanceof Error ? err.message : '读取这组题失败，请稍后重试。';
+    } finally {
+      setLoading = false;
+    }
+  }
+
+  $effect(() => {
+    const req = questionSet;
+    if (!req || req.planId !== plan.id) {
+      setLoadedKey = '';
+      return;
+    }
+    const key = `${req.planId}:${req.id}:${req.questionIds.join(',')}`;
+    if (key === setLoadedKey) return;
+    setLoadedKey = key;
+    untrack(() => void loadQuestionSet(req));
+  });
+
+  async function submitSet() {
+    if (!setCurrent || setBusy || setGraded) return;
+    if (!setAnswer.trim()) {
+      setIssue = '先作答再提交。';
+      return;
+    }
+    setBusy = true;
+    setIssue = '';
+    try {
+      const result = await submitQuestionAttempt(setCurrent.id, setAnswer, { useAiGrading: aiReady() });
+      setGraded = result;
+      if (result.correct) setRight++;
+    } catch (err) {
+      fail(err, '提交失败');
+    } finally {
+      setBusy = false;
+    }
+  }
+
+  function nextSet() {
+    if (setIndex + 1 >= setQuestions.length) {
+      setFinished = true;
+      setGraded = null;
+      return;
+    }
+    setIndex++;
+    resetSetAnswer();
+  }
+
+  function restartSet() {
+    setIndex = 0;
+    setRight = 0;
+    setFinished = false;
+    setIssue = '';
+    resetSetAnswer();
+  }
 </script>
 
 {#snippet feedback(g: QuestionAttemptResult, q: BankQuestion)}
@@ -472,7 +581,70 @@
 <div class="practice">
   {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
-  {#if mode === 'idle'}
+  {#if setActive && questionSet}
+    <div class="runner set-runner" aria-label="本次题组练习">
+      <div class="runner-head">
+        <span>本次题组{questionSet.label ? ` · ${questionSet.label}` : ''}</span>
+        {#if onCloseQuestionSet}
+          <button type="button" class="btn btn-sm btn-ghost" onclick={onCloseQuestionSet}><Icon name="back" size={15} />返回对话</button>
+        {/if}
+      </div>
+      <p class="set-note">只练这次给出的题目（已存入题库），不会开始整套模考、不会重新出题，也不会自动交卷。先作答再显示解析。</p>
+      {#if setLoading}
+        <p class="v-hint" role="status">正在读取本次题组…</p>
+      {:else if setIssue && setQuestions.length === 0}
+        <div class="v-empty">
+          <strong>无法开始这组题</strong>
+          {setIssue}
+          <div class="v-actions">
+            {#if onCloseQuestionSet}<button type="button" class="btn btn-primary" onclick={onCloseQuestionSet}>返回对话</button>{/if}
+          </div>
+        </div>
+      {:else if setQuestions.length > 0}
+        {#if setMissing > 0}
+          <p class="v-hint" role="status">这组题原本共 {setTotal} 道，其中 {setMissing} 道已从题库删除，已跳过。</p>
+        {/if}
+        {#if setIssue}<p class="alert alert-error" role="alert">{setIssue}</p>{/if}
+        {#if setFinished}
+          <div class="result">
+            <h3>这一组练完了</h3>
+            <p>答对 <strong>{setRight}</strong> / {setQuestions.length}{setMissing > 0 ? `（另有 ${setMissing} 道已从题库删除）` : ''}。</p>
+            <div class="v-actions">
+              <button type="button" class="btn btn-primary" onclick={restartSet}><Icon name="rotate" size={15} />再练一遍</button>
+              {#if onCloseQuestionSet}<button type="button" class="btn" onclick={onCloseQuestionSet}>返回对话</button>{/if}
+            </div>
+          </div>
+        {:else if setCurrent}
+          <QuestionInput
+            question={setCurrent}
+            bind:value={setAnswer}
+            disabled={setBusy || setGraded !== null}
+            label={`第 ${setIndex + 1} / ${setQuestions.length} 题`}
+            tags={tagsFor(setCurrent, ['本次题组'])}
+            onSubmit={submitSet}
+          />
+          {#if setGraded}
+            {@render feedback(setGraded, setCurrent)}
+            {#if setCurrent.explanation}
+              <div class="set-explanation">
+                <strong>解析</strong>
+                <SafeMarkdown source={setCurrent.explanation} />
+              </div>
+            {/if}
+            <div class="v-actions">
+              <button type="button" class="btn btn-primary" onclick={nextSet}>
+                <Icon name="play" size={16} />{setIndex + 1 >= setQuestions.length ? '完成' : '下一题'}
+              </button>
+            </div>
+          {:else}
+            <div class="v-actions">
+              <button type="button" class="btn btn-primary" disabled={setBusy} onclick={submitSet}>{setBusy ? '判分中…' : '提交'}</button>
+            </div>
+          {/if}
+        {/if}
+      {/if}
+    </div>
+  {:else if mode === 'idle'}
     <!-- Scope summary & question supply -->
     <div class="supply">
       {#if !overview}
@@ -760,4 +932,10 @@
   .result p { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
   .paper { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 18px; }
   .paper-item { padding-bottom: 16px; border-bottom: 1px dashed var(--rule); }
+  .set-runner { gap: 12px; }
+  .set-note { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-3); }
+  .set-explanation { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--rule); background: var(--paper); font-size: 14px; line-height: 1.65; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+  .set-explanation strong { display: block; margin-bottom: 4px; font-size: 12.5px; color: var(--ink-2); }
+  .set-explanation :global(p) { margin: 0 0 6px; }
+  .set-explanation :global(table) { max-width: 100%; display: block; overflow-x: auto; }
 </style>

@@ -65,6 +65,45 @@ export async function saveAnswerToNotes(id: string): Promise<{ note: KnowledgeNo
   });
 }
 
+export async function saveEditedAnswerToNotes(opts: {
+  answerMessageId: string;
+  title?: string;
+  content: string;
+  spaceId?: string;
+  lessonId?: string;
+}): Promise<KnowledgeNote> {
+  const markdown = opts.content.trim();
+  if (!markdown) throw new Error('笔记正文不能为空');
+  return db.transaction('rw', [db.knowledgeNotes, db.spaces, db.chatSessions, db.chatMessages, db.inquiries,
+  db.articleSummaries], async () => {
+    const turn = (await turns([opts.answerMessageId]))[0];
+    const message = turn?.answer ?? await db.chatMessages.get(opts.answerMessageId);
+    if (!message || message.role !== 'assistant') throw new Error('找不到对应的回答');
+    const session = await db.chatSessions.get(message.sessionId);
+    if (!session) throw new Error('找不到对应的会话');
+    const sources: NoteSource[] = [{ type: 'chat', id: message.id, label: session.title }];
+    const articleId = turn?.inquiry?.articleId ?? session.articleId ?? message.citations?.find(c => c.articleId)?.articleId;
+    if (articleId) {
+      const article = await db.articleSummaries.get(articleId);
+      const citation = message.citations?.find(c => c.articleId === articleId);
+      sources.push({
+        type: 'article', id: articleId, label: article?.title ?? citation?.label ?? '原资料',
+        page: turn?.inquiry?.page ?? citation?.page
+      });
+    }
+    const rawTitle = opts.title?.trim() || turn?.question?.content.trim() || session.title || '学习笔记';
+    const title = Array.from(rawTitle).slice(0, 40).join('');
+    return createNote({
+      layer: 'raw',
+      title,
+      markdown,
+      sources,
+      spaceId: opts.spaceId ?? session.spaceId,
+      lessonId: opts.lessonId ?? session.lessonId
+    });
+  });
+}
+
 export async function setAnswerNotUnderstood(id: string, value: boolean): Promise<Inquiry | undefined> {
   const next = await db.transaction('rw', db.chatMessages, db.inquiries, async () => {
     const row = (await turns([id]))[0]?.inquiry;

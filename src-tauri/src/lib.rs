@@ -190,8 +190,66 @@ mod win {
 }
 
 #[tauri::command]
-fn get_desktop_config(state: tauri::State<DesktopState>) -> DesktopConfig {
-    state.config.clone()
+fn get_desktop_config(
+    webview: tauri::Webview,
+    state: tauri::State<DesktopState>,
+) -> Result<DesktopConfig, String> {
+    if webview.label() != "main" {
+        return Err("仅主窗口可以读取配置".into());
+    }
+    Ok(state.config.clone())
+}
+
+fn book_origin(url: &tauri::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("zh.z-library.sk")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+#[test]
+fn book_window_navigation_is_scoped() {
+    let allowed = |s: &str| book_origin(&tauri::Url::parse(s).unwrap());
+    assert!(allowed("https://zh.z-library.sk/s/math"));
+    for address in [
+        "http://zh.z-library.sk/",
+        "https://zh.z-library.sk.example.org/",
+        "https://name@zh.z-library.sk/",
+        "https://zh.z-library.sk:8443/",
+        "http://127.0.0.1:5181/",
+        "https://tauri.localhost/",
+        "file:///example.txt",
+    ] {
+        assert!(!allowed(address));
+    }
+}
+
+#[tauri::command]
+async fn open_book_browser(webview: tauri::Webview, url: String) -> Result<(), String> {
+    let target = tauri::Url::parse(&url).map_err(|_| "地址无效")?;
+    if webview.label() != "main"
+        || !book_origin(&target)
+        || url.len() > 1200
+        || !(target.path() == "/" || target.path().starts_with("/s/"))
+    {
+        return Err("仅允许从主窗口打开找书入口".into());
+    }
+    let app = webview.app_handle();
+    if let Some(win) = app.get_webview_window("books") {
+        win.navigate(target).map_err(|e| e.to_string())?;
+        win.unminimize().map_err(|e| e.to_string())?;
+        return win.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(app, "books", tauri::WebviewUrl::External(target))
+        .title("找书 · zh.z-library.sk")
+        .inner_size(1040.0, 760.0)
+        .incognito(true)
+        .on_navigation(book_origin)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// True only for release builds whose updater endpoint is actually configured (not the
@@ -219,9 +277,13 @@ fn updater_configured(app: tauri::AppHandle) -> bool {
 
 #[tauri::command]
 fn read_dropped_file(
+    webview: tauri::Webview,
     path: String,
     state: tauri::State<DesktopState>,
 ) -> Result<tauri::ipc::Response, String> {
+    if webview.label() != "main" {
+        return Err("仅主窗口可以读取拖入文件".into());
+    }
     let raw = PathBuf::from(&path);
     let canonical = fs::canonicalize(&raw).map_err(|_| "无法访问拖入的文件".to_string())?;
     let allowed = state
@@ -621,6 +683,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 let state = window.state::<DesktopState>();
                 if let Ok(mut guard) = state.dropped_paths.lock() {
@@ -637,6 +702,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_config,
+            open_book_browser,
             read_dropped_file,
             updater_configured
         ]);

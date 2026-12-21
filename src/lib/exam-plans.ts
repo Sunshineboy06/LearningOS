@@ -26,6 +26,10 @@ export interface CreateExamPlanInput {
 export type UpdateExamPlanPatch = Partial<Omit<ExamPlan, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>>;
 
 export interface GenerateExamSheetOptions {
+  /** A conversational edit keeps the requested structure instead of forcing a redesign. */
+  revision?: { request: string; brief: string; baseId?: string; planUpdatedAt: number };
+  /** Target course id when syncing an outline under a multi-course exam. Multi-course exams stay exam-only when omitted. */
+  targetSpaceId?: string;
   /** Default true when AI is configured. */
   useAi?: boolean;
   signal?: AbortSignal;
@@ -42,6 +46,10 @@ export async function getExamPlan(id: string): Promise<ExamPlan | undefined> {
 
 export async function createExamPlan(input: CreateExamPlanInput): Promise<ExamPlan> {
   return (await import('./exam-plans-store')).createExamPlan(input);
+}
+
+export async function attachExamMaterial(planId: string, articleId: string): Promise<void> {
+  return (await import('./exam-plans-store')).attachExamMaterial(planId, articleId);
 }
 
 export async function updateExamPlan(id: string, patch: UpdateExamPlanPatch): Promise<ExamPlan | undefined> {

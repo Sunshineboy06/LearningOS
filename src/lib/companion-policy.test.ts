@@ -13,6 +13,9 @@ describe('shared teaching policy (M2/M3)', () => {
     expect(prompt).toContain('直接解答给完整推导');
     expect(prompt).toContain('证明挑错只查漏洞');
     expect(prompt).toContain('lo-diagram');
+    expect(prompt).toContain('用户本轮指定的讲解方式、篇幅和格式优先');
+    expect(prompt).toContain('行内用 $...$');
+    expect(prompt).toContain('不套固定模板');
     for (const mode of ['direct', 'deep', 'explore'] as const) {
       const text = await environment(mode, {});
       expect(text).toContain(TEACHING_POLICY);

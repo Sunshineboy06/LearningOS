@@ -103,12 +103,15 @@ describe('SpaceDetailView B2 layout', () => {
     expect(document.querySelector('.lessons')).not.toBeNull();
 
     // Status bar week entry opens the planner; its numbers follow real planner tasks.
+    // Use today's local date so this fixture stays inside the current week on any day.
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     await createStudyTask({
       spaceId: space.id,
       title: '本周复盘',
       priority: 1,
       estimatedMinutes: 20,
-      dueDate: '2026-12-18'
+      dueDate: today
     });
     const week = document.querySelector<HTMLButtonElement>('.week-entry')!;
     await vi.waitFor(() => expect(week.textContent).toContain('本周复盘'));

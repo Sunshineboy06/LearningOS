@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookBrowser from '../BookBrowser.svelte';
   import MissingOriginal from '../MissingOriginal.svelte';
   let repairId = $state('');
   import {
@@ -383,6 +384,7 @@
           <Icon name="upload" size={15} />
           {uploading ? '导入中…' : '上传新资料'}
         </button>
+        {#if materials.length === 0}<BookBrowser />{/if}
       </div>
     </div>
 

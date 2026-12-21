@@ -833,6 +833,7 @@ export {
   getExamPlan,
   createExamPlan,
   updateExamPlan,
+  attachExamMaterial,
   deleteExamPlan,
   collectExamScope, // (planId) => Promise<ExamScope>
   generateExamSheet, // (planId, kind, opts?) => Promise<ExamSheet>   local or AI
@@ -894,6 +895,7 @@ export {
 // Desktop shell (V3a, Tauri). Every function is a no-op / false outside the desktop app.
 export {
   isDesktopShell, // () => boolean
+  openBookBrowser,
   minimizeWindow, // () => Promise<void>
   toggleMaximizeWindow, // () => Promise<void>
   isWindowMaximized, // () => Promise<boolean>

@@ -9,6 +9,7 @@
     createChatSession,
     findRecallSuggestion,
     getArticle,
+    getChatSession,
     getExamPlan,
     getLesson,
     listChatMessages,
@@ -33,10 +34,21 @@
     type RecallItem,
     type RecallSessionCandidate,
     type RecallSourceInput,
+    type SendChatMessageStreamParams,
     type ThinkingMode
   } from '../lib';
   import { aiReady } from './aiReady';
   import AnswerActions from './AnswerActions.svelte';
+  import StudyResultCards from './agent/StudyResultCards.svelte';
+  import StudyToolTrail from './agent/StudyToolTrail.svelte';
+  import type { StudyResult, StudyToolEvent } from './agent/contract';
+  import {
+    appendToolEvent,
+    doneResults,
+    isToolEvent,
+    leftoverFailureEvents,
+    settleRunningToolEvents
+  } from './agent/toolEvents';
   import ChatWelcome, {
     quickGroupForArticle,
     type QuickGroup,
@@ -44,6 +56,8 @@
   } from './ChatWelcome.svelte';
   import Icon from './Icon.svelte';
   import SafeMarkdown from './SafeMarkdown.svelte';
+  import BookBrowser from './BookBrowser.svelte';
+  import SuggestedTask from './SuggestedTask.svelte';
   import ThinkingModePicker from './ThinkingModePicker.svelte';
   import VoiceInputButton from './VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from './voiceShortcut';
@@ -83,6 +97,8 @@
     spaceId?: string;
     lessonId?: string;
     examPlanId?: string;
+    outlineId?: string;
+    onOpenOutline?: (id: string) => void;
     /** Extra environment, e.g. the formula the user is checking. */
     selection?: string;
     /** The material open beside the conversation, and the page being read. */
@@ -92,6 +108,12 @@
     contextLabel?: string;
     /** Opens a cited source in place; without it the panel navigates to the reader or lesson. */
     onOpenCitation?: (citation: ChatCitation) => void;
+    /** Opens a verified question set from a study result, e.g. inside the exam page. */
+    onOpenPractice?: (target: { planId: string; questionIds: string[]; label?: string }) => void;
+    /** Short scope badge for a citation (e.g. 本讲 / 本课程资料 / 跨课引用). */
+    citationTag?: (citation: ChatCitation) => string;
+    /** Deep link (?chat=<id>): activate this session after the panel opens. */
+    initialSessionId?: string;
     sessionTitle: string;
     emptyHint: string;
     allowImages?: boolean;
@@ -105,11 +127,16 @@
     spaceId,
     lessonId,
     examPlanId,
+    outlineId,
+    onOpenOutline,
     selection,
     articleId,
     page,
     contextLabel,
     onOpenCitation,
+    onOpenPractice,
+    citationTag,
+    initialSessionId,
     sessionTitle,
     allowImages = false,
     onGoSettings,
@@ -118,6 +145,9 @@
   }: Props = $props();
 
   let session = $state<ChatSession | null>(null);
+  let targetSessionNotice = $state('');
+  let ignoreInitialSession = $state(false);
+  let lastSessionProp = untrack(() => initialSessionId) ?? '';
   let messages = $state<ChatMessage[]>([]);
   // Welcome line: shown above an empty conversation and kept once the first message is sent.
   let showWelcome = $state(false);
@@ -127,10 +157,32 @@
   let loadedArticle = $state<{ title: string; group: QuickGroup } | null>(null);
   let thinkingMode = $state<ThinkingMode>(loadThinkingMode());
   let input = $state('');
+  let taskStatus = $state('');
+  function splitSuggestions(content: string) {
+    let body = content.trimEnd();
+    let book = '';
+    let action = '';
+    if (lessonId || examPlanId) {
+      for (let i = 0; i < 2; i++) {
+        const start = body.lastIndexOf('\n') + 1;
+        const line = body.slice(start);
+        const term = line.match(/^建议书名：《?([^》\r\n]{1,80})》?$/)?.[1]?.trim();
+        const title = line.match(/^今日任务：([^\r\n]{1,60})$/)?.[1]?.trim();
+        if (term && !book) book = term;
+        else if (spaceId && title && !action) action = title;
+        else break;
+        body = body.slice(0, start).trimEnd();
+      }
+    }
+    return { body, book, action };
+  }
   let sending = $state(false);
   let withdrawing = $state(false);
   let pendingText = $state('');
   let streaming = $state('');
+  let toolEvents = $state<StudyToolEvent[]>([]);
+  let sendToken = 0;
+  let draftStash = $state('');
   let error = $state('');
   let failedContext = $state<FailedContext | null>(null);
   let ready = $state(aiReady());
@@ -158,6 +210,7 @@
   let collapsedAnswerId = $derived(
     recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
   );
+  let liveDoneResults = $derived(doneResults(toolEvents));
 
   function insertDictation(text: string) {
     const clean = text.trim();
@@ -221,21 +274,7 @@
     return onMemoryChanged(() => void loadMemories());
   });
 
-  async function load(
-    sid: string | undefined,
-    lid: string | undefined,
-    eid: string | undefined
-  ) {
-    const seq = ++welcomeSeq;
-    const sessions = await listChatSessions(sid ? { spaceId: sid } : {});
-    const found = sessions
-      .filter((s) => (lid ? s.lessonId === lid : eid ? s.examPlanId === eid : false))
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
-    const rows = found ? await listChatMessages(found.id) : [];
-    if (seq !== welcomeSeq) return;
-    session = found;
-    messages = rows;
-    showWelcome = rows.length === 0;
+  function resetConversationTransientState() {
     welcomeFrozen = null;
     answerFlagMap = {};
     markHidden = {};
@@ -246,6 +285,7 @@
     flashcardError = {};
     recallState = null;
     failedContext = null;
+    toolEvents = [];
     withdrawing = false;
     proactiveHint = null;
     recurrence = null;
@@ -256,13 +296,68 @@
     }
     hintSeq++;
     recurrenceSeq++;
+  }
+
+  async function load(
+    sid: string | undefined,
+    lid: string | undefined,
+    eid: string | undefined,
+    sessionId?: string
+  ) {
+    const seq = ++welcomeSeq;
+    // Switching lesson / exam / deep-linked session must stop the old turn and drop its late
+    // progress so results and status lines can never leak into the newly opened conversation.
+    sendToken += 1;
+    if (abort) {
+      const running = abort;
+      abort = null;
+      running.abort();
+    }
+    sending = false;
+    pendingText = '';
+    streaming = '';
+    taskStatus = '';
+    toolEvents = [];
+    targetSessionNotice = '';
+    let found: ChatSession | null = null;
+    if (sessionId) {
+      const candidate = await getChatSession(sessionId).catch(() => undefined);
+      if (seq !== welcomeSeq) return;
+      if (
+        !candidate ||
+        (lid !== undefined && candidate.lessonId !== lid) ||
+        (eid !== undefined && candidate.examPlanId !== eid)
+      ) {
+        session = null;
+        messages = [];
+        showWelcome = false;
+        resetConversationTransientState();
+        targetSessionNotice = '找不到这个对话，它可能已被删除或不存在。';
+        return;
+      }
+      found = candidate;
+    } else {
+      const sessions = await listChatSessions(sid ? { spaceId: sid } : {});
+      if (seq !== welcomeSeq) return;
+      found = sessions
+        .filter((s) => (lid ? s.lessonId === lid : eid ? s.examPlanId === eid : false))
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+    }
+    const rows = found ? await listChatMessages(found.id) : [];
+    if (seq !== welcomeSeq) return;
+    session = found;
+    messages = rows;
+    showWelcome = rows.length === 0;
+    resetConversationTransientState();
     void refreshInquiriesAndFlags(rows);
     await tick();
     scrollDown();
   }
 
   // Re-run only when the actual target changes; parent refreshes with the same ids must not reset the chat.
-  let targetKey = $derived(`${spaceId ?? ''}\u0000${lessonId ?? ''}\u0000${examPlanId ?? ''}`);
+  let targetKey = $derived(
+    `${spaceId ?? ''}\u0000${lessonId ?? ''}\u0000${examPlanId ?? ''}\u0000${initialSessionId ?? ''}`
+  );
   let resourceKey = $derived(`${lessonId ?? ''}\u0000${examPlanId ?? ''}\u0000${articleId ?? ''}`);
 
   // Load the lesson / exam / material name for the welcome line.
@@ -328,7 +423,13 @@
     const sid = untrack(() => spaceId);
     const lid = untrack(() => lessonId);
     const eid = untrack(() => examPlanId);
-    void load(sid, lid, eid);
+    const sessionId = untrack(() => initialSessionId);
+    if ((initialSessionId ?? '') !== lastSessionProp) {
+      lastSessionProp = initialSessionId ?? '';
+      ignoreInitialSession = false;
+    }
+    const useInitial = untrack(() => ignoreInitialSession);
+    void load(sid, lid, eid, useInitial ? undefined : sessionId);
     const unsubChat = onChatChanged(() => {
       if (!sending && session) {
         void listChatMessages(session.id).then((m) => {
@@ -348,6 +449,16 @@
 
   function scrollDown() {
     if (listEl) listEl.scrollTop = listEl.scrollHeight;
+  }
+
+  /** True while the reader is still following the latest answer (not reading further up). */
+  function nearBottom(): boolean {
+    if (!listEl) return true;
+    return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 90;
+  }
+
+  function studyResultsOf(msg: ChatMessage): StudyResult[] {
+    return Array.isArray(msg.studyResults) ? msg.studyResults : [];
   }
 
   // ---- Recall practice, quiz and quiet local hints ---------------------------------------------
@@ -630,6 +741,13 @@
     }
     hintSeq++;
     recurrenceSeq++;
+    sendToken += 1;
+    welcomeSeq += 1;
+    if (abort) {
+      const running = abort;
+      abort = null;
+      running.abort();
+    }
   });
 
   async function pickImages(event: Event) {
@@ -646,6 +764,15 @@
     if (fileInput) fileInput.value = '';
   }
 
+  function sendFailureMessage(e: unknown): string {
+    if (e instanceof AiError) return e.message;
+    if (e instanceof Error) {
+      const message = e.message.trim();
+      if (message && /[\u4e00-\u9fff]/.test(message)) return message;
+    }
+    return '回复保存或发送失败，请重新发送；已经完成的学习动作不会重复保存。';
+  }
+
   async function send(custom?: string, options?: SendOptions) {
     const text = (custom ?? input).trim();
     if (!text || sending) return;
@@ -655,20 +782,30 @@
       return;
     }
     error = '';
+    targetSessionNotice = '';
     proactiveHint = null;
     recurrence = null;
     failedContext = null;
+    toolEvents = [];
     let completed = false;
     let aborted = false;
     let failed = false;
     const sessionSeq = welcomeSeq;
+    const token = ++sendToken;
+    const isCurrent = () => welcomeSeq === sessionSeq && sendToken === token;
+    sending = true;
     let active = session;
     if (!active) {
       try {
-        active = await createChatSession({ spaceId, lessonId, examPlanId, title: sessionTitle, sourceMode: 'chat' });
-        session = active;
+        const created = await createChatSession({ spaceId, lessonId, examPlanId, title: sessionTitle, sourceMode: 'chat' });
+        if (!isCurrent()) return;
+        active = created;
+        session = created;
       } catch (e) {
-        error = e instanceof Error ? e.message : '无法创建对话';
+        if (isCurrent()) {
+          sending = false;
+          error = e instanceof Error ? e.message : '无法创建对话';
+        }
         return;
       }
     }
@@ -678,49 +815,69 @@
     }
     const sentAttachments = options?.attachmentsOverride ?? attachments;
     const sendThinkingMode = options?.thinkingMode ?? thinkingMode;
-    if (custom === undefined && !options?.keepComposer) input = '';
+    if (custom === undefined && !options?.keepComposer) {
+      if (input.trim() === text) draftStash = '';
+      input = '';
+    }
     if (!options?.keepComposer) attachments = [];
     pendingText = text;
+    taskStatus = '';
     streaming = '';
-    sending = true;
     const controller = new AbortController();
     abort = controller;
     const startedAt = Date.now();
     await tick();
+    if (!isCurrent()) return;
     scrollDown();
     const context: AiContextHint = {
       spaceId, lessonId, examPlanId,
       ...(selection ? { selection } : {}),
       ...(articleId ? { articleId, ...(page ? { page } : {}) } : {})
     };
+    const params: SendChatMessageStreamParams = {
+      sessionId: active.id,
+      outlineId,
+      spaceId,
+      lessonId,
+      content: text,
+      sourceMode: 'chat',
+      thinkingMode: sendThinkingMode,
+      context,
+      attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
+      signal: controller.signal,
+      onTaskProgress: (status) => {
+        if (isCurrent()) taskStatus = status;
+      },
+      onToolEvent: (event) => {
+        if (!isCurrent() || !isToolEvent(event)) return;
+        toolEvents = appendToolEvent(toolEvents, event);
+      },
+      onDelta: (_d, full) => {
+        if (!isCurrent()) return;
+        streaming = full;
+        if (nearBottom()) scrollDown();
+      }
+    };
     try {
-      await sendChatMessageStream({
-        sessionId: active.id,
-        spaceId,
-        lessonId,
-        content: text,
-        sourceMode: 'chat',
-        thinkingMode: sendThinkingMode,
-        context,
-        attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
-        signal: controller.signal,
-        onDelta: (_d, full) => {
-          streaming = full;
-          if (listEl && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 80) scrollDown();
-        }
-      });
+      const reply = await sendChatMessageStream(params);
       completed = true;
+      if (reply?.examSheetId && isCurrent() && context.examPlanId === examPlanId) {
+        onOpenOutline?.(reply.examSheetId);
+      }
     } catch (e) {
       failed = true;
       if (e instanceof AiError && e.code === 'aborted') {
         aborted = true;
-      } else {
-        error = e instanceof Error ? e.message : '发送失败，请稍后再试';
+      } else if (isCurrent()) {
+        error = sendFailureMessage(e);
       }
     } finally {
       if (abort === controller) abort = null;
-      const rows = await listChatMessages(active.id);
-      if (welcomeSeq === sessionSeq) {
+      if (!isCurrent()) return;
+      const rows = await listChatMessages(active.id).catch(() => null);
+      if (!isCurrent()) return;
+      if (rows) {
+        const followBottom = nearBottom();
         messages = rows;
         void refreshInquiriesAndFlags(rows);
         if (failed && !completed && !aborted) {
@@ -736,15 +893,34 @@
         } else if (completed) {
           failedContext = null;
         }
-      }
-      sending = false;
-      pendingText = '';
-      streaming = '';
-      await tick();
-      scrollDown();
-      if (completed) {
-        const last = [...rows].reverse().find((m) => m.role === 'assistant');
-        if (last) scheduleAnswerHint(last.id);
+        if (completed) {
+          // Persisted studyResults now live on the assistant message; progress was temporary.
+          // Host refusals / clarification requests / failed steps stay visible as concise notices.
+          toolEvents = leftoverFailureEvents(toolEvents);
+        } else {
+          toolEvents = settleRunningToolEvents(
+            toolEvents,
+            aborted ? '已停止，未完成的操作不会保存。' : '连接中断，未完成的操作没有保存。'
+          );
+        }
+        sending = false;
+        pendingText = '';
+        streaming = '';
+        await tick();
+        if (followBottom) scrollDown();
+        if (completed) {
+          const last = [...rows].reverse().find((m) => m.role === 'assistant');
+          if (last) scheduleAnswerHint(last.id);
+        }
+      } else {
+        if (completed) error = '回答已完成，但刷新对话记录失败，请重新打开当前对话。';
+        toolEvents = settleRunningToolEvents(
+          toolEvents,
+          aborted ? '已停止，未完成的操作不会保存。' : '连接中断，未完成的操作没有保存。'
+        );
+        sending = false;
+        pendingText = '';
+        streaming = '';
       }
     }
   }
@@ -764,6 +940,7 @@
     withdrawing = true;
     error = '';
     failedContext = null;
+    toolEvents = [];
     proactiveHint = null;
     recurrence = null;
     try {
@@ -804,13 +981,28 @@
     });
   }
 
+  /** Puts a message back into the composer without throwing away a draft the user just typed. */
+  function restoreComposer(text: string, nextAttachments: ChatAttachment[]) {
+    const current = input;
+    if (current.trim() && current.trim() !== text.trim()) draftStash = current;
+    input = text;
+    attachments = nextAttachments;
+  }
+
+  function swapDraft() {
+    if (!draftStash) return;
+    const current = input;
+    input = draftStash;
+    draftStash = current.trim() ? current : '';
+    void tick().then(() => inputEl?.focus());
+  }
+
   async function editUserMessage(msg: ChatMessage) {
     if (sending || withdrawing) return;
     const restoredAttachments = attachmentsForMessage(msg);
     const ok = await withdrawTurn(msg);
     if (!ok) return;
-    input = msg.content;
-    attachments = restoredAttachments;
+    restoreComposer(msg.content, restoredAttachments);
     await tick();
     inputEl?.focus();
     scrollDown();
@@ -836,8 +1028,7 @@
     const failed = failedContext;
     if (!failed || sending) return;
     failedContext = null;
-    input = failed.text;
-    attachments = failed.attachments.slice();
+    restoreComposer(failed.text, failed.attachments.slice());
     error = '';
     void tick().then(() => {
       inputEl?.focus();
@@ -969,6 +1160,23 @@
 
   {#if tools}<div class="tools">{@render tools()}</div>{/if}
 
+  {#if targetSessionNotice}
+    <div class="alert alert-error target-session-notice" role="alert">
+      <span>{targetSessionNotice}</span>
+      <button
+        type="button"
+        class="btn btn-sm"
+        onclick={() => {
+          ignoreInitialSession = true;
+          targetSessionNotice = '';
+          void load(spaceId, lessonId, examPlanId);
+        }}
+      >
+        打开当前对话
+      </button>
+    </div>
+  {/if}
+
   {#if recallState}
     <div class="recall-host">
       {#key recallState.key}
@@ -1018,13 +1226,31 @@
               <button type="button" class="btn btn-sm" onclick={closeRecall}>先不考了，显示答案</button>
             </div>
           {:else}
-          <div class="assistant-content" data-message-id={msg.id}><div class="font-talk"><SafeMarkdown source={msg.content} compact={true} diagrams={true} /></div></div>
+          {@const result = splitSuggestions(msg.content)}
+          <div class="assistant-content" data-message-id={msg.id}><div class="font-talk"><SafeMarkdown source={result.body} compact={true} diagrams={true} /></div></div>
+          {#if msg.examSheetId || studyResultsOf(msg).length}
+            <StudyResultCards
+              results={studyResultsOf(msg)}
+              examSheetId={msg.examSheetId}
+              {spaceId}
+              {examPlanId}
+              {onOpenOutline}
+              {onOpenPractice}
+            />
+          {/if}
+          {#if result.book || result.action}
+            <div class="suggestions">
+              {#if result.book}<BookBrowser term={result.book} />{/if}
+              {#if spaceId && result.action}<SuggestedTask {spaceId} title={result.action} />{/if}
+            </div>
+          {/if}
           {#if msg.citations?.length}
             <div class="sources" aria-label="出处">
               <span class="sources-label">出处</span>
               {#each msg.citations as c, i (i)}
+                {@const scopeTag = citationTag?.(c) ?? ''}
                 <button type="button" class="source" title={c.excerpt} onclick={() => openCitation(c)}>
-                  <span class="source-num">[{i + 1}]</span>{c.label}
+                  <span class="source-num">[{i + 1}]</span>{#if scopeTag}<span class="source-scope">{scopeTag}</span>{/if}{c.label}
                 </button>
               {/each}
             </div>
@@ -1088,7 +1314,27 @@
         <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
       </div>
       <div class="msg">
-        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} diagrams={true} streaming={true} /></div>{:else}<p class="v-hint">正在思考…</p>{/if}
+        {#if toolEvents.length > 0}
+          <StudyToolTrail events={toolEvents} />
+        {/if}
+        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} diagrams={true} streaming={true} /></div>{:else if toolEvents.length === 0}<p class="v-hint" role="status">{taskStatus || '正在思考…'}</p>{:else if taskStatus}<p class="v-hint" role="status">{taskStatus}</p>{/if}
+      </div>
+    {/if}
+    {#if !sending && toolEvents.length > 0}
+      <div class="msg" aria-label="本次学习动作">
+        <StudyToolTrail events={toolEvents} />
+        {#if liveDoneResults.length > 0}
+          {#if liveDoneResults.some((r) => r.kind !== 'evidence')}
+            <p class="v-hint live-result-note">上面已完成的学习动作已经真实保存；本轮回复没有完成，重新发送不会重复写入。</p>
+          {/if}
+          <StudyResultCards
+            results={liveDoneResults}
+            {spaceId}
+            {examPlanId}
+            {onOpenOutline}
+            {onOpenPractice}
+          />
+        {/if}
       </div>
     {/if}
   </div>
@@ -1114,7 +1360,17 @@
   {/if}
 
   {#if contextLabel}
-    <p class="ctx-line" title={contextLabel}><Icon name="library" size={12} />AI 会参考：{contextLabel}</p>
+    <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} />AI 会参考：{contextLabel}</p>
+  {/if}
+
+  {#if draftStash}
+    <div class="draft-stash" role="note">
+      <span>已保留你刚才输入的新草稿</span>
+      <button type="button" class="hint-btn" onclick={swapDraft}>换回草稿</button>
+      <button type="button" class="hint-close" aria-label="丢弃保留的草稿" onclick={() => (draftStash = '')}>
+        <Icon name="close" size={11} />
+      </button>
+    </div>
   {/if}
 
   {#if isCompanionEnabled() && !inputFocused && !sending && (recurrence || proactiveHint)}
@@ -1225,6 +1481,10 @@
     cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .source:hover { border-color: var(--color-cyan, #4aa3c7); color: var(--ink); }
   .source-num { color: var(--green-700); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .source-scope { flex: none; padding: 0 5px; border-radius: 99px; background: var(--paper-2); color: var(--ink-3); font-size: 10.5px; line-height: 1.6; }
+  .draft-stash { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 8px; border: 1px dashed var(--rule);
+    border-radius: 9px; background: var(--paper-2); font-size: 11.5px; color: var(--ink-2); }
+  .draft-stash > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
   .mem-used { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
   .mem-used summary { cursor: pointer; width: fit-content; }
   .mem-used summary:hover { color: var(--ink-2); }
@@ -1234,6 +1494,7 @@
   .mem-used a:hover { color: var(--green-700); }
   .mem-used .mem-manage { color: var(--green-700); }
   .gone { font-style: italic; }
+  .live-result-note { margin: 4px 0 6px; }
   .err { margin: 0; font-size: 13px; }
   .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
   .attach-row { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1242,6 +1503,8 @@
   .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
     border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
   .composer { display: flex; flex-direction: column; gap: 6px; }
+  .suggestions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+
   .ctx-line { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 11.5px; color: var(--ink-3);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ctx-line :global(svg) { flex: none; }

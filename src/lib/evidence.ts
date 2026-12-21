@@ -7,7 +7,7 @@ import { db } from './db';
 import { buildExcerpt, formatCitationLabel, loadRetrievalChunks, tokenizeBilingual } from './chat-store';
 import { scopeLessons } from './exam-scope';
 import { active } from './study-utils';
-import type { ChatCitation, ChatCitationSource, Lesson, LessonAsset } from './types';
+import type { ChatCitation, ChatCitationSource, Lesson, LessonAsset, StudySpace } from './types';
 
 export interface EvidenceContext {
   lessonId?: string;
@@ -76,7 +76,7 @@ function lessonChunks(lesson: Lesson, assets: LessonAsset[], prefix: string, boo
 }
 
 /** Lessons, materials and per-lesson weights for the context; exam scope wins over the lesson. */
-async function evidencePool(ctx: EvidenceContext) {
+async function evidencePool(ctx: EvidenceContext, includeCourseMaterials: boolean) {
   let lessons: Lesson[] = [];
   let articleIds: string[] = [];
   let currentLesson: string | undefined;
@@ -89,6 +89,8 @@ async function evidencePool(ctx: EvidenceContext) {
     articleIds = [...plan.referenceArticleIds, ...lessons.flatMap((l) => l.articleIds)];
     // Asking from a lesson inside the exam scope still favours that lesson.
     if (ctx.lessonId && lessons.some((l) => l.id === ctx.lessonId)) currentLesson = ctx.lessonId;
+  } else if (ctx.examPlanId && includeCourseMaterials) {
+    throw new Error('考试范围已失效');
   } else if (ctx.lessonId) {
     const lesson = await db.lessons.get(ctx.lessonId);
     if (active(lesson)) {
@@ -97,6 +99,16 @@ async function evidencePool(ctx: EvidenceContext) {
       lessons = (await db.lessons.where('spaceId').equals(lesson.spaceId).toArray()).filter(active);
       articleIds = [...lesson.articleIds];
     }
+  }
+
+  let taskCourses: Set<string> | undefined;
+  if (includeCourseMaterials) {
+    const { OUTLINE_MATERIAL_SOURCE } = await import('./exam-outline');
+    const courses = active(plan) ? plan.spaceIds : [...new Set(lessons.map(l => l.spaceId))];
+    const available = await db.articleSummaries.where('spaceId').anyOf(courses).and(active).toArray();
+    articleIds.push(...available.filter(a => a.source !== OUTLINE_MATERIAL_SOURCE)
+      .sort((a,b) => b.createdAt - a.createdAt).map(a => a.id));
+    taskCourses = new Set(courses);
   }
 
   // Keep the newest lessons if a course is huge; the current one always stays.
@@ -111,10 +123,10 @@ async function evidencePool(ctx: EvidenceContext) {
   // The open material first, then lesson / reference materials, deduplicated and capped.
   const ordered = [...new Set([...(ctx.articleId ? [ctx.articleId] : []), ...articleIds])];
   const summaries = await db.articleSummaries.bulkGet(ordered);
-  const allowedCourses = plan && active(plan) ? new Set(plan.spaceIds) : undefined;
+  const allowedCourses = taskCourses ?? (plan && active(plan) ? new Set(plan.spaceIds) : undefined);
   const articles = summaries.filter(active).filter((a) =>
     // The open material is in play; others must belong to the exam's courses when there is a plan.
-    a.id === ctx.articleId || !allowedCourses || !a.spaceId || allowedCourses.has(a.spaceId)
+    (!includeCourseMaterials && a.id === ctx.articleId) || !allowedCourses || !a.spaceId || allowedCourses.has(a.spaceId)
   ).slice(0, MAX_ARTICLES);
 
   return { lessons, articles, currentLesson, multiCourse };
@@ -129,8 +141,12 @@ export async function retrieveCompanionEvidence(
   ctx: EvidenceContext,
   topK = 6
 ): Promise<ChatCitation[]> {
-  const limit = Math.max(1, Math.min(10, topK));
-  const { lessons, articles, currentLesson, multiCourse } = await evidencePool(ctx);
+  return (await openEvidence(ctx)).search(query, topK);
+}
+
+/** Freeze the available documents for a single task and reuse them across searches. */
+export async function openEvidence(ctx: EvidenceContext, includeCourseMaterials = false) {
+  const { lessons, articles, currentLesson, multiCourse } = await evidencePool(ctx, includeCourseMaterials);
 
   const chunks: Chunk[] = [];
   if (lessons.length) {
@@ -160,6 +176,90 @@ export async function retrieveCompanionEvidence(
       });
     }
   }
+  return {
+    titles: [...articles.map(a => a.title), ...lessons.map(l => l.title)],
+    search: (query: string, topK: number) => rank(chunks, ctx, query, topK)
+  };
+}
+
+/**
+ * Resolves a cross-course lookup target by name without reading any course content.
+ * Excludes courses already covered by the current conversation scope.
+ */
+export async function findCrossCourseTargets(
+  courseName: string,
+  excludeSpaceIds: readonly string[] = []
+): Promise<{ match?: StudySpace; ambiguous: StudySpace[] }> {
+  const query = courseName.trim().toLowerCase();
+  if (!query) return { ambiguous: [] };
+  const excluded = new Set(excludeSpaceIds);
+  const candidates = (await db.spaces.toArray()).filter(
+    (s) => active(s) && s.status !== 'archived' && !excluded.has(s.id)
+  );
+  const exact = candidates.filter((s) => s.name.trim().toLowerCase() === query);
+  if (exact.length === 1) return { match: exact[0], ambiguous: [] };
+  if (exact.length > 1) return { ambiguous: exact.slice(0, 6) };
+  const fuzzy = candidates.filter((s) => {
+    const lower = s.name.trim().toLowerCase();
+    return lower.includes(query) || query.includes(lower);
+  });
+  if (fuzzy.length === 1) return { match: fuzzy[0], ambiguous: [] };
+  if (fuzzy.length > 1) return { ambiguous: fuzzy.slice(0, 6) };
+  return { ambiguous: [] };
+}
+
+/**
+ * Opens read-only evidence for an explicitly requested external course.
+ * All returned labels carry the course name prefix so cross-course provenance stays clear.
+ */
+export async function openCourseEvidence(spaceId: string) {
+  const space = await db.spaces.get(spaceId);
+  if (!active(space) || space.status === 'archived') {
+    throw new Error('找不到要对照的课程');
+  }
+  const { OUTLINE_MATERIAL_SOURCE } = await import('./exam-outline');
+  let lessons = (await db.lessons.where('spaceId').equals(spaceId).toArray()).filter(active);
+  if (lessons.length > MAX_LESSONS) {
+    lessons = [...lessons].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_LESSONS);
+  }
+  const courseMaterials = (await db.articleSummaries.where('spaceId').equals(spaceId).and(active).toArray())
+    .filter((a) => a.source !== OUTLINE_MATERIAL_SOURCE)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, MAX_ARTICLES);
+
+  const chunks: Chunk[] = [];
+  if (lessons.length) {
+    const ids = lessons.map((l) => l.id);
+    const assets = (await db.lessonAssets.where('lessonId').anyOf(ids).toArray()).filter(active);
+    const byLesson = new Map<string, LessonAsset[]>();
+    for (const a of assets) byLesson.set(a.lessonId, [...(byLesson.get(a.lessonId) ?? []), a]);
+    const prefix = `${space.name} · `;
+    for (const lesson of lessons) {
+      chunks.push(...lessonChunks(lesson, byLesson.get(lesson.id) ?? [], prefix, 1));
+    }
+  }
+  for (const article of courseMaterials) {
+    for (const c of await loadRetrievalChunks(article.id)) {
+      chunks.push({
+        source: 'material',
+        text: c.text,
+        doc: `m:${article.id}:${c.page ?? c.blockIndex ?? 0}`,
+        label: `${space.name} · 《${article.title}》${formatCitationLabel(c.page, c.blockIndex)}`,
+        boost: 1,
+        articleId: article.id,
+        ...(c.page !== undefined ? { page: c.page } : {}),
+        ...(c.blockIndex !== undefined ? { blockIndex: c.blockIndex } : {})
+      });
+    }
+  }
+  return {
+    space,
+    search: (query: string, topK: number) => rank(chunks, {}, query, topK)
+  };
+}
+
+async function rank(chunks: Chunk[], ctx: EvidenceContext, query: string, topK: number): Promise<ChatCitation[]> {
+  const limit = Math.max(1, Math.min(10, topK));
   if (chunks.length === 0) return [];
 
   const queryTokens = [...new Set(tokenizeBilingual(query))];

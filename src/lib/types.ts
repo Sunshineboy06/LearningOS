@@ -730,7 +730,31 @@ export interface ChatSession {
   updatedAt: number;
 }
 
+export type StudyTool =
+  | 'search'
+  | 'inquiries'
+  | 'save_note'
+  | 'make_card'
+  | 'outline'
+  | 'exam_overview'
+  | 'drill'
+  | 'questions';
+
+export type StudyResult =
+  | { kind: 'note' | 'card' | 'outline'; id: string; label: string }
+  | { kind: 'practice'; planId: string; questionIds: string[]; label: string }
+  | { kind: 'evidence'; count: number; label: string };
+
+export type StudyToolEvent =
+  | { callId: string; tool: StudyTool; state: 'running' }
+  | { callId: string; tool: StudyTool; state: 'done'; result: StudyResult }
+  | { callId: string; tool: StudyTool; state: 'failed' | 'cancelled'; message: string };
+
 export interface ChatMessage {
+  /** Version created by this reply, resolved only within the active exam. */
+  examSheetId?: string;
+  /** Persisted structured study results produced by host-executed tools in this turn. */
+  studyResults?: StudyResult[];
   id: string;
   sessionId: string;
   role: 'user' | 'assistant';
@@ -1753,6 +1777,8 @@ export interface ExamScope {
 export type ExamSheetKind = 'outline' | 'night_before' | 'morning' | 'review_pdf';
 
 export interface ExamSheet {
+  /** Exclude old drafts from model input after an exam scope change. */
+  scopeKey?: string;
   id: string;
   planId: string;
   kind: ExamSheetKind;

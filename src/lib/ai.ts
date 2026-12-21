@@ -37,6 +37,21 @@ const BALANCE_ERROR =
 
 export type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
+// Apply at serialization time, after multimodal messages have produced their text parts.
+// Never rewrite stored learning materials, image bytes or authentication headers.
+function protectPrompt(apiKey: string) {
+  return (field: string, value: unknown) => {
+    if ((field !== 'content' && field !== 'text') || typeof value !== 'string') return value;
+    const hidden = '[凭据已隐藏]';
+    const text = apiKey.length >= 8 ? value.replaceAll(apiKey, hidden) : value;
+    return text
+      .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g, hidden)
+      .replace(/\bBearer[ \t]+[A-Za-z0-9._~+\/=-]{8,}/gi, hidden)
+      .replace(/\bsk-[a-z0-9_-]{16,}/gi, hidden)
+      .replace(/((?:\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\b|密钥|密码)["']?\s*[:=：]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;，；}]+)/gi, '$1' + hidden);
+  };
+}
+
 export interface CompleteMeta {
   feature?: AiFeatureKind;
   spaceId?: string;
@@ -173,8 +188,9 @@ function buildBrowserAiFetchRequest(
         ...extraHeaders,
         ...(proxySession ? { 'X-LO-Client': '1' } : {})
       },
-      ...(isGateway ? { mode: 'same-origin' as const, redirect: 'error' as const } : {}),
-      credentials: isGateway ? 'omit' : proxySession ? 'same-origin' : undefined
+      ...(isGateway ? { mode: 'same-origin' as const } : {}),
+      redirect: 'error',
+      credentials: !isGateway && proxySession ? 'same-origin' : 'omit'
     }
   };
 }
@@ -641,7 +657,7 @@ async function runComplete(
           messages,
           temperature: meta?.temperature ?? 0.2,
           max_tokens: maxTokens
-        }),
+        }, protectPrompt(apiKey)),
         signal: proxySession ? AbortSignal.any([controller.signal, proxySession]) : controller.signal
       });
     } catch (error) {
@@ -948,7 +964,7 @@ export async function streamCompleteWithFinish(
           temperature: opts.temperature ?? 0.2,
           max_tokens: opts.maxTokens ?? 2048,
           stream: true
-        }),
+        }, protectPrompt(apiKey)),
         signal: proxySession ? AbortSignal.any([controller.signal, proxySession]) : controller.signal
       });
     } catch (error) {

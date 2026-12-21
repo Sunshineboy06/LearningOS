@@ -106,7 +106,7 @@
     | { name: 'english'; tab?: EnglishTab }
     | { name: 'exam'; id?: string; create?: boolean }
     | { name: 'footprints'; tab?: FootprintsTab; noteId?: string; inquiryId?: string; memoryId?: string; spaceId?: string }
-    | { name: 'review'; tab?: 'words' | 'cards' }
+    | { name: 'review'; tab?: 'words' | 'cards'; cardId?: string; spaceId?: string }
     | { name: 'words' }
     | { name: 'sites' }
     | { name: 'notifications' }
@@ -207,6 +207,9 @@
     }
     if (clean === '/review') {
       const tab = params.get('tab');
+      if (tab === 'cards' && params.get('card')) {
+        return { name: 'review', tab, cardId: params.get('card')!, spaceId: params.get('space') || undefined };
+      }
       return tab === 'words' || tab === 'cards' ? { name: 'review', tab } : { name: 'review' };
     }
     if (clean === '/words') return { name: 'words' };
@@ -244,6 +247,11 @@
   function routeToHash(r: Route): string {
     if (r.name === 'today') return '/';
     if (r.name === 'library') return '/reading';
+    if (r.name === 'review' && r.cardId) {
+      const params = new URLSearchParams({ tab: 'cards', card: r.cardId });
+      if (r.spaceId) params.set('space', r.spaceId);
+      return `/review?${params}`;
+    }
     if (r.name === 'review' && r.tab) return `/review?tab=${r.tab}`;
     if (r.name === 'read') {
       const base = `/read/${encodeURIComponent(r.id)}`;
@@ -679,6 +687,7 @@
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
   let LoadedSpaceDetail = $state<typeof import('./views/SpaceDetailView.svelte').default | null>(null);
+  let LoadedFlashcards = $state<typeof import('./views/FlashcardReviewView.svelte').default | null>(null);
   let LoadedReview = $state<typeof import('./views/VocabView.svelte').default | null>(null);
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
@@ -709,7 +718,7 @@
       case 'space-detail':
         return LoadedSpaceDetail !== null;
       case 'review':
-        return LoadedReview !== null;
+        return LoadedReview !== null && LoadedFlashcards !== null;
       case 'words':
         return LoadedWords !== null;
       case 'sites':
@@ -759,7 +768,10 @@
           LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
           break;
         case 'review':
-          LoadedReview = (await import('./views/VocabView.svelte')).default;
+          [LoadedReview, LoadedFlashcards] = await Promise.all([
+            import('./views/VocabView.svelte').then((m) => m.default),
+            import('./views/FlashcardReviewView.svelte').then((m) => m.default)
+          ]);
           break;
         case 'words':
           LoadedWords = (await import('./views/WordsView.svelte')).default;
@@ -873,7 +885,11 @@
 
   let activeTransition: ViewTransitionHandle | null = null;
 
+  let cardHasStudyOrigin = false;
+
   function commitRoute(next: Route) {
+    cardHasStudyOrigin = next.name === 'review' && !!next.cardId &&
+      (route.name === 'lesson' || route.name === 'exam' || route.name === 'space-detail');
     moreDialog?.close();
     aiSetupOpen = false;
     if (next.name === 'read') {
@@ -1513,6 +1529,17 @@
         onTabChange={(tab: string) => handleSpaceTabChange(activeSpaceId, tab)}
         onModeChange={(mode) => handleSpaceModeChange(activeSpaceId, mode)}
         onOpenLesson={(id: string) => navigate(`/lessons/${encodeURIComponent(id)}`)}
+      />
+    {:else if route.name === 'review' && route.cardId && LoadedFlashcards}
+      <LoadedFlashcards
+        spaceId={route.spaceId}
+        cardId={route.cardId}
+        onOpenArticle={openArticle}
+        onGoBack={() => cardHasStudyOrigin ? history.back() : navigate('/review?tab=cards')}
+        onReviewed={() => {
+          void refreshNavCounts();
+          scheduleAlertRefresh();
+        }}
       />
     {:else if route.name === 'review' && LoadedReview}
       <LoadedReview

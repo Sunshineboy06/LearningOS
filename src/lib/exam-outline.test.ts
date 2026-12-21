@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import './study-fixture';
 import { seedCourses } from './study-fixture';
 import { setAiSettings } from './ai';
-import { createArticle, getArticle, listArticles } from './articles';
+import { createArticle, getArticle, listArticles, updateArticleMeta } from './articles';
+import { db } from './db';
 import { createExamPlan, generateExamSheet, getExamOutlineMaterial, listExamSheets, updateExamPlan } from './exam-plans';
 import { confirmLessonNotes, createLesson } from './lessons';
 
@@ -152,6 +153,50 @@ describe('outline generation, style reuse and course material', () => {
     // The auto-saved outline is excluded from the next scope collection.
     const regenerated = await generateExamSheet(plan.id, 'outline', { useAi: false });
     expect(regenerated.markdown).not.toContain('自动保存');
+  });
+
+  it('preserves manual edits and rolls back course material changes if version storage fails', async () => {
+    const { plan } = await seedExam();
+    const first = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    const original = (await getExamOutlineMaterial(plan.id))!;
+    const failure = vi.spyOn(db.examSheets, 'add').mockRejectedValueOnce(new Error('模拟存储失败'));
+    try {
+      await updateExamPlan(plan.id, { scopeText: '新考纲' });
+      await expect(generateExamSheet(plan.id, 'outline', { useAi: false })).rejects.toThrow('模拟存储失败');
+    } finally { failure.mockRestore(); }
+    expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(first.markdown);
+    expect((await getArticle(original.id))?.blocks).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ text: expect.stringContaining('新考纲') })
+    ]));
+    await updateArticleMeta(original.id, { rawMarkdown: '手动补充', blocks: [{ type: 'p', text: '手动补充' }] });
+    await generateExamSheet(plan.id, 'outline', { useAi: false });
+    expect((await getExamOutlineMaterial(plan.id))?.id).not.toBe(original.id);
+    expect((await getArticle(original.id))?.rawMarkdown).toBe('手动补充');
+  });
+
+  it('keeps the saved draft on cancellation, invalid base, model failure and concurrent scope edits', async () => {
+    const { plan } = await seedExam();
+    const original = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    const revision = { request: '改一下', brief: '压缩篇幅', planUpdatedAt: plan.updatedAt, baseId: original.id };
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const revise = (signal?: AbortSignal) => generateExamSheet(plan.id, 'outline', { revision, signal });
+    await expect(generateExamSheet(plan.id, 'outline', { revision: { ...revision, baseId: 'foreign' } }))
+      .rejects.toThrow('不可用');
+    const cancel = new AbortController();
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      cancel.abort();
+      return jsonResponse('取消的版本');
+    }));
+    await expect(revise(cancel.signal)).rejects.toThrow();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('error', { status: 400 })));
+    await expect(revise()).rejects.toThrow();
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await updateExamPlan(plan.id, { scopeText: '第一章' });
+      return jsonResponse('范围过期的版本');
+    }));
+    await expect(revise()).rejects.toThrow('考试已更新');
+    expect(await listExamSheets(plan.id)).toHaveLength(1);
+    expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(original.markdown);
   });
 
   it('lets the first AI generation choose freely, reuses it for another subject, and asks refresh for a different layout', async () => {
@@ -339,5 +384,79 @@ describe('outline generation, style reuse and course material', () => {
     expect(sheet.origin).toBe('local');
     expect(sheet.markdown).not.toContain('\uFFFD');
     expectLocalFallbackLayout(sheet.markdown);
+  });
+
+  it('keeps multi-course outline exam-only by default, syncs only to an explicit valid course, and never migrates or overwrites prior materials', async () => {
+    await seedCourses('mc-calc', 'mc-analysis', 'mc-outside');
+    await createArticle({
+      title: '双科共享基础',
+      kind: 'text',
+      spaceId: 'mc-calc',
+      blocks: [{ type: 'p', text: '高数核心：极限与导数。' }]
+    });
+    await createArticle({
+      title: '数分讲义',
+      kind: 'text',
+      spaceId: 'mc-analysis',
+      blocks: [{ type: 'p', text: '数学分析：ε-δ 定义。' }]
+    });
+    const plan = await createExamPlan({
+      title: '高等数学与分析联考',
+      date: '2099-03-10',
+      spaceIds: ['mc-calc', 'mc-analysis'],
+      scopeText: '极限与导数'
+    });
+
+    // 1. No targetSpaceId on multi-course exam -> saves ExamSheet only, zero writes to course materials.
+    const examOnly = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    expect(examOnly.id).toBeTruthy();
+    expect(await getExamOutlineMaterial(plan.id)).toBeUndefined();
+    expect((await listArticles({ spaceId: 'mc-calc' })).filter((a) => a.title.includes('考点梳理'))).toHaveLength(0);
+    expect((await listArticles({ spaceId: 'mc-analysis' })).filter((a) => a.title.includes('考点梳理'))).toHaveLength(0);
+
+    // 2. Explicit invalid target (outside plan.spaceIds or archived/deleted) is rejected without falling back.
+    await expect(
+      generateExamSheet(plan.id, 'outline', { useAi: false, targetSpaceId: 'mc-outside' })
+    ).rejects.toThrow('目标课程');
+    await db.spaces.update('mc-outside', { status: 'archived' });
+    await expect(
+      generateExamSheet(plan.id, 'outline', { useAi: false, targetSpaceId: 'mc-outside' })
+    ).rejects.toThrow('目标课程');
+
+    // 3. Explicit valid targetSpaceId syncs cleanly to that chosen course.
+    const syncedToAnalysis = await generateExamSheet(plan.id, 'outline', {
+      useAi: false,
+      targetSpaceId: 'mc-analysis'
+    });
+    const matAnalysis = await getExamOutlineMaterial(plan.id);
+    expect(matAnalysis?.spaceId).toBe('mc-analysis');
+    expect(matAnalysis?.rawMarkdown).toBe(syncedToAnalysis.markdown);
+    expect((await listArticles({ spaceId: 'mc-calc' })).filter((a) => a.title.includes('考点梳理'))).toHaveLength(0);
+
+    // 4. Subsequent exam-only generation preserves existing mapped course material intact without moving or overwriting.
+    const laterExamOnly = await generateExamSheet(plan.id, 'outline', { useAi: false });
+    expect(laterExamOnly.id).not.toBe(syncedToAnalysis.id);
+    expect((await getExamOutlineMaterial(plan.id))?.id).toBe(matAnalysis!.id);
+    expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(syncedToAnalysis.markdown);
+
+    // 5. Targeting the other course creates a new material there without touching or deleting mc-analysis original.
+    await updateArticleMeta(matAnalysis!.id, {
+      rawMarkdown: '数分用户手改版',
+      blocks: [{ type: 'p', text: '数分用户手改版' }]
+    });
+    const syncedToCalc = await generateExamSheet(plan.id, 'outline', {
+      useAi: false,
+      targetSpaceId: 'mc-calc'
+    });
+    const matCalc = await getExamOutlineMaterial(plan.id);
+    expect(matCalc?.spaceId).toBe('mc-calc');
+    expect(matCalc?.rawMarkdown).toBe(syncedToCalc.markdown);
+    expect((await getArticle(matAnalysis!.id))?.rawMarkdown).toBe('数分用户手改版');
+
+    // 6. Removing mapped target course from the exam invalidates getExamOutlineMaterial without deleting the article.
+    await updateExamPlan(plan.id, { spaceIds: ['mc-calc', 'mc-analysis'] });
+    await updateExamPlan(plan.id, { spaceIds: ['mc-analysis'] });
+    expect(await getExamOutlineMaterial(plan.id)).toBeUndefined();
+    expect((await getArticle(matCalc!.id))?.rawMarkdown).toBe(syncedToCalc.markdown);
   });
 });

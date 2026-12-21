@@ -52,13 +52,27 @@
 
   interface Props {
     lessonId: string;
+    chatSessionId?: string;
+    mode?: 'sprint';
+    returnExamId?: string | null;
+    onReturnExam?: () => void;
     onBack: (spaceId: string) => void;
     onOpenArticle: (id: string, page?: number) => void;
     onGoSettings: (focus?: 'ai') => void;
     onNavigate: (hash: string) => void;
   }
 
-  let { lessonId, onBack, onOpenArticle, onGoSettings, onNavigate }: Props = $props();
+  let {
+    lessonId,
+    chatSessionId,
+    mode,
+    returnExamId,
+    onReturnExam,
+    onBack,
+    onOpenArticle,
+    onGoSettings,
+    onNavigate
+  }: Props = $props();
 
   type Pane = 'live' | 'assets' | 'board' | 'notes';
   /** Fixed panes plus one tab per opened course material ("m:<articleId>"). */
@@ -96,12 +110,16 @@
   let matSelection = $state<{ id: string; text: string } | null>(null);
   // On laptop-width screens the centre column needs the room; the rail stays one click away.
   let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
-  let showCompanion = $state(loadCompanionSidebarOpen('lesson'));
+  let showCompanion = $state(loadCompanionSidebarOpen('lesson') || Boolean(untrack(() => chatSessionId)));
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
     saveCompanionSidebarOpen('lesson', next);
   }
   $effect(() => registerCompanionToggle(() => setCompanionOpen(!showCompanion)));
+  // Deep links (?chat=<sessionId>) always expand the companion panel to show the conversation.
+  $effect(() => {
+    if (chatSessionId) showCompanion = true;
+  });
   let notice = $state('');
   let error = $state('');
 
@@ -203,6 +221,21 @@
     } else {
       showPane('notes');
     }
+  }
+
+  /** Marks each citation as belonging to this lesson, this course, or another course (read-only). */
+  function citationTag(c: ChatCitation): string {
+    if (c.lessonId) {
+      if (c.lessonId === lesson?.id) return '本讲';
+      if (siblings.some((s) => s.id === c.lessonId)) return '同课其他讲';
+      return '跨课引用';
+    }
+    if (c.articleId) {
+      if (lesson?.articleIds.includes(c.articleId)) return '本讲课件';
+      if (materials.some((m) => m.id === c.articleId)) return '本课程资料';
+      return '跨课引用';
+    }
+    return '本讲';
   }
 
   /** Candidates for the right-hand side: everything except what is already in front. */
@@ -603,7 +636,14 @@
 {:else if !lesson}
   <div class="v-page">
     <div class="v-empty"><strong>找不到这节课</strong>它可能已经被删除了。</div>
-    <button type="button" class="btn" onclick={() => onNavigate('/spaces')}><Icon name="back" size={16} />返回课程</button>
+    <div class="v-actions">
+      {#if returnExamId && onReturnExam}
+        <button type="button" class="btn btn-primary" onclick={() => onReturnExam?.()}>
+          <Icon name="back" size={16} />返回考试
+        </button>
+      {/if}
+      <button type="button" class="btn" onclick={() => onNavigate('/spaces')}><Icon name="back" size={16} />返回课程</button>
+    </div>
   </div>
 {:else}
   <div class="workspace" class:no-rail={!showRail} class:no-companion={!showCompanion}>
@@ -638,6 +678,11 @@
         {/if}
       </div>
       <div class="ws-actions">
+        {#if returnExamId && onReturnExam}
+          <button type="button" class="btn btn-sm" onclick={() => onReturnExam?.()}>
+            <Icon name="back" size={14} />返回考试
+          </button>
+        {/if}
         {#if lesson.status === 'live'}
           <button type="button" class="btn btn-sm" onclick={endLive}><Icon name="note" size={16} />下课了，去整理</button>
         {/if}
@@ -682,7 +727,7 @@
         <ul class="rail-list">
           {#each siblings as s (s.id)}
             <li>
-              <a class="rail-link" href={`#/lessons/${encodeURIComponent(s.id)}`} aria-current={s.id === lesson.id ? 'page' : undefined}>
+              <a class="rail-link" href={`#/lessons/${encodeURIComponent(s.id)}${mode === 'sprint' ? '?mode=sprint' : ''}`} aria-current={s.id === lesson.id ? 'page' : undefined}>
                 {s.title}<small>{s.date.slice(5)}</small>
               </a>
             </li>
@@ -1012,12 +1057,14 @@
           title="AI 伴学"
           spaceId={lesson.spaceId}
           lessonId={lesson.id}
+          initialSessionId={chatSessionId}
           selection={focusMat && matSelection?.id === focusMat ? matSelection.text
             : activePane === 'board' || splitPane === 'board' ? boardText.slice(0, 1200) : undefined}
           articleId={focusMat ?? undefined}
           page={focusMat ? matPages[focusMat] || undefined : undefined}
           contextLabel={companionContext}
           onOpenCitation={openCitation}
+          citationTag={citationTag}
           sessionTitle={`${space?.name ?? ''} · ${lesson.title}`}
           emptyHint="老师跳步了？打一句或贴一张刚拍的板书，把断层当场补上。问过的问题会归到这一讲。"
           allowImages={true}

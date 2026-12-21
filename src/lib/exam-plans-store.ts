@@ -2,8 +2,8 @@ import { resolveTierProvider } from './model-tiers';
 import { examplansChanged as changed } from './events';
 import { EXAM_SHEET_TITLES } from './exam-plans';
 import type { CreateExamPlanInput, UpdateExamPlanPatch, GenerateExamSheetOptions } from './exam-plans';
-import type { ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
-import { normalizePlan, scopeLessons } from './exam-scope';
+import type { AiSettings, ExamPlan, ExamScope, ExamSheet, ExamSheetKind } from './types';
+import { examScopeKey, normalizePlan, scopeLessons } from './exam-scope';
 import { active, findActive, localDate } from './study-utils';
 import { changeTrash } from './study-trash';
 import { askLong, compose } from './study-ai';
@@ -70,6 +70,22 @@ export async function updateExamPlan(id: string, patch: UpdateExamPlanPatch): Pr
   });
   if (next) changed.emit();
   return next;
+}
+
+export async function attachExamMaterial(planId: string, articleId: string): Promise<void> {
+  await db.transaction('rw', db.examPlans, db.articleSummaries, async () => {
+    const plan = await getExamPlan(planId);
+    const article = await db.articleSummaries.get(articleId);
+    if (!plan || !active(article) || (article.spaceId && !plan.spaceIds.includes(article.spaceId))) {
+      throw new Error('资料已保存，但考试范围已变化，请重新关联。');
+    }
+    if (!plan.referenceArticleIds.includes(articleId)) {
+      await db.examPlans.update(planId, {
+        referenceArticleIds: [...plan.referenceArticleIds, articleId], updatedAt: Date.now()
+      });
+    }
+  });
+  changed.emit();
 }
 
 export async function deleteExamPlan(id: string): Promise<void> {
@@ -156,13 +172,18 @@ async function writeOutlineMaterialId(planId: string, articleId: string): Promis
   });
 }
 
-/** The auto-saved course material for a plan's outline, when it still exists. */
+/** The auto-saved course material for a plan's outline, when it still exists inside the plan's active courses. */
 export async function getExamOutlineMaterial(planId: string): Promise<ArticleSummary | undefined> {
+  const plan = await getExamPlan(planId);
+  if (!plan) return undefined;
   const map = await readOutlineMaterialMap();
   const articleId = map[planId];
   if (!articleId) return undefined;
   const row = await db.articleSummaries.get(articleId);
-  return row && row.deletedAt === undefined ? row : undefined;
+  if (!active(row) || !row.spaceId || !plan.spaceIds.includes(row.spaceId)) return undefined;
+  const space = await db.spaces.get(row.spaceId);
+  if (!active(space) || space.status === 'archived') return undefined;
+  return row;
 }
 
 async function loadOutlineMaterials(scope: ExamScope): Promise<OutlineMaterialInput[]> {
@@ -272,20 +293,54 @@ function outlineAiInput(
   return parts.join('\n\n');
 }
 
-async function syncOutlineMaterial(plan: ExamPlan, markdown: string): Promise<string | undefined> {
-  const spaceId = plan.spaceIds[0];
+async function resolveOutlineSyncSpace(
+  plan: ExamPlan,
+  requestedTargetSpaceId?: string
+): Promise<string | undefined> {
+  if (requestedTargetSpaceId !== undefined) {
+    const cleanId = requestedTargetSpaceId.trim();
+    if (!cleanId || !plan.spaceIds.includes(cleanId)) {
+      throw new Error('目标课程已不在当前考试有效范围内，未保存本次改稿。');
+    }
+    const space = await db.spaces.get(cleanId);
+    if (!active(space) || space.status === 'archived') {
+      throw new Error('目标课程已不在当前考试有效范围内，未保存本次改稿。');
+    }
+    return cleanId;
+  }
+  // Single-course exams keep auto-syncing to their sole course; multi-course exams stay exam-only unless explicitly targeted.
+  if (plan.spaceIds.length !== 1) return undefined;
+  const soleId = plan.spaceIds[0];
+  const soleSpace = await db.spaces.get(soleId);
+  return active(soleSpace) && soleSpace.status !== 'archived' ? soleId : undefined;
+}
+
+async function syncOutlineMaterial(
+  plan: ExamPlan,
+  targetSpaceId: string | undefined,
+  markdown: string,
+  previous: ExamSheet | undefined,
+  markdownToBlocks: typeof import('./markdown').markdownToBlocks
+): Promise<string | undefined> {
+  const spaceId = targetSpaceId;
   if (!spaceId) return undefined;
   const title = `${plan.title} · 考点梳理`;
   const map = await readOutlineMaterialMap();
   let existing: ArticleSummary | undefined;
-  if (map[plan.id]) {
-    const row = await db.articleSummaries.get(map[plan.id]);
-    if (row && row.deletedAt === undefined) existing = row;
-  }
-  const { markdownToBlocks } = await import('./markdown');
-  const blocks = markdownToBlocks(markdown)
+  const asBlocks = (text: string) => markdownToBlocks(text)
     .map((block) => ({ type: block.type, text: block.text.trim() }))
     .filter((block) => block.text.length > 0);
+  // A stale mapping, another course's material, or a manually edited document must never be an overwrite target.
+  if (previous && Object.hasOwn(map, plan.id) && map[plan.id]) {
+    const row = await db.articleSummaries.get(map[plan.id]);
+    if (active(row) && row.kind === 'markdown' && row.source === OUTLINE_MATERIAL_SOURCE &&
+        row.spaceId === spaceId && row.rawMarkdown === previous.markdown && row.title === title &&
+        !Object.entries(map).some(([id, value]) => id !== plan.id && value === row.id)) {
+      const content = await db.articles.get(row.id);
+      if (content && JSON.stringify(content.blocks) === JSON.stringify(asBlocks(previous.markdown))) existing = row;
+    }
+  }
+  const blocks = asBlocks(markdown);
   if (existing) {
     await updateArticleMeta(existing.id, {
       title,
@@ -310,38 +365,82 @@ async function syncOutlineMaterial(plan: ExamPlan, markdown: string): Promise<st
   return created.id;
 }
 
+const activeOutlines = new Set<string>();
+
+export interface OutlineIdempotencyCommit {
+  sessionId: string;
+  turnKey: string;
+  actionKey: string;
+  slotKey?: string;
+  label: string;
+}
+
 export async function generateExamSheet(
   planId: string,
   kind: ExamSheetKind,
-  opts: GenerateExamSheetOptions = {}
+  opts: GenerateExamSheetOptions = {},
+  boundProvider?: AiSettings & { id?: string },
+  idemCommit?: OutlineIdempotencyCommit
+): Promise<ExamSheet> {
+  if (kind !== 'outline') return generateSheet(planId, kind, opts);
+  if (activeOutlines.has(planId)) throw new Error('这场考试正在梳理考点，请等当前版本生成后再试。');
+  activeOutlines.add(planId);
+  try {
+    return await generateSheet(planId, kind, opts, boundProvider, idemCommit);
+  } finally {
+    activeOutlines.delete(planId);
+  }
+}
+
+async function generateSheet(
+  planId: string,
+  kind: ExamSheetKind,
+  opts: GenerateExamSheetOptions = {},
+  boundProvider?: AiSettings & { id?: string },
+  idemCommit?: OutlineIdempotencyCommit
 ): Promise<ExamSheet> {
   opts.signal?.throwIfAborted();
   const plan = await getExamPlan(planId);
   if (!plan) throw new Error('找不到这场考试');
   const scope = await collectExamScope(planId);
   const title = EXAM_SHEET_TITLES[kind];
-  let origin: ExamSheet['origin'] = opts.useAi !== false && resolveTierProvider('strong') ? 'ai' : 'local';
+  let origin: ExamSheet['origin'] = opts.useAi !== false && (boundProvider ?? resolveTierProvider('strong')) ? 'ai' : 'local';
 
   if (kind === 'outline') {
+    const revision = opts.revision;
+    if (revision && plan.updatedAt !== revision.planUpdatedAt) throw new Error('考试已更新，请重新发送修改要求。');
+    if (revision && origin !== 'ai') throw new Error('请先配置用于考点梳理的模型。');
+    const preTargetSpaceId = await resolveOutlineSyncSpace(plan, opts.targetSpaceId);
+    const aiSpaceId = preTargetSpaceId ?? (plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined);
     const spaces = plan.spaceIds.length ? await db.spaces.bulkGet(plan.spaceIds) : [];
     const courseNames = spaces.map((space) => space?.name ?? '').filter(Boolean);
     const outlineMaterials = await loadOutlineMaterials(scope);
     const local = buildLocalOutline(plan, scope, courseNames, outlineMaterials);
-    const previousOutline = (await listExamSheets(planId))
+    const versions = (await listExamSheets(planId))
       .filter((sheet) => sheet.kind === 'outline')
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const previousOutline = versions[0];
+    const eligible = versions.filter(s => !s.scopeKey || s.scopeKey === examScopeKey(plan));
+    const base = revision?.baseId ? eligible.find(s => s.id === revision.baseId) : eligible[0];
+    if (revision?.baseId && !base) throw new Error('当前考点版本已不可用，请重新打开考点梳理。');
     let markdown = local.markdown;
     if (origin === 'ai') {
-      const styleReference = previousOutline ? undefined : await getOutlineStyleReference();
-      const prompt = buildOutlinePrompt(
-        previousOutline ? { previous: previousOutline.markdown } : { styleReference }
-      );
-      const input = outlineAiInput(plan, courseNames, scope, outlineMaterials);
+      const styleReference = previousOutline || revision ? undefined : await getOutlineStyleReference();
+      const prompt = buildOutlinePrompt({ conversational: !!revision, previous: previousOutline?.markdown, styleReference });
+      let input = outlineAiInput(plan, courseNames, scope, outlineMaterials);
+      if (revision) {
+        input += '\n\n' + JSON.stringify({
+          编辑底稿: base?.markdown ?? '', 伴学整理的需求: revision.brief, 用户本轮原话: revision.request
+        });
+      }
       const result = await askLong('strong', 'exam_prep', prompt, input, {
         signal: opts.signal,
         onDelta: opts.onDelta,
-        spaceId: plan.spaceIds[0]
-      });
+        ...(aiSpaceId ? { spaceId: aiSpaceId } : {})
+      }, 4, boundProvider);
+      if (revision && ['length', 'max_tokens', 'max_output_tokens', 'max_length'].includes(result.finishReason ?? '')) {
+        throw new Error('新版考点未生成完整，请缩小范围后重试。');
+      }
       const cleaned = cleanOutlineOutput(result.text);
       if (!cleaned) throw new Error('模型未返回考点梳理内容，请重试');
       let review = repairOutlineText(cleaned);
@@ -352,8 +451,8 @@ export async function generateExamSheet(
         try {
           const fix = await askLong('strong', 'exam_prep', OUTLINE_REPAIR_PROMPT, markdown, {
             signal: opts.signal,
-            spaceId: plan.spaceIds[0]
-          });
+            ...(aiSpaceId ? { spaceId: aiSpaceId } : {})
+          }, 4, boundProvider);
           repaired = cleanOutlineOutput(fix.text);
         } catch (error) {
           if (opts.signal?.aborted) throw error;
@@ -364,6 +463,7 @@ export async function generateExamSheet(
           markdown = after.text;
         }
         if (review.needsReview) {
+          if (revision) throw new Error('新版考点存在乱码，已保留原版，请重试。');
           const localCheck = repairOutlineText(local.markdown);
           markdown = localCheck.text;
           origin = 'local';
@@ -374,10 +474,13 @@ export async function generateExamSheet(
       markdown = localCheck.text;
       opts.onDelta?.(markdown, markdown);
     }
-    await syncOutlineMaterial(plan, markdown);
-    if (origin === 'ai') await saveOutlineStyleReference(markdown).catch(() => {});
+    const { markdownToBlocks } = await import('./markdown');
+    const recordCommitInTx = idemCommit
+      ? (await import('./agent/idempotency')).recordPendingCommitInTx
+      : undefined;
     const sheet: ExamSheet = {
       id: crypto.randomUUID(),
+      scopeKey: examScopeKey(plan),
       planId,
       kind,
       title,
@@ -386,7 +489,30 @@ export async function generateExamSheet(
       origin,
       createdAt: Math.max(Date.now(), (previousOutline?.createdAt ?? 0) + 1)
     };
-    await db.examSheets.add(sheet);
+    await db.transaction('rw', [db.examPlans, db.examSheets, db.metadata, db.articles,
+      db.articleSummaries, db.spaces, db.timelineEvents], async () => {
+      opts.signal?.throwIfAborted();
+      const current = await getExamPlan(planId);
+      if (!current || current.updatedAt !== plan.updatedAt || examScopeKey(current) !== sheet.scopeKey) {
+        throw new Error('生成期间考试已更新，未保存本次改稿。');
+      }
+      const txTargetSpaceId = await resolveOutlineSyncSpace(current, opts.targetSpaceId);
+      const latest = (await listExamSheets(planId)).find(s => s.kind === 'outline');
+      if (latest?.id !== previousOutline?.id) throw new Error('其他窗口已更新考点，请查看最新版后重试。');
+      await syncOutlineMaterial(current, txTargetSpaceId, markdown, previousOutline, markdownToBlocks);
+      await db.examSheets.add(sheet);
+      if (idemCommit && recordCommitInTx) {
+        await recordCommitInTx(idemCommit.sessionId, {
+          turnKey: idemCommit.turnKey,
+          actionKey: idemCommit.actionKey,
+          ...(idemCommit.slotKey ? { slotKey: idemCommit.slotKey } : {}),
+          tool: 'outline',
+          result: { kind: 'outline', id: sheet.id, label: idemCommit.label }
+        });
+      }
+      opts.signal?.throwIfAborted();
+    });
+    if (origin === 'ai' && !revision) await saveOutlineStyleReference(markdown).catch(() => {});
     changed.emit();
     return sheet;
   }

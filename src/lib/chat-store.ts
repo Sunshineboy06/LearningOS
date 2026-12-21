@@ -3,6 +3,7 @@ import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage 
 import { isProviderUsable } from './gateway';
 import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
+import { examScopeKey } from './exam-scope';
 import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
 import { isMemoryEnabled } from './memory';
@@ -19,6 +20,9 @@ import {
   type ChatSourceMode,
   type Flashcard,
   type LongTermMemory,
+  type StudyResult,
+  type StudyTool,
+  type StudyToolEvent,
   type ThinkingMode
 } from './types';
 
@@ -68,6 +72,9 @@ export interface SendChatMessageStreamParams {
   quote?: ChatQuote;
   signal?: AbortSignal;
   onDelta?: (delta: string, full: string) => void;
+  onTaskProgress?: (status: string) => void;
+  onToolEvent?: (event: StudyToolEvent) => void;
+  outlineId?: string;
 }
 
 export interface ChatMessageToFlashcardOptions {
@@ -113,6 +120,7 @@ export async function createChatSession(input: CreateChatSessionInput = {}): Pro
   };
 
   await db.chatSessions.add(session);
+  await (await import('./agent/authz')).clearClarification();
   chatChanged.emit();
   return session;
 }
@@ -208,12 +216,17 @@ export async function createChatSubSession(input: CreateChatSubSessionInput): Pr
       explorations: [...(parentMessage.explorations ?? []), exploration]
     });
   });
+  await (await import('./agent/authz')).clearClarification();
   chatChanged.emit();
   return child;
 }
 
 export async function deleteChatSession(sessionId: string): Promise<void> {
-  const removed = await db.transaction('rw', db.chatSessions, db.chatMessages, async () => {
+  const [{ clearSessionIdempotencyInTx }, { clearClarificationInTx }] = await Promise.all([
+    import('./agent/idempotency'),
+    import('./agent/authz')
+  ]);
+  const removed = await db.transaction('rw', [db.chatSessions, db.chatMessages, db.metadata], async () => {
     const children = (await db.chatSessions.toArray())
       .filter((s) => s.parentSessionId === sessionId)
       .map((s) => s.id);
@@ -222,6 +235,10 @@ export async function deleteChatSession(sessionId: string): Promise<void> {
     const count = existing.filter(Boolean).length;
     await db.chatMessages.where('sessionId').anyOf(ids).delete();
     await db.chatSessions.bulkDelete(ids);
+    for (const id of ids) {
+      await clearSessionIdempotencyInTx(id);
+      await clearClarificationInTx(id);
+    }
     return count;
   });
   if (removed > 0) chatChanged.emit();
@@ -285,14 +302,16 @@ export async function withdrawChatMessage(messageId: string): Promise<WithdrawCh
   );
 
   const now = Date.now();
+  const { clearClarificationInTx } = await import('./agent/authz');
   let removedInquiryIds: string[] = [];
   let timelineRemoved = false;
   await db.transaction(
     'rw',
-    [db.chatMessages, db.chatSessions, db.inquiries, db.timelineEvents],
+    [db.chatMessages, db.chatSessions, db.inquiries, db.timelineEvents, db.metadata],
     async () => {
       await db.chatMessages.bulkDelete([...removedMessageIds]);
       if (removedSessionIds.size) await db.chatSessions.bulkDelete([...removedSessionIds]);
+      await clearClarificationInTx(target.sessionId);
 
       // If the withdrawn messages were already folded into the rolling context summary, drop
       // the summary so removed content cannot leak back into later AI requests.
@@ -712,12 +731,18 @@ function resolveChatAi(preferredProviderId?: string): {
   providerId?: string;
 } {
   const provider = resolveAiProvider(preferredProviderId, 'chat');
+  if (preferredProviderId) {
+    if (!provider || provider.id !== preferredProviderId || !isProviderUsable(provider)) {
+      throw new AiError('no-key', '选定的模型服务不可用，请重新选择。未向其他服务发送资料。');
+    }
+    return { settings: providerToAiSettings(provider), providerId: provider.id };
+  }
   if (isProviderUsable(provider)) {
     return { settings: providerToAiSettings(provider), providerId: provider.id };
   }
   const legacy = getAiSettings();
   if (isProviderUsable(legacy)) {
-    return { settings: legacy, providerId: preferredProviderId };
+    return { settings: legacy };
   }
   throw new AiError('no-key', '还没有设置 AI 服务商或 API Key，无法发起伴读对话');
 }
@@ -908,6 +933,8 @@ async function requestContextSummary(opts: {
   return raw.trim().slice(0, SUMMARY_MAX_CHARS);
 }
 
+const activeChatTurns = new Set<string>();
+
 export async function sendChatMessageStream(
   params: SendChatMessageStreamParams
 ): Promise<ChatMessage> {
@@ -919,11 +946,31 @@ export async function sendChatMessageStream(
     ? { messageId: params.quote.messageId ?? '', text: params.quote.text.trim().slice(0, 8000) }
     : undefined;
 
-  // Validate AI provider & cancellation BEFORE writing session or user message to IndexedDB.
+  // Validate AI provider, cancellation, and acquire synchronous per-session lock BEFORE any await or DB write.
   abortIfNeeded(params.signal);
   const tier = !params.providerId && resolveTierProvider('strong', 'chat');
   const { settings, providerId } = tier ? { settings: providerToAiSettings(tier), providerId: tier.id }
     : resolveChatAi(params.providerId);
+  if (activeChatTurns.has(params.sessionId)) {
+    throw new Error('当前对话正在处理上一条请求，请稍候或先停止。');
+  }
+  activeChatTurns.add(params.sessionId);
+  let clearClarificationFn: ((sessionId?: string) => Promise<void>) | undefined;
+  try {
+  const [
+    { computeTurnKey, markTurnCompletedInTx },
+    {
+      readActiveClarification,
+      writeClarificationInTx,
+      clearClarificationInTx,
+      clearClarification,
+      clearForeignClarification,
+      isClarificationTurnCancelled,
+      resolvePendingClarification
+    }
+  ] = await Promise.all([import('./agent/idempotency'), import('./agent/authz')]);
+  clearClarificationFn = clearClarification;
+  await clearForeignClarification(params.sessionId);
   const { environment, prepareImages } = await import('./companion');
   const { withImages, imageError } = await import('./study-ai');
   const { createInquiry, inquiryExcerpt } = await import('./inquiries-store');
@@ -937,8 +984,7 @@ export async function sendChatMessageStream(
   const lecture = requestedLesson ? await db.lessons.get(requestedLesson) : undefined;
   const lessonId = !plan || (lecture && !lecture.deletedAt && plan.spaceIds.includes(lecture.spaceId) &&
     (!plan.lessonIds.length || plan.lessonIds.includes(lecture.id))) ? requestedLesson : undefined;
-  const examScope = plan ? JSON.stringify([plan.id, plan.spaceIds, plan.lessonIds, plan.referenceArticleIds,
-    plan.knowledgePointIds, plan.scopeText]) : undefined;
+  const examScope = plan ? examScopeKey(plan) : undefined;
   const page = ctx?.page ?? params.currentPage;
   const { urls, stored } = await prepareImages(params.attachments ?? [], lessonId);
   const requestedArticle = params.articleId ?? ctx?.articleId ?? session?.articleId;
@@ -969,6 +1015,17 @@ export async function sendChatMessageStream(
   const history = await listChatMessages(session.id);
   // Keep prior discussions visible locally without sending material from a removed course.
   const priorMessages = examScope ? history.filter(m => 'examScope' in m && m.examScope === examScope) : history;
+  const prevAssistantId = [...priorMessages].reverse().find((m) => m.role === 'assistant')?.id ?? 'root';
+  const turnKey = await computeTurnKey({
+    sessionId: session.id,
+    prevAssistantId,
+    content,
+    quoteMessageId: quote?.messageId,
+    quoteText: quote?.text,
+    outlineId: params.outlineId,
+    examScope,
+    lessonId
+  });
   const userNow = Math.max(Date.now(), (history.at(-1)?.createdAt ?? 0) + 1);
   const userMessage: ChatMessage = {
     id: crypto.randomUUID(),
@@ -1012,23 +1069,27 @@ export async function sendChatMessageStream(
   const companion = params.sourceMode === 'chat' && Boolean(lessonId || examPlanId);
   const reader = params.sourceMode === 'material_assisted' && articleId
     ? await readerContext(articleId, content, page) : undefined;
-  const citations = reader?.citations ?? (companion
-    ? await (await import('./evidence')).retrieveCompanionEvidence(content, { lessonId, examPlanId, articleId, page })
-    : []);
+  const scoped = companion && (examPlanId ? plan && !plan.deletedAt : lecture && !lecture.deletedAt);
+  const pool = scoped
+    ? await (await import('./evidence')).openEvidence({ examPlanId, lessonId, articleId, page }, true)
+    : undefined;
+  const citations = reader?.citations ?? (pool ? await pool.search(content, 6) : []);
   const usedMemories = await loadConfirmedMemories(spaceId);
   const memories = usedMemories.map(memoryLine);
   const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
     ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
     : '';
-  const systemPrompt = (companion
-    ? buildCompanionPrompt(citations, memories)
-    : buildSystemPrompt(params.sourceMode, articleSummary?.title, citations, memories, reader)
-  ) + deepDiveFocus + '\n' + await environment(
+  const contextPrompt = deepDiveFocus + '\n' + await environment(
     thinkingMode,
     { ...ctx, page, lessonId, examPlanId },
     content,
     priorMessages.filter((m) => m.role === 'user').length
   );
+  const makePrompt = (instruction = '') => (companion
+    ? buildCompanionPrompt(citations, memories)
+    : buildSystemPrompt(params.sourceMode, articleSummary?.title, citations, memories, reader)
+  ) + contextPrompt + (instruction ? '\n' + instruction : '');
+  const systemPrompt = makePrompt();
 
   const contextWindow = modelContextWindow(settings.model);
   const compressAt = contextCompressThreshold(settings.model);
@@ -1138,16 +1199,115 @@ export async function sendChatMessageStream(
   ];
 
   if (urls.length) aiMessages[aiMessages.length - 1] = withImages(userPromptContent, urls);
-  const reply = await streamComplete(settings, aiMessages, {
-    feature: 'chat',
-    spaceId,
-    articleId,
-    providerId,
-    signal: params.signal,
-    temperature: 0.35,
-    maxTokens: 2048,
-    onDelta: params.onDelta
-  }).catch(error => { if (urls.length) imageError(error); throw error; });
+  const answer = (
+    instruction: string,
+    transcript: AiMessage[] = [],
+    onDelta = params.onDelta
+  ) => {
+    const turnMessages: AiMessage[] = [
+      { role: 'system', content: makePrompt(instruction) },
+      ...aiMessages.slice(1),
+      ...transcript
+    ];
+    return streamComplete(settings, turnMessages, {
+      feature: 'chat', spaceId, articleId, providerId, signal: params.signal,
+      temperature: 0.35, maxTokens: 2048, onDelta
+    }).catch(error => { if (urls.length) imageError(error); throw error; });
+  };
+
+  let reply: string;
+  let examSheetId: string | undefined;
+  let studyResults: StudyResult[] = [];
+  let nextClarification: import('./agent/policy').PendingClarificationDraft | undefined;
+  if (pool) {
+    const exam = plan && !plan.deletedAt ? await import('./exam-plans-store') : undefined;
+    const versions = exam && plan ? (await exam.listExamSheets(plan.id)).filter(s => s.kind === 'outline') : [];
+    const selected = params.outlineId ? versions.find(s => s.id === params.outlineId) : versions[0];
+    const base = selected?.scopeKey && selected.scopeKey !== examScope ? undefined : selected;
+    const activeClarification = await readActiveClarification(session.id, prevAssistantId, examScope);
+    const courseIds = [...new Set([
+      ...(spaceId ? [spaceId] : []),
+      ...(plan && !plan.deletedAt ? plan.spaceIds : [])
+    ])];
+    const courseList = courseIds.length ? await db.spaces.bulkGet(courseIds) : [];
+    const courseMap = new Map(
+      courseList.filter((s): s is NonNullable<typeof s> => Boolean(s && s.deletedAt === undefined)).map((s) => [s.id, s])
+    );
+    if (activeClarification) {
+      const preOutcome = isClarificationTurnCancelled(activeClarification, content)
+        ? { status: 'cancelled' as const }
+        : resolvePendingClarification(activeClarification, content, courseMap);
+      // Consume stale pending clarification from storage immediately when cancelled or topic-shifted,
+      // while passing the in-memory activeClarification to ctx so same-turn spoofed calls are still blocked cleanly.
+      if (preOutcome.status === 'cancelled' || preOutcome.status === 'topic_shifted') {
+        await clearClarification(session.id);
+      }
+    }
+
+    const candidates = new Map<string, ChatMessage>();
+    const candidateSummaries: Array<{ ref: string; questionPreview: string; answerPreview: string }> = [];
+    let seq = 0;
+    for (let i = priorMessages.length - 1; i >= 0 && seq < 6; i--) {
+      const m = priorMessages[i];
+      if (m.role !== 'assistant') continue;
+      seq++;
+      const ref = `A${seq}`;
+      candidates.set(ref, m);
+      let prevUser = '';
+      for (let j = i - 1; j >= 0; j--) {
+        if (priorMessages[j].role === 'user') {
+          prevUser = priorMessages[j].content;
+          break;
+        }
+      }
+      candidateSummaries.push({
+        ref,
+        questionPreview: prevUser.replace(/\s+/g, ' ').trim().slice(0, 40) || '上一轮提问',
+        answerPreview: m.content.replace(/\s+/g, ' ').trim().slice(0, 80)
+      });
+    }
+
+    const activePlan = plan && !plan.deletedAt ? plan : undefined;
+    const agentOutput = await (await import('./study-agent')).runStudyAgent({
+      ctx: {
+        session,
+        userMessageId: userMessage.id,
+        userContent: userPromptContent,
+        rawUserContent: content,
+        prevAssistantId,
+        quote,
+        spaceId,
+        lessonId,
+        articleId,
+        examPlan: activePlan,
+        examScope,
+        outlineId: params.outlineId,
+        hasExistingOutline: versions.length > 0,
+        activeClarification,
+        onClarification: (draft) => {
+          nextClarification = draft;
+        },
+        pool,
+        citations,
+        boundProvider: { ...settings, id: providerId },
+        candidates,
+        candidateSummaries,
+        courseMap,
+        signal: params.signal,
+        turnKey,
+        onTaskProgress: params.onTaskProgress
+      },
+      outlinePreview: activePlan ? base?.markdown.slice(0, 3500) : undefined,
+      answer,
+      onDelta: params.onDelta,
+      onToolEvent: params.onToolEvent
+    });
+    reply = agentOutput.reply;
+    studyResults = agentOutput.studyResults;
+    examSheetId = agentOutput.examSheetId;
+  } else {
+    reply = await answer('');
+  }
 
   const assistantNow = Math.max(userNow + 1, Date.now());
   const assistantMessage: ChatMessage = {
@@ -1155,18 +1315,32 @@ export async function sendChatMessageStream(
     sessionId: session.id,
     role: 'assistant',
     content: reply, thinkingMode,
+    ...(examSheetId ? { examSheetId } : {}),
+    ...(studyResults.length > 0 ? { studyResults } : {}),
     ...(examScope ? { examScope } : {}),
     sourceMode: params.sourceMode,
-    ...(citations.length > 0 ? { citations } : {}),
+    ...(!examSheetId && citations.length > 0 ? { citations } : {}),
     ...(usedMemories.length > 0 ? { memoryIds: usedMemories.map((m) => m.id) } : {}),
     model: settings.model,
     ...(providerId ? { providerId } : {}),
     createdAt: assistantNow
   };
 
-  await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories], async () => {
+  await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
     await db.chatMessages.add(assistantMessage);
     await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
+    await markTurnCompletedInTx(session!.id, turnKey);
+    if (nextClarification) {
+      await writeClarificationInTx(session!.id, {
+        ...nextClarification,
+        sessionId: session!.id,
+        ...(examScope ? { examScope } : {}),
+        assistantMessageId: assistantMessage.id,
+        createdAt: assistantNow
+      });
+    } else {
+      await clearClarificationInTx(session!.id);
+    }
     // W4: the memory page shows when each memory was last given to the AI.
     for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
     await db.timelineEvents.add({
@@ -1184,6 +1358,18 @@ export async function sendChatMessageStream(
   chatChanged.emit();
   timelineChanged.emit();
   return assistantMessage;
+  } catch (err) {
+    if ((err instanceof AiError && err.code === 'aborted') || params.signal?.aborted) {
+      if (clearClarificationFn) {
+        await clearClarificationFn(params.sessionId);
+      } else {
+        await (await import('./agent/authz')).clearClarification(params.sessionId);
+      }
+    }
+    throw err;
+  } finally {
+    activeChatTurns.delete(params.sessionId);
+  }
 }
 
 /** Converts a read-and-ask AI reply (and its triggering question) into a general FSRS flashcard. */

@@ -5,6 +5,20 @@ import { isDesktopShell } from './desktop-env';
 
 export { isDesktopShell };
 
+export async function openBookBrowser(term = ''): Promise<void> {
+  const query = term.trim();
+  if (query.length > 80 || query === '.' || query === '..' || /[\\/\x00-\x1f]/.test(query)) {
+    throw new Error('请使用不超过 80 字的书名或关键词。');
+  }
+  const url = 'https://zh.z-library.sk/' + (query ? 's/' + encodeURIComponent(query) : '');
+  if (!isDesktopShell()) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('open_book_browser', { url });
+}
+
 const load = () => import('./desktop');
 
 export async function minimizeWindow(): Promise<void> {

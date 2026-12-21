@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { explainInContext, setAiSettings, testAiConnection } from './ai';
+import { complete, streamComplete, explainInContext, setAiSettings, testAiConnection } from './ai';
+import { withImages } from './study-ai';
 import { AiError } from './types';
 
 const settings = { baseUrl: 'https://ai.example.test/v1///', apiKey: 'fixture-secret', model: 'fixture-model' };
@@ -30,6 +31,23 @@ afterEach(() => {
 });
 
 describe('AI completions', () => {
+  it('masks credentials in text and multimodal content without mutating originals or following redirects', async () => {
+    fetchMock.mockResolvedValueOnce(completion('ok')).mockResolvedValueOnce(completion('ok'));
+    const original = '微积分 ' + settings.apiKey + ' API_KEY=test-key-123 Bearer test-token-abc 密码：test-only';
+    const message = { role: 'user' as const, content: original };
+    const image = 'data:image/png;base64,YWJj';
+    await complete(settings, [message], 20);
+    await streamComplete(settings, [withImages(original, [image])]);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe('error');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + settings.apiKey);
+      expect(String(init?.body)).toContain('微积分');
+      expect(String(init?.body)).not.toMatch(/fixture-secret|test-key-123|test-token-abc|test-only/);
+    }
+    expect(String(fetchMock.mock.calls[1][1]?.body)).toContain(image);
+    expect(message.content).toBe(original);
+  });
+
   it('uses the configured endpoint and parses a fenced Chinese gloss', async () => {
     fetchMock.mockResolvedValue(completion('```json\n{"meaning":"巩固","pos":"v.","note":"常用于记忆"}\n```'));
     const signal = new AbortController().signal;
