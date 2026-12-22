@@ -85,8 +85,8 @@
 
 ## 未做 / 已知问题
 
-- **CNB 发布仓库 README 未同步**：CNB 令牌可以创建 Release 和上传附件，但推送仓库时返回 `Repository Not Found`，说明令牌缺少仓库写权限；本地与 GitHub 主仓库 README 已更新为 V319.0.7，CNB 发布仓库 README 仍为旧版。如需同步，请在 CNB 后台为该令牌补充仓库读写权限或手动更新。
-- **R2 私有桶误传清理待授权**：首次上传脚本从 `cloud.env` 自动挑选了 `BUCKET` 变量，实际写入 `learningos-private` 桶的 `releases/LearningOS-319.0.7-x64-setup.exe`、同签名文件与根 `latest.json`（均为本次新写入，修改时间 2026-12-22 20:13 UTC）；随后已正确上传到公开桶 `learningos-release` 并清理了 ECS `/tmp` 临时文件。自动模式拦截了从 `learningos-private` 删除这三个误传对象的命令，待用户授权后清理。
+- **R2 私有桶误传对象已清理**：首次上传脚本从 `cloud.env` 自动挑选了 `BUCKET` 变量，曾把 `releases/LearningOS-319.0.7-x64-setup.exe`、同签名文件与根 `latest.json` 写入 `learningos-private`；随后已正确上传到公开桶 `learningos-release`，并已从 `learningos-private` 删除这三个误传对象、清理 ECS `/tmp` 临时文件。
+- CNB 发布仓库 README 仍未同步（见上）；如需更新，请为 CNB 令牌补充仓库读写权限或手动更新。
 - 未更新本机正式版安装目录与正式版数据（本次完成线上发布；桌面端可通过自动更新或手动运行签名安装包升级）。
 - 安装包未做 Windows Authenticode 代码签名，首次运行可能出现 SmartScreen 提示；更新私钥始终只保存在仓库外，未读取、输出或提交其内容。
 - R2 / CNB / GitHub 保留历史版本，未删除旧对象。
