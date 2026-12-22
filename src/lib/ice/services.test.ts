@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
-import { extractHtmlCandidates, parseFeedCandidates } from './bookshelf';
+import { extractHtmlCandidates, parseFeedCandidates, parsePeopleEpaperLayout, extractPeopleEpaperPdfUrl, isPeopleEpaperUrl } from './bookshelf';
 
 beforeEach(async () => {
   localStorage.clear();
@@ -128,7 +128,7 @@ it('uploads workspace files, lists/reads them, and generates files only after ap
 it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures, stores readable text offline', async () => {
   const initial = await lib.getBookshelfSettings();
   expect(initial.enabled).toBe(true);
-  expect(initial.sources.length).toBeGreaterThanOrEqual(3);
+  expect(initial.sources.length).toBeGreaterThanOrEqual(2);
   await expect(lib.setBookshelfSettings({ ...initial, enabled: false })).resolves.toMatchObject({ enabled: false });
   expect((await lib.refreshBookshelf()).enabled).toBe(false);
   expect(fetch).not.toHaveBeenCalled();
@@ -208,8 +208,7 @@ it('memory filters sensitive fields and disabled capture, deduplicates, locks co
 it('enables daily push by default and parses Atom/RSS feeds plus same-site listing links', async () => {
   expect((await lib.getBookshelfSettings()).enabled).toBe(true);
   expect((await lib.getBookshelfSettings()).sources).toEqual([
-    'https://www.people.com.cn/',
-    'https://en.people.cn/',
+    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
     'https://www.quantamagazine.org/feed/'
   ]);
   await db.metadata.put({
@@ -229,8 +228,7 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   const migrated = await lib.getBookshelfSettings();
   expect(migrated.enabled).toBe(false);
   expect(migrated.sources).toEqual([
-    'https://www.people.com.cn/',
-    'https://en.people.cn/',
+    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
     'https://www.quantamagazine.org/feed/'
   ]);
   await db.metadata.put({
@@ -248,8 +246,23 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
     })
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
-    'https://www.people.com.cn/',
-    'https://en.people.cn/',
+    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
+    'https://www.quantamagazine.org/feed/'
+  ]);
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: true,
+      dailyLimit: 3,
+      sources: [
+        'https://www.people.com.cn/',
+        'https://en.people.cn/',
+        'https://www.quantamagazine.org/feed/'
+      ]
+    })
+  });
+  expect((await lib.getBookshelfSettings()).sources).toEqual([
+    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
     'https://www.quantamagazine.org/feed/'
   ]);
 
@@ -312,6 +325,94 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
     'https://feeds.example.test/atom.xml'
   );
   expect(parsed[0]).toMatchObject({ title: '双编码摘要', summary: '真正的摘要内容' });
+});
+
+it('parses the latest People\'s Daily e-paper layout and resolves its PDF edition', () => {
+  const base = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
+  const editions = parsePeopleEpaperLayout(
+    '<a href="202612/21/node_01.html"><img><br>第01版 要闻</a>' +
+    '<a href="202612/22/node_02.html"><img><br>第02版 要闻</a>' +
+    '<a href="202612/22/node_01.html"><img><br>第01版 要闻</a>' +
+    '<a href="http://paper.people.com.cn/rmrbhwb/paperindex.htm">人民日报海外版</a>',
+    base
+  );
+  expect(editions.map((e) => [e.page, e.title])).toEqual([
+    [1, '人民日报 2026年12月22日 第01版 要闻'],
+    [2, '人民日报 2026年12月22日 第02版 要闻']
+  ]);
+  const nodeUrl = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_01.html';
+  const pdf = extractPeopleEpaperPdfUrl(
+    '<a href="../../../attachement/202612/22/e17c971d.pdf" download="rmrb2026122201.pdf">PDF下载</a>',
+    nodeUrl
+  );
+  expect(pdf).toBe('https://paper.people.com.cn/rmrb/pc/attachement/202612/22/e17c971d.pdf');
+  expect(isPeopleEpaperUrl(pdf!)).toBe(true);
+  expect(isPeopleEpaperUrl('https://example.test/rmrb/pc/layout/index.html')).toBe(false);
+});
+
+it('imports today\'s People\'s Daily e-paper as the original PDF article, not extracted HTML text', async () => {
+  const pdf = await (await import('node:fs/promises')).readFile(
+    (await import('node:path')).resolve(process.cwd(), 'public/samples/learning-os-sample.pdf')
+  );
+  const layout = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
+  const node = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_01.html';
+  const pdfUrl = 'https://paper.people.com.cn/rmrb/pc/attachement/202612/22/test.pdf';
+  await lib.setBookshelfSettings({ enabled: true, dailyLimit: 1, sources: [layout] });
+  const stub = vi.fn(async (url: string) => {
+    if (url === layout) {
+      return new Response('<a href="202612/22/node_01.html">第01版 要闻</a>', {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+    if (url === node) {
+      return new Response(`<a href="../../../attachement/202612/22/test.pdf">PDF下载</a>`, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+    if (url === pdfUrl) {
+      return new Response(pdf, { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    }
+    throw new Error('unexpected ' + url);
+  });
+  vi.stubGlobal('fetch', stub);
+  vi.doMock('pdfjs-dist', () => ({
+    GlobalWorkerOptions: { workerSrc: '' },
+    getDocument: () => ({
+      promise: Promise.resolve({
+        numPages: 1,
+        getMetadata: async () => ({ info: { Title: '人民日报' } }),
+        getPage: async () => ({
+          getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, -1, 0, 800] }),
+          getTextContent: async () => ({ items: [] }),
+          cleanup: () => {}
+        })
+      }),
+      destroy: async () => {}
+    })
+  }));
+  try {
+    const daily = await lib.refreshBookshelf({ force: true });
+    expect(daily.errors).toEqual([]);
+    expect(daily.items).toHaveLength(1);
+    expect(daily.items[0]).toMatchObject({
+      title: '人民日报 2026年12月22日 第01版 要闻',
+      source: '人民日报电子版',
+      url: node
+    });
+    const summary = await lib.getArticle(daily.items[0].articleId);
+    expect(summary).toMatchObject({
+      kind: 'pdf',
+      source: pdfUrl,
+      siteName: '人民日报',
+      hasBlob: true,
+      pageCount: 1
+    });
+    const blob = await lib.getArticleBlob(daily.items[0].articleId);
+    expect(blob?.mimeType).toBe('application/pdf');
+    expect(blob?.data.byteLength).toBe(pdf.byteLength);
+  } finally {
+    vi.doUnmock('pdfjs-dist');
+  }
 });
 
 it('limits push imports to configured pages and keeps English and general text independent', async () => {

@@ -75,6 +75,7 @@
   import { liquid } from '../components/glass/liquid';
   import AlignedCopyModal from '../components/reader/AlignedCopyModal.svelte';
   import {
+    alignedPageForBlock,
     alignedWindowPages,
     buildAlignedPairs,
     buildInlineAlignedRecords,
@@ -2148,6 +2149,7 @@
   /** PDF continuous scroll reported a new visible page; keep currentPage/progress in sync without jumping. */
   function handlePdfVisiblePage(next: number) {
     const safe = Math.max(1, Math.min(effectivePageCount, Math.round(next)));
+    if (inlineTranslationOn || viewMode === 'aligned') scheduleAlignedWindow(safe);
     if (safe === currentPage) return;
     currentPage = safe;
     if (article) {
@@ -2238,6 +2240,22 @@
       }
     }
     return best;
+  }
+
+  /** Map the block currently at the reading line to the aligned page containing it. */
+  function alignedPageForVisibleBlock(): number | null {
+    if (!article || alignedPages.length === 0) return null;
+    const idx = visibleTextBlockIndex();
+    if (idx === null) return null;
+    return alignedPageForBlock(alignedPages, article.blocks, idx);
+  }
+
+  /** Inline translation follows the reader's scroll position, translating the next pages ahead. */
+  function followInlineAlignedScroll() {
+    if (!article || !inlineTranslationOn || hasPdfView) return;
+    const page = alignedPageForVisibleBlock();
+    if (page === null || page === alignedWindowCenter) return;
+    scheduleAlignedWindow(page);
   }
 
   function headingItemsForNavigation() {
@@ -2576,6 +2594,30 @@
       }
     }
   }
+
+  // Inline translation follows continuous text scrolling even when the article has only one
+  // visible page (pageCount is 0/1 for most web and text articles). The aligned virtual pages
+  // are independent of the reader's page bar, so scroll position must drive the translation window.
+  $effect(() => {
+    const current = article;
+    if (!current || !inlineTranslationOn || hasPdfView) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        followInlineAlignedScroll();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  });
 
   // Paginated text keeps continuous vertical scrolling; when a page boundary scrolls into view
   // the page bar follows without jumping (debounced so smooth scroll-to-page settles first).

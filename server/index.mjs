@@ -312,7 +312,8 @@ async function fetchWebResource(raw, { strict = false } = {}) {
       if (strict && type && type !== 'application/octet-stream' &&
         !(type.includes('text/html') || type.includes('application/xhtml+xml') ||
           type.includes('application/rss+xml') || type.includes('application/atom+xml') ||
-          type.includes('text/xml') || type.includes('application/xml') || type.startsWith('text/plain'))) {
+          type.includes('text/xml') || type.includes('application/xml') || type.startsWith('text/plain') ||
+          type.includes('application/pdf'))) {
         void response.body?.cancel().catch(() => {});
         requireValid(false, '页面不可读', 422, 'FETCH');
       }

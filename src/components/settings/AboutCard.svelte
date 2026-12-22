@@ -82,11 +82,29 @@
             <span>{latestNote.title}</span>
             <time>{latestNote.date}</time>
           </div>
-          <ul>
-            {#each latestNote.items as item (item)}
-              <li>{item}</li>
-            {/each}
-          </ul>
+          {#if latestNote.summary}
+            <p class="note-summary">{latestNote.summary}</p>
+          {/if}
+          {#if latestNote.sections?.length}
+            <div class="note-sections">
+              {#each latestNote.sections as section (section.title)}
+                <section>
+                  <h4>{section.title}</h4>
+                  <ul>
+                    {#each section.items as item (item)}
+                      <li>{item}</li>
+                    {/each}
+                  </ul>
+                </section>
+              {/each}
+            </div>
+          {:else}
+            <ul>
+              {#each latestNote.items as item (item)}
+                <li>{item}</li>
+              {/each}
+            </ul>
+          {/if}
         </div>
       {/if}
       <a class="note-history" href={`${OFFICIAL_SITE}/changelog/`} target="_blank" rel="noopener noreferrer">
@@ -250,6 +268,21 @@
     line-height: 1.6;
     color: var(--ink-2);
   }
+  .note-summary {
+    margin: 8px 0 2px;
+    font-size: 12.8px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+  .note-sections { display: grid; gap: 9px; margin-top: 2px; }
+  .note-sections section { display: grid; gap: 2px; }
+  .note-sections h4 {
+    margin: 0;
+    font-size: 12.8px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .note-sections ul { margin-top: 2px; }
   .note-history {
     display: inline-flex;
     align-items: center;

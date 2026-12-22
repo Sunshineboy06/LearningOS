@@ -381,7 +381,7 @@
       </label>
 
       <p class="settings-hint">
-        已预置几个常用阅读来源（人民日报、人民日报英文国际版、Quanta Magazine 科普外刊），可自由增删。订阅地址会自动解析最新文章；网站首页会查找同站文章链接。抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
+        已预置人民日报电子报（直接下载每日 PDF 版面并导入阅读器）与 Quanta Magazine 科普外刊，可自由增删。订阅地址会自动解析最新文章；电子报版面会自动下载 PDF 原文，阅读器按原版 PDF 打开并支持随阅读位置自动翻译。抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
       </p>
 
       {#if settingsError}
@@ -448,7 +448,7 @@
     <div class="push-empty tile-card">
       <p class="empty-title">每日推送已关闭</p>
       <p class="empty-desc">
-        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报、人民日报英文国际版与 Quanta Magazine 科普外刊，可在推送设置里增删。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
+        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报每日电子报（PDF 原版）与 Quanta Magazine 科普外刊，可在推送设置里增删。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
       </p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary" onclick={openSettingsToEnable}>开启并配置来源</button>

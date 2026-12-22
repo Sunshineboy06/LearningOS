@@ -140,6 +140,23 @@ it('returns RSS/Atom feed XML for strict daily-push sources', async () => {
   expect((await feed.json()).html).toContain('<feed');
 });
 
+it('returns PDF bytes for strict daily-push e-paper editions without following redirects', async () => {
+  const pdfBytes = new TextEncoder().encode('%PDF-1.4\nepaper');
+  vi.stubGlobal('fetch', async (target) => {
+    if (target.href === 'https://paper.people.com.cn/rmrb/pc/attachement/test.pdf') {
+      return new Response(pdfBytes, { status: 200, headers: { 'content-type': 'application/pdf' } });
+    }
+    return new Response(null, { status: 302, headers: { location: 'https://example.test/other.pdf' } });
+  });
+  const pdf = await post({ url: 'https://paper.people.com.cn/rmrb/pc/attachement/test.pdf', strict: true });
+  expect(pdf.status).toBe(200);
+  expect(pdf.headers.get('content-type')).toBe('application/octet-stream');
+  expect(pdf.headers.get('x-lo-source-type')).toBe('application/pdf');
+  expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(pdfBytes);
+  const redirect = await post({ url: 'https://paper.people.com.cn/rmrb/pc/layout/index.html', strict: true });
+  expect(redirect.status).toBe(422);
+});
+
 it('decodes GBK filenames and GBK pages when the server sends a generic Latin-1 charset', async () => {
   const l1 = (bytes) => Buffer.from(bytes).toString('latin1');
   const gbkName = l1([0xce, 0xc4, 0xb5, 0xb5, 0x2e, 0x70, 0x64, 0x66]); // 文档.pdf

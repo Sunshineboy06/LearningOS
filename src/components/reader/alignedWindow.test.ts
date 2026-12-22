@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alignedPageForBlock,
   alignedWindowPages,
   buildAlignedPairs,
   normalizeAlignedTranslation
@@ -56,6 +57,28 @@ describe('normalizeAlignedTranslation', () => {
 
   it('returns an empty string for blank input', () => {
     expect(normalizeAlignedTranslation('   \n  ')).toBe('');
+  });
+});
+
+describe('alignedPageForBlock', () => {
+  const records: AlignedPageRecord[] = [1, 2, 3].map((page) => ({
+    page,
+    originalText: `page ${page} `.repeat(120),
+    translatedText: '',
+    status: 'pending',
+    updatedAt: 0
+  }));
+  const blocks = [1, 2, 3].map((n) => ({ type: 'p' as const, text: `page ${n} `.repeat(120) }));
+
+  it('maps the first and last text blocks to their aligned pages', () => {
+    expect(alignedPageForBlock(records, blocks, 0)).toBe(1);
+    expect(alignedPageForBlock(records, blocks, 1)).toBe(2);
+    expect(alignedPageForBlock(records, blocks, 2)).toBe(3);
+  });
+
+  it('returns null without records or blocks', () => {
+    expect(alignedPageForBlock([], blocks, 0)).toBeNull();
+    expect(alignedPageForBlock(records, [], 0)).toBeNull();
   });
 });
 

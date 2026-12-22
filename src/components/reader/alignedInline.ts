@@ -12,6 +12,7 @@ import {
   type AlignedTranslationProgress,
   type Article,
   type BilingualDirection,
+  type Block,
   type MaterialPage
 } from '../../lib';
 
@@ -64,6 +65,37 @@ export function buildAlignedPairs(source: string, translation: string): AlignedP
   const cleaned = normalizeAlignedTranslation(translation);
   if (!cleaned) return [];
   return pairAlignedParagraphs(source, cleaned);
+}
+
+/** Map the reader's visible block position to the aligned page containing that text. */
+export function alignedPageForBlock(
+  records: AlignedPageRecord[],
+  blocks: Block[],
+  blockIndex: number
+): number | null {
+  if (records.length === 0 || blocks.length === 0) return null;
+  const sorted = [...records].sort((a, b) => a.page - b.page);
+  const totalBlocks = blocks.reduce((sum, block) => sum + block.text.length, 0);
+  if (totalBlocks <= 0) return sorted[0]?.page ?? null;
+  let before = 0;
+  const safeIndex = Math.min(Math.max(0, blockIndex), blocks.length - 1);
+  for (let i = 0; i < safeIndex; i++) {
+    before += blocks[i].text.length;
+  }
+  const ratio = Math.min(0.9999, (before + blocks[safeIndex].text.length / 2) / totalBlocks);
+  let totalRecords = 0;
+  const lengths = sorted.map((record) => {
+    const len = (reconstructAlignedSourceText(record) || record.originalText || '').length;
+    totalRecords += len;
+    return len;
+  });
+  if (totalRecords <= 0) return sorted[0]?.page ?? null;
+  let cursor = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    cursor += lengths[i];
+    if (ratio <= cursor / totalRecords || i === sorted.length - 1) return sorted[i].page;
+  }
+  return sorted[sorted.length - 1]?.page ?? null;
 }
 
 export function buildInlineAlignedRecords(

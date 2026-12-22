@@ -9,20 +9,18 @@ const settingsKey = 'ice.bookshelf.settings.v1';
 const statusKey = 'ice.bookshelf.status.v1';
 const today = () => formatLocalDate(new Date());
 
-// Public reading feeds and sites. Feeds are parsed by entry; regular sites are crawled for their
-// newest same-site article links. Fetched only when the daily push checks for today.
+// Default daily reading: People's Daily e-paper (imported as its original PDF pages, not HTML
+// current-affairs scraping) plus an English science feed. Fetched only when the daily push checks.
+export const PEOPLE_DAILY_EPAPER_SOURCE = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
 export const DEFAULT_BOOKSHELF_SOURCES = [
-  'https://www.people.com.cn/',
-  'https://en.people.cn/',
+  PEOPLE_DAILY_EPAPER_SOURCE,
   'https://www.quantamagazine.org/feed/'
 ];
 
 const PREVIOUS_DEFAULT_BOOKSHELF_SOURCES = [
-  'https://www.ruanyifeng.com/blog/atom.xml',
-  'https://language.chinadaily.com.cn/',
-  'https://theconversation.com/global/articles.atom',
-  'https://sspai.com/feed',
-  'https://www.solidot.org/index.rss'
+  'https://www.people.com.cn/',
+  'https://en.people.cn/',
+  'https://www.quantamagazine.org/feed/'
 ];
 
 const LEGACY_DEFAULT_BOOKSHELF_SOURCES = [
@@ -34,7 +32,15 @@ const LEGACY_DEFAULT_BOOKSHELF_SOURCES = [
 ];
 
 const RETIRED_DEFAULT_HOSTS = [
-  'ruanyifeng.com', 'chinadaily.com.cn', 'theconversation.com', 'sspai.com', 'solidot.org', '21voa.com'
+  'people.com.cn', 'ruanyifeng.com', 'chinadaily.com.cn', 'theconversation.com', 'sspai.com', 'solidot.org', '21voa.com'
+];
+
+const OLD_FEED_DEFAULTS = [
+  'https://www.ruanyifeng.com/blog/atom.xml',
+  'https://language.chinadaily.com.cn/',
+  'https://theconversation.com/global/articles.atom',
+  'https://sspai.com/feed',
+  'https://www.solidot.org/index.rss'
 ];
 
 function sameSourceSet(sources: string[], defaults: string[]) {
@@ -113,6 +119,7 @@ export async function getBookshelfSettings(): Promise<BookshelfSettings> {
     const stored = JSON.parse(row.value) as Partial<BookshelfSettings>;
     const sources = Array.isArray(stored.sources) ? stored.sources.filter((s): s is string => typeof s === 'string') : [];
     const outdatedDefaults = sameSourceSet(sources, LEGACY_DEFAULT_BOOKSHELF_SOURCES) ||
+      sameSourceSet(sources, OLD_FEED_DEFAULTS) ||
       sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES);
     const next: BookshelfSettings = {
       enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
@@ -226,6 +233,142 @@ async function fetchPage(url: string, signal?: AbortSignal) {
   } finally { await reader.cancel().catch(() => { }); }
 }
 
+export function isPeopleEpaperUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return /(?:^|\.)paper\.people\.com\.cn$/i.test(url.hostname) && /^\/rmrb(?:\/|$)/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function issueDateLabel(dateKey: string): string {
+  const year = dateKey.slice(0, 4);
+  const month = Number(dateKey.slice(4, 6));
+  const day = Number(dateKey.slice(6, 8));
+  return `${year}年${month}月${day}日`;
+}
+
+function issueDateIso(dateKey: string): string {
+  return `${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}`;
+}
+
+export interface EpaperEdition {
+  url: string;
+  title: string;
+  issueDate: string;
+  page: number;
+  label: string;
+}
+
+/** Latest date's page (edition) links from the People's Daily e-paper layout index. */
+export function parsePeopleEpaperLayout(html: string, pageUrl: string): EpaperEdition[] {
+  const byDate = new Map<string, Map<number, EpaperEdition>>();
+  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = decodeEntities(match[1]);
+    let resolved: URL;
+    try { resolved = new URL(href, pageUrl); } catch { continue; }
+    if (!isPeopleEpaperUrl(resolved.href)) continue;
+    const path = /\/layout\/(\d{6})\/(\d{2})\/node_(\d+)\.html$/i.exec(resolved.pathname);
+    if (!path) continue;
+    const dateKey = `${path[1]}${path[2]}`;
+    const page = Number(path[3]);
+    if (!Number.isInteger(page) || page < 1) continue;
+    const label = cleanText(match[2]) || `第${String(page).padStart(2, '0')}版`;
+    const title = `人民日报 ${issueDateLabel(dateKey)} ${label}`;
+    let pages = byDate.get(dateKey);
+    if (!pages) { pages = new Map(); byDate.set(dateKey, pages); }
+    if (!pages.has(page)) {
+      pages.set(page, {
+        url: normalizeArticleUrl(resolved.href) ?? resolved.href,
+        title,
+        issueDate: issueDateIso(dateKey),
+        page,
+        label
+      });
+    }
+  }
+  const latest = [...byDate.keys()].sort().at(-1);
+  if (!latest) return [];
+  return [...byDate.get(latest)!.values()].sort((a, b) => a.page - b.page);
+}
+
+/** Resolve the PDF download link on a People's Daily e-paper page. */
+export function extractPeopleEpaperPdfUrl(html: string, pageUrl: string): string | null {
+  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>/gi)) {
+    const href = decodeEntities(match[1]);
+    try {
+      const resolved = new URL(href, pageUrl);
+      if (isPeopleEpaperUrl(resolved.href)) return resolved.href;
+    } catch { /* Keep looking. */ }
+  }
+  return null;
+}
+
+function epaperTitleFromUrl(url: string): string {
+  try {
+    const pathname = new URL(url).pathname;
+    const date = /\/(\d{6})\/(\d{2})\/node_(\d+)\.html$/i.exec(pathname);
+    if (date) return `人民日报 ${issueDateLabel(`${date[1]}${date[2]}`)} 第${String(Number(date[3])).padStart(2, '0')}版`;
+    const pdf = /\/(\d{6})\/(\d{2})\//.exec(pathname);
+    if (pdf) return `人民日报 ${issueDateLabel(`${pdf[1]}${pdf[2]}`)} 电子版`;
+  } catch { /* Fall through. */ }
+  return '人民日报电子版';
+}
+
+function looksLikePdfBytes(bytes: ArrayBuffer): boolean {
+  if (bytes.byteLength < 5) return false;
+  const head = new Uint8Array(bytes, 0, 5);
+  return head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 && head[4] === 0x2d;
+}
+
+async function fetchPdfBytes(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const timeout = AbortSignal.timeout(60000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let bytes: ArrayBuffer;
+  if (typeof window !== 'undefined' && (isDesktopShell() || token())) {
+    const response = await request('/web-import', {
+      method: 'POST',
+      body: JSON.stringify({ url, strict: true }),
+      signal: combined
+    });
+    const type = response.headers.get('content-type')?.toLowerCase() ?? '';
+    if (type.includes('application/json')) throw new Error('不是 PDF 文件');
+    const length = Number(response.headers.get('content-length') ?? 0);
+    if (length > 64 * 1024 * 1024) throw new Error('PDF 文件过大');
+    bytes = await response.arrayBuffer();
+  } else {
+    const response = await fetch(url, {
+      signal: combined,
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      headers: { Accept: 'application/pdf,application/octet-stream;q=0.8,*/*;q=0.5' }
+    });
+    const type = response.headers.get('content-type')?.toLowerCase() ?? '';
+    if (!response.ok || response.redirected || (response.url && !sameRequestedUrl(response.url, url)) ||
+      !(type.includes('pdf') || type.includes('octet-stream'))) {
+      throw new Error('PDF 不可读');
+    }
+    const length = Number(response.headers.get('content-length') ?? 0);
+    if (length > 64 * 1024 * 1024) throw new Error('PDF 文件过大');
+    bytes = await response.arrayBuffer();
+  }
+  if (!looksLikePdfBytes(bytes)) throw new Error('不是有效的 PDF 文件');
+  if (bytes.byteLength > 64 * 1024 * 1024) throw new Error('PDF 文件过大');
+  return bytes;
+}
+
+function pdfFileName(url: string, fallback: string): string {
+  try {
+    const raw = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+    const decoded = decodeURIComponent(raw);
+    return /\.pdf$/i.test(decoded) ? decoded : `${fallback}.pdf`;
+  } catch {
+    return `${fallback}.pdf`;
+  }
+}
+
 interface PushCandidate {
   url: string;
   title: string;
@@ -233,6 +376,8 @@ interface PushCandidate {
   publishedAt?: string;
   /** Already-fetched HTML when the configured source itself is the article. */
   html?: string;
+  /** An e-paper page/PDF that must be fetched and imported as a PDF article. */
+  epaper?: boolean;
 }
 
 function decodeEntities(text: string): string {
@@ -417,6 +562,27 @@ export function extractHtmlCandidates(html: string, pageUrl: string): PushCandid
 
 async function loadSourceCandidates(source: string, signal?: AbortSignal): Promise<PushCandidate[]> {
   const target = normalize(source);
+  if (isPeopleEpaperUrl(target)) {
+    if (/\.pdf(?:\?|$)/i.test(target) || /\/node_\d+\.html$/i.test(new URL(target).pathname)) {
+      return [{
+        url: target,
+        title: epaperTitleFromUrl(target),
+        summary: '人民日报电子版 PDF',
+        publishedAt: target.match(/\/(\d{4})(\d{2})\/(\d{2})\//)?.slice(1).join('-'),
+        epaper: true
+      }];
+    }
+    const html = await fetchPage(target, signal);
+    const editions = parsePeopleEpaperLayout(html, target);
+    if (!editions.length) throw new Error('empty');
+    return editions.map(edition => ({
+      url: edition.url,
+      title: edition.title,
+      summary: `人民日报电子版 PDF · ${edition.label}`,
+      publishedAt: edition.issueDate,
+      epaper: true
+    }));
+  }
   const html = await fetchPage(target, signal);
   const candidates = looksLikeFeedDocument(html)
     ? parseFeedCandidates(html, target)
@@ -524,6 +690,63 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
         if (!latest.enabled || !latest.sources.includes(state.source) || count >= latest.dailyLimit) break;
         signal?.throwIfAborted();
         if (urls.has(candidate.url)) continue;
+        if (candidate.epaper || isPeopleEpaperUrl(candidate.url)) {
+          try {
+            report({ phase: 'extract', ...progress });
+            let pdfUrl = candidate.url;
+            if (!/\.pdf(?:\?|$)/i.test(pdfUrl)) {
+              const nodeHtml = await fetchPage(candidate.url, signal);
+              const resolved = extractPeopleEpaperPdfUrl(nodeHtml, candidate.url);
+              if (!resolved) throw new Error('empty');
+              pdfUrl = resolved;
+            }
+            const bytes = await fetchPdfBytes(pdfUrl, signal);
+            signal?.throwIfAborted();
+            const contentHash = await hash(pdfUrl);
+            if (hashes.has(contentHash)) { urls.add(candidate.url); continue; }
+            const { parseFile } = await import('../import');
+            const file = new File(
+              [bytes],
+              pdfFileName(pdfUrl, candidate.publishedAt || 'people-daily-epaper'),
+              { type: 'application/pdf' }
+            );
+            const { article, assets } = await parseFile(file, { readingNamespace: 'reading' });
+            const latestBeforeSave = await getBookshelfSettings();
+            if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit) break;
+            signal?.throwIfAborted();
+            report({ phase: 'save', ...progress });
+            const title = candidate.title || article.title;
+            const push: Omit<BookshelfItem, 'articleId'> = {
+              namespace: 'reading', date: current.date, url: candidate.url, contentHash,
+              title,
+              source: '人民日报电子版',
+              summary: candidate.summary || '人民日报电子版 PDF',
+              minutes: 1,
+              ...(candidate.publishedAt ? { publishedAt: candidate.publishedAt } : {})
+            };
+            await createArticle(
+              {
+                ...article,
+                title,
+                source: pdfUrl,
+                siteName: '人民日报',
+                readingNamespace: 'reading',
+                dailyPush: push
+              },
+              assets
+            );
+            urls.add(candidate.url);
+            hashes.add(contentHash);
+            count++;
+            break;
+          } catch (error) {
+            signal?.throwIfAborted();
+            urls.add(candidate.url);
+            const detail = error instanceof Error && error.message ? `：${error.message}` : '';
+            errors.push(`来源 ${state.index} 电子报 PDF 读取失败${detail}`);
+            continue;
+          }
+        }
         try {
           report({ phase: 'extract', ...progress });
           let html = candidate.html;

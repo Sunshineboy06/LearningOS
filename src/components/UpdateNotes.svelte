@@ -46,11 +46,29 @@
     </header>
 
     {#if latest}
-      <ul class="wn-list">
-        {#each latest.items as item (item)}
-          <li>{item}</li>
-        {/each}
-      </ul>
+      {#if latest.summary}
+        <p class="wn-summary">{latest.summary}</p>
+      {/if}
+      {#if latest.sections?.length}
+        <div class="wn-sections">
+          {#each latest.sections as section (section.title)}
+            <section class="wn-section">
+              <h3>{section.title}</h3>
+              <ul class="wn-list">
+                {#each section.items as item (item)}
+                  <li>{item}</li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
+      {:else}
+        <ul class="wn-list">
+          {#each latest.items as item (item)}
+            <li>{item}</li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
 
     <footer class="wn-foot">
@@ -112,6 +130,20 @@
     font-size: 13.5px;
     line-height: 1.65;
     color: var(--ink-2);
+  }
+  .wn-summary {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+  .wn-sections { display: grid; gap: 14px; }
+  .wn-section { display: grid; gap: 6px; }
+  .wn-section h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
   }
   .wn-foot {
     display: flex;
