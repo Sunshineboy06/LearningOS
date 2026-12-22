@@ -8,6 +8,7 @@
   import CoachMessage from '../components/english/coach/CoachMessage.svelte';
   import CoachModal from '../components/english/coach/CoachModal.svelte';
   import CoachShadowWorkbench from '../components/english/coach/CoachShadowWorkbench.svelte';
+  import StreamingMarkdown from '../components/chat/StreamingMarkdown.svelte';
   import ExpressionsPane from '../components/english/ExpressionsPane.svelte';
   import { formatRelativeTime } from '../components/format';
   import {
@@ -1894,7 +1895,13 @@
                 <div class="coach-msg is-user">{pendingUserText}</div>
                 <div class="coach-msg is-coach is-pending">
                   <span class="coach-msg-name">Coach</span>
-                  <p class="stream-text">{streamingText || '正在思考…'}</p>
+                  {#if streamingText}
+                    <div class="stream-text font-talk">
+                      <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
+                    </div>
+                  {:else}
+                    <p class="stream-text">正在思考…</p>
+                  {/if}
                 </div>
               {/if}
             </div>
@@ -2781,7 +2788,7 @@
 
   .stream-text {
     margin: 0;
-    white-space: pre-wrap;
+    min-width: 0;
   }
 
   .paused-row,

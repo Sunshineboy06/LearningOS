@@ -76,6 +76,7 @@
   import SuggestedTask from './SuggestedTask.svelte';
   import ThinkingModePicker from './ThinkingModePicker.svelte';
   import VoiceInputButton from './VoiceInputButton.svelte';
+  import ComposerTextarea from './chat/ComposerTextarea.svelte';
   import { triggerVoiceShortcut } from './voiceShortcut';
   import RecallPanel from './RecallPanel.svelte';
   import {
@@ -145,6 +146,8 @@
     onGoSettings?: () => void;
     onClose?: () => void;
     tools?: Snippet;
+    /** Embedded permission card or other trusted host affordance shown inside the conversation. */
+    approval?: Snippet;
     /** Optional replaceable Ice/Coach avatar visual for the panel header. */
     avatarVisual?: Snippet<[IceAvatarVisualProps]>;
   }
@@ -169,6 +172,7 @@
     onGoSettings,
     onClose,
     tools,
+    approval,
     avatarVisual
   }: Props = $props();
 
@@ -226,8 +230,13 @@
   /** Ice runtime steps (step events from the optional persisted ice entry). */
   let iceSteps = $state<IceToolStep[]>([]);
   let avatarState = $state<IceAvatarState>('idle');
+  let liveTurnId = $state('');
   // Only follow streaming output when the user was already near the bottom.
-  let stickToBottom = true;
+  let stickToBottom = $state(true);
+  let historyOpen = $state(false);
+  let historyLoading = $state(false);
+  let historyError = $state('');
+  let historySessions = $state<ChatSession[]>([]);
   let scrollFrame: number | null = null;
   const LEGACY_CHAT_TITLES = new Set(['AI 伴学', 'AI伴学', '备考问答', 'AI 助手', '助手']);
   let displayTitle = $derived.by(() => {
@@ -535,6 +544,57 @@
     stickToBottom = nearBottom();
   }
 
+  function jumpToLatest() {
+    stickToBottom = true;
+    cancelScheduledScroll();
+    scrollDown();
+  }
+
+  function historyStamp(ts: number): string {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function scopedHistory(list: ChatSession[]): ChatSession[] {
+    const origin = session?.origin;
+    return list
+      .filter((item) => !item.parentSessionId)
+      .filter((item) => {
+        if (articleId) return item.articleId === articleId;
+        if (lessonId) return item.lessonId === lessonId;
+        if (examPlanId) return item.examPlanId === examPlanId;
+        if (item.lessonId || item.examPlanId || item.articleId) return false;
+        return !origin || !item.origin || item.origin === origin;
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 30);
+  }
+
+  async function toggleHistory() {
+    if (historyOpen) {
+      historyOpen = false;
+      return;
+    }
+    historyOpen = true;
+    historyLoading = true;
+    historyError = '';
+    try {
+      const list = await listChatSessions(spaceId ? { spaceId } : {});
+      historySessions = scopedHistory(list);
+    } catch (err) {
+      historyError = err instanceof Error && err.message.trim() ? err.message : '读取历史对话失败，请稍后重试。';
+      historySessions = [];
+    } finally {
+      historyLoading = false;
+    }
+  }
+
+  async function selectHistorySession(item: ChatSession) {
+    if (sending || withdrawing) return;
+    historyOpen = false;
+    await load(spaceId, lessonId, examPlanId, item.id);
+  }
+
   /**
    * Follows new output only when the user was already near the bottom. Coalesces scroll writes
    * into one animation frame so long streaming answers do not layout-jitter.
@@ -554,6 +614,7 @@
 
   function startNewConversation() {
     if (sending || withdrawing) return;
+    historyOpen = false;
     sendToken += 1;
     welcomeSeq += 1;
     if (abort) {
@@ -943,6 +1004,7 @@
     }
     if (!options?.keepComposer) attachments = [];
     pendingText = text;
+    liveTurnId = crypto.randomUUID();
     taskStatus = '';
     streaming = '';
     const controller = new AbortController();
@@ -1463,13 +1525,6 @@
     });
   }
 
-  function onKey(e: KeyboardEvent) {
-    if (triggerVoiceShortcut(e, inputEl)) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      void send();
-    }
-  }
 </script>
 
 <section class="companion" aria-label={displayTitle}>
@@ -1500,6 +1555,14 @@
       {/if}
       <button
         type="button"
+        class="recall-entry"
+        aria-expanded={historyOpen}
+        aria-controls="companion-history"
+        title="查看当前范围内的历史对话"
+        onclick={() => void toggleHistory()}
+      ><Icon name="timeline" size={11} />历史</button>
+      <button
+        type="button"
         class="recall-entry head-new"
         title="新建对话（保留当前输入草稿）"
         disabled={sending || withdrawing}
@@ -1511,6 +1574,41 @@
       {/if}
     </div>
   </header>
+
+  {#if historyOpen}
+    <div id="companion-history" class="history-panel" role="region" aria-label="历史对话">
+      <div class="history-head">
+        <strong>历史对话</strong>
+        <button type="button" class="icon-btn" aria-label="关闭历史对话" onclick={() => (historyOpen = false)}>
+          <Icon name="close" size={12} />
+        </button>
+      </div>
+      {#if historyLoading}
+        <p class="history-empty" role="status">正在读取历史对话…</p>
+      {:else if historyError}
+        <p class="history-empty is-error" role="alert">{historyError}</p>
+      {:else if historySessions.length === 0}
+        <p class="history-empty">当前范围还没有历史对话</p>
+      {:else}
+        <ul class="history-list">
+          {#each historySessions as item (item.id)}
+            <li>
+              <button
+                type="button"
+                class="history-item"
+                class:is-current={session?.id === item.id}
+                disabled={sending || withdrawing}
+                onclick={() => void selectHistorySession(item)}
+              >
+                <span class="history-title">{item.title || '未命名对话'}</span>
+                <span class="history-meta">{historyStamp(item.updatedAt)}{session?.id === item.id ? ' · 当前' : ''}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {/if}
 
   {#if tools}<div class="tools">{@render tools()}</div>{/if}
 
@@ -1544,6 +1642,7 @@
       {/key}
     </div>
   {:else}
+  <div class="log-wrap">
   <div class="log" bind:this={listEl} onscroll={onLogScroll}>
     {#if welcomeSpec}
       <ChatWelcome
@@ -1630,6 +1729,7 @@
               <a class="mem-manage" href="#/footprints?tab=memory">管理学习记忆</a>
             </details>
           {/if}
+          {#if msg.status === 'cancelled'}<span class="status-tag is-cancelled">已停止，已保留已生成部分</span>{:else if msg.status === 'failed'}<span class="status-tag is-failed">生成中断</span>{/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
           <AnswerActions
             noteId={answerFlagMap[msg.id]?.noteId}
@@ -1670,25 +1770,27 @@
       </div>
     {/if}
     {#if pendingText}
-      <div class="msg-wrap is-user">
-        <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
-      </div>
-      <div class="msg ice-live">
-        <IceGenerationProgress
-          phase={livePhase}
-          hint={taskStatus}
-          streamingText={streaming}
-          skeleton={!(livePhase === 'tool' && (iceSteps.length > 0 || toolEvents.length > 0))}
-        >
-          {#snippet children()}
-            {#if iceSteps.length > 0}
-              <IceStepTrail steps={iceSteps} running={sending} />
-            {/if}
-            {#if toolEvents.length > 0}
-              <IceToolSteps events={toolEvents} running={sending} />
-            {/if}
-          {/snippet}
-        </IceGenerationProgress>
+      <div class="live-turn" data-turn-id={liveTurnId}>
+        <div class="msg-wrap is-user">
+          <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
+        </div>
+        <div class="msg ice-live">
+          <IceGenerationProgress
+            phase={livePhase}
+            hint={taskStatus}
+            streamingText={streaming}
+            skeleton={!(livePhase === 'tool' && (iceSteps.length > 0 || toolEvents.length > 0))}
+          >
+            {#snippet children()}
+              {#if iceSteps.length > 0}
+                <IceStepTrail steps={iceSteps} running={sending} />
+              {/if}
+              {#if toolEvents.length > 0}
+                <IceToolSteps events={toolEvents} running={sending} />
+              {/if}
+            {/snippet}
+          </IceGenerationProgress>
+        </div>
       </div>
     {/if}
     {#if !sending && iceSteps.length > 0}
@@ -1735,6 +1837,13 @@
         />
       </div>
     {/if}
+    {#if approval}<div class="approval-slot">{@render approval()}</div>{/if}
+  </div>
+  {#if !stickToBottom && (sending || messages.length > 0)}
+    <button type="button" class="jump-latest" onclick={jumpToLatest}>
+      <Icon name="chevron-down" size={12} />回到最新
+    </button>
+  {/if}
   </div>
 
   {#if error}
@@ -1804,18 +1913,23 @@
   {/if}
 
   <footer class="composer" data-voice-scope>
-    <textarea
-      class="v-input composer-input"
-      data-companion-input
-      bind:this={inputEl}
-      aria-label={`向 ${displayTitle} 提问`}
-      rows="2"
+    <ComposerTextarea
+      className="companion-input"
       bind:value={input}
+      bind:element={inputEl}
+      ariaLabel={`向 ${displayTitle} 提问`}
       placeholder={composerPlaceholder}
-      onkeydown={onKey}
-      onfocus={() => (inputFocused = true)}
-      onblur={() => (inputFocused = false)}
-    ></textarea>
+      busy={sending}
+      minHeight={40}
+      maxHeight={132}
+      dataCompanionInput={true}
+      onKeydown={(e) => {
+        triggerVoiceShortcut(e, inputEl);
+      }}
+      onSubmit={() => void send()}
+      onFocus={() => (inputFocused = true)}
+      onBlur={() => (inputFocused = false)}
+    />
     <div class="composer-actions">
       <VoiceInputButton onText={insertDictation} disabled={sending} />
       {#if allowImages}
@@ -1835,7 +1949,7 @@
 </section>
 
 <style>
-  .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 9px; }
+  .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 9px; position: relative; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap;
     padding: 2px 0 6px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 62%, transparent); }
   .head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 150px; }
@@ -1853,6 +1967,25 @@
     border: 0; background: var(--paper-2); color: var(--ink-2); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
   .recall-entry:hover:not(:disabled) { background: var(--green-wash); color: var(--green-800); }
   .recall-entry:disabled { opacity: 0.5; cursor: default; }
+  .history-panel { position: absolute; z-index: 30; top: 42px; right: 0; left: 0; margin: 0 auto; width: min(340px, 94%);
+    max-height: 310px; overflow: auto; padding: 8px; border: 1px solid var(--rule); border-radius: 12px;
+    background: var(--card); box-shadow: 0 10px 28px rgba(20, 40, 32, 0.14); }
+  .history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; }
+  .history-head strong { font-size: 12.5px; color: var(--ink); }
+  .history-empty { margin: 4px 4px 6px; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+  .history-empty.is-error { color: var(--danger, #b42318); }
+  .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+  .history-item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 9px;
+    border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .history-item:hover:not(:disabled), .history-item.is-current { background: var(--paper-2); border-color: var(--rule); }
+  .history-item:disabled { opacity: 0.55; cursor: default; }
+  .history-title { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .history-meta { font-size: 11px; color: var(--ink-3); }
+  .live-turn { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+  .approval-slot { min-width: 0; }
+  .status-tag { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; line-height: 1.55;
+    background: var(--paper-2); color: var(--ink-3); }
+  .status-tag.is-failed { color: var(--danger, #b42318); }
   .recall-hint-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding: 6px 9px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2);
     font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
@@ -1868,8 +2001,14 @@
     font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
   .answer-collapsed p { margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .log-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .log { flex: 1; min-height: 160px; overflow-y: auto; overflow-anchor: none; scroll-behavior: auto;
     display: flex; flex-direction: column; gap: 11px; padding-right: 4px; }
+  .jump-latest { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: inline-flex; align-items: center;
+    gap: 4px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 99px; background: var(--card);
+    color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(20, 40, 32, 0.12); }
+  .jump-latest:hover { background: var(--green-wash); color: var(--green-800); }
   .log > .msg, .log > .msg-wrap { animation: companion-msg-in 180ms var(--ease-out-spring, ease) both; }
   .msg { font-size: 14px; line-height: 1.65; color: var(--ink); min-width: 0; }
   .msg.ice-live { min-width: 0; }
@@ -1931,8 +2070,7 @@
     color: var(--ink-3); white-space: normal; }
   .ctx-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
   .ctx-line :global(svg) { flex: none; margin-top: 1px; }
-  .composer-input { min-height: 48px !important; padding: 0 !important; border: 0 !important; background: transparent !important;
-    box-shadow: none !important; resize: vertical; font-size: 14px; line-height: 1.55; }
+  .composer :global(.companion-input) { font-size: 14px; }
   .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; flex-wrap: wrap; }
 
   @media (prefers-reduced-motion: reduce) {

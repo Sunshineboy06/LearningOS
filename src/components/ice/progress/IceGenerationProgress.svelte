@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Icon from '../../Icon.svelte';
-  import SafeMarkdown from '../../SafeMarkdown.svelte';
+  import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
   import { TextShimmer } from '../../motion';
   import {
     ICE_PROGRESS_COPY,
@@ -114,7 +114,7 @@
 
   {#if hasStreaming && active}
     <div class="ice-progress-stream font-talk" aria-busy="true">
-      <SafeMarkdown source={streamingText} compact={true} diagrams={true} streaming={true} />
+      <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
     </div>
   {:else if showSkeleton}
     <div class="ice-progress-skeleton" aria-hidden="true">

@@ -704,6 +704,10 @@ export interface ChatExploration {
 
 export interface ChatSession {
   id: string;
+  /** Surface that created this conversation; scopes history so shell chats do not leak into a lesson. */
+  origin?: ChatOrigin;
+  /** Context fixed when a shell conversation starts without a lesson, exam or article. */
+  originContext?: ChatContextSnapshot;
   articleId?: string;
   spaceId?: string;
   /** V1: the lesson this conversation belongs to. */
@@ -731,6 +735,25 @@ export interface ChatSession {
   createdAt: number;
   updatedAt: number;
 }
+
+/** Which surface created a conversation. History stays scoped to its origin. */
+export type ChatOrigin = 'ice' | 'companion' | 'reader';
+
+/** Immutable context captured from the sending surface for one turn. */
+export interface ChatContextSnapshot {
+  route: string;
+  title: string;
+  spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  articleId?: string;
+  page?: number;
+  /** Explicit user selection only; never ambient clipboard or desktop text. */
+  selection?: string;
+}
+
+/** A stopped or failed answer keeps its partial text and is marked accordingly. */
+export type ChatTurnStatus = 'complete' | 'cancelled' | 'failed';
 
 export type StudyTool =
   | 'search'
@@ -842,6 +865,12 @@ export type StudyToolEvent =
   | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'failed' | 'cancelled'; message: string };
 
 export interface ChatMessage {
+  /** Stable client turn identifier shared by a live turn and its persisted answer. */
+  turnId?: string;
+  /** Present on persisted assistant answers that did not complete normally. */
+  status?: ChatTurnStatus;
+  /** Context actually attached to this turn when it was sent. */
+  contextSnapshot?: ChatContextSnapshot;
   /** Version created by this reply, resolved only within the active exam. */
   examSheetId?: string;
   /** Persisted structured study results produced by host-executed tools in this turn. */
@@ -2923,3 +2952,62 @@ export interface BookshelfItem {
   author?: string; publishedAt?: string; source: string; summary: string; minutes: number;
 }
 export interface BookshelfDaily { date: string; items: BookshelfItem[]; errors: string[]; enabled: boolean; lastPushDate?: string; }
+
+// Ice desktop windows: main owns the only session/runtime; pet and panel only exchange
+// intents and display snapshots. Approvals are validated in main by id + session/turn.
+export type IceDeskWindow = 'ice-pet' | 'ice-panel';
+export type IceDeskSurface = 'page' | 'float';
+export type IceDeskTurnPhase = 'idle' | 'waiting' | 'streaming' | 'stopped' | 'done' | 'error';
+export type IceDeskMotion = 'idle' | 'listen' | 'think' | 'tool' | 'navigate' | 'talk' | 'done' | 'question' | 'celebrate';
+export type IceDeskApprovalDecision =
+  | { approved: true; scope: 'once' | 'session' }
+  | { approved: false; message?: string };
+export interface IceDeskApproval {
+  /** Main-window-issued, single-use id for this card instance. */
+  approvalId: string;
+  /** Existing request identity validated by the main window against the active effect. */
+  requestId: string;
+  sessionId: string;
+  turnId?: string;
+  capability: string;
+  title: string;
+  stepLabel?: string;
+  params: Record<string, unknown>;
+}
+export interface IceDeskTurnView {
+  sessionId: string;
+  turnId: string;
+  userText: string;
+  assistantText: string;
+  phase: IceDeskTurnPhase;
+  statusText?: string;
+}
+export interface IceDeskSnapshot {
+  epoch: number;
+  seq: number;
+  surface: IceDeskSurface;
+  panelOpen: boolean;
+  motion: IceDeskMotion;
+  sessionId?: string;
+  sessionTitle?: string;
+  activeTurn?: IceDeskTurnView;
+  pendingApproval?: IceDeskApproval;
+  /** One-line notice only; full answer bodies are never pushed to the pet window. */
+  notice?: 'done' | 'approval' | 'error';
+}
+export type IceDeskPatch =
+  | { epoch: number; seq: number; kind: 'snapshot'; snapshot: IceDeskSnapshot }
+  | { epoch: number; seq: number; kind: 'turn_text'; sessionId: string; turnId: string; text: string }
+  | { epoch: number; seq: number; kind: 'turn_phase'; sessionId: string; turnId: string; phase: IceDeskTurnPhase; statusText?: string }
+  | { epoch: number; seq: number; kind: 'approval'; approval?: IceDeskApproval }
+  | { epoch: number; seq: number; kind: 'panel'; panelOpen: boolean; surface: IceDeskSurface }
+  | { epoch: number; seq: number; kind: 'motion'; motion: IceDeskMotion; notice?: 'done' | 'approval' | 'error' };
+export type IceDeskIntent =
+  | { type: 'open_panel' }
+  | { type: 'close_panel' }
+  | { type: 'new_session' }
+  | { type: 'select_session'; sessionId: string }
+  | { type: 'send'; text: string; sessionId?: string; clientRequestId: string }
+  | { type: 'stop'; sessionId: string; turnId: string }
+  | { type: 'retry'; sessionId: string; turnId: string }
+  | { type: 'resolve_approval'; approvalId: string; requestId: string; sessionId: string; turnId?: string; decision: IceDeskApprovalDecision };

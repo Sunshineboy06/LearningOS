@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { voiceProofreadEnabled } from './dictation';
+  import { VOICE_SHORTCUT_ARIA, VOICE_SHORTCUT_LABEL } from './voiceShortcut';
 
   interface Props {
     /** Called with the recognized plain text; the parent inserts it into its input. */
@@ -356,13 +357,13 @@
         ? '取消转写'
         : '语音转文字'}
     aria-pressed={phase === 'recording'}
-    aria-keyshortcuts="Control+V"
+    aria-keyshortcuts={VOICE_SHORTCUT_ARIA}
     data-voice-mic
     title={phase === 'recording'
-      ? '点击结束录音并转写（Ctrl+V）'
+      ? `点击结束录音并转写（${VOICE_SHORTCUT_LABEL}）`
       : phase === 'transcribing'
         ? '正在本机转写，点击取消'
-        : `${title} · Ctrl+V`}
+        : `${title} · ${VOICE_SHORTCUT_LABEL}`}
     {disabled}
     onclick={handleClick}
   >

@@ -13,6 +13,7 @@
   } from '../../lib';
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import StreamingMarkdown from '../chat/StreamingMarkdown.svelte';
   import VoiceInputButton from '../VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from '../voiceShortcut';
 
@@ -479,7 +480,7 @@
         </div>
         <div class="sub-bubble assistant-bubble">
           {#if streaming}
-            <SafeMarkdown source={streaming} compact={true} diagrams={true} streaming={true} />
+            <StreamingMarkdown source={streaming} compact={true} diagrams={true} />
             <span class="sub-caret" aria-hidden="true"></span>
           {:else}
             <div class="sub-thinking">

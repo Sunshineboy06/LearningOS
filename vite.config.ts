@@ -49,14 +49,23 @@ function precacheManifest(): Plugin {
       // Vite rewrites dynamic-import preload lists in its own generateBundle hook.
       order: 'post',
       handler(_options, bundle) {
-        const built = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.startsWith('ort/') && !f.startsWith('pdfjs/'));
+        const built = Object.keys(bundle).filter(
+          (f) =>
+            !f.endsWith('.map') &&
+            !f.startsWith('ort/') &&
+            !f.startsWith('pdfjs/') &&
+            !f.startsWith('ice/') &&
+            f !== 'pet.html'
+        );
         const fromPublic = publicDir
           ? listPublic(publicDir).filter(
               (f) =>
                 !f.startsWith('dict/') &&
                 !f.startsWith('ort/') && !f.startsWith('pdfjs/') &&
                 !f.startsWith('tts/') &&
-                f !== 'sw.js'
+                !f.startsWith('ice/') &&
+                f !== 'sw.js' &&
+                f !== 'pet.html'
             )
           : [];
         const paths = [...new Set([...built, ...fromPublic])].sort();

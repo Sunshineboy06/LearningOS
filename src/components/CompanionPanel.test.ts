@@ -1440,4 +1440,68 @@ describe('CompanionPanel Ice experience', () => {
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(top).toBe(1000);
   });
+
+  it('shows 回到最新 after scrolling up and resumes following at the bottom', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '前面的问题', createdAt: 1 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '前面的回答', createdAt: 2 }
+    ];
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    const log = document.querySelector<HTMLElement>('.log')!;
+    let top = 100;
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 300 });
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      }
+    });
+    log.dispatchEvent(new Event('scroll'));
+    flushSync();
+    const jump = findButton('回到最新')!;
+    expect(jump).toBeTruthy();
+    jump.click();
+    flushSync();
+    expect(top).toBe(1000);
+    expect(findButton('回到最新')).toBeUndefined();
+  });
+
+  it('opens 历史 scoped to the current lesson, hides sub-sessions, and loads the chosen conversation', async () => {
+    const current = { ...session, id: 's1', title: '当前对话', updatedAt: 5 };
+    const earlier = { ...session, id: 's2', title: '较早对话', updatedAt: 3 };
+    const others = [
+      { ...session, id: 's3', title: '别的课', lessonId: 'l2', updatedAt: 9 },
+      { ...session, id: 's4', title: '追问子窗口', parentSessionId: 's1', updatedAt: 8 },
+      { ...session, id: 's5', title: '备考对话', lessonId: undefined, examPlanId: 'e1', updatedAt: 7 }
+    ];
+    api.listChatSessions.mockResolvedValue([others[0], earlier, others[1], current, others[2]]);
+    api.getChatSession.mockImplementation(async (id: string) =>
+      [current, earlier, ...others].find((item) => item.id === id)
+    );
+    api.listChatMessages.mockImplementation(async (id: string) => {
+      if (id === 's2') {
+        return [
+          { id: 'u-old', sessionId: 's2', role: 'user', content: '较早的问题', createdAt: 2 },
+          { id: 'a-old', sessionId: 's2', role: 'assistant', content: '较早的回答', createdAt: 3 }
+        ];
+      }
+      return [];
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    await settle();
+    findButton('历史')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.history-list')).not.toBeNull());
+    const titles = Array.from(document.querySelectorAll('.history-title')).map((n) => n.textContent?.trim());
+    expect(titles).toEqual(['当前对话', '较早对话']);
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('.history-item'));
+    items[1].click();
+    await vi.waitFor(() => expect(document.querySelector('.user-text')?.textContent).toContain('较早的问题'));
+    expect(api.listChatMessages).toHaveBeenCalledWith('s2');
+    expect(document.querySelector('.history-panel')).toBeNull();
+  });
 });

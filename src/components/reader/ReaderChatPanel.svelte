@@ -52,6 +52,7 @@
   import VoiceInputButton from '../VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from '../voiceShortcut';
   import SafeMarkdown from '../SafeMarkdown.svelte';
+  import StreamingMarkdown from '../chat/StreamingMarkdown.svelte';
   import RecallPanel from '../RecallPanel.svelte';
   import {
     dismissCompanionHint,
@@ -1961,7 +1962,7 @@
             </div>
             <div class="msg-bubble assistant-bubble">
               {#if streamingText}
-                <SafeMarkdown source={streamingText} compact={true} diagrams={true} streaming={true} />
+                <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
                 <span class="stream-caret" aria-hidden="true"></span>
               {:else}
                 <div class="thinking-row">

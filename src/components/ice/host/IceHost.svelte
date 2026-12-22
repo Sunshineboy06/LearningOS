@@ -660,6 +660,17 @@
 </script>
 
 <div class="ice-host" class:is-coach-route={coachRoute} data-ice-host>
+  {#snippet panelApproval()}
+    {#if authRequest}
+      <IceAuthorizationCard
+        request={authRequest}
+        capabilityLabel={authLabel}
+        onDecision={finishAuthorization}
+        embedded
+      />
+    {/if}
+  {/snippet}
+
   {#if panelMounted}
     <div
       class="ice-panel-shell"
@@ -682,6 +693,7 @@
           articleId={panelContext.articleId}
           selection={panelContext.selection}
           {avatarVisual}
+          approval={panelApproval}
           onClose={collapsePanel}
           onGoSettings={() => void onNavigate('/settings?tab=ai')}
         />
@@ -736,7 +748,7 @@
     </button>
   {/if}
 
-  {#if authRequest}
+  {#if authRequest && !(panelOpen && !coachRoute && PanelComponent)}
     <IceAuthorizationCard
       request={authRequest}
       capabilityLabel={authLabel}

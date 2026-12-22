@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import Icon from '../../Icon.svelte';
-  
+  import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
+
   interface Props {
     value?: string;
     busy?: boolean;
@@ -37,15 +38,11 @@
     });
   });
 
-  function handleInput(event: Event) {
-    const target = event.currentTarget as HTMLTextAreaElement;
-    const next = target.value;
+  function handleInputChange(next: string) {
     if (next.endsWith('@') && onOpenArticles) {
       value = next.slice(0, -1);
       onOpenArticles();
-      return;
     }
-    value = next;
   }
 
   function submit() {
@@ -54,27 +51,21 @@
     if (!text) return;
     void onSend(text);
   }
-
-  function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  }
 </script>
 
 <div class="composer" class:is-compact={compact}>
-  <textarea
-    bind:this={inputEl}
-    class="composer-input"
-    rows={compact ? 2 : 3}
+  <ComposerTextarea
+    className="coach-composer-input"
+    bind:value
+    bind:element={inputEl}
+    ariaLabel="告诉 Coach 你想练什么"
     {placeholder}
-    aria-label="告诉 Coach 你想练什么"
-    value={value}
-    disabled={busy}
-    oninput={handleInput}
-    onkeydown={handleKeydown}
-  ></textarea>
+    busy={busy}
+    minHeight={compact ? 38 : 42}
+    maxHeight={132}
+    onSubmit={submit}
+    onInputChange={handleInputChange}
+  />
   <div class="composer-actions">
     {#if onOpenArticles}
       <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
@@ -108,22 +99,8 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
-  .composer-input {
-    width: 100%;
-    min-height: 76px;
-    padding: 0;
-    border: 0;
-    outline: none;
-    resize: vertical;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
+  .composer :global(.coach-composer-input) {
     font-size: 15px;
-    line-height: 1.65;
-  }
-
-  .composer-input::placeholder {
-    color: var(--ink-3);
   }
 
   .composer.is-compact {
@@ -131,8 +108,7 @@
     border-radius: 13px;
   }
 
-  .composer.is-compact .composer-input {
-    min-height: 50px;
+  .composer.is-compact :global(.coach-composer-input) {
     font-size: 14px;
   }
 
@@ -150,7 +126,7 @@
   }
 
   @media (max-width: 719px) {
-    .composer-input {
+    .composer :global(.coach-composer-input) {
       font-size: 15px;
     }
   }

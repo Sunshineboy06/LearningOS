@@ -20,49 +20,78 @@ function setup(disabled = false) {
   return { textarea, button, clicks: () => clicks };
 }
 
-describe('Ctrl+V voice shortcut', () => {
-  it('starts the voice button inside the same voice scope without pasting', () => {
+function press(
+  target: Element,
+  init: KeyboardEventInit,
+  input?: Element | null
+): { event: KeyboardEvent; handled: boolean } {
+  const event = new KeyboardEvent('keydown', {
+    bubbles: true,
+    cancelable: true,
+    ...init
+  });
+  target.dispatchEvent(event);
+  return { event, handled: triggerVoiceShortcut(event, input) };
+}
+
+describe('Ctrl+Alt+M voice shortcut', () => {
+  it('toggles the voice button inside the focused input scope without pasting', () => {
     const { textarea, clicks } = setup();
-    const event = new KeyboardEvent('keydown', {
-      key: 'v',
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true
-    });
-    textarea.dispatchEvent(event);
-    expect(triggerVoiceShortcut(event, textarea)).toBe(true);
+    const { event, handled } = press(textarea, { key: 'm', ctrlKey: true, altKey: true }, textarea);
+    expect(handled).toBe(true);
     expect(clicks()).toBe(1);
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it('keeps Ctrl+Shift+V and plain V for normal typing / paste, and ignores disabled buttons', () => {
-    const { textarea } = setup();
-    const shiftPaste = new KeyboardEvent('keydown', {
-      key: 'V',
-      ctrlKey: true,
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true
-    });
-    textarea.dispatchEvent(shiftPaste);
-    expect(triggerVoiceShortcut(shiftPaste, textarea)).toBe(false);
-    expect(shiftPaste.defaultPrevented).toBe(false);
+  it('leaves Ctrl+V, Ctrl+Shift+V and plain keys to normal paste and typing', () => {
+    const { textarea, clicks } = setup();
+    for (const init of [
+      { key: 'v', ctrlKey: true },
+      { key: 'V', ctrlKey: true, shiftKey: true },
+      { key: 'v', ctrlKey: true, altKey: true },
+      { key: 'm' },
+      { key: 'm', altKey: true },
+      { key: 'm', ctrlKey: true }
+    ]) {
+      const { event, handled } = press(textarea, init, textarea);
+      expect(handled, JSON.stringify(init)).toBe(false);
+      expect(event.defaultPrevented, JSON.stringify(init)).toBe(false);
+    }
+    expect(clicks()).toBe(0);
+  });
 
-    const plain = new KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true });
-    textarea.dispatchEvent(plain);
-    expect(triggerVoiceShortcut(plain, textarea)).toBe(false);
-    expect(plain.defaultPrevented).toBe(false);
+  it('ignores disabled buttons, key repeat, IME composition and non-input targets', () => {
+    const { textarea, clicks } = setup();
+    const repeated = press(textarea, { key: 'm', ctrlKey: true, altKey: true, repeat: true }, textarea);
+    expect(repeated.handled).toBe(false);
+    expect(clicks()).toBe(0);
+
+    const composing = press(textarea, { key: 'm', ctrlKey: true, altKey: true, isComposing: true }, textarea);
+    expect(composing.handled).toBe(false);
+    expect(clicks()).toBe(0);
+
+    const outside = document.querySelector<HTMLTextAreaElement>('#outside')!;
+    const outsidePress = press(outside, { key: 'm', ctrlKey: true, altKey: true }, outside);
+    expect(outsidePress.handled).toBe(false);
+    expect(clicks()).toBe(0);
+
+    const focusedBeforeBlur = press(
+      document.body,
+      { key: 'm', ctrlKey: true, altKey: true },
+      textarea
+    );
+    expect(focusedBeforeBlur.handled).toBe(false);
+    expect(focusedBeforeBlur.event.defaultPrevented).toBe(false);
+    expect(clicks()).toBe(0);
 
     const disabled = setup(true);
-    const event = new KeyboardEvent('keydown', {
-      key: 'v',
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true
-    });
-    disabled.textarea.dispatchEvent(event);
-    expect(triggerVoiceShortcut(event, disabled.textarea)).toBe(false);
+    const disabledPress = press(
+      disabled.textarea,
+      { key: 'm', ctrlKey: true, altKey: true },
+      disabled.textarea
+    );
+    expect(disabledPress.handled).toBe(false);
+    expect(disabledPress.event.defaultPrevented).toBe(false);
     expect(disabled.clicks()).toBe(0);
-    expect(event.defaultPrevented).toBe(false);
   });
 });

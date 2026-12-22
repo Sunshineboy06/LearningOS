@@ -3,7 +3,6 @@
   import Guide from '../Guide.svelte';
   import { setVoiceProofreadEnabled, voiceProofreadEnabled } from '../dictation';
   import {
-    BUNDLED_PIPER_VOICE_AVAILABLE,
     getSemanticIndexStatus,
     installLocalModel,
     listLocalModels,
@@ -17,9 +16,14 @@
     type SemanticIndexStatus
   } from '../../lib';
 
+  type CoreLocalModelPack = Exclude<
+    LocalModelPack,
+    'tts-std-female' | 'tts-std-male' | 'tts-std-gb-female'
+  >;
+
   // Speech figures come from docs/reports/core-V3c-quality.md (10-minute lecture, 16 GB laptop).
   const INFO: Record<
-    LocalModelPack,
+    CoreLocalModelPack,
     { title: string; hint: string; badge?: string; need?: string; source?: string }
   > = {
     embedding: { title: '语义检索', hint: '按意思找笔记、板书、转写和资料，边读边问引用的出处更准。' },
@@ -40,35 +44,10 @@
       hint: '跟读录音在本机评分，给出句子、单词和音素反馈；只在本机计算，不上传录音。',
       need: '约 76 MB · 需麦克风；安装后仅在跟读时加载',
       source: 'CNB Release（learningos-release）'
-    },
-    'tts-std-female': {
-      title: '英语标准女声',
-      badge: '可选',
-      hint: 'LJSpeech 标准女声（22 kHz，美音，公有领域），响应快、占用低，适合日常朗读与背单词；发布版不内置，安装后在「阅读与语音 › 朗读语音」里切换，只在本机合成。',
-      need: '约 64 MB · 仅桌面版；Beta 版已内置',
-      source: 'CNB Release（learningos-release）'
-    },
-    'tts-std-male': {
-      title: '英语标准男声',
-      badge: '可选',
-      hint: 'Joe 标准男声（22 kHz，美音，CC0），适合英语对话或更偏好男声的朗读；发布版不内置，安装后在「阅读与语音 › 朗读语音」里切换，只在本机合成。',
-      need: '约 63 MB · 仅桌面版；Beta 版已内置',
-      source: 'CNB Release（learningos-release）'
-    },
-    'tts-std-gb-female': {
-      title: '英语标准英音女声',
-      badge: '英音',
-      hint: 'Cori 标准英音女声（22 kHz，英音，CC BY 4.0 · NVIDIA Hi-Fi TTS），适合四六级、雅思听力与英音模仿；发布版不内置，安装后在「阅读与语音 › 朗读语音」里切换，只在本机合成。',
-      need: '约 63 MB · 仅桌面版',
-      source: 'CNB Release（learningos-release）'
     }
   };
+  // TTS packs are managed only in 阅读与语音 › 朗读语音 (VoiceSettingsCard).
   const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-std-gb-female']);
-  const BUNDLED_VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male']);
-
-  function isBundledPack(pack: LocalModelPack): boolean {
-    return BUNDLED_PIPER_VOICE_AVAILABLE && BUNDLED_VOICE_PACKS.has(pack);
-  }
 
   let packs = $state<LocalModelStatus[]>([]);
   let aiProofread = $state(voiceProofreadEnabled());
@@ -79,17 +58,8 @@
   let rebuilding = $state(false);
   const controllers = new Map<LocalModelPack, AbortController>();
 
-  let corePacks = $derived(packs.filter((p) => !VOICE_PACKS.has(p.pack)));
-  let voicePacks = $derived(packs.filter((p) => VOICE_PACKS.has(p.pack)));
-  let voiceInstalledCount = $derived(
-    voicePacks.filter((p) => p.state === 'installed' || isBundledPack(p.pack)).length
-  );
-  let voiceFullBytes = $derived(voicePacks.reduce((sum, p) => sum + p.sizeBytes, 0));
-  let voiceInstalledBytes = $derived(
-    voicePacks.reduce((sum, p) => {
-      if (!(p.state === 'installed' || isBundledPack(p.pack))) return sum;
-      return sum + (p.state === 'installed' && p.installedBytes ? p.installedBytes : p.sizeBytes);
-    }, 0)
+  let corePacks = $derived(
+    packs.filter((p): p is LocalModelStatus & { pack: CoreLocalModelPack } => !VOICE_PACKS.has(p.pack))
   );
 
   async function refresh() {
@@ -119,7 +89,6 @@
   }
 
   function stateLabel(p: LocalModelStatus): string {
-    if (isBundledPack(p.pack)) return '已内置';
     if (progress[p.pack] !== undefined || p.state === 'downloading') return '下载中';
     if (p.state === 'installed') return p.location === 'browser' ? '已安装（存在浏览器里）' : '已安装';
     if (p.state === 'failed') return '安装失败';
@@ -195,7 +164,7 @@
   </div>
 
   <p class="source-note v-hint">
-    本地功能包只在你点「安装」时按需下载，可以随时取消；发音评分包与英语语音包来自 CNB 仓库 learningos-release。发布版不内置语音包，由你选择后再下载。
+    本地功能包只在你点「安装」时按需下载，可以随时取消；发音评分包来自 CNB 仓库 learningos-release。
   </p>
 
   <label class="proofread">
@@ -210,7 +179,7 @@
     </span>
   </label>
 
-  {#snippet packCard(p: LocalModelStatus)}
+  {#snippet packCard(p: LocalModelStatus & { pack: CoreLocalModelPack })}
     {@const prog = progress[p.pack]}
     {@const err = errors[p.pack] ?? (p.state === 'failed' || p.state === 'unsupported' ? p.error : undefined)}
     <li class="pack">
@@ -220,7 +189,7 @@
           <span>{INFO[p.pack].hint}</span>
           {#if INFO[p.pack].need}<span class="need">{INFO[p.pack].need}</span>{/if}
         </div>
-        <span class="state" class:on={p.state === 'installed' || isBundledPack(p.pack)}>{stateLabel(p)}</span>
+        <span class="state" class:on={p.state === 'installed'}>{stateLabel(p)}</span>
       </div>
 
       <div class="pack-meta">
@@ -242,9 +211,7 @@
       {#if err}<p class="err" role="alert">{err}</p>{/if}
 
       <div class="actions">
-        {#if isBundledPack(p.pack)}
-          <p class="bundled-note">Beta 测试版已内置该语音，无需下载；正式发布版会改为由用户按需选择下载。</p>
-        {:else if busy(p.pack)}
+        {#if busy(p.pack)}
           <button type="button" class="btn btn-sm" onclick={() => cancel(p.pack)}><Icon name="close" size={16} />取消下载</button>
         {:else if p.state === 'installed'}
           <button type="button" class="btn btn-sm" class:btn-danger={confirmRemove === p.pack}
@@ -286,32 +253,6 @@
       {@render packCard(p)}
     {/each}
   </ul>
-
-  {#if voicePacks.length > 0}
-    <div class="voice-group" aria-labelledby="voice-pack-group-heading">
-      <div class="voice-group-head">
-        <div class="voice-group-text">
-          <h3 id="voice-pack-group-heading" class="voice-group-title">英语离线语音包</h3>
-          <p class="voice-group-summary">
-            {#if voiceInstalledCount === 0}
-              已安装 0 / {voicePacks.length} · 全套约 {mb(voiceFullBytes)}
-            {:else}
-              已安装 {voiceInstalledCount} / {voicePacks.length} · 已占 {mb(voiceInstalledBytes)}（全套约 {mb(voiceFullBytes)}）
-            {/if}
-          </p>
-        </div>
-        <a class="voice-group-link" href="#/settings?tab=reading">前往阅读与语音试听或切换</a>
-      </div>
-      <details class="voice-group-details">
-        <summary>管理语音包（下载 / 取消 / 删除）</summary>
-        <ul class="packs voice-packs">
-          {#each voicePacks as p (p.pack)}
-            {@render packCard(p)}
-          {/each}
-        </ul>
-      </details>
-    </div>
-  {/if}
 </section>
 
 <style>
@@ -337,19 +278,7 @@
   .prog-line { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
   .err { margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #b42318); line-height: 1.6; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
-  .bundled-note { margin: 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
   .index-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule); font-size: 12.5px; color: var(--ink-2); }
-  .voice-group { margin-top: 14px; border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; background: var(--paper-2); }
-  .voice-group-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; }
-  .voice-group-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .voice-group-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); }
-  .voice-group-summary { margin: 0; font-size: 12.5px; color: var(--ink-3); }
-  .voice-group-link { font-size: 12.5px; font-weight: 600; color: var(--green-700); text-decoration: none; }
-  .voice-group-link:hover { text-decoration: underline; }
-  .voice-group-details { margin-top: 10px; border-top: 1px dashed var(--rule); padding-top: 10px; }
-  .voice-group-details > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-  .voice-group-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .voice-packs { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>

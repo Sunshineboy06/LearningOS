@@ -6,10 +6,12 @@
   interface Props {
     request: IceAuthorizationRequest;
     capabilityLabel?: string;
+    /** Render inside a chat panel instead of as a full-window modal. */
+    embedded?: boolean;
     onDecision: (decision: IceAuthorizationDecision) => void;
   }
 
-  let { request, capabilityLabel = '', onDecision }: Props = $props();
+  let { request, capabilityLabel = '', embedded = false, onDecision }: Props = $props();
 
   let cardEl = $state<HTMLElement | null>(null);
   let busy = $state(false);
@@ -133,6 +135,7 @@
   });
 
   onMount(() => {
+    if (embedded) return;
     void tick().then(() => cardEl?.focus());
   });
 
@@ -169,16 +172,18 @@
   }
 </script>
 
-<div class="ice-auth-layer" data-ice-auth>
-  <div
-    class="ice-auth-backdrop"
-    role="presentation"
-    onclick={() => decide({ approved: false, message: '已拒绝' })}
-  ></div>
+<div class="ice-auth-layer" class:is-embedded={embedded} data-ice-auth>
+  {#if !embedded}
+    <div
+      class="ice-auth-backdrop"
+      role="presentation"
+      onclick={() => decide({ approved: false, message: '已拒绝' })}
+    ></div>
+  {/if}
   <div
     class="ice-auth-card"
     role="alertdialog"
-    aria-modal="true"
+    aria-modal={embedded ? undefined : 'true'}
     aria-labelledby="ice-auth-title"
     aria-describedby="ice-auth-desc"
     tabindex="-1"
@@ -280,6 +285,21 @@
   }
   .ice-auth-card:focus {
     outline: none;
+  }
+  .ice-auth-layer.is-embedded {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    display: block;
+    padding: 0;
+  }
+  .is-embedded .ice-auth-card {
+    width: 100%;
+    max-height: none;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--paper-2, #f7f8f7);
+    box-shadow: none;
   }
   .auth-head {
     display: flex;
