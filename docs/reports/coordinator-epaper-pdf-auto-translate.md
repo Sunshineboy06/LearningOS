@@ -94,3 +94,13 @@
   - SHA-256：`310D73FCE3F626079094EC96F0FC27B6C071BC6AD73193D0FD281A4CA7C7EB51`
 - 已关闭旧 Beta 进程并静默覆盖安装（安装器退出码 0），安装目录 `C:\Users\21715\AppData\Local\Learning OS Beta`
 - 已重新启动 Beta：主窗口进程 `learning-os.exe` 存活并响应，窗口标题 `Ice`；本地数据服务健康检查 `http://127.0.0.1:5191/api/v1/health` 返回 `200 {"ok":true,"version":"1.0.0","schema":1}`；安装目录 `server/index.mjs` 已包含 strict PDF 支持。
+
+## 重新打包与安装记录（2026-12-23，含 20 版合刊、译文默认关闭、过期清理）
+
+- 提交：`9684e42 合并人民日报全部版面并自动清理过期推送`
+- 构建命令：`npm run beta:build`（成功，Vite Beta 构建 13.00s，Rust release 构建 1m 36s，NSIS 安装包生成成功）
+- 发布目录安装包：`release/desktop/beta/LearningOS-Beta-319.0.7-x64-setup.exe`
+  - 大小：185,051,710 字节
+  - SHA-256：`5EF706A32CF46A4314275B567759435C5F7634E1024F482B66C05204349A9C33`
+- 仅停止 Beta 安装目录下的旧进程（`learning-os.exe`、`LearningOS.exe`、本地服务 `node.exe`），未触碰正式版；静默覆盖安装退出码 0，安装目录 `C:\Users\21715\AppData\Local\Learning OS Beta`
+- 重新启动 Beta：主窗口进程存活，窗口标题 `Ice`；健康检查 `http://127.0.0.1:5191/api/v1/health` 返回 `200 {"ok":true,"version":"1.0.0","schema":1,"dataDir":null}`；安装目录 `server/index.mjs` 已包含 `application/pdf` strict 导入支持。
