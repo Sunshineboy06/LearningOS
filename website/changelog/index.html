@@ -129,7 +129,7 @@
       <div class="wrap">
         <div class="panel">
           <div class="changelog-toolbar">
-            <span class="cl-count">共 3 个版本 · 点击版本标题展开或收起详细改动</span>
+            <span class="cl-count">共 7 个版本 · 点击版本标题展开或收起详细改动</span>
             <span class="cl-btns">
               <button type="button" data-cl-open>展开全部</button>
               <button type="button" data-cl-close>收起全部</button>
@@ -137,6 +137,81 @@
           </div>
           <div class="changelog-list">
             <details class="cl-entry" open>
+              <summary>
+                <span class="cl-date">2026-12-23</span>
+                <span class="cl-version">319.0.7</span>
+                <span class="cl-title">Ice 个人管家、今日推送与沉浸背单词</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">Ice 桌宠与快捷对话窗、全沙箱操作与文件工作区、人民日报每日完整电子报 PDF 与过期自动清理、背单词全屏沉浸、英语 Coach 与公式排版增强。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>Ice 个人管家</strong>：桌面端新增 Ice 桌宠与独立快捷对话窗，隐藏重复悬浮球；Ice 能理解当前页面、课程、课堂、考试与选中内容，直接操作整个学习空间：课程、笔记、闪卡、考试、阅读资料与学习任务均可创建、修改、删除和恢复。写操作未实际调用工具时会自动补调，仍失败则如实提示。</li>
+                  <li><strong>文件工作区与依赖</strong>：支持上传 PDF、Word、PPT、Excel、Markdown、文本与常见代码文件，自动提取到 Ice 工作区并带入对话；经确认可生成、修改和撤销文件，并在主对话与桌面快捷窗的「文件工作区」下载或删除。安装 npm / pip 依赖前展示确认卡，批准后仅安装到 Ice 独立依赖目录。</li>
+                  <li><strong>对话用量与节奏</strong>：对话左下角显示总上下文占用、总消耗 Token（输入 / 输出 / 合计）与 Token 速率；每条回复下方只显示首字时间与总耗时。</li>
+                  <li><strong>今日推送与阅读空间</strong>：新增独立阅读空间与「今日推送」，默认来源为人民日报每日电子报（自动合并当日全部版面为一份完整 PDF 并以原版 PDF 阅读）与 Quanta Magazine 科普外刊，每天自动检查，旧默认来源自动迁移。译文需手动开启，开启后随阅读位置自动翻译当前页附近并向后续页面推进；过期每日推送自动清理，未读直接删除，读过的先确认，可永久保留或暂不删除，未确认最多保留 7 天。</li>
+                  <li><strong>背单词全屏沉浸</strong>：背单词主页面聚焦词书、进度、统计与每日新词设置；卡片背诵和列表背诵进入独立全屏沉浸层，列表背诵使用整页宽度英文 / 中文两列表格，支持快捷键、进度与剩余词数显示。</li>
+                  <li><strong>英语与 AI 输出</strong>：英语 Coach 新增精听、影子跟读、写作批改、表达本、练习与学习证据；词典扩展补齐例句、搭配、易混词、词族与熟词僻义，发音评分与朗读语音同步优化。AI 输出先审核再展示，LaTeX / 数学公式渲染更稳定；考点梳理支持修复乱码、重排或改写并另存新版。</li>
+                  <li><strong>体验优化</strong>：全局返回更智能；F5 刷新后页面对话框与悬浮窗对话框保持互斥；语音输入快捷键改为 Ctrl+Alt+M，Ctrl+V / Ctrl+Shift+V 恢复普通粘贴；朗读语音包统一在「设置 › 阅读与语音」管理，设置 › 离线状态与桌面端实际状态同步。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
+              <summary>
+                <span class="cl-date">2026-12-22</span>
+                <span class="cl-version">319.0.6</span>
+                <span class="cl-title">考点梳理修复、双对话框互斥与返回优化</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">考点梳理修复乱码与另存新版、F5 后双对话框互斥、AI 导航自动收起悬浮球、全局返回更智能。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>考点梳理</strong>：支持直接在对话中要求 AI 修复乱码、重排版式或改写内容，并基于当前版本另存新版；送入模型的资料与底稿会先清除乱码。</li>
+                  <li><strong>Ice 执行</strong>：放宽 Ice 在 Learning OS 沙箱内的执行提示与考点梳理写入授权，用户提出修复排版乱码等请求时会直接执行，不再推辞或误拦。</li>
+                  <li><strong>对话框与导航</strong>：修复 F5 刷新后页面对话框与悬浮窗对话框同时打开的问题，两个聊天面板互斥；AI 跳转页面执行操作时自动收起为悬浮球。</li>
+                  <li><strong>全局返回</strong>：顶层页面显示应用图标，进入课堂、考试详情、笔记、隐私说明等下钻页才显示返回，并回到对应父页或来源；单词页恢复页面切换过渡动效。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
+              <summary>
+                <span class="cl-date">2026-12-22</span>
+                <span class="cl-version">319.0.5</span>
+                <span class="cl-title">阅读空间、备考与设置体验修复</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">阅读空间独立与书架自动归类、今日推送预置来源、考点梳理自由排版与打印修复、设置与本地功能包整理。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>阅读空间</strong>：英语阅读入口统一迁到书架「英语资料」文件夹；书架自动归类课程资料与英语资料，其他资料默认平铺，可新建自定义文件夹并移动、重命名或删除。</li>
+                  <li><strong>今日推送</strong>：预置常用来源，可在推送设置中增删；桌面端抓取通过本地数据服务完成，限制跳转、仅接受 HTML 并限制大小。</li>
+                  <li><strong>考点梳理与笔记</strong>：每次由 AI 根据当前资料自由排版，刷新一版重新组织内容；修复「打印 / 存为 PDF」；从考点梳理打开知识笔记后返回对应考试页。</li>
+                  <li><strong>设置与界面</strong>：主页左上角显示应用图标，进入其他页面后固定显示返回；设置 › 离线与安装同步桌面端实际状态；本地功能包保留按需安装与取消，发音评分包与英语语音包来自 CNB 仓库 learningos-release。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
+              <summary>
+                <span class="cl-date">2026-12-22</span>
+                <span class="cl-version">319.0.4</span>
+                <span class="cl-title">Ice 个人管家、英语专项与阅读升级</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">Ice 个人管家与悬浮球、英语 Coach 精听与跟读、阅读空间与今日推送、PDF 连续滚动、备考快捷创建与词典扩展。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>Ice 个人管家</strong>：保留原对话窗口与聊天记录，新增悬浮球和浮层面板；每轮对话带上当前页面、课程、课堂、考试与选中内容，可调用课程、笔记、闪卡、备考、英语、阅读、搜索和页面导航等能力。</li>
+                  <li><strong>英语 Coach</strong>：保留独立沉浸式工作台，新增精听工作台、影子跟读、写作批改、表达本、练习与学习证据；词典补齐更多释义、例句、搭配、易混词、词族与熟词僻义。</li>
+                  <li><strong>阅读与今日推送</strong>：新增独立阅读空间与「今日推送」，自动提取正文、按链接与内容去重、保存后离线阅读；PDF 支持连续纵向滚动、虚拟化渲染、横向换页与方向键翻页，新增顶部阅读进度与自动收隐工具条。</li>
+                  <li><strong>备考与文件</strong>：创建考试只需名称、日期与关联课程，提供快捷日期；本地文件创建或编辑前先显示授权卡片与内容预览，修改前保留备份并支持撤销；记忆中心支持候选确认、冲突处理与数据导出。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
               <summary>
                 <span class="cl-date">2026-12-19</span>
                 <span class="cl-version">319.0.3</span>
