@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  auditMathMarkdown,
   latexToMathNodes,
   markdownToBlocks,
+  normalizeMathMarkdown,
   parseInline,
   parseMarkdown,
   sanitizeUrl,
@@ -410,6 +412,86 @@ describe('latexToMathNodes', () => {
       expect(table.close).toBeUndefined();
       expect(table.rows).toHaveLength(2);
     }
+  });
+
+  it('parses extended LaTeX commands without leaking raw backslash commands', () => {
+    const decorated = latexToMathNodes(
+      '\\boxed{x+1} + \\overset{a}{=} + \\underset{b}{\\le} + \\xrightarrow[below]{above} + \\overrightarrow{AB}'
+    );
+    expect(flattenMathText(decorated)).toContain('x+1');
+    expect(decorated.some((n) => n.kind === 'mover')).toBe(true);
+    expect(decorated.some((n) => n.kind === 'munder')).toBe(true);
+    expect(decorated.some((n) => n.kind === 'munderover')).toBe(true);
+    expect(flattenMathText(decorated)).not.toContain('\\');
+
+    const relations = latexToMathNodes('a \\leqslant b \\gtrsim c \\not= d \\pmod{n} \\lvert x \\rvert');
+    const text = flattenMathText(relations);
+    expect(text).toContain('≤');
+    expect(text).toContain('≳');
+    expect(text).toContain('≠');
+    expect(text).toContain('mod');
+    expect(text).toContain('|');
+    expect(text).not.toContain('\\');
+
+    const operator = latexToMathNodes('\\operatorname*{argmax}_{x} f(x)');
+    expect(flattenMathText(operator)).toContain('argmax');
+    expect(flattenMathText(operator)).toContain('x');
+
+    const substack = latexToMathNodes('\\sum_{\\substack{i=1 \\\\ j=2}} a_{ij}');
+    expect(flattenMathText(substack)).toContain('∑');
+    expect(flattenMathText(substack)).toContain('i=1');
+    expect(flattenMathText(substack)).toContain('j=2');
+
+    const unknown = latexToMathNodes('\\unknownCommand{abc}');
+    expect(flattenMathText(unknown)).not.toContain('\\');
+    expect(flattenMathText(unknown)).toContain('unknownCommand');
+  });
+
+  it('parses inline \\[...\\], inline $$...$$ and double-escaped delimiters, and keeps trailing text after block math', () => {
+    const inline = parseInline('A \\[x^2\\] B $$y+1$$ C \\\\(z\\\\) D');
+    const math = inline.filter((n) => n.type === 'math');
+    expect(math).toHaveLength(3);
+    if (math[0].type === 'math' && math[1].type === 'math' && math[2].type === 'math') {
+      expect(math[0].raw).toBe('x^2');
+      expect(math[1].raw).toBe('y+1');
+      expect(math[2].raw).toBe('z');
+    }
+    const blocks = parseMarkdown('\\[a+b\\] 后面的正文\n\n$$c+d$$ 继续正文');
+    expect(blocks.map((b) => b.type)).toEqual(['math', 'paragraph', 'math', 'paragraph']);
+    if (blocks[1].type === 'paragraph') {
+      expect(blocks[1].children).toEqual([{ type: 'text', text: '后面的正文' }]);
+    }
+    if (blocks[3].type === 'paragraph') {
+      expect(blocks[3].children).toEqual([{ type: 'text', text: '继续正文' }]);
+    }
+  });
+
+  it('audits clean math, normalizes bare LaTeX blocks, and flags unclosed or unknown formulas', () => {
+    const clean = ('# 标题\n\n' +
+      '行内 $\\frac{1}{2}$ 与 \\\\(\\alpha\\\\)，块级：\n\n' +
+      '$$\n\\begin{aligned} a &= b \\\\[4pt] c &= d \\end{aligned}\n$$\n\n' +
+      '```latex\n\\notACommand{raw}\n```').trim();
+    const audit = auditMathMarkdown(clean);
+    expect(audit.ok).toBe(true);
+    expect(audit.issues).toEqual([]);
+
+    const bare = '# 标题\n\n\\frac{a}{b}\n\n\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}';
+    const normalized = normalizeMathMarkdown(bare);
+    expect(normalized).toContain('$$\n\\frac{a}{b}\n$$');
+    expect(normalized).toContain('$$\n\\begin{pmatrix}');
+    expect(auditMathMarkdown(bare)).toMatchObject({ ok: true, issues: [] });
+
+    expect(auditMathMarkdown('未闭合公式 $x^2 + 1').fatal).toContain('unclosed-math');
+    expect(auditMathMarkdown('未闭合 $$x+1').fatal).toContain('unclosed-math');
+    expect(auditMathMarkdown('公式 \\(x+1').fatal).toContain('unclosed-math');
+    const bareInline = auditMathMarkdown('正文里的 \\frac{1}{2} 与 \\alpha');
+    expect(bareInline.ok).toBe(true);
+    expect(bareInline.normalized).toContain('$\\frac{1}{2}$');
+    expect(bareInline.normalized).toContain('$\\alpha$');
+    expect(auditMathMarkdown('正文里的 \\begin{pmatrix} 1').fatal).toContain('raw-latex:\\begin');
+    expect(auditMathMarkdown('$\\begin{pmatrix} 1 & 2$').fatal).toContain('unclosed-environment');
+    expect(auditMathMarkdown('$\\foo{x}$').warnings).toContain('unknown-command:\\foo');
+    expect(auditMathMarkdown('$\\frac{1}{2$').fatal).toContain('unbalanced-braces');
   });
 
   it('never throws and degrades gracefully on malformed, truncated, or deeply nested inputs', () => {

@@ -4,6 +4,7 @@ import { isProviderUsable } from '../gateway';
 import { parseAiQuestions } from '../exams-store';
 import { resolveTierProvider } from '../model-tiers';
 import { ask, parseResult } from '../study-ai';
+import { reviewTextLocally } from '../ai-review';
 import { active } from '../study-utils';
 import type { GenerateExamQuestionsOptions, GenerateExamQuestionsResult, ScopedQuestion } from '../exam-practice';
 import { AiError, type AiSettings, type BankQuestionType, type NoteSource } from '../types';
@@ -164,8 +165,13 @@ function validate(
   const tags = new Set(parsed.tags ?? []);
   if (requirements?.topic?.trim()) tags.add(requirements.topic.trim().slice(0, 40));
   if (requirements?.proofStyle) tags.add('证明题');
+  const clean = (value: string) => reviewTextLocally(value).text;
   return {
     ...parsed,
+    prompt: clean(parsed.prompt),
+    answer: clean(parsed.answer),
+    ...(parsed.explanation !== undefined ? { explanation: clean(parsed.explanation) } : {}),
+    ...(parsed.options ? { options: parsed.options.map(clean) } : {}),
     ...(tags.size ? { tags: [...tags] } : {}),
     lessonId,
     sources: entries.map(m => m.source)

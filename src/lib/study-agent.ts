@@ -1,5 +1,6 @@
 import { abortIfNeeded, type AiMessage } from './ai';
-import { parseControlMessage, shouldBufferControlPrefix } from './agent/protocol';
+import { reviewGeneratedText } from './ai-review';
+import { parseControlMessage } from './agent/protocol';
 import { runAgentLoop, type AgentAnswerResult, type AgentLoopOutput } from './agent/runner';
 import type { StudyToolHostContext } from './agent/tools';
 import type { ChatCitation, StudyToolEvent } from './types';
@@ -40,15 +41,15 @@ export async function investigate(turn: Turn): Promise<string> {
       available ? '如确实需要更多课程证据，整条回复仅输出 [[查资料:关键词]]，每次一个不超过100字的查询，等补查结果再回答。' : '本轮补查已结束，请直接回答，证据不足处说明限制。',
       previous.length ? '已补查的关键词（数据）：' + JSON.stringify(previous) + '。结果已合并进编号证据，勿重复查询。' : ''
     ].join('\n');
-    let sent = 0;
-    const text = await turn.answer(instruction, (_, full) => {
-      if (shouldBufferControlPrefix(full)) return;
-      turn.onDelta?.(full.slice(sent), full);
-      sent = full.length;
-    });
+    const text = await turn.answer(instruction, () => {});
     abortIfNeeded(signal);
     const parsed = parseControlMessage(text);
-    if (parsed.kind === 'text') return text;
+    if (parsed.kind === 'text') {
+      const reviewed = await reviewGeneratedText(text, { signal });
+      const final = reviewed.text || text;
+      turn.onDelta?.(final, final);
+      return final;
+    }
     if (parsed.kind === 'invalid') {
       throw new Error(parsed.legacy === 'outline' ? parsed.reason : '模型没有完成回答，请重试或换个问法。');
     }
@@ -83,6 +84,7 @@ export interface RunStudyAgentParams {
   ctx: StudyToolHostContext;
   outlinePreview?: string;
   answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
+  review?: (text: string, issues: string[]) => Promise<string>;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }

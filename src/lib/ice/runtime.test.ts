@@ -37,6 +37,23 @@ it('streams native function fragments and returns a correlated receipt with usag
   expect(events.map(e => e.type)).toEqual(['thinking', 'step', 'step', 'thinking', 'delta', 'done']);
 });
 
+it('reviews final reply math and garble before emitting delta or done', async () => {
+  model(
+    message('结论：公式写成了 \\frac{1}{2}，还有 \uFFFD 乱码。'),
+    message('结论：公式 $\\frac{1}{2}$，还有正常文字。')
+  );
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '讲讲公式', context, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('结论：公式 $\\frac{1}{2}$，还有正常文字。');
+  expect(events.map(e => e.type)).toEqual(['thinking', 'delta', 'done']);
+  const delta = events.find(e => e.type === 'delta');
+  expect(delta && delta.type === 'delta' ? delta.delta : '').toBe(out.content);
+  expect(out.content).not.toContain('\uFFFD');
+  expect(requests).toHaveLength(2);
+  expect(requests[1].messages[0].content).toContain('审核');
+});
+
 it('falls back on unsupported tools, preserving context and serial UI receipts', async () => {
   model(Response.json({ error: { message: 'unsupported tools' } }, { status: 400 }),
     message(JSON.stringify({ toolCalls: [{ name: 'nav.open_today', args: {} }, { name: 'ui.focus', args: { target: 'entry' } }] })), message('已定位'));

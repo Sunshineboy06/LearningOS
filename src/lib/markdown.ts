@@ -126,7 +126,8 @@ const GREEK_LOWER: Record<string, string> = {
   varphi: 'φ',
   chi: 'χ',
   psi: 'ψ',
-  omega: 'ω'
+  omega: 'ω',
+  digamma: 'ϝ'
 };
 
 const GREEK_UPPER: Record<string, string> = {
@@ -153,7 +154,8 @@ const GREEK_UPPER: Record<string, string> = {
   Phi: 'Φ',
   Chi: 'Χ',
   Psi: 'Ψ',
-  Omega: 'Ω'
+  Omega: 'Ω',
+  Digamma: 'Ϝ'
 };
 
 const MATH_OPERATORS: Record<string, string> = {
@@ -255,7 +257,149 @@ const MATH_OPERATORS: Record<string, string> = {
   lceil: '⌈',
   rceil: '⌉',
   vert: '|',
-  Vert: '‖'
+  Vert: '‖',
+  lvert: '|',
+  rvert: '|',
+  lVert: '‖',
+  rVert: '‖',
+  lbrace: '{',
+  rbrace: '}',
+  lbrack: '[',
+  rbrack: ']',
+  llbracket: '⟦',
+  rrbracket: '⟧',
+  mvert: '|',
+  Mvert: '‖',
+  lgroup: '(',
+  rgroup: ')',
+  lmoustache: '⎰',
+  rmoustache: '⎱',
+  ulcorner: '⌜',
+  urcorner: '⌝',
+  llcorner: '⌞',
+  lrcorner: '⌟',
+  leqslant: '≤',
+  geqslant: '≥',
+  lesssim: '≲',
+  gtrsim: '≳',
+  lessapprox: '⪅',
+  gtrapprox: '⪆',
+  nless: '⊀',
+  ngtr: '⊁',
+  nleq: '≰',
+  ngeq: '≱',
+  nleqslant: '≰',
+  ngeqslant: '≱',
+  precsim: '≾',
+  succsim: '≿',
+  precapprox: '⪷',
+  succapprox: '⪸',
+  subsetneq: '⊊',
+  supsetneq: '⊋',
+  subseteqq: '⫅',
+  supseteqq: '⫆',
+  nsubseteqq: '⊈',
+  nsupseteqq: '⊉',
+  sqsubset: '⊏',
+  sqsupset: '⊐',
+  sqsubseteq: '⊑',
+  sqsupseteq: '⊒',
+  triangleq: '≜',
+  doteq: '≐',
+  doteqdot: '≑',
+  coloneqq: '≔',
+  eqqcolon: '≕',
+  approxeq: '≊',
+  asymp: '≍',
+  bowtie: '⋈',
+  Join: '⋈',
+  ltimes: '⋉',
+  rtimes: '⋊',
+  wr: '≀',
+  amalg: '⨿',
+  sqcup: '⊔',
+  sqcap: '⊓',
+  uplus: '⊎',
+  complement: '∁',
+  smallsetminus: '∖',
+  dashv: '⊣',
+  vDash: '⊨',
+  Vdash: '⊩',
+  nvdash: '⊬',
+  nvDash: '⊭',
+  nVdash: '⊮',
+  nVDash: '⊯',
+  nparallel: '∦',
+  nmid: '∤',
+  shortmid: '∣',
+  shortparallel: '∥',
+  nshortmid: '∤',
+  longrightarrow: '⟶',
+  longleftarrow: '⟵',
+  longleftrightarrow: '⟷',
+  Longrightarrow: '⟹',
+  Longleftarrow: '⟸',
+  Longleftrightarrow: '⟺',
+  longmapsto: '⟼',
+  hookrightarrow: '↪',
+  hookleftarrow: '↩',
+  twoheadrightarrow: '↠',
+  twoheadleftarrow: '↞',
+  leftharpoonup: '↼',
+  leftharpoondown: '↽',
+  rightharpoonup: '⇀',
+  rightharpoondown: '⇁',
+  rightleftharpoons: '⇌',
+  leftrightharpoons: '⇋',
+  updownarrow: '↕',
+  Updownarrow: '⇕',
+  nwarrow: '↖',
+  swarrow: '↙',
+  leadsto: '⇝',
+  rightsquigarrow: '⇝',
+  leftrightsquigarrow: '↭',
+  rightarrowtail: '↣',
+  leftarrowtail: '↢',
+  triangledown: '▽',
+  bigtriangleup: '△',
+  bigtriangledown: '▽',
+  lozenge: '◊',
+  blacktriangle: '▲',
+  blacktriangledown: '▼',
+  blacktriangleleft: '◀',
+  blacktriangleright: '▶',
+  blacklozenge: '◆',
+  blacksquare: '■',
+  Box: '□',
+  diamond: '⋄',
+  Diamond: '◇',
+  clubsuit: '♣',
+  diamondsuit: '♢',
+  heartsuit: '♡',
+  spadesuit: '♠',
+  flat: '♭',
+  natural: '♮',
+  sharp: '♯',
+  checkmark: '✓',
+  maltese: '✠',
+  colon: ':',
+  ominus: '⊖',
+  oslash: '⊘',
+  bigcirc: '◯',
+  triangleright: '▷',
+  triangleleft: '◁',
+  vartriangle: '△',
+  backprime: '‵',
+  measuredangle: '∡',
+  sphericalangle: '∢',
+  nrightarrow: '↛',
+  nleftarrow: '↚',
+  nleftrightarrow: '↮',
+  nRightarrow: '⇏',
+  nLeftarrow: '⇍',
+  nLeftrightarrow: '⇎',
+  notni: '∌',
+  owns: '∋'
 };
 
 const MATH_IDENT_SYMBOLS: Record<string, string> = {
@@ -268,7 +412,14 @@ const MATH_IDENT_SYMBOLS: Record<string, string> = {
   emptyset: '∅',
   varnothing: '∅',
   imath: 'ı',
-  jmath: 'ȷ'
+  jmath: 'ȷ',
+  beth: 'ℶ',
+  gimel: 'ℷ',
+  daleth: 'ℸ',
+  mho: '℧',
+  Finv: 'Ⅎ',
+  Game: '⅁',
+  Bbbk: '𝕜'
 };
 
 const BIG_OPERATORS: Record<string, { symbol: string; underOver: boolean }> = {
@@ -312,7 +463,16 @@ const ACCENT_MAP: Record<string, { symbol: string; position: 'over' | 'under'; a
   check: { symbol: 'ˇ', position: 'over', accent: true },
   breve: { symbol: '˘', position: 'over', accent: true },
   overbrace: { symbol: '⏞', position: 'over', accent: false },
-  underbrace: { symbol: '⏟', position: 'under', accent: false }
+  underbrace: { symbol: '⏟', position: 'under', accent: false },
+  overrightarrow: { symbol: '→', position: 'over', accent: true },
+  overleftarrow: { symbol: '←', position: 'over', accent: true },
+  overleftrightarrow: { symbol: '↔', position: 'over', accent: true },
+  underrightarrow: { symbol: '→', position: 'under', accent: true },
+  underleftarrow: { symbol: '←', position: 'under', accent: true },
+  widecheck: { symbol: 'ˇ', position: 'over', accent: true },
+  overparen: { symbol: '⏜', position: 'over', accent: false },
+  underparen: { symbol: '⏝', position: 'under', accent: false },
+  mathring: { symbol: '˚', position: 'over', accent: true }
 };
 
 const FONT_VARIANTS: Record<string, MathVariant> = {
@@ -322,12 +482,22 @@ const FONT_VARIANTS: Record<string, MathVariant> = {
   mathrm: 'normal',
   mathit: 'italic',
   mathbb: 'double-struck',
+  mathbbm: 'double-struck',
+  mathds: 'double-struck',
   mathcal: 'script',
   mathscr: 'script',
-  mathfrak: 'fraktur'
+  mathfrak: 'fraktur',
+  mathsf: 'normal',
+  mathtt: 'normal'
 };
 
-const TEXT_COMMANDS = new Set(['text', 'textrm', 'textbf', 'textit', 'texttt', 'textsf', 'mbox', 'hbox']);
+const TEXT_COMMANDS = new Set(['text', 'textrm', 'textbf', 'textit', 'texttt', 'textsf', 'textnormal', 'textup', 'textmd', 'textsl', 'mbox', 'hbox', 'emph', 'ce']);
+
+const MATH_WRAPPER_COMMANDS = new Set([
+  'boxed', 'fbox', 'framebox', 'cancel', 'bcancel', 'xcancel', 'ensuremath', 'smash',
+  'mathclap', 'mathllap', 'mathrlap', 'mathop', 'mathrel', 'mathbin', 'mathord',
+  'mathopen', 'mathclose', 'mathpunct', 'mathinner', 'mathchoice'
+]);
 
 const SPACE_COMMANDS: Record<string, string> = {
   ',': '0.167em',
@@ -350,6 +520,39 @@ const SIZE_COMMANDS = new Set([
   'displaystyle', 'textstyle', 'scriptstyle', 'scriptscriptstyle'
 ]);
 
+const IGNORED_COMMANDS = new Set([
+  'limits', 'nolimits', 'nonumber', 'notag', 'allowbreak', 'nobreak', 'ignorespaces',
+  'hline', 'hdashline', 'strut', 'rm', 'bf', 'it', 'sf', 'tt', 'cal', 'mit'
+]);
+
+const X_ARROWS: Record<string, string> = {
+  xrightarrow: '→',
+  xleftarrow: '←',
+  xleftrightarrow: '↔',
+  xRightarrow: '⇒',
+  xLeftarrow: '⇐',
+  xLeftrightarrow: '⇔',
+  xmapsto: '↦',
+  xhookrightarrow: '↪',
+  xhookleftarrow: '↩',
+  xlongrightarrow: '⟶',
+  xlongleftarrow: '⟵',
+  xLongrightarrow: '⟹',
+  xLongleftarrow: '⟸',
+  xrightleftharpoons: '⇌',
+  xleftrightharpoons: '⇋'
+};
+
+const NEGATED_SYMBOLS: Record<string, string> = {
+  '=': '≠', '∈': '∉', '∋': '∌', '⊂': '⊄', '⊃': '⊅', '⊆': '⊈', '⊇': '⊉',
+  '≡': '≢', '∼': '≁', '≃': '≄', '≈': '≉', '<': '≮', '>': '≯', '≤': '≰', '≥': '≱',
+  '∣': '∤', '∥': '∦', '∃': '∄', '|': '∤', '→': '↛', '⇒': '⇏', '↔': '↮', '⇔': '⇎'
+};
+
+const TEXT_LOGOS: Record<string, string> = {
+  TeX: 'TeX', LaTeX: 'LaTeX', XeTeX: 'XeTeX', XeLaTeX: 'XeLaTeX', AmS: 'AmS'
+};
+
 const ENV_DELIMITERS: Record<string, { open?: string; close?: string }> = {
   pmatrix: { open: '(', close: ')' },
   bmatrix: { open: '[', close: ']' },
@@ -367,7 +570,15 @@ const ENV_DELIMITERS: Record<string, { open?: string; close?: string }> = {
   gather: {},
   'gather*': {},
   split: {},
-  array: {}
+  subarray: {},
+  rcases: { close: '}' },
+  alignedat: {},
+  alignat: {},
+  'alignat*': {},
+  equation: {},
+  'equation*': {},
+  array: {},
+  'array*': {}
 };
 
 const MAX_LATEX_DEPTH = 32;
@@ -728,6 +939,7 @@ class LatexParser {
     this.pos++;
     if (ch === '-') return { kind: 'mo', text: '−' };
     if (ch === '*') return { kind: 'mo', text: '∗' };
+    if (ch === '~') return { kind: 'mspace', width: '0.25em' };
     if (ch === '(' || ch === ')' || ch === '[' || ch === ']' || ch === '|') {
       return { kind: 'mo', text: ch, fence: true };
     }
@@ -762,6 +974,158 @@ class LatexParser {
       return this.parseAtom(depth + 1, false);
     }
 
+    if (IGNORED_COMMANDS.has(cmd)) {
+      return null;
+    }
+
+    if (cmd === 'label') {
+      this.readRawBraceText();
+      return null;
+    }
+
+    if (cmd === 'hspace' || cmd === 'vspace' || cmd === 'rule') {
+      if (this.peek() === '*') this.pos++;
+      this.readRawBraceText();
+      if (cmd === 'rule') this.readRawBraceText();
+      return { kind: 'mspace', width: cmd === 'hspace' || cmd === 'rule' ? '1em' : '0.5em' };
+    }
+
+    if (cmd === 'cline' || cmd === 'cmidrule' || cmd === 'label') {
+      this.readRawBraceText();
+      return null;
+    }
+
+    if (cmd === 'multicolumn' || cmd === 'multirow') {
+      this.readRawBraceText();
+      this.readRawBraceText();
+      const arg = this.readArg(depth + 1);
+      return arg.length === 1 ? arg[0] : { kind: 'mrow', children: arg };
+    }
+
+    if (cmd === 'ref' || cmd === 'eqref') {
+      const label = this.readRawBraceText();
+      return { kind: 'mtext', text: cmd === 'eqref' ? `(${label})` : label };
+    }
+
+    if (cmd === 'tag') {
+      if (this.peek() === '*') this.pos++;
+      const tag = this.readRawBraceText();
+      return { kind: 'mtext', text: `(${tag})` };
+    }
+
+    if (Object.hasOwn(TEXT_LOGOS, cmd)) {
+      return { kind: 'mtext', text: TEXT_LOGOS[cmd] };
+    }
+
+    // Transparent wrappers and decorations (\boxed, \cancel, \mathop, ...)
+    if (MATH_WRAPPER_COMMANDS.has(cmd)) {
+      if (cmd === 'smash') this.readBracketGroup(depth + 1);
+      if (cmd === 'mathchoice') {
+        this.readArg(depth + 1);
+        this.readArg(depth + 1);
+        this.readArg(depth + 1);
+      }
+      const arg = this.readArg(depth + 1);
+      return arg.length === 1 ? arg[0] : { kind: 'mrow', children: arg };
+    }
+
+    if (cmd === 'cancelto') {
+      const base = this.readArg(depth + 1);
+      const target = this.readArg(depth + 1);
+      return { kind: 'mover', base, over: target };
+    }
+
+    if (cmd === 'textcolor' || cmd === 'colorbox') {
+      this.readRawBraceText();
+      if (cmd === 'colorbox') this.readRawBraceText();
+      const arg = this.readArg(depth + 1);
+      return arg.length === 1 ? arg[0] : { kind: 'mrow', children: arg };
+    }
+
+    if (cmd === 'fcolorbox') {
+      this.readRawBraceText();
+      this.readRawBraceText();
+      this.readRawBraceText();
+      const arg = this.readArg(depth + 1);
+      return arg.length === 1 ? arg[0] : { kind: 'mrow', children: arg };
+    }
+
+    if (cmd === 'color') {
+      this.readRawBraceText();
+      return null;
+    }
+
+    if (cmd === 'phantom' || cmd === 'hphantom' || cmd === 'vphantom') {
+      this.readArg(depth + 1);
+      return { kind: 'mspace', width: '0.5em' };
+    }
+
+    if (cmd === 'overset' || cmd === 'stackrel') {
+      const over = this.readArg(depth + 1);
+      const base = this.readArg(depth + 1);
+      return { kind: 'mover', base, over };
+    }
+
+    if (cmd === 'underset') {
+      const under = this.readArg(depth + 1);
+      const base = this.readArg(depth + 1);
+      return { kind: 'munder', base, under };
+    }
+
+    if (Object.hasOwn(X_ARROWS, cmd)) {
+      const below = this.readBracketGroup(depth + 1);
+      const above = this.readArg(depth + 1);
+      const arrow: MathNode = { kind: 'mo', text: X_ARROWS[cmd], stretchy: true };
+      if (below && below.length) return { kind: 'munderover', base: [arrow], under: below, over: above };
+      return { kind: 'mover', base: [arrow], over: above };
+    }
+
+    if (cmd === 'pmod') {
+      const arg = this.readArg(depth + 1);
+      return {
+        kind: 'mrow',
+        children: [
+          { kind: 'mspace', width: '0.25em' },
+          { kind: 'mo', text: '(', fence: true },
+          { kind: 'mo', text: 'mod' },
+          { kind: 'mspace', width: '0.167em' },
+          ...arg,
+          { kind: 'mo', text: ')', fence: true }
+        ]
+      };
+    }
+
+    if (cmd === 'bmod' || cmd === 'mod') {
+      return { kind: 'mo', text: 'mod' };
+    }
+
+    if (cmd === 'not') {
+      const next = this.parseAtom(depth + 1, true);
+      if (!next) return { kind: 'mo', text: '¬' };
+      const text = next.kind === 'mo' || next.kind === 'mi' || next.kind === 'mtext' ? next.text : '';
+      const negated = NEGATED_SYMBOLS[text];
+      if (negated) return { kind: 'mo', text: negated };
+      return { kind: 'mrow', children: [{ kind: 'mo', text: '¬' }, next] };
+    }
+
+    if (cmd === 'substack') {
+      const body = this.readRawBraceText();
+      const lines = body.split(/\\\\/);
+      const rows: MathNode[][][] = lines.map((line) => [latexToMathNodes(line)]);
+      return { kind: 'mtable', rows };
+    }
+
+    if (cmd === 'operatorname') {
+      if (this.peek() === '*') this.pos++;
+      const text = this.readRawBraceText();
+      return { kind: 'mo', text };
+    }
+
+    if (cmd === 'end') {
+      this.readRawBraceText();
+      return null;
+    }
+
     // Fractions
     if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac' || cmd === 'cfrac') {
       const numerator = this.readArg(depth + 1);
@@ -794,11 +1158,6 @@ class LatexParser {
     if (TEXT_COMMANDS.has(cmd)) {
       const text = this.readRawBraceText();
       return { kind: 'mtext', text };
-    }
-
-    if (cmd === 'operatorname') {
-      const text = this.readRawBraceText();
-      return { kind: 'mo', text };
     }
 
     // Font variant commands (\mathbf, \mathrm, \mathbb, \mathcal, \mathfrak, etc.)
@@ -836,9 +1195,9 @@ class LatexParser {
       return { kind: 'mrow', children };
     }
 
-    if (cmd === 'right') {
+    if (cmd === 'right' || cmd === 'middle') {
       const close = this.readDelimiter();
-      return close ? { kind: 'mo', text: close, stretchy: true, fence: true } : null;
+      return close ? { kind: 'mo', text: close, stretchy: true, fence: cmd === 'right' } : null;
     }
 
     // Environments (\begin{pmatrix}...\end{pmatrix}, etc.)
@@ -880,8 +1239,11 @@ class LatexParser {
       return { kind: 'mo', text, fence };
     }
 
-    // Unknown command -> safe plain text fallback
-    return { kind: 'mtext', text: `\\${cmd}` };
+    // Unknown command -> readable plain text fallback (never leak a raw backslash command)
+    if (cmd.length === 1 && !/[A-Za-z]/.test(cmd)) {
+      return { kind: 'mo', text: cmd };
+    }
+    return { kind: 'mtext', text: cmd };
   }
 
   private parseEnvironment(envName: string, depth: number): MathNode {
@@ -890,7 +1252,7 @@ class LatexParser {
     }
 
     // \begin{array}{ccc} consumes column spec argument
-    if (envName === 'array') {
+    if (['array', 'array*', 'alignat', 'alignat*', 'alignedat', 'subarray'].includes(envName)) {
       this.readRawBraceText();
     }
 
@@ -1167,15 +1529,35 @@ function findInlineDollarEnd(src: string, from: number): number {
   return -1;
 }
 
-function findInlineParenMathEnd(src: string, from: number): number {
+function findInlineEscapedMathEnd(src: string, from: number, closeChar?: string, doubleEscaped?: boolean): number {
+  let i = from;
+  const close = closeChar ?? ')';
+  while (i < src.length) {
+    if (src[i] === '\n' && src[i + 1] === '\n') return -1;
+    if (doubleEscaped) {
+      if (src[i] === '\\' && src[i + 1] === '\\' && src[i + 2] === close) return i;
+      i++;
+      continue;
+    }
+    if (src[i] === '\\') {
+      if (src[i + 1] === close) return i;
+      i += 2;
+      continue;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function findInlineDoubleDollarEnd(src: string, from: number): number {
   let i = from;
   while (i < src.length - 1) {
     if (src[i] === '\\') {
-      if (src[i + 1] === ')') return i;
       i += 2;
       continue;
     }
     if (src[i] === '\n' && src[i + 1] === '\n') return -1;
+    if (src[i] === '$' && src[i + 1] === '$') return i;
     i++;
   }
   return -1;
@@ -1205,15 +1587,26 @@ function parseInlineInternal(src: string, depth: number): MdInline[] {
       }
     }
 
-    // Backslash: inline math \( ... \), hard break \\\n, or escaped punctuation
+    // Backslash: inline math \(...\), \[...\], double-escaped \\(...\\), hard break \\\n, or escapes
     if (ch === '\\') {
       const next = src[i + 1];
-      if (next === '(') {
-        const end = findInlineParenMathEnd(src, i + 2);
+      if (next === '(' || next === '[') {
+        const closeChar = next === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(src, i + 2, closeChar, false);
         if (end > i + 2) {
           const raw = src.slice(i + 2, end).trim();
           out.push({ type: 'math', raw, nodes: latexToMathNodes(raw) });
           i = end + 2;
+          continue;
+        }
+      }
+      if (next === '\\' && (src[i + 2] === '(' || src[i + 2] === '[')) {
+        const closeChar = src[i + 2] === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(src, i + 3, closeChar, true);
+        if (end > i + 3) {
+          const raw = src.slice(i + 3, end).trim();
+          out.push({ type: 'math', raw, nodes: latexToMathNodes(raw) });
+          i = end + 3;
           continue;
         }
       }
@@ -1251,8 +1644,17 @@ function parseInlineInternal(src: string, depth: number): MdInline[] {
       continue;
     }
 
-    // Inline math $...$
+    // Inline math $$...$$ or $...$
     if (ch === '$') {
+      if (src[i + 1] === '$') {
+        const end = findInlineDoubleDollarEnd(src, i + 2);
+        if (end > i + 2) {
+          const raw = src.slice(i + 2, end).trim();
+          out.push({ type: 'math', raw, nodes: latexToMathNodes(raw) });
+          i = end + 2;
+          continue;
+        }
+      }
       if (src[i + 1] !== '$' && src[i + 1] !== undefined && !/\s/.test(src[i + 1])) {
         const end = findInlineDollarEnd(src, i + 1);
         if (end > i + 1) {
@@ -1407,7 +1809,7 @@ function splitTableRow(line: string): string[] {
     // is math content, not a table column separator. Keep the whole math span.
     if (ch === '$') {
       if (trimmed[i + 1] === '$') {
-        const close = trimmed.indexOf('$$', i + 2);
+        const close = findInlineDoubleDollarEnd(trimmed, i + 2);
         if (close >= 0) {
           cur += trimmed.slice(i, close + 2);
           i = close + 2;
@@ -1422,19 +1824,21 @@ function splitTableRow(line: string): string[] {
         }
       }
     }
-    if (ch === '\\' && trimmed[i + 1] === '(') {
-      const end = findInlineParenMathEnd(trimmed, i + 2);
+    if (ch === '\\' && (trimmed[i + 1] === '(' || trimmed[i + 1] === '[')) {
+      const closeChar = trimmed[i + 1] === '(' ? ')' : ']';
+      const end = findInlineEscapedMathEnd(trimmed, i + 2, closeChar, false);
       if (end > i + 2) {
         cur += trimmed.slice(i, end + 2);
         i = end + 2;
         continue;
       }
     }
-    if (ch === '\\' && trimmed[i + 1] === '[') {
-      const close = trimmed.indexOf('\\]', i + 2);
-      if (close >= 0) {
-        cur += trimmed.slice(i, close + 2);
-        i = close + 2;
+    if (ch === '\\' && trimmed[i + 1] === '\\' && (trimmed[i + 2] === '(' || trimmed[i + 2] === '[')) {
+      const closeChar = trimmed[i + 2] === '(' ? ')' : ']';
+      const end = findInlineEscapedMathEnd(trimmed, i + 3, closeChar, true);
+      if (end > i + 3) {
+        cur += trimmed.slice(i, end + 3);
+        i = end + 3;
         continue;
       }
     }
@@ -1554,12 +1958,17 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
       const closeDelim = mathKind === 'dollar' ? '$$' : '\\]';
       const afterOpen = trimmed.slice(openDelim.length);
 
-      // Single-line form: $$ ... $$ or \[ ... \]
+      // Single-line form: $$ ... $$ or \[ ... \] (any trailing text stays ordinary Markdown)
       const singleCloseIdx = afterOpen.indexOf(closeDelim);
-      if (singleCloseIdx >= 0 && afterOpen.slice(singleCloseIdx + closeDelim.length).trim() === '') {
+      if (singleCloseIdx >= 0) {
         const raw = afterOpen.slice(0, singleCloseIdx).trim();
+        const trailing = afterOpen.slice(singleCloseIdx + closeDelim.length);
         blocks.push({ type: 'math', raw, nodes: latexToMathNodes(raw) });
-        i++;
+        if (trailing.trim()) {
+          lines[i] = trailing.replace(/^[ \t]+/, '');
+        } else {
+          i++;
+        }
         continue;
       }
 
@@ -1573,7 +1982,12 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
         if (closeIdx >= 0) {
           const before = cur.slice(0, closeIdx).trimEnd();
           if (before.trim()) mathLines.push(before);
-          i++;
+          const trailing = cur.slice(closeIdx + closeDelim.length);
+          if (trailing.trim()) {
+            lines[i] = trailing.replace(/^[ \t]+/, '');
+          } else {
+            i++;
+          }
           break;
         }
         mathLines.push(cur);
@@ -1726,7 +2140,7 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
  */
 export function parseMarkdown(source: string): MdBlock[] {
   if (!source) return [];
-  const normalized = source.replace(/\r\n?/g, '\n');
+  const normalized = normalizeMathMarkdown(source.replace(/\r\n?/g, '\n'));
   const lines = normalized.split('\n');
   return parseBlocks(lines, 0);
 }
@@ -1818,4 +2232,488 @@ export function markdownToBlocks(source: string): Block[] {
   const out: Block[] = [];
   collectPlainBlocks(parseMarkdown(source), out);
   return out;
+}
+
+// ---------- AI Math / LaTeX Review & Normalization ----------
+
+const KNOWN_LATEX_COMMANDS = new Set<string>([
+  ...Object.keys(GREEK_LOWER),
+  ...Object.keys(GREEK_UPPER),
+  ...Object.keys(MATH_OPERATORS),
+  ...Object.keys(MATH_IDENT_SYMBOLS),
+  ...Object.keys(BIG_OPERATORS),
+  ...Array.from(NAMED_FUNCTIONS),
+  ...Object.keys(ACCENT_MAP),
+  ...Object.keys(FONT_VARIANTS),
+  ...Array.from(TEXT_COMMANDS),
+  ...Object.keys(SPACE_COMMANDS),
+  ...Array.from(SIZE_COMMANDS),
+  ...Array.from(MATH_WRAPPER_COMMANDS),
+  ...Array.from(IGNORED_COMMANDS),
+  ...Object.keys(X_ARROWS),
+  ...Object.keys(TEXT_LOGOS),
+  'frac', 'dfrac', 'tfrac', 'cfrac', 'binom', 'dbinom', 'tbinom', 'sqrt', 'left', 'right',
+  'begin', 'end', 'operatorname', 'not', 'substack', 'pmod', 'mod', 'bmod', 'color',
+  'textcolor', 'colorbox', 'fcolorbox', 'hspace', 'vspace', 'tag', 'label', 'cancelto',
+  'phantom', 'hphantom', 'vphantom', 'overset', 'underset', 'stackrel', 'ref', 'eqref',
+  'limits', 'nolimits', 'nonumber', 'notag', 'allowbreak', 'nobreak', 'ignorespaces',
+  'middle', 'cline', 'cmidrule', 'multicolumn', 'multirow', 'rule'
+]);
+
+export interface MathAuditResult {
+  ok: boolean;
+  fatal: string[];
+  warnings: string[];
+  issues: string[];
+  normalized: string;
+  changed: boolean;
+}
+
+function scanLatexCommandTokens(raw: string): string[] {
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i] !== '\\') {
+      i++;
+      continue;
+    }
+    const next = raw[i + 1];
+    if (next === '\\') {
+      i += 2;
+      continue;
+    }
+    if (next && /[A-Za-z]/.test(next)) {
+      let j = i + 1;
+      while (j < raw.length && /[A-Za-z]/.test(raw[j])) j++;
+      tokens.push(raw.slice(i + 1, j));
+      i = j;
+      continue;
+    }
+    i += 2;
+  }
+  return tokens;
+}
+
+function auditLatexRaw(raw: string, fatal: Set<string>, warnings: Set<string>): void {
+  if (!raw.trim()) {
+    fatal.add('empty-math');
+    return;
+  }
+  let braceDepth = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '\\' && (raw[i + 1] === '{' || raw[i + 1] === '}')) {
+      i++;
+      continue;
+    }
+    if (ch === '{') braceDepth++;
+    else if (ch === '}') {
+      braceDepth--;
+      if (braceDepth < 0) {
+        fatal.add('unbalanced-braces');
+        break;
+      }
+    }
+  }
+  if (braceDepth !== 0) fatal.add('unbalanced-braces');
+
+  const tokens = scanLatexCommandTokens(raw);
+  let left = 0;
+  let right = 0;
+  const envStack: string[] = [];
+  let envBroken = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const cmd = tokens[i];
+    if (!KNOWN_LATEX_COMMANDS.has(cmd)) warnings.add(`unknown-command:\\${cmd}`);
+    if (cmd === 'left') left++;
+    else if (cmd === 'right') right++;
+    else if (cmd === 'begin' || cmd === 'end') {
+      // Environment name is the next braced group in the source; scan commands list cannot see it,
+      // so parse it from raw separately below.
+    }
+  }
+  if (left !== right) fatal.add('unclosed-left-right');
+
+  const envRe = /\\(begin|end)\{([^}]+)\}/g;
+  let match: RegExpExecArray | null;
+  while ((match = envRe.exec(raw)) !== null) {
+    if (match[1] === 'begin') envStack.push(match[2]);
+    else if (envStack.at(-1) === match[2]) envStack.pop();
+    else {
+      envBroken = true;
+      break;
+    }
+  }
+  if (envBroken || envStack.length > 0) fatal.add('unclosed-environment');
+}
+
+function walkMathAndText(
+  blocks: MdBlock[],
+  onMath: (raw: string) => void,
+  onText: (text: string) => void
+): void {
+  const walkInline = (nodes: MdInline[]) => {
+    for (const node of nodes) {
+      if (node.type === 'math') onMath(node.raw);
+      else if (node.type === 'text') onText(node.text);
+      else if (node.type === 'strong' || node.type === 'em' || node.type === 'del' || node.type === 'link') {
+        walkInline(node.children);
+      }
+    }
+  };
+  for (const block of blocks) {
+    if (block.type === 'math') onMath(block.raw);
+    else if (block.type === 'paragraph' || block.type === 'heading') walkInline(block.children);
+    else if (block.type === 'blockquote') walkMathAndText(block.blocks, onMath, onText);
+    else if (block.type === 'list') {
+      for (const item of block.items) {
+        walkInline(item.children);
+        if (item.blocks) walkMathAndText(item.blocks, onMath, onText);
+      }
+    } else if (block.type === 'table') {
+      for (const h of block.headers) walkInline(h);
+      for (const row of block.rows) for (const cell of row) walkInline(cell);
+    }
+  }
+}
+
+function stripFencedAndBlockMath(markdown: string): { text: string; unclosed: boolean } {
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  let fenceChar = '';
+  let fenceLen = 0;
+  let blockClose = '';
+  let unclosed = false;
+  for (const line of lines) {
+    if (blockClose) {
+      if (line.includes(blockClose)) blockClose = '';
+      out.push('');
+      continue;
+    }
+    const fm = line.match(FENCE_RE);
+    if (fenceChar) {
+      if (fm && fm[1][0] === fenceChar && fm[1].length >= fenceLen && fm[2].trim() === '') fenceChar = '';
+      out.push('');
+      continue;
+    }
+    if (fm) {
+      fenceChar = fm[1][0];
+      fenceLen = fm[1].length;
+      out.push('');
+      continue;
+    }
+    const trimmed = line.trim();
+    if (trimmed.startsWith('$$')) {
+      if (!trimmed.slice(2).includes('$$')) blockClose = '$$';
+      out.push('');
+      continue;
+    }
+    if (trimmed.startsWith('\\[')) {
+      if (!trimmed.slice(2).includes('\\]')) blockClose = '\\]';
+      out.push('');
+      continue;
+    }
+    out.push(line.replace(/`+[^`]*`+/g, ' '));
+  }
+  if (blockClose) unclosed = true;
+  return { text: out.join('\n'), unclosed };
+}
+
+function findInlineMathIssues(text: string): string[] {
+  const issues = new Set<string>();
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '\\') {
+      const next = text[i + 1];
+      if (next === '\\' && (text[i + 2] === '(' || text[i + 2] === '[')) {
+        const close = text[i + 2] === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(text, i + 3, close, true);
+        if (end < 0) issues.add('unclosed-math');
+        i = end < 0 ? i + 3 : end + 3;
+        continue;
+      }
+      if (next === '(' || next === '[') {
+        const close = next === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(text, i + 2, close, false);
+        if (end < 0) issues.add('unclosed-math');
+        i = end < 0 ? i + 2 : end + 2;
+        continue;
+      }
+      if (next && /[A-Za-z]/.test(next)) {
+        let j = i + 1;
+        while (j < text.length && /[A-Za-z]/.test(text[j])) j++;
+        const cmd = text.slice(i + 1, j);
+        if (KNOWN_LATEX_COMMANDS.has(cmd)) issues.add(`raw-latex:\\${cmd}`);
+        i = j;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === '$') {
+      if (text[i + 1] === '$') {
+        const end = findInlineDoubleDollarEnd(text, i + 2);
+        if (end < 0) issues.add('unclosed-math');
+        i = end < 0 ? i + 2 : end + 2;
+        continue;
+      }
+      const end = findInlineDollarEnd(text, i + 1);
+      if (end > i + 1) {
+        i = end + 1;
+        continue;
+      }
+      const lineEnd = text.indexOf('\n', i + 1);
+      const frag = text.slice(i + 1, lineEnd < 0 ? text.length : lineEnd);
+      const initial = frag.match(/^[^\s]+/)?.[0] ?? '';
+      const currencyLike = /^\d+(?:[.,]\d+)?[，。；：,.;:!?]*$/.test(initial);
+      const mathLike = !currencyLike && (/[A-Za-z\\^_{}]/.test(initial) || /^\d+[A-Za-z]/.test(initial));
+      if (mathLike) issues.add('unclosed-math');
+      i++;
+      continue;
+    }
+    i++;
+  }
+  return [...issues];
+}
+
+function skipBalancedGroup(src: string, start: number, open: string, close: string): number {
+  let i = start;
+  let depth = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === open) depth++;
+    else if (ch === close) {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+    i++;
+  }
+  return src.length;
+}
+
+function wrapBareLatexInLine(line: string): string {
+  if (!line.includes('\\')) return line;
+  let out = '';
+  let i = 0;
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === '`') {
+      let ticks = 0;
+      while (line[i + ticks] === '`') ticks++;
+      const close = findClosingBackticks(line, i + ticks, ticks);
+      if (close >= 0) {
+        out += line.slice(i, close + ticks);
+        i = close + ticks;
+        continue;
+      }
+      out += '`'.repeat(ticks);
+      i += ticks;
+      continue;
+    }
+    if (ch === '$') {
+      if (line[i + 1] === '$') {
+        const end = findInlineDoubleDollarEnd(line, i + 2);
+        if (end >= 0) {
+          out += line.slice(i, end + 2);
+          i = end + 2;
+          continue;
+        }
+      } else {
+        const end = findInlineDollarEnd(line, i + 1);
+        if (end > i + 1) {
+          out += line.slice(i, end + 1);
+          i = end + 1;
+          continue;
+        }
+      }
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '\\') {
+      const next = line[i + 1];
+      if (next === '(' || next === '[') {
+        const closeChar = next === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(line, i + 2, closeChar, false);
+        if (end > i + 2) {
+          out += line.slice(i, end + 2);
+          i = end + 2;
+          continue;
+        }
+      }
+      if (next === '\\' && (line[i + 2] === '(' || line[i + 2] === '[')) {
+        const closeChar = line[i + 2] === '(' ? ')' : ']';
+        const end = findInlineEscapedMathEnd(line, i + 3, closeChar, true);
+        if (end > i + 3) {
+          out += line.slice(i, end + 3);
+          i = end + 3;
+          continue;
+        }
+      }
+      const cmdMatch = line.slice(i + 1).match(/^[A-Za-z]+/);
+      if (cmdMatch) {
+        const cmd = cmdMatch[0];
+        let j = i + 1 + cmd.length;
+        if (cmd === 'begin') {
+          const envMatch = line.slice(j).match(/^\s*\{([^}]+)\}/);
+          if (envMatch) {
+            const endToken = `\\end{${envMatch[1]}}`;
+            const endIdx = line.indexOf(endToken, j);
+            if (endIdx >= 0) {
+              const stop = endIdx + endToken.length;
+              out += '$' + line.slice(i, stop) + '$';
+              i = stop;
+              continue;
+            }
+          }
+        }
+        if (KNOWN_LATEX_COMMANDS.has(cmd) && cmd !== 'begin' && cmd !== 'end') {
+          if (line[j] === '*') j++;
+          for (;;) {
+            if (line[j] === '{') {
+              j = skipBalancedGroup(line, j, '{', '}');
+              continue;
+            }
+            if (line[j] === '[') {
+              j = skipBalancedGroup(line, j, '[', ']');
+              continue;
+            }
+            if (line[j] === '^' || line[j] === '_') {
+              j++;
+              if (line[j] === '{') j = skipBalancedGroup(line, j, '{', '}');
+              else if (j < line.length) j++;
+              continue;
+            }
+            if (line[j] === "'") {
+              while (line[j] === "'") j++;
+              continue;
+            }
+            break;
+          }
+          out += '$' + line.slice(i, j) + '$';
+          i = j;
+          continue;
+        }
+      }
+      out += ch;
+      i++;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/** Normalizes obvious bare LaTeX blocks/delimiters before Markdown + MathML rendering. */
+export function normalizeMathMarkdown(markdown: string): string {
+  const source = markdown.replace(/＄/g, '$');
+  const lines = source.split('\n');
+  const out: string[] = [];
+  let fenceChar = '';
+  let fenceLen = 0;
+  let blockClose = '';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (blockClose) {
+      out.push(line);
+      if (line.includes(blockClose)) blockClose = '';
+      continue;
+    }
+    const fm = line.match(FENCE_RE);
+    if (fenceChar) {
+      if (fm && fm[1][0] === fenceChar && fm[1].length >= fenceLen && fm[2].trim() === '') {
+        fenceChar = '';
+      }
+      out.push(line);
+      continue;
+    }
+    if (fm) {
+      fenceChar = fm[1][0];
+      fenceLen = fm[1].length;
+      out.push(line);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (trimmed.startsWith('$$')) {
+      if (!trimmed.slice(2).includes('$$')) blockClose = '$$';
+      out.push(line);
+      continue;
+    }
+    if (trimmed.startsWith('\\[')) {
+      if (!trimmed.slice(2).includes('\\]')) blockClose = '\\]';
+      out.push(line);
+      continue;
+    }
+    if (trimmed.startsWith('\\begin{')) {
+      const env = trimmed.match(/^\\begin\{([^}]+)\}/)?.[1];
+      if (env) {
+        const endToken = `\\end{${env}}`;
+        let endIdx = trimmed.includes(endToken) ? i : -1;
+        if (endIdx < 0) {
+          for (let j = i + 1; j < lines.length; j++) {
+            if (lines[j].includes(endToken)) {
+              endIdx = j;
+              break;
+            }
+          }
+        }
+        if (endIdx >= 0) {
+          out.push('$$');
+          for (let k = i; k <= endIdx; k++) out.push(lines[k]);
+          out.push('$$');
+          i = endIdx;
+          continue;
+        }
+      }
+    }
+    const bare = trimmed.match(/^\\([A-Za-z]+)/);
+    if (bare && KNOWN_LATEX_COMMANDS.has(bare[1]) && !trimmed.includes('$') && !/[。！？；，]/.test(trimmed)) {
+      out.push('$$');
+      out.push(trimmed);
+      out.push('$$');
+      continue;
+    }
+    out.push(wrapBareLatexInLine(line));
+  }
+  return out.join('\n');
+}
+
+/** Audits math/LaTeX rendering safety and returns locally normalized Markdown. */
+export function auditMathMarkdown(markdown: string): MathAuditResult {
+  const normalized = normalizeMathMarkdown(markdown);
+  const fatal = new Set<string>();
+  const warnings = new Set<string>();
+  try {
+    const blocks = parseMarkdown(normalized);
+    walkMathAndText(
+      blocks,
+      (raw) => auditLatexRaw(raw, fatal, warnings),
+      (text) => {
+        for (const cmd of scanLatexCommandTokens(text)) {
+          if (KNOWN_LATEX_COMMANDS.has(cmd)) fatal.add(`raw-latex:\\${cmd}`);
+        }
+      }
+    );
+  } catch {
+    fatal.add('parse-error');
+  }
+  const stripped = stripFencedAndBlockMath(normalized);
+  if (stripped.unclosed) fatal.add('unclosed-math');
+  for (const issue of findInlineMathIssues(stripped.text)) fatal.add(issue);
+  const fatalList = [...fatal];
+  const warningList = [...warnings].filter((w) => !fatal.has(w));
+  return {
+    ok: fatalList.length === 0,
+    fatal: fatalList,
+    warnings: warningList,
+    issues: [...fatalList, ...warningList],
+    normalized,
+    changed: normalized !== markdown
+  };
 }

@@ -1,4 +1,5 @@
 import { aiConfigured, complete, getAiSettings, parseAiJson } from './ai';
+import { reviewTextLocally } from './ai-review';
 import { db } from './db';
 import type { ScopedDiagnosticSession, ScopedMockExam } from './exam-practice';
 import { questionPool } from './exam-practice/scope';
@@ -557,7 +558,7 @@ export function parseAiQuestions(
     if (!prompt || !answer) continue;
 
     const options = type === 'choice' && Array.isArray(rec.options)
-      ? rec.options.filter((o): o is string => typeof o === 'string' && Boolean(o.trim())).map((o) => o.trim())
+      ? rec.options.filter((o): o is string => typeof o === 'string' && Boolean(o.trim())).map((o) => reviewTextLocally(o.trim()).text)
       : undefined;
     if (type === 'choice' && (!options || options.length < 2)) continue;
 
@@ -571,10 +572,12 @@ export function parseAiQuestions(
       articleId: defaultArticleId,
       knowledgePointId: kpId,
       type,
-      prompt,
+      prompt: reviewTextLocally(prompt).text,
       options,
-      answer,
-      explanation: typeof rec.explanation === 'string' && rec.explanation.trim() ? rec.explanation.trim() : undefined,
+      answer: reviewTextLocally(answer).text,
+      explanation: typeof rec.explanation === 'string' && rec.explanation.trim()
+        ? reviewTextLocally(rec.explanation.trim()).text
+        : undefined,
       difficulty: clampDifficulty(typeof rec.difficulty === 'number' ? rec.difficulty : 3),
       tags: Array.isArray(rec.tags)
         ? rec.tags.filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).map((t) => t.trim())

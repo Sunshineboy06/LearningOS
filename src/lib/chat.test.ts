@@ -177,10 +177,8 @@ describe('read-and-ask streaming chat & flashcard conversion (R5)', () => {
       expect(reply.citations).toHaveLength(1);
       expect(reply.citations?.[0].page).toBe(4);
       expect(reply.model).toBe('gpt-chat-test');
-      expect(streamed).toEqual([
-        '根据第 4 页原文 [1]，',
-        '根据第 4 页原文 [1]，孤立系统的总熵永不减少。'
-      ]);
+      // Answers are buffered, reviewed and emitted once as the final text.
+      expect(streamed).toEqual(['根据第 4 页原文 [1]，孤立系统的总熵永不减少。']);
 
       // Confirm retrieved citation and confirmed memory were injected into prompt
       const requestBody = String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body ?? '');

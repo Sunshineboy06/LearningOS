@@ -487,4 +487,28 @@ describe('ReadingHomeView', () => {
     expect(created?.readingNamespace).toBe('reading');
     expect(onOpenArticle.mock.calls[0][0]).toBe(created?.id);
   });
+
+  it('imports pasted text from the English folder into the English namespace', async () => {
+    const onOpenArticle = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', initialFolder: 'english', onOpenArticle }
+    });
+    flushSync();
+
+    const form = document.querySelector('form[aria-label="导入阅读资料"]') as HTMLFormElement;
+    expect(form).toBeTruthy();
+    setInput(
+      document.querySelector('#reading-quick-import') as HTMLInputElement,
+      'Memory helps learning through retrieval practice.'
+    );
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+
+    const imported = await listReadingArticles('english');
+    const created = imported.find((article) => article.title.includes('Memory helps learning'));
+    expect(created).toBeTruthy();
+    expect(created?.readingNamespace).toBe('english');
+    expect(created?.role).toBe('english-reading');
+  });
 });

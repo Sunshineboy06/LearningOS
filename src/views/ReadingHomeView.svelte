@@ -103,12 +103,20 @@
   let folder = $state<string | null>(
     untrack(() => normalizeFolder(initialFolder)) ?? folderFromHash()
   );
+  let importNamespace = $state<'reading' | 'english'>(
+    untrack(() => normalizeFolder(initialFolder) ?? folderFromHash()) === 'english' ? 'english' : 'reading'
+  );
 
   function setTab(next: ReadingHomeTab) {
     if (tab === next && folder === null) return;
     tab = next;
     folder = null;
     onTabChange?.(next);
+  }
+
+  function openImport() {
+    importNamespace = folder === 'english' ? 'english' : 'reading';
+    setTab('import');
   }
 
   function setFolder(next: string | null) {
@@ -201,7 +209,7 @@
       <button
         type="button"
         class="btn btn-sm btn-primary rh-import-btn"
-        onclick={() => setTab('import')}
+        onclick={() => openImport()}
       >
         <Icon name="upload" size={14} />添加资料
       </button>
@@ -227,7 +235,7 @@
           aria-controls={`rh-panel-${item.id}`}
           tabindex={tab === item.id ? 0 : -1}
           data-tab={item.id}
-          onclick={() => setTab(item.id)}
+          onclick={() => (item.id === 'import' ? openImport() : setTab(item.id))}
         >
           <Icon name={item.icon} size={15} />
           <span>{item.label}</span>
@@ -256,7 +264,7 @@
     >
       <ReadingShelf
         onOpenArticle={onOpenArticle}
-        onGoImport={() => setTab('import')}
+        onGoImport={() => openImport()}
         onGoDiscover={() => setTab('discover')}
         onPreloadReader={onPreloadReader}
         initialFolder={folder}
@@ -282,6 +290,7 @@
       data-panel="import"
     >
       <ReadingImport
+        namespace={importNamespace}
         onOpenArticle={onOpenArticle}
         onGoSettings={onGoSettings}
         onPreloadSettings={onPreloadSettings}

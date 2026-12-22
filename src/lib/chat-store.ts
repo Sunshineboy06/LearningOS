@@ -1,5 +1,6 @@
 import { resolveTierProvider } from './model-tiers';
 import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage } from './ai';
+import { AI_REVIEW_PROMPT, reviewGeneratedText } from './ai-review';
 import { isProviderUsable } from './gateway';
 import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
@@ -1385,6 +1386,21 @@ export async function sendChatMessageStream(
       ...(meta?.firstTokenMs !== undefined ? { firstTokenMs: meta.firstTokenMs } : {})
     };
   };
+  const repairReview = async (text: string, issues: string[]) => streamComplete(settings, [
+    { role: 'system', content: `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}` },
+    { role: 'user', content: text }
+  ], {
+    feature: 'chat', spaceId, articleId, providerId, signal: params.signal,
+    temperature: 0.1, maxTokens: 4096
+  });
+  const reviewReply = async (text: string) => {
+    const reviewed = await reviewGeneratedText(text, { signal: params.signal, repair: repairReview });
+    let final = reviewed.text || text;
+    if (!reviewed.ok) {
+      final = final.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
+    }
+    return final;
+  };
 
   let iceActions: string[] = [];
   let reply: string;
@@ -1534,6 +1550,7 @@ export async function sendChatMessageStream(
       },
       outlinePreview: activePlan ? base?.markdown.slice(0, 3500) : undefined,
       answer,
+      review: repairReview,
       onDelta: trackDelta,
       onToolEvent: params.onToolEvent
     });
@@ -1543,8 +1560,10 @@ export async function sendChatMessageStream(
     turnMetrics = { ...agentOutput.metrics, contextCompressed };
   } else {
     const startedDirect = Date.now();
-    const out = await answer('');
-    reply = out.text;
+    // Keep partial text internally for cancellation/error recovery, but only emit the reviewed reply.
+    const out = await answer('', [], (_delta, full) => { latestFull = full; });
+    reply = await reviewReply(out.text);
+    trackDelta(reply, reply);
     turnMetrics = {
       sessionId: session.id,
       ...(out.firstTokenMs !== undefined ? { firstOutputMs: out.firstTokenMs } : {}),

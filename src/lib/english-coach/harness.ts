@@ -1,4 +1,5 @@
-import type { AiMessage } from '../ai';
+import { streamComplete, type AiMessage } from '../ai';
+import { AI_REVIEW_PROMPT, reviewGeneratedText } from '../ai-review';
 import { IceRuntime } from '../ice/runtime';
 import { fail } from '../ice/manifest';
 import type { IceToolCall, IceToolResult } from '../types';
@@ -332,7 +333,7 @@ export async function sendEnglishCoachMessage(
     return {ok:true,data:{trace,outputs:toolState.readOnlyOutputs.slice(before)}};
   };
   for await (const frame of runtime.rounds(provider,messages,MAX_HARNESS_STEPS,{
-    maxTokens:1600,feature:'other',tier:'strong',providerId:provider.id,onDelta:context?.onDelta
+    maxTokens:1600,feature:'other',tier:'strong',providerId:provider.id
   })) {
     const {step,error} = frame;
     if (error) {
@@ -504,7 +505,29 @@ export async function sendEnglishCoachMessage(
     };
   }
 
-  const finalText = finalReply.trim() || FALLBACK_REPLY;
+  let finalText = finalReply.trim() || FALLBACK_REPLY;
+  try {
+    const reviewed = await reviewGeneratedText(finalText, {
+      signal: context?.signal,
+      repair: async (text, issues) => streamComplete(provider, [
+        { role: 'system', content: `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}` },
+        { role: 'user', content: text }
+      ], {
+        signal: context?.signal,
+        feature: 'other',
+        providerId: provider.id,
+        maxTokens: 4096,
+        temperature: 0.1
+      })
+    });
+    finalText = reviewed.text.trim() || finalText;
+  } catch (error) {
+    if (context?.signal?.aborted) return { detail: toolState.detail, reply: '', stale: true };
+    throw error;
+  }
+  if (context?.signal?.aborted) return { detail: toolState.detail, reply: '', stale: true };
+  context?.onDelta?.(finalText, finalText);
+  context?.onIceEvent?.({ type: 'delta', delta: finalText });
   const committed = await appendCoachMessages(sessionId, cleanText, finalText, {
     expectedTurnSeq,
     toolCalls: toolState.traces,

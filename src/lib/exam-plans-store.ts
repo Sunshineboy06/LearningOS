@@ -7,6 +7,7 @@ import { examScopeKey, normalizePlan, scopeLessons } from './exam-scope';
 import { active, findActive, localDate } from './study-utils';
 import { changeTrash } from './study-trash';
 import { askLong, compose } from './study-ai';
+import { reviewGeneratedText } from './ai-review';
 import { getSpaceWeakPoints } from './knowledge';
 import { createArticle, updateArticleMeta } from './articles';
 import {
@@ -434,31 +435,28 @@ async function generateSheet(
       }
       const cleaned = cleanOutlineOutput(result.text);
       if (!cleaned) throw new Error('模型未返回考点梳理内容，请重试');
-      let review = repairOutlineText(cleaned);
-      markdown = review.text;
-      // 复核：检测到任何乱码迹象时，让模型只修复乱码后再检查一次；仍不可修复则退回本地梳理。
-      if (review.needsReview) {
-        let repaired = '';
-        try {
-          const fix = await askLong('strong', 'exam_prep', OUTLINE_REPAIR_PROMPT, markdown, {
-            signal: opts.signal,
-            ...(aiSpaceId ? { spaceId: aiSpaceId } : {})
-          }, 4, boundProvider);
-          repaired = cleanOutlineOutput(fix.text);
-        } catch (error) {
-          if (opts.signal?.aborted) throw error;
+      // 审核：先做本地乱码与公式解析检查；仍有问题时让模型只修复乱码/公式，再复核一次。
+      const review = await reviewGeneratedText(cleaned, {
+        signal: opts.signal,
+        repair: async (text, issues) => {
+          const fix = await askLong(
+            'strong',
+            'exam_prep',
+            `${OUTLINE_REPAIR_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}`,
+            text,
+            { signal: opts.signal, ...(aiSpaceId ? { spaceId: aiSpaceId } : {}) },
+            4,
+            boundProvider
+          );
+          return cleanOutlineOutput(fix.text);
         }
-        if (repaired) {
-          const after = repairOutlineText(repaired);
-          review = after;
-          markdown = after.text;
-        }
-        if (review.needsReview) {
-          if (revision) throw new Error('新版考点存在乱码，已保留原版，请重试。');
-          const localCheck = repairOutlineText(local.markdown);
-          markdown = localCheck.text;
-          origin = 'local';
-        }
+      });
+      markdown = cleanOutlineOutput(review.text);
+      if (!review.ok) {
+        if (revision) throw new Error('新版考点存在乱码或公式排版问题，已保留原版，请重试。');
+        const localCheck = repairOutlineText(local.markdown);
+        markdown = cleanOutlineOutput(localCheck.text);
+        origin = 'local';
       }
     } else {
       const localCheck = repairOutlineText(local.markdown);
@@ -558,7 +556,7 @@ async function generateSheet(
   const prompt = { night_before: '按课堂顺序列出未掌握错题、未解提问和薄弱点的复习清单',
     morning: '只列出公式、定义和易错点，不超过 500 字、10 行', review_pdf: '按章节整理完整讲义，保留已确认课堂笔记和推导' };
   const local = lines.join(morning ? '\n' : '\n\n');
-  const markdown = await compose('strong', 'exam_prep', prompt[kind] + '，输出中文 Markdown 和 LaTeX。', local,
+  const markdown = await compose('strong', 'exam_prep', prompt[kind] + '，版式自由，清晰易读即可；数学公式请用规范 LaTeX 排版，确保公式正确渲染、不乱码。', local,
     { ...opts, spaceId: plan.spaceIds[0] });
   const sheet: ExamSheet = { id: crypto.randomUUID(), planId, kind, title, markdown, sources, origin, createdAt: Date.now() };
   await db.examSheets.add(sheet);

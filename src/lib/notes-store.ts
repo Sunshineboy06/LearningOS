@@ -16,6 +16,7 @@ import { insertNote } from './note-storage';
 import { changeTrash } from './study-trash';
 import { textSimilarity } from './memory';
 import { ask, compose, parseResult } from './study-ai';
+import { reviewTextLocally } from './ai-review';
 import { resolveTierProvider } from './model-tiers';
 
 /** Newest first. */
@@ -111,8 +112,9 @@ export async function proposeFromDigest(digestId: string, signal?: AbortSignal):
     if (!s || typeof s.appendMarkdown !== 'string' || !s.appendMarkdown.trim()) continue;
     const target = candidates.find(c => c.id === s.noteId);
     if (s.noteId && !target) continue;
-    rows.push({ id: crypto.randomUUID(), title: target?.title ?? (typeof s.title === 'string' ? s.title : digest.title),
-      noteId: target?.id, appendMarkdown: s.appendMarkdown, fromNoteId: digestId,
+    const appendMarkdown = reviewTextLocally(s.appendMarkdown).text;
+    const title = typeof s.title === 'string' ? reviewTextLocally(s.title).text : (target?.title ?? digest.title);
+    rows.push({ id: crypto.randomUUID(), title, noteId: target?.id, appendMarkdown, fromNoteId: digestId,
       sources: [{ type: 'note', id: digestId, label: digest.title }], status: 'pending', createdAt: Date.now() });
   }
   const fresh = await db.transaction('rw', db.noteProposals, async () => {

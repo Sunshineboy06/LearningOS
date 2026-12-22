@@ -1,4 +1,5 @@
 import { abortIfNeeded, type AiMessage } from '../ai';
+import { reviewGeneratedText } from '../ai-review';
 import {
   AiError,
   type AgentStudyTool,
@@ -16,7 +17,7 @@ function toUiEventTool(tool: AgentStudyTool): StudyTool {
   return tool;
 }
 import { AgentAuthorizationError, AgentPolicyError, sanitizeToolError, validateToolArgs } from './policy';
-import { parseControlMessage, shouldBufferControlPrefix } from './protocol';
+import { parseControlMessage } from './protocol';
 import { buildAgentToolPrompt, STUDY_TOOLS } from './registry';
 import {
   allowedToolsForContext,
@@ -36,6 +37,7 @@ export interface AgentLoopParams {
   ctx: StudyToolHostContext;
   outlinePreview?: string;
   answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
+  review?: (text: string, issues: string[]) => Promise<string>;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }
@@ -198,14 +200,10 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
             searchedQueries
           });
 
-      let sent = 0;
+      // Buffer the answer; only the proofread final reply is emitted to the UI.
       modelCalls++;
       const stepTranscript = compactTranscriptForContext(transcript);
-      const answerOut = await params.answer(instruction, stepTranscript, (_, full) => {
-        if (!forceFinalAnswer && shouldBufferControlPrefix(full)) return;
-        emitDelta(full.slice(sent), full);
-        sent = full.length;
-      });
+      const answerOut = await params.answer(instruction, stepTranscript, () => {});
       abortIfNeeded(ctx.signal);
       const rawReply = typeof answerOut === 'string' ? answerOut : answerOut.text;
       if (firstOutputMs === undefined && typeof answerOut !== 'string' && answerOut.firstTokenMs !== undefined) {
@@ -221,8 +219,14 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
 
       const parsed = parseControlMessage(rawReply);
       if (parsed.kind === 'text') {
+        const reviewed = await reviewGeneratedText(rawReply, { signal: ctx.signal, repair: params.review });
+        let finalReply = reviewed.text || rawReply;
+        if (!reviewed.ok) {
+          finalReply = finalReply.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
+        }
+        emitDelta(finalReply, finalReply);
         return {
-          reply: rawReply,
+          reply: finalReply,
           studyResults: persistedResults,
           ...(examSheetId ? { examSheetId } : {}),
           metrics: buildMetrics()

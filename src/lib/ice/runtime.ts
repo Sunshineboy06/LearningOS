@@ -85,7 +85,7 @@ export class IceRuntime {
         this.options.onEvent?.({ type: 'thinking' });
         const parts = new Map<number, Native>();
         let text = '';
-        let visible = false;
+        let receivedText = false;
         const request = async () => {
           this.metrics.requests++;
           return streamComplete(provider, messages, {
@@ -99,11 +99,9 @@ export class IceRuntime {
               }
               if (parts.size && finishReason === 'length') throw new Error('工具输出被截断');
             },
-            onDelta: (delta, full) => {
-              if (!step) options.onDelta?.(delta, full);
-              if (!visible && (!full.trim() || ['{', '[', '`'].includes(full.trimStart()[0]))) return;
-              this.options.onEvent?.({ type: 'delta', delta: visible ? delta : full });
-              visible = true;
+            // Final text is buffered for review; it must not be emitted before proofreading.
+            onDelta: (_delta, full) => {
+              if (full.trim()) receivedText = true;
             }
           });
         };
@@ -111,7 +109,7 @@ export class IceRuntime {
           try { text = await request(); }
           catch (e) {
             const status = (e as { status?: number; })?.status;
-            if (parts.size || visible || this.options.signal?.aborted) throw e;
+            if (parts.size || receivedText || this.options.signal?.aborted) throw e;
             if (this.native && [400, 404, 415, 422, 501].includes(status ?? 0)) switchToCompatibility();
             else if (this.mode === 'coach' || ![502, 503, 504].includes(status ?? 0)) throw e;
             // Only retry the failed model request. Never repeat an executed tool batch.

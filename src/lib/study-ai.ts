@@ -1,4 +1,5 @@
 import { streamComplete, streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from './ai';
+import { AI_REVIEW_PROMPT, reviewGeneratedText } from './ai-review';
 import { isProviderUsable } from './gateway';
 import { resolveTierProvider } from './model-tiers';
 import { AiError, type AiFeatureKind, type AiSettings, type ModelTier } from './types';
@@ -58,7 +59,25 @@ export async function compose(tier: ModelTier, feature: AiFeatureKind, prompt: s
     return local;
   }
   const { signal, onDelta, spaceId } = opts;
-  return (await ask(tier, feature, prompt, local, { signal, onDelta, spaceId })).text;
+  // Buffer generation and only emit the reviewed text; never stream raw model output to the UI.
+  const raw = (await ask(tier, feature, prompt, local, { signal, spaceId })).text;
+  const reviewed = await reviewGeneratedText(raw, {
+    signal,
+    repair: async (text, issues) => {
+      const fix = await askLong(
+        tier,
+        feature,
+        `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}`,
+        text,
+        { signal, spaceId },
+        4
+      );
+      return fix.text;
+    }
+  });
+  const finalText = reviewed.text || raw;
+  onDelta?.(finalText, finalText);
+  return finalText;
 }
 
 /** Joins a length-truncated part and its continuation without merging Markdown block boundaries. */

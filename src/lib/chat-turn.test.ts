@@ -56,6 +56,24 @@ function makePartialFailureResponse(partial: string): Response {
   });
 }
 
+function makeAbortAfterPartialResponse(partial: string, abort: AbortController): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(sseDeltaLine(partial)));
+      setTimeout(() => {
+        abort.abort();
+        controller.enqueue(encoder.encode(sseDeltaLine('不应交付给界面')));
+        controller.close();
+      }, 10);
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' }
+  });
+}
+
 function stubSse(chunks: string[]): void {
   vi.stubGlobal('fetch', vi.fn(async () => makeSseResponse(chunks)));
 }
@@ -185,7 +203,8 @@ describe('stable turns, context snapshot and partial persistence', () => {
       onDelta: (_delta, full) => streamed.push(full)
     });
 
-    expect(streamed).toEqual(['完整', '完整回答']);
+    // Reviewed final text is emitted once, never raw pre-review chunks.
+    expect(streamed).toEqual(['完整回答']);
     const messages = await listChatMessages(session.id);
     expect(messages).toHaveLength(2);
     const [user, assistant] = messages;
@@ -217,7 +236,7 @@ describe('stable turns, context snapshot and partial persistence', () => {
       originContext: { route: '#/ice', title: 'Ice 浮窗' }
     });
     const abort = new AbortController();
-    stubSse(['已经生成的部分']);
+    vi.stubGlobal('fetch', vi.fn(async () => makeAbortAfterPartialResponse('已经生成的部分', abort)));
     let caught: unknown;
     try {
       await sendChatMessageStream({
@@ -226,10 +245,7 @@ describe('stable turns, context snapshot and partial persistence', () => {
         sourceMode: 'chat',
         turnId: 'turn-abort',
         contextSnapshot: { route: '#/ice', title: 'Ice 浮窗' },
-        signal: abort.signal,
-        onDelta: () => {
-          if (!abort.signal.aborted) abort.abort();
-        }
+        signal: abort.signal
       });
     } catch (error) {
       caught = error;
@@ -311,10 +327,32 @@ describe('stable turns, context snapshot and partial persistence', () => {
       .toBe(false);
   });
 
+  it('reviews direct chat replies before emitting and persisting them', async () => {
+    const session = await createChatSession({ origin: 'ice' });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(makeSseResponse(['结果是 \\frac{1}{2} \uFFFD']))
+      .mockResolvedValueOnce(Response.json({
+        choices: [{ message: { content: '结果是 $\\frac{1}{2}$' }, finish_reason: 'stop' }]
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    const streamed: string[] = [];
+    const reply = await sendChatMessageStream({
+      sessionId: session.id,
+      content: '算一下',
+      sourceMode: 'chat',
+      onDelta: (_delta, full) => streamed.push(full)
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(reply.content).toBe('结果是 $\\frac{1}{2}$');
+    expect(streamed).toEqual(['结果是 $\\frac{1}{2}$']);
+    const assistant = (await listChatMessages(session.id)).find((message) => message.role === 'assistant');
+    expect(assistant?.content).toBe('结果是 $\\frac{1}{2}$');
+  });
+
   it('never masks the original error when saving partial text fails', async () => {
     const session = await createChatSession({ origin: 'ice' });
-    stubSse(['将被丢弃的部分']);
     const abort = new AbortController();
+    vi.stubGlobal('fetch', vi.fn(async () => makeAbortAfterPartialResponse('将被丢弃的部分', abort)));
     const originalAdd = db.chatMessages.add.bind(db.chatMessages);
     vi.spyOn(db.chatMessages, 'add').mockImplementation(((message: ChatMessage, key?: string) => {
       if (message.role === 'assistant') {
@@ -328,10 +366,7 @@ describe('stable turns, context snapshot and partial persistence', () => {
       content: '部分正文不能拖垮原始错误',
       sourceMode: 'chat',
       turnId: 'turn-partial-save-fail',
-      signal: abort.signal,
-      onDelta: () => {
-        if (!abort.signal.aborted) abort.abort();
-      }
+      signal: abort.signal
     })).rejects.toMatchObject({ code: 'aborted' });
     const messages = await listChatMessages(session.id);
     expect(messages).toHaveLength(1);

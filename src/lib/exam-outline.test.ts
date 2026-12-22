@@ -225,6 +225,9 @@ describe('outline generation, style reuse and course material', () => {
     expect(firstSystem).toContain('排版与公式要求');
     expect(firstSystem).toContain('规范 LaTeX 排版');
     expect(firstSystem).toContain('行内公式用 $...$');
+    expect(firstSystem).not.toContain('只输出中文');
+    expect(firstSystem).not.toContain('不要用代码围栏');
+    expect(firstSystem).not.toContain('使用 Markdown 多级标题');
     expect(firstSystem).not.toContain('必须严格保留下面六个二级标题');
     const firstInput = calls[0].messages[1].content;
     expect(firstInput).toContain('高数讲义');
@@ -422,6 +425,46 @@ describe('outline generation, style reuse and course material', () => {
     expect(calls).toHaveLength(1);
     expect(sheet.origin).toBe('ai');
     expect(sheet.markdown).toContain('文档标题');
+  });
+
+  it('reviews broken LaTeX formulas in AI outlines before saving', async () => {
+    const { plan } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse(calls.length === 1
+        ? '# 高数期末\n\n- 公式 $\\badcommand{x}$ 写坏了'
+        : '# 高数期末\n\n- 公式 $\\sqrt{x}$ 正常');
+    }));
+
+    const sheet = await generateExamSheet(plan.id, 'outline');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].messages[0].content).toContain('审核');
+    expect(sheet.origin).toBe('ai');
+    expect(sheet.markdown).toContain('$\\sqrt{x}$');
+    expect(sheet.markdown).not.toContain('\\badcommand');
+  });
+
+  it('reviews garbled AI output for other exam sheets before saving', async () => {
+    const { plan } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse(calls.length === 1
+        ? '## 考前一晚\n- 公式 \uFFFD\uFFFD 乱码'
+        : '## 考前一晚\n- 公式 $\\lim_{x\\to a} f(x)=L$ 正常');
+    }));
+
+    const sheet = await generateExamSheet(plan.id, 'night_before');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].messages[0].content).toContain('审核');
+    expect(sheet.origin).toBe('ai');
+    expect(sheet.markdown).toContain('$\\lim_{x\\to a} f(x)=L$');
+    expect(sheet.markdown).not.toContain('\uFFFD');
+    expect((calls[0].messages[0].content)).toContain('版式自由');
+    expect(calls[0].messages[0].content).not.toContain('输出中文 Markdown 和 LaTeX');
   });
 
   it('falls back to the local outline when garbled AI output stays unrepairable', async () => {

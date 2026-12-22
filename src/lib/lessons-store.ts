@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { active, findActive, patchActive, localDate, sha256Hex } from './study-utils';
 import { ask, compose, imageUrl } from './study-ai';
+import { reviewTextLocally } from './ai-review';
 import { captureDate, recognition, rebaseSpans, subtitles } from './lesson-media';
 import { changeTrash, releaseObject } from './study-trash';
 import { db, storeBinary } from './db';
@@ -225,7 +226,7 @@ export async function processLessonAsset(assetId: string, signal?: AbortSignal):
       asset.name, { signal, spaceId: asset.spaceId }, [await imageUrl(blob)]);
     const latest = await findActive(db.lessonAssets, assetId);
     if (latest?.verified || latest?.recognizedMarkdown !== asset.recognizedMarkdown) return await set({ processState: 'done' });
-    return await set({ ...recognition(result.text), processState: 'done' });
+    return await set({ ...recognition(reviewTextLocally(result.text).text), processState: 'done' });
   } catch (error) {
     await set({ processState: 'failed', processError: error instanceof Error ? error.message : '识别失败' });
     throw error;

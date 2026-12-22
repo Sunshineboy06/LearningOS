@@ -1,4 +1,5 @@
 import type { Block, ExamPlan, ExamScope, Inquiry, Lesson, LessonMark, NoteSource } from './types';
+import { reviewTextLocally } from './ai-review';
 import { repairGarbledText } from './text-garble';
 
 /** Marks the material written back by 考点梳理 so it is never fed back into the next outline. */
@@ -32,8 +33,8 @@ export interface OutlineMaterialInput {
   blocks: Block[];
 }
 
-const OUTLINE_GROUNDING = `请按章节或资料主题梳理考点，只输出中文 Markdown 和 LaTeX，不要用代码围栏，不要写开场白、解释或结尾说明。
-排版与公式要求：结构清晰、层次分明，使用 Markdown 多级标题、加粗、列表或表格组织内容；数学公式必须用规范 LaTeX 排版——行内公式用 $...$，独立公式用 $$...$$（或 \\[...\\]），正确保留上下标、分式、根号、极限、积分、矩阵等；不能把公式写成纯文本、残缺文本或省略公式；定义、定理的条件、推导步骤和结论要写完整、可读。
+const OUTLINE_GROUNDING = `请按章节或资料主题梳理考点。输出格式、版式、结构和表达方式完全由你自由决定，可以使用任何清晰易读的格式，不要套固定模板。
+排版与公式要求：排版清晰、层次分明即可；数学公式必须用规范 LaTeX 排版——行内公式用 $...$（也可用 \\(...\\)），独立公式用 $$...$$（或 \\[...\\]），也可以使用 Markdown、表格、列表或其他你觉得合适的格式；正确保留上下标、分式、根号、极限、积分、矩阵等；不能把公式写成纯文本、残缺文本、原始命令或省略公式；定义、定理的条件、推导步骤和结论要写完整、可读。
 资料可能只有教材、讲义或阅读材料而没有试卷；没有试卷或明确依据时不要推断题型、分值、高频或考试重点，也不要编造资料里没有的章节或结论。内容必须来自给定资料、课堂笔记和已有记录；资料没写的写“资料未提供”。
 若资料中含有乱码或无法识别的异常字符，请结合上下文改写成规范中文，绝不照抄乱码、替换符或编码错误字符。
 内容较多时一直写完整，不要省略、不要写“略”或“其余同上”；考点要具体、可复习，不要用空泛套话。`;
@@ -62,14 +63,14 @@ export function cleanOutlineOutput(text: string): string {
     .trim();
 }
 
-export const OUTLINE_REPAIR_PROMPT = `你是文本校对助手。下面是一份《考点梳理》Markdown，其中可能混入了乱码字符（例如 U+FFFD 替换符、锛、銆、鈥、锟斤拷、Ã、Â、â€ 等编码错误，或无法识别的异常字符）。
-请复核全文并只修复乱码：不要改写或删减正常内容，不要改变章节结构、表格、清单和 LaTeX 公式；无法确定原意时按上下文补全合理文字。
-只输出修复后的完整 Markdown，不要代码围栏，不要开场白或解释。`;
+export const OUTLINE_REPAIR_PROMPT = `你是文本校对与审核助手。下面是一份 AI 生成的文本，其中可能混入了乱码字符（例如 U+FFFD 替换符、锛、銆、鈥、锟斤拷、Ã、Â、â€ 等编码错误，或无法识别的异常字符），也可能存在 LaTeX / 数学公式语法、定界符、上下标、环境配对或排版错误。
+请复核全文并只修复乱码和有问题的公式/排版：不要改写或删减正常内容，不要改变章节结构、表格、清单、语言、版式或风格，不要施加任何额外的输出格式限制；无法确定原意时按上下文补全合理文字；数学公式必须能被正确解析和渲染，不能残留原始 LaTeX 命令或乱码。
+请完整输出校对后的全文，不要添加开场白或解释。`;
 
-/** Local post-check for generated outline text: repairs confident mojibake and flags anything left. */
+/** Local post-check for generated outline text: repairs confident mojibake/math syntax and flags fatal issues. */
 export function repairOutlineText(text: string): { text: string; needsReview: boolean } {
-  const check = repairGarbledText(text);
-  return { text: check.text, needsReview: check.remaining };
+  const review = reviewTextLocally(text);
+  return { text: review.text, needsReview: !review.ok };
 }
 
 /** Repairs and strips unreadable characters from source text before sending it to the model. */

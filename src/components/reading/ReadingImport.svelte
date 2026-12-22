@@ -15,6 +15,7 @@
     onPreloadSettings?: () => void;
     onGoReview?: () => void;
     onPreloadReview?: () => void;
+    namespace?: 'reading' | 'english';
   }
 
   let {
@@ -22,7 +23,8 @@
     onGoSettings,
     onPreloadSettings,
     onGoReview,
-    onPreloadReview
+    onPreloadReview,
+    namespace = 'reading'
   }: Props = $props();
 
   let quickInput = $state('');
@@ -60,7 +62,7 @@
       title: title.trim() || firstLine || '未命名资料',
       kind: 'text',
       blocks,
-      readingNamespace: 'reading'
+      readingNamespace: namespace
     });
   }
 
@@ -104,7 +106,7 @@
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file, { readingNamespace: 'reading' });
+      const article = await importFile(file, { readingNamespace: namespace });
       onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文件导入失败，请检查文件格式。';
@@ -132,7 +134,7 @@
     webImporting = true;
     importStatus = '正在读取链接…';
     try {
-      const article = await importFromUrl(url, { readingNamespace: 'reading' });
+      const article = await importFromUrl(url, { readingNamespace: namespace });
       webUrl = '';
       onOpenArticle(article.id);
     } catch (err) {
