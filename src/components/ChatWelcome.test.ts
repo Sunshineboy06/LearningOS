@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
@@ -140,5 +142,57 @@ describe('ChatWelcome component', () => {
     expect(buttons.length).toBe(3);
     expect(buttons.every((b) => b.disabled)).toBe(true);
     expect(document.body.textContent).toContain('高数期末');
+  });
+
+  it('opens as Ice by default and mentions Ice in the opening lines', () => {
+    const free = buildWelcomeText({ kind: 'free' }, '', 0);
+    expect(free).toContain('Ice');
+    const lesson = buildWelcomeText({ kind: 'lesson', title: '第 3 讲 极限' }, '', 0);
+    expect(lesson).toContain('Ice');
+    expect(lesson).toContain('《第 3 讲 极限》');
+    const exam = buildWelcomeText({ kind: 'exam', title: '高数期末' }, '', 0);
+    expect(exam).toContain('Ice');
+    expect(exam).not.toContain('同学');
+    const reader = buildWelcomeText({ kind: 'reader', title: '高数讲义', page: 2, materialGroup: 'textbook' }, '', 0);
+    expect(reader.startsWith('在看《高数讲义》第 2 页呀。')).toBe(true);
+  });
+
+  it('renders the default Ice speaker with a BlurText entrance and honours reduced motion', () => {
+    const original = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false
+      })
+    });
+    try {
+      app = mount(ChatWelcome, {
+        target: document.body,
+        props: { spec: { kind: 'free' }, onAsk: vi.fn() }
+      });
+      flushSync();
+      const role = document.querySelector('.welcome-role')!;
+      expect(role.textContent?.trim()).toBe('Ice');
+      const blur = role.querySelector('[data-motion="blur-text"]')!;
+      expect(blur).not.toBeNull();
+      expect(blur.getAttribute('data-reduced')).toBe('true');
+      expect(blur.getAttribute('data-animate')).toBe('false');
+      expect(document.querySelector('.welcome-bubble')?.textContent).toContain('Ice');
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
+    }
+  });
+
+  it('disables per-character welcome animation under prefers-reduced-motion', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/ChatWelcome.svelte'), 'utf8');
+    expect(source).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+    expect(source).toMatch(/\.tw-char\s*\{[^}]*animation:\s*none/);
   });
 });

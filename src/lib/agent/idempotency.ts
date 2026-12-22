@@ -4,7 +4,7 @@ import { getFlashcard } from '../flashcards';
 import { getNote } from '../notes-store';
 import { internalPrefix } from '../storage/api';
 import { sha256Hex } from '../study-utils';
-import type { StudyResult, StudyTool } from '../types';
+import type { AgentStudyTool, StudyResult } from '../types';
 
 const IDEM_KEY_PREFIX = `${internalPrefix}agent-idem:`;
 const MAX_LEDGER_ENTRIES = 40;
@@ -13,7 +13,7 @@ export interface AgentCommitRecord {
   turnKey: string;
   actionKey: string;
   slotKey?: string;
-  tool: StudyTool;
+  tool: AgentStudyTool;
   result: StudyResult;
   committedAt: number;
   completed: boolean;
@@ -67,7 +67,7 @@ export async function computeTurnKey(input: {
 }
 
 export async function computeActionKey(
-  tool: StudyTool,
+  tool: AgentStudyTool,
   targetId: string,
   canonicalPayload: unknown
 ): Promise<string> {
@@ -114,7 +114,17 @@ async function isResultAlive(result: StudyResult, examPlanId?: string): Promise<
       return rows.every((q) => Boolean(q && q.deletedAt === undefined));
     }
     case 'evidence':
+    case 'web_excerpt':
       return false;
+    case 'coach_handoff':
+      return Boolean(await db.englishCoachSessions.get(result.sessionId));
+    case 'study_task': {
+      const task = await db.studyTasks.get(result.id);
+      if (result.action === 'cancelled') {
+        return Boolean(task && task.deletedAt !== undefined);
+      }
+      return Boolean(task && task.deletedAt === undefined);
+    }
   }
 }
 

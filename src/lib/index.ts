@@ -5,21 +5,48 @@
 // changing a single exported signature.
 
 import type {
+  AgentHostCapabilities,
   Article,
   ConvertOutput,
   ConvertTarget,
+  DictContextMatch,
+  DictEntry,
+  DictLearnerExtension,
+  DictLearnerExtMeta,
+  EnglishCoachActionResult,
+  EnglishCoachAsyncIdentity,
+  EnglishCoachConfirmActionOptions,
   EnglishCoachDraft,
+  EnglishCoachDraftGradeOptions,
+  EnglishCoachDraftGradeResult,
+  EnglishCoachDraftOptions,
+  EnglishCoachDraftQuery,
+  EnglishCoachEvidenceProfile,
   EnglishCoachHomeState,
   EnglishCoachMaterial,
   EnglishCoachMode,
+  EnglishCoachPreferences,
+  EnglishCoachPronunciationAnalysis,
+  EnglishCoachQuizActionOptions,
+  EnglishCoachQuizGradeResult,
+  EnglishCoachQuizHintResult,
+  EnglishCoachQuizOptions,
+  EnglishCoachQuizState,
   EnglishCoachSession,
   EnglishCoachSessionDetail,
+  EnglishCoachTaskConfigPatch,
+  EnglishCoachTurnContext,
   EnglishCoachTurnResult,
   NewEnglishCoachMaterialInput,
   PronunciationProgress,
   PronunciationResult,
   Rating,
+  RecordEnglishCoachPlaybackRangeInput,
+  RecordPronunciationInput,
+  RichLookupOptions,
+  RichLookupResult,
   SavedWord,
+  SwitchEnglishCoachModeOptions,
   VocabBookStatus,
   VocabBookToday,
   VocabGoal,
@@ -113,28 +140,133 @@ export async function setEnglishCoachMaterial(
 export async function switchEnglishCoachMode(
   sessionId: string,
   mode: EnglishCoachMode,
-  opts?: { materialId?: string }
+  opts?: SwitchEnglishCoachModeOptions
 ): Promise<EnglishCoachSessionDetail> {
   return (await import('./english-coach')).switchEnglishCoachMode(sessionId, mode, opts);
+}
+export async function resumeEnglishCoachTask(
+  sessionId: string,
+  taskId: string
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).resumeEnglishCoachTask(sessionId, taskId);
 }
 export async function saveEnglishCoachDraft(
   sessionId: string,
   mode: EnglishCoachMode,
-  draft: { content: string; cursor?: number; scrollTop?: number }
+  draft: { content: string; cursor?: number; scrollTop?: number; selectionEnd?: number },
+  opts?: EnglishCoachDraftOptions
 ): Promise<EnglishCoachDraft> {
-  return (await import('./english-coach')).saveEnglishCoachDraft(sessionId, mode, draft);
+  return (await import('./english-coach')).saveEnglishCoachDraft(sessionId, mode, draft, opts);
 }
 export async function getEnglishCoachDraft(
   sessionId: string,
-  mode: EnglishCoachMode
+  mode: EnglishCoachMode,
+  opts?: EnglishCoachDraftQuery
 ): Promise<EnglishCoachDraft | null> {
-  return (await import('./english-coach')).getEnglishCoachDraft(sessionId, mode);
+  return (await import('./english-coach')).getEnglishCoachDraft(sessionId, mode, opts);
 }
-export async function sendEnglishCoachMessage(sessionId: string, text: string): Promise<EnglishCoachTurnResult> {
-  return (await import('./english-coach')).sendEnglishCoachMessage(sessionId, text);
+export async function listEnglishCoachDrafts(
+  sessionId: string,
+  opts?: { mode?: EnglishCoachMode; includeUnassigned?: boolean }
+): Promise<EnglishCoachDraft[]> {
+  return (await import('./english-coach')).listEnglishCoachDrafts(sessionId, opts);
+}
+export async function assignEnglishCoachLegacyDraft(
+  sessionId: string,
+  draftId: string,
+  materialId: string | null
+): Promise<EnglishCoachDraft> {
+  return (await import('./english-coach')).assignEnglishCoachLegacyDraft(sessionId, draftId, materialId);
+}
+export async function updateEnglishCoachTaskConfig(
+  sessionId: string,
+  patch: EnglishCoachTaskConfigPatch
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).updateEnglishCoachTaskConfig(sessionId, patch);
+}
+export async function updateEnglishCoachSessionPreferences(
+  sessionId: string,
+  patch: Partial<EnglishCoachPreferences>
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).updateEnglishCoachSessionPreferences(sessionId, patch);
+}
+export async function sendEnglishCoachMessage(
+  sessionId: string,
+  text: string,
+  context?: EnglishCoachTurnContext
+): Promise<EnglishCoachTurnResult> {
+  return (await import('./english-coach')).sendEnglishCoachMessage(sessionId, text, context);
 }
 export async function completeEnglishCoachTask(sessionId: string): Promise<EnglishCoachSessionDetail> {
   return (await import('./english-coach')).completeEnglishCoachTask(sessionId);
+}
+export async function recordEnglishCoachPronunciation(
+  sessionId: string,
+  input: RecordPronunciationInput
+): Promise<EnglishCoachPronunciationAnalysis> {
+  return (await import('./english-coach')).recordEnglishCoachPronunciation(sessionId, input);
+}
+export async function generateEnglishCoachQuiz(
+  sessionId: string,
+  opts?: EnglishCoachQuizOptions
+): Promise<EnglishCoachQuizState> {
+  return (await import('./english-coach')).generateEnglishCoachQuiz(sessionId, opts);
+}
+export async function requestEnglishCoachQuizHint(
+  sessionId: string,
+  questionId: string,
+  opts?: EnglishCoachQuizActionOptions
+): Promise<EnglishCoachQuizHintResult> {
+  return (await import('./english-coach')).requestEnglishCoachQuizHint(sessionId, questionId, opts);
+}
+export async function submitEnglishCoachQuizAnswer(
+  sessionId: string,
+  questionId: string,
+  answer: string,
+  opts?: EnglishCoachQuizActionOptions
+): Promise<EnglishCoachQuizGradeResult> {
+  return (await import('./english-coach')).submitEnglishCoachQuizAnswer(sessionId, questionId, answer, opts);
+}
+export async function retryEnglishCoachQuizGrade(
+  sessionId: string,
+  questionId: string,
+  opts?: EnglishCoachQuizActionOptions
+): Promise<EnglishCoachQuizGradeResult> {
+  return (await import('./english-coach')).retryEnglishCoachQuizGrade(sessionId, questionId, opts);
+}
+export async function recordEnglishCoachPlaybackRange(
+  sessionId: string,
+  input: RecordEnglishCoachPlaybackRangeInput
+): Promise<EnglishCoachSessionDetail> {
+  return (await import('./english-coach')).recordEnglishCoachPlaybackRange(sessionId, input);
+}
+export async function getEnglishCoachAsyncIdentity(
+  detail: EnglishCoachSessionDetail
+): Promise<EnglishCoachAsyncIdentity> {
+  return (await import('./english-coach')).getEnglishCoachAsyncIdentity(detail);
+}
+export async function gradeEnglishCoachDraft(
+  sessionId: string,
+  opts?: EnglishCoachDraftGradeOptions
+): Promise<EnglishCoachDraftGradeResult> {
+  return (await import('./english-coach')).gradeEnglishCoachDraft(sessionId, opts);
+}
+export async function getEnglishCoachEvidenceProfile(
+  opts?: { sessionId?: string }
+): Promise<EnglishCoachEvidenceProfile> {
+  return (await import('./english-coach')).getEnglishCoachEvidenceProfile(opts);
+}
+export async function confirmEnglishCoachAction(
+  sessionId: string,
+  proposalId: string,
+  approved: boolean,
+  opts?: EnglishCoachConfirmActionOptions
+): Promise<EnglishCoachActionResult> {
+  return (await import('./english-coach')).confirmEnglishCoachAction(sessionId, proposalId, approved, opts);
+}
+// Agent host capability probe (lazy-loaded so agent runtime stays out of the entry chunk).
+export async function getAgentHostCapabilities(): Promise<AgentHostCapabilities> {
+  return (await import('./agent/capabilities')).getAgentHostCapabilities();
 }
 // Pronunciation scoring (Pronunciada): lazy-loaded module; release stays synchronous once loaded.
 let pronunciationModule: typeof import('./pronunciation') | undefined;
@@ -274,6 +406,27 @@ export {
   getCachedEnSenses, // (word) => Promise<DictEnCacheRecord | undefined>
   saveCachedEnSenses // (word, textOrSenses, model?) => Promise<DictEnCacheRecord>
 } from './dict';
+
+// Dictionary learner extensions & local context matching (lazy-loaded).
+export async function lookupLearnerExtension(word: string): Promise<DictLearnerExtension | null> {
+  return (await import('./dict/learner-ext')).lookupLearnerExtension(word);
+}
+export async function getDictLearnerMeta(): Promise<DictLearnerExtMeta | null> {
+  return (await import('./dict/learner-ext')).getDictLearnerMeta();
+}
+export async function matchContextSense(
+  entry: DictEntry,
+  sentence: string,
+  ext?: DictLearnerExtension | null
+): Promise<DictContextMatch | null> {
+  return (await import('./dict/context-sense')).matchContextSense(entry, sentence, ext);
+}
+export async function lookupWithLearnerDetails(
+  word: string,
+  opts?: RichLookupOptions
+): Promise<RichLookupResult> {
+  return (await import('./dict/context-sense')).lookupWithLearnerDetails(word, opts);
+}
 
 // Word book ("词本").
 export {
@@ -913,6 +1066,9 @@ export {
   installDesktopUpdate // (update, onProgress?) => Promise<void>
 } from './desktop-update';
 
+// Controlled read-only study browser (Stage 4, Codex).
+export * from './study-browser';
+
 // Local model packs (V3b semantic search, V3c speech-to-text). Installed only on a user click.
 export {
   listLocalModels, // () => Promise<LocalModelStatus[]>
@@ -981,3 +1137,15 @@ export type {
   RecallSuggestionContext,
   RecallSessionCandidate
 } from './recall';
+
+export { ICE_CAPABILITY_NAMES } from './ice/names';
+export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler } from './ice/context';
+export { IceRuntime } from './ice/runtime';
+export { listIceCapabilities, getIceToolSchemas } from './ice/manifest';
+export { executeIceTool } from './ice/gateway';
+export { runIceTurn } from './ice/turn';
+export { setIceFileBackend, revokeIceFileSession } from './ice/files';
+export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles } from './ice/bookshelf';
+export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
+  confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext } from './ice/memory';
+export { createIceDirectoryBackend } from './ice/files';

@@ -21,6 +21,12 @@ interface Row {
 }
 
 let index: ReturnType<typeof load> | undefined;
+if (typeof navigator !== 'undefined') {
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type === 'dictionary-updated') index = undefined;
+  });
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { index = undefined; });
+}
 export async function ranked(tag?: ExamTag, query = '') {
   index ??= load().catch(error => { index = undefined; throw error; });
   const { tags, rows } = await index;

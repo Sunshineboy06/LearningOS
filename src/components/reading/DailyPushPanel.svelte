@@ -1,0 +1,869 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { onArticlesChanged, type BookshelfItem, type BookshelfSettings } from '../../lib';
+  import Icon from '../Icon.svelte';
+  import AnimatedList from '../motion/AnimatedList.svelte';
+  import DailyPushCard from './DailyPushCard.svelte';
+  import { realBookshelfClient, type BookshelfClient } from './bookshelfClient';
+  import {
+    pushKey,
+    readDismissedPushKeys,
+    readSavedPushKeys,
+    writeDismissedPushKeys,
+    writeSavedPushKeys
+  } from './pushState';
+
+  interface Props {
+    onOpenArticle: (id: string, page?: number) => void;
+    client?: BookshelfClient;
+    /** Entering the page checks once by local date (non-force); tests may turn this off. */
+    autoRefresh?: boolean;
+  }
+
+  let { onOpenArticle, client = realBookshelfClient, autoRefresh = true }: Props = $props();
+
+  let daily = $state<Awaited<ReturnType<BookshelfClient['getDaily']>> | null>(null);
+  let settings = $state<BookshelfSettings | null>(null);
+  let loading = $state(true);
+  let loadError = $state('');
+
+  let refreshing = $state(false);
+  let refreshStage = $state('');
+  let refreshError = $state('');
+  let actionError = $state('');
+  let lastMessage = $state('');
+
+  let savedKeys = $state<Set<string>>(readSavedPushKeys());
+  let dismissedKeys = $state<Set<string>>(readDismissedPushKeys());
+  let lastDismissed = $state<BookshelfItem | null>(null);
+
+  let settingsOpen = $state(false);
+  let formEnabled = $state(false);
+  let formLimit = $state<number | null>(3);
+  let formSourcesText = $state('');
+  let savingSettings = $state(false);
+  let disabling = $state(false);
+  let settingsError = $state('');
+
+  let disposed = false;
+
+  let pushEnabled = $derived(settings?.enabled ?? false);
+  let configuredSourceCount = $derived(settings?.sources.length ?? 0);
+  let dailyLimit = $derived(settings?.dailyLimit ?? 3);
+
+  let visibleItems = $derived(
+    (daily?.items ?? []).filter((item) => !dismissedKeys.has(pushKey(item)))
+  );
+  let savedCount = $derived(visibleItems.filter((item) => savedKeys.has(pushKey(item))).length);
+
+  function syncForm(next: BookshelfSettings) {
+    formEnabled = next.enabled;
+    formLimit = next.dailyLimit;
+    formSourcesText = next.sources.join('\n');
+  }
+
+  async function reloadDaily() {
+    try {
+      const next = await client.getDaily();
+      if (!disposed && next) daily = next;
+    } catch {
+      // Keep the previous snapshot; the reader can still open locally stored items.
+    }
+  }
+
+  async function loadInitial() {
+    loading = true;
+    loadError = '';
+    try {
+      const [nextDaily, nextSettings] = await Promise.all([
+        client.getDaily(),
+        client.getSettings()
+      ]);
+      if (disposed) return;
+      daily = nextDaily;
+      settings = nextSettings;
+      syncForm(nextSettings);
+      loading = false;
+      if (autoRefresh) {
+        if (nextSettings.enabled) {
+          void runRefresh(false);
+        } else {
+          // Core refresh is a no-op while disabled; still invoke it once per the contract.
+          void client
+            .refresh()
+            .then((checked) => {
+              if (!disposed && checked) daily = checked;
+            })
+            .catch(() => {});
+        }
+      }
+    } catch (err) {
+      if (disposed) return;
+      loading = false;
+      loadError = err instanceof Error ? err.message : '读取今日推送失败，请重试';
+    }
+  }
+
+  async function runRefresh(force: boolean) {
+    if (refreshing) return;
+    refreshing = true;
+    refreshError = '';
+    actionError = '';
+    if (force) lastMessage = '';
+    refreshStage = force
+      ? `正在读取 ${configuredSourceCount} 个来源并提取正文…`
+      : '正在按本地日期检查今日推送…';
+    try {
+      const next = await client.refresh(force ? { force: true } : undefined);
+      if (disposed) return;
+      daily = next;
+      if (force) {
+        lastMessage =
+          next.errors.length > 0
+            ? `刷新完成，有 ${next.errors.length} 个来源失败并已跳过`
+            : '今日推送已更新';
+      }
+    } catch (err) {
+      if (disposed) return;
+      refreshError = err instanceof Error ? err.message : '刷新今日推送失败，请稍后重试';
+    } finally {
+      if (!disposed) {
+        refreshing = false;
+        refreshStage = '';
+      }
+    }
+  }
+
+  function manualRefresh() {
+    if (refreshing) return;
+    if (!settings?.enabled) {
+      actionError = '每日推送已关闭，请先在推送设置中开启。';
+      return;
+    }
+    void runRefresh(true);
+  }
+
+  function openSettings() {
+    const base = settings ?? { enabled: false, sources: [], dailyLimit: 3 };
+    syncForm(base);
+    settingsError = '';
+    actionError = '';
+    settingsOpen = true;
+  }
+
+  function openSettingsToEnable() {
+    openSettings();
+    formEnabled = true;
+  }
+
+  async function saveSettings(e: SubmitEvent) {
+    e.preventDefault();
+    if (savingSettings || disabling) return;
+    settingsError = '';
+    const limit = Number(formLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+      settingsError = '每日推送篇数需为 1–20 的整数。';
+      return;
+    }
+    const sources = formSourcesText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    savingSettings = true;
+    try {
+      const saved = await client.setSettings({
+        enabled: formEnabled,
+        sources,
+        dailyLimit: limit
+      });
+      if (disposed) return;
+      settings = saved;
+      syncForm(saved);
+      settingsOpen = false;
+      lastMessage = saved.enabled ? '推送设置已保存' : '每日推送已关闭';
+      await reloadDaily();
+      if (daily) daily = { ...daily, enabled: saved.enabled };
+    } catch (err) {
+      if (disposed) return;
+      settingsError = err instanceof Error ? err.message : '保存推送设置失败，请检查来源链接。';
+    } finally {
+      if (!disposed) savingSettings = false;
+    }
+  }
+
+  async function disablePush() {
+    if (!settings || disabling || savingSettings) return;
+    disabling = true;
+    actionError = '';
+    lastMessage = '';
+    try {
+      const saved = await client.setSettings({ ...settings, enabled: false });
+      if (disposed) return;
+      settings = saved;
+      syncForm(saved);
+      lastMessage = '每日推送已关闭，已保存的推送仍可离线阅读。';
+      await reloadDaily();
+      if (daily) daily = { ...daily, enabled: false };
+    } catch (err) {
+      if (disposed) return;
+      actionError = err instanceof Error ? err.message : '关闭每日推送失败，请重试。';
+    } finally {
+      if (!disposed) disabling = false;
+    }
+  }
+
+  function startItem(item: BookshelfItem) {
+    onOpenArticle(item.articleId);
+  }
+
+  function toggleSave(item: BookshelfItem) {
+    const key = pushKey(item);
+    const next = new Set(savedKeys);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    savedKeys = next;
+    writeSavedPushKeys(next);
+  }
+
+  function dismissItem(item: BookshelfItem) {
+    const key = pushKey(item);
+    const next = new Set(dismissedKeys);
+    next.add(key);
+    dismissedKeys = next;
+    writeDismissedPushKeys(next);
+    lastDismissed = item;
+  }
+
+  function undoDismiss() {
+    if (!lastDismissed) return;
+    const key = pushKey(lastDismissed);
+    const next = new Set(dismissedKeys);
+    next.delete(key);
+    dismissedKeys = next;
+    writeDismissedPushKeys(next);
+    lastDismissed = null;
+  }
+
+  onMount(() => {
+    const unsub = onArticlesChanged(() => {
+      if (!disposed && !refreshing) void reloadDaily();
+    });
+    void loadInitial();
+    return () => {
+      disposed = true;
+      unsub();
+    };
+  });
+</script>
+
+<section
+  class="daily-panel"
+  aria-labelledby="daily-push-heading"
+  aria-busy={refreshing}
+  data-reading-section="daily"
+>
+  <header class="daily-head">
+    <div class="daily-title-wrap">
+      <div class="daily-title-row">
+        <h2 id="daily-push-heading">今日推送</h2>
+        {#if settings}
+          <span class="status-pill" class:is-on={pushEnabled}>{pushEnabled ? '已开启' : '已关闭'}</span>
+        {/if}
+      </div>
+      <p class="daily-sub">
+        {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；推送内容已保存到本机，离线可读。
+      </p>
+    </div>
+
+    <div class="daily-actions">
+      {#if settings}
+        {#if pushEnabled}
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost daily-close-push"
+            disabled={disabling || savingSettings || refreshing}
+            onclick={() => void disablePush()}
+          >
+            <Icon name="close" size={14} />{disabling ? '正在关闭…' : '关闭每日推送'}
+          </button>
+        {:else}
+          <button
+            type="button"
+            class="btn btn-sm daily-enable-push"
+            disabled={savingSettings || disabling}
+            onclick={openSettingsToEnable}
+          >
+            <Icon name="plus" size={14} />开启每日推送
+          </button>
+        {/if}
+      {/if}
+      <button
+        type="button"
+        class="btn btn-sm daily-settings-toggle"
+        aria-expanded={settingsOpen}
+        aria-controls="daily-push-settings"
+        onclick={() => (settingsOpen ? (settingsOpen = false) : openSettings())}
+      >
+        <Icon name="settings" size={14} />推送设置
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary daily-refresh"
+        disabled={refreshing || loading}
+        onclick={manualRefresh}
+      >
+        <Icon name="rotate" size={14} />{refreshing ? '刷新中…' : '立即刷新'}
+      </button>
+    </div>
+  </header>
+
+  {#if lastMessage}
+    <div class="daily-notice" role="status">
+      <Icon name="check" size={14} />
+      <span>{lastMessage}</span>
+    </div>
+  {/if}
+
+  {#if actionError}
+    <div class="alert alert-error" role="alert">{actionError}</div>
+  {/if}
+
+  {#if settingsOpen}
+    <form id="daily-push-settings" class="daily-settings" onsubmit={saveSettings}>
+      <div class="settings-head">
+        <h3>推送设置</h3>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="关闭推送设置"
+          onclick={() => (settingsOpen = false)}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" bind:checked={formEnabled} />
+        <span>开启每日推送（每天首次打开自动检查一次）</span>
+      </label>
+
+      <label class="field-row">
+        <span>每日最多推送篇数（1–20）</span>
+        <input
+          class="field-input limit-input"
+          type="number"
+          min="1"
+          max="20"
+          step="1"
+          bind:value={formLimit}
+        />
+      </label>
+
+      <label class="field-row">
+        <span>来源链接（每行一个公开的 HTTPS 文章链接）</span>
+        <textarea
+          class="field-textarea"
+          rows="4"
+          placeholder={'https://example.com/article\nhttps://example.org/essay'}
+          bind:value={formSourcesText}
+        ></textarea>
+      </label>
+
+      <p class="settings-hint">
+        仅访问你配置的公开 HTTPS 正文链接，不带查询参数；抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
+      </p>
+
+      {#if settingsError}
+        <div class="alert alert-error" role="alert">{settingsError}</div>
+      {/if}
+
+      <div class="settings-actions">
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm"
+          disabled={savingSettings || disabling}
+        >
+          {savingSettings ? '正在保存…' : '保存设置'}
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          disabled={savingSettings}
+          onclick={() => {
+            settingsError = '';
+            if (settings) syncForm(settings);
+            settingsOpen = false;
+          }}
+        >
+          取消
+        </button>
+      </div>
+    </form>
+  {/if}
+
+  {#if refreshing}
+    <div class="refresh-progress" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="refresh-stage">{refreshStage || '正在更新今日推送…'}</span>
+      <span class="refresh-meta">
+        来源 {configuredSourceCount} 个 · 今日上限 {dailyLimit} 篇
+      </span>
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="刷新今日推送进度"
+        aria-valuetext={refreshStage || '正在更新今日推送'}
+      >
+        <i></i>
+      </div>
+    </div>
+  {/if}
+
+  {#if refreshError}
+    <div class="alert alert-error refresh-error" role="alert">
+      <span>{refreshError}</span>
+      <button type="button" class="btn btn-sm" disabled={refreshing} onclick={manualRefresh}>重试</button>
+    </div>
+  {/if}
+
+  {#if loading}
+    <p class="empty-hint" aria-busy="true">正在读取今日推送…</p>
+  {:else if loadError}
+    <div class="alert alert-error" role="alert">
+      <span>{loadError}</span>
+      <button type="button" class="btn btn-sm" onclick={() => void loadInitial()}>重试</button>
+    </div>
+  {:else if settings && !pushEnabled}
+    <div class="push-empty tile-card">
+      <p class="empty-title">每日推送已关闭</p>
+      <p class="empty-desc">
+        开启后每天首次进入阅读空间会按本地日期检查并更新今日推送；已保存的推送始终可以离线阅读。
+      </p>
+      <div class="empty-actions">
+        <button type="button" class="btn btn-primary" onclick={openSettingsToEnable}>开启并配置来源</button>
+      </div>
+    </div>
+  {:else if settings}
+    {#if daily?.errors && daily.errors.length > 0}
+      <div class="push-errors" role="alert">
+        <strong>部分来源刷新失败，已如实记录并跳过：</strong>
+        <ul>
+          {#each daily.errors as reason, i (i)}
+            <li>{reason}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if visibleItems.length === 0}
+      {#if configuredSourceCount === 0}
+        <div class="push-empty tile-card">
+          <p class="empty-title">还没有配置推送来源</p>
+          <p class="empty-desc">
+            在推送设置里添加你想每天读的公开文章链接，每行一个，例如 https://example.com/article。
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" onclick={openSettings}>打开推送设置</button>
+          </div>
+        </div>
+      {:else if refreshing}
+        <p class="empty-hint" role="status">正在从已配置的 {configuredSourceCount} 个来源获取今日内容…</p>
+      {:else}
+        <div class="push-empty tile-card">
+          <p class="empty-title">今天还没有推送</p>
+          <p class="empty-desc">
+            已配置 {configuredSourceCount} 个来源，点击「立即刷新」获取今天的文章；每天最多推送 {dailyLimit} 篇。
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" onclick={manualRefresh}>立即刷新</button>
+            <button type="button" class="btn" onclick={openSettings}>调整来源</button>
+          </div>
+        </div>
+      {/if}
+    {:else}
+      <div class="push-list-head">
+        <span>今日 {visibleItems.length} 篇</span>
+        {#if savedCount > 0}<span>已保存 {savedCount} 篇</span>{/if}
+        {#if daily?.lastPushDate}<span>上次更新 {daily.lastPushDate}</span>{/if}
+      </div>
+      <AnimatedList
+        items={visibleItems}
+        key={(item) => pushKey(item)}
+        label="今日推送文章"
+        class="push-list"
+      >
+        {#snippet children(item)}
+          <div class="push-item">
+            <DailyPushCard
+              {item}
+              saved={savedKeys.has(pushKey(item))}
+              onStart={startItem}
+              onToggleSave={toggleSave}
+              onDismiss={dismissItem}
+            />
+          </div>
+        {/snippet}
+      </AnimatedList>
+    {/if}
+  {/if}
+
+  {#if lastDismissed}
+    <div class="dismiss-undo" role="status">
+      <span>已隐藏《{lastDismissed.title}》，不会再出现在今日推送。</span>
+      <button type="button" class="btn btn-sm" onclick={undoDismiss}>撤销</button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .daily-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .daily-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .daily-title-wrap {
+    min-width: 0;
+    flex: 1 1 260px;
+  }
+
+  .daily-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .daily-head h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .daily-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .status-pill {
+    font-size: 11.5px;
+    font-weight: 650;
+    padding: 2px 9px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+    background: var(--paper-2);
+  }
+
+  .status-pill.is-on {
+    color: var(--green-800);
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 30%, var(--rule));
+  }
+
+  .daily-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .daily-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    color: var(--ink-2);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .daily-notice :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--green-700);
+  }
+
+  .daily-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border-radius: var(--radius-card, 12px);
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+
+  .settings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .settings-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13.5px;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .check-row input {
+    margin-top: 3px;
+    accent-color: var(--green-700);
+  }
+
+  .field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .limit-input {
+    max-width: 120px;
+  }
+
+  .settings-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .refresh-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius-card, 12px);
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .refresh-stage {
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .refresh-meta {
+    margin-left: auto;
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    border: 2px solid var(--rule-strong);
+    border-top-color: var(--green-700);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .progress-track {
+    flex: 1 1 100%;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--rule);
+    overflow: hidden;
+  }
+
+  .progress-track i {
+    display: block;
+    width: 38%;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--green-500);
+    animation: indeterminate 1.25s ease-in-out infinite;
+  }
+
+  @keyframes indeterminate {
+    0% {
+      transform: translateX(-110%);
+    }
+    100% {
+      transform: translateX(280%);
+    }
+  }
+
+  .refresh-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .push-errors {
+    padding: 12px 14px;
+    border-radius: var(--radius-card, 12px);
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--rule));
+    background: var(--danger-wash);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .push-errors strong {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .push-errors ul {
+    margin: 0;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  .push-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 24px 22px;
+  }
+
+  .empty-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .empty-desc {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .empty-hint {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .push-list-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  :global(.push-list) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 14px;
+  }
+
+  :global(.push-list .motion-list-item) {
+    display: flex;
+    min-width: 0;
+  }
+
+  .push-item {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dismiss-undo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px dashed var(--rule-strong);
+    font-size: 13px;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 719px) {
+    .daily-head h2 {
+      font-size: 19px;
+    }
+
+    .daily-settings {
+      padding: 14px;
+    }
+
+    .refresh-meta {
+      margin-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner,
+    .progress-track i {
+      animation: none;
+    }
+
+    .progress-track i {
+      width: 100%;
+      opacity: 0.55;
+    }
+  }
+</style>

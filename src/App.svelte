@@ -83,128 +83,67 @@
   });
   import { formatRelativeTime } from './components/format';
   import {
-    canonicalHash,
     canReturnToSource,
     currentSourceHash,
     initNavigation,
     isFlashcardReturnSource,
     normalizeHashTarget,
-    parseHash,
     replaceCurrentHash,
-    routeToHash,
-    routeToPathOnly,
     syncNavigation,
-    type EnglishTab,
     type FootprintsTab,
-    type Route,
     type SettingsFocus
   } from './components/navigation';
+  import IceHost from './components/ice/host/IceHost.svelte';
+  import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
+    appRouteSection,
+    appRouteToHash,
+    canonicalAppHash,
+    parseAppHash,
+    readerSourceLabel,
+    routeToAppPathOnly,
+    titleForAppRoute,
+    type AppRoute,
+    type AppSectionKey,
+    type ReadingRouteTab
+  } from './components/ice/host/routes';
+  import {
+    clearEnglishCoachHandoff,
     writeEnglishCoachHandoff,
     type EnglishCoachHandoff
   } from './components/english/coach/handoff';
+  import { waitForEnglishCoachWorkspace } from './components/ice/host/coachHandoff';
   import Icon, { type IconName } from './components/Icon.svelte';
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
   import TodayView from './views/TodayView.svelte';
 
-  type SectionKey = 'today' | 'spaces' | 'english' | 'exam' | 'footprints' | 'utility' | 'settings';
-  type LazyRouteName = Exclude<Route['name'], 'today'>;
-
-  function routeSection(r: Route): SectionKey | null {
-    if (r.name === 'today') return 'today';
-    if (r.name === 'review' && r.tab === 'cards') return 'spaces';
-    if (r.name === 'library' || r.name === 'read' || r.name === 'sites' || r.name === 'words' || r.name === 'review' || r.name === 'english') return 'english';
-    if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
-    if (r.name === 'exam') return 'exam';
-    if (r.name === 'footprints') return 'footprints';
-    if (r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
-    if (r.name === 'settings' || r.name === 'privacy') return 'settings';
-    return null;
-  }
-
-  function routeTitle(r: Route): string {
-    switch (r.name) {
-      case 'today':
-        return '今天';
-      case 'library':
-        return '英语 · 书架';
-      case 'read':
-        return '沉浸阅读';
-      case 'spaces':
-        return '课程';
-      case 'space-detail':
-        return '课程详情';
-      case 'lesson':
-        return '课堂';
-      case 'english':
-        return '英语训练';
-      case 'exam':
-        return '备考';
-      case 'footprints':
-        return '足迹';
-      case 'review':
-        return r.tab === 'cards' ? '知识闪卡' : '背单词';
-      case 'words':
-        return '英语词本';
-      case 'sites':
-        return '发现文章';
-      case 'notifications':
-        return '消息提醒';
-      case 'search':
-        return '全局检索';
-      case 'convert':
-        return '文档转换';
-      case 'settings':
-        return '系统设置';
-      case 'import':
-        return '导入文章';
-      case 'privacy':
-        return '隐私说明';
-      case 'glass-lab':
-        return '液态玻璃组件';
-    }
-  }
+  type SectionKey = AppSectionKey;
+  type LazyRouteName = Exclude<AppRoute['name'], 'today'>;
 
   const rawInitialHash =
     typeof window !== 'undefined' && window.location.hash ? window.location.hash : '#/';
   const initialNavEntry = initNavigation(rawInitialHash);
-  const initialCanonicalHash = canonicalHash(rawInitialHash);
+  const initialCanonicalHash = canonicalAppHash(rawInitialHash);
   if (initialCanonicalHash !== rawInitialHash) replaceCurrentHash(initialCanonicalHash);
-  const initialRoute = parseHash(initialCanonicalHash);
+  const initialRoute = parseAppHash(initialCanonicalHash);
 
-  let route = $state<Route>(initialRoute);
+  let route = $state<AppRoute>(initialRoute);
   let navFromHash = $state<string | null>(initialNavEntry.from ?? null);
 
-  function readerSource(source: Route) {
-    let label: string | undefined;
-    if (source.name === 'review') label = '复习';
-    else if (source.name === 'footprints' && source.tab === 'timeline') label = '时间线';
-    else {
-      const labels: Partial<Record<Route['name'], string>> = {
-        spaces: '课程',
-        'space-detail': '课程',
-        lesson: '课堂',
-        words: '词本',
-        today: '今天',
-        english: '英语训练',
-        exam: '备考',
-        footprints: '足迹',
-        search: '检索',
-        library: '书架',
-        sites: '发现'
-      };
-      label = labels[source.name];
-    }
-    return label ? { label, hash: routeToHash(source) } : { label: '书架', hash: '/reading' };
+  function readerSource(source: AppRoute) {
+    const label = readerSourceLabel(source);
+    return label
+      ? { label, hash: appRouteToHash(source) }
+      : { label: '阅读', hash: '/reading' };
   }
 
-  // The reader talks about the entry it came from; direct links keep bookshelf fallback behavior.
+  // The reader talks about the entry it came from; direct links keep reading fallback behavior.
   let readerOrigin = $state(
     initialRoute.name === 'read' && initialNavEntry.from
-      ? readerSource(parseHash(initialNavEntry.from))
-      : { label: '书架', hash: '/reading' }
+      ? readerSource(parseAppHash(initialNavEntry.from))
+      : { label: '阅读', hash: '/reading' }
   );
   let directReader = $state(initialRoute.name === 'read' && !initialNavEntry.from);
   let aiSetupOpen = $state(false);
@@ -450,7 +389,7 @@
     /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   const cmdShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
-  let currentSection = $derived(routeSection(route));
+  let currentSection = $derived(appRouteSection(route));
   let isAirHome = $derived(route.name === 'today');
   // The reader keeps its paper surface for long-form prose; every other view shares the glass language.
   let isReader = $derived(route.name === 'read');
@@ -467,7 +406,7 @@
   let activeSpaceMode = $derived(route.name === 'space-detail' ? route.mode : undefined);
   let activeArticleId = $derived(route.name === 'read' ? route.id : '');
   let activeArticlePage = $derived(route.name === 'read' ? route.page : undefined);
-  let currentSourceRoute = $derived(navFromHash ? parseHash(navFromHash) : null);
+  let currentSourceRoute = $derived(navFromHash ? parseAppHash(navFromHash) : null);
   let examReturnCourse = $derived.by(() => {
     if (route.name !== 'exam' || !route.id) return null;
     const source = currentSourceRoute;
@@ -530,6 +469,7 @@
   });
 
   // Dynamic lazy-loaded views (TodayView stays eager and lightweight)
+  let LoadedReadingHome = $state<typeof import('./views/ReadingHomeView.svelte').default | null>(null);
   let LoadedLibrary = $state<typeof import('./views/LibraryView.svelte').default | null>(null);
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
@@ -550,14 +490,30 @@
   let LoadedExam = $state<typeof import('./views/ExamPrepView.svelte').default | null>(null);
   let LoadedFootprints = $state<typeof import('./views/FootprintsView.svelte').default | null>(null);
 
-  const inflightViews = new Map<LazyRouteName, Promise<void>>();
+  const inflightViews = new Map<string, Promise<boolean>>();
   let routeSeq = 0;
   let lastRecordedVisitKey = '';
+  let viewLoadFailure = $state<{ key: string; label: string } | null>(null);
+  let routeCommitSeq = $state(0);
+  let englishCoachViewKey = $state(0);
 
-  function isViewLoaded(name: LazyRouteName): boolean {
+  function routeViewKey(target: AppRoute): string {
+    return `${target.name}:${appRouteToHash(target)}`;
+  }
+
+  function rememberViewLoadFailure(target: AppRoute) {
+    viewLoadFailure = { key: routeViewKey(target), label: titleForAppRoute(target) };
+  }
+
+  function currentViewLoadFailure(): { key: string; label: string } | null {
+    return viewLoadFailure;
+  }
+
+  function isViewLoaded(name: LazyRouteName, target?: AppRoute): boolean {
     switch (name) {
+      case 'reading':
       case 'library':
-        return LoadedLibrary !== null;
+        return LoadedReadingHome !== null;
       case 'read':
         return LoadedReader !== null;
       case 'spaces':
@@ -587,93 +543,114 @@
       case 'lesson':
         return LoadedLesson !== null;
       case 'english':
-        return LoadedEnglish !== null;
+        // The English Coach workspace and the English reading shelf load independently.
+        return target?.name === 'english' && target.tab === 'read'
+          ? LoadedLibrary !== null
+          : LoadedEnglish !== null;
       case 'exam':
         return LoadedExam !== null;
       case 'footprints':
         return LoadedFootprints !== null;
+      default:
+        return false;
     }
   }
 
-  function preloadView(name: LazyRouteName): Promise<void> {
-    if (isViewLoaded(name)) return Promise.resolve();
-    const existing = inflightViews.get(name);
+  function preloadView(name: LazyRouteName, target?: AppRoute): Promise<boolean> {
+    if (isViewLoaded(name, target)) return Promise.resolve(true);
+    const wantsEnglishReading =
+      name === 'english' && target?.name === 'english' && target.tab === 'read';
+    const cacheKey =
+      name === 'english' ? (wantsEnglishReading ? 'english:read' : 'english:coach') : name;
+    const existing = inflightViews.get(cacheKey);
     if (existing) return existing;
 
-    const p = (async () => {
-      switch (name) {
-        case 'library':
-          LoadedLibrary = (await import('./views/LibraryView.svelte')).default;
-          break;
-        case 'read':
-          LoadedReader = (await import('./views/ReaderView.svelte')).default;
-          break;
-        case 'spaces':
-          LoadedSpaces = (await import('./views/SpacesView.svelte')).default;
-          break;
-        case 'space-detail':
-          LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
-          break;
-        case 'review': {
-          const [vocab, flashcards] = await Promise.all([
-            import('./views/VocabView.svelte'),
-            import('./views/FlashcardReviewView.svelte')
-          ]);
-          LoadedReview = vocab.default;
-          LoadedFlashcards = flashcards.default;
-          break;
+    const p = (async (): Promise<boolean> => {
+      try {
+        switch (name) {
+          case 'reading':
+          case 'library':
+            LoadedReadingHome = (await import('./views/ReadingHomeView.svelte')).default;
+            break;
+          case 'read':
+            LoadedReader = (await import('./views/ReaderView.svelte')).default;
+            break;
+          case 'spaces':
+            LoadedSpaces = (await import('./views/SpacesView.svelte')).default;
+            break;
+          case 'space-detail':
+            LoadedSpaceDetail = (await import('./views/SpaceDetailView.svelte')).default;
+            break;
+          case 'review': {
+            const [vocab, flashcards] = await Promise.all([
+              import('./views/VocabView.svelte'),
+              import('./views/FlashcardReviewView.svelte')
+            ]);
+            LoadedReview = vocab.default;
+            LoadedFlashcards = flashcards.default;
+            break;
+          }
+          case 'words':
+            LoadedWords = (await import('./views/WordsView.svelte')).default;
+            break;
+          case 'sites':
+            LoadedSites = (await import('./views/SitesView.svelte')).default;
+            break;
+          case 'notifications':
+            LoadedNotifications = (await import('./views/NotificationsView.svelte')).default;
+            break;
+          case 'search':
+            LoadedSearch = (await import('./views/SearchView.svelte')).default;
+            break;
+          case 'convert':
+            LoadedConvert = (await import('./views/ConvertView.svelte')).default;
+            break;
+          case 'settings':
+            LoadedSettings = (await import('./views/SettingsView.svelte')).default;
+            break;
+          case 'privacy':
+            LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
+            break;
+          case 'glass-lab':
+            LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
+            break;
+          case 'import':
+            LoadedImport = (await import('./views/ImportView.svelte')).default;
+            break;
+          case 'lesson':
+            LoadedLesson = (await import('./views/LessonView.svelte')).default;
+            break;
+          case 'english':
+            // Loading one English unit must never block or be blocked by the other.
+            if (wantsEnglishReading) {
+              if (!LoadedLibrary) LoadedLibrary = (await import('./views/LibraryView.svelte')).default;
+            } else if (!LoadedEnglish) {
+              LoadedEnglish = (await import('./views/EnglishView.svelte')).default;
+            }
+            break;
+          case 'exam':
+            LoadedExam = (await import('./views/ExamPrepView.svelte')).default;
+            break;
+          case 'footprints':
+            LoadedFootprints = (await import('./views/FootprintsView.svelte')).default;
+            break;
         }
-        case 'words':
-          LoadedWords = (await import('./views/WordsView.svelte')).default;
-          break;
-        case 'sites':
-          LoadedSites = (await import('./views/SitesView.svelte')).default;
-          break;
-        case 'notifications':
-          LoadedNotifications = (await import('./views/NotificationsView.svelte')).default;
-          break;
-        case 'search':
-          LoadedSearch = (await import('./views/SearchView.svelte')).default;
-          break;
-        case 'convert':
-          LoadedConvert = (await import('./views/ConvertView.svelte')).default;
-          break;
-        case 'settings':
-          LoadedSettings = (await import('./views/SettingsView.svelte')).default;
-          break;
-        case 'privacy':
-          LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
-          break;
-        case 'glass-lab':
-          LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
-          break;
-        case 'import':
-          LoadedImport = (await import('./views/ImportView.svelte')).default;
-          break;
-        case 'lesson':
-          LoadedLesson = (await import('./views/LessonView.svelte')).default;
-          break;
-        case 'english':
-          LoadedEnglish = (await import('./views/EnglishView.svelte')).default;
-          break;
-        case 'exam':
-          LoadedExam = (await import('./views/ExamPrepView.svelte')).default;
-          break;
-        case 'footprints':
-          LoadedFootprints = (await import('./views/FootprintsView.svelte')).default;
-          break;
+        return true;
+      } catch {
+        // Failed chunks stay unloaded so a later retry can import them again.
+        return false;
       }
     })().finally(() => {
-      inflightViews.delete(name);
+      inflightViews.delete(cacheKey);
     });
 
-    inflightViews.set(name, p);
+    inflightViews.set(cacheKey, p);
     return p;
   }
 
   function preloadReaderBundle() {
     void preloadView('read');
-    void import('./components/WordCard.svelte');
+    void import('./components/WordCard.svelte').catch(() => {});
   }
 
   async function refreshNavCounts() {
@@ -707,19 +684,19 @@
     }, 220);
   }
 
-  function trackRouteVisit(next: Route) {
-    const hash = `#${routeToHash(next)}`;
-    const section = routeSection(next);
+  function trackRouteVisit(next: AppRoute) {
+    const hash = `#${appRouteToHash(next)}`;
+    const section = appRouteSection(next);
     if (section && next.name !== 'privacy') {
       saveSectionRoute(section, hash);
     }
 
-    const visitKey = `${routeToPathOnly(next)}|${next.name === 'space-detail' ? `${next.tab ?? ''}|${next.mode ?? ''}` : ''}`;
+    const visitKey = `${routeToAppPathOnly(next)}|${next.name === 'space-detail' ? `${next.tab ?? ''}|${next.mode ?? ''}` : ''}`;
     if (visitKey === lastRecordedVisitKey) return;
     lastRecordedVisitKey = visitKey;
 
-    void recordPageView(routeToPathOnly(next), {
-      title: routeTitle(next),
+    void recordPageView(routeToAppPathOnly(next), {
+      title: titleForAppRoute(next),
       ...(next.name === 'space-detail' ? { spaceId: next.id } : {}),
       ...(next.name === 'read' ? { articleId: next.id } : {})
     }).catch(() => {
@@ -736,22 +713,22 @@
 
   let activeTransition: ViewTransitionHandle | null = null;
 
-  function commitRoute(next: Route) {
+  function commitRoute(next: AppRoute) {
     moreDialog?.close();
     aiSetupOpen = false;
     navFromHash = currentSourceHash();
     if (next.name === 'read') {
       const source = navFromHash;
       if (source) {
-        readerOrigin = readerSource(parseHash(source));
+        readerOrigin = readerSource(parseAppHash(source));
         directReader = false;
       } else {
-        readerOrigin = { label: '书架', hash: '/reading' };
+        readerOrigin = { label: '阅读', hash: '/reading' };
         directReader = true;
       }
     }
     if (route.name !== 'privacy' && next.name === 'privacy') {
-      privacyBackHash = routeToHash(route);
+      privacyBackHash = appRouteToHash(route);
     }
     if (next.name === 'settings') {
       settingsFocus = next.focus ?? null;
@@ -765,7 +742,10 @@
     };
     const applyUpdate = () => {
       flushSync(() => {
+        // ReadingHomeView receives the new initialTab prop (and listens to hashchange/popstate),
+        // so every route commit must propagate the parsed tab as well as the route itself.
         route = next;
+        routeCommitSeq += 1;
       });
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
@@ -801,13 +781,150 @@
     trackRouteVisit(next);
   }
 
-  async function applyRoute(next: Route) {
+  async function applyRoute(next: AppRoute) {
     const seq = ++routeSeq;
-    if (next.name !== 'today' && !isViewLoaded(next.name)) {
-      await preloadView(next.name);
+    viewLoadFailure = null;
+    if (next.name !== 'today' && !isViewLoaded(next.name, next)) {
+      const ok = await preloadView(next.name, next);
       if (seq !== routeSeq) return;
+      if (!ok) {
+        // Keep the URL/route committed and render a retry panel instead of an infinite placeholder.
+        rememberViewLoadFailure(next);
+        commitRoute(next);
+        return;
+      }
     }
+    if (seq !== routeSeq) return;
+    const failure = currentViewLoadFailure();
+    if (failure?.key === routeViewKey(next)) viewLoadFailure = null;
     commitRoute(next);
+  }
+
+  function retryViewLoad() {
+    viewLoadFailure = null;
+    const retryTarget = parseAppHash(`#${appRouteToHash(route)}`);
+    void applyRoute(retryTarget);
+  }
+
+  interface IceRouteWaiter {
+    done: () => void;
+  }
+  let iceRouteWaiters: IceRouteWaiter[] = [];
+
+  function resolveIceRouteWaiters() {
+    if (iceRouteWaiters.length === 0) return;
+    const waiters = iceRouteWaiters;
+    iceRouteWaiters = [];
+    for (const waiter of waiters) waiter.done();
+  }
+
+  function waitForIceRoute(): Promise<void> {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const waiter: IceRouteWaiter = {
+        done: () => {
+          if (settled) return;
+          settled = true;
+          if (timer !== undefined) clearTimeout(timer);
+          const index = iceRouteWaiters.indexOf(waiter);
+          if (index >= 0) iceRouteWaiters.splice(index, 1);
+          resolve();
+        }
+      };
+      timer = setTimeout(() => waiter.done(), 4000);
+      iceRouteWaiters.push(waiter);
+    });
+  }
+
+  // Resolve Ice navigation promises once the target route is committed and its view is rendered
+  // (or its lazy chunk visibly failed, so the caller gets an honest failure instead of a timeout).
+  $effect(() => {
+    void routeCommitSeq;
+    const activeRoute = route;
+    const loaded =
+      activeRoute.name === 'today' || isViewLoaded(activeRoute.name as LazyRouteName, activeRoute);
+    const failed = viewLoadFailure?.key === routeViewKey(activeRoute);
+    if ((loaded || failed) && iceRouteWaiters.length > 0) resolveIceRouteWaiters();
+  });
+
+  function waitForPromiseOrAbort(promise: Promise<void>, signal?: AbortSignal): Promise<boolean> {
+    if (!signal) return promise.then(() => true);
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (completed: boolean) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(completed);
+      };
+      const onAbort = () => finish(false);
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(() => finish(true), () => finish(false));
+    });
+  }
+
+  async function navigateForIce(
+    hashPath: string,
+    navigation?: ResolvedIceNavigation,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const targetHash = normalizeHashTarget(hashPath);
+    const targetRoute = parseAppHash(targetHash);
+    const coachSessionId =
+      navigation && navigation.target === 'english_coach' ? navigation.params.sessionId : undefined;
+    if (coachSessionId) {
+      if (signal?.aborted) {
+        clearEnglishCoachHandoff();
+        return;
+      }
+      // EnglishView only consumes the sessionStorage handoff on mount; remount it for same-route
+      // handoffs as well so the requested session actually opens.
+      englishCoachViewKey += 1;
+    }
+    const ready = waitForIceRoute();
+    if (window.location.hash === targetHash) {
+      void applyRoute(targetRoute);
+    } else {
+      window.location.hash = targetHash;
+    }
+    const completed = await waitForPromiseOrAbort(ready, signal);
+    if (signal?.aborted || !completed) {
+      if (coachSessionId) clearEnglishCoachHandoff();
+      return;
+    }
+    if (viewLoadFailure?.key === routeViewKey(targetRoute)) {
+      if (coachSessionId) clearEnglishCoachHandoff();
+      throw new Error('页面加载失败');
+    }
+    if (coachSessionId) {
+      const opened = await waitForEnglishCoachWorkspace({
+        doc: typeof document !== 'undefined' ? document : undefined,
+        isCoachRoute: () => route.name === 'english' && route.tab !== 'read',
+        ...(signal ? { signal } : {})
+      });
+      if (!opened) {
+        clearEnglishCoachHandoff();
+        if (signal?.aborted) return;
+        throw new Error('英语会话未打开');
+      }
+    }
+  }
+
+  // Opening an existing Coach session (nav.open_english_coach with sessionId) goes through the
+  // reader → Coach handoff channel; EnglishView consumes it once on boot. navigateForIce remounts
+  // the view for same-route handoffs, cleans up on failure and verifies the workspace opened.
+  function prepareIceNavigation(navigation: ResolvedIceNavigation) {
+    if (navigation.target !== 'english_coach') return;
+    const sessionId = navigation.params.sessionId;
+    if (!sessionId) return;
+    writeEnglishCoachHandoff({
+      articleId: 'english-coach-session',
+      articleTitle: '英语 Coach',
+      text: '恢复已有英语会话',
+      sessionId
+    });
   }
 
   /**
@@ -822,7 +939,7 @@
     const normalized = normalizeHashTarget(fallbackHash);
     replaceCurrentHash(normalized, { clearSource: true });
     navFromHash = null;
-    void applyRoute(parseHash(normalized));
+    void applyRoute(parseAppHash(normalized));
   }
 
   function leaveFlashcards() {
@@ -845,9 +962,9 @@
   function handleReturnExam() {
     const source = currentSourceHash();
     if (source) {
-      const parsed = parseHash(source);
+      const parsed = parseAppHash(source);
       if (parsed.name === 'exam') {
-        returnToSource(source, (hash) => parseHash(hash).name === 'exam');
+        returnToSource(source, (hash) => parseAppHash(hash).name === 'exam');
         return;
       }
     }
@@ -857,9 +974,9 @@
   function handleReturnCourse() {
     const source = currentSourceHash();
     if (source) {
-      const parsed = parseHash(source);
+      const parsed = parseAppHash(source);
       if (parsed.name === 'space-detail') {
-        returnToSource(source, (hash) => parseHash(hash).name === 'space-detail');
+        returnToSource(source, (hash) => parseAppHash(hash).name === 'space-detail');
         return;
       }
     }
@@ -868,12 +985,23 @@
 
   function handleReviewTabChange(nextTab: 'learn' | 'words' | 'books') {
     if (route.name !== 'review') return;
-    const nextRoute: Route = {
+    const nextRoute: AppRoute = {
       name: 'review',
       tab: nextTab,
       ...(route.spaceId ? { spaceId: route.spaceId } : {})
     };
-    const targetHash = `#${routeToHash(nextRoute)}`;
+    const targetHash = `#${appRouteToHash(nextRoute)}`;
+    if (window.location.hash !== targetHash) replaceCurrentHash(targetHash);
+    route = nextRoute;
+  }
+
+  function handleReadingTabChange(nextTab: ReadingRouteTab) {
+    if (route.name !== 'reading') return;
+    const nextRoute: AppRoute = {
+      name: 'reading',
+      ...(nextTab === 'daily' ? {} : { tab: nextTab })
+    };
+    const targetHash = `#${appRouteToHash(nextRoute)}`;
     if (window.location.hash !== targetHash) replaceCurrentHash(targetHash);
     route = nextRoute;
   }
@@ -881,7 +1009,7 @@
   function navigate(hashPath: string) {
     const targetHash = normalizeHashTarget(hashPath);
     if (window.location.hash === targetHash) {
-      void applyRoute(parseHash(targetHash));
+      void applyRoute(parseAppHash(targetHash));
     } else {
       window.location.hash = targetHash;
     }
@@ -971,7 +1099,7 @@
   }
 
   interface Destination {
-    name: Route['name'];
+    name: AppRoute['name'];
     label: string;
     icon: IconName;
     hash: string;
@@ -981,11 +1109,12 @@
     section: SectionKey;
   }
 
-  // Five spaces. Review, search and conversion stay in the background (utilities, ⌘K, in-context links).
+  // Six spaces: 今天 / 课程 / 阅读 / 英语 / 备考 / 足迹. Search and conversion stay in the background.
   const spacesNav: SpaceDestination[] = [
     { name: 'today', section: 'today', label: '今天', icon: 'today', hash: '#/' },
     { name: 'spaces', section: 'spaces', label: '课程', icon: 'spaces', hash: '#/spaces' },
-    { name: 'library', section: 'english', label: '英语', icon: 'english', hash: '#/reading' },
+    { name: 'reading', section: 'reading', label: '阅读', icon: 'library', hash: '#/reading' },
+    { name: 'english', section: 'english', label: '英语', icon: 'english', hash: '#/english?tab=read' },
     { name: 'exam', section: 'exam', label: '备考', icon: 'exam', hash: '#/exam' },
     { name: 'footprints', section: 'footprints', label: '足迹', icon: 'footprints', hash: '#/footprints' }
   ];
@@ -996,16 +1125,16 @@
 
   interface SubTab {
     key: string;
-    name: Route['name'];
+    name: AppRoute['name'];
     label: string;
     icon: IconName;
     hash: string;
   }
 
   const englishTabs: SubTab[] = [
-    { key: 'read', name:'library', label:'读', icon:'library', hash:'#/reading' },
-    { key: 'vocab', name:'words', label:'词', icon:'words', hash:'#/words' },
-    { key: 'english', name:'english', label:'练', icon:'pen', hash:'#/english' }
+    { key: 'read', name: 'english', label: '读', icon: 'library', hash: '#/english?tab=read' },
+    { key: 'vocab', name: 'words', label: '词', icon: 'words', hash: '#/words' },
+    { key: 'english', name: 'english', label: '练', icon: 'pen', hash: '#/english' }
   ];
 
   const footprintTabs: SubTab[] = [
@@ -1016,8 +1145,9 @@
 
   let activeSubTabKey = $derived.by(() => {
     if (route.name === 'footprints') return !route.tab || route.tab === 'questions' ? 'questions' : route.tab === 'notes' ? 'notes' : 'insights';
-    if (route.name === 'library' || route.name === 'sites') return 'read';
+    if (route.name === 'reading' || route.name === 'library') return 'read';
     if (route.name === 'review' || route.name === 'words') return 'vocab';
+    if (route.name === 'english') return route.tab === 'read' ? 'read' : 'english';
     return route.name;
   });
 
@@ -1025,16 +1155,18 @@
     isReader ? null : currentSection === 'english' ? englishTabs : currentSection === 'footprints' ? footprintTabs : null
   );
   // L4: every top-level page reserves the same header band; tabbed sections fill it with tabs.
-  const BAND_ROUTES = new Set<Route['name']>([
-    'spaces', 'space-detail', 'english', 'library', 'sites', 'words', 'review',
+  const BAND_ROUTES = new Set<AppRoute['name']>([
+    'spaces', 'space-detail', 'english', 'words', 'review',
     'exam', 'footprints', 'search', 'settings', 'notifications'
   ]);
   let showPageBand = $derived(
     BAND_ROUTES.has(route.name) && !(route.name === 'review' && route.tab === 'cards')
   );
 
-  function warm(name: Route['name']) {
-    if (name !== 'today') void preloadView(name);
+  function warm(name: AppRoute['name'], hash?: string) {
+    if (name === 'today') return;
+    const target = hash ? parseAppHash(hash) : undefined;
+    void preloadView(name as LazyRouteName, target);
   }
 
   let wordsDueBadgeText = $derived(
@@ -1047,11 +1179,20 @@
     unreadAlerts > 0 ? (unreadAlerts > 99 ? '99+' : String(unreadAlerts)) : null
   );
 
-  // Route-driven side effects: lazy-load the active view and remember the visit.
+  // Route-driven side effects: lazy-load the active view (keeping failures retryable) and
+  // remember the visit.
   $effect(() => {
     const activeRoute = route;
+    const key = routeViewKey(activeRoute);
     if (activeRoute.name !== 'today') {
-      void untrack(() => preloadView(activeRoute.name));
+      const loaded = isViewLoaded(activeRoute.name as LazyRouteName, activeRoute);
+      if (!loaded && viewLoadFailure?.key !== key) {
+        void untrack(async () => {
+          const ok = await preloadView(activeRoute.name as LazyRouteName, activeRoute);
+          if (ok) return;
+          if (untrack(() => route) === activeRoute) rememberViewLoadFailure(activeRoute);
+        });
+      }
     }
     trackRouteVisit(activeRoute);
   });
@@ -1149,12 +1290,12 @@
       const entry = syncNavigation(window.location.hash);
       navFromHash = entry.from ?? null;
       let hash = window.location.hash || '#/';
-      const target = canonicalHash(hash);
+      const target = canonicalAppHash(hash);
       if (target !== hash) {
         replaceCurrentHash(target);
         hash = target;
       }
-      void applyRoute(parseHash(hash));
+      void applyRoute(parseAppHash(hash));
     };
 
     const onGlobalKeydown = (e: KeyboardEvent) => {
@@ -1358,17 +1499,17 @@
         <div class="nav-group">
           {#each spacesNav as item}
             <a class="destination" href={item.hash} aria-current={currentSection === item.section ? 'page' : undefined}
-              onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
+              onmouseenter={() => warm(item.name, item.hash)} onfocus={() => warm(item.name, item.hash)}>
               <Icon name={item.icon} size={18} />{item.label}
               {#if item.name === 'spaces' && cardsDueBadgeText}<b>{cardsDueBadgeText}</b>{/if}
-              {#if item.name === 'library' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
+              {#if item.name === 'english' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
             </a>
           {/each}
         </div>
         <div class="nav-group is-quiet">
           {#each utilityNav as item}
             <a class="destination" href={item.hash} aria-current={item.name === route.name ? 'page' : undefined}
-              onmouseenter={() => warm(item.name)} onfocus={() => warm(item.name)}>
+              onmouseenter={() => warm(item.name, item.hash)} onfocus={() => warm(item.name, item.hash)}>
               <Icon name={item.icon} size={16} />{item.label}
             </a>
           {/each}
@@ -1395,7 +1536,7 @@
             <div class="tabs-primary">
               {#each subTabs as tab (tab.key)}
                 <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
-                  onmouseenter={() => warm(tab.name)} onfocus={() => warm(tab.name)}>
+                  onmouseenter={() => warm(tab.name, tab.hash)} onfocus={() => warm(tab.name, tab.hash)}>
                   <Icon name={tab.icon} size={currentSection === 'english' ? 17 : 16} />{tab.label}
                 </a>
               {/each}
@@ -1403,11 +1544,8 @@
             {#if currentSection === 'english' && activeSubTabKey !== 'english'}
               <div class="tabs-secondary" role="group" aria-label="英语功能">
                 {#if activeSubTabKey === 'read'}
-                  <a href="#/reading" aria-current={route.name === 'library' ? 'page' : undefined}>
-                    <Icon name="library" size={14} />书架
-                  </a>
-                  <a href="#/sites" aria-current={route.name === 'sites' ? 'page' : undefined}>
-                    <Icon name="compass" size={14} />发现
+                  <a href="#/reading" aria-current={undefined} title="独立阅读空间：书籍、PDF、文章与今日推送">
+                    <Icon name="library" size={14} />独立阅读
                   </a>
                 {:else}
                   <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>
@@ -1433,8 +1571,21 @@
         onPreloadReview={() => void preloadView('review')}
         onPreloadSpaces={() => void preloadView('spaces')}
       />
-    {:else if route.name === 'library' && LoadedLibrary}
+    {:else if (route.name === 'reading' || route.name === 'library') && LoadedReadingHome}
+      <LoadedReadingHome
+        initialTab={route.name === 'reading' ? route.tab : undefined}
+        onOpenArticle={openArticle}
+        onGoReview={() => navigate('/review?tab=words')}
+        onGoSettings={goToSettings}
+        onNavigate={navigate}
+        onTabChange={handleReadingTabChange}
+        onPreloadReader={preloadReaderBundle}
+        onPreloadReview={() => void preloadView('review')}
+        onPreloadSettings={() => void preloadView('settings')}
+      />
+    {:else if route.name === 'english' && route.tab === 'read' && LoadedLibrary}
       <LoadedLibrary
+        namespace="english"
         onOpenArticle={openArticle}
         onOpenSpace={openSpace}
         onGoReview={() => navigate('/review?tab=words')}
@@ -1554,13 +1705,15 @@
           onNavigate={navigate}
         />
       {/key}
-    {:else if route.name === 'english' && LoadedEnglish}
-      <LoadedEnglish
-        tab={route.tab}
-        onTabChange={(tab: string) => navigate(`/english?tab=${tab}`)}
-        onOpenArticle={openArticle}
-        onGoSettings={goToSettings}
-      />
+    {:else if route.name === 'english' && route.tab !== 'read' && LoadedEnglish}
+      {#key englishCoachViewKey}
+        <LoadedEnglish
+          tab={route.tab}
+          onTabChange={(tab: string) => navigate(`/english?tab=${tab}`)}
+          onOpenArticle={openArticle}
+          onGoSettings={goToSettings}
+        />
+      {/key}
     {:else if route.name === 'exam' && LoadedExam}
       <LoadedExam
         planId={route.id}
@@ -1583,6 +1736,11 @@
         onOpenArticle={openArticle}
         onGoSettings={goToSettings}
       />
+    {:else if viewLoadFailure && viewLoadFailure.key === routeViewKey(route)}
+      <div class="view-loading" role="alert">
+        <p>{viewLoadFailure.label}加载失败，请检查网络或稍后重试。</p>
+        <button type="button" class="btn btn-sm" onclick={retryViewLoad}>重试</button>
+      </div>
     {:else}
       <div class="view-loading" role="status" aria-live="polite">
         正在加载页面…
@@ -1626,7 +1784,7 @@
 
   {#if companionHint}
     <div class="companion-hint" role="status" aria-live="polite">
-      这个页面没有 AI 伴学。打开一节课堂、一篇文章或一场考试后，按 {COMPANION_SHORTCUT_LABEL} 随时呼出或收起。
+      这个页面没有侧边伴学面板。点击右下角的 Ice 悬浮球，或打开课堂、文章、考试后按 {COMPANION_SHORTCUT_LABEL} 呼出伴学。
     </div>
   {/if}
 
@@ -1815,13 +1973,13 @@
         class="tab-item"
         class:is-active={currentSection === item.section}
         aria-current={currentSection === item.section ? 'page' : undefined}
-        ontouchstart={() => warm(item.name)}
+        ontouchstart={() => warm(item.name, item.hash)}
       >
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
           {#if item.name === 'spaces' && cardsDueBadgeText}
             <span class="tab-badge is-due">{cardsDueBadgeText}</span>
-          {:else if item.name === 'library' && wordsDueBadgeText}
+          {:else if item.name === 'english' && wordsDueBadgeText}
             <span class="tab-badge is-due">{wordsDueBadgeText}</span>
           {/if}
         </span>
@@ -1845,6 +2003,9 @@
       <span class="tab-label">更多</span>
     </button>
   </nav>
+
+  <!-- Root-level Ice host: survives route changes, owns the orb / floating panel and executes UI effects. -->
+  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} />
 </div>
 
 <style>
@@ -2343,10 +2504,11 @@
   }
   .sheet-close:hover { --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent); }
 
-  /* E1: the narrow window's top — a logo ball and a tool pill floating in clear glass. */
+  /* E1: the narrow window's top — a logo ball and a tool pill floating in clear glass.
+     It scrolls away with the page (not sticky) so the translucent logo can never cover a
+     word-card header or other content passing underneath. */
   .compact-top {
-    position: sticky;
-    top: var(--titlebar-h, 0px);
+    position: relative;
     z-index: 25;
     display: flex;
     align-items: center;
@@ -2450,7 +2612,7 @@
       -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid var(--rule);
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(7, 1fr);
     }
 
     .tab-item {

@@ -116,6 +116,20 @@ describe('SpaceMaterialsTab', () => {
     expect(onOpenArticle).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the controlled web browser entry and honest manual fallback in browser builds', async () => {
+    const space = await createCourse();
+    await mountTab(space.id);
+    const webButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('浏览网页资料')
+    );
+    expect(webButton).toBeTruthy();
+    webButton!.click();
+    await vi.waitFor(() => expect(document.querySelector('.study-browser')).not.toBeNull());
+    await vi.waitFor(() => expect(document.body.textContent).toContain('当前环境不能直接读取网页'));
+    expect(document.body.textContent).toContain('手动下载');
+    expect(document.querySelector('#study-browser-url')).toBeNull();
+  });
+
   it('shows Chinese character counts and keeps manual completion separate from the reading record', async () => {
     const space = await createCourse();
     const content = '这是一段纯中文短文，用来检查字数显示。';

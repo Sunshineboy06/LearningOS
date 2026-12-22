@@ -60,6 +60,15 @@
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
   import FloatingTools from '../components/reader/FloatingTools.svelte';
   import FloatingPageBar from '../components/reader/FloatingPageBar.svelte';
+  import ReaderProgress from '../components/reader/ReaderProgress.svelte';
+  import {
+    detectHorizontalSwipe,
+    horizontalWheelDirection,
+    pageTurnForKey,
+    pickAdjacentHeadingIndex,
+    resolvePageForBlockIndex,
+    verticalScrollForKey
+  } from '../components/reader/readerScroll';
   import GlassScrollThumb from '../components/glass/GlassScrollThumb.svelte';
   import GlassSlider from '../components/glass/GlassSlider.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
@@ -242,6 +251,14 @@
   let loading = $state(true);
   let notFound = $state(false);
   let progressRestored = $state(false);
+  /** Top reading progress bar (0..1); driven by window scroll for text and PDF viewport scroll for PDF. */
+  let readingProgress = $state(0);
+  let articleScrollProgress = $state(0);
+  let routeInitialPage = $state(false);
+  let pdfJumpToken = $state(0);
+  let pdfProgressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let latestPdfProgress = 0;
+  let progressRaf = 0;
   let fontSize = $state(loadFontSize());
   let fontStepDir = $state<1 | -1>(1);
   let lineHeight = $state(loadLineHeight());
@@ -514,6 +531,9 @@
     focusMode = !focusMode;
     mobileDrawer = 'none';
     typePanelOpen = toolsOpen = false;
+    chromeDormant = false;
+    chromeHover = false;
+    chromeFocus = false;
     revealExit();
   }
 
@@ -521,7 +541,12 @@
     const on = focusMode;
     untrack(() => onFocusModeChange?.(on));
   });
-  onDestroy(() => onFocusModeChange?.(false));
+  onDestroy(() => {
+    onFocusModeChange?.(false);
+    flushPdfProgress();
+    if (progressRaf) cancelAnimationFrame(progressRaf);
+    if (textWheelResetTimer) clearTimeout(textWheelResetTimer);
+  });
 
   let showExit = $state(false);
   let exitTimer: ReturnType<typeof setTimeout>;
@@ -535,12 +560,48 @@
 
   let floatingFolded = $state(false);
   let autoCollapsedForEntry = false;
+  /** After a reading scroll the floating chrome tucks away into a single small reveal dot. */
+  let chromeDormant = $state(false);
+  let chromeHover = $state(false);
+  let chromeFocus = $state(false);
+  let suppressFocusPinFor: HTMLElement | null = null;
+  let textTouchStart: { x: number; y: number } | null = null;
+  let textWheelAccumX = 0;
+  let textWheelCooldownUntil = 0;
+  let textWheelResetTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Programmatic scroll jumps (restore, page jump, chapter jump) must not hide the chrome. */
+  let programmaticScrollUntil = 0;
+
+  function markProgrammaticScroll(ms = 260) {
+    programmaticScrollUntil = Math.max(programmaticScrollUntil, Date.now() + ms);
+  }
+
+  function isChromePinned(): boolean {
+    return (
+      chromeHover ||
+      chromeFocus ||
+      toolsOpen ||
+      typePanelOpen ||
+      alignedModalOpen ||
+      cardOpen ||
+      translationOpen ||
+      toolbarOpen ||
+      selectionSpan !== null ||
+      kbFocused ||
+      pointerSelecting
+    );
+  }
+
+  function wakeChrome() {
+    if (chromeDormant) chromeDormant = false;
+  }
 
   /** One shared folded state for the left dock, top capsules and PDF zoom capsule. */
   function setFloatingFolded(fold: boolean) {
     floatingFolded = fold;
     typePanelOpen = false;
     toolsOpen = false;
+    if (!fold) wakeChrome();
   }
 
   function foldDock(fold: boolean) {
@@ -549,6 +610,205 @@
 
   function foldTop(fold: boolean) {
     setFloatingFolded(fold);
+  }
+
+  function handleWindowPointerMove(e: PointerEvent) {
+    revealExit();
+    if (!chromeDormant || focusMode) return;
+    if (e.pointerType === 'touch') return;
+    const h = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+    // Moving into the top capsule, bottom dock or left rail reveal zone wakes the chrome.
+    if (e.clientY <= 96 || e.clientY >= h - 116 || e.clientX <= 76) wakeChrome();
+  }
+
+  function isChromeControl(node: HTMLElement | null): boolean {
+    if (!node) return false;
+    return Boolean(
+      node.closest('.reader-topbar') ||
+        node.closest('.reader-dock') ||
+        node.closest('.floating-page-bar') ||
+        node.closest('.chrome-dot') ||
+        node.closest('.floating-tools-panel') ||
+        node.closest('.type-panel') ||
+        node.closest('.pdf-zoom-capsule')
+    );
+  }
+
+  function activeChromeControl(): HTMLElement | null {
+    if (typeof document === 'undefined') return null;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return active && isChromeControl(active) ? active : null;
+  }
+
+  /**
+   * Controls that would be replaced/unmounted (or visually hidden) when the auto-hide kicks in
+   * must keep the chrome awake while they hold keyboard focus.
+   */
+  function isChromeFocusProtected(): boolean {
+    const active = activeChromeControl();
+    if (!active) return false;
+    if (active.closest('.reader-topbar') || active.closest('.reader-dock')) {
+      // When already folded, chrome-dormant only fades the same DOM nodes and focus survives.
+      // When expanded, auto-fold swaps the capsule contents for fold balls and would drop focus.
+      return !floatingFolded;
+    }
+    return true;
+  }
+
+  function findStableChromeFocusTarget(): HTMLElement | null {
+    const selectors = [
+      '.reader-topbar button:not([disabled])',
+      '.reader-topbar [href]',
+      '.reader-topbar input:not([disabled])',
+      '.reader-dock button:not([disabled])',
+      '.reader-dock [href]',
+      '.reader-dock input:not([disabled])',
+      '.floating-page-bar button:not([disabled])',
+      '.floating-page-bar input:not([disabled])',
+      '.pdf-zoom-capsule button:not([disabled])'
+    ];
+    for (const selector of selectors) {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  /** The reveal dot unmounts when clicked: move focus to a stable control instead of <body>. */
+  function focusStableChromeControl() {
+    const target = findStableChromeFocusTarget();
+    if (!target) return;
+    if (activeChromeControl()?.closest('.chrome-dot')) chromeFocus = false;
+    suppressFocusPinFor = target;
+    target.focus({ preventScroll: true });
+    if (document.activeElement !== target) suppressFocusPinFor = null;
+    queueMicrotask(() => {
+      if (suppressFocusPinFor === target) suppressFocusPinFor = null;
+    });
+  }
+
+  function handleWindowFocusIn(e: FocusEvent) {
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (!target) return;
+    // Keep the reveal dot visible while it is focused; Enter/Space wakes the chrome on click.
+    if (target.closest('.chrome-dot')) return;
+    if (isChromeControl(target)) {
+      wakeChrome();
+      if (suppressFocusPinFor === target) {
+        suppressFocusPinFor = null;
+        return;
+      }
+      chromeFocus = true;
+    }
+  }
+
+  function handleWindowFocusOut(e: FocusEvent) {
+    const next = e.relatedTarget instanceof HTMLElement ? e.relatedTarget : null;
+    if (!isChromeControl(next)) chromeFocus = false;
+  }
+
+  const TEXT_GESTURE_EXCLUDED_SELECTOR = [
+    'input',
+    'textarea',
+    'select',
+    'button',
+    'a',
+    '[contenteditable]',
+    '[role="slider"]',
+    'dialog',
+    'pre',
+    'code',
+    '.reader-chat-panel',
+    '.chat-panel',
+    '.reader-dock',
+    '.reader-topbar',
+    '.floating-page-bar',
+    '.floating-tools-panel',
+    '.type-panel',
+    '.selection-toolbar',
+    '.word-card',
+    '.translation-card',
+    '.exercises-section',
+    '.pdf-zoom-capsule',
+    '.pane-left',
+    '.pane-right',
+    '.pane-bilingual',
+    '.pane-drawer',
+    '.slider',
+    '.resize-handle',
+    '.resize-shield',
+    '.scroll-thumb',
+    '[class*="aligned-"]',
+    '.inline-translation'
+  ].join(', ');
+
+  function isExcludedTextGestureTarget(target: EventTarget | null): boolean {
+    const el = target instanceof Element ? target : null;
+    if (!el) return false;
+    return Boolean(el.closest(TEXT_GESTURE_EXCLUDED_SELECTOR));
+  }
+
+  function handleReaderWheel(e: WheelEvent) {
+    if (viewMode === 'pdf' || (viewMode === 'aligned' && hasPdfView)) return;
+    if (isExcludedTextGestureTarget(e.target)) {
+      textWheelAccumX = 0;
+      return;
+    }
+    const dir = horizontalWheelDirection(e.deltaX, e.deltaY);
+    if (dir === 0) {
+      textWheelAccumX = 0;
+      return;
+    }
+    if (!canStepReadingPage(dir)) {
+      textWheelAccumX = 0;
+      return;
+    }
+    e.preventDefault();
+    const now = performance.now();
+    textWheelAccumX += Math.abs(e.deltaX);
+    if (textWheelResetTimer) clearTimeout(textWheelResetTimer);
+    textWheelResetTimer = setTimeout(() => {
+      textWheelAccumX = 0;
+    }, 220);
+    if (now < textWheelCooldownUntil) return;
+    if (textWheelAccumX >= 80) {
+      textWheelAccumX = 0;
+      textWheelCooldownUntil = now + 520;
+      stepReadingPage(dir);
+    }
+  }
+
+  function handleTextTouchStart(e: TouchEvent) {
+    if (viewMode === 'pdf' || (viewMode === 'aligned' && hasPdfView)) {
+      textTouchStart = null;
+      return;
+    }
+    if (isExcludedTextGestureTarget(e.target)) {
+      textTouchStart = null;
+      return;
+    }
+    if (e.touches.length !== 1) {
+      textTouchStart = null;
+      return;
+    }
+    textTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+
+  function handleTextTouchEnd(e: TouchEvent) {
+    if (viewMode === 'pdf' || (viewMode === 'aligned' && hasPdfView)) {
+      textTouchStart = null;
+      return;
+    }
+    const start = textTouchStart;
+    textTouchStart = null;
+    if (!start) return;
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    const dir = detectHorizontalSwipe(touch.clientX - start.x, touch.clientY - start.y, {
+      threshold: 56,
+      ratio: 1.5
+    });
+    if (dir !== 0 && canStepReadingPage(dir)) stepReadingPage(dir);
   }
 
   /** Strong focus dims everything else a lot; soft focus (a text selection) only a little. */
@@ -765,22 +1025,44 @@
   let recallRequestId = 0;
   // Enter every material with the floating bars open; the first meaningful reading scroll folds
   // the top capsules, left dock and PDF zoom capsule together (both collapse markers mirror).
+  // Further downward reading scrolls tuck everything into a single reveal dot; scrolling back to
+  // the top (or moving to the edge / focusing / selecting) wakes the chrome again.
   $effect(() => {
     if (focusMode) return;
     const last = new WeakMap<EventTarget, number>();
     const onScroll = (e: Event) => {
-      const el = e.target === document ? document.scrollingElement : (e.target as Element | null);
+      const el =
+        e.target === document
+          ? document.scrollingElement || document.documentElement
+          : (e.target as Element | null);
       if (!el || !('scrollTop' in el)) return;
       const top = (el as Element).scrollTop;
       const prev = last.get(el) ?? 0;
       last.set(el, top);
-      if (autoCollapsedForEntry || floatingFolded || !progressRestored) return;
+      if (!progressRestored) return;
       const readingScroller =
         el === document.scrollingElement ||
         (el instanceof Element && el.classList.contains('pdf-viewport'));
-      if (readingScroller && top > 24 && top - prev > 4) {
-        autoCollapsedForEntry = true;
-        setFloatingFolded(true);
+      if (!readingScroller) return;
+      if (Date.now() < programmaticScrollUntil) return;
+      const delta = top - prev;
+      if (top <= 4 && delta < 0) {
+        wakeChrome();
+        return;
+      }
+      if (top > 24 && delta > 4) {
+        if (isChromeFocusProtected()) {
+          chromeFocus = true;
+          // A focused reveal dot already lives in the dormant state; keep it mounted instead of
+          // waking (which would replace it and drop focus). Other chrome controls wake normally.
+          if (!activeChromeControl()?.closest('.chrome-dot')) wakeChrome();
+          return;
+        }
+        if (!autoCollapsedForEntry && !floatingFolded) {
+          autoCollapsedForEntry = true;
+          setFloatingFolded(true);
+        }
+        if (!isChromePinned()) chromeDormant = true;
       }
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
@@ -1835,24 +2117,179 @@
 
   function goToPage(page: number, scroll = true) {
     const safe = Math.max(1, Math.min(effectivePageCount, Math.round(page)));
+    const changed = safe !== currentPage;
     currentPage = safe;
     if (article) {
       const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
       if (!inlineAligned) {
         void updateArticleMeta(article.id, { lastPage: safe }).catch(() => {});
       }
-      persistLocation(safe);
+      persistLocation(safe, articleScrollProgress);
+    }
+    // Only an actual page change asks the PDF view to jump; a clamped/out-of-range swipe at the
+    // first/last page must not bump the token and scroll back to the current page's top.
+    if (scroll && changed && hasPdfView && (viewMode === 'pdf' || viewMode === 'aligned')) {
+      pdfJumpToken += 1;
     }
     if (!scroll || viewMode === 'pdf') return;
     if (viewMode === 'aligned') {
       if (typeof window !== 'undefined' && window.scrollY > 80) {
+        markProgrammaticScroll(520);
         window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
       }
       return;
     }
+    markProgrammaticScroll(650);
     const startIdx = pageCount > 1 ? (pageStartIndex[safe - 1] ?? 0) : safe - 1;
     const el = articleEl?.querySelector<HTMLElement>(`[data-block-index="${startIdx}"]`);
     el?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+  }
+
+  /** PDF continuous scroll reported a new visible page; keep currentPage/progress in sync without jumping. */
+  function handlePdfVisiblePage(next: number) {
+    const safe = Math.max(1, Math.min(effectivePageCount, Math.round(next)));
+    if (safe === currentPage) return;
+    currentPage = safe;
+    if (article) {
+      const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
+      if (!inlineAligned) {
+        void updateArticleMeta(article.id, { lastPage: safe }).catch(() => {});
+      }
+      persistLocation(safe, articleScrollProgress);
+    }
+  }
+
+  function handlePdfProgress(progress: number) {
+    const p = Math.min(1, Math.max(0, progress));
+    latestPdfProgress = p;
+    articleScrollProgress = p;
+    readingProgress = p;
+    if (pdfProgressSaveTimer) clearTimeout(pdfProgressSaveTimer);
+    pdfProgressSaveTimer = setTimeout(() => {
+      pdfProgressSaveTimer = null;
+      if (!article) return;
+      const value = latestPdfProgress;
+      void updateProgress(article.id, value).catch(() => {});
+      persistLocation(currentPage, value);
+    }, 350);
+  }
+
+  function flushPdfProgress() {
+    if (!pdfProgressSaveTimer) return;
+    clearTimeout(pdfProgressSaveTimer);
+    pdfProgressSaveTimer = null;
+    if (article) {
+      void updateProgress(article.id, latestPdfProgress).catch(() => {});
+      persistLocation(currentPage, latestPdfProgress);
+    }
+  }
+
+  function updateReadingProgressFromWindow() {
+    if (progressRaf) return;
+    progressRaf = requestAnimationFrame(() => {
+      progressRaf = 0;
+      if (viewMode === 'pdf') return;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const p = maxScroll <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      readingProgress = p;
+      articleScrollProgress = p;
+    });
+  }
+
+  function scrollWindowBy(delta: number) {
+    if (typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
+      try {
+        window.scrollBy({ top: delta, left: 0, behavior: 'auto' });
+        return;
+      } catch {
+        // fall through to scrollingElement
+      }
+    }
+    const se = document.scrollingElement || document.documentElement;
+    if (se) se.scrollTop = Math.max(0, se.scrollTop + delta);
+  }
+
+  function scrollPdfViewportBy(delta: number) {
+    const vp = document.querySelector<HTMLElement>('.pdf-viewport');
+    if (!vp) return;
+    if (typeof vp.scrollBy === 'function') {
+      try {
+        vp.scrollBy({ top: delta, left: 0, behavior: 'auto' });
+        return;
+      } catch {
+        // fall through to scrollTop
+      }
+    }
+    vp.scrollTop = Math.max(0, vp.scrollTop + delta);
+  }
+
+  function visibleTextBlockIndex(): number | null {
+    if (!articleEl) return null;
+    const line = (window.innerHeight || document.documentElement.clientHeight || 600) * 0.35;
+    let best: number | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const el of articleEl.querySelectorAll<HTMLElement>('[data-block-index]')) {
+      const r = el.getBoundingClientRect();
+      if (r.height === 0 && r.width === 0) continue;
+      const dist = r.top <= line && r.bottom >= line ? 0 : Math.min(Math.abs(r.top - line), Math.abs(r.bottom - line));
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = Number(el.dataset.blockIndex);
+      }
+    }
+    return best;
+  }
+
+  function headingItemsForNavigation() {
+    if (!article) return [];
+    return article.blocks
+      .map((block, index) => ({ index, type: block.type }))
+      .filter((item) => item.type === 'h1' || item.type === 'h2' || item.type === 'h3');
+  }
+
+  /** Whether a left/right step can actually move; used to avoid swallowing edge gestures. */
+  function canStepReadingPage(direction: -1 | 1): boolean {
+    if (effectivePageCount > 1 && (viewMode === 'pdf' || viewMode === 'aligned' || viewMode === 'text' || viewMode === 'markdown')) {
+      const target = currentPage + direction;
+      return target >= 1 && target <= effectivePageCount;
+    }
+    if ((viewMode !== 'text' && viewMode !== 'markdown') || !article) return false;
+    const headingItems = headingItemsForNavigation();
+    if (headingItems.length > 0 && articleEl) {
+      const currentBlock = visibleTextBlockIndex() ?? blockIndexNearestCenter() ?? 0;
+      return pickAdjacentHeadingIndex(headingItems, currentBlock, direction) !== null;
+    }
+    return true;
+  }
+
+  /**
+   * Left/right only: switch to the previous/next page (or chapter heading in a single-page long
+   * text). Vertical keys and wheels never call this.
+   */
+  function stepReadingPage(direction: -1 | 1) {
+    if (effectivePageCount > 1 && (viewMode === 'pdf' || viewMode === 'aligned' || viewMode === 'text' || viewMode === 'markdown')) {
+      const target = currentPage + direction;
+      if (target >= 1 && target <= effectivePageCount) goToPage(target);
+      return;
+    }
+    if ((viewMode !== 'text' && viewMode !== 'markdown') || !article) return;
+    const headingItems = headingItemsForNavigation();
+    if (headingItems.length > 0 && articleEl) {
+      const currentBlock = visibleTextBlockIndex() ?? blockIndexNearestCenter() ?? 0;
+      const heading = pickAdjacentHeadingIndex(headingItems, currentBlock, direction);
+      if (heading === null) return;
+      markProgrammaticScroll(650);
+      const el = articleEl.querySelector<HTMLElement>(`[data-block-index="${heading}"]`);
+      el?.scrollIntoView({
+        block: 'start',
+        behavior: prefersReducedMotion() ? 'instant' : 'smooth'
+      });
+      return;
+    }
+    // No chapter headings (or markdown view): step one reading screen like a page.
+    const viewportH = window.innerHeight || document.documentElement.clientHeight || 600;
+    markProgrammaticScroll(320);
+    scrollWindowBy(direction * Math.max(160, Math.round(viewportH * 0.85)));
   }
 
   function jumpToBlock(blockIndex: number) {
@@ -1899,6 +2336,20 @@
     progressRestored = false;
     floatingFolded = false;
     autoCollapsedForEntry = false;
+    chromeDormant = false;
+    chromeHover = false;
+    chromeFocus = false;
+    readingProgress = 0;
+    articleScrollProgress = 0;
+    latestPdfProgress = 0;
+    pdfJumpToken = 0;
+    routeInitialPage = false;
+    if (pdfProgressSaveTimer) {
+      clearTimeout(pdfProgressSaveTimer);
+      pdfProgressSaveTimer = null;
+    }
+    textTouchStart = null;
+    textWheelAccumX = 0;
     article = undefined;
     untrack(() => {
       kbCursor = null;
@@ -2031,6 +2482,10 @@
         Math.round(initialPage ?? loaded.lastPage ?? 1)
       );
       currentPage = Math.min(Math.max(startPage, 1), Math.max(pageCount, 1));
+      routeInitialPage = initialPage !== undefined;
+      articleScrollProgress = loaded.progress;
+      latestPdfProgress = loaded.progress;
+      readingProgress = Math.min(1, Math.max(0, loaded.progress));
 
       await tick();
       if (cancelled) return;
@@ -2047,6 +2502,13 @@
         restoreProgress(loaded.progress);
       }
       progressRestored = true;
+      // Restoring scroll is programmatic; sync the page bar once the restored layout is measured.
+      if (pageCount > 1 && viewMode !== 'pdf') {
+        syncPageFromTextScroll();
+        requestAnimationFrame(() => {
+          if (!cancelled) syncPageFromTextScroll();
+        });
+      }
       persistLocation(currentPage, loaded.progress);
       if (!courseMode) await refreshSavedHighlights();
       if (exercisesAvailable) void loadExercisesSection();
@@ -2060,6 +2522,7 @@
     return () => {
       cancelled = true;
       untrack(() => {
+        flushPdfProgress();
         abortAlignedTasks();
         closeToolbar();
         closeTranslation();
@@ -2076,6 +2539,66 @@
       void syncActiveSavedState();
     });
     return unsub;
+  });
+
+  // Top reading progress bar for text/markdown/aligned: rAF-throttled window scroll ratio.
+  $effect(() => {
+    const current = article;
+    const mode = viewMode;
+    if (!current || mode === 'pdf' || (mode === 'aligned' && hasPdfView)) return;
+    const onScroll = () => updateReadingProgressFromWindow();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    updateReadingProgressFromWindow();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (progressRaf) {
+        cancelAnimationFrame(progressRaf);
+        progressRaf = 0;
+      }
+    };
+  });
+
+  /** Sync the page bar to the block at the reading line after a text scroll or restore. */
+  function syncPageFromTextScroll() {
+    if (viewMode === 'pdf') return;
+    const idx = visibleTextBlockIndex();
+    if (idx === null) return;
+    const page = resolvePageForBlockIndex(idx, pageStartIndex);
+    const safe = Math.max(1, Math.min(effectivePageCount, page));
+    if (safe !== currentPage) {
+      currentPage = safe;
+      if (article) {
+        persistLocation(safe, articleScrollProgress);
+        void updateArticleMeta(article.id, { lastPage: safe }).catch(() => {});
+      }
+    }
+  }
+
+  // Paginated text keeps continuous vertical scrolling; when a page boundary scrolls into view
+  // the page bar follows without jumping (debounced so smooth scroll-to-page settles first).
+  $effect(() => {
+    const current = article;
+    const mode = viewMode;
+    const restoredNow = progressRestored;
+    const count = pageCount;
+    if (!current || !restoredNow || mode === 'pdf' || count <= 1) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        syncPageFromTextScroll();
+      }, 140);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (timer) clearTimeout(timer);
+    };
   });
 
   // Persist scroll progress (for scroll restoration) and track viewport-based reading progress via IntersectionObserver
@@ -2396,6 +2919,8 @@
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     if (maxScroll > 0) {
       window.scrollTo({ top: Math.round(progress * maxScroll), behavior: 'instant' });
+      readingProgress = Math.min(1, Math.max(0, progress));
+      articleScrollProgress = Math.min(1, Math.max(0, progress));
     }
   }
 
@@ -2534,6 +3059,7 @@
     toolbarRange = valid.range;
     toolbarRect = valid.rect;
     toolbarOpen = true;
+    wakeChrome();
     void loadSelectionToolbar();
     // Speculatively warm up translation card once user makes a valid selection
     void loadTranslationCard();
@@ -2998,6 +3524,11 @@
     if (courseMode) return;
     if (!article || cardOpen || translationOpen || toolbarOpen) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Shift + arrows extend a text selection / move the caret and must not be intercepted.
+    if (e.shiftKey) return;
+    // Arrow keys keep the reader's direction semantics (scroll / page turn) unless the user has
+    // explicitly entered keyboard word-lookup mode (Tab focus or Enter).
+    if (!kbFocused && e.key !== 'Enter') return;
 
     if (e.key === 'ArrowRight') {
       e.preventDefault();
@@ -3203,8 +3734,8 @@
       return;
     }
 
-    if (
-      viewMode === 'pdf' &&
+    const keyTarget = e.target instanceof HTMLElement ? e.target : null;
+    const readingKeysAllowed =
       !cardOpen &&
       !translationOpen &&
       !toolbarOpen &&
@@ -3213,39 +3744,27 @@
       !e.metaKey &&
       !e.ctrlKey &&
       !e.altKey &&
-      !isTypingTarget(e.target as HTMLElement | null) &&
-      !(e.target as HTMLElement | null)?.closest('.exercises-section')
-    ) {
-      const pageKey =
-        e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-          ? e.key === 'ArrowRight'
-            ? 1
-            : -1
-          : e.key === 'PageDown' || e.key === 'ArrowDown'
-            ? 1
-            : e.key === 'PageUp' || e.key === 'ArrowUp'
-              ? -1
-              : 0;
-      if (pageKey !== 0) {
+      !e.shiftKey &&
+      !isTypingTarget(keyTarget) &&
+      !keyTarget?.closest('.exercises-section') &&
+      !keyTarget?.closest('dialog');
+    if (readingKeysAllowed && article) {
+      // Left/right only switch page or chapter; they are the only page-turn keys.
+      const turn = pageTurnForKey(e.key);
+      if (turn !== 0) {
         e.preventDefault();
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          goToPage(currentPage + pageKey);
+        stepReadingPage(turn);
+        return;
+      }
+      // Up/down/PageUp/PageDown only move the reading position, never turn a page.
+      const viewportH = window.innerHeight || document.documentElement.clientHeight || 600;
+      const scrollDelta = verticalScrollForKey(e.key, viewportH);
+      if (scrollDelta !== 0) {
+        e.preventDefault();
+        if (viewMode === 'pdf' || (viewMode === 'aligned' && hasPdfView)) {
+          scrollPdfViewportBy(scrollDelta);
         } else {
-          const vp = document.querySelector<HTMLElement>('.pdf-viewport');
-          if (!vp) return;
-          const atEdge =
-            pageKey > 0
-              ? vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 2
-              : vp.scrollTop <= 2;
-          if (atEdge) {
-            goToPage(currentPage + pageKey);
-          } else {
-            const step =
-              e.key === 'PageDown' || e.key === 'PageUp'
-                ? Math.max(120, Math.round(vp.clientHeight * 0.85))
-                : 90;
-            vp.scrollBy({ top: pageKey * step, behavior: 'auto' });
-          }
+          scrollWindowBy(scrollDelta);
         }
         return;
       }
@@ -3365,6 +3884,7 @@
   function handlePdfTextSelect(text: string, rect: PdfRectBox) {
     const trimmed = text.trim();
     if (!trimmed || countWords(trimmed) <= 1) return;
+    wakeChrome();
     if (cardOpen) closeCard(false);
     closeTranslation();
     toolbarText = trimmed;
@@ -3388,6 +3908,7 @@
   ) {
     if (!article) return;
     lastLookupViaKeyboard = false;
+    wakeChrome();
     if (toolbarOpen) closeToolbar();
     if (translationOpen) closeTranslation();
     activeRange = null;
@@ -3475,6 +3996,7 @@
     if (next === 'aligned' && alignedPages.length === 0) return;
     if (next === 'pdf' && !hasPdfView) return;
     if (next === 'markdown' && !hasMarkdownView) return;
+    flushPdfProgress();
     closeCard(false);
     closeToolbar();
     closeTranslation();
@@ -3548,7 +4070,13 @@
   };
 </script>
 
-<svelte:window onpointermove={revealExit} onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+<svelte:window
+  onpointermove={handleWindowPointerMove}
+  onpointerdown={handleWindowPointerDown}
+  onkeydown={handleWindowKeyDown}
+  onfocusin={handleWindowFocusIn}
+  onfocusout={handleWindowFocusOut}
+/>
 
 {#snippet readerBlockText(text: string, formula: boolean, inlineOnly: boolean)}
   {#if formula}
@@ -3558,7 +4086,18 @@
   {/if}
 {/snippet}
 
-<div class="reader-page" class:immersive={focusMode} class:folded={floatingFolded} style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="reader-page"
+  class:immersive={focusMode}
+  class:folded={floatingFolded}
+  class:chrome-dormant={chromeDormant && !focusMode}
+  style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}
+  onwheel={handleReaderWheel}
+  ontouchstart={handleTextTouchStart}
+  ontouchend={handleTextTouchEnd}
+  ontouchcancel={() => (textTouchStart = null)}
+>
   {#if article}
     <Guide bind:this={guide} trigger={false} id={readerHelp}/>
     {#if attachOriginalOpen && article}
@@ -3566,6 +4105,27 @@
         onClose={(outcome) => { attachOriginalOpen = false; if (outcome === 'restored') retryLoad++; }}/>
     {/if}
   {/if}
+  {#if article && !loading && !notFound && !loadFailed && !needsOriginal}
+    <ReaderProgress value={readingProgress} height={3} />
+  {/if}
+  {#if article && !loading && !focusMode && chromeDormant}
+    <button
+      type="button"
+      class="chrome-dot"
+      style:--dot-right={!isNarrow && rightOpen ? rightWidth + 21 + 'px' : '12px'}
+      aria-label="显示阅读工具"
+      title="显示阅读工具"
+      onclick={(e) => {
+        e.stopPropagation();
+        wakeChrome();
+        focusStableChromeControl();
+      }}
+    >
+      <span class="chrome-dot-dots" aria-hidden="true">•••</span>
+    </button>
+  {/if}
+  <!-- chrome dot position respects an open right pane without covering its header -->
+
   {#if focusMode}
     <div class="exit-focus" class:visible={showExit}>
       <button class="btn btn-sm" onclick={toggleFocusMode}><Icon name="close" size={16} />退出专注 · Esc</button>
@@ -3586,6 +4146,13 @@
   <header
     class="reader-topbar"
     style:--top-right={!isNarrow && rightOpen ? rightWidth + 9 + 'px' : '0px'}
+    onpointerenter={() => {
+      chromeHover = true;
+      wakeChrome();
+    }}
+    onpointerleave={() => {
+      chromeHover = false;
+    }}
   >
     {#if floatingFolded}
       <button
@@ -4273,6 +4840,11 @@
                         onTextSelect={handlePdfTextSelect}
                         onPrevPage={() => goToPage(currentPage - 1)}
                         onNextPage={() => goToPage(currentPage + 1)}
+                        onPageChange={handlePdfVisiblePage}
+                        onProgress={handlePdfProgress}
+                        onProgrammaticScroll={() => markProgrammaticScroll(260)}
+                        initialProgress={0}
+                        jumpToken={pdfJumpToken}
                       />
                     </div>
                   {:else}
@@ -4592,6 +5164,11 @@
                 onTextSelect={handlePdfTextSelect}
                 onPrevPage={() => goToPage(currentPage - 1)}
                 onNextPage={() => goToPage(currentPage + 1)}
+                onPageChange={handlePdfVisiblePage}
+                onProgress={handlePdfProgress}
+                onProgrammaticScroll={() => markProgrammaticScroll(260)}
+                initialProgress={routeInitialPage ? 0 : articleScrollProgress}
+                jumpToken={pdfJumpToken}
               />
             </div>
           {:else if viewMode === 'markdown' && article.rawMarkdown}
@@ -4996,6 +5573,8 @@
         pageCount={effectivePageCount}
         onPageChange={(p) => goToPage(p)}
         storageKey="lo.floatingPageBar"
+        sleeping={chromeDormant && !focusMode}
+        onWake={wakeChrome}
       />
     {/if}
 
@@ -5007,7 +5586,18 @@
     {/if}
 
     {#if !focusMode}
-    <div class="reader-dock" role="group" aria-label="阅读工具">
+    <div
+      class="reader-dock"
+      role="group"
+      aria-label="阅读工具"
+      onpointerenter={() => {
+        chromeHover = true;
+        wakeChrome();
+      }}
+      onpointerleave={() => {
+        chromeHover = false;
+      }}
+    >
       {#if floatingFolded}
         {#if ttsState === 'idle'}
           <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)} use:liquid={BALL_GLASS}>•••</button>
@@ -5063,7 +5653,7 @@
           class:is-on={focusMode}
           aria-pressed={focusMode}
           aria-label="专注模式，按 Esc 退出"
-          title="专注模式（J / K 换段）"
+          title="专注模式，隐藏全部浮动控件（J / K 换段）"
           onclick={toggleFocusMode}
         >
           <!-- Drawn here rather than in Icon.svelte, which ships in the first-load bundle. -->
@@ -5925,6 +6515,16 @@
     flex: 1 1 0;
   }
 
+  .aligned-split .aligned-col-source .pdf-stage {
+    height: calc(var(--reader-room) - 48px);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .aligned-split.is-stacked .aligned-col-source .pdf-stage {
+    height: min(72dvh, calc(var(--reader-room) - 48px));
+  }
+
   .aligned-split.is-stacked .aligned-col-source,
   .aligned-split.is-stacked .aligned-col-trans {
     flex: 1 1 auto;
@@ -6577,6 +7177,79 @@
     max-height: min(86dvh, var(--reader-room));
   }
 
+  /* After a reading scroll the chrome tucks away; only a small pill stays as the reveal handle.
+     Transitions use opacity/transform only and are disabled under reduced motion. */
+  .reader-page.chrome-dormant .reader-topbar {
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+  }
+
+  .reader-page.chrome-dormant .reader-dock {
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+  }
+
+  .reader-page.chrome-dormant .reader-topbar .top-pill,
+  .reader-page.chrome-dormant .reader-topbar .top-ball {
+    pointer-events: none;
+  }
+
+  .chrome-dot {
+    position: fixed;
+    top: calc(var(--titlebar-h, 0px) + 12px);
+    right: var(--dot-right, 12px);
+    z-index: 31;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--ink-2);
+    box-shadow: var(--shadow-soft);
+    opacity: 0.76;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
+  .chrome-dot:hover,
+  .chrome-dot:focus-visible {
+    opacity: 1;
+    color: var(--ink);
+    transform: translateY(1px);
+  }
+
+  .chrome-dot-dots {
+    font-size: 11px;
+    letter-spacing: 1px;
+    line-height: 1;
+  }
+
+  @media (max-width: 719px) {
+    .chrome-dot {
+      top: calc(var(--titlebar-h, 0px) + 8px);
+      min-width: 44px;
+      height: 44px;
+      padding: 0 14px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chrome-dot {
+      transition: none;
+    }
+    .chrome-dot:hover,
+    .chrome-dot:focus-visible {
+      transform: none;
+    }
+  }
+
   /* The top row is not a bar: it takes no room. Two glass capsules float over the material column
      (left: back and title; right: tools), styled like the left reading dock, and fold into balls. */
   .reader-topbar {
@@ -6592,7 +7265,7 @@
     min-width: 0;
     height: 0;
     pointer-events: none;
-    transition: opacity 220ms ease, translate 220ms ease;
+    transition: opacity 220ms ease, translate 220ms ease, transform 220ms ease;
   }
 
   .top-pill,
@@ -6687,7 +7360,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .reader-topbar { transition: none; }
+    .reader-topbar,
+    .reader-dock,
+    .chrome-dot { transition: none; }
     .topbar-title { animation: none; }
   }
   /* Reading dock */
@@ -6700,6 +7375,7 @@
     align-items: center;
     gap: 10px;
     translate: -50% 0;
+    transition: opacity 180ms ease, transform 180ms ease;
     animation: dock-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
   }
 

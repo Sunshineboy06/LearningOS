@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icon from '../../Icon.svelte';
+  import { BorderTrail } from '../../motion';
 
   interface Props {
     value?: string;
     busy?: boolean;
     placeholder?: string;
     compact?: boolean;
+    focusToken?: number;
     onSend: (text: string) => void | Promise<void>;
     onOpenArticles?: () => void;
   }
@@ -15,9 +18,26 @@
     busy = false,
     placeholder = '说说你想练什么，或输入 @ 选文章…',
     compact = false,
+    focusToken = 0,
     onSend,
     onOpenArticles
   }: Props = $props();
+
+  let inputEl = $state<HTMLTextAreaElement | null>(null);
+  let focused = $state(false);
+
+  $effect(() => {
+    if (focusToken <= 0) return;
+    void tick().then(() => {
+      inputEl?.focus();
+      const len = inputEl?.value.length ?? 0;
+      try {
+        inputEl?.setSelectionRange(len, len);
+      } catch {
+        // ignore
+      }
+    });
+  });
 
   function handleInput(event: Event) {
     const target = event.currentTarget as HTMLTextAreaElement;
@@ -45,40 +65,45 @@
   }
 </script>
 
-<div class="composer" class:is-compact={compact}>
-  <textarea
-    class="composer-input"
-    rows={compact ? 2 : 3}
-    {placeholder}
-    aria-label="告诉 Coach 你想练什么"
-    value={value}
-    disabled={busy}
-    oninput={handleInput}
-    onkeydown={handleKeydown}
-  ></textarea>
-  <div class="composer-actions">
-    {#if onOpenArticles}
-      <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
-        <Icon name="library" size={15} />@ 英语读
+<BorderTrail active={focused || busy} radius={compact ? '13px' : '16px'} class="composer-trail">
+  <div class="composer" class:is-compact={compact}>
+    <textarea
+      bind:this={inputEl}
+      class="composer-input"
+      rows={compact ? 2 : 3}
+      {placeholder}
+      aria-label="告诉 Coach 你想练什么"
+      value={value}
+      disabled={busy}
+      oninput={handleInput}
+      onkeydown={handleKeydown}
+      onfocus={() => (focused = true)}
+      onblur={() => (focused = false)}
+    ></textarea>
+    <div class="composer-actions">
+      {#if onOpenArticles}
+        <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
+          <Icon name="library" size={15} />@ 英语读
+        </button>
+      {:else}
+        <span></span>
+      {/if}
+      <button type="button" class="btn btn-sm btn-primary" disabled={busy || !value.trim()} onclick={submit}>
+        {busy ? '发送中…' : '发送'}
       </button>
-    {:else}
-      <span></span>
-    {/if}
-    <button type="button" class="btn btn-sm btn-primary" disabled={busy || !value.trim()} onclick={submit}>
-      {busy ? '发送中…' : '发送'}
-    </button>
+    </div>
   </div>
-</div>
+</BorderTrail>
 
 <style>
   .composer {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 14px 10px;
+    padding: 11px 13px 9px;
     border: 1px solid var(--rule);
     border-radius: 16px;
-    background: var(--paper-2);
+    background: var(--card);
     transition:
       border-color var(--duration-fast) ease,
       box-shadow var(--duration-fast) ease;

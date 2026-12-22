@@ -17,6 +17,13 @@
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
+  import {
+    cleanMeaning,
+    phoneticText,
+    shapeEntry,
+    summaryItems
+  } from '../components/english/dictionary/senses';
+  import { openWordInCoach } from '../components/english/coach/handoff';
 
   interface Props {
     initialQuery?: string;
@@ -168,6 +175,16 @@
     if (next.has(word)) next.delete(word);
     else next.add(word);
     expandedWords = next;
+  }
+
+  function openCoachForWord(item: SavedWord) {
+    const ctx = item.contexts.find((context) => context.sentence.trim());
+    openWordInCoach(item.entry.word, {
+      sentence: ctx?.sentence,
+      articleId: ctx?.articleId,
+      articleTitle: ctx?.articleTitle,
+      defaultTitle: '词本'
+    });
   }
 
   async function handleRemove(w: SavedWord) {
@@ -352,7 +369,9 @@
     <ul class="word-list">
       {#each filteredWords as item (item.word)}
         {@const isExpanded = expandedWords.has(item.word)}
-        {@const firstSense = item.entry.senses[0]}
+        {@const summary = summaryItems(item.entry, 2)}
+        {@const shape = shapeEntry(item.entry)}
+        {@const displayIpa = phoneticText(item.entry.phonetic)}
         {@const memorized = item.memorized === true}
         <li
           class="word-card tile-card"
@@ -369,8 +388,8 @@
                 >
                   {item.entry.word}
                 </button>
-                {#if item.entry.phonetic}
-                  <span class="word-phonetic">/{item.entry.phonetic}/</span>
+                {#if displayIpa}
+                  <span class="word-phonetic" lang="en">{displayIpa}</span>
                 {/if}
                 {#if ttsSupported()}
                   <button
@@ -385,11 +404,14 @@
               </div>
 
               <p class="word-sense">
-                {#if firstSense}
-                  {#if firstSense.pos}
-                    <em>{firstSense.pos}</em>
-                  {/if}
-                  <span>{firstSense.meaning}</span>
+                {#if summary.length > 0}
+                  {#each summary as sense, si (si)}
+                    <span class="word-sense-item">
+                      {#if sense.label}<span class="domain-tag">[{sense.label}]</span>{/if}
+                      {#if sense.pos}<em lang="en">{sense.pos}</em>{/if}
+                      <span>{sense.meaning}</span>
+                    </span>
+                  {/each}
                 {:else}
                   暂无释义
                 {/if}
@@ -441,17 +463,47 @@
 
           {#if isExpanded}
             <div class="contexts-panel">
-              {#if item.entry.senses.length > 1}
-                <ul class="full-senses">
-                  {#each item.entry.senses as sense}
-                    <li>
-                      {#if sense.pos}
-                        <em class="sense-pos">{sense.pos}</em>
-                      {/if}
-                      <span>{sense.meaning}</span>
-                    </li>
-                  {/each}
-                </ul>
+              <div class="coach-study-row">
+                <button type="button" class="btn btn-sm" onclick={() => openCoachForWord(item)}>
+                  <Icon name="sparkles" size={14} />用 Coach 学这个词
+                </button>
+              </div>
+              {#if shape.common.length > 0 || shape.domain.length > 0}
+                <p class="snapshot-note">
+                  这里是收藏时保存的释义快照，可能与最新词典不同；可在下方「词库」查看最新词条。
+                </p>
+                <div class="full-senses-block">
+                  {#if shape.common.length > 0}
+                    <ul class="full-senses" aria-label="中文释义">
+                      {#each shape.common as group, gi (group.pos + ':' + gi)}
+                        {#each group.meanings as meaning, mi (mi)}
+                          <li>
+                            {#if mi === 0 && group.pos}
+                              <em class="sense-pos" lang="en">{group.pos}</em>
+                            {:else}
+                              <span class="sense-indent" aria-hidden="true"></span>
+                            {/if}
+                            <span>{cleanMeaning(meaning)}</span>
+                          </li>
+                        {/each}
+                      {/each}
+                    </ul>
+                  {/if}
+                  {#if shape.domain.length > 0}
+                    <details class="domain-details">
+                      <summary>专业释义 · {shape.domain.length}</summary>
+                      <ul class="full-senses is-domain">
+                        {#each shape.domain as itemSense, di (di)}
+                          <li>
+                            <em class="domain-tag">[{itemSense.label}]</em>
+                            {#if itemSense.pos}<em class="sense-pos" lang="en">{itemSense.pos}</em>{/if}
+                            <span>{cleanMeaning(itemSense.meaning)}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {/if}
+                </div>
               {/if}
 
               <ul class="context-list">
@@ -688,6 +740,14 @@
     font-size: 14.5px;
     color: var(--ink-2);
     line-height: 1.55;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .word-sense-item {
+    display: block;
+    overflow-wrap: anywhere;
   }
 
   .word-sense em {
@@ -695,6 +755,27 @@
     font-style: italic;
     color: var(--brass-ink);
     margin-right: 7px;
+  }
+
+  .word-sense .domain-tag,
+  .full-senses .domain-tag {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    font-family: var(--sans);
+    font-style: normal;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .sense-indent {
+    display: inline-block;
+    width: 26px;
   }
 
   .word-tags-row {
@@ -769,6 +850,12 @@
     background: var(--danger-wash);
   }
 
+  .coach-study-row {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 10px;
+  }
+
   .contexts-panel {
     margin-top: 14px;
     padding: 14px 16px;
@@ -780,16 +867,53 @@
     gap: 12px;
   }
 
+  .snapshot-note {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .full-senses-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--rule);
+  }
+
   .full-senses {
     margin: 0;
-    padding: 0 0 10px;
+    padding: 0;
     list-style: none;
-    border-bottom: 1px dashed var(--rule);
     display: flex;
     flex-direction: column;
     gap: 4px;
     font-size: 13.5px;
     line-height: 1.6;
+  }
+
+  .full-senses.is-domain {
+    margin-top: 6px;
+    padding-left: 10px;
+  }
+
+  .domain-details {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .domain-details > summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .domain-details > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .sense-pos {

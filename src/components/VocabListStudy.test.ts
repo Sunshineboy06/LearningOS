@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({ speakWord: vi.fn(), stopSpeaking: vi.fn() }));
 vi.mock('../lib', () => ({
   speakWord: mocks.speakWord,
   stopSpeaking: mocks.stopSpeaking,
-  ttsSupported: () => true
+  ttsSupported: () => true,
+  lookupLearnerExtension: vi.fn(async () => null)
 }));
 
 import VocabListStudy from './VocabListStudy.svelte';
@@ -124,6 +125,35 @@ describe('VocabListStudy', () => {
     flushSync();
     expect(document.body.textContent).not.toContain('放弃');
     expect(document.querySelector('.speak-btn')).toBeNull();
+  });
+
+  it('does not leak the English answer in Chinese-first blind mode', () => {
+    const appEntry: DictEntry = {
+      word: 'APP',
+      phonetic: 'æp',
+      senses: [{ pos: 'n.', meaning: '应用程序（app），手机软件' }],
+      tags: [],
+      collins: 0,
+      oxford: false,
+      forms: ['app', 'apps']
+    };
+    render({ words: [{ word: 'APP', entry: appEntry }] });
+    const zhButton = [...document.querySelectorAll<HTMLButtonElement>('.seg-btn')].find((b) =>
+      b.textContent?.includes('只显示中文')
+    )!;
+    click(zhButton);
+
+    const visible = document.body.textContent ?? '';
+    expect(visible).toContain('应用程序');
+    expect(visible.toLowerCase()).not.toContain('app');
+    expect(document.querySelector('.ipa')).toBeNull();
+    expect(document.querySelector('.speak-btn')).toBeNull();
+    const reveal = document.querySelector<HTMLButtonElement>('.reveal')!;
+    expect(reveal.getAttribute('aria-label')?.toLowerCase()).not.toContain('app');
+
+    click(reveal);
+    expect(document.body.textContent).toContain('APP');
+    expect(document.querySelector('.speak-btn')).not.toBeNull();
   });
 
   it('shows the empty state when there are no words', () => {

@@ -1,4 +1,10 @@
-import { AiError, type BankQuestionType, type StudyTool } from '../types';
+import {
+  AiError,
+  type AgentStudyTool,
+  type BankQuestionType,
+  type EnglishCoachLevel,
+  type EnglishCoachMode
+} from '../types';
 
 export class AgentPolicyError extends Error {
   constructor(message: string) {
@@ -13,7 +19,7 @@ export type HostClarificationKind =
   | 'write_confirmation';
 
 export interface PendingClarificationDraft {
-  tool: StudyTool;
+  tool: AgentStudyTool;
   kind: HostClarificationKind;
   allowedCourseIds?: string[];
   allowedCourseNames?: string[];
@@ -87,7 +93,16 @@ const SAFE_ERROR_PREFIXES = [
   '当前对话正在处理',
   '未能识别',
   '未能完成',
-  '操作已取消'
+  '操作已取消',
+  '当前环境不支持',
+  '尚未批准',
+  '网页已切换',
+  '链接句柄',
+  '段落句柄',
+  '文件下载链接',
+  '所选网页摘录',
+  '无效日期格式',
+  '无效日历日期'
 ];
 
 export function sanitizeToolError(error: unknown, fallback = '操作未完成，请稍后重试。'): string {
@@ -188,12 +203,23 @@ export interface InquiriesToolArgs {
   scope?: 'lesson' | 'course' | 'exam';
 }
 
+const VALID_COACH_MODES: ReadonlySet<EnglishCoachMode> = new Set([
+  'listening', 'speaking', 'writing', 'translation', 'expressions'
+]);
+const VALID_COACH_LEVELS: ReadonlySet<EnglishCoachLevel> = new Set([
+  'cet4', 'cet6', 'ielts', 'toefl', 'kaoyan', 'b1', 'b2', 'c1', 'general'
+]);
+
 export interface SaveNoteToolArgs {
-  target: 'last_answer' | 'quoted_answer' | 'candidate';
+  target: 'last_answer' | 'quoted_answer' | 'candidate' | 'web_excerpt';
   ref?: string;
   title?: string;
   content?: string;
   courseName?: string;
+  pageId?: string;
+  webHandle?: string;
+  start?: number;
+  end?: number;
 }
 
 export interface MakeCardToolArgs {
@@ -228,6 +254,110 @@ export interface QuestionsToolArgs {
   lessonTitles?: string[];
 }
 
+export interface SearchNotesToolArgs {
+  query?: string;
+  scope: 'current' | 'course';
+  courseName?: string;
+  layer: 'raw' | 'digest' | 'knowledge' | 'all';
+  limit: number;
+}
+
+export interface HandoffEnglishCoachToolArgs {
+  mode: EnglishCoachMode;
+  title?: string;
+  text?: string;
+  source?: 'selection' | 'quote' | 'note' | 'web_excerpt' | 'candidate';
+  ref?: string;
+  noteId?: string;
+  pageId?: string;
+  webHandle?: string;
+  start?: number;
+  end?: number;
+  level?: EnglishCoachLevel;
+}
+
+export type PlanRelativeDay =
+  | 'today'
+  | 'tomorrow'
+  | 'day_after_tomorrow'
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+const VALID_RELATIVE_DAYS: ReadonlySet<string> = new Set([
+  'today',
+  'tomorrow',
+  'day_after_tomorrow',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday'
+]);
+
+const CHINESE_RELATIVE_DATE_RE = /^(?:今天|今日|明天|明日|后天|(?:这|下)?(?:周|星期)[一二三四五六日天])$/;
+
+function readOptionalDateOrRelative(
+  obj: Record<string, unknown>,
+  field: string,
+  errorMessage: string
+): string | undefined {
+  const raw = readOptionalString(obj, field, 20);
+  if (!raw) return undefined;
+  const lower = raw.toLowerCase();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(lower) || VALID_RELATIVE_DAYS.has(lower) || CHINESE_RELATIVE_DATE_RE.test(raw)) {
+    return lower;
+  }
+  throw new AgentPolicyError(errorMessage);
+}
+
+export interface CreateStudyPlanToolArgs {
+  title: string;
+  dueDate?: string;
+  relativeDay?: PlanRelativeDay;
+  description?: string;
+  estimatedMinutes?: number;
+  priority?: 1 | 2 | 3;
+  courseName?: string;
+}
+
+export interface UpdateStudyPlanToolArgs {
+  taskId?: string;
+  titleQuery?: string;
+  currentDate?: string;
+  dueDate?: string;
+  relativeDay?: PlanRelativeDay;
+  title?: string;
+  description?: string;
+  estimatedMinutes?: number;
+  priority?: 1 | 2 | 3;
+  courseName?: string;
+}
+
+export interface CancelStudyPlanToolArgs {
+  taskId?: string;
+  titleQuery?: string;
+  targetDate?: string;
+  relativeDay?: PlanRelativeDay;
+  courseName?: string;
+}
+
+export interface WebBrowseToolArgs {
+  action: 'inspect' | 'navigate' | 'find' | 'select';
+  pageId?: string;
+  navKind?: 'open' | 'back' | 'forward';
+  handle?: string;
+  query?: string;
+  start?: number;
+  end?: number;
+}
+
 export type ValidatedToolArgs =
   | { tool: 'search'; args: SearchToolArgs }
   | { tool: 'inquiries'; args: InquiriesToolArgs }
@@ -236,9 +366,15 @@ export type ValidatedToolArgs =
   | { tool: 'outline'; args: OutlineToolArgs }
   | { tool: 'exam_overview'; args: ExamOverviewToolArgs }
   | { tool: 'drill'; args: DrillToolArgs }
-  | { tool: 'questions'; args: QuestionsToolArgs };
+  | { tool: 'questions'; args: QuestionsToolArgs }
+  | { tool: 'search_notes'; args: SearchNotesToolArgs }
+  | { tool: 'handoff_english_coach'; args: HandoffEnglishCoachToolArgs }
+  | { tool: 'create_study_plan'; args: CreateStudyPlanToolArgs }
+  | { tool: 'update_study_plan'; args: UpdateStudyPlanToolArgs }
+  | { tool: 'cancel_study_plan'; args: CancelStudyPlanToolArgs }
+  | { tool: 'web_browse'; args: WebBrowseToolArgs };
 
-export function validateToolArgs(tool: StudyTool, rawArgs: unknown): ValidatedToolArgs {
+export function validateToolArgs(tool: AgentStudyTool, rawArgs: unknown): ValidatedToolArgs {
   const obj = assertPlainObject(rawArgs);
 
   switch (tool) {
@@ -284,9 +420,9 @@ export function validateToolArgs(tool: StudyTool, rawArgs: unknown): ValidatedTo
     }
 
     case 'save_note': {
-      rejectExtraKeys(obj, ['target', 'ref', 'title', 'content', 'courseName']);
+      rejectExtraKeys(obj, ['target', 'ref', 'title', 'content', 'courseName', 'pageId', 'webHandle', 'start', 'end']);
       const rawTarget = obj.target ?? (obj.ref !== undefined ? 'candidate' : 'last_answer');
-      if (rawTarget !== 'last_answer' && rawTarget !== 'quoted_answer' && rawTarget !== 'candidate') {
+      if (rawTarget !== 'last_answer' && rawTarget !== 'quoted_answer' && rawTarget !== 'candidate' && rawTarget !== 'web_excerpt') {
         throw new AgentPolicyError('保存笔记的目标类型无效。');
       }
       const ref = readOptionalString(obj, 'ref', 12);
@@ -295,6 +431,13 @@ export function validateToolArgs(tool: StudyTool, rawArgs: unknown): ValidatedTo
       }
       if (rawTarget === 'candidate' && !ref) {
         throw new AgentPolicyError('按候选保存笔记时必须提供候选编号。');
+      }
+      const pageId = readOptionalString(obj, 'pageId', 120);
+      const webHandle = readOptionalString(obj, 'webHandle', 120);
+      const start = readOptionalInt(obj, 'start', 0, 200_000);
+      const end = readOptionalInt(obj, 'end', 0, 200_000);
+      if (rawTarget === 'web_excerpt' && (!pageId || !webHandle)) {
+        throw new AgentPolicyError('保存网页摘录必须提供有效的页面与段落句柄。');
       }
       const title = readOptionalString(obj, 'title', 60);
       const content = readOptionalString(obj, 'content', 8000);
@@ -306,7 +449,11 @@ export function validateToolArgs(tool: StudyTool, rawArgs: unknown): ValidatedTo
           ...(ref ? { ref } : {}),
           ...(title ? { title } : {}),
           ...(content ? { content } : {}),
-          ...(courseName ? { courseName } : {})
+          ...(courseName ? { courseName } : {}),
+          ...(pageId ? { pageId } : {}),
+          ...(webHandle ? { webHandle } : {}),
+          ...(start !== undefined ? { start } : {}),
+          ...(end !== undefined ? { end } : {})
         }
       };
     }
@@ -420,6 +567,221 @@ export function validateToolArgs(tool: StudyTool, rawArgs: unknown): ValidatedTo
           ...(difficulty ? { difficulty } : {}),
           ...(feedbackRequirement ? { feedbackRequirement } : {}),
           ...(lessonTitles ? { lessonTitles } : {})
+        }
+      };
+    }
+
+    case 'search_notes': {
+      rejectExtraKeys(obj, ['query', 'scope', 'courseName', 'layer', 'limit']);
+      const query = readOptionalString(obj, 'query', 100);
+      const rawScope = obj.scope ?? 'current';
+      if (rawScope !== 'current' && rawScope !== 'course') {
+        throw new AgentPolicyError('笔记检索范围无效。');
+      }
+      const courseName = readOptionalString(obj, 'courseName', 60);
+      if (rawScope === 'course' && !courseName) {
+        throw new AgentPolicyError('跨课检索笔记必须指明课程名称。');
+      }
+      if (rawScope === 'current' && courseName) {
+        throw new AgentPolicyError('指定课程名称时必须使用跨课只读范围。');
+      }
+      const rawLayer = obj.layer ?? 'all';
+      if (!['raw', 'digest', 'knowledge', 'all'].includes(String(rawLayer))) {
+        throw new AgentPolicyError('笔记层级筛选值无效。');
+      }
+      const limit = readOptionalInt(obj, 'limit', 1, 10) ?? 5;
+      return {
+        tool: 'search_notes',
+        args: {
+          ...(query ? { query } : {}),
+          scope: rawScope,
+          ...(courseName ? { courseName } : {}),
+          layer: rawLayer as SearchNotesToolArgs['layer'],
+          limit
+        }
+      };
+    }
+
+    case 'handoff_english_coach': {
+      rejectExtraKeys(obj, ['mode', 'title', 'text', 'source', 'ref', 'noteId', 'pageId', 'webHandle', 'start', 'end', 'level']);
+      const rawMode = readOptionalString(obj, 'mode', 24) ?? 'listening';
+      if (!VALID_COACH_MODES.has(rawMode as EnglishCoachMode)) {
+        throw new AgentPolicyError('不支持的英语 Coach 练习模式。');
+      }
+      const title = readOptionalString(obj, 'title', 80);
+      const text = readOptionalString(obj, 'text', 8000);
+      const rawSource = obj.source;
+      if (
+        rawSource !== undefined &&
+        !['selection', 'quote', 'note', 'web_excerpt', 'candidate'].includes(String(rawSource))
+      ) {
+        throw new AgentPolicyError('转交来源类型无效。');
+      }
+      const ref = readOptionalString(obj, 'ref', 12);
+      if (ref !== undefined && !CANDIDATE_REF_RE.test(ref)) {
+        throw new AgentPolicyError('候选回答编号无效。');
+      }
+      const noteId = readOptionalString(obj, 'noteId', 120);
+      const pageId = readOptionalString(obj, 'pageId', 120);
+      const webHandle = readOptionalString(obj, 'webHandle', 120);
+      const start = readOptionalInt(obj, 'start', 0, 200_000);
+      const end = readOptionalInt(obj, 'end', 0, 200_000);
+      if (rawSource === 'note' && !noteId) {
+        throw new AgentPolicyError('从笔记转交英语 Coach 时必须提供笔记 ID。');
+      }
+      if (rawSource === 'web_excerpt' && (!pageId || !webHandle)) {
+        throw new AgentPolicyError('从网页摘录转交英语 Coach 时必须提供页面与段落句柄。');
+      }
+      const rawLevel = readOptionalString(obj, 'level', 24);
+      if (rawLevel !== undefined && !VALID_COACH_LEVELS.has(rawLevel as EnglishCoachLevel)) {
+        throw new AgentPolicyError('英语难度等级无效。');
+      }
+      return {
+        tool: 'handoff_english_coach',
+        args: {
+          mode: rawMode as EnglishCoachMode,
+          ...(title ? { title } : {}),
+          ...(text ? { text } : {}),
+          ...(rawSource ? { source: rawSource as HandoffEnglishCoachToolArgs['source'] } : {}),
+          ...(ref ? { ref } : {}),
+          ...(noteId ? { noteId } : {}),
+          ...(pageId ? { pageId } : {}),
+          ...(webHandle ? { webHandle } : {}),
+          ...(start !== undefined ? { start } : {}),
+          ...(end !== undefined ? { end } : {}),
+          ...(rawLevel ? { level: rawLevel as EnglishCoachLevel } : {})
+        }
+      };
+    }
+
+    case 'create_study_plan': {
+      rejectExtraKeys(obj, ['title', 'dueDate', 'relativeDay', 'description', 'estimatedMinutes', 'priority', 'courseName']);
+      const title = readRequiredString(obj, 'title', 1, 100);
+      const dueDate = readOptionalString(obj, 'dueDate', 20);
+      if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        throw new AgentPolicyError('无效日期格式，请使用 YYYY-MM-DD。');
+      }
+      const rawRel = obj.relativeDay;
+      if (rawRel !== undefined && !VALID_RELATIVE_DAYS.has(String(rawRel))) {
+        throw new AgentPolicyError('相对日期选项无效。');
+      }
+      const description = readOptionalString(obj, 'description', 1000);
+      const estimatedMinutes = readOptionalInt(obj, 'estimatedMinutes', 5, 480);
+      const priority = readOptionalInt(obj, 'priority', 1, 3) as 1 | 2 | 3 | undefined;
+      const courseName = readOptionalString(obj, 'courseName', 60);
+      return {
+        tool: 'create_study_plan',
+        args: {
+          title,
+          ...(dueDate ? { dueDate } : {}),
+          ...(rawRel ? { relativeDay: rawRel as PlanRelativeDay } : {}),
+          ...(description ? { description } : {}),
+          ...(estimatedMinutes !== undefined ? { estimatedMinutes } : {}),
+          ...(priority !== undefined ? { priority } : {}),
+          ...(courseName ? { courseName } : {})
+        }
+      };
+    }
+
+    case 'update_study_plan': {
+      rejectExtraKeys(obj, ['taskId', 'titleQuery', 'currentDate', 'dueDate', 'relativeDay', 'title', 'description', 'estimatedMinutes', 'priority', 'courseName']);
+      const taskId = readOptionalString(obj, 'taskId', 120);
+      const titleQuery = readOptionalString(obj, 'titleQuery', 100);
+      const currentDate = readOptionalDateOrRelative(obj, 'currentDate', '原日期格式无效，请使用 YYYY-MM-DD 或相对日期（如 tomorrow/明天/周五）。');
+      const dueDate = readOptionalString(obj, 'dueDate', 20);
+      if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        throw new AgentPolicyError('无效日期格式，请使用 YYYY-MM-DD。');
+      }
+      const rawRel = obj.relativeDay;
+      if (rawRel !== undefined && !VALID_RELATIVE_DAYS.has(String(rawRel))) {
+        throw new AgentPolicyError('相对日期选项无效。');
+      }
+      const title = readOptionalString(obj, 'title', 100);
+      const description = readOptionalString(obj, 'description', 1000);
+      const estimatedMinutes = readOptionalInt(obj, 'estimatedMinutes', 5, 480);
+      const priority = readOptionalInt(obj, 'priority', 1, 3) as 1 | 2 | 3 | undefined;
+      const courseName = readOptionalString(obj, 'courseName', 60);
+      if (!dueDate && !rawRel && !title && description === undefined && estimatedMinutes === undefined && priority === undefined) {
+        throw new AgentPolicyError('修改学习任务至少需要提供一项新内容（如新日期、标题或时长）。');
+      }
+      return {
+        tool: 'update_study_plan',
+        args: {
+          ...(taskId ? { taskId } : {}),
+          ...(titleQuery ? { titleQuery } : {}),
+          ...(currentDate ? { currentDate } : {}),
+          ...(dueDate ? { dueDate } : {}),
+          ...(rawRel ? { relativeDay: rawRel as PlanRelativeDay } : {}),
+          ...(title ? { title } : {}),
+          ...(description !== undefined ? { description } : {}),
+          ...(estimatedMinutes !== undefined ? { estimatedMinutes } : {}),
+          ...(priority !== undefined ? { priority } : {}),
+          ...(courseName ? { courseName } : {})
+        }
+      };
+    }
+
+    case 'cancel_study_plan': {
+      rejectExtraKeys(obj, ['taskId', 'titleQuery', 'targetDate', 'relativeDay', 'courseName']);
+      const taskId = readOptionalString(obj, 'taskId', 120);
+      const titleQuery = readOptionalString(obj, 'titleQuery', 100);
+      const targetDate = readOptionalDateOrRelative(obj, 'targetDate', '无效日期格式，请使用 YYYY-MM-DD 或相对日期（如 tomorrow/明天/周五）。');
+      const rawRel = obj.relativeDay;
+      if (rawRel !== undefined && !VALID_RELATIVE_DAYS.has(String(rawRel))) {
+        throw new AgentPolicyError('相对日期选项无效。');
+      }
+      const courseName = readOptionalString(obj, 'courseName', 60);
+      return {
+        tool: 'cancel_study_plan',
+        args: {
+          ...(taskId ? { taskId } : {}),
+          ...(titleQuery ? { titleQuery } : {}),
+          ...(targetDate ? { targetDate } : {}),
+          ...(rawRel ? { relativeDay: rawRel as PlanRelativeDay } : {}),
+          ...(courseName ? { courseName } : {})
+        }
+      };
+    }
+
+    case 'web_browse': {
+      rejectExtraKeys(obj, ['action', 'pageId', 'navKind', 'handle', 'query', 'start', 'end']);
+      const rawAction = readRequiredString(obj, 'action', 4, 16);
+      if (!['inspect', 'navigate', 'find', 'select'].includes(rawAction)) {
+        throw new AgentPolicyError('不支持的网页受控操作。');
+      }
+      const pageId = readOptionalString(obj, 'pageId', 120);
+      const navKind = readOptionalString(obj, 'navKind', 16);
+      const handle = readOptionalString(obj, 'handle', 120);
+      const query = readOptionalString(obj, 'query', 100);
+      const start = readOptionalInt(obj, 'start', 0, 200_000);
+      const end = readOptionalInt(obj, 'end', 0, 200_000);
+      if (rawAction !== 'inspect' && !pageId) {
+        throw new AgentPolicyError('网页操作缺少当前页面标识。');
+      }
+      if (rawAction === 'navigate') {
+        if (!navKind || !['open', 'back', 'forward'].includes(navKind)) {
+          throw new AgentPolicyError('网页导航动作无效。');
+        }
+        if (navKind === 'open' && !handle) {
+          throw new AgentPolicyError('打开链接时必须提供宿主列出的链接句柄。');
+        }
+      }
+      if (rawAction === 'find' && !query) {
+        throw new AgentPolicyError('网页查找必须提供关键词。');
+      }
+      if (rawAction === 'select' && !handle) {
+        throw new AgentPolicyError('网页摘录必须提供有效的段落句柄。');
+      }
+      return {
+        tool: 'web_browse',
+        args: {
+          action: rawAction as WebBrowseToolArgs['action'],
+          ...(pageId ? { pageId } : {}),
+          ...(navKind ? { navKind: navKind as WebBrowseToolArgs['navKind'] } : {}),
+          ...(handle ? { handle } : {}),
+          ...(query ? { query } : {}),
+          ...(start !== undefined ? { start } : {}),
+          ...(end !== undefined ? { end } : {})
         }
       };
     }

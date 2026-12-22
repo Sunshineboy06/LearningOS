@@ -5,6 +5,9 @@
   import VocabListStudy from '../components/VocabListStudy.svelte';
   import VocabMetaBadges from '../components/VocabMetaBadges.svelte';
   import ReviewView from './ReviewView.svelte';
+  import { cleanMeaning, phoneticText, shapeEntry } from '../components/english/dictionary/senses';
+  import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
+  import { openWordInCoach } from '../components/english/coach/handoff';
   import {
     addVocabBook,
     chooseVocabGoals,
@@ -13,12 +16,14 @@
     learnVocabBookWord,
     listMyVocabBooks,
     listVocabBooks,
+    lookupLearnerExtension,
     removeVocabBook,
     setActiveVocabBook,
     setVocabDailyNew,
     speakWord,
     stopSpeaking,
     ttsSupported,
+    type DictLearnerExtension,
     type Rating,
     type VocabBookStatus,
     type VocabBookToday,
@@ -106,6 +111,40 @@
   let dailyNewError = $state('');
 
   let current = $derived(today.newWords[0]);
+  let currentExt = $state<DictLearnerExtension | null>(null);
+  let currentExtLoading = $state(false);
+  let currentIpa = $derived(
+    current
+      ? phoneticText(current.entry.phonetic) ||
+        phoneticText(currentExt?.pronunciations?.[0]?.ipa)
+      : ''
+  );
+  let currentShape = $derived(current ? shapeEntry(current.entry) : null);
+
+  $effect(() => {
+    const word = current?.entry.word;
+    if (!word) {
+      currentExt = null;
+      currentExtLoading = false;
+      return;
+    }
+    let active = true;
+    currentExt = null;
+    currentExtLoading = true;
+    void lookupLearnerExtension(word)
+      .then((ext) => {
+        if (active) currentExt = ext;
+      })
+      .catch(() => {
+        if (active) currentExt = null;
+      })
+      .finally(() => {
+        if (active) currentExtLoading = false;
+      });
+    return () => {
+      active = false;
+    };
+  });
   let showGoalChooser = $derived(!goalState.onboarded || myBooks.length === 0);
   let bookFinished = $derived(
     today.book !== null &&
@@ -715,7 +754,7 @@
             <div class="card-top">
               <div class="word-title-row">
                 <h2 class="word-title" lang="en">{current.word}</h2>
-                {#if current.entry.phonetic}<span class="ipa">/{current.entry.phonetic}/</span>{/if}
+                {#if currentIpa}<span class="ipa" lang="en">{currentIpa}</span>{/if}
               </div>
               {#if current.meta || ttsSupported()}
                 <div class="card-sub">
@@ -740,17 +779,61 @@
 
             {#if revealed}
               <div class="answer-area">
-                <ul class="senses">
-                  {#each current.entry.senses as sense, index (index)}
-                    <li class="sense-item">
-                      {#if sense.pos}<em>{sense.pos}</em>{/if}
-                      <span>{sense.meaning}</span>
-                    </li>
-                  {/each}
-                  {#if current.entry.senses.length === 0}
-                    <li class="sense-item">暂无释义</li>
+                {#if currentShape && currentShape.common.length > 0}
+                  <ul class="senses" aria-label="中文释义">
+                    {#each currentShape.common as group, gi (group.pos + ':' + gi)}
+                      {#each group.meanings as meaning, mi (mi)}
+                        <li class="sense-item">
+                          {#if mi === 0 && group.pos}<em lang="en">{group.pos}</em>{:else}<span class="sense-indent" aria-hidden="true"></span>{/if}
+                          <span>{cleanMeaning(meaning)}</span>
+                        </li>
+                      {/each}
+                    {/each}
+                  </ul>
+                {/if}
+                {#if currentShape && currentShape.domain.length > 0}
+                  {#if currentShape.common.length > 0}
+                    <details class="domain-details">
+                      <summary>专业释义 · {currentShape.domain.length}</summary>
+                      <ul class="senses is-domain">
+                        {#each currentShape.domain as itemSense, di (di)}
+                          <li class="sense-item">
+                            <em class="domain-tag">[{itemSense.label}]</em>
+                            {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                            <span>{cleanMeaning(itemSense.meaning)}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {:else}
+                    <ul class="senses" aria-label="专业释义">
+                      {#each currentShape.domain as itemSense, di (di)}
+                        <li class="sense-item">
+                          <em class="domain-tag">[{itemSense.label}]</em>
+                          {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                          <span>{cleanMeaning(itemSense.meaning)}</span>
+                        </li>
+                      {/each}
+                    </ul>
                   {/if}
-                </ul>
+                {/if}
+                {#if currentShape && currentShape.common.length === 0 && currentShape.domain.length === 0}
+                  <p class="v-hint">暂无释义</p>
+                {/if}
+                {#if currentExt || currentExtLoading}
+                  <LearnerExtension extension={currentExt} loading={currentExtLoading} compact />
+                {/if}
+                {#if current}
+                  <div class="coach-study-row">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      onclick={() => openWordInCoach(current.entry.word)}
+                    >
+                      <Icon name="sparkles" size={14} />用 Coach 学这个词
+                    </button>
+                  </div>
+                {/if}
                 <div class="ratings" role="group" aria-label="回忆程度评分">
                   {#each RATINGS as item (item.rating)}
                     <button
@@ -1548,6 +1631,53 @@
     font-style: italic;
     font-size: 14px;
     color: var(--brass-ink);
+  }
+
+  .sense-item em.domain-tag {
+    min-width: 0;
+    font-family: var(--sans);
+    font-style: normal;
+    font-size: 11.5px;
+    line-height: 1.6;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .sense-indent {
+    display: inline-block;
+    width: 26px;
+    flex: none;
+  }
+
+  .domain-details {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .domain-details > summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .domain-details > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .domain-details .senses {
+    margin-top: 8px;
+  }
+
+  .coach-study-row {
+    display: flex;
+    margin: 10px 0 2px;
   }
 
   .ratings {

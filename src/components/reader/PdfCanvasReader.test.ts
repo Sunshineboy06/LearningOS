@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+
+const pdfMocks = vi.hoisted(() => {
+  const state: { pageSize: ((page: number) => { width: number; height: number }) | null } = {
+    pageSize: null
+  };
+  const doc = {
+    numPages: 30,
+    getPage: vi.fn(async (pageNumber: number) => ({
+      getViewport: ({ scale, rotation = 0 }: { scale: number; rotation?: number }) => {
+        const base0 = state.pageSize ? state.pageSize(pageNumber) : { width: 600, height: 800 };
+        const base = rotation % 180 === 0 ? base0 : { width: base0.height, height: base0.width };
+        return { width: base.width * scale, height: base.height * scale };
+      },
+      render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
+      getTextContent: vi.fn(async () => ({ items: [] }))
+    })),
+    destroy: vi.fn(async () => {})
+  };
+  return {
+    state,
+    doc,
+    getDocument: vi.fn(() => ({ promise: Promise.resolve(doc), destroy: vi.fn(async () => {}) }))
+  };
+});
+
+vi.mock('pdfjs-dist', () => ({
+  GlobalWorkerOptions: { workerSrc: '' },
+  getDocument: pdfMocks.getDocument,
+  TextLayer: class {
+    opts: unknown;
+    constructor(opts: unknown) {
+      this.opts = opts;
+    }
+    async render() {}
+    cancel() {}
+  }
+}));
+
+vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/mock-pdf.worker.mjs' }));
+
+import PdfCanvasReader from './PdfCanvasReader.svelte';
+import { computePdfLayout, pageAtReadingLine, resolvePdfRestoreScroll } from './readerScroll';
+
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+  pdfMocks.state.pageSize = null;
+  pdfMocks.doc.getPage.mockClear();
+  pdfMocks.getDocument.mockClear();
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      createImageData: vi.fn(() => ({ data: new Uint8ClampedArray(4) })),
+      putImageData: vi.fn()
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  }
+});
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  document.body.innerHTML = '';
+  vi.clearAllMocks();
+});
+
+function mountPdf(overrides: Record<string, unknown> = {}) {
+  const callbacks = {
+    onNumPages: vi.fn(),
+    onPageChange: vi.fn(),
+    onProgress: vi.fn(),
+    onPrevPage: vi.fn(),
+    onNextPage: vi.fn(),
+    onWordClick: vi.fn(),
+    onTextSelect: vi.fn()
+  };
+  app = mount(PdfCanvasReader, {
+    target: document.body,
+    props: {
+      data: new Uint8Array([1, 2, 3]).buffer,
+      page: 1,
+      title: '长 PDF 测试',
+      ...callbacks,
+      ...overrides
+    }
+  });
+  flushSync();
+  return callbacks;
+}
+
+function dispatchTouch(target: EventTarget, type: 'touchstart' | 'touchend', x: number, y: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+    touches: Array<{ clientX: number; clientY: number }>;
+    changedTouches: Array<{ clientX: number; clientY: number }>;
+  };
+  const point = { clientX: x, clientY: y };
+  event.touches = type === 'touchend' ? [] : [point];
+  event.changedTouches = [point];
+  target.dispatchEvent(event);
+}
+
+describe('PdfCanvasReader continuous lazy reading', () => {
+  it('renders pages continuously, virtualizes a large PDF, and restores saved progress', async () => {
+    const callbacks = mountPdf({ initialProgress: 0.5 });
+
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+
+    expect(callbacks.onNumPages).toHaveBeenCalledWith(30);
+    const slots = Array.from(document.querySelectorAll<HTMLElement>('.pdf-page-slot'));
+    // 30 pages exist, but only the visible window (+ overscan) is actually mounted.
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.length).toBeLessThanOrEqual(5);
+    expect(slots.some((slot) => Number(slot.dataset.pdfPage) > 10)).toBe(true);
+
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(callbacks.onPageChange).toHaveBeenCalled());
+    const restoredPage = callbacks.onPageChange.mock.calls.at(-1)?.[0] as number;
+    expect(restoredPage).toBeGreaterThan(10);
+
+    // Pages keep the continuous flow and the supersampled canvas ratio (>= 1.5x).
+    const canvas = document.querySelector<HTMLCanvasElement>('.pdf-canvas');
+    expect(canvas).not.toBeNull();
+    expect(canvas!.width).toBeGreaterThanOrEqual(Math.floor(parseFloat(canvas!.style.width || '0') * 1.5));
+  });
+
+  it('syncs page and progress from vertical scrolling and switches pages on horizontal gestures only', async () => {
+    const callbacks = mountPdf({ page: 1, initialProgress: 0 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull());
+
+    // Vertical wheel is left to native continuous scrolling: it never turns a page.
+    const verticalWheel = new WheelEvent('wheel', { deltaY: 180, deltaX: 0, bubbles: true, cancelable: true });
+    viewport.dispatchEvent(verticalWheel);
+    expect(verticalWheel.defaultPrevented).toBe(false);
+    expect(callbacks.onNextPage).not.toHaveBeenCalled();
+
+    // Simulate scrolling down several pages and dispatching the scroll event.
+    viewport.scrollTop = 2800;
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(callbacks.onProgress.mock.calls.at(-1)?.[0]).toBeGreaterThan(0), {
+      timeout: 2000
+    });
+    const pageAfterScroll = callbacks.onPageChange.mock.calls.at(-1)?.[0] as number;
+    expect(pageAfterScroll).toBeGreaterThan(1);
+    await vi.waitFor(() => {
+      const pages = Array.from(document.querySelectorAll<HTMLElement>('.pdf-page-slot')).map((s) =>
+        Number(s.dataset.pdfPage)
+      );
+      expect(pages).toContain(pageAfterScroll);
+      expect(pages.length).toBeLessThanOrEqual(5);
+    });
+
+    // Horizontal trackpad swipe switches page.
+    viewport.dispatchEvent(
+      new WheelEvent('wheel', { deltaX: 140, deltaY: 2, bubbles: true, cancelable: true })
+    );
+    expect(callbacks.onNextPage).toHaveBeenCalledTimes(1);
+
+    // Horizontal touch swipe switches page; vertical touch movement does not.
+    const touch = (type: string, x: number, y: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+        touches: Array<{ clientX: number; clientY: number }>;
+        changedTouches: Array<{ clientX: number; clientY: number }>;
+      };
+      const point = { clientX: x, clientY: y };
+      event.touches = type === 'touchend' ? [] : [point];
+      event.changedTouches = [point];
+      viewport.dispatchEvent(event);
+    };
+    touch('touchstart', 300, 200);
+    touch('touchend', 180, 206);
+    expect(callbacks.onNextPage).toHaveBeenCalledTimes(2);
+    touch('touchstart', 300, 200);
+    touch('touchend', 300, 80);
+    expect(callbacks.onPrevPage).not.toHaveBeenCalled();
+    touch('touchstart', 180, 200);
+    touch('touchend', 300, 204);
+    expect(callbacks.onPrevPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the saved page when progress is zero', async () => {
+    const callbacks = mountPdf({ page: 8, initialProgress: 0 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+    const pages = Array.from(document.querySelectorAll<HTMLElement>('.pdf-page-slot')).map((s) =>
+      Number(s.dataset.pdfPage)
+    );
+    expect(pages).toContain(8);
+    expect(pages.length).toBeLessThanOrEqual(5);
+    expect(callbacks.onPageChange.mock.calls.at(-1)?.[0] ?? 8).toBe(8);
+  });
+
+  it('ignores horizontal gestures past the first and last page without swallowing them', async () => {
+    const first = mountPdf({ page: 1, initialProgress: 0 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+
+    // First page: previous direction (deltaX < 0 / swipe right) is out of bounds.
+    const prevWheel = new WheelEvent('wheel', { deltaX: -140, deltaY: 2, bubbles: true, cancelable: true });
+    viewport.dispatchEvent(prevWheel);
+    expect(prevWheel.defaultPrevented).toBe(false);
+    expect(first.onPrevPage).not.toHaveBeenCalled();
+    dispatchTouch(viewport, 'touchstart', 180, 200);
+    dispatchTouch(viewport, 'touchend', 300, 204);
+    expect(first.onPrevPage).not.toHaveBeenCalled();
+    expect(first.onNextPage).not.toHaveBeenCalled();
+
+    // Valid next directions still switch pages.
+    viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 140, deltaY: 2, bubbles: true, cancelable: true }));
+    expect(first.onNextPage).toHaveBeenCalledTimes(1);
+    dispatchTouch(viewport, 'touchstart', 300, 200);
+    dispatchTouch(viewport, 'touchend', 180, 204);
+    expect(first.onNextPage).toHaveBeenCalledTimes(2);
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    const last = mountPdf({ page: 30, initialProgress: 0 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const lastViewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+
+    // Last page: next direction (deltaX > 0 / swipe left) is out of bounds.
+    const nextWheel = new WheelEvent('wheel', { deltaX: 140, deltaY: 2, bubbles: true, cancelable: true });
+    lastViewport.dispatchEvent(nextWheel);
+    expect(nextWheel.defaultPrevented).toBe(false);
+    expect(last.onNextPage).not.toHaveBeenCalled();
+    dispatchTouch(lastViewport, 'touchstart', 300, 200);
+    dispatchTouch(lastViewport, 'touchend', 180, 204);
+    expect(last.onNextPage).not.toHaveBeenCalled();
+
+    // Valid previous direction still switches pages.
+    lastViewport.dispatchEvent(new WheelEvent('wheel', { deltaX: -140, deltaY: 2, bubbles: true, cancelable: true }));
+    expect(last.onPrevPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('prefetches target page sizes and re-converges progress when heterogeneous sizes arrive', async () => {
+    // Pages 13..19 are landscape; everything else uses the page-1 portrait size.
+    const sizeFor = (page: number) =>
+      page >= 13 && page <= 19 ? { width: 800, height: 400 } : { width: 600, height: 800 };
+    pdfMocks.state.pageSize = sizeFor;
+    const callbacks = mountPdf({ page: 1, initialProgress: 0.5 });
+
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+
+    const layout = computePdfLayout({
+      pageCount: 30,
+      sizeFor,
+      fitMode: 'fit-width',
+      manualScale: 1,
+      box: { width: 0, height: 0 },
+      rotation: 0,
+      gap: 14
+    });
+    const expectedScroll = resolvePdfRestoreScroll({
+      progress: 0.5,
+      page: 1,
+      entries: layout.entries,
+      totalHeight: layout.totalHeight,
+      paddingTop: 16,
+      paddingBottom: 24,
+      viewportHeight: 600,
+      align: 'start'
+    }).scrollTop;
+    const expectedPage = pageAtReadingLine(layout.entries, expectedScroll, 600, 16, 0.35);
+
+    await vi.waitFor(
+      () => {
+        expect(Math.abs(viewport.scrollTop - expectedScroll)).toBeLessThanOrEqual(2);
+        expect(callbacks.onPageChange.mock.calls.at(-1)?.[0]).toBe(expectedPage);
+      },
+      { timeout: 4000 }
+    );
+    // Prefetch handled the target neighbourhood; lazy fetching discovered the later pages.
+    expect(pdfMocks.doc.getPage.mock.calls.some((call) => call[0] === 18 || call[0] === 19)).toBe(true);
+    const settled = viewport.scrollTop;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(Math.abs(viewport.scrollTop - settled)).toBeLessThanOrEqual(1);
+  });
+
+  it('stops re-converging to the saved progress after the user scrolls away', async () => {
+    const sizeFor = (page: number) =>
+      (page >= 13 && page <= 19) || page === 25
+        ? { width: 800, height: 400 }
+        : { width: 600, height: 800 };
+    const knownAtRestore = (page: number) =>
+      page >= 13 && page <= 19 ? { width: 800, height: 400 } : { width: 600, height: 800 };
+    pdfMocks.state.pageSize = sizeFor;
+    mountPdf({ page: 1, initialProgress: 0.5 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    const layoutKnown = computePdfLayout({
+      pageCount: 30,
+      sizeFor: knownAtRestore,
+      fitMode: 'fit-width',
+      manualScale: 1,
+      box: { width: 0, height: 0 },
+      rotation: 0,
+      gap: 14
+    });
+    const restoreTarget = resolvePdfRestoreScroll({
+      progress: 0.5,
+      page: 1,
+      entries: layoutKnown.entries,
+      totalHeight: layoutKnown.totalHeight,
+      paddingTop: 16,
+      paddingBottom: 24,
+      viewportHeight: 600,
+      align: 'start'
+    }).scrollTop;
+    await vi.waitFor(() => expect(Math.abs(viewport.scrollTop - restoreTarget)).toBeLessThanOrEqual(2), {
+      timeout: 4000
+    });
+
+    // The user scrolls far away; a later size discovery (page 25 is landscape) must anchor on the
+    // user's position rather than pulling the viewport back to the saved progress.
+    viewport.scrollTop = 19000;
+    viewport.dispatchEvent(new Event('scroll'));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(viewport.scrollTop).toBeGreaterThan(15000);
+    expect(Math.abs(viewport.scrollTop - restoreTarget)).toBeGreaterThan(2000);
+  });
+
+  it('still restores from the estimated layout when page-size prefetching fails', async () => {
+    const original = pdfMocks.doc.getPage.getMockImplementation();
+    pdfMocks.doc.getPage.mockImplementation(async (pageNumber: number) => {
+      if (pageNumber !== 1) throw new Error('metadata unavailable');
+      return {
+        getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
+        getTextContent: vi.fn(async () => ({ items: [] }))
+      };
+    });
+    try {
+      const callbacks = mountPdf({ page: 1, initialProgress: 0.5 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-viewport')).not.toBeNull(), {
+        timeout: 4000
+      });
+      const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+      await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0), { timeout: 4000 });
+      expect(callbacks.onPageChange).toHaveBeenCalled();
+    } finally {
+      if (original) pdfMocks.doc.getPage.mockImplementation(original);
+      else pdfMocks.doc.getPage.mockReset();
+    }
+  });
+});

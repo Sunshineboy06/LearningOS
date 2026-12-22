@@ -4,6 +4,7 @@
 // citations the answer must point to, so the AI never invents "as covered in lecture 3".
 
 import { db } from './db';
+import { matchesCourseQuery } from './agent/authz';
 import { buildExcerpt, formatCitationLabel, loadRetrievalChunks, tokenizeBilingual } from './chat-store';
 import { scopeLessons } from './exam-scope';
 import { active } from './study-utils';
@@ -199,10 +200,7 @@ export async function findCrossCourseTargets(
   const exact = candidates.filter((s) => s.name.trim().toLowerCase() === query);
   if (exact.length === 1) return { match: exact[0], ambiguous: [] };
   if (exact.length > 1) return { ambiguous: exact.slice(0, 6) };
-  const fuzzy = candidates.filter((s) => {
-    const lower = s.name.trim().toLowerCase();
-    return lower.includes(query) || query.includes(lower);
-  });
+  const fuzzy = candidates.filter((s) => matchesCourseQuery(s.name, courseName));
   if (fuzzy.length === 1) return { match: fuzzy[0], ambiguous: [] };
   if (fuzzy.length > 1) return { ambiguous: fuzzy.slice(0, 6) };
   return { ambiguous: [] };

@@ -24,6 +24,8 @@
     type DisplayCount
   } from '../reader/materialText';
   import Icon from '../Icon.svelte';
+  import StudyBrowserPanel from '../study-browser/StudyBrowserPanel.svelte';
+  import { browserTaskIdFor } from '../study-browser/task';
 
   interface Props {
     spaceId: string;
@@ -31,6 +33,7 @@
   }
 
   let { spaceId, onOpenArticle }: Props = $props();
+  let showBrowser = $state(false);
 
   const SOURCE_OPTIONS: Array<{ value: MaterialSourceType; label: string }> = [
     { value: 'textbook', label: '教材' },
@@ -384,9 +387,30 @@
           <Icon name="upload" size={15} />
           {uploading ? '导入中…' : '上传新资料'}
         </button>
+        <button
+          type="button"
+          class="btn btn-sm"
+          aria-expanded={showBrowser}
+          onclick={() => (showBrowser = !showBrowser)}
+        >
+          <Icon name="compass" size={15} />
+          {showBrowser ? '收起网页资料' : '浏览网页资料'}
+        </button>
         {#if materials.length === 0}<BookBrowser />{/if}
       </div>
     </div>
+
+    {#if showBrowser}
+      <section class="materials-browser" aria-label="课程网页资料">
+        <StudyBrowserPanel
+          taskId={browserTaskIdFor({ spaceId })}
+          {spaceId}
+          spaceName="当前课程"
+          {onOpenArticle}
+          onClose={() => (showBrowser = false)}
+        />
+      </section>
+    {/if}
 
     {#if materials.length > 0}
       <div class="progress-track" aria-hidden="true">
@@ -832,6 +856,7 @@
 {/if}
 
 <style>
+  .materials-browser { margin: 12px 0 14px; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2); }
   .materials-tab {
     display: flex;
     flex-direction: column;

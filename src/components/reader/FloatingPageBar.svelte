@@ -4,9 +4,19 @@
     pageCount: number;
     onPageChange: (page: number) => void;
     storageKey?: string;
+    /** Auto-hidden after scrolling: collapses to a compact page pill until hovered/focused/clicked. */
+    sleeping?: boolean;
+    onWake?: () => void;
   }
 
-  let { page, pageCount, onPageChange, storageKey = 'lo.floatingPageBar' }: Props = $props();
+  let {
+    page,
+    pageCount,
+    onPageChange,
+    storageKey = 'lo.floatingPageBar',
+    sleeping = false,
+    onWake
+  }: Props = $props();
 
   interface SavedState {
     x: number | null;
@@ -46,22 +56,32 @@
   let dragging = $state(false);
   let pageInput = $state('1');
   let barEl = $state<HTMLElement | null>(null);
-
+  let wakeHover = $state(false);
+  let wakeFocus = $state(false);
+  let wakeClick = $state(false);
+  let focusAfterWake = $state(false);
+  let narrow = $state(typeof window !== 'undefined' ? window.innerWidth < 720 : false);
   let dragStartPointerX = 0;
   let dragStartPointerY = 0;
   let dragOriginX = 0;
   let dragOriginY = 0;
   let movedDuringDrag = false;
 
+  let awake = $derived(!sleeping || wakeHover || wakeFocus || wakeClick);
+
   $effect(() => {
     pageInput = String(page);
+  });
+
+  $effect(() => {
+    if (!sleeping) wakeClick = false;
   });
 
   function clampPosition(x: number, y: number): { x: number; y: number } {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const rect = barEl?.getBoundingClientRect();
-    const w = rect?.width || (collapsed ? 84 : 246);
+    const w = rect?.width || (collapsed || (sleeping && !awake) ? 84 : 246);
     const h = rect?.height || 40;
     const maxX = Math.max(MARGIN, vw - w - MARGIN);
     const maxY = Math.max(MARGIN, vh - h - MARGIN);
@@ -81,7 +101,10 @@
   $effect(() => {
     if (typeof window === 'undefined') return;
     ensureClamped();
-    const onResize = () => ensureClamped();
+    const onResize = () => {
+      narrow = window.innerWidth < 720;
+      ensureClamped();
+    };
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   });
@@ -180,51 +203,99 @@
     }
   }
 
+  function focusEquivalentControl(): boolean {
+    const root = barEl;
+    if (!root) return false;
+    const candidates = [
+      root.querySelector<HTMLElement>('#floating-page-input'),
+      root.querySelector<HTMLElement>('.nav-btn:not([disabled])'),
+      root.querySelector<HTMLElement>('.collapsed-pill'),
+      root.querySelector<HTMLElement>('.drag-grip')
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      el.focus({ preventScroll: true });
+      if (document.activeElement === el) return true;
+    }
+    return false;
+  }
+
+  function wakeFromSleep() {
+    if (!sleeping || wakeClick) return;
+    wakeClick = true;
+    focusAfterWake = true;
+    onWake?.();
+  }
+
+  // The sleeping pill is replaced by the full bar when it wakes; move focus to its equivalent
+  // control so keyboard users do not fall back to <body>. Covers both focusin and click races.
+  $effect(() => {
+    if (!awake || !focusAfterWake) return;
+    focusAfterWake = false;
+    if (focusEquivalentControl()) wakeFocus = true;
+  });
+
   let positionStyle = $derived(
     posX !== null && posY !== null
       ? `left: ${posX}px; top: ${posY}px; bottom: auto;`
-      : `left: 20px; bottom: calc(22px + env(safe-area-inset-bottom));`
+      : narrow
+        ? `left: 12px; bottom: calc(var(--tabbar-height, 58px) + env(safe-area-inset-bottom) + 68px);`
+        : `left: 20px; bottom: calc(22px + env(safe-area-inset-bottom));`
   );
 </script>
 
 {#if pageCount > 0}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={barEl}
     class="floating-page-bar"
     class:is-dragging={dragging}
     class:is-collapsed={collapsed}
+    class:is-sleeping={sleeping && !awake}
     style={positionStyle}
     role="region"
     aria-label="悬浮翻页条"
+    onpointerenter={() => {
+      if (sleeping) {
+        wakeHover = true;
+        onWake?.();
+      }
+    }}
+    onpointerleave={() => {
+      wakeHover = false;
+    }}
+    onfocusin={(e) => {
+      const wasSleeping = sleeping && !awake;
+      wakeFocus = true;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('.sleeping-pill')) {
+        // Keep the bar awake and schedule focus transfer to the full bar's equivalent control.
+        wakeClick = true;
+        focusAfterWake = true;
+        if (collapsed) toggleCollapsed();
+      }
+      if (wasSleeping) onWake?.();
+    }}
+    onfocusout={(e) => {
+      const next = e.relatedTarget as Node | null;
+      if (next && barEl?.contains(next)) return;
+      if (focusAfterWake) return;
+      const active = document.activeElement as Node | null;
+      if (active && barEl?.contains(active)) return;
+      wakeFocus = false;
+      wakeClick = false;
+    }}
   >
-    <button
-      type="button"
-      class="drag-grip"
-      title="拖拽移动（方向键微调，双击或 Home 复位左下角）"
-      aria-label="拖拽移动翻页条，方向键微调，Home 复位左下角"
-      onpointerdown={handleDragStart}
-      onpointermove={handleDragMove}
-      onpointerup={handleDragEnd}
-      onpointercancel={handleDragEnd}
-      onkeydown={handleGripKeyDown}
-      ondblclick={resetPosition}
-    >
-      <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true">
-        <circle cx="3.5" cy="3" r="1.2" />
-        <circle cx="8.5" cy="3" r="1.2" />
-        <circle cx="3.5" cy="7" r="1.2" />
-        <circle cx="8.5" cy="7" r="1.2" />
-        <circle cx="3.5" cy="11" r="1.2" />
-        <circle cx="8.5" cy="11" r="1.2" />
-      </svg>
-    </button>
-
-    {#if collapsed}
+    {#if sleeping && !awake}
       <button
         type="button"
-        class="collapsed-pill"
-        title="点击展开翻页条"
-        onclick={toggleCollapsed}
+        class="sleeping-pill"
+        aria-label={`第 ${page} 页，共 ${pageCount} 页，展开翻页条`}
+        title="展开翻页条"
+        onclick={() => {
+          wakeFromSleep();
+          if (collapsed) toggleCollapsed();
+        }}
       >
         <span>{page}</span>
         <span class="slash">/</span>
@@ -233,60 +304,95 @@
     {:else}
       <button
         type="button"
-        class="nav-btn"
-        aria-label="上一页"
-        title="上一页"
-        disabled={page <= 1}
-        onclick={() => goToPage(page - 1)}
+        class="drag-grip"
+        title="拖拽移动（方向键微调，双击或 Home 复位左下角）"
+        aria-label="拖拽移动翻页条，方向键微调，Home 复位左下角"
+        onpointerdown={handleDragStart}
+        onpointermove={handleDragMove}
+        onpointerup={handleDragEnd}
+        onpointercancel={handleDragEnd}
+        onkeydown={handleGripKeyDown}
+        ondblclick={resetPosition}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
+        <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true">
+          <circle cx="3.5" cy="3" r="1.2" />
+          <circle cx="8.5" cy="3" r="1.2" />
+          <circle cx="3.5" cy="7" r="1.2" />
+          <circle cx="8.5" cy="7" r="1.2" />
+          <circle cx="3.5" cy="11" r="1.2" />
+          <circle cx="8.5" cy="11" r="1.2" />
         </svg>
       </button>
 
-      <form class="page-form" onsubmit={handleInputSubmit}>
-        <label class="sr-only" for="floating-page-input">跳转到指定页码</label>
-        <input
-          id="floating-page-input"
-          type="text"
-          inputmode="numeric"
-          class="page-input"
-          bind:value={pageInput}
-          onblur={() => {
-            const num = Number(pageInput.trim());
-            if (Number.isFinite(num) && num >= 1) goToPage(num);
-            else pageInput = String(page);
-          }}
-        />
-        <span class="page-total">/ {pageCount}</span>
-      </form>
+      {#if collapsed}
+        <button
+          type="button"
+          class="collapsed-pill"
+          title="点击展开翻页条"
+          onclick={toggleCollapsed}
+        >
+          <span>{page}</span>
+          <span class="slash">/</span>
+          <span>{pageCount}</span>
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="nav-btn"
+          aria-label="上一页"
+          title="上一页"
+          disabled={page <= 1}
+          onclick={() => goToPage(page - 1)}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
 
-      <button
-        type="button"
-        class="nav-btn"
-        aria-label="下一页"
-        title="下一页"
-        disabled={page >= pageCount}
-        onclick={() => goToPage(page + 1)}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
+        <form class="page-form" onsubmit={handleInputSubmit}>
+          <label class="sr-only" for="floating-page-input">跳转到指定页码</label>
+          <input
+            id="floating-page-input"
+            type="text"
+            inputmode="numeric"
+            class="page-input"
+            bind:value={pageInput}
+            onblur={() => {
+              const num = Number(pageInput.trim());
+              if (Number.isFinite(num) && num >= 1) goToPage(num);
+              else pageInput = String(page);
+            }}
+          />
+          <span class="page-total">/ {pageCount}</span>
+        </form>
 
-      <span class="bar-sep" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="nav-btn"
+          aria-label="下一页"
+          title="下一页"
+          disabled={page >= pageCount}
+          onclick={() => goToPage(page + 1)}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
 
-      <button
-        type="button"
-        class="collapse-btn"
-        aria-label="折叠为页码胶囊"
-        title="折叠为胶囊"
-        onclick={toggleCollapsed}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14" />
-        </svg>
-      </button>
+        <span class="bar-sep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="collapse-btn"
+          aria-label="折叠为页码胶囊"
+          title="折叠为胶囊"
+          onclick={toggleCollapsed}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -307,6 +413,19 @@
     box-shadow: var(--shadow-card);
     color: var(--ink);
     user-select: none;
+    max-width: calc(100vw - 12px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
+  .floating-page-bar.is-sleeping {
+    opacity: 0.76;
+    padding: 2px;
+    transform: translateY(2px);
+  }
+
+  .floating-page-bar.is-sleeping:hover,
+  .floating-page-bar.is-sleeping:focus-within {
+    opacity: 1;
   }
 
   .floating-page-bar.is-dragging {
@@ -315,11 +434,30 @@
     border-color: var(--green-700);
   }
 
+  .sleeping-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 99px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .sleeping-pill:hover,
+  .sleeping-pill:focus-visible {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
   .drag-grip {
     display: inline-grid;
     place-items: center;
-    width: 24px;
-    height: 30px;
+    width: 26px;
+    height: 32px;
     border-radius: 99px;
     color: var(--ink-3);
     cursor: grab;
@@ -340,6 +478,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    min-height: 32px;
     padding: 4px 10px 4px 6px;
     border-radius: 99px;
     font-size: 12.5px;
@@ -362,8 +501,8 @@
   .collapse-btn {
     display: inline-grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     color: var(--ink-2);
     transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
@@ -384,7 +523,7 @@
 
   .page-input {
     width: 40px;
-    height: 26px;
+    height: 28px;
     padding: 0 4px;
     text-align: center;
     font-size: 13px;
@@ -414,5 +553,43 @@
     height: 16px;
     background: var(--rule);
     margin: 0 2px;
+  }
+
+  @media (max-width: 719px) {
+    .floating-page-bar {
+      gap: 2px;
+      padding: 3px 5px;
+    }
+
+    .nav-btn,
+    .collapse-btn {
+      width: 38px;
+      height: 38px;
+    }
+
+    .drag-grip {
+      width: 28px;
+      height: 38px;
+    }
+
+    .sleeping-pill {
+      min-height: 40px;
+      padding: 0 14px;
+    }
+
+    .page-input {
+      width: 34px;
+      height: 32px;
+    }
+
+    .page-total {
+      font-size: 12px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .floating-page-bar {
+      transition: none;
+    }
   }
 </style>

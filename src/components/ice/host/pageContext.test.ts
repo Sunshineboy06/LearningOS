@@ -1,0 +1,259 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  buildIcePageContext,
+  clonePageContext,
+  collectVisibleItems,
+  isElementVisible,
+  MAX_SELECTION_LENGTH,
+  normalizeSelection,
+  readSelectionText,
+  sanitizePageActions,
+  sanitizeVisibleItems
+} from './pageContext';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('buildIcePageContext', () => {
+  it('always includes the required route/page/title fields', () => {
+    expect(buildIcePageContext({ route: { name: 'today' } })).toEqual({
+      route: '#/',
+      page: 'today',
+      title: '今天'
+    });
+  });
+
+  it('carries entity ids and current tab for every page type', () => {
+    expect(
+      buildIcePageContext({ route: { name: 'lesson', id: 'lesson-1' } })
+    ).toMatchObject({ route: '#/lessons/lesson-1', page: 'lesson', title: '课堂', lessonId: 'lesson-1' });
+
+    expect(
+      buildIcePageContext({ route: { name: 'space-detail', id: 'space-1', tab: 'notes' } })
+    ).toMatchObject({
+      route: '#/spaces/space-1?tab=notes',
+      page: 'space',
+      spaceId: 'space-1',
+      tab: 'notes'
+    });
+
+    expect(
+      buildIcePageContext({ route: { name: 'read', id: 'article-1', tab: 'chat' } })
+    ).toMatchObject({
+      route: '#/read/article-1?tab=chat',
+      page: 'reader',
+      articleId: 'article-1',
+      tab: 'chat'
+    });
+
+    expect(
+      buildIcePageContext({ route: { name: 'exam', id: 'plan-1' } })
+    ).toMatchObject({ page: 'exam', examPlanId: 'plan-1', route: '#/exam/plan-1' });
+
+    expect(
+      buildIcePageContext({ route: { name: 'review', tab: 'cards', spaceId: 'space-2' } })
+    ).toMatchObject({ page: 'review', tab: 'cards', spaceId: 'space-2' });
+
+    expect(
+      buildIcePageContext({ route: { name: 'settings', focus: 'ai' } })
+    ).toMatchObject({ page: 'settings', tab: 'ai', route: '#/settings?tab=ai' });
+
+    expect(
+      buildIcePageContext({ route: { name: 'reading', tab: 'discover' } })
+    ).toMatchObject({ page: 'reading', tab: 'discover', route: '#/reading?tab=discover' });
+
+    expect(
+      buildIcePageContext({ route: { name: 'english', tab: 'read' } })
+    ).toMatchObject({ page: 'library', tab: 'read', route: '#/english?tab=read' });
+
+    expect(buildIcePageContext({ route: { name: 'english' } })).toMatchObject({
+      page: 'coach',
+      route: '#/english'
+    });
+  });
+
+  it('normalises selection, visible items, pending text and page actions', () => {
+    const longSelection = `  ${'a'.repeat(500)}  `;
+    const context = buildIcePageContext({
+      route: { name: 'lesson', id: 'l1' },
+      selection: longSelection,
+      visibleItems: ['  极限的定义  ', '极限的定义', '', '第二讲', '   ', ...Array.from({ length: 20 }, (_, i) => `条目 ${i}`)],
+      pending: '  等待确认  删除笔记  ',
+      availablePageActions: ['open_companion', 'open_companion', 'open_shelf', '  ']
+    });
+    expect(context.selection).toHaveLength(MAX_SELECTION_LENGTH);
+    expect(context.selection).not.toContain('\n');
+    expect(context.visibleItems?.[0]).toBe('极限的定义');
+    expect(context.visibleItems).toHaveLength(12);
+    expect(new Set(context.visibleItems).size).toBe(12);
+    expect(context.pending).toBe('等待确认 删除笔记');
+    expect(context.availablePageActions).toEqual(['open_companion', 'open_shelf']);
+  });
+
+  it('omits empty optional fields and never emits undefined keys', () => {
+    const context = buildIcePageContext({
+      route: { name: 'today' },
+      selection: '   ',
+      visibleItems: [],
+      pending: '   ',
+      availablePageActions: []
+    });
+    expect(Object.keys(context).sort()).toEqual(['page', 'route', 'title']);
+    expect(JSON.parse(JSON.stringify(context))).toEqual(context);
+  });
+
+  it('normalises empty/CRLF selections', () => {
+    expect(normalizeSelection('')).toBeUndefined();
+    expect(normalizeSelection('  \n ')).toBeUndefined();
+    expect(normalizeSelection('第一行\r\n第二行')).toBe('第一行\n第二行');
+    expect(sanitizeVisibleItems(undefined)).toEqual([]);
+    expect(sanitizePageActions(undefined)).toEqual([]);
+  });
+
+  it('clonePageContext returns a plain snapshot', () => {
+    const context = buildIcePageContext({
+      route: { name: 'lesson', id: 'l1' },
+      visibleItems: ['A'],
+      availablePageActions: ['open_companion']
+    });
+    const clone = clonePageContext(context);
+    expect(clone).toEqual(context);
+    clone.visibleItems?.push('B');
+    clone.availablePageActions?.push('x');
+    expect(context.visibleItems).toEqual(['A']);
+    expect(context.availablePageActions).toEqual(['open_companion']);
+  });
+});
+
+describe('DOM context helpers', () => {
+  it('collects visible headings and data-ice-item entries', () => {
+    document.body.innerHTML = `
+      <div class="main-area">
+        <h1>阅读</h1>
+        <h2 style="display: none">隐藏标题</h2>
+        <h2>我的书架</h2>
+        <div data-ice-item>当前条目</div>
+      </div>
+    `;
+    const root = document.querySelector('.main-area');
+    expect(collectVisibleItems(root)).toEqual(['当前条目', '阅读', '我的书架']);
+  });
+
+  it('reports visibility for connected, hidden and detached elements', () => {
+    document.body.innerHTML = '<div class="main-area"><h1>可见</h1><h2 hidden>隐藏</h2><p style="display:none">无</p></div>';
+    const root = document.querySelector('.main-area')!;
+    const h1 = root.querySelector('h1')!;
+    expect(isElementVisible(h1)).toBe(true);
+    expect(isElementVisible(root.querySelector('h2'))).toBe(false);
+    expect(isElementVisible(root.querySelector('p'))).toBe(false);
+    expect(isElementVisible(document.createElement('div'))).toBe(false);
+    expect(isElementVisible(null)).toBe(false);
+  });
+
+  it('reads a real DOM selection and ignores empty selections', () => {
+    document.body.innerHTML = '<div class="main-area"><p id="p">选中的文字</p></div>';
+    const p = document.querySelector('#p')!;
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(readSelectionText(document)).toBe('选中的文字');
+    selection.removeAllRanges();
+    expect(readSelectionText(document)).toBeUndefined();
+  });
+
+  it('limits selections to the main content area and checks both endpoints', () => {
+    const selection = window.getSelection()!;
+    const selectNode = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    document.body.innerHTML = `
+      <div class="main-area"><p id="main-text">主内容文字</p></div>
+      <aside id="sidebar">侧边栏私有文字</aside>
+    `;
+    const mainText = document.querySelector('#main-text')!;
+    const sidebar = document.querySelector('#sidebar')!;
+    selectNode(mainText);
+    expect(readSelectionText(document)).toBe('主内容文字');
+
+    selectNode(sidebar);
+    expect(readSelectionText(document)).toBeUndefined();
+
+    // Range starting in the main area and ending in the sidebar is rejected.
+    const range = document.createRange();
+    const mainNode = mainText.firstChild!;
+    const sideNode = sidebar.firstChild!;
+    range.setStart(mainNode, 0);
+    range.setEnd(sideNode, sideNode.textContent!.length);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(readSelectionText(document)).toBeUndefined();
+    selection.removeAllRanges();
+  });
+
+  it('falls back to main/body when .main-area is absent and ignores outside content', () => {
+    const selection = window.getSelection()!;
+    document.body.innerHTML = '<main><p id="in-main">正文</p></main><aside id="outside">外面</aside>';
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('#in-main')!);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(readSelectionText(document)).toBe('正文');
+
+    range.selectNodeContents(document.querySelector('#outside')!);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(readSelectionText(document)).toBeUndefined();
+    selection.removeAllRanges();
+  });
+
+  it('excludes form controls and every contenteditable variant except contenteditable="false"', () => {
+    const selection = window.getSelection()!;
+    document.body.innerHTML = `
+      <div class="main-area">
+        <p id="plain">普通段落</p>
+        <div id="ce-empty" contenteditable="">空属性编辑区</div>
+        <div id="ce-presence" contenteditable>无值属性编辑区</div>
+        <div id="ce-plain" contenteditable="plaintext-only">纯文本编辑区</div>
+        <div id="ce-true" contenteditable="true">富文本编辑区</div>
+        <div id="ce-false" contenteditable="false">只读说明文字</div>
+        <button id="btn" type="button">按钮文字</button>
+        <select id="sel"><option>选项文字</option></select>
+        <textarea id="ta">文本域内容</textarea>
+        <input id="inp" value="输入框内容" />
+      </div>
+    `;
+    const select = (selector: string) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(selector)!);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    select('#plain');
+    expect(readSelectionText(document)).toBe('普通段落');
+    selection.removeAllRanges();
+
+    for (const id of ['ce-empty', 'ce-presence', 'ce-plain', 'ce-true', 'btn', 'sel']) {
+      select(`#${id}`);
+      expect(readSelectionText(document), id).toBeUndefined();
+      selection.removeAllRanges();
+    }
+
+    select('#ce-false');
+    expect(readSelectionText(document)).toBe('只读说明文字');
+    selection.removeAllRanges();
+
+    // A focused input/textarea suppresses stale page selections.
+    select('#plain');
+    document.querySelector<HTMLInputElement>('#inp')!.focus();
+    expect(readSelectionText(document)).toBeUndefined();
+    document.querySelector<HTMLTextAreaElement>('#ta')!.focus();
+    expect(readSelectionText(document)).toBeUndefined();
+    selection.removeAllRanges();
+  });
+});

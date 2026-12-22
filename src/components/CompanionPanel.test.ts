@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
@@ -63,6 +65,13 @@ const api = vi.hoisted(() => {
     getChatSession: vi.fn(async (_id: string): Promise<Record<string, unknown> | undefined> => undefined),
     getExamPlan: vi.fn(async (_id: string): Promise<Record<string, unknown> | undefined> => undefined),
     getFlashcard: vi.fn(async (_id: string): Promise<Record<string, unknown> | undefined> => undefined),
+    getIcePageContext: vi.fn(() => ({
+      page: 'lesson',
+      route: '#/lessons/l1',
+      title: '第三讲',
+      spaceId: 'sp1',
+      lessonId: 'l1'
+    })),
     getLesson: vi.fn(async (_id: string): Promise<Record<string, unknown> | undefined> => undefined),
     getNote: vi.fn(async (_id: string): Promise<Record<string, unknown> | undefined> => undefined),
     listExamSheets: vi.fn(async (_planId: string): Promise<Record<string, unknown>[]> => []),
@@ -383,6 +392,40 @@ describe('CompanionPanel welcome', () => {
     expect(api.sendChatMessageStream).not.toHaveBeenCalled();
   });
 
+  it('renders the full context hint with wrap-safe text and a complete title', async () => {
+    const label = '本课程的笔记、板书、转写与课件，回答会标出完整出处和页码便于回看';
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'AI 伴学',
+        spaceId: 'sp1',
+        lessonId: 'l1',
+        sessionTitle: '高等数学 · 第 3 讲 极限',
+        emptyHint: '旧提示',
+        contextLabel: label
+      }
+    });
+    await vi.waitFor(() => expect(document.querySelector('.ctx-line')).not.toBeNull());
+    const line = document.querySelector<HTMLElement>('.ctx-line')!;
+    const textNode = line.querySelector<HTMLElement>('.ctx-text');
+    const source = readFileSync(resolve(process.cwd(), 'src/components/CompanionPanel.svelte'), 'utf8');
+    expect(line.getAttribute('title')).toBe(
+      `${label}。需要时可自动补查，最多额外调用模型 3 次。`
+    );
+    expect(line.querySelector('svg')).not.toBeNull();
+    expect(textNode?.textContent).toBe(`AI 会参考：${label}`);
+    // happy-dom has no layout engine, so assert the CSS/structure contract that keeps the
+    // full hint wrapping inside the panel instead of a vacuous viewport width comparison.
+    expect(source).toMatch(/\.ctx-line\s*\{[^}]*display:\s*flex/);
+    expect(source).toMatch(/\.ctx-line\s*\{[^}]*min-width:\s*0/);
+    expect(source).toMatch(/\.ctx-line\s*\{[^}]*white-space:\s*normal/);
+    expect(source).toMatch(/\.ctx-text\s*\{[^}]*flex:\s*1\s+1\s+auto/);
+    expect(source).toMatch(/\.ctx-text\s*\{[^}]*min-width:\s*0/);
+    expect(source).toMatch(/\.ctx-text\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(source).toMatch(/\.ctx-text\s*\{[^}]*text-wrap:\s*pretty/);
+    expect(source).toMatch(/\.ctx-line\s*:\s*global\(svg\)\s*\{[^}]*flex:\s*none/);
+  });
+
   it('does not show the welcome line when the conversation already has messages', async () => {
     api.getExamPlan.mockResolvedValue({
       id: 'e1',
@@ -614,6 +657,37 @@ describe('CompanionPanel study tool progress and results', () => {
     expect(document.querySelector('.tool-trail')?.textContent).not.toContain('宿主已拦截');
     expect(document.querySelector('.study-card')).toBeNull();
     expect(findButton('打开闪卡')).toBeFalsy();
+  });
+
+  it('renders a persisted cancelled study task card after reopening the session', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u-cancel', sessionId: 's1', role: 'user', content: '周五那个任务取消掉', createdAt: 1 },
+      {
+        id: 'a-cancel',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '已取消这个学习任务。',
+        studyResults: [
+          {
+            kind: 'study_task',
+            id: 'task-cancel',
+            spaceId: 'sp1',
+            dueDate: '2099-01-05',
+            action: 'cancelled',
+            label: '已取消 · 周五复习极限'
+          }
+        ],
+        createdAt: 2
+      }
+    ];
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.study-results')).not.toBeNull());
+    const cardText = document.querySelector('.study-results')?.textContent ?? '';
+    expect(cardText).toContain('学习任务');
+    expect(cardText).toContain('已取消 · 周五复习极限');
+    expect(cardText).toContain('已移入可恢复回收站');
+    expect(findButton('查看计划')).toBeUndefined();
   });
 
   it('keeps a persisted success card and the failed step notice in a partial multi-action turn', async () => {
@@ -926,5 +1000,444 @@ describe('CompanionPanel deep-linked session', () => {
       btn.textContent?.includes('打开当前对话')
     );
     expect(openDefault).toBeTruthy();
+  });
+});
+
+describe('CompanionPanel Ice experience', () => {
+  const session = {
+    id: 's1',
+    spaceId: 'sp1',
+    lessonId: 'l1',
+    title: '会话',
+    sourceMode: 'chat',
+    createdAt: 1,
+    updatedAt: 2
+  };
+
+  function mountCompanion(extra: Record<string, unknown> = {}) {
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'AI 伴学',
+        spaceId: 'sp1',
+        lessonId: 'l1',
+        sessionTitle: '高等数学 · 第 3 讲',
+        emptyHint: '旧提示',
+        ...extra
+      }
+    });
+  }
+
+  function avatarState(): string | null {
+    return document.querySelector('[data-ice-avatar]')?.getAttribute('data-state') ?? null;
+  }
+
+  function typeAndSend(text: string) {
+    const textarea = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    textarea.value = text;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('发送')!.click();
+  }
+
+  it('upgrades legacy panel titles and input hints to Ice but preserves caller-provided Coach titles', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.welcome-role')).not.toBeNull());
+    expect(document.querySelector('.companion')?.getAttribute('aria-label')).toBe('Ice');
+    expect(document.querySelector('.head-title')?.textContent?.trim()).toBe('Ice');
+    expect(document.querySelector('.head-role')?.textContent?.trim()).toBe('个人管家');
+    const input = document.querySelector<HTMLTextAreaElement>('[data-companion-input]')!;
+    expect(input.getAttribute('aria-label')).toBe('向 Ice 提问');
+    expect(input.getAttribute('placeholder')).toContain('问 Ice');
+    expect(document.querySelector('.welcome-role')?.textContent).toContain('Ice');
+    expect(avatarState()).toBe('idle');
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    api.listChatSessions.mockResolvedValue([]);
+    mountCompanion({ title: '英语 Coach' });
+    await vi.waitFor(() => expect(document.querySelector('.welcome-role')).not.toBeNull());
+    expect(document.querySelector('.head-title')?.textContent?.trim()).toBe('英语 Coach');
+    expect(document.querySelector('.head-role')).toBeNull();
+    const coachInput = document.querySelector<HTMLTextAreaElement>('[data-companion-input]')!;
+    expect(coachInput.getAttribute('aria-label')).toBe('向 英语 Coach 提问');
+    expect(coachInput.getAttribute('placeholder')).toContain('问 英语 Coach');
+    expect(document.querySelector('.welcome-role')?.textContent).toContain('英语 Coach');
+  });
+
+  it('starts a new conversation without losing the draft in the composer', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u-old', sessionId: 's1', role: 'user', content: '之前的问题', createdAt: 1 },
+      { id: 'a-old', sessionId: 's1', role: 'assistant', content: '之前的回答', createdAt: 2 }
+    ];
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    textarea.value = '我正在写的新问题';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('新对话')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.welcome-bubble')).not.toBeNull());
+    expect(document.querySelector('.assistant-content')).toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('.composer-input')!.value).toBe('我正在写的新问题');
+    expect(avatarState()).toBe('idle');
+  });
+
+  it('uses the optional persisted ice entry once, drives avatar/render events, and keeps stream text from onDelta', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    let captured: Record<string, unknown> | null = null;
+    let resolveSend: (() => void) | null = null;
+    api.sendChatMessageStream.mockImplementation((params: Record<string, unknown>) => {
+      captured = params;
+      return new Promise<void>((resolve) => {
+        resolveSend = resolve;
+      });
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.welcome-bubble')).not.toBeNull());
+    typeAndSend('帮我打开高数第三讲并记一条笔记');
+    await vi.waitFor(() => expect(captured).not.toBeNull());
+    expect(api.getIcePageContext).toHaveBeenCalledTimes(1);
+    const ice = captured!.ice as {
+      context: Record<string, unknown>;
+      onEvent: (event: unknown) => void;
+    };
+    expect(ice).toBeTruthy();
+    expect(ice.context).toMatchObject({
+      page: 'lesson',
+      route: '#/lessons/l1',
+      title: '第三讲',
+      spaceId: 'sp1',
+      lessonId: 'l1'
+    });
+    expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
+    expect(avatarState()).toBe('thinking');
+    expect(document.body.textContent).toContain('正在理解你的问题');
+
+    ice.onEvent({ type: 'thinking' });
+    flushSync();
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's1', name: 'nav.open_lesson', title: '打开课堂', status: 'running' }
+    });
+    flushSync();
+    await settle();
+    expect(avatarState()).toBe('navigating');
+    expect(document.querySelector('[data-ice-step-trail]')?.textContent).toContain('打开课堂');
+    expect(document.body.textContent).toContain('正在调用工具 / 查阅资料');
+
+    ice.onEvent({
+      type: 'step',
+      step: {
+        id: 's1',
+        name: 'nav.open_lesson',
+        title: '打开课堂',
+        status: 'done',
+        durationMs: 42,
+        result: { ok: true, data: {}, summary: '已打开课堂' }
+      }
+    });
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's2', name: 'notes.create', title: '创建学习笔记', status: 'running' }
+    });
+    await settle();
+    expect(avatarState()).toBe('tool');
+    expect(document.querySelector('[data-ice-step-trail]')?.textContent).toContain('创建学习笔记');
+
+    const onDelta = captured!.onDelta as (delta: string, full: string) => void;
+    ice.onEvent({ type: 'delta', delta: '好的' });
+    onDelta('好的', '好的');
+    await settle();
+    expect(avatarState()).toBe('speaking');
+    expect(document.querySelector('.ice-progress-stream')).not.toBeNull();
+    expect(document.querySelector('.ice-progress-skeleton')).toBeNull();
+    expect(document.querySelector('[data-ice-progress]')?.textContent).not.toMatch(/\d+\s*%/);
+
+    ice.onEvent({
+      type: 'step',
+      step: {
+        id: 's2',
+        name: 'notes.create',
+        title: '创建学习笔记',
+        status: 'done',
+        durationMs: 120,
+        result: { ok: true, data: { id: 'n1' }, summary: '已保存笔记' }
+      }
+    });
+    rows = [
+      { id: 'u-ice', sessionId: 's1', role: 'user', content: '帮我打开高数第三讲并记一条笔记', createdAt: 10 },
+      { id: 'a-ice', sessionId: 's1', role: 'assistant', content: '已经打开课堂并保存好笔记。', createdAt: 11 }
+    ];
+    resolveSend!();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    await settle();
+    expect(avatarState()).toBe('done');
+    expect(document.querySelector('[data-ice-step-trail]')?.textContent).toContain('已完成 2 步');
+    expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('only auto-follows streaming output when the user was already near the bottom', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    let captured: Record<string, unknown> | null = null;
+    api.sendChatMessageStream.mockImplementation((params: Record<string, unknown>) => {
+      captured = params;
+      return new Promise<void>(() => {});
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('讲一个很长的回答');
+    await vi.waitFor(() => expect(captured).not.toBeNull());
+    const log = document.querySelector<HTMLElement>('.log')!;
+    let top = 100;
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 300 });
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      }
+    });
+    log.dispatchEvent(new Event('scroll'));
+    const onDelta = captured!.onDelta as (delta: string, full: string) => void;
+    onDelta('第一段', '第一段');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(top).toBe(100);
+
+    top = 900;
+    log.dispatchEvent(new Event('scroll'));
+    onDelta('第二段', '第一段第二段');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(top).toBe(1000);
+  });
+
+  it('wraps study tool steps in a compact collapsible row while keeping failures readable', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [];
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string; onToolEvent?: (e: unknown) => void }) => {
+      rows = [{ id: 'u-tool', sessionId: 's1', role: 'user', content: params.content, createdAt: 10 }];
+      params.onToolEvent?.({ callId: 'c1', tool: 'save_note', state: 'running' });
+      params.onToolEvent?.({ callId: 'c2', tool: 'make_card', state: 'running' });
+      params.onToolEvent?.({ callId: 'c2', tool: 'make_card', state: 'failed', message: '卡片正面不能为空' });
+      throw new api.AiError('network', 'AI 服务暂时不可用，请稍后再试');
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('存一条笔记并做卡');
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-tool-steps]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.user-message-actions.is-failed')).not.toBeNull());
+    const details = document.querySelector<HTMLDetailsElement>('[data-ice-tool-steps]')!;
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain('未完成');
+    expect(details.querySelector('.tool-trail')?.textContent).toContain('卡片正面不能为空');
+    expect(details.querySelector('.tool-row.is-failed .tool-state')?.textContent).toBe('未完成');
+    expect(avatarState()).toBe('error');
+  });
+
+  it('offers a concise copy action for an assistant message', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    });
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u-copy', sessionId: 's1', role: 'user', content: '问题', createdAt: 1 },
+      { id: 'a-copy', sessionId: 's1', role: 'assistant', content: '可以复制的回答', createdAt: 2 }
+    ];
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    findButton('复制')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('可以复制的回答'));
+    await settle();
+    expect(document.querySelector('.assistant-actions-row')?.textContent).toContain('已复制');
+  });
+
+  it('keeps the error state after the request resolves and retries the same request once', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    let calls = 0;
+    api.sendChatMessageStream.mockImplementation(async (params: Record<string, unknown>) => {
+      calls++;
+      if (calls === 1) {
+        rows = [
+          { id: 'u-err', sessionId: 's1', role: 'user', content: params.content as string, createdAt: 10 },
+          { id: 'a-err', sessionId: 's1', role: 'assistant', content: '只输出了一部分', createdAt: 11 }
+        ];
+        const ice = params.ice as { onEvent: (event: unknown) => void };
+        ice.onEvent({
+          type: 'error',
+          error: { ok: false, code: 'network', message: '模型连接中断', recoverable: true, suggestions: [] }
+        });
+        return;
+      }
+      rows = [
+        { id: 'u-retry', sessionId: 's1', role: 'user', content: params.content as string, createdAt: 20 },
+        { id: 'a-retry', sessionId: 's1', role: 'assistant', content: '重试后的回答', createdAt: 21 }
+      ];
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('帮我总结这一讲');
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-notice="error"]')).not.toBeNull());
+    await settle();
+    expect(avatarState()).toBe('error');
+    expect(avatarState()).not.toBe('done');
+    const notice = document.querySelector<HTMLElement>('[data-ice-notice="error"]')!;
+    expect(notice.querySelector('[role="alert"]')).not.toBeNull();
+    expect(notice.textContent).toContain('生成失败');
+    expect(notice.textContent).toContain('模型连接中断');
+    expect(notice.textContent).not.toContain('已完成');
+    const retry = findButton('重试', notice)!;
+    expect(retry).toBeTruthy();
+    retry.click();
+    retry.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.assistant-content')?.getAttribute('data-message-id')).toBe('a-retry')
+    );
+    expect(api.sendChatMessageStream).toHaveBeenCalledTimes(2);
+    expect(api.withdrawChatMessage).toHaveBeenCalledWith('u-err');
+    expect((api.sendChatMessageStream.mock.calls[1][0] as { content?: string }).content).toBe('帮我总结这一讲');
+    await settle();
+    expect(avatarState()).toBe('done');
+    expect(document.querySelector('[data-ice-notice="error"]')).toBeNull();
+  });
+
+  it('treats done.result.ok=false as a failure and never shows success', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    api.sendChatMessageStream.mockImplementation(async (params: Record<string, unknown>) => {
+      rows = [
+        { id: 'u-done-fail', sessionId: 's1', role: 'user', content: params.content as string, createdAt: 10 },
+        { id: 'a-done-fail', sessionId: 's1', role: 'assistant', content: '只完成了一部分', createdAt: 11 }
+      ];
+      const ice = params.ice as { onEvent: (event: unknown) => void };
+      ice.onEvent({
+        type: 'done',
+        result: {
+          ok: false,
+          content: '',
+          steps: [
+            {
+              id: 's1',
+              name: 'notes.create',
+              title: '创建笔记',
+              status: 'error',
+              result: {
+                ok: false,
+                code: 'invalid_input',
+                message: '缺少标题',
+                recoverable: true,
+                suggestions: []
+              }
+            }
+          ],
+          metrics: { durationMs: 12, requests: 1, toolCalls: 1 },
+          error: { ok: false, code: 'model_error', message: '模型暂时不可用', recoverable: true, suggestions: [] }
+        }
+      });
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('再做一张闪卡');
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-notice="error"]')).not.toBeNull());
+    await settle();
+    expect(avatarState()).toBe('error');
+    expect(avatarState()).not.toBe('done');
+    const notice = document.querySelector<HTMLElement>('[data-ice-notice="error"]')!;
+    expect(notice.querySelector('[role="alert"]')?.textContent).toContain('模型暂时不可用');
+    expect(notice.textContent).toContain('生成失败');
+    expect(notice.textContent).not.toContain('已完成');
+    expect(document.querySelector('.head-status')).toBeNull();
+    expect(findButton('重试', notice)).toBeTruthy();
+  });
+
+  it('shows an explicit cancellation notice without success when a turn is cancelled', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    api.sendChatMessageStream.mockImplementation(async (params: Record<string, unknown>) => {
+      rows = [
+        { id: 'u-cancel', sessionId: 's1', role: 'user', content: params.content as string, createdAt: 10 }
+      ];
+      const ice = params.ice as { onEvent: (event: unknown) => void };
+      ice.onEvent({
+        type: 'cancelled',
+        error: { ok: false, code: 'cancelled', message: '已停止本轮生成', recoverable: true, suggestions: [] }
+      });
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('讲很多内容');
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-notice="cancelled"]')).not.toBeNull());
+    await settle();
+    expect(avatarState()).toBe('cancelled');
+    expect(avatarState()).not.toBe('done');
+    const notice = document.querySelector<HTMLElement>('[data-ice-notice="cancelled"]')!;
+    expect(notice.querySelector('[role="status"]')).not.toBeNull();
+    expect(notice.textContent).toContain('已停止');
+    expect(notice.textContent).toContain('已停止本轮生成');
+    expect(notice.textContent).not.toContain('已完成');
+    expect(findButton('重试')).toBeUndefined();
+  });
+
+  it('returns the avatar from thinking to error when creating a conversation fails', async () => {
+    api.listChatSessions.mockResolvedValue([]);
+    api.createChatSession.mockRejectedValueOnce(new Error('无法创建对话：存储不可用'));
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('新问题');
+    await vi.waitFor(() => expect(document.querySelector('.alert-error')).not.toBeNull());
+    await settle();
+    expect(avatarState()).toBe('error');
+    expect(document.querySelector('.alert-error')?.textContent).toContain('无法创建对话：存储不可用');
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
+  });
+
+  it('auto-follows newly added steps and tool events only when already near the bottom', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    let captured: Record<string, unknown> | null = null;
+    api.sendChatMessageStream.mockImplementation((params: Record<string, unknown>) => {
+      captured = params;
+      return new Promise<void>(() => {});
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    typeAndSend('打开课堂并记笔记');
+    await vi.waitFor(() => expect(captured).not.toBeNull());
+    const log = document.querySelector<HTMLElement>('.log')!;
+    let top = 100;
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 300 });
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      }
+    });
+    log.dispatchEvent(new Event('scroll'));
+    const ice = captured!.ice as { onEvent: (event: unknown) => void };
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's1', name: 'notes.create', title: '创建笔记', status: 'running' }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(top).toBe(100);
+
+    top = 900;
+    log.dispatchEvent(new Event('scroll'));
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's2', name: 'notes.create', title: '再创建一条笔记', status: 'running' }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(top).toBe(1000);
+
+    top = 900;
+    const onToolEvent = captured!.onToolEvent as (event: unknown) => void;
+    onToolEvent({ callId: 'c1', tool: 'search', state: 'running' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(top).toBe(1000);
   });
 });

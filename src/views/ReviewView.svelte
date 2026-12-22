@@ -4,11 +4,15 @@
   import {
     dueWords,
     listSavedWords,
+    lookupLearnerExtension,
+    matchContextSense,
     previewIntervals,
     reviewWord,
     speakWord,
     stopSpeaking,
     ttsSupported,
+    type DictContextMatch,
+    type DictLearnerExtension,
     type Rating,
     type SavedWord
   } from '../lib';
@@ -16,6 +20,13 @@
   import Icon from '../components/Icon.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
   import VocabListStudy from '../components/VocabListStudy.svelte';
+  import {
+    cleanMeaning,
+    phoneticText,
+    shapeEntry
+  } from '../components/english/dictionary/senses';
+  import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
+  import { openWordInCoach } from '../components/english/coach/handoff';
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
@@ -73,6 +84,54 @@
   });
 
   let currentWord = $derived(wordQueue[0] ?? null);
+  let currentExt = $state<DictLearnerExtension | null>(null);
+  let currentExtLoading = $state(false);
+  let currentContextMatch = $state<DictContextMatch | null>(null);
+  let currentWordIpa = $derived(
+    currentWord
+      ? phoneticText(currentWord.entry.phonetic) ||
+        phoneticText(currentExt?.pronunciations?.[0]?.ipa)
+      : ''
+  );
+  let currentWordShape = $derived(currentWord ? shapeEntry(currentWord.entry) : null);
+
+  $effect(() => {
+    const entry = currentWord?.entry;
+    const word = entry?.word;
+    const sentence = currentWord?.contexts[0]?.sentence ?? '';
+    if (!entry || !word) {
+      currentExt = null;
+      currentExtLoading = false;
+      currentContextMatch = null;
+      return;
+    }
+    let active = true;
+    currentExt = null;
+    currentExtLoading = true;
+    currentContextMatch = null;
+    void lookupLearnerExtension(word)
+      .then(async (ext) => {
+        if (!active) return;
+        currentExt = ext;
+        if (sentence) {
+          const matched = await matchContextSense(entry, sentence, ext);
+          if (active) currentContextMatch = matched;
+        }
+      })
+      .catch(() => {
+        if (active) {
+          currentExt = null;
+          currentContextMatch = null;
+        }
+      })
+      .finally(() => {
+        if (active) currentExtLoading = false;
+      });
+    return () => {
+      active = false;
+    };
+  });
+
   // A word card is read aloud once when it appears; switching cards or leaving stops it.
   $effect(() => {
     const word = view === 'card' && currentWord ? currentWord.word : undefined;
@@ -196,8 +255,8 @@
         <div class="card-top">
           <div class="word-title-row">
             <h2 class="hw">{currentWord.entry.word}</h2>
-            {#if currentWord.entry.phonetic}
-              <span class="ipa">/{currentWord.entry.phonetic}/</span>
+            {#if currentWordIpa}
+              <span class="ipa" lang="en">{currentWordIpa}</span>
             {/if}
             {#if ttsSupported()}
               <button
@@ -246,16 +305,69 @@
           </div>
         {:else}
           <div class="answer-area">
-            <ul class="senses">
-              {#each currentWord.entry.senses as sense}
-                <li class="sense-item">
-                  {#if sense.pos}
-                    <em>{sense.pos}</em>
-                  {/if}
-                  <span>{sense.meaning}</span>
-                </li>
-              {/each}
-            </ul>
+            {#if currentWordShape && currentWordShape.common.length > 0}
+              <ul class="senses" aria-label="中文释义">
+                {#each currentWordShape.common as group, gi (group.pos + ':' + gi)}
+                  {#each group.meanings as meaning, mi (mi)}
+                    <li class="sense-item">
+                      {#if mi === 0 && group.pos}
+                        <em lang="en">{group.pos}</em>
+                      {:else}
+                        <span class="sense-indent" aria-hidden="true"></span>
+                      {/if}
+                      <span>{cleanMeaning(meaning)}</span>
+                    </li>
+                  {/each}
+                {/each}
+              </ul>
+            {/if}
+            {#if currentWordShape && currentWordShape.domain.length > 0}
+              {#if currentWordShape.common.length > 0}
+                <details class="domain-details">
+                  <summary>专业释义 · {currentWordShape.domain.length}</summary>
+                  <ul class="senses is-domain">
+                    {#each currentWordShape.domain as itemSense, di (di)}
+                      <li class="sense-item">
+                        <em class="domain-tag">[{itemSense.label}]</em>
+                        {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                        <span>{cleanMeaning(itemSense.meaning)}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                </details>
+              {:else}
+                <ul class="senses" aria-label="专业释义">
+                  {#each currentWordShape.domain as itemSense, di (di)}
+                    <li class="sense-item">
+                      <em class="domain-tag">[{itemSense.label}]</em>
+                      {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                      <span>{cleanMeaning(itemSense.meaning)}</span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            {/if}
+            {#if currentWordShape && currentWordShape.common.length === 0 && currentWordShape.domain.length === 0}
+              <p class="v-hint">暂无释义</p>
+            {/if}
+            {#if currentExt || currentExtLoading}
+              <LearnerExtension extension={currentExt} contextMatch={currentContextMatch} loading={currentExtLoading} compact />
+            {/if}
+            <div class="coach-study-row">
+              <button
+                type="button"
+                class="btn btn-sm"
+                onclick={() =>
+                  openWordInCoach(currentWord.entry.word, {
+                    sentence: currentWord.contexts[0]?.sentence,
+                    articleId: currentWord.contexts[0]?.articleId,
+                    articleTitle: currentWord.contexts[0]?.articleTitle,
+                    defaultTitle: '词本'
+                  })}
+              >
+                <Icon name="sparkles" size={14} />用 Coach 学这个词
+              </button>
+            </div>
 
             {#if currentWord.entry.tags.length > 0}
               <div class="tag-row">
@@ -528,10 +640,57 @@
     min-width: 26px;
   }
 
+  .sense-item em.domain-tag {
+    min-width: 0;
+    font-family: var(--sans);
+    font-style: normal;
+    font-size: 11.5px;
+    line-height: 1.6;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .sense-indent {
+    display: inline-block;
+    width: 26px;
+    flex: none;
+  }
+
+  .domain-details {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .domain-details > summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .domain-details > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .domain-details .senses {
+    margin-top: 8px;
+  }
+
   .tag-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .coach-study-row {
+    display: flex;
+    margin: 10px 0 2px;
   }
 
   .rating-grid {

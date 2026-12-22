@@ -60,10 +60,21 @@ export async function toggleHardSentence(articleId: string, blockIndex: number):
 export async function gradeWriting(input: GradeWritingInput, signal?: AbortSignal): Promise<WritingAttempt> {
   signal?.throwIfAborted();
   const { reference, ...submission } = input;
+  const effectiveBand = input.band ?? input.level;
+  const style = input.taskStyle ?? input.kind;
   const guide = input.kind === 'zh_to_en' && reference?.trim()
     ? 'reference 为文章原句。参考译法只是一种写法，不要求逐字一致。' : '';
+  const rubric = style === 'free_writing'
+    ? '按实用英语写作（如邮件、日常沟通、短文）从表达清晰度、得体度、用词准确性和语法结构以 15 分制批改，不要强套四六级模板，给出中文解释。'
+    : effectiveBand === 'ielts'
+      ? '参考雅思写作标准（任务回应、连贯衔接、词汇丰富度、语法多样性）折算为 15 分制批改，给出中文解释。'
+      : effectiveBand === 'toefl'
+        ? '参考托福写作标准（论证展开、语言准确度、句式控制）折算为 15 分制批改，给出中文解释。'
+        : effectiveBand === 'cet6'
+          ? '按大学英语六级写作或汉译英 15 分制批改，给出中文解释。'
+          : '按大学英语四六级写作或汉译英 15 分制批改，给出中文解释。';
   const { model, text } = await ask('strong', 'writing',
-    guide + '按大学英语四六级写作或汉译英 15 分制批改，给出中文解释。只返回 JSON { "score":0,"issues":[{"kind":"grammar 或 chinglish 或 word_choice 或 structure 或 spelling","excerpt":"精确原文","suggestion":"建议写法","explanation":"中文原因"}],"improved":"改写","expressions":["可积累的表达"] }',
+    guide + rubric + '只返回 JSON { "score":0,"issues":[{"kind":"grammar 或 chinglish 或 word_choice 或 structure 或 spelling","excerpt":"精确原文","suggestion":"建议写法","explanation":"中文原因"}],"improved":"改写","expressions":["可积累的表达"] }',
     JSON.stringify(input), { signal });
   const output = parseResult<WritingAttempt>(text);
   if (!Number.isFinite(output?.score) || !Array.isArray(output.issues)) throw new Error('批改结果缺少成绩或问题列表');
@@ -78,8 +89,15 @@ export async function gradeWriting(input: GradeWritingInput, signal?: AbortSigna
     await db.writingAttempts.add(attempt);
     for (const word of words) await record(word, 'write', true);
   });
+  const titleLabel = style === 'free_writing'
+    ? '自由写作'
+    : input.kind === 'zh_to_en'
+      ? '汉译英'
+      : effectiveBand === 'cet6'
+        ? '六级写作'
+        : '英语写作';
   await recordTimelineEvent({ type: 'writing_graded', entityId: attempt.id,
-    title: (input.kind === 'zh_to_en' ? '汉译英' : '英语写作') + ' · ' + attempt.score + ' / 15' });
+    title: titleLabel + ' · ' + attempt.score + ' / 15' });
   changed.emit();
   return attempt;
 }

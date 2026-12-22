@@ -10,6 +10,9 @@
     scorePronunciation,
     stopSpeaking,
     type EnglishCoachMaterial,
+    type EnglishCoachPlaybackCommand,
+    type EnglishCoachPracticeTarget,
+    type EnglishCoachPronunciationAnalysis,
     type PronunciationProgress,
     type PronunciationResult,
     type ReadAloudController
@@ -19,9 +22,15 @@
   interface Props {
     material: EnglishCoachMaterial | null;
     onGoSettings?: () => void;
+    analysis?: EnglishCoachPronunciationAnalysis | null;
+    onScoreResult?: (payload: {
+      blockIndex: number;
+      targetText: string;
+      result: PronunciationResult;
+    }) => Promise<EnglishCoachPronunciationAnalysis | null | void> | EnglishCoachPronunciationAnalysis | null | void;
   }
 
-  let { material, onGoSettings }: Props = $props();
+  let { material, onGoSettings, analysis: analysisProp = null, onScoreResult }: Props = $props();
 
   let blocks = $derived(material?.blocks ?? []);
 
@@ -48,6 +57,7 @@
 
   // Pronunciation scoring: user picks one paragraph as the target text; the package is optional.
   let targetIndex = $state(-1);
+  let targetTouched = $state(false);
   let materialKey: string | undefined;
   let packReady = $state(false);
   let packLoaded = $state(false);
@@ -61,9 +71,21 @@
   let scoreAbort: AbortController | null = null;
   let pronunciationReleased = false;
 
+  let overrideTarget = $state<{
+    blockIndex: number;
+    text: string;
+    title?: string;
+    focusWords?: string[];
+  } | null>(null);
+  let localAnalysis = $state<EnglishCoachPronunciationAnalysis | null>(null);
+  let syncError = $state('');
+
   let targetBlock = $derived(targetIndex >= 0 ? blocks[targetIndex] ?? null : null);
   let targetText = $derived(targetBlock?.text.trim() ?? '');
-  let hasTarget = $derived(targetText.length > 0);
+  let activeBlockIndex = $derived(overrideTarget?.blockIndex ?? targetIndex);
+  let activeTargetText = $derived(overrideTarget?.text.trim() || targetText);
+  let hasTarget = $derived(activeTargetText.length > 0);
+  let analysis = $derived(localAnalysis ?? analysisProp ?? null);
   let progressLabel = $derived(
     scoreProgress?.stage === 'loading'
       ? '正在加载评分模型…'
@@ -90,6 +112,10 @@
     cleanupRecording();
     scoreResult = null;
     scoreError = '';
+    overrideTarget = null;
+    localAnalysis = null;
+    syncError = '';
+    targetTouched = false;
     targetIndex = firstScorableIndex(material?.blocks ?? []);
   });
 
@@ -145,8 +171,8 @@
     return index >= 0 ? index : -1;
   }
 
-  function selectTarget(index: number) {
-    if (index === targetIndex) return;
+  export function selectTarget(index: number) {
+    if (index === targetIndex && !overrideTarget) return;
     const block = blocks[index];
     if (!block || !block.text.trim()) return;
     if (scoring) {
@@ -155,7 +181,36 @@
       scoreResult = null;
       scoreError = '';
     }
+    overrideTarget = null;
+    localAnalysis = null;
+    syncError = '';
     targetIndex = index;
+    targetTouched = true;
+  }
+
+  export function applyPracticeTarget(target?: EnglishCoachPracticeTarget | null) {
+    const practice = target ?? analysis?.practiceTarget;
+    if (!practice || !practice.targetText.trim()) return;
+    const fallbackBlock = targetIndex >= 0 ? targetIndex : 0;
+    overrideTarget = {
+      blockIndex: practice.blockIndex ?? fallbackBlock,
+      text: practice.targetText.trim(),
+      ...(practice.title ? { title: practice.title } : {}),
+      ...(practice.focusWords?.length ? { focusWords: practice.focusWords } : {})
+    };
+    scoreError = '';
+    recordError = '';
+    targetTouched = true;
+  }
+
+  export function clearPracticeTarget() {
+    overrideTarget = null;
+    scoreError = '';
+  }
+
+  function playPracticeTarget() {
+    if (!overrideTarget?.text.trim()) return;
+    playCustomText(overrideTarget.text, overrideTarget.blockIndex);
   }
 
   function clampProb(value: number): number {
@@ -269,12 +324,14 @@
         // ignore
       }
     }
-    const text = targetText;
+    const text = activeTargetText;
+    const blockIndex = activeBlockIndex;
     const blob = recordedBlob;
     const request = new AbortController();
     scoreAbort = request;
     scoring = true;
     scoreError = '';
+    syncError = '';
     scoreResult = null;
     scoreProgress = { stage: 'loading' };
     pronunciationReleased = false;
@@ -289,6 +346,19 @@
       });
       if (request.signal.aborted || scoreAbort !== request) return;
       scoreResult = result;
+      if (onScoreResult) {
+        try {
+          const returned = await onScoreResult({ blockIndex, targetText: text, result });
+          if (!destroyed && scoreAbort === request && returned) localAnalysis = returned;
+        } catch (error) {
+          if (!destroyed) {
+            syncError =
+              error instanceof Error && error.message
+                ? `评分已完成，但同步到 Coach 失败：${error.message}`
+                : '评分已完成，但同步到 Coach 失败。';
+          }
+        }
+      }
     } catch (error) {
       if (request.signal.aborted || scoreAbort !== request) return;
       scoreError =
@@ -378,6 +448,52 @@
     }
   }
 
+  function playCustomText(text: string, blockIndex: number) {
+    if (recording || starting) {
+      demoError = '录音时不能同时播放示范，请先停止录音。';
+      return;
+    }
+    if (scoring) {
+      demoError = '评分中，请稍候或先取消评分。';
+      return;
+    }
+    if (!text.trim()) {
+      demoError = '这句没有可朗读的文字。';
+      return;
+    }
+    stopDemo();
+    demoError = '';
+    demoIndex = blockIndex;
+    demoPlaying = true;
+    demoPaused = false;
+    try {
+      controller = readAloud(
+        [{ type: 'p' as const, text }],
+        0,
+        {
+          onEnd: () => {
+            controller = null;
+            demoPlaying = false;
+            demoPaused = false;
+          },
+          onError: (message) => {
+            controller = null;
+            demoPlaying = false;
+            demoPaused = false;
+            demoError = message || '朗读失败，请检查语音设置后重试。';
+          }
+        },
+        1
+      );
+      void maybeShowTtsPackPrompt();
+    } catch (error) {
+      controller = null;
+      demoPlaying = false;
+      demoPaused = false;
+      demoError = error instanceof Error && error.message ? error.message : '朗读失败，请检查语音设置后重试。';
+    }
+  }
+
   async function maybeShowTtsPackPrompt() {
     if (showTtsPackPrompt) return;
     const token = ++ttsPromptToken;
@@ -391,8 +507,8 @@
     showTtsPackPrompt = false;
   }
 
-  export function readDemo() {
-    playDemo(0, false);
+  export function readDemo(index = 0, single = false) {
+    playDemo(index, single);
   }
 
   function togglePauseDemo() {
@@ -546,6 +662,8 @@
       // Starting a fresh recording clears the previous clip, score and result.
       resetScore(false);
       clearPlayback();
+      localAnalysis = null;
+      syncError = '';
       stream = acquired;
       chunks = [];
       const rec = new MediaRecorder(acquired);
@@ -591,6 +709,60 @@
     } finally {
       starting = false;
     }
+  }
+
+  function splitSentenceList(text: string): string[] {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
+    const parts = (matches ?? [clean]).map((item) => item.trim()).filter(Boolean);
+    return parts.length > 0 ? parts : [clean];
+  }
+
+  export function playCommand(command: EnglishCoachPlaybackCommand) {
+    if (command.action === 'stop' || command.action === 'pause') {
+      stopReading();
+      return;
+    }
+    if (command.startBlock === undefined && command.endBlock === undefined) {
+      readDemo(0, false);
+      return;
+    }
+    if (command.startBlock === 0 && command.endBlock === undefined && command.sentenceIndex === undefined) {
+      readDemo(0, false);
+      return;
+    }
+    const maxBlock = Math.max(0, blocks.length - 1);
+    const clamp = (n: number) => Math.max(0, Math.min(maxBlock, Math.round(n)));
+    const start = clamp(command.startBlock ?? command.endBlock ?? 0);
+    const end = clamp(command.endBlock ?? command.startBlock ?? maxBlock);
+    if (start === end && command.sentenceIndex !== undefined) {
+      const sentences = splitSentenceList(blocks[start]?.text ?? '');
+      const sentence = sentences[command.sentenceIndex];
+      if (sentence) {
+        playCustomText(sentence, start);
+        return;
+      }
+    }
+    playDemo(start, true);
+  }
+
+  export function getState() {
+    return {
+      targetIndex: activeBlockIndex >= 0 ? activeBlockIndex : 0,
+      targetText: activeTargetText,
+      practiceActive: Boolean(overrideTarget),
+      targetTouched,
+      playing: demoPlaying,
+      paused: demoPaused,
+      playBlockIndex: demoIndex ?? 0,
+      recording,
+      scoring,
+      hasScore: Boolean(scoreResult),
+      totalScore: scoreResult ? totalPercent(scoreResult) : null,
+      analysis,
+      hasRecording: Boolean(recordedBlob)
+    };
   }
 
   function handleLegacyToggle(event: Event) {
@@ -648,16 +820,16 @@
           <div
             class="passage-row"
             class:is-reading={demoPlaying && demoIndex === index}
-            class:is-target={targetIndex === index}
+            class:is-target={!overrideTarget && targetIndex === index}
           >
             <button
               type="button"
               class="passage-select"
-              aria-pressed={targetIndex === index}
+              aria-pressed={!overrideTarget && targetIndex === index}
               title="点击设为评分文本"
               onclick={() => selectTarget(index)}
             >
-              {#if targetIndex === index}
+              {#if !overrideTarget && targetIndex === index}
                 <span class="target-badge">评分文本</span>
               {/if}
               <span class="passage-text" lang="en">{block.text}</span>
@@ -680,6 +852,34 @@
     </div>
   {:else}
     <p class="work-hint">还没有素材。先选一篇文章或粘贴一段文本，再来跟读。</p>
+  {/if}
+
+  {#if overrideTarget}
+    <section class="practice-banner" aria-label="弱项再练">
+      <div class="practice-main">
+        <span class="practice-kicker">弱项再练 · 第 {overrideTarget.blockIndex + 1} 段</span>
+        {#if overrideTarget.title}<strong class="practice-title">{overrideTarget.title}</strong>{/if}
+        <p class="practice-text" lang="en">{overrideTarget.text}</p>
+        {#if overrideTarget.focusWords && overrideTarget.focusWords.length > 0}
+          <div class="practice-chips" aria-label="重点词">
+            {#each overrideTarget.focusWords as word, index (word + ':' + index)}
+              <span class="practice-chip" lang="en">{word}</span>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <div class="practice-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={demoPlaying || scoring || recording}
+          onclick={playPracticeTarget}
+        >
+          <Icon name="volume" size={14} />听示范
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick={clearPracticeTarget}>恢复整段评分</button>
+      </div>
+    </section>
   {/if}
 
   <section class="record-box" aria-label="录音与发音评分">
@@ -707,7 +907,13 @@
     </div>
 
     {#if hasTarget}
-      <p class="target-hint v-hint">当前评分文本：第 {targetIndex + 1} 段</p>
+      <p class="target-hint v-hint">
+        {#if overrideTarget}
+          当前评分文本：弱项练习（第 {overrideTarget.blockIndex + 1} 段）
+        {:else}
+          当前评分文本：第 {targetIndex + 1} 段
+        {/if}
+      </p>
     {:else}
       <p class="target-hint v-hint">当前没有可用于评分的段落，请先选择或粘贴素材。</p>
     {/if}
@@ -852,6 +1058,46 @@
         <p class="v-hint">这次没有返回逐词反馈，可以重新录音后再试。</p>
       {/if}
 
+      {#if syncError}<p class="alert alert-error" role="alert">{syncError}</p>{/if}
+
+      {#if analysis}
+        <div class="analysis-box" aria-label="评分分析">
+          <div class="analysis-head">
+            <strong>评分分析</strong>
+            {#if analysis.summary.deltaTotal !== undefined}
+              <span
+                class="delta-chip"
+                class:is-up={analysis.summary.deltaTotal > 0}
+                class:is-down={analysis.summary.deltaTotal < 0}
+              >
+                较上次 {analysis.summary.deltaTotal > 0 ? '+' : ''}{analysis.summary.deltaTotal} 分
+              </span>
+            {/if}
+          </div>
+          <p class="analysis-guidance">{analysis.guidance}</p>
+          {#if analysis.summary.improvedWords && analysis.summary.improvedWords.length > 0}
+            <p class="analysis-improved">
+              已改善：{analysis.summary.improvedWords.join('、')}
+            </p>
+          {/if}
+          <div class="analysis-actions">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              disabled={recording || starting || scoring}
+              onclick={() => applyPracticeTarget(analysis.practiceTarget)}
+            >
+              <Icon name="rotate" size={14} />用弱项句再练
+            </button>
+            {#if overrideTarget}
+              <span class="v-hint">已切到弱项句：听示范后点「开始录音」重评，可与本次分数对比。</span>
+            {:else}
+              <span class="v-hint">会聚焦最薄弱的词或句，录音后再次评分。</span>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
       <p class="v-hint">想再练一遍？可以先听上面的示范朗读，或重新录音后再评测。</p>
     </section>
   {/if}
@@ -872,6 +1118,142 @@
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+  }
+
+  .practice-banner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 14px;
+    flex-wrap: wrap;
+    padding: 11px 13px;
+    border: 1px solid color-mix(in srgb, var(--brass) 38%, var(--rule));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--brass-wash) 42%, var(--card));
+  }
+
+  .practice-main {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .practice-kicker {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--brass-ink);
+  }
+
+  .practice-title {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .practice-text {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .practice-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .practice-chip {
+    padding: 1px 7px;
+    border-radius: 99px;
+    border: 1px solid color-mix(in srgb, var(--brass) 30%, var(--rule));
+    background: var(--card);
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--brass-ink);
+  }
+
+  .practice-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .analysis-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 11px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 11px;
+    background: var(--card);
+  }
+
+  .analysis-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .analysis-head strong {
+    font-family: var(--font-display);
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .delta-chip {
+    padding: 1px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .delta-chip.is-up {
+    border-color: color-mix(in srgb, var(--green-700) 30%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .delta-chip.is-down {
+    border-color: color-mix(in srgb, var(--danger) 28%, var(--rule));
+    background: var(--danger-wash);
+    color: var(--danger);
+  }
+
+  .analysis-guidance {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .analysis-improved {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--green-800);
+    overflow-wrap: anywhere;
+  }
+
+  .analysis-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
   }
 
   .shadow-head {

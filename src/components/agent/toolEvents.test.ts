@@ -7,9 +7,13 @@ import {
   isDisplayableResult,
   isToolEvent,
   leftoverFailureEvents,
+  leftoverTurnEvents,
   mergeToolEvents,
+  resultText,
   settleRunningToolEvents,
   shortText,
+  STUDY_TOOLS,
+  TOOL_TEXT,
   terminalLabel,
   terminalStateLabel,
   runningLabel
@@ -235,5 +239,148 @@ describe('agent tool event helpers', () => {
       { callId: 'c', tool: 'questions', state: 'done', result: { kind: 'practice', planId: 'p1', questionIds: ['q1'], label: '1 道' } }
     ] as StudyToolEvent[];
     expect(doneResults(events)).toEqual([{ kind: 'practice', planId: 'p1', questionIds: ['q1'], label: '1 道' }]);
+  });
+
+  it('supports the round 4 cross-module tools and result kinds with validation and dedup', () => {
+    expect(STUDY_TOOLS).toEqual(expect.arrayContaining(['search_notes', 'handoff_english_coach', 'create_study_plan', 'web_browse']));
+    expect(TOOL_TEXT.search_notes).toEqual({ running: '正在查阅个人笔记…', done: '已查阅个人笔记', tag: '笔记检索' });
+    expect(TOOL_TEXT.handoff_english_coach.tag).toBe('英语精读');
+    expect(TOOL_TEXT.create_study_plan.tag).toBe('学习计划');
+    expect(TOOL_TEXT.web_browse.tag).toBe('受控浏览');
+    expect(runningLabel({ callId: 'c', tool: 'web_browse', state: 'running' })).toContain('已批准网页');
+    const clarify = mergeToolEvents([
+      { callId: 'c0', tool: 'web_browse', state: 'failed', message: '请先向学生确认是否查看已批准网页。' }
+    ])[0];
+    expect(clarify.tone).toBe('clarify');
+    expect(terminalLabel(clarify)).toBe('查看已批准网页还需要你确认一次，本次没有执行。');
+
+    const coach = {
+      kind: 'coach_handoff' as const,
+      id: 's-en',
+      sessionId: 's-en',
+      materialId: 'm-en',
+      mode: 'translation' as const,
+      label: '转交英语精读：极限'
+    };
+    const task = { kind: 'study_task' as const, id: 't1', spaceId: 'sp1', dueDate: '2099-01-02', label: '明天复习' };
+    const excerpt = {
+      kind: 'web_excerpt' as const,
+      id: 'p1:b1',
+      pageId: 'p1',
+      handle: 'b1',
+      domain: 'example.org',
+      source: 'https://example.org/notes',
+      text: 'Definition 1...',
+      label: '网页摘录预览 · example.org'
+    };
+    expect(resultText(coach)).toBe('转交英语精读：极限');
+    expect(resultText({ ...task, label: '' })).toBe('学习任务 · 2099-01-02');
+    expect(resultText({ ...excerpt, label: '' })).toBe('网页摘录 · example.org');
+    expect(isDisplayableResult(coach)).toBe(true);
+    expect(isDisplayableResult({ ...coach, materialId: '' })).toBe(false);
+    expect(isDisplayableResult(task)).toBe(true);
+    expect(isDisplayableResult({ ...task, spaceId: '' })).toBe(false);
+    expect(isDisplayableResult(excerpt)).toBe(true);
+    expect(isDisplayableResult({ ...excerpt, text: '  ' })).toBe(false);
+
+    const events: StudyToolEvent[] = [
+      { callId: 'a', tool: 'handoff_english_coach', state: 'done', result: coach },
+      { callId: 'b', tool: 'web_browse', state: 'done', result: excerpt },
+      { callId: 'c', tool: 'web_browse', state: 'done', result: { ...excerpt, id: 'p1:b1x' } },
+      { callId: 'd', tool: 'create_study_plan', state: 'failed', message: '用户已明确要求不创建学习任务，宿主已拦截写入并保留原状。' }
+    ];
+    expect(doneResults(events)).toEqual([coach, excerpt]);
+  });
+
+  it('keeps local-only web excerpts and failures after a completed turn, not persisted success results', () => {
+    const excerpt = {
+      kind: 'web_excerpt' as const,
+      id: 'p1:b1',
+      pageId: 'p1',
+      handle: 'b1',
+      domain: 'example.org',
+      source: 'https://example.org/notes',
+      text: 'Definition 1...',
+      label: '网页摘录预览 · example.org'
+    };
+    const events: StudyToolEvent[] = [
+      { callId: 'n1', tool: 'save_note', state: 'done', result: { kind: 'note', id: 'note-1', label: '笔记' } },
+      { callId: 'w1', tool: 'web_browse', state: 'done', result: excerpt },
+      {
+        callId: 's1',
+        tool: 'search_notes',
+        state: 'done',
+        result: { kind: 'evidence', count: 1, label: '查到 1 条个人笔记', refs: [{ kind: 'note', id: 'n9', label: '旧笔记' }] }
+      },
+      { callId: 't1', tool: 'create_study_plan', state: 'failed', message: '用户已明确要求不创建学习任务，宿主已拦截写入并保留原状。' }
+    ];
+    const kept = leftoverTurnEvents(events);
+    expect(kept.map((e) => e.state)).toEqual(['done', 'done', 'failed']);
+    expect(kept[0]).toMatchObject({ callId: 'w1', tool: 'web_browse', state: 'done' });
+    expect(kept[1]).toMatchObject({ callId: 's1', tool: 'search_notes', state: 'done' });
+    expect(kept.some((e) => e.callId === 'n1')).toBe(false);
+    expect(doneResults(kept)).toHaveLength(2);
+    expect(leftoverFailureEvents(events)).toHaveLength(1);
+  });
+
+  it('moves plan mutations to honest adjustment/cancellation labels while keeping actionTool', () => {
+    const updated = mergeToolEvents([
+      { callId: 'u1', tool: 'create_study_plan', actionTool: 'update_study_plan', state: 'running' },
+      {
+        callId: 'u1',
+        tool: 'create_study_plan',
+        actionTool: 'update_study_plan',
+        state: 'done',
+        result: { kind: 'study_task', id: 'task-1', spaceId: 'sp1', dueDate: '2099-01-05', action: 'updated', label: '已调整 · 2099-01-05 复习极限证明' }
+      }
+    ])[0];
+    expect(updated.actionTool).toBe('update_study_plan');
+    expect(doneLabel(updated)).toBe('已调整 · 2099-01-05 复习极限证明');
+
+    const runningCancel = mergeToolEvents([
+      { callId: 'c1', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'running' }
+    ])[0];
+    expect(runningCancel.actionTool).toBe('cancel_study_plan');
+    expect(runningLabel(runningCancel)).toBe('正在取消指定学习任务…');
+    const settled = settleRunningToolEvents(
+      [{ callId: 'c1', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'running' }],
+      '操作已取消'
+    )[0];
+    expect(settled.actionTool).toBe('cancel_study_plan');
+    expect(terminalStateLabel(mergeToolEvents([settled])[0])).toBe('已取消');
+
+    const clarify = mergeToolEvents([
+      { callId: 'c2', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'failed', message: '请向学生确认要取消哪一条学习任务。' }
+    ])[0];
+    expect(clarify.tone).toBe('clarify');
+    expect(terminalLabel(clarify)).toContain('取消学习任务还需要你确认一次');
+
+    const cancelledResult = {
+      kind: 'study_task' as const,
+      id: 'task-1',
+      spaceId: 'sp1',
+      dueDate: '2099-01-05',
+      action: 'cancelled' as const,
+      label: '已取消 · 复习极限证明'
+    };
+    expect(resultText({ ...cancelledResult, label: '' })).toBe('已取消学习任务');
+    expect(isDisplayableResult({ ...cancelledResult, action: 'bogus' as never })).toBe(false);
+    expect(doneResults([
+      { callId: 'x1', tool: 'create_study_plan', actionTool: 'update_study_plan', state: 'done', result: { kind: 'study_task', id: 'task-1', spaceId: 'sp1', action: 'updated', label: '已调整' } },
+      { callId: 'x2', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'done', result: cancelledResult }
+    ])).toHaveLength(2);
+    const keptFailure = leftoverTurnEvents([
+      { callId: 'f1', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'failed', message: '请向学生确认要取消哪一条学习任务。' }
+    ]);
+    expect(keptFailure[0]).toMatchObject({ actionTool: 'cancel_study_plan' });
+    const keptCancel = leftoverTurnEvents([
+      { callId: 'c3', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'done', result: cancelledResult }
+    ]);
+    // Cancellation results are persisted in message.studyResults now; keeping them in the live
+    // trail as well would render a duplicate card until reload.
+    expect(keptCancel).toHaveLength(0);
+    expect(doneResults([
+      { callId: 'c3', tool: 'create_study_plan', actionTool: 'cancel_study_plan', state: 'done', result: cancelledResult }
+    ])[0]).toMatchObject({ action: 'cancelled', id: 'task-1' });
   });
 });

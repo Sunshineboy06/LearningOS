@@ -91,7 +91,7 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
     button('播放整段').click();
     flushSync();
     expect(api.readAloud).toHaveBeenCalledTimes(1);
-    expect(text()).toContain('正在播放第 1 段…');
+    expect(text()).toContain('正在播放第 1 段第 1 / 1 句…');
 
     await vi.waitFor(() =>
       expect(text()).toContain('当前使用系统语音，下载离线英语语音包后发音更清晰')
@@ -102,6 +102,28 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
       '#/settings?tab=reading'
     );
     expect(prompt!.querySelector<HTMLButtonElement>('.tts-prompt-close')).not.toBeNull();
+  });
+
+  it('hides subtitles in blind mode, reveals them on demand and replays a clicked sentence', () => {
+    mountView();
+    expect(document.querySelector('.sentence-btn')).toBeNull();
+    expect(text()).toContain('盲听模式 · 字幕已隐藏');
+
+    button('显示文字对照').click();
+    flushSync();
+    const sentence = [...document.querySelectorAll<HTMLButtonElement>('.sentence-btn')].find((node) =>
+      node.textContent?.includes('First paragraph for listening.')
+    )!;
+    expect(sentence).toBeTruthy();
+    sentence.click();
+    flushSync();
+    expect(api.readAloud).toHaveBeenCalledTimes(1);
+    const [source] = api.readAloud.mock.calls[0] as unknown[];
+    expect(source).toEqual([{ type: 'p', text: 'First paragraph for listening.' }]);
+
+    button('重播当前句').click();
+    flushSync();
+    expect(api.readAloud).toHaveBeenCalledTimes(2);
   });
 
   it('remembers dismissal across remounts and never blocks playback', async () => {
@@ -143,5 +165,105 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
     await Promise.resolve();
     flushSync();
     expect(document.querySelector('.tts-pack-prompt')).toBeNull();
+  });
+
+  it('tracks the actual range played, keeps it across a single-sentence replay and offers quiz on that scope', () => {
+    const threeBlocks: EnglishCoachMaterial = {
+      ...material,
+      id: 'material-3',
+      blocks: [
+        { type: 'p', text: 'PRIVATE FIRST block for listening.' },
+        { type: 'p', text: 'Second paragraph for listening.' },
+        { type: 'p', text: 'Third paragraph for listening.' }
+      ]
+    };
+    const captured: Array<{ onEnd?: () => void }> = [];
+    api.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks: { onEnd?: () => void }) => {
+      captured.push(callbacks);
+      return {
+        stop: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        get playing() {
+          return true;
+        }
+      } as unknown as ReadAloudController;
+    });
+    const rangeCalls: Array<Record<string, unknown>> = [];
+    const onGenerateQuiz = vi.fn();
+    document.body.innerHTML = '';
+    app = mount(CoachListeningWorkbench, {
+      target: document.body,
+      props: {
+        material: threeBlocks,
+        onPlaybackRange: (range) => rangeCalls.push(range),
+        onGenerateQuiz,
+        onHint: async () => {},
+        onSubmit: async () => {}
+      }
+    });
+    const handle = app as unknown as {
+      playRange: (start?: number, end?: number, sentenceIndex?: number) => void;
+      playSentence: (blockIndex: number, sentenceIndex: number) => void;
+      getState: () => { listenedRange: { startBlock: number; endBlock: number } | null; finishedScope: boolean };
+    };
+    flushSync();
+
+    // Single-sentence playback before any whole/range playback must not establish a listening scope.
+    handle.playSentence(0, 0);
+    flushSync();
+    expect(rangeCalls).toHaveLength(0);
+    if (app) unmount(app);
+    app = null;
+    api.readAloud.mockClear();
+    captured.length = 0;
+    document.body.innerHTML = '';
+    app = mount(CoachListeningWorkbench, {
+      target: document.body,
+      props: {
+        material: threeBlocks,
+        onPlaybackRange: (range) => rangeCalls.push(range),
+        onGenerateQuiz,
+        onHint: async () => {},
+        onSubmit: async () => {}
+      }
+    });
+    const scoped = app as unknown as typeof handle;
+    flushSync();
+
+    scoped.playRange(1, 2);
+    flushSync();
+    expect(api.readAloud).toHaveBeenCalledTimes(1);
+    expect((api.readAloud.mock.calls[0] as unknown[])[0]).toEqual([
+      { type: 'p', text: 'Second paragraph for listening.' },
+      { type: 'p', text: 'Third paragraph for listening.' }
+    ]);
+    expect(rangeCalls[0]).toEqual(
+      expect.objectContaining({ startBlock: 1, endBlock: 2, isSentenceReplay: false })
+    );
+    expect(scoped.getState().listenedRange).toEqual({ startBlock: 1, endBlock: 2 });
+
+    captured[0]?.onEnd?.();
+    flushSync();
+    expect(scoped.getState().finishedScope).toBe(true);
+    expect(text()).toContain('听完了，要做几道题检验一下吗');
+    expect(text()).toContain('第 2–3 段');
+
+    scoped.playSentence(2, 0);
+    flushSync();
+    expect(rangeCalls[1]).toEqual(
+      expect.objectContaining({
+        startBlock: 2,
+        endBlock: 2,
+        sentenceIndex: 0,
+        isSentenceReplay: true
+      })
+    );
+    expect(scoped.getState().listenedRange).toEqual({ startBlock: 1, endBlock: 2 });
+    expect(text()).toContain('听完了，要做几道题检验一下吗');
+
+    button('六级风格').click();
+    flushSync();
+    expect(onGenerateQuiz).toHaveBeenCalledWith('cet6');
   });
 });

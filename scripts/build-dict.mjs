@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyLearnerCorrections } from './dict-learner.mjs';
+import { cleanEnglishSenseText } from './dict-learner/structural-rules.mjs';
+import { buildWordIndex } from './build-word-index.mjs';
+import { buildExtensions } from './dict-learner/build-extensions.mjs';
 
 const SOURCE = 'https://github.com/skywind3000/ECDICT';
 const SOURCE_COMMIT = '39cfb9672c0906b63569e0453c2e6abfb9ab182a';
@@ -11,9 +15,22 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 const HEADWORD = /^[A-Za-z][A-Za-z'-]*$/;
 // Match a complete label so a compound label like vt.vi. stays intact in the gloss.
 const PART_OF_SPEECH = /^(?:n|v|vt|vi|adj|a|adv|ad|prep|conj|pron|int|num|art|abbr)\.(?![a-z]+\.)/i;
-const EN_DOTTED_POS = /^(?:n|v|vt|vi|adj|a|s|adv|ad|r|prep|conj|pron|int|num|art|abbr)\.(?=\s)/i;
+const EN_DOTTED_POS = /^(?:n|v|vt|vi|adj|a|s|adv|ad|r|prep|conj|pron|int|interj|aux|num|art|abbr)\.(?=\s)/i;
 const EN_BARE_POS = /^(?:n|v|s|r)(?=\s)/;
-const EN_BARE_ADJ = /^a(?=\s+(?:of|relating|having|lacking|characterized|pertaining|being|resembling|marked|capable|involving|opposite|belonging|tending|not|without|\())/;
+const EN_BARE_ADJ = /^a(?=\s+(?:of|relating|having|lacking|characterized|pertaining|being|resembling|marked|capable|involving|opposite|belonging|tending|not|without|free|good|able|worth|bound|due|apt|shy|content|present|absent|\())/;
+// WordNet rows occasionally keep only the bare adjective marker before a
+// single-line definition ("a actually being performed...", "a incapable of...").
+// Require lowercase article "a" and a clearly adjective/adverb-shaped second word so
+// genuine article-led noun glosses such as "a diphthong..." or "A contraction..." stay intact.
+// The lookahead keeps the match itself to "a" so the adjective marker is normalized
+// instead of swallowing the first word into the part-of-speech field.
+const EN_BARE_A_SUFFIX = /^a(?=\s+[a-z][a-z'-]*(?:able|ible|ly|ed|ing|ous|ful|less|ive|al|ic|ant|ent|ary|ory|y)\b)/;
+// Words ending in -ing/-ed that are nouns, not participial adjectives after article "a".
+const ARTICLE_NOUN_ENDINGS = new Set([
+  'string', 'thing', 'ring', 'king', 'wing', 'spring', 'bring', 'sing', 'ping', 'ting', 'zing',
+  'sting', 'swing', 'cling', 'fling', 'sling', 'wring', 'breed', 'feed', 'need', 'seed', 'weed',
+  'bleed', 'speed', 'deed', 'reed', 'shed', 'shred', 'wed'
+]);
 const NORMALIZED_POS = { 'a.': 'adj.', 'ad.': 'adv.' };
 const NORMALIZED_EN_POS = {
   'n': 'n.', 'n.': 'n.',
@@ -22,6 +39,9 @@ const NORMALIZED_EN_POS = {
   'a': 'adj.', 'a.': 'adj.', 's': 'adj.', 's.': 'adj.', 'adj.': 'adj.',
   'r': 'adv.', 'r.': 'adv.', 'ad.': 'adv.', 'adv.': 'adv.'
 };
+// Any other marker-looking token is not a valid displayed part of speech; treat it as
+// absent so a malformed bare-a line can never leak into enSenses as its own POS.
+const VALID_EN_POS = /^(?:n|v|vt|vi|adj|adv|prep|conj|pron|int|interj|aux|num|art|abbr)\.$/;
 const MAX_EN_SENSES = 2;
 const IPA_SYMBOLS = { 'ә': 'ə', 'є': 'ɛ', 'ε': 'ɛ', g: 'ɡ', '^': 'ɡ', ':': 'ː' };
 // Keep explicit alternative delimiters, including compact forms like `,'...`, `,,...`
@@ -134,28 +154,53 @@ export function splitSenses(translation) {
   });
 }
 
-export function splitEnSenses(definition) {
+// ECDICT wraps long definitions with a line break plus indentation; those wrapped
+// fragments are continuations of the previous sense, not new senses.
+const WRAPPED_SENSE_LINE = /(?:\\r\\n|\\n|\\r|\r\n|\n|\r)[ \t]+/g;
+const SEE_ONLY_DEFINITION = /^See\s+\S/;
+
+export function splitEnSenses(definition, { adjectiveHint = false } = {}) {
   if (!definition?.trim()) return [];
-  const lines = definition.split(SENSE_BREAK).map((line) => line.trim()).filter(Boolean);
-  const parsed = [];
+  const lines = definition.replace(WRAPPED_SENSE_LINE, ' ')
+    .split(SENSE_BREAK).map((line) => line.trim()).filter(Boolean);
+  // WordNet rows may use a bare "a " adjective marker ("a free from danger..."). Only
+  // treat "a " as a marker when the row set already uses WordNet's bare n/v/s/r markers
+  // or the source translation is an adjective headword, so definitions that genuinely
+  // start with the article "a" remain intact.
+  const usesBarePosMarkers = lines.some((line) => /^(?:n|v|s|r)\s/.test(line)) || adjectiveHint;
+  const candidates = [];
   const seen = new Set();
   for (const line of lines) {
-    const match = line.match(EN_DOTTED_POS) ?? line.match(EN_BARE_POS) ?? line.match(EN_BARE_ADJ);
-    const rawPos = match?.[0] ?? '';
+    const match = line.match(EN_DOTTED_POS) ?? line.match(EN_BARE_POS) ?? line.match(EN_BARE_ADJ)
+      ?? line.match(EN_BARE_A_SUFFIX)
+      ?? (usesBarePosMarkers && /^a\s/.test(line) ? ['a'] : null);
+    let rawPos = match?.[0] ?? '';
+    let remainder = line.slice(rawPos.length).trim();
+    if (!rawPos) {
+      // ECDICT bare adjective lines can be "a <participle> ..." (e.g. "a resisting weight...").
+      const bare = line.match(/^a\s+([A-Za-z][A-Za-z'-]*)\b/);
+      const second = bare?.[1]?.toLowerCase();
+      if (second && /(?:ing|ed)$/.test(second) && !ARTICLE_NOUN_ENDINGS.has(second)) {
+        rawPos = 'a';
+        remainder = line.replace(/^a\s+/i, '').trim();
+      }
+    }
     const lowerPos = rawPos.toLowerCase();
-    const pos = rawPos ? (NORMALIZED_EN_POS[lowerPos] ?? lowerPos) : '';
-    const meaning = line
-      .slice(rawPos.length)
-      .trim()
-      .replace(/`([^`']+)'/g, "'$1'");
+    const normalizedPos = rawPos ? (NORMALIZED_EN_POS[lowerPos] ?? lowerPos) : '';
+    const pos = normalizedPos && VALID_EN_POS.test(normalizedPos) ? normalizedPos : '';
+    const meaning = cleanEnglishSenseText(
+      remainder.replace(/`([^`']+)'/g, "'$1'")
+    );
     if (!meaning) continue;
     const key = `${pos}|${comparableMeaning(meaning).toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    parsed.push({ pos, meaning });
-    if (parsed.length >= MAX_EN_SENSES) break;
+    candidates.push({ pos, meaning });
   }
-  return parsed;
+  // Prefer actual definitions over bare cross-references ("See X.") when the entry has
+  // one; if it only points elsewhere, keep the explicit reference.
+  const substantive = candidates.filter(({ meaning }) => !SEE_ONLY_DEFINITION.test(meaning));
+  return (substantive.length ? substantive : candidates).slice(0, MAX_EN_SENSES);
 }
 
 function exchangeForms(exchange, headword) {
@@ -202,7 +247,8 @@ export function readEntries(csv) {
     if (!alwaysKeep && rank > MAX_RANK) continue;
     const senses = splitSenses(translation);
     if (!senses.length) continue;
-    const enSenses = splitEnSenses(row[indexes.definition] ?? '');
+    const adjectiveHint = /^(?:a\.|adj\.)/im.test(translation);
+    const enSenses = splitEnSenses(row[indexes.definition] ?? '', { adjectiveHint });
     const phonetic = normalizePhonetic(row[indexes.phonetic] ?? '');
     const tags = [...new Set(sourceTags.filter((tag) => TAGS.has(tag)))];
     const { forms, inflections } = exchangeForms(row[indexes.exchange] ?? '', word.toLowerCase());
@@ -272,8 +318,9 @@ async function readSource(cacheDir) {
   return csv;
 }
 
-function encodeDictionary(entries, rankLimit, date, sourceBlob, license) {
+export function encodeDictionary(entries, rankLimit, date, sourceBlob, license) {
   const { shards, entryCount } = buildShards(entries, rankLimit);
+  applyLearnerCorrections(shards);
   const files = new Map(Object.entries(shards).map(([letter, shard]) => [
     `${letter}.json`, Buffer.from(JSON.stringify(shard))
   ]));
@@ -299,9 +346,30 @@ function encodeDictionary(entries, rankLimit, date, sourceBlob, license) {
   return { files, entryCount, largestShard, largestBytes, totalBytes, rankLimit };
 }
 
+export function parseBuildArgs(argv = process.argv.slice(2)) {
+  let outDir = null;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--out-dir') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) throw new Error('--out-dir requires a path');
+      outDir = resolve(value);
+      i++;
+    } else if (arg.startsWith('--out-dir=')) {
+      const value = arg.slice('--out-dir='.length);
+      if (!value) throw new Error('--out-dir requires a path');
+      outDir = resolve(value);
+    } else {
+      throw new Error(`Unknown build option: ${arg}`);
+    }
+  }
+  return { outDir };
+}
+
 async function main() {
+  const { outDir } = parseBuildArgs();
   const cacheDir = fileURLToPath(new URL('.cache/', import.meta.url));
-  const outputDir = fileURLToPath(new URL('../public/dict/', import.meta.url));
+  const outputDir = outDir ?? fileURLToPath(new URL('../public/dict/', import.meta.url));
   const [csv, license] = await Promise.all([
     readSource(cacheDir),
     readFile(new URL('ecdict-license.txt', import.meta.url))
@@ -332,8 +400,14 @@ async function main() {
     await writeFile(temporary, body);
     await rename(temporary, target);
   }
+  // --out-dir covers the complete dictionary build (base shards + ranked index + extension
+  // shards/metadata) so a staged build can be verified before public/dict is updated.
+  const index = await buildWordIndex({ dictDir: outputDir, cachePath: resolve(cacheDir, 'ecdict.csv') });
+  const ext = await buildExtensions({ dictDir: outputDir });
   console.log(`Rank 1–${MAX_RANK}: ${baseline.entryCount} entries, ${baseline.totalBytes} bytes, largest ${baseline.largestShard} ${baseline.largestBytes} bytes`);
   console.log(`Published rank 1–${dictionary.rankLimit}: ${dictionary.entryCount} entries, ${dictionary.totalBytes} bytes, largest ${dictionary.largestShard} ${dictionary.largestBytes} bytes`);
+  console.log(`Ranked index: ${index.rows} headwords, ${index.bytes} bytes`);
+  console.log(`Extensions: ${ext.entryCount} entries, ${ext.totalBytes} bytes, version ${ext.version}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

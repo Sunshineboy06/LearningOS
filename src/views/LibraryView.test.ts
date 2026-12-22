@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { importText, listArticles, updateArticleMeta } from '../lib';
+import { createArticle, importText, listArticles, updateArticleMeta } from '../lib';
 import { countHanChars, setReadRatioV2 } from '../components/reader/materialText';
 import LibraryView from './LibraryView.svelte';
 
@@ -95,5 +95,92 @@ describe('LibraryView reading record and display counts', () => {
     expect(other?.textContent).toContain('中文未归属材料');
     const shelf = document.querySelector('section[aria-label="我的书架"]');
     expect(shelf?.textContent).not.toContain('中文未归属材料');
+  });
+
+  it('filters the English shelf by reading namespace so general reading articles do not mix in', async () => {
+    const general = await createArticle({
+      title: '通用阅读命名空间文章不应混入',
+      kind: 'text',
+      blocks: [{ type: 'p', text: '这是属于通用阅读空间的正文。' }],
+      readingNamespace: 'reading'
+    });
+    const explicitEnglish = await importText(
+      'An explicit English namespace article for the shelf.',
+      '英语命名空间显式文章',
+      { readingNamespace: 'english' }
+    );
+    const groupedEnglish = await importText(
+      'Another English article grouped by its material role.',
+      '英语角色分组文章'
+    );
+    await updateArticleMeta(groupedEnglish.id, { roleOverride: 'english-reading' });
+    const unattached = await importText(
+      '这是一份未归属课程的普通材料。',
+      '未归属资料不应出现在英语书架'
+    );
+
+    const all = await listArticles();
+    expect(all.find((item) => item.id === general.id)?.role).toBe('course-material');
+    expect(all.find((item) => item.id === explicitEnglish.id)?.readingNamespace).toBe('english');
+    expect(all.find((item) => item.id === unattached.id)?.role).toBe('course-material');
+
+    app = mount(LibraryView, {
+      target: document.body,
+      props: {
+        namespace: 'english',
+        onOpenArticle: vi.fn(),
+        onGoReview: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+
+    await vi.waitFor(
+      () => expect(document.body.textContent).toContain('英语命名空间显式文章'),
+      { timeout: 8000 }
+    );
+    await vi.waitFor(
+      () => expect(document.body.textContent).toContain('英语角色分组文章'),
+      { timeout: 8000 }
+    );
+    expect(document.body.textContent).not.toContain('通用阅读命名空间文章不应混入');
+    expect(document.body.textContent).not.toContain('未归属资料不应出现在英语书架');
+    expect(document.body.textContent).not.toContain('中文未归属材料');
+  });
+
+  it('filters the reading namespace symmetrically when namespace is reading', async () => {
+    const general = await createArticle({
+      title: '通用阅读命名空间文章可见',
+      kind: 'text',
+      blocks: [{ type: 'p', text: '这是属于通用阅读空间的另一篇正文。' }],
+      readingNamespace: 'reading'
+    });
+    const english = await importText(
+      'An English reading article hidden from the general shelf.',
+      '英语命名空间文章不应出现在通用阅读'
+    );
+    await updateArticleMeta(english.id, { roleOverride: 'english-reading' });
+
+    app = mount(LibraryView, {
+      target: document.body,
+      props: {
+        namespace: 'reading',
+        onOpenArticle: vi.fn(),
+        onGoReview: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+
+    await vi.waitFor(
+      () =>
+        expect(document.querySelector('section[aria-label="其他资料"]')?.textContent).toContain(
+          '通用阅读命名空间文章可见'
+        ),
+      { timeout: 8000 }
+    );
+    expect(document.body.textContent).not.toContain('英语命名空间文章不应出现在通用阅读');
+    const stored = (await listArticles()).find((item) => item.id === general.id);
+    expect(stored?.readingNamespace).toBe('reading');
   });
 });

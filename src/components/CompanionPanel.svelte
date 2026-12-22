@@ -11,6 +11,7 @@
     getArticle,
     getChatSession,
     getExamPlan,
+    getIcePageContext,
     getLesson,
     listChatMessages,
     listChatSessions,
@@ -30,6 +31,8 @@
     type ChatCitation,
     type ChatMessage,
     type ChatSession,
+    type IceStreamEvent,
+    type IceToolStep,
     type LongTermMemory,
     type RecallItem,
     type RecallSessionCandidate,
@@ -46,9 +49,22 @@
     appendToolEvent,
     doneResults,
     isToolEvent,
-    leftoverFailureEvents,
+    leftoverTurnEvents,
     settleRunningToolEvents
   } from './agent/toolEvents';
+  import IceAvatar from './ice/avatar/IceAvatar.svelte';
+  import {
+    ICE_AVATAR_LABELS,
+    nextIceAvatarState,
+    type IceAvatarState
+  } from './ice/avatar/iceAvatarMachine';
+  import IceGenerationProgress from './ice/progress/IceGenerationProgress.svelte';
+  import { liveGenerationPhase } from './ice/progress/iceProgress';
+  import IceStepTrail from './ice/chat/IceStepTrail.svelte';
+  import IceToolSteps from './ice/chat/IceToolSteps.svelte';
+  import IceCopyButton from './ice/chat/IceCopyButton.svelte';
+  import { mergeIceStep, settleIceSteps } from './ice/chat/iceSteps';
+  import { BorderTrail } from './motion';
   import ChatWelcome, {
     quickGroupForArticle,
     type QuickGroup,
@@ -68,6 +84,7 @@
     isCompanionHintDismissed
   } from './companionPref';
   import { loadThinkingMode, thinkingModeMeta } from './thinkingModes';
+  import { browserTaskIdFor } from './study-browser/task';
   import type { Snippet } from 'svelte';
 
   interface RecallView {
@@ -84,6 +101,14 @@
     text: string;
     attachments: ChatAttachment[];
     thinkingMode?: ThinkingMode;
+  }
+
+  interface IceTurnNotice {
+    kind: 'error' | 'cancelled';
+    message: string;
+    text: string;
+    attachments: ChatAttachment[];
+    thinkingMode: ThinkingMode;
   }
 
   interface SendOptions {
@@ -181,16 +206,34 @@
   let pendingText = $state('');
   let streaming = $state('');
   let toolEvents = $state<StudyToolEvent[]>([]);
+  /** True when the last live turn ended without a completed reply (failed/aborted), for the partial-save notice. */
+  let liveTurnIncomplete = $state(false);
   let sendToken = 0;
   let draftStash = $state('');
   let error = $state('');
   let failedContext = $state<FailedContext | null>(null);
+  /** Terminal failure/cancellation notice for an Ice turn that resolved without a clean finish. */
+  let iceNotice = $state<IceTurnNotice | null>(null);
   let ready = $state(aiReady());
   let attachments = $state<ChatAttachment[]>([]);
   let listEl = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
   let inputEl = $state<HTMLTextAreaElement | null>(null);
   let abort: AbortController | null = null;
+  /** Ice runtime steps (step events from the optional persisted ice entry). */
+  let iceSteps = $state<IceToolStep[]>([]);
+  let avatarState = $state<IceAvatarState>('idle');
+  // Only follow streaming output when the user was already near the bottom.
+  let stickToBottom = true;
+  let scrollFrame: number | null = null;
+  const LEGACY_CHAT_TITLES = new Set(['AI 伴学', 'AI伴学', '备考问答', 'AI 助手', '助手']);
+  let displayTitle = $derived.by(() => {
+    const raw = (title ?? '').trim();
+    return !raw || LEGACY_CHAT_TITLES.has(raw) ? 'Ice' : raw;
+  });
+  let composerPlaceholder = $derived(
+    `${thinkingModeMeta(thinkingMode).placeholder} · 问 ${displayTitle}（Enter 发送）`
+  );
 
   // Recall practice / quiz and quiet local hints (no extra model requests).
   let recallState = $state<RecallView | null>(null);
@@ -211,6 +254,20 @@
     recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
   );
   let liveDoneResults = $derived(doneResults(toolEvents));
+  let liveHasRunningStep = $derived(
+    iceSteps.some((step) => step.status === 'running') ||
+      toolEvents.some((event) => isToolEvent(event) && event.state === 'running')
+  );
+  let livePhase = $derived(
+    liveGenerationPhase({
+      sending,
+      streaming: Boolean(streaming.trim()),
+      hasSteps: iceSteps.length > 0 || toolEvents.length > 0,
+      hasRunningStep: liveHasRunningStep,
+      taskStatus
+    })
+  );
+  let headStatusLabel = $derived(ICE_AVATAR_LABELS[avatarState]);
 
   function insertDictation(text: string) {
     const clean = text.trim();
@@ -285,7 +342,10 @@
     flashcardError = {};
     recallState = null;
     failedContext = null;
+    iceNotice = null;
     toolEvents = [];
+    iceSteps = [];
+    avatarState = 'idle';
     withdrawing = false;
     proactiveHint = null;
     recurrence = null;
@@ -317,7 +377,10 @@
     pendingText = '';
     streaming = '';
     taskStatus = '';
+    iceNotice = null;
     toolEvents = [];
+    iceSteps = [];
+    avatarState = 'idle';
     targetSessionNotice = '';
     let found: ChatSession | null = null;
     if (sessionId) {
@@ -351,6 +414,7 @@
     resetConversationTransientState();
     void refreshInquiriesAndFlags(rows);
     await tick();
+    stickToBottom = true;
     scrollDown();
   }
 
@@ -447,6 +511,13 @@
     };
   });
 
+  function cancelScheduledScroll() {
+    if (scrollFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollFrame);
+    }
+    scrollFrame = null;
+  }
+
   function scrollDown() {
     if (listEl) listEl.scrollTop = listEl.scrollHeight;
   }
@@ -455,6 +526,47 @@
   function nearBottom(): boolean {
     if (!listEl) return true;
     return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 90;
+  }
+
+  function onLogScroll() {
+    stickToBottom = nearBottom();
+  }
+
+  /**
+   * Follows new output only when the user was already near the bottom. Coalesces scroll writes
+   * into one animation frame so long streaming answers do not layout-jitter.
+   */
+  function scheduleScrollDown() {
+    if (!stickToBottom) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      scrollDown();
+      return;
+    }
+    if (scrollFrame !== null) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = null;
+      if (stickToBottom) scrollDown();
+    });
+  }
+
+  function startNewConversation() {
+    if (sending || withdrawing) return;
+    sendToken += 1;
+    welcomeSeq += 1;
+    if (abort) {
+      const running = abort;
+      abort = null;
+      running.abort();
+    }
+    session = null;
+    messages = [];
+    showWelcome = true;
+    welcomeFrozen = null;
+    targetSessionNotice = '';
+    error = '';
+    cancelScheduledScroll();
+    resetConversationTransientState();
+    void tick().then(() => inputEl?.focus());
   }
 
   function studyResultsOf(msg: ChatMessage): StudyResult[] {
@@ -743,6 +855,7 @@
     recurrenceSeq++;
     sendToken += 1;
     welcomeSeq += 1;
+    cancelScheduledScroll();
     if (abort) {
       const running = abort;
       abort = null;
@@ -786,7 +899,11 @@
     proactiveHint = null;
     recurrence = null;
     failedContext = null;
+    iceNotice = null;
     toolEvents = [];
+    iceSteps = [];
+    avatarState = nextIceAvatarState(avatarState, { type: 'send' });
+    liveTurnIncomplete = false;
     let completed = false;
     let aborted = false;
     let failed = false;
@@ -804,7 +921,9 @@
       } catch (e) {
         if (isCurrent()) {
           sending = false;
-          error = e instanceof Error ? e.message : '无法创建对话';
+          avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
+          const message = e instanceof Error ? e.message.trim() : '';
+          error = message || '无法创建对话，请稍后重试。';
         }
         return;
       }
@@ -826,6 +945,8 @@
     const controller = new AbortController();
     abort = controller;
     const startedAt = Date.now();
+    stickToBottom = true;
+    cancelScheduledScroll();
     await tick();
     if (!isCurrent()) return;
     scrollDown();
@@ -834,28 +955,125 @@
       ...(selection ? { selection } : {}),
       ...(articleId ? { articleId, ...(page ? { page } : {}) } : {})
     };
+    // The Ice runtime may resolve while reporting a failed/cancelled turn. Remember its real
+    // terminal state so the finally block never turns an error into a success.
+    let iceTerminal: { kind: 'success' | 'error' | 'cancelled'; message?: string } | null = null;
+    // Read through a function so TypeScript does not narrow the closure-mutated value to `null`.
+    const currentIceTerminal = (): { kind: 'success' | 'error' | 'cancelled'; message?: string } | null =>
+      iceTerminal;
+    const terminalLocked = () => {
+      const terminal = currentIceTerminal();
+      return terminal?.kind === 'error' || terminal?.kind === 'cancelled';
+    };
+    const handleIceEvent = (event: IceStreamEvent) => {
+      if (!isCurrent()) return;
+      if (event.type === 'step') {
+        iceSteps = mergeIceStep(iceSteps, event.step);
+        scheduleScrollDown();
+        if (!terminalLocked()) {
+          avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+        }
+        return;
+      }
+      if (event.type === 'done') {
+        for (const step of event.result?.steps ?? []) {
+          iceSteps = mergeIceStep(iceSteps, step);
+        }
+        scheduleScrollDown();
+        if (!event.result?.ok) {
+          iceTerminal = {
+            kind: 'error',
+            message: event.result?.error?.message?.trim() || '本轮执行未完成，请稍后重试。'
+          };
+          avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
+        } else if (!terminalLocked()) {
+          iceTerminal = { kind: 'success' };
+          avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+        }
+        return;
+      }
+      if (event.type === 'error') {
+        iceTerminal = {
+          kind: 'error',
+          message: event.error?.message?.trim() || '生成失败，请稍后重试。'
+        };
+        avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
+        return;
+      }
+      if (event.type === 'cancelled') {
+        iceTerminal = {
+          kind: 'cancelled',
+          message: event.error?.message?.trim() || '已停止本轮生成。'
+        };
+        avatarState = nextIceAvatarState(avatarState, { type: 'stop' });
+        return;
+      }
+      if (terminalLocked()) return;
+      avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+    };
+    let iceContext: ReturnType<typeof getIcePageContext> | undefined;
+    try {
+      const current = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
+      // The core returns a synthetic '#/ice' snapshot until the Ice host publishes the real page.
+      // In that state keep the legacy chat path available for non-Ice callers and old control blocks.
+      if (current && !(current.page === 'ice' && current.route === '#/ice')) {
+        iceContext = current;
+      }
+    } catch {
+      iceContext = undefined;
+    }
     const params: SendChatMessageStreamParams = {
       sessionId: active.id,
       outlineId,
       spaceId,
       lessonId,
+      browserTaskId: browserTaskIdFor({ lessonId, examPlanId, spaceId }),
       content: text,
       sourceMode: 'chat',
       thinkingMode: sendThinkingMode,
       context,
       attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
       signal: controller.signal,
+      ...(iceContext ? { ice: { context: iceContext, onEvent: handleIceEvent } } : {}),
       onTaskProgress: (status) => {
-        if (isCurrent()) taskStatus = status;
+        if (!isCurrent()) return;
+        taskStatus = status;
+        scheduleScrollDown();
+        if (status) {
+          avatarState = nextIceAvatarState(avatarState, {
+            type: 'step',
+            step: { name: 'study', status: 'running' }
+          });
+        }
       },
       onToolEvent: (event) => {
         if (!isCurrent() || !isToolEvent(event)) return;
         toolEvents = appendToolEvent(toolEvents, event);
+        scheduleScrollDown();
+        if (event.state === 'running') {
+          avatarState = nextIceAvatarState(avatarState, {
+            type: 'step',
+            step: { name: event.tool, status: 'running' }
+          });
+        } else if (event.state === 'failed') {
+          avatarState = nextIceAvatarState(avatarState, {
+            type: 'step',
+            step: { name: event.tool, status: 'error' }
+          });
+        } else if (event.state === 'cancelled') {
+          avatarState = nextIceAvatarState(avatarState, { type: 'stop' });
+        } else {
+          avatarState = nextIceAvatarState(avatarState, {
+            type: 'step',
+            step: { name: event.tool, status: 'done' }
+          });
+        }
       },
       onDelta: (_d, full) => {
         if (!isCurrent()) return;
         streaming = full;
-        if (nearBottom()) scrollDown();
+        avatarState = nextIceAvatarState(avatarState, { type: 'speaking' });
+        scheduleScrollDown();
       }
     };
     try {
@@ -874,10 +1092,28 @@
     } finally {
       if (abort === controller) abort = null;
       if (!isCurrent()) return;
+      const terminal = currentIceTerminal();
+      const terminalKind = terminal?.kind ?? null;
+      const iceFailed = terminalKind === 'error';
+      const iceCancelled = terminalKind === 'cancelled';
+      const turnFailed = failed || iceFailed;
+      const turnAborted = aborted || iceCancelled;
+      const turnSucceeded = completed && !turnFailed && !turnAborted;
+      const settleStatus = turnAborted ? 'cancelled' : 'error';
+      const settleMessage = turnAborted
+        ? '已停止，未完成的操作不会保存。'
+        : iceFailed
+          ? terminal?.message || '本轮执行未完成，未完成的操作不会保存。'
+          : '连接中断，未完成的操作没有保存。';
+      const failureMessage = terminal?.message || '本轮执行未完成，请稍后重试。';
+      const cancelMessage =
+        terminal?.kind === 'cancelled' && terminal.message?.trim()
+          ? terminal.message
+          : '已停止本轮生成。';
       const rows = await listChatMessages(active.id).catch(() => null);
       if (!isCurrent()) return;
       if (rows) {
-        const followBottom = nearBottom();
+        const followBottom = stickToBottom || nearBottom();
         messages = rows;
         void refreshInquiriesAndFlags(rows);
         if (failed && !completed && !aborted) {
@@ -893,31 +1129,78 @@
         } else if (completed) {
           failedContext = null;
         }
-        if (completed) {
-          // Persisted studyResults now live on the assistant message; progress was temporary.
-          // Host refusals / clarification requests / failed steps stay visible as concise notices.
-          toolEvents = leftoverFailureEvents(toolEvents);
+        liveTurnIncomplete = !turnSucceeded;
+        if (turnSucceeded) {
+          // Persisted studyResults live on the assistant message; only notices and local-only
+          // web excerpt previews stay in the live trail after the turn.
+          toolEvents = leftoverTurnEvents(toolEvents);
         } else {
-          toolEvents = settleRunningToolEvents(
-            toolEvents,
-            aborted ? '已停止，未完成的操作不会保存。' : '连接中断，未完成的操作没有保存。'
-          );
+          toolEvents = settleRunningToolEvents(toolEvents, settleMessage);
+          iceSteps = settleIceSteps(iceSteps, settleStatus, settleMessage);
+        }
+        avatarState = nextIceAvatarState(avatarState, {
+          type: turnAborted ? 'stop' : turnFailed || !completed ? 'failure' : 'success'
+        });
+        if (completed && iceFailed) {
+          iceNotice = {
+            kind: 'error',
+            message: failureMessage,
+            text,
+            attachments: sentAttachments.slice(),
+            thinkingMode: sendThinkingMode
+          };
+        } else if (turnAborted) {
+          iceNotice = {
+            kind: 'cancelled',
+            message: cancelMessage,
+            text,
+            attachments: sentAttachments.slice(),
+            thinkingMode: sendThinkingMode
+          };
+        } else {
+          iceNotice = null;
         }
         sending = false;
         pendingText = '';
         streaming = '';
         await tick();
-        if (followBottom) scrollDown();
-        if (completed) {
+        if (followBottom) {
+          stickToBottom = true;
+          scrollDown();
+        }
+        if (turnSucceeded) {
           const last = [...rows].reverse().find((m) => m.role === 'assistant');
           if (last) scheduleAnswerHint(last.id);
         }
       } else {
-        if (completed) error = '回答已完成，但刷新对话记录失败，请重新打开当前对话。';
-        toolEvents = settleRunningToolEvents(
-          toolEvents,
-          aborted ? '已停止，未完成的操作不会保存。' : '连接中断，未完成的操作没有保存。'
-        );
+        liveTurnIncomplete = !turnSucceeded;
+        if (turnSucceeded) error = '回答已完成，但刷新对话记录失败，请重新打开当前对话。';
+        else if (completed && iceFailed) error = failureMessage;
+        else if (turnAborted) error = cancelMessage;
+        if (completed && iceFailed) {
+          iceNotice = {
+            kind: 'error',
+            message: failureMessage,
+            text,
+            attachments: sentAttachments.slice(),
+            thinkingMode: sendThinkingMode
+          };
+        } else if (turnAborted) {
+          iceNotice = {
+            kind: 'cancelled',
+            message: cancelMessage,
+            text,
+            attachments: sentAttachments.slice(),
+            thinkingMode: sendThinkingMode
+          };
+        } else {
+          iceNotice = null;
+        }
+        toolEvents = settleRunningToolEvents(toolEvents, settleMessage);
+        iceSteps = settleIceSteps(iceSteps, settleStatus, settleMessage);
+        avatarState = nextIceAvatarState(avatarState, {
+          type: turnAborted ? 'stop' : turnFailed || !completed ? 'failure' : 'success'
+        });
         sending = false;
         pendingText = '';
         streaming = '';
@@ -940,7 +1223,10 @@
     withdrawing = true;
     error = '';
     failedContext = null;
+    iceNotice = null;
     toolEvents = [];
+    iceSteps = [];
+    avatarState = 'idle';
     proactiveHint = null;
     recurrence = null;
     try {
@@ -1033,6 +1319,37 @@
     void tick().then(() => {
       inputEl?.focus();
       scrollDown();
+    });
+  }
+
+  /**
+   * Retries an Ice turn that resolved with a failed/cancelled terminal state. Reuses the existing
+   * withdraw + send flow when the user message was persisted, so a retry never duplicates rows or
+   * sends more than one request.
+   */
+  async function retryIceTurn() {
+    const notice = iceNotice;
+    if (!notice || sending || withdrawing) return;
+    ready = aiReady();
+    if (!ready) {
+      error = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可重新发送。';
+      return;
+    }
+    iceNotice = null;
+    const lastUser = [...messages]
+      .reverse()
+      .find((m) => m.role === 'user' && m.content === notice.text);
+    if (lastUser) {
+      const ok = await withdrawTurn(lastUser);
+      if (!ok) {
+        iceNotice = notice;
+        return;
+      }
+    }
+    await send(notice.text, {
+      attachmentsOverride: notice.attachments.slice(),
+      keepComposer: true,
+      thinkingMode: notice.thinkingMode
     });
   }
 
@@ -1134,6 +1451,15 @@
     }
   }
 
+  /** Web excerpts are preview-only; let the learner review and send the save request themselves. */
+  function askSaveExcerpt(_result: Extract<StudyResult, { kind: 'web_excerpt' }>) {
+    input = '把刚才那段网页摘录保存到笔记里';
+    void tick().then(() => {
+      inputEl?.focus();
+      scrollDown();
+    });
+  }
+
   function onKey(e: KeyboardEvent) {
     if (triggerVoiceShortcut(e, inputEl)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1143,19 +1469,44 @@
   }
 </script>
 
-<section class="companion" aria-label={title}>
+<section class="companion" aria-label={displayTitle}>
   <header class="head">
-    <strong>{title}</strong>
-    {#if (selection ?? '').trim().length >= 12}
-      <button type="button" class="recall-entry" title="从选中的内容开始试着回忆" onclick={() => openSelectionRecall(selection ?? '')}>回忆选中</button>
-    {/if}
-    {#if messages.some((m) => m.role === 'assistant')}
-      <button type="button" class="recall-entry" title="结束前做一至三题回忆（约三分钟，可以随时跳过）" onclick={openSessionRecall}>三分钟回忆</button>
-    {/if}
-    <ThinkingModePicker value={thinkingMode} disabled={sending} onChange={(m) => (thinkingMode = m)} />
-    {#if onClose}
-      <button type="button" class="icon-btn" aria-label="收起" onclick={onClose}><Icon name="close" size={14} /></button>
-    {/if}
+    <div class="head-main">
+      <IceAvatar state={avatarState} size={26} name={displayTitle} />
+      <div class="head-titles">
+        <div class="head-title-row">
+          <strong class="head-title">{displayTitle}</strong>
+          {#if displayTitle === 'Ice'}
+            <span class="head-role">个人管家</span>
+          {/if}
+          {#if sending}
+            <span class="head-status" role="status">{headStatusLabel}</span>
+          {/if}
+        </div>
+        {#if sessionTitle}
+          <span class="head-session" title={sessionTitle}>{sessionTitle}</span>
+        {/if}
+      </div>
+    </div>
+    <div class="head-actions">
+      {#if (selection ?? '').trim().length >= 12}
+        <button type="button" class="recall-entry" title="从选中的内容开始试着回忆" onclick={() => openSelectionRecall(selection ?? '')}>回忆选中</button>
+      {/if}
+      {#if messages.some((m) => m.role === 'assistant')}
+        <button type="button" class="recall-entry" title="结束前做一至三题回忆（约三分钟，可以随时跳过）" onclick={openSessionRecall}>三分钟回忆</button>
+      {/if}
+      <button
+        type="button"
+        class="recall-entry head-new"
+        title="新建对话（保留当前输入草稿）"
+        disabled={sending || withdrawing}
+        onclick={startNewConversation}
+      ><Icon name="plus" size={11} />新对话</button>
+      <ThinkingModePicker value={thinkingMode} disabled={sending} onChange={(m) => (thinkingMode = m)} />
+      {#if onClose}
+        <button type="button" class="icon-btn" aria-label="收起" onclick={onClose}><Icon name="close" size={14} /></button>
+      {/if}
+    </div>
   </header>
 
   {#if tools}<div class="tools">{@render tools()}</div>{/if}
@@ -1190,11 +1541,11 @@
       {/key}
     </div>
   {:else}
-  <div class="log" bind:this={listEl}>
+  <div class="log" bind:this={listEl} onscroll={onLogScroll}>
     {#if welcomeSpec}
       <ChatWelcome
         spec={welcomeSpec}
-        speaker={title}
+        speaker={displayTitle}
         disabled={sending}
         onAsk={(question) => void send(question)}
       />
@@ -1234,8 +1585,11 @@
               examSheetId={msg.examSheetId}
               {spaceId}
               {examPlanId}
+              {lessonId}
+              sessionId={session?.id}
               {onOpenOutline}
               {onOpenPractice}
+              onAskExcerpt={askSaveExcerpt}
             />
           {/if}
           {#if result.book || result.action}
@@ -1292,6 +1646,9 @@
             onRecall={() => openRecallForMessage(msg)}
             onQuiz={() => openQuizForMessage(msg)}
           />
+          <div class="assistant-actions-row">
+            <IceCopyButton text={msg.content} label="复制回答" class="msg-act" />
+          </div>
           {/if}
         </div>
       {/if}
@@ -1313,28 +1670,66 @@
       <div class="msg-wrap is-user">
         <div class="msg is-user"><p class="user-text">{pendingText}</p></div>
       </div>
-      <div class="msg">
-        {#if toolEvents.length > 0}
-          <StudyToolTrail events={toolEvents} />
-        {/if}
-        {#if streaming}<div class="font-talk"><SafeMarkdown source={streaming} compact={true} diagrams={true} streaming={true} /></div>{:else if toolEvents.length === 0}<p class="v-hint" role="status">{taskStatus || '正在思考…'}</p>{:else if taskStatus}<p class="v-hint" role="status">{taskStatus}</p>{/if}
+      <div class="msg ice-live">
+        <IceGenerationProgress
+          phase={livePhase}
+          hint={taskStatus}
+          streamingText={streaming}
+          skeleton={!(livePhase === 'tool' && (iceSteps.length > 0 || toolEvents.length > 0))}
+        >
+          {#snippet children()}
+            {#if iceSteps.length > 0}
+              <IceStepTrail steps={iceSteps} running={sending} />
+            {/if}
+            {#if toolEvents.length > 0}
+              <IceToolSteps events={toolEvents} running={sending} />
+            {/if}
+          {/snippet}
+        </IceGenerationProgress>
+      </div>
+    {/if}
+    {#if !sending && iceSteps.length > 0}
+      <div class="msg" role="group" aria-label="Ice 执行步骤">
+        <IceStepTrail steps={iceSteps} running={false} />
       </div>
     {/if}
     {#if !sending && toolEvents.length > 0}
-      <div class="msg" aria-label="本次学习动作">
-        <StudyToolTrail events={toolEvents} />
+      <div class="msg" role="group" aria-label="本次学习动作">
+        <IceToolSteps events={toolEvents} running={false} />
         {#if liveDoneResults.length > 0}
-          {#if liveDoneResults.some((r) => r.kind !== 'evidence')}
+          {#if liveTurnIncomplete && liveDoneResults.some((r) => r.kind !== 'evidence' && r.kind !== 'web_excerpt')}
             <p class="v-hint live-result-note">上面已完成的学习动作已经真实保存；本轮回复没有完成，重新发送不会重复写入。</p>
           {/if}
           <StudyResultCards
             results={liveDoneResults}
             {spaceId}
             {examPlanId}
+            {lessonId}
+            sessionId={session?.id}
             {onOpenOutline}
             {onOpenPractice}
+            onAskExcerpt={askSaveExcerpt}
           />
         {/if}
+      </div>
+    {/if}
+    {#if !sending && iceNotice?.kind === 'error'}
+      <div class="msg ice-live" data-ice-notice="error">
+        <IceGenerationProgress
+          phase="error"
+          message={iceNotice?.message ?? ''}
+          skeleton={false}
+          retryable={true}
+          onRetry={() => void retryIceTurn()}
+        />
+      </div>
+    {:else if !sending && iceNotice?.kind === 'cancelled'}
+      <div class="msg ice-live" data-ice-notice="cancelled">
+        <IceGenerationProgress
+          phase="cancelled"
+          message={iceNotice?.message ?? ''}
+          skeleton={false}
+        />
       </div>
     {/if}
   </div>
@@ -1360,7 +1755,7 @@
   {/if}
 
   {#if contextLabel}
-    <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} />AI 会参考：{contextLabel}</p>
+    <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} /><span class="ctx-text">AI 会参考：{contextLabel}</span></p>
   {/if}
 
   {#if draftStash}
@@ -1405,15 +1800,16 @@
     </div>
   {/if}
 
+  <BorderTrail active={inputFocused || sending} radius="14px" class="composer-trail">
   <footer class="composer" data-voice-scope>
     <textarea
       class="v-input composer-input"
       data-companion-input
       bind:this={inputEl}
-      aria-label="向 AI 伴学提问"
+      aria-label={`向 ${displayTitle} 提问`}
       rows="2"
       bind:value={input}
-      placeholder={`${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`}
+      placeholder={composerPlaceholder}
       onkeydown={onKey}
       onfocus={() => (inputFocused = true)}
       onblur={() => (inputFocused = false)}
@@ -1433,17 +1829,29 @@
       {/if}
     </div>
   </footer>
+  </BorderTrail>
   {/if}
 </section>
 
 <style>
-  .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 10px; }
-  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .head strong { font-size: 14.5px; color: var(--ink); margin-right: auto; }
+  .companion { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 9px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap;
+    padding: 2px 0 6px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 62%, transparent); }
+  .head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 150px; }
+  .head-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+  .head-title-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+  .head-title { font-size: 14.5px; font-weight: 700; line-height: 1.25; color: var(--ink); }
+  .head-role { padding: 0 6px; border-radius: 99px; background: var(--green-wash); color: var(--green-800);
+    font-size: 10px; font-weight: 600; line-height: 1.65; white-space: nowrap; }
+  .head-session { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 11px; line-height: 1.35; color: var(--ink-3); }
+  .head-status { font-size: 10.5px; font-weight: 600; color: var(--green-700); white-space: nowrap; }
+  .head-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; flex: 0 1 auto; }
   .recall-host { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   .recall-entry { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
     border: 0; background: var(--paper-2); color: var(--ink-2); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
-  .recall-entry:hover { background: var(--green-wash); color: var(--green-800); }
+  .recall-entry:hover:not(:disabled) { background: var(--green-wash); color: var(--green-800); }
+  .recall-entry:disabled { opacity: 0.5; cursor: default; }
   .recall-hint-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding: 6px 9px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2);
     font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
@@ -1459,8 +1867,17 @@
     font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
   .answer-collapsed p { margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; }
-  .log { flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-  .msg { font-size: 14px; line-height: 1.65; color: var(--ink); }
+  .log { flex: 1; min-height: 160px; overflow-y: auto; overflow-anchor: none; scroll-behavior: auto;
+    display: flex; flex-direction: column; gap: 11px; padding-right: 4px; }
+  .log > .msg, .log > .msg-wrap { animation: companion-msg-in 180ms var(--ease-out-spring, ease) both; }
+  .msg { font-size: 14px; line-height: 1.65; color: var(--ink); min-width: 0; }
+  .msg.ice-live { min-width: 0; }
+  .assistant-content { min-width: 0; }
+  .assistant-actions-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  @keyframes companion-msg-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .msg-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .msg-wrap.is-user { align-self: flex-end; align-items: flex-end; max-width: 88%; }
   .msg.is-user { max-width: 100%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--primary-wash, #eaf2ff); }
@@ -1502,12 +1919,23 @@
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
     border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
-  .composer { display: flex; flex-direction: column; gap: 6px; }
+  .composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px 7px; border: 1px solid var(--rule);
+    border-radius: 14px; background: var(--card);
+    transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }
+  .composer:focus-within { border-color: var(--green-700);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--green-500)) 14%, transparent); }
   .suggestions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 
-  .ctx-line { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 11.5px; color: var(--ink-3);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ctx-line :global(svg) { flex: none; }
-  .composer-input { min-height: 64px !important; font-size: 14px; }
-  .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+  .ctx-line { display: flex; align-items: flex-start; gap: 5px; margin: 0 0 6px; min-width: 0; font-size: 11.5px; line-height: 1.45;
+    color: var(--ink-3); white-space: normal; }
+  .ctx-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+  .ctx-line :global(svg) { flex: none; margin-top: 1px; }
+  .composer-input { min-height: 48px !important; padding: 0 !important; border: 0 !important; background: transparent !important;
+    box-shadow: none !important; resize: vertical; font-size: 14px; line-height: 1.55; }
+  .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .log > .msg, .log > .msg-wrap { animation: none; }
+    .composer { transition: none; }
+  }
 </style>

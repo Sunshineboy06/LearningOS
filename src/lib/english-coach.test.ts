@@ -213,7 +213,9 @@ describe('English Coach (英语「练」) core', () => {
       cursor: 3,
       scrollTop: 120
     });
-    expect(translationDraft.id).toBe(`${sid}:translation`);
+    // Per-material isolated draft ID keeps material A and material B separate.
+    expect(translationDraft.id).toBe(`${sid}:translation:m:${materialA.id}`);
+    expect(translationDraft.materialId).toBe(materialA.id);
     expect(await lib.getEnglishCoachDraft(sid, 'translation')).toMatchObject({
       content: '我的翻译草稿',
       cursor: 3,
@@ -254,10 +256,16 @@ describe('English Coach (英语「练」) core', () => {
     expect(detail.activeTask?.mode).toBe('translation');
     expect(detail.activeTask?.materialId).toBe(materialB.id);
     expect(detail.material?.id).toBe(materialB.id);
+    // Switching to Material B keeps Material A's draft isolated and untouched.
+    expect(detail.draft).toBeNull();
+    expect(await lib.getEnglishCoachDraft(sid, 'translation', { materialId: materialA.id })).toMatchObject({
+      content: '我的翻译草稿'
+    });
 
     const updatedDraft = await lib.saveEnglishCoachDraft(sid, 'translation', { content: '更新草稿' });
     expect(updatedDraft.cursor).toBeUndefined();
     expect(updatedDraft.scrollTop).toBeUndefined();
+    expect(updatedDraft.materialId).toBe(materialB.id);
     expect(await lib.getEnglishCoachDraft(sid, 'translation')).toEqual(updatedDraft);
   });
 
@@ -273,51 +281,46 @@ describe('English Coach (英语「练」) core', () => {
     expect(detail.material?.id).toBe(material.id);
   });
 
-  it('handles local Coach intents, title updates, clarification and AI-free fallback', async () => {
+  it('handles offline local commands, title updates, and AI-free graceful degradation', async () => {
     const fetchMock = vi.fn(() => {
       throw new Error('network should not be called without AI configuration');
     });
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const session = await lib.createEnglishCoachSession();
+      const session = await lib.createEnglishCoachSession({
+        material: { title: 'Sample', text: 'This is a sample sentence.' }
+      });
       const sid = session.session.id;
       const fallback = await lib.sendEnglishCoachMessage(sid, '今天天气不错，随便聊聊');
-      expect(fallback.reply).toBe('你可以直接说想练什么，或点下方模式切换；我也可以帮你朗读当前材料。');
+      expect(fallback.degradedReason).toBe('no-ai');
+      expect(fallback.reply).toContain('设置 › AI 与服务');
       expect(fallback.effect).toBeUndefined();
-      expect(fallback.clarify).toBeUndefined();
       expect(fallback.detail.session.title).toBe('今天天气不错，随便聊聊');
       expect(fallback.detail.messages.map((message) => message.role)).toEqual(['user', 'coach']);
-      expect(fallback.detail.messages[0].content).toBe('今天天气不错，随便聊聊');
-      expect(fallback.detail.messages[1].content).toBe(fallback.reply);
       expect(fetchMock).not.toHaveBeenCalled();
 
       const read = await lib.sendEnglishCoachMessage(sid, '读一下这段');
       expect(read.effect).toBe('read');
-      expect(read.reply).toBe('正在朗读当前材料/选句。');
+      expect(read.reply).toContain('Sample');
       expect(read.detail.session.mode).toBe('translation');
-      expect(read.detail.tasks).toHaveLength(1);
 
       const stop = await lib.sendEnglishCoachMessage(sid, '停');
       expect(stop.effect).toBe('stop-reading');
       expect(stop.reply).toBe('已停止朗读。');
       expect(stop.detail.session.mode).toBe('translation');
 
-      const speaking = await lib.sendEnglishCoachMessage(sid, '我也想读一下，跟读');
+      // Explicit unambiguous mode switch commands still work locally without AI
+      const speaking = await lib.sendEnglishCoachMessage(sid, '切换到口语模式');
       expect(speaking.effect).toBe('record');
       expect(speaking.detail.session.mode).toBe('speaking');
       expect(speaking.detail.activeTask?.mode).toBe('speaking');
       const pausedTranslation = speaking.detail.tasks.find((task) => task.mode === 'translation');
       expect(pausedTranslation?.status).toBe('paused');
 
-      const clarify = await lib.sendEnglishCoachMessage(sid, '这个怎么练');
-      expect(clarify.reply.length).toBeGreaterThan(0);
-      expect(clarify.clarify).toEqual(['精听', '跟读', '翻译', '写作', '表达']);
-      expect(clarify.detail.session.mode).toBe('speaking');
-
-      const swap = await lib.sendEnglishCoachMessage(sid, '换一篇');
-      expect(swap.reply).toContain('素材选择器');
-      expect(swap.clarify).toEqual(['精听', '跟读', '翻译', '写作', '表达']);
-      expect(swap.detail.session.mode).toBe('speaking');
+      // Ambiguous natural phrasing no longer hijacks modes blindly
+      const natural = await lib.sendEnglishCoachMessage(sid, '这个怎么练');
+      expect(natural.degradedReason).toBe('no-ai');
+      expect(natural.detail.session.mode).toBe('speaking');
 
       const resumeTranslation = await lib.sendEnglishCoachMessage(sid, '继续刚才的翻译');
       expect(resumeTranslation.detail.session.mode).toBe('translation');
@@ -333,15 +336,13 @@ describe('English Coach (英语「练」) core', () => {
       expect(resumeLatest.detail.session.mode).toBe('speaking');
       expect(resumeLatest.reply).toContain('口语跟读');
 
-      const writing = await lib.sendEnglishCoachMessage(sid, '帮我批改作文');
-      expect(writing.detail.session.mode).toBe('writing');
       const listening = await lib.sendEnglishCoachMessage(sid, '开始盲听');
       expect(listening.detail.session.mode).toBe('listening');
-      const expressions = await lib.sendEnglishCoachMessage(sid, '积累表达搭配');
+      const expressions = await lib.sendEnglishCoachMessage(sid, '复习表达');
       expect(expressions.detail.session.mode).toBe('expressions');
 
       const messages = (await lib.getEnglishCoachSession(sid))!.messages;
-      expect(messages.length).toBe(24);
+      expect(messages.length).toBe(20);
       for (let i = 1; i < messages.length; i++) {
         expect(messages[i].createdAt).toBeGreaterThanOrEqual(messages[i - 1].createdAt);
       }
@@ -359,33 +360,45 @@ describe('English Coach (英语「练」) core', () => {
     }
   });
 
-  it('generates an English material from a topic request, attaches it and switches to speaking', async () => {
+  it('generates an English material via Harness tool calling, attaches it and switches to speaking', async () => {
     lib.saveAiProvider({
       label: 'Test AI',
       baseUrl: 'https://ai.example.test/v1',
       apiKey: 'sk-test',
       model: 'deepseek-chat'
     });
-    const content = JSON.stringify({
+    const generatedJson = JSON.stringify({
       title: 'AI Daily Brief: A Busy Week for Model Builders',
       blocks: [
         'Artificial intelligence is moving from research labs into everyday products.',
         'This week, companies focused on making models smaller and faster for phones and laptops.'
       ]
     });
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonAiResponse(content));
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        toolCalls: [{ tool: 'generate_material', args: { topic: '人工智能发展', kind: '日报', mode: 'speaking' } }]
+      })))
+      .mockResolvedValueOnce(jsonAiResponse(generatedJson))
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        reply: '已切换到口语跟读，围绕《AI Daily Brief: A Busy Week for Model Builders》可以开始跟读。',
+        mode: 'speaking',
+        effect: 'record'
+      })));
     vi.stubGlobal('fetch', fetchMock);
 
     const session = await lib.createEnglishCoachSession({ mode: 'speaking' });
     const result = await lib.sendEnglishCoachMessage(session.session.id, '我想跟读一篇人工智能发展的日报');
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.body)) as {
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const harnessBody = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.body)) as {
       messages: { role: string; content: string }[];
     };
-    expect(body.messages[0].content).toContain('素材生成助手');
-    expect(body.messages[1].content).toContain('人工智能发展');
-    expect(body.messages[1].content).toContain('日报');
+    expect(harnessBody.messages[0].content).toContain('generate_material');
+    const genBody = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit | undefined)?.body)) as {
+      messages: { role: string; content: string }[];
+    };
+    expect(genBody.messages[0].content).toContain('素材生成');
+    expect(genBody.messages[1].content).toContain('人工智能发展');
 
     expect(result.detail.material).toMatchObject({
       title: 'AI Daily Brief: A Busy Week for Model Builders',
@@ -399,32 +412,56 @@ describe('English Coach (英语「练」) core', () => {
     expect(result.detail.session.mode).toBe('speaking');
     expect(result.detail.activeTask?.materialId).toBe(result.detail.material?.id);
     expect(result.reply).toContain('AI Daily Brief');
-    expect(result.reply).toContain('口语跟读');
     expect(result.effect).toBe('record');
-    expect(result.detail.messages.map((message) => message.content)).toEqual([
-      '我想跟读一篇人工智能发展的日报',
-      result.reply
-    ]);
 
-    // Saying "用口语模式聊这个话题" after the material exists still switches to speaking and
-    // refers to the generated material instead of repeating a generic mode-switch reply.
     const followUp = await lib.sendEnglishCoachMessage(session.session.id, '用口语模式聊这个话题');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(followUp.detail.material?.id).toBe(result.detail.material?.id);
     expect(followUp.detail.session.mode).toBe('speaking');
-    expect(followUp.reply).toContain('AI Daily Brief');
     expect(followUp.effect).toBe('record');
   });
 
-  it('generates comprehension questions directly and never pushes recording after the user declines it', async () => {
+  it('generates structured comprehension questions via tool calling and never pushes recording after the user declines it', async () => {
     lib.saveAiProvider({
       label: 'Test AI',
       baseUrl: 'https://ai.example.test/v1',
       apiKey: 'sk-test',
       model: 'deepseek-chat'
     });
-    const questions = '围绕《Understanding the Winter Solstice》出 4 道理解题：\n1. What is the winter solstice?\n2. When do the days start getting longer?\n3. Why do families eat dumplings?\n4. What is the main idea of the passage?';
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonAiResponse(questions));
+    const quizPayload = JSON.stringify({
+      questions: [
+        {
+          kind: 'choice',
+          stem: 'What is the winter solstice?',
+          options: ['A. The longest day', 'B. The shortest day', 'C. The hottest day', 'D. The first snow'],
+          answer: 'B',
+          hint: 'Look at the first paragraph.',
+          explanation: 'Paragraph 1 states it is the shortest day of the year.',
+          evidence: { blockIndex: 0, quote: 'The winter solstice is the shortest day of the year' }
+        },
+        {
+          kind: 'choice',
+          stem: 'What happens after the solstice?',
+          options: ['A. Days grow longer', 'B. Days grow shorter', 'C. Night lasts all day', 'D. Winter ends'],
+          answer: 'A',
+          hint: 'Check paragraph 2.',
+          explanation: 'Paragraph 2 says days begin to grow longer again.',
+          evidence: { blockIndex: 1, quote: 'After the solstice, days begin to grow longer again.' }
+        }
+      ]
+    });
+
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        toolCalls: [{ tool: 'manage_quiz', args: { operation: 'create', examStyle: 'cet4', count: 2, delivery: 'all' } }]
+      })))
+      .mockResolvedValueOnce(jsonAiResponse(quizPayload))
+      .mockResolvedValueOnce(jsonAiResponse('好，不重复示范，我们可以继续围绕这篇文章练习。'))
+      .mockResolvedValueOnce(jsonAiResponse('好，不录音。接下来你想听讲解还是做理解题？'))
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        effect: 'record',
+        toolCalls: [{ tool: 'manage_quiz', args: { operation: 'create', examStyle: 'cet4', count: 2, delivery: 'all' } }]
+      })))
+      .mockResolvedValueOnce(jsonAiResponse(quizPayload));
     vi.stubGlobal('fetch', fetchMock);
     const session = await lib.createEnglishCoachSession({
       mode: 'speaking',
@@ -436,14 +473,6 @@ describe('English Coach (英语「练」) core', () => {
     const sid = session.session.id;
 
     const quiz = await lib.sendEnglishCoachMessage(sid, '你可以出一些问题');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.body)) as {
-      messages: { role: string; content: string }[];
-    };
-    expect(body.messages[0].content).toContain('阅读理解出题助手');
-    expect(body.messages[1].content).toContain('Understanding the Winter Solstice');
-    expect(body.messages[1].content).toContain('shortest day');
-    expect(quiz.reply).toContain('出了 4 道理解题');
     expect(quiz.reply).toContain('1. What is the winter solstice?');
     expect(quiz.effect).toBeUndefined();
     expect(quiz.detail.session.mode).toBe('speaking');
@@ -451,29 +480,20 @@ describe('English Coach (英语「练」) core', () => {
 
     const listened = await lib.sendEnglishCoachMessage(sid, '我已经听过了');
     expect(listened.effect).toBeUndefined();
-    expect(listened.reply).toContain('不重复示范');
     expect(listened.reply).not.toContain('开始录音');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const refuse = await lib.sendEnglishCoachMessage(sid, '我不想录音');
     expect(refuse.effect).toBeUndefined();
-    expect(refuse.reply).toContain('不录音');
     expect(refuse.reply).not.toContain('开始录音');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refuse.detail.session.preferences?.declineRecording).toBe(true);
 
-    const refuseQuiz = await lib.sendEnglishCoachMessage(sid, '我不想录音，你现在出题吧');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Even if a subsequent AI response mistakenly asks for effect:'record', the guard blocks it
+    const refuseQuiz = await lib.sendEnglishCoachMessage(sid, '你现在再出题吧');
     expect(refuseQuiz.effect).toBeUndefined();
-    expect(refuseQuiz.reply).toContain('好，不录音。');
-    expect(refuseQuiz.reply).toContain('出了 4 道理解题');
-
-    const again = await lib.sendEnglishCoachMessage(sid, '你现在出题吧');
-    expect(again.effect).toBeUndefined();
-    expect(again.reply).toContain('出了 4 道理解题');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(refuseQuiz.reply).toContain('1. What is the winter solstice?');
   });
 
-  it('explains that AI is required for questions when no material or provider exists instead of forcing recording', async () => {
+  it('explains that AI is required without forcing recording when no material or provider exists', async () => {
     const fetchMock = vi.fn(() => {
       throw new Error('network should not be called without AI configuration');
     });
@@ -481,7 +501,8 @@ describe('English Coach (英语「练」) core', () => {
     const empty = await lib.createEnglishCoachSession({ mode: 'speaking' });
     const noMaterial = await lib.sendEnglishCoachMessage(empty.session.id, '你现在出题吧');
     expect(noMaterial.effect).toBeUndefined();
-    expect(noMaterial.reply).toContain('还没有素材');
+    expect(noMaterial.degradedReason).toBe('no-ai');
+    expect(noMaterial.reply).toContain('配置');
     expect(noMaterial.detail.material).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -517,7 +538,7 @@ describe('English Coach (英语「练」) core', () => {
     expect(topicOnly.detail.messages).toHaveLength(4);
   });
 
-  it('uses the previous topic when a follow-up asks to talk about it before any material exists', async () => {
+  it('passes previous conversation messages to AI so follow-ups can resolve prior topic', async () => {
     const noAiFetch = vi.fn(() => {
       throw new Error('network should not be called without AI configuration');
     });
@@ -539,10 +560,14 @@ describe('English Coach (英语「练」) core', () => {
         'New tools help learners practice speaking with quick feedback.'
       ]
     });
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonAiResponse(content));
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        toolCalls: [{ tool: 'generate_material', args: { topic: '人工智能发展', kind: '日报', mode: 'speaking' } }]
+      })))
+      .mockResolvedValueOnce(jsonAiResponse(content));
     vi.stubGlobal('fetch', fetchMock);
     const result = await lib.sendEnglishCoachMessage(session.session.id, '用口语模式聊这个话题');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.body)) as {
       messages: { content: string }[];
     };
@@ -550,7 +575,6 @@ describe('English Coach (英语「练」) core', () => {
     expect(result.detail.material?.title).toBe('AI Daily Brief');
     expect(result.detail.session.mode).toBe('speaking');
     expect(result.effect).toBe('record');
-    expect(result.reply).toContain('口语跟读');
   });
 
   it('offers a retry when material generation fails and regenerates the previous request', async () => {
@@ -560,7 +584,10 @@ describe('English Coach (英语「练」) core', () => {
       apiKey: 'sk-test',
       model: 'deepseek-chat'
     });
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonAiResponse(JSON.stringify({
+        toolCalls: [{ tool: 'generate_material', args: { topic: '人工智能发展', kind: '日报', mode: 'speaking' } }]
+      })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'server exploded' } }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' }
@@ -574,11 +601,10 @@ describe('English Coach (英语「练」) core', () => {
     const session = await lib.createEnglishCoachSession({ mode: 'speaking' });
     const failed = await lib.sendEnglishCoachMessage(session.session.id, '来一篇人工智能发展的日报');
     expect(failed.detail.material).toBeNull();
-    expect(failed.reply).toContain('生成素材失败');
-    expect(failed.clarify).toEqual(['重试生成']);
+    expect(failed.degradedReason).toBe('invalid-action');
 
     const retried = await lib.sendEnglishCoachMessage(session.session.id, '重试生成');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(retried.detail.material?.title).toBe('AI Daily Brief Retry');
     expect(retried.detail.session.mode).toBe('speaking');
     expect(retried.reply).toContain('AI Daily Brief Retry');

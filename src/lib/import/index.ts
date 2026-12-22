@@ -19,6 +19,7 @@ export type { ImportErrorCode } from './errors';
 export { bookmarkletSource, listenForBookmarklet } from './bookmarklet';
 
 export interface ImportOptions {
+  readingNamespace?: import('../types').ReadingNamespace;
   spaceId?: string;
   sourceType?: MaterialSourceType;
 }
@@ -85,7 +86,10 @@ export async function importText(
   title?: string,
   opts?: ImportOptions
 ): Promise<Article> {
-  const article = await createArticle(textArticle(text, title, undefined, opts));
+  const article = await createArticle({
+    ...textArticle(text, title, undefined, opts),
+    ...(opts?.readingNamespace ? {readingNamespace:opts.readingNamespace} : {})
+  });
   await recordImportTimeline(article);
   return article;
 }
@@ -99,6 +103,7 @@ export async function importHtml(
   const extracted = await extractHtml(html, url);
   const article = await createArticle({
     ...extracted,
+    ...(opts?.readingNamespace ? {readingNamespace:opts.readingNamespace} : {}),
     ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
     ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
   });
@@ -167,7 +172,7 @@ function fileNameFromUrl(url: string): string {
  * as a local file import. Browser-only builds have no local service and keep the bookmarklet or
  * paste flow.
  */
-export async function importFromUrl(url: string): Promise<Article> {
+export async function importFromUrl(url: string, opts?: ImportOptions): Promise<Article> {
   const target = url.trim();
   if (!/^https?:\/\//i.test(target)) {
     throw new ImportError('parse', '请输入以 http:// 或 https:// 开头的网页或文件链接');
@@ -203,7 +208,12 @@ export async function importFromUrl(url: string): Promise<Article> {
     }
     const { extractHtml } = await import('./html');
     const extracted = await extractHtml(page.html, page.url || target);
-    const article = await createArticle(extracted);
+    const article = await createArticle({
+      ...extracted,
+      ...(opts?.spaceId ? {spaceId:opts.spaceId} : {}),
+      ...(opts?.sourceType ? {sourceType:opts.sourceType} : {}),
+      ...(opts?.readingNamespace ? {readingNamespace:opts.readingNamespace} : {})
+    });
     await recordImportTimeline(article);
     return article;
   }
@@ -220,7 +230,7 @@ export async function importFromUrl(url: string): Promise<Article> {
     headerValue(response, 'x-lo-file-name', '') || fileNameFromUrl(finalUrl) || 'web-import.txt';
   const sourceType = headerValue(response, 'x-lo-source-type', 'application/octet-stream');
   const file = new File([bytes], fileName, { type: sourceType });
-  const { article, assets } = await parseFile(file);
+  const { article, assets } = await parseFile(file, opts);
   let host = '';
   try {
     host = new URL(finalUrl).hostname.replace(/^www\./, '');
@@ -231,6 +241,7 @@ export async function importFromUrl(url: string): Promise<Article> {
     {
       ...article,
       source: finalUrl,
+      ...(opts?.readingNamespace ? {readingNamespace:opts.readingNamespace} : {}),
       ...(article.kind === 'pdf' && host ? { siteName: host } : {})
     },
     assets
@@ -252,7 +263,7 @@ async function readTextFile(file: File): Promise<string> {
 
 export async function importFile(file: File, opts?: ImportOptions): Promise<Article> {
   const { article, assets } = await parseFile(file, opts);
-  const saved = await createArticle(article, assets);
+  const saved = await createArticle(opts?.readingNamespace ? {...article,readingNamespace:opts.readingNamespace} : article, assets);
   await recordImportTimeline(saved);
   return saved;
 }

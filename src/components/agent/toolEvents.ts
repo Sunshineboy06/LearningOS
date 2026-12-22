@@ -8,7 +8,11 @@ export const STUDY_TOOLS: readonly StudyTool[] = [
   'outline',
   'exam_overview',
   'drill',
-  'questions'
+  'questions',
+  'search_notes',
+  'handoff_english_coach',
+  'create_study_plan',
+  'web_browse'
 ];
 
 /** Short Chinese labels for each learning action. Internal instructions never reach the UI. */
@@ -20,7 +24,11 @@ export const TOOL_TEXT: Record<StudyTool, { running: string; done: string; tag: 
   outline: { running: '正在整理考点…', done: '已整理考点', tag: '考点' },
   exam_overview: { running: '正在分析错题与薄弱点…', done: '已分析错题与薄弱点', tag: '分析' },
   drill: { running: '正在挑选要练的题…', done: '已挑选练习题', tag: '练习' },
-  questions: { running: '正在出题…', done: '已出题', tag: '出题' }
+  questions: { running: '正在出题…', done: '已出题', tag: '出题' },
+  search_notes: { running: '正在查阅个人笔记…', done: '已查阅个人笔记', tag: '笔记检索' },
+  handoff_english_coach: { running: '正在转交英语 Coach…', done: '已转交英语 Coach', tag: '英语精读' },
+  create_study_plan: { running: '正在创建学习任务…', done: '已创建学习任务', tag: '学习计划' },
+  web_browse: { running: '正在查看已批准网页…', done: '已完成网页查看', tag: '受控浏览' }
 };
 
 /** Plain one-line text for labels / messages; strips control characters and truncates. */
@@ -42,6 +50,19 @@ export function resultText(result: StudyResult): string {
   if (result.kind === 'practice') {
     const count = Array.isArray(result.questionIds) ? result.questionIds.length : 0;
     return shortText(result.label, 80) || `本次题组 · ${count} 道`;
+  }
+  if (result.kind === 'coach_handoff') {
+    return shortText(result.label, 80) || '已转交英语 Coach 精读';
+  }
+  if (result.kind === 'study_task') {
+    const due = shortText(result.dueDate, 10);
+    if (shortText(result.label, 80)) return shortText(result.label, 80);
+    if (result.action === 'updated') return `已调整学习任务${due ? ` · ${due}` : ''}`;
+    if (result.action === 'cancelled') return '已取消学习任务';
+    return `学习任务${due ? ` · ${due}` : ''}`;
+  }
+  if (result.kind === 'web_excerpt') {
+    return shortText(result.label, 80) || `网页摘录 · ${shortText(result.domain, 40)}`;
   }
   const fallback = result.kind === 'note' ? '已保存的笔记' : result.kind === 'card' ? '已制作的闪卡' : '新版考点梳理';
   return shortText(result.label, 80) || fallback;
@@ -65,6 +86,31 @@ export function isDisplayableResult(result: unknown): result is StudyResult {
   if (r.kind === 'evidence') {
     return typeof r.label === 'string' || (typeof r.count === 'number' && Number.isFinite(r.count));
   }
+  if (r.kind === 'coach_handoff') {
+    return (
+      typeof r.id === 'string' && r.id.trim().length > 0 &&
+      typeof r.sessionId === 'string' && r.sessionId.trim().length > 0 &&
+      typeof r.materialId === 'string' && r.materialId.trim().length > 0
+    );
+  }
+  if (r.kind === 'study_task') {
+    const actionOk = r.action === undefined || ['created', 'updated', 'cancelled'].includes(String(r.action));
+    return (
+      actionOk &&
+      typeof r.id === 'string' && r.id.trim().length > 0 &&
+      typeof r.spaceId === 'string' && r.spaceId.trim().length > 0
+    );
+  }
+  if (r.kind === 'web_excerpt') {
+    return (
+      typeof r.id === 'string' && r.id.trim().length > 0 &&
+      typeof r.pageId === 'string' && r.pageId.trim().length > 0 &&
+      typeof r.handle === 'string' && r.handle.trim().length > 0 &&
+      typeof r.domain === 'string' && r.domain.trim().length > 0 &&
+      typeof r.source === 'string' && r.source.trim().length > 0 &&
+      typeof r.text === 'string' && r.text.trim().length > 0
+    );
+  }
   return false;
 }
 
@@ -73,6 +119,8 @@ export type FailureTone = 'clarify' | 'rejected' | 'failed' | 'cancelled';
 export interface MergedToolEvent {
   callId: string;
   tool: StudyTool;
+  /** Underlying host tool when the UI event collapses plan mutations into create_study_plan. */
+  actionTool?: StudyToolEvent['actionTool'];
   state: StudyToolEvent['state'];
   result?: StudyResult;
   message?: string;
@@ -97,7 +145,11 @@ function stripInternalInstructions(raw: string): string {
 }
 
 /** Turns a host failure message into honest, user-facing copy without model instructions. */
-export function failureNoticeText(tool: StudyTool, raw: unknown): { tone: FailureTone; text: string } {
+export function failureNoticeText(
+  tool: StudyTool,
+  raw: unknown,
+  actionTool?: StudyToolEvent['actionTool']
+): { tone: FailureTone; text: string } {
   const original = shortText(raw, 160);
   const tone: FailureTone = CLARIFY_RE.test(original)
     ? 'clarify'
@@ -130,7 +182,28 @@ export function failureNoticeText(tool: StudyTool, raw: unknown): { tone: Failur
   }
   if (!text) {
     if (tone === 'clarify') {
-      const subject = tool === 'save_note' ? '保存笔记' : tool === 'make_card' ? '制作闪卡' : tool === 'outline' ? '生成或修改考点版本' : tool === 'questions' ? '把题目加入题库' : '读取其他课程';
+      const subject =
+        tool === 'save_note'
+          ? '保存笔记'
+          : tool === 'make_card'
+            ? '制作闪卡'
+            : tool === 'outline'
+              ? '生成或修改考点版本'
+              : tool === 'questions'
+                ? '把题目加入题库'
+                : tool === 'search_notes'
+                  ? '查阅个人笔记'
+                  : tool === 'handoff_english_coach'
+                    ? '转交英语 Coach'
+                    : tool === 'create_study_plan'
+                      ? actionTool === 'update_study_plan'
+                        ? '调整学习任务'
+                        : actionTool === 'cancel_study_plan'
+                          ? '取消学习任务'
+                          : '创建学习任务'
+                      : tool === 'web_browse'
+                        ? '查看已批准网页'
+                        : '读取其他课程';
       text = `${subject}还需要你确认一次，本次没有执行。`;
     } else if (tone === 'rejected') {
       text = '已按你的要求拦截，本次没有执行，也没有修改学习记录。';
@@ -166,18 +239,20 @@ export function mergeToolEvents(events: readonly StudyToolEvent[]): MergedToolEv
     const existing = byId.get(event.callId);
     if (!existing) {
       order.push(event.callId);
+      const meta = event.actionTool ? { actionTool: event.actionTool } : {};
       if (event.state === 'running') {
-        byId.set(event.callId, { callId: event.callId, tool: event.tool, state: 'running' });
+        byId.set(event.callId, { callId: event.callId, tool: event.tool, ...meta, state: 'running' });
       } else if (event.state === 'done') {
-        byId.set(event.callId, { callId: event.callId, tool: event.tool, state: 'done', result: event.result });
+        byId.set(event.callId, { callId: event.callId, tool: event.tool, ...meta, state: 'done', result: event.result });
       } else {
         byId.set(event.callId, {
           callId: event.callId,
           tool: event.tool,
+          ...meta,
           state: event.state,
           ...(event.state === 'failed'
             ? (() => {
-                const notice = failureNoticeText(event.tool, event.message);
+                const notice = failureNoticeText(event.tool, event.message, event.actionTool);
                 return { message: notice.text, tone: notice.tone, rawMessage: event.message };
               })()
             : { message: shortText(event.message, 160) })
@@ -189,15 +264,16 @@ export function mergeToolEvents(events: readonly StudyToolEvent[]): MergedToolEv
     if (existing.state !== 'running') continue;
     if (event.state === 'running') continue;
     if (event.state === 'done') {
-      byId.set(event.callId, { callId: event.callId, tool: existing.tool, state: 'done', result: event.result });
+      byId.set(event.callId, { callId: event.callId, tool: existing.tool, ...(existing.actionTool ? { actionTool: existing.actionTool } : {}), state: 'done', result: event.result });
     } else {
       byId.set(event.callId, {
         callId: event.callId,
         tool: existing.tool,
+        ...(existing.actionTool ? { actionTool: existing.actionTool } : {}),
         state: event.state,
         ...(event.state === 'failed'
           ? (() => {
-              const notice = failureNoticeText(event.tool, event.message);
+              const notice = failureNoticeText(event.tool, event.message, existing.actionTool);
               return { message: notice.text, tone: notice.tone, rawMessage: event.message };
             })()
           : { message: shortText(event.message, 160) })
@@ -225,14 +301,16 @@ export function settleRunningToolEvents(
 ): StudyToolEvent[] {
   const out: StudyToolEvent[] = [];
   for (const item of mergeToolEvents(events)) {
+    const meta = item.actionTool ? { actionTool: item.actionTool } : {};
     if (item.state === 'running') {
-      out.push({ callId: item.callId, tool: item.tool, state: 'cancelled', message });
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'cancelled', message });
     } else if (item.state === 'done' && item.result) {
-      out.push({ callId: item.callId, tool: item.tool, state: 'done', result: item.result });
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'done', result: item.result });
     } else if (item.state === 'failed' || item.state === 'cancelled') {
       out.push({
         callId: item.callId,
         tool: item.tool,
+        ...meta,
         state: item.state,
         message: shortText(item.rawMessage ?? item.message, 160)
       });
@@ -242,6 +320,8 @@ export function settleRunningToolEvents(
 }
 
 export function runningLabel(event: MergedToolEvent): string {
+  if (event.actionTool === 'update_study_plan') return '正在调整学习任务…';
+  if (event.actionTool === 'cancel_study_plan') return '正在取消指定学习任务…';
   return TOOL_TEXT[event.tool]?.running ?? '正在处理…';
 }
 
@@ -271,10 +351,39 @@ export function terminalStateLabel(event: MergedToolEvent): string {
 export function leftoverFailureEvents(events: readonly StudyToolEvent[]): StudyToolEvent[] {
   const out: StudyToolEvent[] = [];
   for (const item of mergeToolEvents(events)) {
+    const meta = item.actionTool ? { actionTool: item.actionTool } : {};
     if (item.state === 'failed') {
-      out.push({ callId: item.callId, tool: item.tool, state: 'failed', message: item.rawMessage ?? item.message ?? '' });
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'failed', message: item.rawMessage ?? item.message ?? '' });
     } else if (item.state === 'cancelled') {
-      out.push({ callId: item.callId, tool: item.tool, state: 'cancelled', message: item.message ?? '' });
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'cancelled', message: item.message ?? '' });
+    }
+  }
+  return out;
+}
+
+/**
+ * After a completed turn keep failures/cancellations plus local-only web excerpt previews
+ * (they are deliberately not persisted in chat history and still need a confirm/save step).
+ */
+export function leftoverTurnEvents(events: readonly StudyToolEvent[]): StudyToolEvent[] {
+  const out: StudyToolEvent[] = [];
+  for (const item of mergeToolEvents(events)) {
+    const meta = item.actionTool ? { actionTool: item.actionTool } : {};
+    if (item.state === 'failed') {
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'failed', message: item.rawMessage ?? item.message ?? '' });
+    } else if (item.state === 'cancelled') {
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'cancelled', message: item.message ?? '' });
+    } else if (item.state === 'done' && item.result?.kind === 'web_excerpt' && isDisplayableResult(item.result)) {
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'done', result: item.result });
+    } else if (
+      item.state === 'done' &&
+      item.tool === 'search_notes' &&
+      item.result?.kind === 'evidence' &&
+      Array.isArray(item.result.refs) &&
+      item.result.refs.length > 0 &&
+      isDisplayableResult(item.result)
+    ) {
+      out.push({ callId: item.callId, tool: item.tool, ...meta, state: 'done', result: item.result });
     }
   }
   return out;
@@ -291,7 +400,13 @@ export function doneResults(events: readonly StudyToolEvent[]): StudyResult[] {
         ? `practice:${r.planId}:${(r.questionIds ?? []).join(',')}`
         : r.kind === 'evidence'
           ? `evidence:${r.count}:${r.label}`
-          : `${r.kind}:${r.id}`;
+          : r.kind === 'coach_handoff'
+            ? `coach:${r.sessionId}:${r.materialId}:${r.taskId ?? ''}`
+            : r.kind === 'web_excerpt'
+              ? `web:${r.pageId}:${r.handle}`
+              : r.kind === 'study_task'
+                ? `study_task:${r.id}:${r.action ?? 'created'}`
+                : `${r.kind}:${r.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(r);

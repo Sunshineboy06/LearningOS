@@ -35,6 +35,7 @@
   } from '../lib';
   import AirSkyStage, { type AirSkyMood } from '../components/AirSkyStage.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import TodayReadingEntry from '../components/reading/TodayReadingEntry.svelte';
 
   const AIR_SKY_STORAGE_KEY = 'learningos.airSky';
   const AIR_SKY_OPTIONS: { id: AirSkyMood; label: string }[] = [
@@ -443,6 +444,7 @@
     {/if}
     </section>
   {/if}
+  <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} />
 </div>
 
 {#if repairId}

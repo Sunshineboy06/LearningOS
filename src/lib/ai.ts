@@ -41,7 +41,7 @@ export type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string
 // Never rewrite stored learning materials, image bytes or authentication headers.
 function protectPrompt(apiKey: string) {
   return (field: string, value: unknown) => {
-    if ((field !== 'content' && field !== 'text') || typeof value !== 'string') return value;
+    if ((field !== 'content' && field !== 'text' && field !== 'arguments') || typeof value !== 'string') return value;
     const hidden = '[凭据已隐藏]';
     const text = apiKey.length >= 8 ? value.replaceAll(apiKey, hidden) : value;
     return text
@@ -63,6 +63,9 @@ export interface CompleteMeta {
 }
 
 export interface StreamCompleteOptions {
+  /** Optional OpenAI-compatible tools. Deltas are delivered separately from visible text. */
+  tools?: unknown[];
+  onToolDelta?: (calls: unknown[]) => void;
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
@@ -73,6 +76,12 @@ export interface StreamCompleteOptions {
   /** V1: which model tier to use when providerId is not given. */
   tier?: ModelTier;
   onDelta?: (delta: string, full: string) => void;
+  onCompleteMeta?: (meta: {
+    usage?: ParsedUsage;
+    firstTokenMs?: number;
+    latencyMs: number;
+    finishReason?: string;
+  }) => void;
 }
 
 export const AI_PRESETS: AiPreset[] = [
@@ -120,8 +129,15 @@ export function parseAiJson(content: string): Record<string, unknown> | undefine
 
 const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 
+let directEvalEndpointBypass = false;
+
+/** Internal: bypass browser dev-proxy URL rewriting during headless Node evaluation. */
+export function setDirectEvalEndpointBypass(enabled: boolean): void {
+  directEvalEndpointBypass = enabled;
+}
+
 function hostedProxyPath(baseUrl: string): string | undefined {
-  if (typeof location === 'undefined' || typeof document === 'undefined' || isLoopback(location.hostname)) return;
+  if (directEvalEndpointBypass || typeof location === 'undefined' || typeof document === 'undefined' || isLoopback(location.hostname)) return;
   try {
     const target = new URL(baseUrl.trim());
     if (target.protocol === 'https:' && !target.port && !target.username && !target.password &&
@@ -142,7 +158,7 @@ function hostedProxyPath(baseUrl: string): string | undefined {
 export function chatEndpoint(baseUrl: string): string {
   const clean = baseUrl.trim().replace(/\/+$/, '');
   const direct = `${clean}/chat/completions`;
-  if (typeof location === 'undefined' || typeof document === 'undefined') return direct;
+  if (directEvalEndpointBypass || typeof location === 'undefined' || typeof document === 'undefined') return direct;
   try {
     const target = new URL(clean);
     const here = new URL(location.href);
@@ -798,7 +814,13 @@ interface ParsedSsePayload {
   done?: boolean;
 }
 
-function parseSseDataPayload(payload: string): ParsedSsePayload {
+function nativeCalls(data: Record<string, unknown>): unknown[] {
+  const choice = Array.isArray(data.choices) ? asRecord(data.choices[0]) : undefined;
+  const calls = (asRecord(choice?.delta) ?? asRecord(choice?.message))?.tool_calls;
+  return Array.isArray(calls) ? calls : [];
+}
+
+function parseSseDataPayload(payload: string, collect?: (calls: unknown[]) => void): ParsedSsePayload {
   if (payload === '[DONE]') return { done: true };
   let parsed: Record<string, unknown> | undefined;
   try {
@@ -810,6 +832,7 @@ function parseSseDataPayload(payload: string): ParsedSsePayload {
   if (isBusinessErrorJson(parsed)) {
     return { errorData: parsed };
   }
+  collect?.(nativeCalls(parsed));
   const usage = extractUsage(parsed);
   const extracted = extractCompletionFromJson(parsed, { preferDelta: true });
   return {
@@ -868,6 +891,12 @@ export async function streamComplete(
 export interface StreamCompleteWithFinishResult {
   text: string;
   finishReason?: string;
+  /** True provider-reported token usage when returned; undefined when the endpoint omits usage. */
+  usage?: ParsedUsage;
+  /** Elapsed ms until the first non-empty output chunk arrived. */
+  firstTokenMs?: number;
+  /** Total elapsed ms for this completion call. */
+  latencyMs: number;
 }
 
 /** Internal: like streamComplete, but also reports finish_reason so long-form callers can continue. */
@@ -894,6 +923,13 @@ export async function streamCompleteWithFinish(
     abortIfNeeded(opts.signal);
   }
 
+  let hasTools = false;
+  const collect = (calls: unknown[]) => {
+    if (calls.length && opts.tools?.length && opts.onToolDelta) {
+      hasTools = true;
+      opts.onToolDelta(calls);
+    }
+  };
   const startedAt = Date.now();
   const controller = new AbortController();
   const timeoutError = new AiError('network', 'AI 服务响应超时，请稍后再试或检查服务地址');
@@ -916,6 +952,13 @@ export async function streamCompleteWithFinish(
   let capturedUsage: ParsedUsage | undefined;
   let lastFinishReason: string | undefined;
   let sawChoice = false;
+  let firstTokenMs: number | undefined;
+  const markDelta = (delta: string, total: string) => {
+    if (firstTokenMs === undefined && delta.length > 0) {
+      firstTokenMs = Date.now() - startedAt;
+    }
+    opts.onDelta?.(delta, total);
+  };
 
   const logFailure = async (errorCode: string) => {
     await recordUsageSafely({
@@ -963,6 +1006,7 @@ export async function streamCompleteWithFinish(
           messages,
           temperature: opts.temperature ?? 0.2,
           max_tokens: opts.maxTokens ?? 2048,
+          ...(opts.tools?.length ? { tools: opts.tools } : {}),
           stream: true
         }, protectPrompt(apiKey)),
         signal: proxySession ? AbortSignal.any([controller.signal, proxySession]) : controller.signal
@@ -1030,20 +1074,21 @@ export async function streamCompleteWithFinish(
           await logFailure(`http_${response.status}`);
           throw httpErr;
         }
+        collect(nativeCalls(parsedJson));
         capturedUsage = extractUsage(parsedJson);
         const extracted = extractCompletionFromJson(parsedJson);
         if (extracted.hasChoice) sawChoice = true;
         if (extracted.finishReason) lastFinishReason = extracted.finishReason;
         if (extracted.content.trim()) {
           full = extracted.content;
-          opts.onDelta?.(extracted.content, full);
+          markDelta(extracted.content, full);
         }
       } else {
         for (const rawLine of bodyText.split(/\r?\n/)) {
           const line = rawLine.trim();
           if (!line || line.startsWith(':')) continue;
           if (!line.startsWith('data:')) continue;
-          const res = parseSseDataPayload(line.slice(5).trim());
+          const res = parseSseDataPayload(line.slice(5).trim(), collect);
           if (res.errorData) {
             const httpErr = buildErrorFromData(response.status, res.errorData, bodyText, apiKey, proxySession);
             await logFailure(`http_${response.status}`);
@@ -1054,7 +1099,7 @@ export async function streamCompleteWithFinish(
           if (res.finishReason) lastFinishReason = res.finishReason;
           if (res.delta) {
             full += res.delta;
-            opts.onDelta?.(res.delta, full);
+            markDelta(res.delta, full);
           }
           if (res.done) break;
         }
@@ -1075,7 +1120,7 @@ export async function streamCompleteWithFinish(
         if (!line.startsWith('data:')) return;
         sawSseData = true;
         const payload = line.slice(5).trim();
-        const res = parseSseDataPayload(payload);
+        const res = parseSseDataPayload(payload, collect);
         if (res.errorData) {
           throw buildErrorFromData(response.status, res.errorData, payload, apiKey, proxySession);
         }
@@ -1084,7 +1129,7 @@ export async function streamCompleteWithFinish(
         if (res.finishReason) lastFinishReason = res.finishReason;
         if (res.delta) {
           full += res.delta;
-          opts.onDelta?.(res.delta, full);
+          markDelta(res.delta, full);
         }
         if (res.done) finished = true;
       };
@@ -1162,13 +1207,14 @@ export async function streamCompleteWithFinish(
             await logFailure(`http_${response.status}`);
             throw httpErr;
           }
+          collect(nativeCalls(parsedJson));
           capturedUsage = extractUsage(parsedJson);
           const extracted = extractCompletionFromJson(parsedJson);
           if (extracted.hasChoice) sawChoice = true;
           if (extracted.finishReason) lastFinishReason = extracted.finishReason;
           if (extracted.content.trim()) {
             full = extracted.content;
-            opts.onDelta?.(extracted.content, full);
+            markDelta(extracted.content, full);
           }
         }
       }
@@ -1181,7 +1227,7 @@ export async function streamCompleteWithFinish(
   }
 
   const trimmed = full.trim();
-  if (!trimmed) {
+  if (!trimmed && !hasTools) {
     await logFailure('parse');
     if (sawChoice && lastFinishReason === 'length') {
       throw new LengthTruncatedError();
@@ -1189,19 +1235,32 @@ export async function streamCompleteWithFinish(
     throw new AiError('parse', 'AI 服务没有返回可读取的回复');
   }
 
+  const latencyMs = Date.now() - startedAt;
+  opts.onCompleteMeta?.({
+    ...(capturedUsage ? { usage: capturedUsage } : {}),
+    ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+    latencyMs,
+    finishReason: lastFinishReason
+  });
   await recordUsageSafely({
     settings,
     messages,
     outputText: trimmed,
     usage: capturedUsage,
-    latencyMs: Date.now() - startedAt,
+    latencyMs,
     success: true,
     feature: opts.feature,
     spaceId: opts.spaceId,
     articleId: opts.articleId,
     providerId: opts.providerId
   });
-  return { text: trimmed, finishReason: lastFinishReason };
+  return {
+    text: trimmed,
+    finishReason: lastFinishReason,
+    ...(capturedUsage ? { usage: capturedUsage } : {}),
+    ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+    latencyMs
+  };
 }
 
 export async function explainInContext(word: string, sentence: string, signal?: AbortSignal): Promise<ContextMeaning> {

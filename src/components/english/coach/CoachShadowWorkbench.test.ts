@@ -493,4 +493,98 @@ describe('CoachShadowWorkbench', () => {
     expect(mocks.releasePronunciation).toHaveBeenCalledTimes(2);
     expect(text()).toContain('回放刚才的录音');
   });
+
+  it('shows Coach pronunciation analysis and re-practices the weak sentence with a re-score comparison', async () => {
+    mocks.listLocalModels.mockResolvedValue(packList('installed'));
+    setupRecording();
+    const resultOne = {
+      prob: 0.78,
+      completeness: 0.9,
+      warnings: [],
+      scores: { total: 78, accuracy: 80, fluency: 74, prosodic: 68 },
+      words: [{ text: 'First', prob: 0.65, phones: [] }]
+    } as PronunciationResult;
+    const resultTwo = {
+      prob: 0.84,
+      completeness: 0.95,
+      warnings: [],
+      scores: { total: 84, accuracy: 86, fluency: 82, prosodic: 76 },
+      words: [{ text: 'First', prob: 0.86, phones: [] }]
+    } as PronunciationResult;
+    const analysisOne = {
+      summary: {
+        blockIndex: 0,
+        targetText: 'First paragraph for shadowing.',
+        totalScore: 78,
+        omittedWords: [],
+        weakWords: [{ word: 'First', score: 65, weakPhones: ['ɜː'] }],
+        createdAt: 1
+      },
+      guidance: '本次跟读评分：总分 78。建议先慢速跟读弱项句。',
+      practiceTarget: {
+        kind: 'pronunciation' as const,
+        title: '针对性跟读强化（重点词：First）',
+        targetText: 'First paragraph for shadowing.',
+        focusWords: ['First'],
+        blockIndex: 0
+      }
+    };
+    const analysisTwo = {
+      ...analysisOne,
+      summary: {
+        ...analysisOne.summary,
+        totalScore: 84,
+        weakWords: [],
+        deltaTotal: 6,
+        improvedWords: ['First'],
+        createdAt: 2
+      },
+      guidance: '本次跟读评分：总分 84。较上次总分变化：+6 分（已改善：First）。',
+      practiceTarget: {
+        kind: 'pronunciation' as const,
+        title: '整句流畅度巩固跟读',
+        targetText: 'First paragraph for shadowing.',
+        blockIndex: 0
+      }
+    };
+    const onScoreResult = vi
+      .fn()
+      .mockResolvedValueOnce(analysisOne)
+      .mockResolvedValueOnce(analysisTwo);
+    mountView({ onScoreResult });
+    await vi.waitFor(() => expect(text()).toContain('评分功能包已安装'));
+    await recordClip();
+
+    mocks.scorePronunciation.mockResolvedValueOnce(resultOne);
+    click(button('评测发音'));
+    await vi.waitFor(() => expect(onScoreResult).toHaveBeenCalledTimes(1));
+    expect(onScoreResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blockIndex: 0,
+        targetText: 'First paragraph for shadowing.',
+        result: resultOne
+      })
+    );
+    await vi.waitFor(() => expect(text()).toContain('评分分析'));
+    expect(text()).toContain('本次跟读评分：总分 78');
+    expect(text()).toContain('建议先慢速跟读弱项句');
+
+    click(button('用弱项句再练'));
+    expect(text()).toContain('弱项再练');
+    expect(text()).toContain('当前评分文本：弱项练习');
+    expect(document.querySelector('.practice-banner')?.textContent).toContain('First');
+
+    await recordClip();
+    mocks.scorePronunciation.mockResolvedValueOnce(resultTwo);
+    click(button('评测发音'));
+    await vi.waitFor(() => expect(mocks.scorePronunciation).toHaveBeenCalledTimes(2));
+    expect(mocks.scorePronunciation.mock.calls[1][1]).toBe('First paragraph for shadowing.');
+    await vi.waitFor(() => expect(onScoreResult).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(text()).toContain('较上次 +6 分'));
+    await vi.waitFor(() => expect(text()).toContain('已改善：First'));
+
+    click(button('恢复整段评分'));
+    expect(text()).toContain('当前评分文本：第 1 段');
+    expect(document.querySelector('.practice-banner')).toBeNull();
+  });
 });

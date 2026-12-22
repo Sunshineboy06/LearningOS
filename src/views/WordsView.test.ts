@@ -22,6 +22,7 @@ vi.mock('../lib', async (importOriginal) => {
 });
 
 import WordsView from './WordsView.svelte';
+import { readEnglishCoachHandoff } from '../components/english/coach/handoff';
 
 function makeEntry(word: string, phonetic: string, meaning: string, tags: DictEntry['tags']): DictEntry {
   return {
@@ -240,6 +241,25 @@ describe('WordsView memorized state', () => {
     await vi.waitFor(() => expect(text()).toContain('写入失败，请重试。'));
     expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未背诵');
     expect(text()).toContain('3 词 · 已背诵 1');
+  });
+
+  it('expands saved snapshots and hands a word with its sentence to Coach', async () => {
+    mountView();
+    await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(3));
+    click(button(card('abandon'), '语境'));
+    expect(card('abandon').textContent).toContain('收藏时保存的释义快照');
+    const coachButton = button(card('abandon'), '用 Coach 学这个词');
+    click(coachButton);
+    expect(window.location.hash).toBe('#/english?from=read');
+    expect(readEnglishCoachHandoff()).toEqual(
+      expect.objectContaining({
+        word: 'abandon',
+        sentence: 'We saw abandon in the text.',
+        articleId: 'a1',
+        articleTitle: '测试文章',
+        prompt: expect.stringContaining('「abandon」')
+      })
+    );
   });
 
   it('prefills, filters and highlights a deep-linked word, and explains when it is missing', async () => {

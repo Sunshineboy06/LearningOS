@@ -1,0 +1,171 @@
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+import * as lib from '../index';
+import { db } from '../db';
+
+beforeEach(async () => {
+  localStorage.clear();
+  await Promise.all([db.metadata.clear(), db.memories.clear(), db.articles.clear(), db.articleSummaries.clear()]);
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('禁止联网'); }));
+});
+afterEach(() => {
+  lib.setIceFileBackend();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('files require exact approvals, prevent replay, preserve edits and support undo', async () => {
+  const files = new Map([['原文.md', '原文']]);
+  const read = vi.fn(async (path: string) => files.get(path) ?? null);
+  const write = vi.fn(async (path: string, expected: string | null, next: string | null) => {
+    if ((files.get(path) ?? null) !== expected) return false;
+    if (next === null) files.delete(path); else files.set(path, next);
+    return true;
+  });
+  lib.setIceFileBackend({ read, compareAndWrite: write });
+  let approved = false;
+  const tool = (name: string, args: Record<string, unknown>, sessionId = 's') => lib.executeIceTool({ name: 'files.' + name, args }, {
+    sessionId, ui: async () => ({ ok: true, approved, scope: 'once' })
+  });
+  const request = { path: '原文.md', purpose: '更正定义', scope: 'once', preview: '预览', content: '新版', diff: '原文改为新版', operation: 'edit' };
+  expect(await tool('request_permission', request)).toMatchObject({ code: 'denied' });
+  expect(read).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  approved = true;
+  for (const path of ['../原文.md', 'C:/x.txt', 'a.cmd', '注入.js', 'a.ps1']) expect((await tool('request_permission', { ...request, path })).ok).toBe(false);
+  const grant = await tool('request_permission', request);
+  if (!grant.ok) throw new Error(grant.message);
+  const args = { grantId: (grant.data as lib.IceFileGrant).grantId, path: request.path, content: request.content };
+  expect((await tool('edit', args, 'other')).ok).toBe(false);
+  expect((await tool('edit', { ...args, content: '偷换' })).ok).toBe(false);
+  expect((await tool('edit', { ...args, path: '别的.md' })).ok).toBe(false);
+  const edit = await tool('edit', args);
+  expect(edit.ok).toBe(true);
+  expect(files.get(request.path)).toBe('新版');
+  expect((await tool('edit', args)).ok).toBe(false);
+  if (!edit.ok) throw new Error(edit.message);
+  expect((await tool('undo', { undoToken: edit.undoToken })).ok).toBe(true);
+  expect(files.get(request.path)).toBe('原文');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const create = { ...request, operation: 'create', path: '笔记.txt' };
+  const grant2 = await tool('request_permission', create);
+  if (!grant2.ok) throw new Error(grant2.message);
+  const cmd = { ...args, path: create.path, grantId: (grant2.data as lib.IceFileGrant).grantId };
+  vi.advanceTimersByTime(61000);
+  expect(await tool('create', cmd)).toMatchObject({ code: 'expired' });
+  const grant3 = await tool('request_permission', create);
+  if (!grant3.ok) throw new Error(grant3.message);
+  expect((await tool('create', { ...cmd, grantId: (grant3.data as lib.IceFileGrant).grantId })).ok).toBe(true);
+  expect(files.get(create.path)).toBe('新版');
+});
+
+it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures, stores readable text offline', async () => {
+  expect((await lib.refreshBookshelf()).enabled).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  const prefix = 'https://reading.example.test/';
+  const urls = ['fail', 'one', 'one#abc', 'copy', 'two', 'three'].map(v => prefix + v);
+  await expect(lib.setBookshelfSettings({ enabled: true, dailyLimit: 3, sources: ['https://127.0.0.1/'] })).rejects.toThrow();
+  await lib.setBookshelfSettings({ enabled: true, dailyLimit: 2, sources: urls });
+  const stub = vi.fn(async (url: string, init: RequestInit) => {
+    expect(init.credentials).toBe('omit');
+    expect(init.redirect).toBe('error');
+    if (url.endsWith('fail')) throw new Error('失败');
+    const title = url.endsWith('copy') ? 'one' : url.split('/').at(-1);
+    return new Response('<html><head><title>' + title + '</title></head><body><article><p>' +
+      ('Learning science is an interesting topic, and the author discusses it in this article. ' + title + ' ').repeat(15) +
+      '</p><script>bad()</script></article></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  });
+  vi.stubGlobal('fetch', stub);
+  const phases: string[] = [];
+  const [one, two] = await Promise.all([lib.refreshBookshelf({ onProgress: e => phases.push(e.phase) }), lib.refreshBookshelf()]);
+  expect(phases).toEqual(['check', 'fetch', 'failed', 'fetch', 'extract', 'save', 'fetch', 'extract', 'fetch', 'extract', 'save', 'done']);
+  expect(one).toEqual(two);
+  expect(one.errors).toHaveLength(1);
+  expect(one.items).toHaveLength(2);
+  expect(stub).toHaveBeenCalledTimes(4);
+  expect((await lib.listReadingArticles('english'))).toHaveLength(0);
+  expect((await lib.listReadingArticles('reading'))).toHaveLength(2);
+  const articleId = one.items[0].articleId;
+  expect(await lib.saveBookshelfItem(articleId)).toBe(true);
+  expect((await lib.getBookshelfDaily()).items[0].saved).toBe(true);
+  expect(await lib.dismissBookshelfItem(articleId)).toBe(true);
+  expect((await lib.getBookshelfDaily()).items).toHaveLength(1);
+  expect(await lib.dismissBookshelfItem(articleId, false)).toBe(true);
+  expect((await lib.getBookshelfDaily()).items).toHaveLength(2);
+  const article = await lib.getArticle(articleId);
+  expect(article?.blocks[0].text).toContain('Learning science');
+  expect(JSON.stringify(article?.blocks)).not.toContain('bad()');
+  await lib.refreshBookshelf();
+  expect(stub).toHaveBeenCalledTimes(4);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.advanceTimersByTime(86400000);
+  expect((await lib.refreshBookshelf()).items).toHaveLength(1);
+  expect((await lib.listReadingArticles()).length).toBe(3);
+});
+it('memory filters sensitive fields and disabled capture, deduplicates, locks conflicts and supports cleanup', async () => {
+  const event = { kind: 'conversation', sourceId: 'turn1', text: '喜欢分步讲解', category: 'preference' } as const;
+  lib.setMemoryEnabled(false);
+  expect(await lib.recordIceMemoryEvent(event)).toBeUndefined();
+  lib.setMemoryEnabled(true);
+  expect(await lib.recordIceMemoryEvent({ ...event, text: '密码：假数据' })).toBeUndefined();
+  await lib.recordIceMemoryEvent(event);
+  await lib.recordIceMemoryEvent({ ...event, sourceId: 'turn2' });
+  const first = await lib.consolidateIceMemory();
+  expect(first.candidateIds).toHaveLength(1);
+  expect((await lib.getIceMemoryState()).summaries[0].eventIds).toHaveLength(2);
+  expect(await lib.undoIceMemoryBatch(first.id)).toBe(true);
+  const second = await lib.consolidateIceMemory();
+  const memory = await lib.confirmIceMemory(second.candidateIds[0]);
+  expect(await lib.iceMemoryContext('分步')).toContain(event.text);
+  await lib.toggleMemoryLock(memory.id, true);
+  await lib.recordIceMemoryEvent({ ...event, text: '希望只看答案' });
+  const conflict = await lib.consolidateIceMemory();
+  expect(conflict.conflictIds).toHaveLength(1);
+  await expect(lib.resolveIceMemoryConflict(conflict.conflictIds[0], 'replace')).rejects.toThrow('解锁');
+  await lib.resolveIceMemoryConflict(conflict.conflictIds[0], 'keep_existing');
+  expect(await lib.exportIceMemoryData()).not.toContain('假数据');
+  await lib.clearIceMemoryData();
+  expect((await lib.getIceMemoryState()).events).toEqual([]);
+  lib.setMemoryEnabled(false);
+  expect(await lib.iceMemoryContext('分步')).toEqual([]);
+  expect((await lib.listMemories()).length).toBe(1);
+  await lib.toggleMemoryLock(memory.id, false);
+  await lib.deleteMemory(memory.id);
+  expect(await lib.listMemories()).toHaveLength(0);
+});
+
+
+it('limits push imports to configured pages and keeps English and general text independent', async () => {
+  const imported = await lib.executeIceTool({ name: 'library.import', args: { title: '普通书籍', text: 'This is a general reading book.' } });
+  expect(imported.ok).toBe(true);
+  await lib.importText('Adapted text.', '英语课程', { readingNamespace: 'english' });
+  expect((await lib.listReadingArticles('reading')).map(a => a.title)).toEqual(['普通书籍']);
+  expect((await lib.listReadingArticles('english')).map(a => a.title)).toEqual(['英语课程']);
+  expect(await lib.executeIceTool({ name: 'bookshelf.import_url', args: { url: 'https://unknown.example.test/' } })).toMatchObject({ code: 'denied' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps only evidence in scope and clears derived candidates by event kind', async () => {
+  await lib.recordIceMemoryEvent({ kind: 'behavior', text: '练习写作', sourceId: 'task', category: 'habit' });
+  await lib.recordIceMemoryEvent({ kind: 'conversation', text: '阅读原著', sourceId: 'chat', category: 'goal' });
+  await lib.consolidateIceMemory();
+  await lib.clearIceMemoryData({ kind: 'behavior' });
+  const state = await lib.getIceMemoryState();
+  expect(state.events.map(e => e.kind)).toEqual(['conversation']);
+  expect(state.candidates.map(c => c.content)).toEqual(['阅读原著']);
+  expect(await lib.rejectIceMemoryCandidate(state.candidates[0].id)).toBe(true);
+  expect((await lib.getIceMemoryState()).candidates).toHaveLength(0);
+});
+
+it('blocks private literals, local DNS and wildcard address aliases before fetch, including old settings', async () => {
+  const sources = ['10.0.0.3', '172.16.1.1', '192.168.0.1', '169.254.169.254', '2130706433',
+    '0x7f000001', '[::1]', '[fd00::2]', '[::ffff:127.0.0.1]', 'router.corp', 'docs.localdomain',
+    'localhost.example.test', '127.0.0.1.nip.io', '10-0-0-1.sslip.io', 'localtest.me',
+    'sub.localtest.me', '192-168-0-1.example.test', 'docs.lvh.me'].map(host => 'https://' + host + '/');
+  for (const url of sources) {
+    await expect(lib.setBookshelfSettings({ enabled: true, dailyLimit: 2, sources: [url] })).rejects.toThrow();
+  }
+  await db.metadata.put({ key: 'ice.bookshelf.settings.v1', value: JSON.stringify({ enabled: true, dailyLimit: 2, sources }) });
+  await lib.refreshBookshelf({ force: true });
+  expect(fetch).not.toHaveBeenCalled();
+});

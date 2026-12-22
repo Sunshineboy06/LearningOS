@@ -3,16 +3,22 @@
   import Icon from '../../Icon.svelte';
   import WritingPane from '../WritingPane.svelte';
   import { aiReady } from '../../aiReady';
+  import CoachTextDiff from './CoachTextDiff.svelte';
   import {
     getEnglishCoachDraft,
-    gradeWriting,
+    gradeEnglishCoachDraft,
     readAloud,
     saveEnglishCoachDraft,
     stopSpeaking,
+    updateEnglishCoachTaskConfig,
+    type EnglishCoachDraft,
+  type EnglishCoachDraftGradeResult,
+    type EnglishCoachLevel,
     type EnglishCoachMode,
+    type EnglishCoachPlaybackCommand,
     type EnglishCoachSessionDetail,
     type ReadAloudController,
-    type WritingAttempt
+    type WritingIssue
   } from '../../../lib';
 
   interface Props {
@@ -21,24 +27,52 @@
     detail: EnglishCoachSessionDetail;
     onSwitchMode: (mode: EnglishCoachMode) => void | Promise<void>;
     onGoSettings: (focus?: 'ai') => void;
+    onDetailUpdate?: (detail: EnglishCoachSessionDetail) => void;
   }
 
-  let { sessionId, mode, detail, onSwitchMode, onGoSettings }: Props = $props();
+  let { sessionId, mode, detail, onSwitchMode, onGoSettings, onDetailUpdate }: Props = $props();
+
+  const LEVEL_OPTIONS: { value: EnglishCoachLevel; label: string }[] = [
+    { value: 'cet4', label: '四级' },
+    { value: 'cet6', label: '六级' },
+    { value: 'kaoyan', label: '考研' },
+    { value: 'ielts', label: '雅思' },
+    { value: 'toefl', label: '托福' },
+    { value: 'b1', label: 'CEFR B1' },
+    { value: 'b2', label: 'CEFR B2' },
+    { value: 'c1', label: 'CEFR C1' },
+    { value: 'general', label: '通用 / 自由写作' }
+  ];
 
   const hasAi = aiReady();
 
   let material = $derived(detail.material);
   let blocks = $derived(material?.blocks ?? []);
   let materialText = $derived(blocks.map((block) => block.text).join('\n\n'));
+  let materialId = $derived(detail.material?.id ?? null);
+  let taskId = $derived(detail.activeTask?.id);
 
-  // The workbench is keyed by session + mode, so the draft present at mount is the one to restore.
+  // The workbench is keyed by session + mode + material, so the draft present at mount is the one to restore.
   const initialDraft = untrack(() => detail.draft);
+  const initialLevel = untrack(
+    () =>
+      detail.draft?.level ??
+      detail.activeTask?.level ??
+      detail.material?.level ??
+      detail.session.preferences?.preferredLevel ??
+      ('cet4' as EnglishCoachLevel)
+  );
   let content = $state(initialDraft?.content ?? '');
   let cursor = $state(initialDraft?.cursor ?? 0);
+  let selectionEnd = $state(initialDraft?.selectionEnd ?? initialDraft?.cursor ?? 0);
   let scrollTop = $state(initialDraft?.scrollTop ?? 0);
   let lastSavedContent = initialDraft?.content ?? '';
   let lastSavedCursor = initialDraft?.cursor ?? 0;
+  let lastSavedSelectionEnd = initialDraft?.selectionEnd ?? initialDraft?.cursor ?? 0;
   let lastSavedScrollTop = initialDraft?.scrollTop ?? 0;
+  let lastSavedVersion = $state<number | undefined>(untrack(() => initialDraft?.version));
+  let lastSavedUpdatedAt = $state<number | undefined>(untrack(() => initialDraft?.updatedAt));
+  let latestAttemptId = $state<string | undefined>(untrack(() => detail.activeTask?.lastWritingAttemptId));
   let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>(initialDraft ? 'saved' : 'idle');
   let saveError = $state('');
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
@@ -48,13 +82,25 @@
   let draftLoaded = false;
   let draftEdited = false;
 
+  let level = $state<EnglishCoachLevel>(initialLevel);
+  let levelBusy = $state(false);
+  let levelError = $state('');
+  let lastSyncedLevel = initialLevel;
+  let lastSyncedTask: string | undefined = untrack(() => taskId);
+
   let reading = $state(false);
   let readError = $state('');
   let controller: ReadAloudController | null = null;
+  let readingScope = $state<'material' | 'range'>('material');
+  let lastPlayedBlock = $state(-1);
+  let lastPlayedSentence = $state(-1);
 
   let grading = $state(false);
-  let gradeResult = $state<WritingAttempt | null>(null);
+  let gradeResult = $state<EnglishCoachDraftGradeResult | null>(null);
+  let hintResult = $state<EnglishCoachDraftGradeResult | null>(null);
   let gradeError = $state('');
+  let appliedIssues = $state<Set<number>>(new Set());
+  let appliedNotice = $state('');
   let legacyOpen = $state(false);
 
   let wordCount = $derived(content.trim() ? content.trim().split(/\s+/).length : 0);
@@ -68,10 +114,29 @@
           : '草稿自动保存'
   );
 
+  $effect(() => {
+    const nextLevel =
+      detail.activeTask?.level ??
+      detail.material?.level ??
+      detail.session.preferences?.preferredLevel ??
+      'cet4';
+    if (nextLevel !== lastSyncedLevel) {
+      lastSyncedLevel = nextLevel;
+      level = nextLevel;
+    }
+  });
+
+  $effect(() => {
+    const currentTask = taskId;
+    if (currentTask === lastSyncedTask) return;
+    lastSyncedTask = currentTask;
+    latestAttemptId = detail.activeTask?.lastWritingAttemptId;
+  });
+
   onMount(() => {
     if (initialDraft) {
       draftLoaded = true;
-      void restorePosition(initialDraft.cursor ?? 0, initialDraft.scrollTop ?? 0);
+      void restorePosition(initialDraft.cursor ?? 0, initialDraft.scrollTop ?? 0, initialDraft.selectionEnd);
     } else {
       void loadDraft();
     }
@@ -91,32 +156,42 @@
     if (isDirtySnapshot()) void flushDraft();
   });
 
+  function errorText(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
+  }
+
   async function loadDraft() {
     try {
-      const draft = await getEnglishCoachDraft(sessionId, mode);
+      const draft = await getEnglishCoachDraft(sessionId, mode, { materialId, taskId });
       if (destroyed || draftLoaded || draftEdited) return;
       draftLoaded = true;
       if (!draft) return;
       content = draft.content;
       lastSavedContent = draft.content;
       cursor = draft.cursor ?? 0;
+      selectionEnd = draft.selectionEnd ?? cursor;
       scrollTop = draft.scrollTop ?? 0;
       lastSavedCursor = cursor;
+      lastSavedSelectionEnd = selectionEnd;
       lastSavedScrollTop = scrollTop;
+      lastSavedVersion = draft.version;
+      lastSavedUpdatedAt = draft.updatedAt;
+      if (draft.level) level = draft.level;
       saveState = 'saved';
-      await restorePosition(cursor, scrollTop);
+      await restorePosition(cursor, scrollTop, selectionEnd);
     } catch {
       draftLoaded = true;
     }
   }
 
-  async function restorePosition(position: number, top: number) {
+  async function restorePosition(position: number, top: number, endPosition?: number) {
     await tick();
     const el = textareaEl;
     if (!el || destroyed) return;
-    const clamped = Math.max(0, Math.min(el.value.length, Math.round(position)));
+    const start = Math.max(0, Math.min(el.value.length, Math.round(position)));
+    const end = Math.max(start, Math.min(el.value.length, Math.round(endPosition ?? start)));
     try {
-      el.setSelectionRange(clamped, clamped);
+      el.setSelectionRange(start, end);
     } catch {
       // Some embedded webviews reject setSelectionRange on hidden textareas.
     }
@@ -129,16 +204,18 @@
       return {
         content,
         cursor: el.selectionStart ?? cursor,
+        selectionEnd: el.selectionEnd ?? selectionEnd,
         scrollTop: el.scrollTop
       };
     }
-    return { content, cursor, scrollTop };
+    return { content, cursor, selectionEnd, scrollTop };
   }
 
   function isDirtySnapshot(snapshot = liveSnapshot()): boolean {
     return (
       snapshot.content !== lastSavedContent ||
       snapshot.cursor !== lastSavedCursor ||
+      snapshot.selectionEnd !== lastSavedSelectionEnd ||
       snapshot.scrollTop !== lastSavedScrollTop
     );
   }
@@ -155,9 +232,11 @@
     const el = event.currentTarget as HTMLTextAreaElement;
     content = el.value;
     cursor = el.selectionStart ?? content.length;
+    selectionEnd = el.selectionEnd ?? cursor;
     scrollTop = el.scrollTop;
     draftEdited = true;
     saveError = '';
+    appliedNotice = '';
     if (saveState !== 'saving') saveState = 'idle';
     scheduleSave();
   }
@@ -165,6 +244,7 @@
   function handleCursor(event: Event) {
     const el = event.currentTarget as HTMLTextAreaElement;
     cursor = el.selectionStart ?? cursor;
+    selectionEnd = el.selectionEnd ?? cursor;
     scrollTop = el.scrollTop;
   }
 
@@ -172,6 +252,7 @@
     const el = event.currentTarget as HTMLTextAreaElement;
     scrollTop = el.scrollTop;
     cursor = el.selectionStart ?? cursor;
+    selectionEnd = el.selectionEnd ?? selectionEnd;
   }
 
   function handleVisibility() {
@@ -180,7 +261,7 @@
     }
   }
 
-  async function flushDraft(): Promise<void> {
+  async function flushDraft(throwOnError = false): Promise<void> {
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -195,19 +276,27 @@
         saveState = 'saving';
         saveError = '';
         try {
-          await saveEnglishCoachDraft(sessionId, mode, snapshot);
+          const saved: EnglishCoachDraft = await saveEnglishCoachDraft(sessionId, mode, snapshot, {
+            materialId,
+            ...(taskId ? { taskId } : {}),
+            level,
+            ...(lastSavedVersion !== undefined ? { expectedVersion: lastSavedVersion } : {})
+          });
           lastSavedContent = snapshot.content;
           lastSavedCursor = snapshot.cursor;
+          lastSavedSelectionEnd = snapshot.selectionEnd;
           lastSavedScrollTop = snapshot.scrollTop;
+          if (saved?.version !== undefined) lastSavedVersion = saved.version;
+          if (saved?.updatedAt !== undefined) lastSavedUpdatedAt = saved.updatedAt;
           if (!isDirtySnapshot()) {
             saveState = 'saved';
             return;
           }
           if (destroyed) return;
         } catch (error) {
-          saveError =
-            error instanceof Error && error.message ? error.message : '草稿保存失败，请稍后重试。';
+          saveError = errorText(error, '草稿保存失败，请稍后重试。');
           saveState = 'error';
+          if (throwOnError) throw new Error(saveError);
           return;
         }
       }
@@ -217,9 +306,32 @@
     await next;
   }
 
-  /** Flush pending draft changes immediately; used before switching mode/going home/leaving. */
+  /** Flush pending draft changes immediately; rejects when saving fails so callers do not lose the draft. */
   export function flush(): Promise<void> {
-    return flushDraft();
+    return flushDraft(true);
+  }
+
+  /** Current draft + selection state, used as Coach turn context. */
+  export function getState() {
+    const el = !destroyed ? textareaEl : null;
+    const start = el ? (el.selectionStart ?? cursor) : cursor;
+    const end = el ? (el.selectionEnd ?? selectionEnd) : selectionEnd;
+    const selectedText = start !== end ? content.slice(Math.min(start, end), Math.max(start, end)) : '';
+    return {
+      mode,
+      content,
+      cursor: start,
+      selectionStart: start,
+      selectionEnd: end,
+      selectedText,
+      focused: Boolean(el && typeof document !== 'undefined' && document.activeElement === el),
+      scrollTop: el ? el.scrollTop : scrollTop,
+      wordCount,
+      version: lastSavedVersion,
+      updatedAt: lastSavedUpdatedAt,
+      hasDraft: content.trim().length > 0,
+      gradeAttemptId: latestAttemptId
+    };
   }
 
   function stopReading() {
@@ -237,12 +349,17 @@
     }
     stopReading();
     readError = '';
+    readingScope = 'material';
     reading = true;
     try {
       controller = readAloud(
         material.blocks,
         0,
         {
+          onBlock: (index) => {
+            lastPlayedBlock = index;
+            lastPlayedSentence = 0;
+          },
           onEnd: () => {
             controller = null;
             reading = false;
@@ -258,8 +375,103 @@
     } catch (error) {
       controller = null;
       reading = false;
-      readError = error instanceof Error && error.message ? error.message : '朗读失败，请检查语音设置后重试。';
+      readError = errorText(error, '朗读失败，请检查语音设置后重试。');
     }
+  }
+
+  function splitSentences(text: string): string[] {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
+    const parts = (matches ?? [clean]).map((item) => item.trim()).filter(Boolean);
+    return parts.length > 0 ? parts : [clean];
+  }
+
+  export function playRange(startBlock?: number, endBlock?: number, sentenceIndex?: number) {
+    if (!material || blocks.length === 0) {
+      readError = '还没有素材，先选一篇文章或粘贴一段文本。';
+      return;
+    }
+    stopReading();
+    readError = '';
+    const maxBlock = blocks.length - 1;
+    const clamp = (n: number) => Math.max(0, Math.min(maxBlock, Math.round(n)));
+    const start = startBlock === undefined ? 0 : clamp(startBlock);
+    const end = endBlock === undefined ? maxBlock : clamp(endBlock);
+    const lo = Math.min(start, end);
+    const hi = Math.max(start, end);
+    const items: { blockIndex: number; sentenceIndex: number; text: string }[] = [];
+    for (let blockIndex = lo; blockIndex <= hi; blockIndex += 1) {
+      const text = blocks[blockIndex]?.text ?? '';
+      if (!text.trim()) continue;
+      if (sentenceIndex !== undefined && lo === hi) {
+        const sentence = splitSentences(text)[sentenceIndex];
+        if (sentence) items.push({ blockIndex, sentenceIndex, text: sentence });
+      } else {
+        items.push({ blockIndex, sentenceIndex: 0, text });
+      }
+    }
+    if (items.length === 0) {
+      readError = '指定范围内没有可朗读的文字。';
+      return;
+    }
+    readingScope = 'range';
+    reading = true;
+    lastPlayedBlock = items[0].blockIndex;
+    lastPlayedSentence = items[0].sentenceIndex;
+    try {
+      controller = readAloud(
+        items.map((item) => ({ type: 'p' as const, text: item.text })),
+        0,
+        {
+          onBlock: (index) => {
+            const item = items[index];
+            if (item) {
+              lastPlayedBlock = item.blockIndex;
+              lastPlayedSentence = item.sentenceIndex;
+            }
+          },
+          onEnd: () => {
+            controller = null;
+            reading = false;
+          },
+          onError: (message) => {
+            controller = null;
+            reading = false;
+            readError = message || '朗读失败，请检查语音设置后重试。';
+          }
+        },
+        1
+      );
+    } catch (error) {
+      controller = null;
+      reading = false;
+      readError = errorText(error, '朗读失败，请检查语音设置后重试。');
+    }
+  }
+
+  export function playCommand(command: EnglishCoachPlaybackCommand) {
+    if (command.action === 'stop' || command.action === 'pause') {
+      stopReading();
+      readError = '';
+      return;
+    }
+    if (command.action === 'replay' && command.startBlock === undefined && command.endBlock === undefined) {
+      if (lastPlayedBlock >= 0) playRange(lastPlayedBlock, lastPlayedBlock, lastPlayedSentence >= 0 ? lastPlayedSentence : undefined);
+      else readMaterial();
+      return;
+    }
+    playRange(command.startBlock, command.endBlock, command.sentenceIndex);
+  }
+
+  export function getPlaybackState() {
+    return {
+      playing: reading,
+      blockIndex: lastPlayedBlock >= 0 ? lastPlayedBlock : 0,
+      sentenceIndex: lastPlayedSentence >= 0 ? lastPlayedSentence : 0,
+      scope: readingScope,
+      hasPosition: reading || lastPlayedBlock >= 0
+    };
   }
 
   function stopReadingFromButton() {
@@ -269,27 +481,123 @@
 
   export { stopReading };
 
-  async function submitGrade() {
-    if (grading || !content.trim()) return;
+  async function changeLevel(next: EnglishCoachLevel) {
+    if (next === level || levelBusy) return;
+    const previous = level;
+    level = next;
+    levelBusy = true;
+    levelError = '';
+    try {
+      const originTaskId = detail.activeTask?.id ?? null;
+      const originMaterialId = detail.material?.id ?? null;
+      const updated = await updateEnglishCoachTaskConfig(sessionId, {
+        ...(taskId ? { taskId } : {}),
+        level: next
+      });
+      if (
+        detail.session.id !== sessionId ||
+        (detail.activeTask?.id ?? null) !== originTaskId ||
+        (detail.material?.id ?? null) !== originMaterialId
+      ) {
+        return;
+      }
+      lastSyncedLevel = next;
+      onDetailUpdate?.(updated);
+    } catch (error) {
+      level = previous;
+      levelError = errorText(error, '更新练习目标失败，请重试。');
+    } finally {
+      levelBusy = false;
+    }
+  }
+
+  async function submitGrade(hintOnly = false) {
+    if (grading) return;
+    if (!content.trim()) {
+      gradeError = '草稿还是空的，先写一段再提交。';
+      return;
+    }
     if (!aiReady()) {
       gradeError = '还没配好 AI，请先到设置里配置模型后再提交批改。';
       return;
     }
     grading = true;
     gradeError = '';
+    appliedNotice = '';
+    const originSessionId = detail.session.id;
+    const originTaskId = detail.activeTask?.id ?? null;
+    const originMaterialId = detail.material?.id ?? null;
+    const originMaterialVersion = detail.material ? (detail.material.version ?? 1) : null;
     try {
-      gradeResult = await gradeWriting({
-        kind: 'cet_writing',
-        level: 'cet4',
-        prompt: material?.title ?? 'Write about the material above',
-        text: content.trim(),
-        source: materialText.slice(0, 2000)
-      });
+      await flushDraft();
+      if (saveError) {
+        gradeError = '草稿尚未保存成功，请先处理保存失败再提交批改。';
+        return;
+      }
+      const result = await gradeEnglishCoachDraft(sessionId, { level, hintOnly });
+      if (destroyed) return;
+      const stillSameCurrent =
+        detail.session.id === originSessionId &&
+        (detail.activeTask?.id ?? null) === originTaskId &&
+        (detail.material?.id ?? null) === originMaterialId;
+      if (!stillSameCurrent) return;
+      const resultSame =
+        result.stale !== true &&
+        result.detail?.session.id === originSessionId &&
+        (result.detail.activeTask?.id ?? null) === originTaskId &&
+        (result.detail.material?.id ?? null) === originMaterialId &&
+        (originMaterialVersion === null ||
+          (result.detail.material ? (result.detail.material.version ?? 1) : null) === originMaterialVersion);
+      if (!resultSame) {
+        gradeError = result.stale === true
+          ? '练习任务或材料已切换，本次批改结果已丢弃。'
+          : '批改结果与当前材料不一致，已丢弃本次结果。';
+        return;
+      }
+      onDetailUpdate?.(result.detail);
+      if (result.hintOnly) {
+        hintResult = result;
+      } else {
+        gradeResult = result;
+        hintResult = null;
+        appliedIssues = new Set();
+        if (result.attempt?.id) latestAttemptId = result.attempt.id;
+      }
     } catch (error) {
-      gradeError = error instanceof Error && error.message ? error.message : '批改失败，请稍后重试。';
+      gradeError = errorText(error, '批改失败，请稍后重试。');
     } finally {
       grading = false;
     }
+  }
+
+  async function applyIssue(issue: WritingIssue, index: number) {
+    if (appliedIssues.has(index)) return;
+    const where = content.indexOf(issue.excerpt);
+    if (where < 0) {
+      gradeError = '草稿里找不到原句，可能已经修改过；请重新提交批改。';
+      return;
+    }
+    const nextContent =
+      content.slice(0, where) + issue.suggestion + content.slice(where + issue.excerpt.length);
+    content = nextContent;
+    const nextCursor = where + issue.suggestion.length;
+    cursor = nextCursor;
+    selectionEnd = nextCursor;
+    draftEdited = true;
+    saveState = 'idle';
+    appliedIssues = new Set([...appliedIssues, index]);
+    appliedNotice = `已按第 ${index + 1} 条建议替换草稿中的原句。`;
+    gradeError = '';
+    await tick();
+    const el = textareaEl;
+    if (el) {
+      try {
+        el.setSelectionRange(nextCursor, nextCursor);
+      } catch {
+        // ignore
+      }
+    }
+    await flushDraft();
   }
 
   function handleLegacyToggle(event: Event) {
@@ -307,10 +615,23 @@
             <span> · 来自 {material.sourceTitle}</span>{/if}
         </p>
       {:else}
-        <p class="material-title is-empty">尚未选择素材</p>
+        <p class="material-title is-empty">尚未选择素材（自由写作）</p>
       {/if}
     </div>
     <div class="workbench-actions">
+      <label class="level-control">
+        <span class="level-label">目标</span>
+        <select
+          aria-label="练习目标水平"
+          value={level}
+          disabled={levelBusy || grading}
+          onchange={(event) => void changeLevel(event.currentTarget.value as EnglishCoachLevel)}
+        >
+          {#each LEVEL_OPTIONS as item (item.value)}
+            <option value={item.value}>{item.label}</option>
+          {/each}
+        </select>
+      </label>
       <button
         type="button"
         class="btn btn-sm btn-primary"
@@ -325,19 +646,10 @@
       <button type="button" class="btn btn-sm" onclick={() => void onSwitchMode('speaking')}>
         <Icon name="mic" size={15} />跟读这段
       </button>
-      {#if mode === 'writing'}
-        <button
-          type="button"
-          class="btn btn-sm btn-primary"
-          disabled={!hasAi || grading || !content.trim()}
-          onclick={() => void submitGrade()}
-        >
-          <Icon name="sparkles" size={15} />{grading ? '批改中…' : '提交批改'}
-        </button>
-      {/if}
     </div>
   </header>
 
+  {#if levelError}<p class="alert alert-error" role="alert">{levelError}</p>{/if}
   {#if !material}
     <p class="work-hint">
       还没有素材。可以点左侧「换素材」选一篇英语读文章，或粘贴一段文本；也可以直接在下面写草稿。
@@ -363,13 +675,16 @@
 
   {#if mode === 'writing' && !hasAi}
     <p class="work-hint">
-      配好 AI 后可以提交批改。
+      配好 AI 后可以批改；仍然可以直接写草稿并让 Coach 陪你改。
       <button type="button" class="link-btn" onclick={() => onGoSettings('ai')}>去设置</button>
     </p>
   {/if}
-  {#if reading}<p class="v-hint" role="status">正在朗读当前素材…</p>{/if}
+  {#if reading}
+    <p class="v-hint" role="status">
+      {readingScope === 'material' ? '正在朗读当前素材…' : '正在朗读选中的句段…'}
+    </p>
+  {/if}
   {#if readError}<p class="alert alert-error" role="alert">{readError}</p>{/if}
-  {#if gradeError}<p class="alert alert-error" role="alert">{gradeError}</p>{/if}
 
   <div class="draft-area">
     <div class="draft-meta">
@@ -396,43 +711,105 @@
       onscroll={handleScroll}
       onblur={() => void flushDraft()}
     ></textarea>
+    <div class="draft-foot">
+      <span class="v-hint">
+        选中一段话再在左侧提问，Coach 会针对原句讨论；切换任务前会自动保存草稿。
+      </span>
+      <div class="grade-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={grading || !content.trim()}
+          onclick={() => void submitGrade(true)}
+        >
+          <Icon name="sparkles" size={14} />{grading ? '处理中…' : '只给提示'}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          disabled={grading || !content.trim()}
+          onclick={() => void submitGrade(false)}
+        >
+          <Icon name="sparkles" size={15} />{grading ? '批改中…' : '提交批改'}
+        </button>
+      </div>
+    </div>
   </div>
 
-  {#if mode === 'translation'}
-    <p class="work-hint">
-      先独立把素材译成草稿；「读一下这段」只做临时朗读，不会切走任务。需要旧版题库、按文章出题或批改历史时展开下方工具。
-    </p>
-  {:else}
-    <p class="work-hint">
-      写作草稿会自动保存；准备好后可以提交批改。需要旧版题库、按文章出题或批改历史时展开下方工具。
+  {#if gradeError}
+    <p class="alert alert-error" role="alert">
+      {gradeError}
+      {#if !aiReady()}<button type="button" class="link-btn" onclick={() => onGoSettings('ai')}>去设置 AI</button>{/if}
     </p>
   {/if}
+  {#if appliedNotice}<p class="alert alert-success" role="status">{appliedNotice}</p>{/if}
 
-  {#if gradeResult}
+  {#if hintResult}
+    <section class="grade-result is-hint" aria-label="修改提示">
+      <div class="grade-head">
+        <strong>修改提示（未评分）</strong>
+        <button type="button" class="link-btn" onclick={() => (hintResult = null)}>收起</button>
+      </div>
+      <p class="hint-summary">{hintResult.summary}</p>
+      {#if hintResult.suggestions && hintResult.suggestions.length > 0}
+        <ul class="hint-suggestions">
+          {#each hintResult.suggestions as suggestion, index (index)}
+            <li>{suggestion}</li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
+  {#if gradeResult?.attempt}
+    {@const attempt = gradeResult.attempt}
     <section class="grade-result" aria-label="批改结果">
       <div class="grade-head">
         <strong>批改结果</strong>
-        {#if gradeResult.score !== undefined}
-          <span class="grade-score">{gradeResult.score} / 15</span>
+        {#if attempt.score !== undefined}
+          <span class="grade-score">{attempt.score} / 15</span>
         {/if}
       </div>
-      {#if gradeResult.issues.length === 0}
+      {#if attempt.issues.length === 0}
         <p class="work-hint">没有挑出明显的问题。</p>
       {:else}
         <ul class="grade-issues">
-          {#each gradeResult.issues as issue, index (index)}
-            <li>
+          {#each attempt.issues as issue, index (index)}
+            {@const applied = appliedIssues.has(index)}
+            <li class:is-applied={applied}>
               <p class="issue-line"><del>{issue.excerpt}</del> → <ins>{issue.suggestion}</ins></p>
               <p class="work-hint">{issue.explanation}</p>
+              <div class="issue-foot">
+                <span class="issue-kind">{issue.kind}</span>
+                {#if applied}
+                  <span class="applied-note">已替换到草稿</span>
+                {:else if content.includes(issue.excerpt)}
+                  <button
+                    type="button"
+                    class="link-btn"
+                    onclick={() => void applyIssue(issue, index)}
+                  >采用这条建议</button>
+                {/if}
+              </div>
             </li>
           {/each}
         </ul>
       {/if}
-      {#if gradeResult.improved && gradeResult.improved !== gradeResult.text}
+      {#if attempt.improved && attempt.improved !== attempt.text}
         <details class="grade-improved">
-          <summary>参考改写</summary>
-          <p>{gradeResult.improved}</p>
+          <summary>修改前后对照</summary>
+          <CoachTextDiff before={attempt.text} after={attempt.improved} />
         </details>
+      {/if}
+      {#if attempt.expressions && attempt.expressions.length > 0}
+        <div class="grade-expressions">
+          <span class="v-hint">值得保留或积累的表达</span>
+          <div class="expression-chips">
+            {#each attempt.expressions as expression, index (index)}
+              <span class="expression-chip" lang="en">{expression}</span>
+            {/each}
+          </div>
+        </div>
       {/if}
     </section>
   {/if}
@@ -490,6 +867,42 @@
     flex-wrap: wrap;
     gap: 7px;
     align-items: center;
+  }
+
+  .level-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--rule);
+    border-radius: 99px;
+    background: var(--paper-2);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .level-label {
+    color: var(--ink-3);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .level-control select {
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 2px;
+  }
+
+  .level-control:focus-within {
+    border-color: var(--green-700);
+    outline: 2px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    outline-offset: 1px;
   }
 
   .work-hint {
@@ -568,7 +981,7 @@
 
   .draft-textarea {
     width: 100%;
-    min-height: 200px;
+    min-height: 220px;
     padding: 14px 16px;
     border-radius: 12px;
     border: 1px solid var(--rule);
@@ -590,11 +1003,27 @@
     border-color: transparent;
   }
 
+  .draft-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .grade-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
   .link-btn {
     border: 0;
     background: none;
     color: var(--green-700);
     font: inherit;
+    font-size: 12.5px;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
@@ -608,6 +1037,10 @@
     border: 1px solid var(--rule);
     border-radius: 12px;
     background: var(--green-wash);
+  }
+
+  .grade-result.is-hint {
+    background: var(--paper-2);
   }
 
   .grade-head {
@@ -631,13 +1064,47 @@
     color: var(--green-800);
   }
 
+  .hint-summary {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .hint-suggestions {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
   .grade-issues {
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
+  }
+
+  .grade-issues li {
+    padding-bottom: 8px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--green-700) 18%, var(--rule));
+  }
+
+  .grade-issues li:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .grade-issues li.is-applied {
+    opacity: 0.72;
   }
 
   .issue-line {
@@ -658,20 +1125,59 @@
     font-weight: 600;
   }
 
+  .issue-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .issue-kind {
+    font-size: 10.5px;
+    color: var(--ink-3);
+    padding: 0 6px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+  }
+
+  .applied-note {
+    font-size: 11.5px;
+    color: var(--green-700);
+    font-weight: 600;
+  }
+
   .grade-improved summary {
     cursor: pointer;
     font-size: 12.5px;
     color: var(--green-700);
+    font-weight: 600;
   }
 
-  .grade-improved p {
-    margin: 6px 0 0;
+  .grade-improved > :global(.text-diff) {
+    margin-top: 8px;
+  }
+
+  .grade-expressions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .expression-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .expression-chip {
     font-family: var(--font-display);
-    font-size: 14px;
-    line-height: 1.7;
-    color: var(--ink);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    font-size: 12.5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1px solid color-mix(in srgb, var(--green-700) 24%, var(--rule));
+    background: var(--card);
+    color: var(--green-800);
   }
 
   .legacy-tools {
@@ -714,7 +1220,7 @@
     }
 
     .draft-textarea {
-      min-height: 170px;
+      min-height: 180px;
       font-size: 15px;
     }
   }

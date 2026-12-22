@@ -49,6 +49,78 @@ export function readerChatDefaultOpen(): boolean {
   return isCompanionEnabled();
 }
 
+// ---------- Root Ice host (Z2): orb position & expanded preference ----------
+
+export type IceOrbSide = 'left' | 'right';
+
+export interface IceOrbPosition {
+  side: IceOrbSide;
+  /** Vertical offset of the orb's top edge in CSS px (clamped to the viewport). */
+  top: number;
+}
+
+const ICE_ORB_POS_KEY = 'lo.iceHost.orbPos.v1';
+const ICE_HOST_EXPANDED_KEY = 'lo.iceHost.expanded.v1';
+
+export const ICE_ORB_SIZE = 56;
+
+export function clampIceOrbTop(
+  top: number,
+  viewportHeight: number,
+  size = ICE_ORB_SIZE,
+  margin = 12
+): number {
+  const height = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 720;
+  const max = Math.max(margin, height - size - margin);
+  const fallback = Math.min(Math.max(Math.round(height * 0.68), margin), max);
+  if (!Number.isFinite(top)) return fallback;
+  return Math.min(Math.max(Math.round(top), margin), max);
+}
+
+export function defaultIceOrbPosition(viewportHeight: number): IceOrbPosition {
+  return { side: 'right', top: clampIceOrbTop(Number.NaN, viewportHeight) };
+}
+
+export function loadIceOrbPosition(): IceOrbPosition | null {
+  try {
+    const raw = localStorage.getItem(ICE_ORB_POS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<IceOrbPosition> | null;
+    if (!parsed || (parsed.side !== 'left' && parsed.side !== 'right')) return null;
+    if (typeof parsed.top !== 'number' || !Number.isFinite(parsed.top)) return null;
+    return { side: parsed.side, top: parsed.top };
+  } catch {
+    return null;
+  }
+}
+
+export function saveIceOrbPosition(position: IceOrbPosition): void {
+  try {
+    const side: IceOrbSide = position.side === 'left' ? 'left' : 'right';
+    const top = Number.isFinite(position.top) ? Math.round(position.top) : 0;
+    localStorage.setItem(ICE_ORB_POS_KEY, JSON.stringify({ side, top }));
+  } catch {
+    // Storage unavailable: the in-memory position still applies for this session.
+  }
+}
+
+/** Remember whether the root Ice panel prefers to reopen after a cross-page action. */
+export function loadIceHostExpanded(): boolean {
+  try {
+    return localStorage.getItem(ICE_HOST_EXPANDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveIceHostExpanded(open: boolean): void {
+  try {
+    localStorage.setItem(ICE_HOST_EXPANDED_KEY, open ? '1' : '0');
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 const DISMISSED_HINTS_KEY = 'lo.companion.dismissedHints.v1';
 
 function readDismissedHints(): string[] {

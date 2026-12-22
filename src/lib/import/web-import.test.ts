@@ -85,3 +85,16 @@ describe('desktop URL import', () => {
     });
   });
 });
+
+it('keeps explicit reading namespace for both webpage and file link imports', async () => {
+  const text='A research article about science and nature, including examples and observations. '.repeat(10);
+  http.request.mockResolvedValueOnce(Response.json({html:'<article><p>'+text+'</p></article>'}));
+  const web=await importFromUrl('https://example.test/page',{readingNamespace:'reading'});
+  expect(web.readingNamespace).toBe('reading');
+  http.request.mockResolvedValueOnce(new Response(new TextEncoder().encode(text),{headers:{
+    'content-type':'application/octet-stream','x-lo-file-name':'notes.txt','x-lo-source-type':'text/plain'
+  }}));
+  const file=await importFromUrl('https://example.test/notes.txt',{readingNamespace:'reading'});
+  expect((await getArticle(file.id))?.readingNamespace).toBe('reading');
+});
+

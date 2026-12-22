@@ -9,6 +9,7 @@ import type {
   EnglishCoachMaterial,
   EnglishCoachMessage,
   EnglishCoachMode,
+  EnglishCoachQuizState,
   EnglishCoachSession,
   EnglishCoachSessionDetail,
   EnglishCoachTask,
@@ -42,7 +43,21 @@ const mocks = vi.hoisted(() => ({
   listLocalModels: vi.fn(),
   onLocalModelsChanged: vi.fn(),
   scorePronunciation: vi.fn(),
-  releasePronunciation: vi.fn()
+  releasePronunciation: vi.fn(),
+  getEnglishCoachEvidenceProfile: vi.fn(),
+  getEnglishCoachAsyncIdentity: vi.fn(),
+  confirmEnglishCoachAction: vi.fn(),
+  generateEnglishCoachQuiz: vi.fn(),
+  requestEnglishCoachQuizHint: vi.fn(),
+  submitEnglishCoachQuizAnswer: vi.fn(),
+  retryEnglishCoachQuizGrade: vi.fn(),
+  recordEnglishCoachPlaybackRange: vi.fn(),
+  recordEnglishCoachPronunciation: vi.fn(),
+  resumeEnglishCoachTask: vi.fn(),
+  assignEnglishCoachLegacyDraft: vi.fn(),
+  updateEnglishCoachSessionPreferences: vi.fn(),
+  updateEnglishCoachTaskConfig: vi.fn(),
+  gradeEnglishCoachDraft: vi.fn()
 }));
 
 vi.mock('../lib', async (importOriginal) => {
@@ -90,6 +105,7 @@ interface SessionState {
   materials: EnglishCoachMaterial[];
   drafts: Map<EnglishCoachMode, EnglishCoachDraft>;
   messages: EnglishCoachMessage[];
+  unassignedDrafts?: EnglishCoachDraft[];
 }
 
 const store = {
@@ -182,6 +198,7 @@ function detailFor(sessionId: string): EnglishCoachSessionDetail {
     material: material ? cloneMaterial(material) : null,
     materials: state.materials.map(cloneMaterial),
     draft: draft ? cloneDraft(draft) : null,
+    ...(state.unassignedDrafts ? { unassignedDrafts: state.unassignedDrafts.map(cloneDraft) } : {}),
     messages: state.messages.map(cloneMessage)
   };
 }
@@ -454,6 +471,237 @@ function installStoreMocks() {
     throw new Error('not configured in tests');
   });
   mocks.releasePronunciation.mockImplementation(() => {});
+  mocks.getEnglishCoachEvidenceProfile.mockResolvedValue({
+    insufficientEvidence: true,
+    preferredLevel: 'cet4',
+    recentArticles: [],
+    recentSavedWords: [],
+    savedExpressionCount: 0,
+    writingAttempts: 0,
+    recurringErrors: [],
+    evidence: [],
+    recommendations: []
+  });
+  mocks.getEnglishCoachAsyncIdentity.mockImplementation(async (detail: EnglishCoachSessionDetail) => ({
+    sessionId: detail.session.id,
+    taskId: detail.activeTask?.id ?? null,
+    materialId: detail.material?.id ?? null,
+    materialVersion: detail.material ? (detail.material.version ?? 1) : null,
+    taskStateVersion: detail.activeTask ? (detail.activeTask.stateVersion ?? 1) : null,
+    quizId: detail.activeTask?.quiz?.id ?? null
+  }));
+  mocks.recordEnglishCoachPlaybackRange.mockImplementation(
+    async (
+      sessionId: string,
+      input: {
+        taskId?: string;
+        materialId: string;
+        startBlock: number;
+        endBlock: number;
+        sentenceIndex?: number;
+        isSentenceReplay?: boolean;
+        source?: 'played' | 'manual' | 'command';
+      }
+    ) => {
+      const state = requireState(sessionId);
+      const active = state.tasks.find((task) => task.status === 'active');
+      if (active && active.materialId === input.materialId) {
+        const existing = active.playbackScope;
+        active.playbackScope =
+          input.isSentenceReplay && existing?.materialId === input.materialId
+            ? {
+                ...existing,
+                replayBlockIndex: input.startBlock,
+                ...(input.sentenceIndex !== undefined ? { replaySentenceIndex: input.sentenceIndex } : {}),
+                updatedAt: existing.updatedAt + 1
+              }
+            : {
+                materialId: input.materialId,
+                startBlock: input.startBlock,
+                endBlock: input.endBlock,
+                ...(input.sentenceIndex !== undefined
+                  ? { replayBlockIndex: input.startBlock, replaySentenceIndex: input.sentenceIndex }
+                  : {}),
+                source: input.source ?? 'played',
+                updatedAt: Date.now()
+              };
+        active.focusRange = {
+          startBlock: active.playbackScope.startBlock,
+          endBlock: active.playbackScope.endBlock
+        };
+        active.stateVersion = (active.stateVersion ?? 1) + 1;
+      }
+      return detailFor(sessionId);
+    }
+  );
+  mocks.retryEnglishCoachQuizGrade.mockImplementation(
+    async (sessionId: string, questionId: string) => {
+      const quiz = await mocks.generateEnglishCoachQuiz(sessionId);
+      return {
+        questionId,
+        correct: true,
+        status: 'graded',
+        countedInScore: true,
+        feedback: '回答正确',
+        quiz: {
+          ...quiz,
+          questions: quiz.questions.map((q: { id: string; attempts?: Array<{ answer: string }> }) =>
+            q.id === questionId
+              ? {
+                  ...q,
+                  status: 'correct',
+                  gradeStatus: 'graded',
+                  countedInScore: true,
+                  revealed: true,
+                  attempts: [
+                    ...(q.attempts ?? []).slice(0, -1),
+                    {
+                      answer: q.attempts?.[q.attempts.length - 1]?.answer ?? 'answer',
+                      correct: true,
+                      feedback: '回答正确',
+                      status: 'graded',
+                      countedInScore: true,
+                      retried: true,
+                      createdAt: 3
+                    }
+                  ]
+                }
+              : q
+          )
+        }
+      };
+    }
+  );
+  mocks.confirmEnglishCoachAction.mockImplementation(
+    async (sessionId: string, proposalId: string, approved: boolean) => {
+      const state = requireState(sessionId);
+      const action = state.session.pendingActions?.find((item) => item.id === proposalId) ?? null;
+      state.session = {
+        ...state.session,
+        pendingActions: (state.session.pendingActions ?? []).filter((item) => item.id !== proposalId)
+      };
+      return {
+        approved,
+        applied: approved && action?.kind === 'save_expression',
+        message: approved ? '已确认操作。' : '已取消操作，未做任何写入。',
+        handledAction: action?.kind ?? null,
+        detail: detailFor(sessionId)
+      };
+    }
+  );
+  mocks.generateEnglishCoachQuiz.mockResolvedValue({
+    id: 'quiz-1',
+    materialId: 'material-1',
+    examStyle: 'cet6',
+    delivery: 'one_by_one',
+    currentIndex: 0,
+    questions: [
+      {
+        id: 'q-1',
+        index: 1,
+        kind: 'choice',
+        stem: 'Why did the speaker pause?',
+        options: ['A. To think', 'B. To leave'],
+        attempts: [],
+        status: 'unanswered'
+      }
+    ],
+    createdAt: 1,
+    updatedAt: 1
+  });
+  mocks.requestEnglishCoachQuizHint.mockImplementation(async (sessionId: string, questionId: string) => ({
+    questionId,
+    hint: '留意转折句',
+    quiz: await mocks.generateEnglishCoachQuiz(sessionId)
+  }));
+  mocks.submitEnglishCoachQuizAnswer.mockImplementation(
+    async (sessionId: string, questionId: string, answer: string) => {
+      const quiz = await mocks.generateEnglishCoachQuiz(sessionId);
+      return {
+        questionId,
+        correct: answer === 'A',
+        feedback: answer === 'A' ? '回答正确' : '再想一想',
+        quiz: {
+          ...quiz,
+          questions: quiz.questions.map((q: { id: string }) =>
+            q.id === questionId
+              ? {
+                  ...q,
+                  status: answer === 'A' ? 'correct' : 'incorrect',
+                  revealed: true,
+                  attempts: [{ answer, correct: answer === 'A', feedback: '反馈', createdAt: 2 }]
+                }
+              : q
+          )
+        }
+      };
+    }
+  );
+  mocks.recordEnglishCoachPronunciation.mockImplementation(
+    async (_sessionId: string, input: { blockIndex: number; targetText: string }) => ({
+      summary: {
+        blockIndex: input.blockIndex,
+        targetText: input.targetText,
+        totalScore: 82,
+        omittedWords: [],
+        weakWords: [{ word: 'good', score: 61, weakPhones: ['ʊ'] }],
+        createdAt: 1
+      },
+      guidance: '本次跟读评分：总分 82。',
+      practiceTarget: {
+        kind: 'pronunciation',
+        title: '针对性跟读强化',
+        targetText: input.targetText,
+        focusWords: ['good'],
+        blockIndex: input.blockIndex
+      }
+    })
+  );
+  mocks.resumeEnglishCoachTask.mockImplementation(async (sessionId: string, taskId: string) => {
+    const state = requireState(sessionId);
+    const target = state.tasks.find((task) => task.id === taskId);
+    if (!target) throw new Error('找不到该任务');
+    for (const task of state.tasks) {
+      if (task.status === 'active') task.status = 'paused';
+    }
+    target.status = 'active';
+    state.session = {
+      ...state.session,
+      mode: target.mode,
+      activeTaskId: target.id,
+      updatedAt: state.session.updatedAt + 1
+    };
+    return detailFor(sessionId);
+  });
+  mocks.assignEnglishCoachLegacyDraft.mockImplementation(async (sessionId: string, draftId: string, materialId: string | null) => {
+    const state = requireState(sessionId);
+    const draft = state.unassignedDrafts?.find((item) => item.id === draftId);
+    if (draft) {
+      state.unassignedDrafts = state.unassignedDrafts?.filter((item) => item.id !== draftId);
+      state.drafts.set(draft.mode, { ...draft, materialId, legacy: false });
+      return draft;
+    }
+    return state.drafts.get('translation') ?? { id: draftId, sessionId, mode: 'translation', content: '', updatedAt: 1 };
+  });
+  mocks.updateEnglishCoachSessionPreferences.mockImplementation(
+    async (sessionId: string, patch: Record<string, unknown>) => {
+      const state = requireState(sessionId);
+      state.session = {
+        ...state.session,
+        preferences: { ...(state.session.preferences ?? {}), ...patch }
+      };
+      return detailFor(sessionId);
+    }
+  );
+  mocks.updateEnglishCoachTaskConfig.mockImplementation(
+    async (sessionId: string, patch: { level?: string }) => {
+      const state = requireState(sessionId);
+      const active = state.tasks.find((task) => task.status === 'active');
+      if (active && patch.level) active.level = patch.level as EnglishCoachTask['level'];
+      return detailFor(sessionId);
+    }
+  );
+  mocks.gradeEnglishCoachDraft.mockRejectedValue(new Error('not configured in tests'));
 }
 
 let app: ReturnType<typeof mount> | null = null;
@@ -547,9 +795,19 @@ describe('EnglishView Coach', () => {
     expect(mocks.readAloud).not.toHaveBeenCalled();
 
     click(button(document, '练一段翻译'));
-    const homeInput = document.querySelector<HTMLTextAreaElement>('.coach-home .composer-input')!;
-    expect(homeInput.value).toBe('练一段翻译');
+    await vi.waitFor(() => expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({ mode: 'translation' }));
+    await vi.waitFor(() =>
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        expect.stringMatching(/^session-/),
+        '练一段翻译',
+        expect.objectContaining({ entry: 'home', materialId: null })
+      )
+    );
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    expect(text()).toContain('练一段翻译');
 
+    click(button(document, '新对话'));
+    await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());
     const writingCard = [...document.querySelectorAll<HTMLButtonElement>('.mode-card')].find((node) =>
       node.textContent?.includes('写作')
     )!;
@@ -565,7 +823,7 @@ describe('EnglishView Coach', () => {
     expect(mocks.readAloud).not.toHaveBeenCalled();
   });
 
-  it('sends the home input with an inferred mode and warns when a read effect has no material', async () => {
+  it('sends free home input without forcing a mode and warns when a read effect has no material', async () => {
     mocks.sendEnglishCoachMessage.mockImplementationOnce(async (sessionId: string, value: string) => {
       const base = await defaultSend(sessionId, value);
       return { ...base, effect: 'read' };
@@ -577,9 +835,13 @@ describe('EnglishView Coach', () => {
     setTextarea(input, '写一篇作文');
     click(button(document.querySelector('.coach-home .composer')!, '发送'));
 
-    await vi.waitFor(() => expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({ mode: 'writing' }));
+    await vi.waitFor(() => expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({}));
     await vi.waitFor(() => expect(mocks.sendEnglishCoachMessage).toHaveBeenCalled());
-    expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(expect.stringMatching(/^session-/), '写一篇作文');
+    expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+      expect.stringMatching(/^session-/),
+      '写一篇作文',
+      expect.objectContaining({ entry: 'home', materialId: null })
+    );
     await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
     await vi.waitFor(() => expect(text()).toContain('请先选素材'));
     expect(text()).toContain('写一篇作文');
@@ -615,7 +877,8 @@ describe('EnglishView Coach', () => {
       () => expect(mocks.saveEnglishCoachDraft).toHaveBeenCalledWith(
         seeded.session.id,
         'translation',
-        expect.objectContaining({ content: 'Debounced draft', cursor: 8 })
+        expect.objectContaining({ content: 'Debounced draft', cursor: 8, selectionEnd: 8 }),
+        expect.objectContaining({ materialId: seeded.material!.id, taskId: seeded.activeTask!.id })
       ),
       { timeout: 2500 }
     );
@@ -712,7 +975,8 @@ describe('EnglishView Coach', () => {
       expect(mocks.saveEnglishCoachDraft).toHaveBeenCalledWith(
         seeded.session.id,
         'translation',
-        expect.objectContaining({ content: 'Leave flush draft', cursor: 5 })
+        expect.objectContaining({ content: 'Leave flush draft', cursor: 5, selectionEnd: 5 }),
+        expect.objectContaining({ materialId: seeded.material!.id, taskId: seeded.activeTask!.id })
       )
     );
   });
@@ -736,7 +1000,15 @@ describe('EnglishView Coach', () => {
     setTextarea(composer(), '读一下这段');
     click(sendButton());
     await vi.waitFor(() =>
-      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(seeded.session.id, '读一下这段')
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        seeded.session.id,
+        '读一下这段',
+        expect.objectContaining({
+          entry: 'workspace',
+          taskId: seeded.activeTask!.id,
+          materialId: seeded.material!.id
+        })
+      )
     );
     await vi.waitFor(() => expect(mocks.readAloud).toHaveBeenCalledTimes(1));
     expect(mocks.readAloud.mock.calls[0][0]).toEqual(seeded.material!.blocks);
@@ -748,6 +1020,13 @@ describe('EnglishView Coach', () => {
     });
     setTextarea(composer(), '停');
     click(sendButton());
+    await vi.waitFor(() =>
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        seeded.session.id,
+        '停',
+        expect.objectContaining({ entry: 'workspace' })
+      )
+    );
     await vi.waitFor(() => expect(mocks.stopSpeaking).toHaveBeenCalled());
     await vi.waitFor(() => expect(text()).toContain('已停止朗读。'));
 
@@ -889,5 +1168,829 @@ describe('EnglishView Coach', () => {
       })
     );
     await vi.waitFor(() => expect(text()).toContain('Pasted paragraph.'));
+  });
+
+  it('opens from a dictionary word handoff and automatically asks Coach about the word in context', async () => {
+    sessionStorage.setItem(
+      'lo.english.handoff',
+      JSON.stringify({
+        articleId: 'article-1',
+        articleTitle: 'A Study Habit',
+        text: 'We must address this issue.',
+        word: 'address',
+        sentence: 'We must address this issue.',
+        prompt: '请结合当前句子解释「address」在这里的意思和用法。'
+      })
+    );
+    mountView();
+
+    await vi.waitFor(() =>
+      expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({
+        mode: 'translation',
+        material: expect.objectContaining({
+          title: 'address · A Study Habit 语境',
+          text: 'We must address this issue.',
+          sourceType: 'reading',
+          sourceId: 'article-1',
+          sourceTitle: 'A Study Habit'
+        })
+      })
+    );
+    await vi.waitFor(() =>
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        expect.stringMatching(/^session-/),
+        '请结合当前句子解释「address」在这里的意思和用法。',
+        expect.objectContaining({ entry: 'workspace' })
+      )
+    );
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    await vi.waitFor(() => expect(text()).toContain('收到：请结合当前句子解释「address」在这里的意思和用法。'));
+  });
+
+  it('asks for confirmation before saving an expression and respects rejection', async () => {
+    const seeded = addSession({
+      title: '表达确认',
+      mode: 'translation',
+      material: { title: 'Passage', text: 'Take a break when you are stuck.' }
+    });
+    const state = store.sessions.get(seeded.session.id)!;
+    state.session = {
+      ...state.session,
+      pendingActions: [
+        {
+          id: 'act-save',
+          kind: 'save_expression',
+          title: '收藏表达「take a break」',
+          description: 'take a break：休息一下',
+          payload: { text: 'take a break', meaning: '休息一下' },
+          createdAt: 1
+        },
+        {
+          id: 'act-cancel',
+          kind: 'save_expression',
+          title: '收藏表达「get stuck」',
+          description: 'get stuck：卡住',
+          payload: { text: 'get stuck', meaning: '卡住' },
+          createdAt: 2
+        }
+      ]
+    };
+    mountView({ tab: 'translate' });
+    await vi.waitFor(() => expect(text()).toContain('收藏表达「take a break」'));
+    expect(text()).toContain('收藏表达「get stuck」');
+
+    click(button(document.querySelector('.pending-card')!, '暂不'));
+    await vi.waitFor(() =>
+      expect(mocks.confirmEnglishCoachAction).toHaveBeenCalledWith(seeded.session.id, 'act-save', false)
+    );
+    await vi.waitFor(() => expect(text()).not.toContain('收藏表达「take a break」'));
+    expect(text()).toContain('已取消操作，未做任何写入。');
+
+    click(button(document.querySelector('.pending-card')!, '确认'));
+    await vi.waitFor(() =>
+      expect(mocks.confirmEnglishCoachAction).toHaveBeenCalledWith(seeded.session.id, 'act-cancel', true)
+    );
+    await vi.waitFor(() => expect(text()).not.toContain('收藏表达「get stuck」'));
+  });
+
+  it('lets the user claim a legacy draft for the current material instead of silently overwriting it', async () => {
+    const seeded = addSession({
+      title: '旧稿认领',
+      mode: 'translation',
+      material: { title: 'A Study Habit', text: 'Source sentence.' }
+    });
+    const state = store.sessions.get(seeded.session.id)!;
+    state.unassignedDrafts = [
+      {
+        id: 'legacy-draft-1',
+        sessionId: seeded.session.id,
+        mode: 'translation',
+        content: 'Old translation draft',
+        cursor: 4,
+        updatedAt: 1,
+        legacy: true
+      }
+    ];
+    mountView({ tab: 'translate' });
+
+    await vi.waitFor(() => expect(text()).toContain('发现一份旧版翻译草稿'));
+    expect(text()).toContain('Old translation draft');
+    click(button(document.querySelector('.legacy-drafts')!, '归到当前素材'));
+    await vi.waitFor(() =>
+      expect(mocks.assignEnglishCoachLegacyDraft).toHaveBeenCalledWith(
+        seeded.session.id,
+        'legacy-draft-1',
+        seeded.material!.id
+      )
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')?.value).toBe(
+        'Old translation draft'
+      )
+    );
+    expect(text()).not.toContain('发现一份旧版');
+  });
+
+  it('offers optional CET4/CET6 quiz choices after full listening playback and locates evidence on grading', async () => {
+    const seeded = addSession({
+      title: '听力出题',
+      mode: 'listening',
+      material: { title: 'Campus Lecture', text: 'First line.\nThe launch was postponed for a safety review.' }
+    });
+    const state = store.sessions.get(seeded.session.id)!;
+    const capturedCallbacks: Array<{ onBlock?: (i: number) => void; onEnd?: () => void; onError?: (m: string) => void }> = [];
+    mocks.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks: { onBlock?: (i: number) => void; onEnd?: () => void; onError?: (m: string) => void }) => {
+      capturedCallbacks.push(callbacks);
+      const controller = { stop: vi.fn(), pause: vi.fn(), resume: vi.fn() };
+      readControllers.push(controller);
+      return { ...controller, playing: false } as unknown as ReadAloudController;
+    });
+    const quiz: EnglishCoachQuizState = {
+      id: 'quiz-listening-1',
+      materialId: seeded.material!.id,
+      examStyle: 'cet6',
+      delivery: 'one_by_one',
+      currentIndex: 0,
+      questions: [
+        {
+          id: 'q-1',
+          index: 1,
+          kind: 'choice',
+          stem: 'Why was the launch postponed?',
+          options: ['A. Funding', 'B. Safety review'],
+          attempts: [],
+          status: 'unanswered'
+        }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    };
+    mocks.generateEnglishCoachQuiz.mockImplementationOnce(async () => {
+      state.tasks[0].quiz = structuredClone(quiz);
+      return structuredClone(quiz);
+    });
+    mocks.submitEnglishCoachQuizAnswer.mockImplementationOnce(async (_sid: string, questionId: string, answer: string) => {
+      const graded: EnglishCoachQuizState = structuredClone(quiz);
+      graded.questions[0] = {
+        ...graded.questions[0],
+        status: 'correct',
+        revealed: true,
+        explanation: '原文明确说明是 safety review。',
+        evidence: { blockIndex: 1, quote: 'The launch was postponed for a safety review.' },
+        attempts: [{ answer, correct: true, feedback: '回答正确（B）！', createdAt: 2 }]
+      };
+      return {
+        questionId,
+        correct: true,
+        feedback: '回答正确（B）！',
+        evidence: graded.questions[0].evidence,
+        explanation: graded.questions[0].explanation,
+        quiz: graded
+      };
+    });
+    mountView({ tab: 'listening' });
+    await vi.waitFor(() => expect(document.querySelector('.listen-workbench')).not.toBeNull());
+    expect(text()).toContain('听这段材料');
+    expect(text()).not.toContain('要做几道题检验一下吗');
+
+    click(button(document, '播放整段'));
+    expect(capturedCallbacks).toHaveLength(1);
+    capturedCallbacks[0]?.onEnd?.();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('听完了，要做几道题检验一下吗'));
+    expect(mocks.generateEnglishCoachQuiz).not.toHaveBeenCalled();
+
+    click(button(document, '六级风格'));
+    await vi.waitFor(() =>
+      expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledWith(seeded.session.id, {
+        examStyle: 'cet6',
+        count: 4,
+        delivery: 'one_by_one',
+        blockRange: { startBlock: 0, endBlock: 1 },
+        expectedTaskId: seeded.activeTask!.id,
+        expectedMaterialId: seeded.material!.id,
+        expectedMaterialVersion: 1
+      })
+    );
+    await vi.waitFor(() => expect(text()).toContain('Why was the launch postponed?'));
+    click(button(document, 'Safety review'));
+    click(button(document, '提交答案'));
+    await vi.waitFor(() =>
+      expect(mocks.submitEnglishCoachQuizAnswer).toHaveBeenCalledWith(
+        seeded.session.id,
+        'q-1',
+        'B',
+        expect.objectContaining({
+          expectedTaskId: seeded.activeTask!.id,
+          expectedMaterialId: seeded.material!.id,
+          expectedMaterialVersion: 1,
+          expectedQuizId: 'quiz-listening-1'
+        })
+      )
+    );
+    await vi.waitFor(() => expect(text()).toContain('回答正确'));
+    expect(text()).toContain('原文明确说明是 safety review。');
+
+    click(button(document, '定位原文'));
+    await vi.waitFor(() => expect(document.querySelector('.listen-row.is-evidence')).not.toBeNull());
+    expect(text()).toContain('The launch was postponed for a safety review.');
+    expect(text()).toContain('隐藏文字（盲听）');
+  });
+
+  it('persists Coach preferences from the workspace preferences dialog', async () => {
+    const seeded = addSession({
+      title: '偏好设置',
+      mode: 'translation',
+      material: { title: 'Passage', text: 'Text.' }
+    });
+    mountView({ tab: 'translate' });
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+
+    click(button(document, '偏好'));
+    await vi.waitFor(() => expect(document.querySelector('.prefs-form')).not.toBeNull());
+    const checks = [...document.querySelectorAll<HTMLInputElement>('.pref-check input')];
+    expect(checks).toHaveLength(3);
+    checks[0].click();
+    checks[2].click();
+    flushSync();
+    click(button(document.querySelector('.prefs-form')!, '保存偏好'));
+    await vi.waitFor(() =>
+      expect(mocks.updateEnglishCoachSessionPreferences).toHaveBeenCalledWith(
+        seeded.session.id,
+        expect.objectContaining({
+          preferredLevel: 'cet4',
+          allowPersonalization: false,
+          allowSaveEvidence: true,
+          declineRecording: true
+        })
+      )
+    );
+    await vi.waitFor(() => expect(document.querySelector('.prefs-form')).toBeNull());
+    expect(text()).toContain('已更新 Coach 偏好。');
+  });
+
+  it('shows real-data recommendations on the home page and starts the chosen mode', async () => {
+    mocks.getEnglishCoachEvidenceProfile.mockResolvedValueOnce({
+      insufficientEvidence: false,
+      preferredLevel: 'cet6',
+      recentArticles: [{ id: 'article-1', title: 'A Study Habit' }],
+      recentSavedWords: ['abandon', 'address'],
+      savedExpressionCount: 3,
+      writingAttempts: 2,
+      recurringErrors: [{ kind: 'word_choice', pattern: 'make progress', count: 2 }],
+      evidence: [
+        { source: 'words', summary: '最近收藏了 2 个生词', count: 2 },
+        { source: 'writing', summary: '写作里常出现搭配问题', count: 2 }
+      ],
+      recommendations: [
+        { title: '用最近文章做一段精听', reason: '你最近读过 A Study Habit，可以先用盲听取主旨。', mode: 'listening' }
+      ]
+    });
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('接下来可以练这些'));
+    expect(text()).toContain('用最近文章做一段精听');
+    expect(text()).toContain('你最近读过 A Study Habit');
+    expect(text()).toContain('最近收藏了 2 个生词');
+
+    click(button(document.querySelector('.profile-card')!, '用最近文章做一段精听'));
+    await vi.waitFor(() => expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({ mode: 'listening' }));
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    expect(document.querySelector('.mode-pill.is-active')?.textContent).toContain('听力');
+  });
+
+  it('can describe and request generated material from the material dialog', async () => {
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());
+    click(button(document, '@ 英语读'));
+    await vi.waitFor(() => expect(document.querySelector('.material-tabs')).not.toBeNull());
+    click(button(document.querySelector('.material-tabs')!, '让 Coach 生成'));
+    await vi.waitFor(() => expect(document.querySelector('.generate-form')).not.toBeNull());
+    const topic = document.querySelector<HTMLInputElement>('.generate-form input')!;
+    topic.value = '大学生如何安排期末复习';
+    topic.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    click(button(document.querySelector('.generate-form')!, '生成并放入工作区'));
+    await vi.waitFor(() =>
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        expect.stringMatching(/^session-/),
+        expect.stringContaining('主题：大学生如何安排期末复习'),
+        expect.objectContaining({ entry: 'home' })
+      )
+    );
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    expect(document.querySelector('.material-tabs')).toBeNull();
+  });
+
+  it('opens an existing Coach task from a cross-module handoff and returns to the caller route', async () => {
+    const seeded = addSession({
+      title: '课堂精读',
+      mode: 'translation',
+      material: { title: '原素材', text: 'Original material.' }
+    });
+    sessionStorage.setItem(
+      'lo.english.handoff',
+      JSON.stringify({
+        articleId: 'lesson:l-1:0',
+        articleTitle: '课堂选段',
+        text: 'Selected passage.',
+        prompt: '请带我精读这段英文。',
+        sessionId: seeded.session.id,
+        taskId: seeded.activeTask!.id,
+        materialId: seeded.material!.id,
+        returnTo: { hash: '#/lessons/l-1?session=chat-1', label: '← 返回课堂' }
+      })
+    );
+    mountView();
+
+    await vi.waitFor(() => expect(mocks.getEnglishCoachSession).toHaveBeenCalledWith(seeded.session.id));
+    expect(mocks.createEnglishCoachSession).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    expect(text()).toContain('原素材');
+    expect(text()).toContain('← 返回课堂');
+    await vi.waitFor(() =>
+      expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledWith(
+        seeded.session.id,
+        '请带我精读这段英文。',
+        expect.objectContaining({ entry: 'workspace', taskId: seeded.activeTask!.id, materialId: seeded.material!.id })
+      )
+    );
+
+    click(button(document, '← 返回课堂'));
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/lessons/l-1?session=chat-1'));
+  });
+
+  it('binds pending expression confirmation to session, proposal hash and original text', async () => {
+    const seeded = addSession({
+      title: '表达确认',
+      mode: 'translation',
+      material: { title: 'Passage', text: 'Take a break when you are stuck.' }
+    });
+    const state = store.sessions.get(seeded.session.id)!;
+    state.session = {
+      ...state.session,
+      pendingActions: [
+        {
+          id: 'act-1',
+          kind: 'save_expression',
+          sessionId: seeded.session.id,
+          contentHash: 'hash-1',
+          status: 'pending',
+          title: '收藏表达「take a break」',
+          description: 'take a break',
+          payload: { text: 'take a break' },
+          createdAt: 1
+        },
+        {
+          id: 'act-other',
+          kind: 'save_expression',
+          sessionId: 'other-session',
+          contentHash: 'hash-x',
+          status: 'pending',
+          title: '收藏表达「other session」',
+          description: 'other',
+          payload: { text: 'other session' },
+          createdAt: 2
+        },
+        {
+          id: 'act-done',
+          kind: 'save_expression',
+          sessionId: seeded.session.id,
+          contentHash: 'hash-done',
+          status: 'approved',
+          title: '收藏表达「already done」',
+          description: 'done',
+          payload: { text: 'already done' },
+          createdAt: 3
+        }
+      ]
+    };
+    mocks.confirmEnglishCoachAction.mockImplementationOnce(async () => {
+      const current = requireState(seeded.session.id);
+      current.session = {
+        ...current.session,
+        pendingActions: (current.session.pendingActions ?? []).filter((item) => item.id !== 'act-1')
+      };
+      return {
+        approved: true,
+        applied: true,
+        proposalId: 'act-1',
+        reason: 'approved',
+        message: '已将「take a break」保存到你的个人表达库。',
+        detail: detailFor(seeded.session.id)
+      };
+    });
+    mountView({ tab: 'translate' });
+
+    await vi.waitFor(() => expect(text()).toContain('收藏表达「take a break」'));
+    expect(text()).not.toContain('收藏表达「other session」');
+    expect(text()).not.toContain('收藏表达「already done」');
+    expect(document.querySelectorAll('.pending-card')).toHaveLength(1);
+
+    click(button(document.querySelector('.pending-card')!, '确认'));
+    await vi.waitFor(() =>
+      expect(mocks.confirmEnglishCoachAction).toHaveBeenCalledWith(seeded.session.id, 'act-1', true, {
+        expectedContentHash: 'hash-1',
+        expectedText: 'take a break'
+      })
+    );
+    await vi.waitFor(() => expect(text()).toContain('已将「take a break」保存到你的个人表达库。'));
+    expect(text()).not.toContain('收藏表达「take a break」');
+  });
+
+  it('ignores a late quiz response from material A after switching to material B (A2)', async () => {
+    const seeded = addSession({
+      title: '迟到出题',
+      mode: 'listening',
+      material: { title: '材料 A', text: 'PRIVATE FIRST A.\nSecond A.' }
+    });
+    const state = requireState(seeded.session.id);
+    const matB = materialFromInput(
+      nextId('material'),
+      seeded.session.id,
+      { title: '材料 B', text: 'B only block.' },
+      stamp()
+    );
+    state.materials.push(matB);
+    const callbacks: Array<{ onEnd?: () => void }> = [];
+    mocks.readAloud.mockImplementation((_blocks: unknown, _start: number, cb: { onEnd?: () => void }) => {
+      callbacks.push(cb);
+      return { stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: false } as unknown as ReadAloudController;
+    });
+    let resolveQuiz: ((quiz: EnglishCoachQuizState) => void) | null = null;
+    mocks.generateEnglishCoachQuiz.mockImplementationOnce(
+      () => new Promise<EnglishCoachQuizState>((resolve) => { resolveQuiz = resolve; })
+    );
+    mountView({ tab: 'listening' });
+    await vi.waitFor(() => expect(document.querySelector('.listen-workbench')).not.toBeNull());
+    click(button(document, '播放整段'));
+    flushSync();
+    callbacks[0]?.onEnd?.();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('听完了，要做几道题检验一下吗'));
+    click(button(document, '六级风格'));
+    await vi.waitFor(() => expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledTimes(1));
+
+    click(button(document, '换素材'));
+    await vi.waitFor(() => expect(document.querySelector('.session-materials')).not.toBeNull());
+    click(button(document.querySelector('.session-materials')!, '切回这一版'));
+    await vi.waitFor(() => expect(mocks.setEnglishCoachMaterial).toHaveBeenCalledWith(seeded.session.id, matB.id));
+    await vi.waitFor(() => expect(text()).toContain('材料 B'));
+
+    expect(resolveQuiz).not.toBeNull();
+    resolveQuiz!({
+      id: 'quiz-late-a',
+      materialId: seeded.material!.id,
+      examStyle: 'cet6',
+      delivery: 'one_by_one',
+      currentIndex: 0,
+      questions: [
+        {
+          id: 'q-late',
+          index: 1,
+          kind: 'choice',
+          stem: 'LATE QUIZ FROM A MUST NOT APPEAR',
+          options: ['A. x', 'B. y'],
+          attempts: [],
+          status: 'unanswered'
+        }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    flushSync();
+    expect(text()).not.toContain('LATE QUIZ FROM A MUST NOT APPEAR');
+    expect(text()).toContain('材料 B');
+    expect(state.tasks[0].materialId).toBe(matB.id);
+  });
+
+  it('shows pending_grade and retries once through retryEnglishCoachQuizGrade without inflating the score (A3)', async () => {
+    const seeded = addSession({
+      title: '重试练习',
+      mode: 'listening',
+      material: { title: 'Passage', text: 'The launch was postponed for a safety review.' }
+    });
+    const state = requireState(seeded.session.id);
+    const baseQuiz: EnglishCoachQuizState = {
+      id: 'quiz-p',
+      materialId: seeded.material!.id,
+      examStyle: 'free',
+      delivery: 'one_by_one',
+      currentIndex: 0,
+      questions: [
+        {
+          id: 'q-open',
+          index: 1,
+          kind: 'open',
+          stem: 'Why was the launch postponed?',
+          attempts: [],
+          status: 'unanswered'
+        }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    };
+    state.tasks[0].quiz = baseQuiz;
+    const pendingQuiz = structuredClone(baseQuiz);
+    pendingQuiz.gradedCount = 0;
+    pendingQuiz.correctCount = 0;
+    pendingQuiz.pendingGradeCount = 1;
+    pendingQuiz.questions[0] = {
+      ...pendingQuiz.questions[0],
+      status: 'pending_grade',
+      gradeStatus: 'pending_grade',
+      gradeError: 'invalid_grade_payload',
+      countedInScore: false,
+      attempts: [
+        {
+          answer: 'a',
+          correct: false,
+          feedback: '判题结果暂不可用，本题保留为待判。',
+          status: 'pending_grade',
+          countedInScore: false,
+          createdAt: 2
+        }
+      ]
+    };
+    const gradedQuiz = structuredClone(baseQuiz);
+    gradedQuiz.gradedCount = 1;
+    gradedQuiz.correctCount = 1;
+    gradedQuiz.pendingGradeCount = 0;
+    gradedQuiz.questions[0] = {
+      ...gradedQuiz.questions[0],
+      status: 'correct',
+      gradeStatus: 'graded',
+      countedInScore: true,
+      revealed: true,
+      explanation: '原文提到 safety review。',
+      evidence: { blockIndex: 0, quote: 'The launch was postponed for a safety review.' },
+      attempts: [
+        {
+          answer: 'a',
+          correct: true,
+          feedback: '回答正确。',
+          status: 'graded',
+          countedInScore: true,
+          retried: true,
+          createdAt: 3
+        }
+      ]
+    };
+    mocks.submitEnglishCoachQuizAnswer.mockImplementationOnce(async () => ({
+      questionId: 'q-open',
+      correct: false,
+      status: 'pending_grade',
+      countedInScore: false,
+      retryable: true,
+      feedback: '判题结果暂不可用，本题保留为待判。',
+      quiz: pendingQuiz
+    }));
+    mocks.retryEnglishCoachQuizGrade.mockImplementationOnce(async () => ({
+      questionId: 'q-open',
+      correct: true,
+      status: 'graded',
+      countedInScore: true,
+      retryable: false,
+      feedback: '回答正确。',
+      evidence: { blockIndex: 0, quote: 'The launch was postponed for a safety review.' },
+      explanation: '原文提到 safety review。',
+      quiz: gradedQuiz
+    }));
+    mountView({ tab: 'listening' });
+    await vi.waitFor(() => expect(document.querySelector('.quiz-open-field textarea')).not.toBeNull());
+    setTextarea(document.querySelector<HTMLTextAreaElement>('.quiz-open-field textarea')!, 'a');
+    click(button(document, '提交答案'));
+    await vi.waitFor(() => expect(mocks.submitEnglishCoachQuizAnswer).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(text()).toContain('待判'));
+    expect(text()).toContain('判题结果暂不可用，本题保留为待判。');
+    expect(text()).toContain('已判 0 / 1 · 答对 0 · 待判 1');
+    expect(text()).not.toContain('回答正确');
+
+    click(button(document, '重新判题'));
+    await vi.waitFor(() => expect(mocks.retryEnglishCoachQuizGrade).toHaveBeenCalledTimes(1));
+    const retryCall = mocks.retryEnglishCoachQuizGrade.mock.calls[0];
+    expect(retryCall[0]).toBe(seeded.session.id);
+    expect(retryCall[1]).toBe('q-open');
+    expect(retryCall[2]).toEqual(
+      expect.objectContaining({ expectedTaskId: seeded.activeTask!.id, expectedMaterialId: seeded.material!.id, expectedQuizId: 'quiz-p' })
+    );
+    await vi.waitFor(() => expect(text()).toContain('回答正确'));
+    expect(text()).toContain('已判 1 / 1 · 答对 1');
+    expect(text()).not.toContain('待判');
+  });
+
+  it('shows partial quiz success with a retry action instead of silently shortening (A4)', async () => {
+    const seeded = addSession({
+      title: '部分成功',
+      mode: 'listening',
+      material: { title: 'Passage', text: 'First line.\nThe launch was postponed for a safety review.' }
+    });
+    const callbacks: Array<{ onEnd?: () => void }> = [];
+    mocks.readAloud.mockImplementation((_blocks: unknown, _start: number, cb: { onEnd?: () => void }) => {
+      callbacks.push(cb);
+      return { stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: false } as unknown as ReadAloudController;
+    });
+    const partialQuiz: EnglishCoachQuizState = {
+      id: 'quiz-partial',
+      materialId: seeded.material!.id,
+      examStyle: 'cet6',
+      delivery: 'one_by_one',
+      currentIndex: 0,
+      requestedCount: 4,
+      actualCount: 1,
+      missingCount: 3,
+      partial: true,
+      rejectedQuestionCount: 3,
+      warning: '请求 4 题，仅 1 题通过题型与原文证据校验（缺少 3 题，部分成功），可重试补齐。',
+      questions: [
+        {
+          id: 'q-1',
+          index: 1,
+          kind: 'choice',
+          stem: 'Why was the launch postponed?',
+          options: ['A. Funding', 'B. Safety review', 'C. Market shift', 'D. Staff shortage'],
+          attempts: [],
+          status: 'unanswered'
+        }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    };
+    mocks.generateEnglishCoachQuiz.mockResolvedValueOnce(partialQuiz);
+    mountView({ tab: 'listening' });
+    await vi.waitFor(() => expect(document.querySelector('.listen-workbench')).not.toBeNull());
+    click(button(document, '播放整段'));
+    flushSync();
+    callbacks[0]?.onEnd?.();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('听完了，要做几道题检验一下吗'));
+    click(button(document, '六级风格'));
+    await vi.waitFor(() => expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(text()).toContain('请求 4 题，仅 1 题通过题型与原文证据校验'));
+    expect(text()).toContain('Why was the launch postponed?');
+    expect(button(document, '重新出题')).toBeTruthy();
+    click(button(document, '重新出题'));
+    await vi.waitFor(() => expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledTimes(2));
+  });
+
+  it('records the actual listened range, keeps it across a single-sentence replay, passes it to quiz/context, and clears on material switch (A5)', async () => {
+    const seeded = addSession({
+      title: '听力范围',
+      mode: 'listening',
+      material: {
+        title: 'Long talk',
+        text: 'PRIVATE FIRST goes here.\nSecond paragraph sentence one. Second paragraph sentence two.\nThird paragraph sentence.'
+      }
+    });
+    const state = requireState(seeded.session.id);
+    const matB = materialFromInput(
+      nextId('material'),
+      seeded.session.id,
+      { title: '新素材', text: 'New first block.\nNew second block.' },
+      stamp()
+    );
+    state.materials.push(matB);
+    const callbacks: Array<{ onEnd?: () => void }> = [];
+    mocks.readAloud.mockImplementation((_blocks: unknown, _start: number, cb: { onEnd?: () => void }) => {
+      callbacks.push(cb);
+      return { stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: false } as unknown as ReadAloudController;
+    });
+    mocks.sendEnglishCoachMessage.mockImplementationOnce(async (sessionId: string, text: string) => {
+      const base = await defaultSend(sessionId, text);
+      return { ...base, playbackCommand: { action: 'play', startBlock: 1, endBlock: 2 }, effect: 'read' };
+    });
+    const quizA: EnglishCoachQuizState = {
+      id: 'quiz-scope',
+      materialId: seeded.material!.id,
+      examStyle: 'cet6',
+      delivery: 'one_by_one',
+      currentIndex: 0,
+      blockRange: { startBlock: 1, endBlock: 2 },
+      requestedCount: 4,
+      actualCount: 4,
+      missingCount: 0,
+      partial: false,
+      questions: [
+        {
+          id: 'q-scope',
+          index: 1,
+          kind: 'choice',
+          stem: 'Scope question?',
+          options: ['A. one', 'B. two', 'C. three', 'D. four'],
+          attempts: [],
+          status: 'unanswered'
+        }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    };
+    mocks.generateEnglishCoachQuiz.mockImplementation(async (_sid: string, opts: unknown) => {
+      const call = opts as { blockRange?: { startBlock: number; endBlock: number } };
+      const quiz = structuredClone(quizA);
+      if (call?.blockRange) quiz.blockRange = call.blockRange;
+      state.tasks[0].quiz = quiz;
+      return quiz;
+    });
+    mountView({ tab: 'listening' });
+    await vi.waitFor(() => expect(document.querySelector('.listen-workbench')).not.toBeNull());
+    const composer = () => document.querySelector<HTMLTextAreaElement>('.coach-composer-wrap textarea')!;
+    const sendBtn = () => button(document.querySelector('.coach-composer-wrap')!, '发送');
+    setTextarea(composer(), '只听最后两段');
+    click(sendBtn());
+    await vi.waitFor(() =>
+      expect(mocks.recordEnglishCoachPlaybackRange).toHaveBeenCalledWith(
+        seeded.session.id,
+        expect.objectContaining({
+          materialId: seeded.material!.id,
+          startBlock: 1,
+          endBlock: 2,
+          isSentenceReplay: false
+        })
+      )
+    );
+    expect((mocks.readAloud.mock.calls[0] as unknown[])[0]).toEqual([
+      { type: 'p', text: 'Second paragraph sentence one.' },
+      { type: 'p', text: 'Second paragraph sentence two.' },
+      { type: 'p', text: 'Third paragraph sentence.' }
+    ]);
+    callbacks[0]?.onEnd?.();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('本次听力范围：第 2–3 段'));
+
+    click(button(document, '显示文字对照'));
+    const sentenceBtn = document.querySelector<HTMLButtonElement>('.listen-row[data-block-index="2"] .sentence-btn');
+    expect(sentenceBtn).not.toBeNull();
+    sentenceBtn!.click();
+    flushSync();
+    await vi.waitFor(() =>
+      expect(mocks.recordEnglishCoachPlaybackRange).toHaveBeenCalledWith(
+        seeded.session.id,
+        expect.objectContaining({
+          materialId: seeded.material!.id,
+          startBlock: 2,
+          endBlock: 2,
+          sentenceIndex: 0,
+          isSentenceReplay: true
+        })
+      )
+    );
+    expect(text()).toContain('本次听力范围：第 2–3 段');
+
+    click(button(document, '六级风格'));
+    await vi.waitFor(() =>
+      expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledWith(
+        seeded.session.id,
+        expect.objectContaining({
+          examStyle: 'cet6',
+          blockRange: { startBlock: 1, endBlock: 2 },
+          expectedTaskId: seeded.activeTask!.id,
+          expectedMaterialId: seeded.material!.id
+        })
+      )
+    );
+    await vi.waitFor(() => expect(text()).toContain('Scope question?'));
+
+    setTextarea(composer(), '解释一下第一题');
+    click(sendBtn());
+    await vi.waitFor(() => expect(mocks.sendEnglishCoachMessage).toHaveBeenCalledTimes(2));
+    const lastSend = mocks.sendEnglishCoachMessage.mock.calls.at(-1)!;
+    expect(lastSend[2]).toEqual(
+      expect.objectContaining({
+        playback: expect.objectContaining({ range: { startBlock: 1, endBlock: 2 } })
+      })
+    );
+
+    click(button(document, '换素材'));
+    await vi.waitFor(() => expect(document.querySelector('.session-materials')).not.toBeNull());
+    const switchButtons = [...document.querySelectorAll<HTMLButtonElement>('.session-materials button')];
+    const switchB = switchButtons.find((node) => node.textContent?.includes('切回这一版'));
+    expect(switchB).toBeTruthy();
+    switchB!.click();
+    await vi.waitFor(() => expect(mocks.setEnglishCoachMaterial).toHaveBeenCalledWith(seeded.session.id, matB.id));
+    await vi.waitFor(() => expect(text()).toContain('新素材'));
+    expect(text()).not.toContain('Scope question?');
+
+    callbacks.length = 0;
+    click(button(document, '播放整段'));
+    flushSync();
+    expect((mocks.readAloud.mock.calls.at(-1) as unknown[])[0]).toEqual([
+      { type: 'p', text: 'New first block.' },
+      { type: 'p', text: 'New second block.' }
+    ]);
+    callbacks[0]?.onEnd?.();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('本次听力范围：第 1–2 段'));
+    click(button(document, '四级风格'));
+    await vi.waitFor(() => expect(mocks.generateEnglishCoachQuiz).toHaveBeenCalledTimes(2));
+    const secondQuizCall = mocks.generateEnglishCoachQuiz.mock.calls[1];
+    expect(secondQuizCall[1]).toEqual(
+      expect.objectContaining({
+        examStyle: 'cet4',
+        blockRange: { startBlock: 0, endBlock: 1 },
+        expectedMaterialId: matB.id
+      })
+    );
   });
 });

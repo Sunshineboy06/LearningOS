@@ -1,3 +1,4 @@
+mod study_browser;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
@@ -625,6 +626,7 @@ fn summon_companion(app: &AppHandle) {
 
 pub fn run() {
     let builder = tauri::Builder::default()
+        .manage(study_browser::Browser::default())
         .on_permission_request(|_, kind| match kind {
             // The local app only renders Learning OS itself; microphone is requested by the
             // explicit voice-to-text button in input boxes.
@@ -701,6 +703,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            study_browser::study_browser_call,
             get_desktop_config,
             open_book_browser,
             read_dropped_file,
@@ -714,6 +717,7 @@ pub fn run() {
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             let state = app_handle.state::<DesktopState>();
+            app_handle.state::<study_browser::Browser>().close();
             stop_sidecars(&state);
         }
     });

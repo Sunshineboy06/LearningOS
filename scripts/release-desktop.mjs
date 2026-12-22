@@ -20,13 +20,26 @@
 //   --out-dir <dir>         output directory (default: release/desktop)
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_CONFIG = join(ROOT, 'src-tauri', 'tauri.conf.json');
 const DEFAULT_BUNDLE_DIR = join(ROOT, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
 const DEFAULT_OUT_DIR = join(ROOT, 'release', 'desktop');
+const DEFAULT_SECRET_SCAN_DIRS = [
+  join(ROOT, 'dist-beta'),
+  join(ROOT, 'dist-prod'),
+  join(ROOT, 'dist')
+];
+// 30+ character `sk-...` tokens are real API-key shaped; short test strings and unrelated
+// words are not matched (boundary before `sk-` avoids tokens like `task_prompts`).
+const BUNDLED_SECRET_RE = /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{27,}/g;
+const BINARY_EXTENSIONS = new Set([
+  '.woff', '.woff2', '.ttf', '.otf', '.eot', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico',
+  '.pdf', '.wasm', '.onnx', '.bin', '.mp3', '.wav', '.ogg', '.m4a', '.zip', '.gz', '.br', '.exe'
+]);
+const MAX_SCAN_FILE_BYTES = 8 * 1024 * 1024;
 
 export function parseArgs(argv) {
   const opts = {};
@@ -89,6 +102,74 @@ export function findInstallerArtifacts(bundleDir, version) {
   return { installerPath, sigPath, installerName };
 }
 
+export function redactBundledSecret(secret) {
+  const length = String(secret ?? '').length;
+  return `sk-***（已脱敏，长度 ${length}）`;
+}
+
+function walkScanFiles(dir) {
+  const out = [];
+  const pending = [dir];
+  while (pending.length) {
+    const current = pending.pop();
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) pending.push(full);
+      else if (entry.isFile()) out.push(full);
+    }
+  }
+  return out;
+}
+
+export function scanBundledSecrets(dir) {
+  const root = resolve(dir);
+  if (!existsSync(root)) return { dir: root, exists: false, filesScanned: 0, hits: [] };
+  const hits = [];
+  let filesScanned = 0;
+  for (const file of walkScanFiles(root)) {
+    if (BINARY_EXTENSIONS.has(extname(file).toLowerCase())) continue;
+    if (statSync(file).size > MAX_SCAN_FILE_BYTES) continue;
+    const text = readFileSync(file, 'utf8');
+    filesScanned++;
+    const re = new RegExp(BUNDLED_SECRET_RE.source, 'g');
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      const line = text.slice(0, match.index).split('\n').length;
+      hits.push({
+        file: relative(root, file).replace(/\\/g, '/'),
+        line,
+        length: match[0].length,
+        redacted: redactBundledSecret(match[0])
+      });
+    }
+  }
+  return { dir: root, exists: true, filesScanned, hits };
+}
+
+export function formatSecretScanSummary(result) {
+  const status = !result.exists
+    ? '目录不存在，跳过'
+    : result.hits.length === 0
+      ? `扫描 ${result.filesScanned} 个文件，命中 0`
+      : `扫描 ${result.filesScanned} 个文件，命中 ${result.hits.length} 处疑似内联密钥`;
+  const lines = [`${result.dir}：${status}`];
+  for (const hit of result.hits) lines.push(`  - ${hit.file}:${hit.line} ${hit.redacted}`);
+  return lines.join('\n');
+}
+
+export function assertNoBundledSecrets(dirs = DEFAULT_SECRET_SCAN_DIRS) {
+  const results = dirs.map((dir) => scanBundledSecrets(dir));
+  const totalHits = results.reduce((sum, item) => sum + item.hits.length, 0);
+  if (totalHits > 0) {
+    const details = results
+      .filter((item) => item.hits.length > 0)
+      .map(formatSecretScanSummary)
+      .join('\n');
+    throw new Error(`构建产物中发现疑似内联 API 密钥（已脱敏），发布已中止：\n${details}`);
+  }
+  return results;
+}
+
 export function buildLatestJson({ version, notes, pubDate, signature, url, backupUrl, size, sha256 }) {
   return {
     version,
@@ -108,6 +189,8 @@ export function buildLatestJson({ version, notes, pubDate, signature, url, backu
 
 export function releaseDesktop(options = {}) {
   const opts = options;
+  const scanDirs = opts.scanDirs ?? DEFAULT_SECRET_SCAN_DIRS;
+  const secretScan = assertNoBundledSecrets(scanDirs);
   const configPath = resolve(opts.config ?? DEFAULT_CONFIG);
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
   const version = opts.version ?? config.version;
@@ -160,13 +243,21 @@ export function releaseDesktop(options = {}) {
     ...(backupUrl ? { backupUrl } : {}),
     size,
     sha256,
-    signatureLength: signature.length
+    signatureLength: signature.length,
+    secretScan
   };
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   try {
+    if (opts['scan-only']) {
+      const dirs = opts['scan-dir'] ? [resolve(opts['scan-dir'])] : DEFAULT_SECRET_SCAN_DIRS;
+      const results = dirs.map((dir) => scanBundledSecrets(dir));
+      console.log(results.map(formatSecretScanSummary).join('\n'));
+      if (results.some((item) => item.hits.length > 0)) process.exitCode = 1;
+      return;
+    }
     const result = releaseDesktop({
       config: opts.config,
       version: opts.version,
@@ -177,7 +268,8 @@ function main() {
       primaryBaseUrl: opts['primary-base-url'],
       notes: opts.notes,
       notesFile: opts['notes-file'],
-      pubDate: opts['pub-date']
+      pubDate: opts['pub-date'],
+      ...(opts['scan-dir'] ? { scanDirs: [resolve(opts['scan-dir'])] } : {})
     });
     console.log(`已生成桌面更新文件（${result.version}）`);
     console.log(`  安装包：${basename(result.outputName)}（${result.size} 字节）`);

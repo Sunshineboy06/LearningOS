@@ -31,6 +31,8 @@ export type MaterialRole = 'english-reading' | 'course-material';
 export type ArticleReadability = 'ok' | 'missing-original';
 
 export interface Article {
+  readingNamespace?: ReadingNamespace;
+  dailyPush?: Omit<BookshelfItem, "articleId">;
   role?: MaterialRole;
   roleOverride?: MaterialRole;
   readability?: ArticleReadability;
@@ -75,7 +77,7 @@ export interface Article {
 
 export type ArticleSummary = Omit<Article, 'blocks'>;
 
-export type NewArticle = Pick<Article, 'title' | 'kind' | 'blocks'> &
+export type NewArticle = Pick<Article, 'title' | 'kind' | 'blocks'> & Partial<Pick<Article, 'readingNamespace' | 'dailyPush'>> &
   Partial<
     Pick<
       Article,
@@ -738,23 +740,114 @@ export type StudyTool =
   | 'outline'
   | 'exam_overview'
   | 'drill'
-  | 'questions';
+  | 'questions'
+  | 'search_notes'
+  | 'handoff_english_coach'
+  | 'create_study_plan'
+  | 'web_browse';
+
+export type StudyPlanMutationTool = 'update_study_plan' | 'cancel_study_plan';
+export type AgentStudyTool = StudyTool | StudyPlanMutationTool;
+
+export interface StudyReturnContext {
+  route?: string;
+  spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  articleId?: string;
+  sessionId?: string;
+  label?: string;
+}
+
+export interface StudyEvidenceRef {
+  kind: 'note' | 'article' | 'lesson' | 'inquiry' | 'web_page';
+  id: string;
+  label: string;
+  spaceId?: string;
+  page?: number;
+  /** Sanitized source URL (no query string, hash, or credentials). */
+  source?: string;
+}
 
 export type StudyResult =
   | { kind: 'note' | 'card' | 'outline'; id: string; label: string }
   | { kind: 'practice'; planId: string; questionIds: string[]; label: string }
-  | { kind: 'evidence'; count: number; label: string };
+  | { kind: 'evidence'; count: number; label: string; refs?: StudyEvidenceRef[] }
+  | {
+      kind: 'coach_handoff';
+      id: string;
+      sessionId: string;
+      taskId?: string;
+      materialId: string;
+      mode: EnglishCoachMode;
+      label: string;
+      returnContext?: StudyReturnContext;
+    }
+  | {
+      kind: 'study_task';
+      id: string;
+      spaceId: string;
+      dueDate?: string | null;
+      action?: 'created' | 'updated' | 'cancelled';
+      label: string;
+      returnContext?: StudyReturnContext;
+    }
+  | {
+      kind: 'web_excerpt';
+      id: string;
+      pageId: string;
+      handle: string;
+      domain: string;
+      source: string;
+      text: string;
+      label: string;
+    };
+
+export interface AgentTokenUsage {
+  known: boolean;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+}
+
+export interface AgentTurnMetricsSummary {
+  firstOutputMs?: number;
+  totalMs: number;
+  modelCalls: number;
+  toolCalls: number;
+  succeededTools: number;
+  failedTools: number;
+  cancelledTools: number;
+  usage: AgentTokenUsage;
+}
+
+export interface AgentTurnMetrics extends AgentTurnMetricsSummary {
+  sessionId: string;
+  simulated?: boolean;
+  contextCompressed?: boolean;
+}
+
+export interface AgentHostCapabilities {
+  aiConfigured: boolean;
+  localDataService: boolean;
+  pronunciationScoring: boolean;
+  controlledBrowser: { available: boolean; message: string };
+  studyTools: StudyTool[];
+  planTools?: StudyPlanMutationTool[];
+}
 
 export type StudyToolEvent =
-  | { callId: string; tool: StudyTool; state: 'running' }
-  | { callId: string; tool: StudyTool; state: 'done'; result: StudyResult }
-  | { callId: string; tool: StudyTool; state: 'failed' | 'cancelled'; message: string };
+  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'running' }
+  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'done'; result: StudyResult }
+  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'failed' | 'cancelled'; message: string };
 
 export interface ChatMessage {
   /** Version created by this reply, resolved only within the active exam. */
   examSheetId?: string;
   /** Persisted structured study results produced by host-executed tools in this turn. */
   studyResults?: StudyResult[];
+  /** Lightweight numeric telemetry for this turn (never prompts, excerpts, or secrets). */
+  turnMetrics?: AgentTurnMetricsSummary;
   id: string;
   sessionId: string;
   role: 'user' | 'assistant';
@@ -1845,6 +1938,10 @@ export interface WritingAttempt {
   id: string;
   kind: WritingTaskKind;
   level: 'cet4' | 'cet6';
+  /** Extended practice level when not strictly CET-4/CET-6 (e.g. ielts / toefl / general). */
+  band?: EnglishCoachLevel;
+  /** Extended style (e.g. free_writing for emails/general essays instead of CET templates). */
+  taskStyle?: 'cet_writing' | 'zh_to_en' | 'free_writing';
   prompt: string;
   /** For zh_to_en: the Chinese source. */
   source?: string;
@@ -2033,6 +2130,96 @@ export interface VocabGoalState {
   goals: VocabGoal[];
 }
 
+// ---------- dictionary learner extensions (on-demand shards under public/dict/ext/) ----------
+
+export interface DictPronunciationVariant {
+  pos: string;
+  ipa: string;
+  note?: string;
+}
+
+export interface DictCollocation {
+  phrase: string;
+  meaning: string;
+  pos?: string;
+  note?: string;
+}
+
+export interface DictExample {
+  en: string;
+  zh: string;
+  source: 'original' | 'exam';
+  sensePos?: string;
+}
+
+export interface DictSecondarySense {
+  pos: string;
+  meaning: string;
+  cue?: string;
+  example?: { en: string; zh: string };
+}
+
+export interface DictConfusableItem {
+  word: string;
+  diff: string;
+}
+
+export interface DictDerivation {
+  word: string;
+  pos?: string;
+  relation: string;
+  meaning?: string;
+}
+
+export interface DictAnomalyInfo {
+  kind: 'fragment' | 'abbreviation' | 'prefix' | 'misspelling' | 'case-collision';
+  note: string;
+  suggestedHeadword?: string;
+}
+
+export interface DictLearnerExtension {
+  word: string;
+  pronunciations?: DictPronunciationVariant[];
+  collocations?: DictCollocation[];
+  examples?: DictExample[];
+  secondarySenses?: DictSecondarySense[];
+  confusables?: DictConfusableItem[];
+  derivations?: DictDerivation[];
+  anomaly?: DictAnomalyInfo;
+}
+
+export interface DictContextMatch {
+  senseIndex: number;
+  sense: Sense;
+  matchedCollocation?: DictCollocation;
+  matchedPronunciation?: DictPronunciationVariant;
+  reason: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface RichLookupOptions {
+  sentence?: string;
+  includeExtension?: boolean;
+  includeAiContext?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface RichLookupResult extends LookupResult {
+  extension: DictLearnerExtension | null;
+  contextMatch: DictContextMatch | null;
+  aiContext?: ContextMeaning;
+}
+
+export interface DictLearnerExtMeta {
+  version: string;
+  buildDate: string;
+  entryCount: number;
+  totalBytes: number;
+  largestShardBytes: number;
+  shardHashes: Record<string, string>;
+  coverage?: Record<string, number>;
+}
+
 // ---------- English Coach (英语「练」) ----------
 
 export type EnglishCoachMode = 'listening' | 'speaking' | 'writing' | 'translation' | 'expressions';
@@ -2040,6 +2227,24 @@ export type EnglishCoachMode = 'listening' | 'speaking' | 'writing' | 'translati
 export type EnglishCoachMaterialSource = 'reading' | 'text' | 'generated' | 'attempt';
 
 export type EnglishCoachTaskStatus = 'active' | 'paused' | 'done';
+
+export type EnglishCoachLevel = 'cet4' | 'cet6' | 'ielts' | 'toefl' | 'kaoyan' | 'b1' | 'b2' | 'c1' | 'general';
+
+export type EnglishCoachMaterialLanguage = 'en' | 'zh' | 'bilingual';
+
+export type EnglishCoachLengthHint = 'short' | 'medium' | 'long';
+
+export interface EnglishCoachMaterialSpec {
+  topic: string;
+  kind: string;
+  language?: EnglishCoachMaterialLanguage;
+  level?: EnglishCoachLevel;
+  lengthHint?: EnglishCoachLengthHint;
+  mode?: EnglishCoachMode;
+  speakers?: string[];
+  raw?: string;
+  basedOnMaterialId?: string;
+}
 
 export interface EnglishCoachMaterial {
   id: string;
@@ -2051,6 +2256,16 @@ export interface EnglishCoachMaterial {
   sourceBlockIndex?: number;
   selection?: string;
   blocks: Block[];
+  language?: EnglishCoachMaterialLanguage;
+  genre?: string;
+  level?: EnglishCoachLevel;
+  lengthHint?: EnglishCoachLengthHint;
+  parentMaterialId?: string;
+  versionLabel?: string;
+  version?: number;
+  speakers?: string[];
+  truncated?: boolean;
+  range?: { startBlock: number; endBlock: number };
   createdAt: number;
 }
 
@@ -2061,15 +2276,163 @@ export interface EnglishCoachDraft {
   content: string;
   cursor?: number;
   scrollTop?: number;
+  materialId?: string | null;
+  taskId?: string;
+  level?: EnglishCoachLevel;
+  version?: number;
+  selectionEnd?: number;
+  legacy?: boolean;
   updatedAt: number;
 }
+
+export interface EnglishCoachToolTrace {
+  tool: string;
+  ok: boolean;
+  summary: string;
+  rejectedReason?: string;
+}
+
+export interface EnglishCoachQuizEvidence {
+  blockIndex: number;
+  quote: string;
+  sentenceIndex?: number;
+  charStart?: number;
+  charEnd?: number;
+  verified?: boolean;
+}
+
+export interface EnglishCoachQuizAttempt {
+  answer: string;
+  correct: boolean;
+  feedback: string;
+  status?: 'graded' | 'pending_grade';
+  countedInScore?: boolean;
+  retried?: boolean;
+  createdAt: number;
+}
+
+export interface EnglishCoachQuizQuestion {
+  id: string;
+  index: number;
+  kind: 'choice' | 'open';
+  stem: string;
+  options?: string[];
+  /** Stored internally for local/AI grading; hidden from UI until revealed. */
+  answer?: string;
+  hint?: string;
+  explanation?: string;
+  evidence?: EnglishCoachQuizEvidence;
+  attempts: EnglishCoachQuizAttempt[];
+  status: 'unanswered' | 'hinted' | 'correct' | 'incorrect' | 'pending_grade';
+  gradeStatus?: 'graded' | 'pending_grade';
+  gradeError?: string;
+  countedInScore?: boolean;
+  revealed?: boolean;
+}
+
+export interface EnglishCoachQuizState {
+  id: string;
+  materialId: string;
+  examStyle: 'cet4' | 'cet6' | 'free';
+  delivery: 'one_by_one' | 'all';
+  currentIndex: number;
+  blockRange?: { startBlock: number; endBlock: number };
+  requestedCount?: number;
+  actualCount?: number;
+  missingCount?: number;
+  partial?: boolean;
+  rejectedQuestionCount?: number;
+  warning?: string;
+  gradedCount?: number;
+  correctCount?: number;
+  pendingGradeCount?: number;
+  stale?: boolean;
+  identity?: EnglishCoachAsyncIdentity;
+  questions: EnglishCoachQuizQuestion[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface EnglishCoachPronunciationSummary {
+  blockIndex: number;
+  targetText: string;
+  totalScore: number;
+  accuracy?: number;
+  fluency?: number;
+  prosodic?: number;
+  omittedWords: string[];
+  weakWords: { word: string; score: number; weakPhones: string[] }[];
+  deltaTotal?: number;
+  improvedWords?: string[];
+  createdAt: number;
+}
+
+export interface EnglishCoachPracticeTarget {
+  kind: 'pronunciation' | 'expression' | 'translation' | 'writing';
+  title: string;
+  targetText: string;
+  focusWords?: string[];
+  blockIndex?: number;
+  expressionId?: string;
+}
+
+export type EnglishCoachMessageCard =
+  | { kind: 'quiz'; quiz: EnglishCoachQuizState }
+  | {
+      kind: 'quiz_grade';
+      quizId?: string;
+      materialId?: string;
+      questionId: string;
+      correct: boolean;
+      feedback: string;
+      status?: 'graded' | 'pending_grade';
+      countedInScore?: boolean;
+      retryable?: boolean;
+      evidence?: EnglishCoachQuizEvidence;
+    }
+  | { kind: 'pronunciation'; analysis: EnglishCoachPronunciationAnalysis }
+  | { kind: 'writing_feedback'; attempt?: WritingAttempt; hintOnly: boolean; summary: string }
+  | { kind: 'expression_practice'; expressions: Expression[]; promptText: string }
+  | { kind: 'profile'; profile: EnglishCoachEvidenceProfile }
+  | { kind: 'lookup'; lookup: RichLookupResult };
 
 export interface EnglishCoachMessage {
   id: string;
   sessionId: string;
   role: 'user' | 'coach';
   content: string;
+  toolCalls?: EnglishCoachToolTrace[];
+  card?: EnglishCoachMessageCard;
   createdAt: number;
+}
+
+export interface EnglishCoachAsyncIdentity {
+  sessionId: string;
+  taskId: string | null;
+  materialId: string | null;
+  materialVersion: number | null;
+  taskStateVersion: number | null;
+  quizId: string | null;
+}
+
+export interface EnglishCoachPlaybackScope {
+  materialId: string;
+  startBlock: number;
+  endBlock: number;
+  replayBlockIndex?: number;
+  replaySentenceIndex?: number;
+  source: 'played' | 'manual' | 'command';
+  updatedAt: number;
+}
+
+export interface RecordEnglishCoachPlaybackRangeInput {
+  taskId?: string;
+  materialId: string;
+  startBlock: number;
+  endBlock: number;
+  sentenceIndex?: number;
+  isSentenceReplay?: boolean;
+  source?: 'played' | 'manual' | 'command';
 }
 
 export interface EnglishCoachTask {
@@ -2080,8 +2443,43 @@ export interface EnglishCoachTask {
   materialId: string | null;
   blockIndex?: number;
   selection?: string;
+  level?: EnglishCoachLevel;
+  focusRange?: { startBlock: number; endBlock: number };
+  playbackScope?: EnglishCoachPlaybackScope;
+  stateVersion?: number;
+  quiz?: EnglishCoachQuizState;
+  lastWritingAttemptId?: string;
+  lastPronunciation?: EnglishCoachPronunciationSummary;
+  practiceTarget?: EnglishCoachPracticeTarget;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface EnglishCoachPreferences {
+  declineRecording?: boolean;
+  preferredLevel?: EnglishCoachLevel;
+  allowPersonalization?: boolean;
+  allowSaveEvidence?: boolean;
+}
+
+export interface EnglishCoachPendingAction {
+  id: string;
+  sessionId?: string;
+  taskId?: string | null;
+  materialId?: string | null;
+  contentHash?: string;
+  expiresAt?: number;
+  status?: 'pending' | 'approved' | 'rejected' | 'expired' | 'tampered';
+  kind: 'save_expression' | 'replace_draft' | 'record_skill_evidence';
+  title: string;
+  description: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
+}
+
+export interface EnglishCoachConfirmActionOptions {
+  expectedContentHash?: string;
+  expectedText?: string;
 }
 
 export interface EnglishCoachSession {
@@ -2089,6 +2487,10 @@ export interface EnglishCoachSession {
   title: string;
   mode: EnglishCoachMode;
   activeTaskId: string | null;
+  preferences?: EnglishCoachPreferences;
+  lastGenerationSpec?: EnglishCoachMaterialSpec;
+  pendingActions?: EnglishCoachPendingAction[];
+  turnSeq?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -2100,6 +2502,8 @@ export interface EnglishCoachSessionDetail {
   material: EnglishCoachMaterial | null;
   materials: EnglishCoachMaterial[];
   draft: EnglishCoachDraft | null;
+  drafts?: EnglishCoachDraft[];
+  unassignedDrafts?: EnglishCoachDraft[];
   messages: EnglishCoachMessage[];
 }
 
@@ -2117,6 +2521,42 @@ export interface NewEnglishCoachMaterialInput {
   sourceTitle?: string;
   sourceBlockIndex?: number;
   selection?: string;
+  language?: EnglishCoachMaterialLanguage;
+  genre?: string;
+  level?: EnglishCoachLevel;
+  lengthHint?: EnglishCoachLengthHint;
+  parentMaterialId?: string;
+  versionLabel?: string;
+  speakers?: string[];
+  truncated?: boolean;
+  range?: { startBlock: number; endBlock: number };
+}
+
+export interface EnglishCoachTurnContext {
+  onIceEvent?: (event:IceStreamEvent)=>void;
+  taskId: string;
+  materialId: string | null;
+  focus?:
+    | { source: 'material'; blockIndex: number; start?: number; end?: number }
+    | { source: 'draft'; start: number; end: number; updatedAt?: number; version?: number };
+  playback?: {
+    blockIndex: number;
+    playing: boolean;
+    sentenceIndex?: number;
+    range?: { startBlock: number; endBlock: number };
+  };
+  pronunciation?: PronunciationResult;
+  latestGradeAttemptId?: string;
+  signal?: AbortSignal;
+  onDelta?: (delta: string, full: string) => void;
+  entry?: 'home' | 'workspace';
+}
+
+export interface EnglishCoachPlaybackCommand {
+  action: 'play' | 'replay' | 'pause' | 'stop';
+  startBlock?: number;
+  endBlock?: number;
+  sentenceIndex?: number;
 }
 
 export interface EnglishCoachTurnResult {
@@ -2124,6 +2564,142 @@ export interface EnglishCoachTurnResult {
   reply: string;
   effect?: 'read' | 'stop-reading' | 'record';
   clarify?: string[];
+  playbackCommand?: EnglishCoachPlaybackCommand;
+  toolCalls?: EnglishCoachToolTrace[];
+  card?: EnglishCoachMessageCard;
+  pendingAction?: EnglishCoachPendingAction;
+  stale?: boolean;
+  degradedReason?: 'no-ai' | 'ai-error' | 'timeout' | 'invalid-action' | 'prompt-injection';
+}
+
+export interface EnglishCoachDraftOptions {
+  materialId?: string | null;
+  taskId?: string;
+  level?: EnglishCoachLevel;
+  selectionEnd?: number;
+  expectedVersion?: number;
+}
+
+export interface EnglishCoachDraftQuery {
+  materialId?: string | null;
+  taskId?: string;
+}
+
+export interface SwitchEnglishCoachModeOptions {
+  materialId?: string;
+  taskId?: string;
+  strategy?: 'carry' | 'resume';
+}
+
+export interface EnglishCoachTaskConfigPatch {
+  taskId?: string;
+  level?: EnglishCoachLevel;
+  focusRange?: { startBlock: number; endBlock: number } | null;
+  practiceTarget?: EnglishCoachPracticeTarget | null;
+}
+
+export interface RecordPronunciationInput {
+  blockIndex: number;
+  targetText: string;
+  result: PronunciationResult;
+}
+
+export interface EnglishCoachPronunciationAnalysis {
+  summary: EnglishCoachPronunciationSummary;
+  guidance: string;
+  practiceTarget: EnglishCoachPracticeTarget;
+}
+
+export interface EnglishCoachQuizOptions {
+  examStyle?: 'cet4' | 'cet6' | 'free';
+  count?: number;
+  delivery?: 'one_by_one' | 'all';
+  blockRange?: { startBlock: number; endBlock: number };
+  expectedTaskId?: string;
+  expectedMaterialId?: string | null;
+  expectedMaterialVersion?: number;
+  signal?: AbortSignal;
+}
+
+export interface EnglishCoachQuizActionOptions {
+  expectedTaskId?: string;
+  expectedMaterialId?: string | null;
+  expectedMaterialVersion?: number;
+  expectedQuizId?: string;
+  signal?: AbortSignal;
+}
+
+export interface EnglishCoachQuizHintResult {
+  questionId: string;
+  hint: string;
+  quiz: EnglishCoachQuizState;
+  stale?: boolean;
+  identity?: EnglishCoachAsyncIdentity;
+}
+
+export interface EnglishCoachQuizGradeResult {
+  questionId: string;
+  correct: boolean;
+  feedback: string;
+  status?: 'graded' | 'pending_grade';
+  countedInScore?: boolean;
+  retryable?: boolean;
+  stale?: boolean;
+  identity?: EnglishCoachAsyncIdentity;
+  evidence?: EnglishCoachQuizEvidence;
+  explanation?: string;
+  nextQuestionIndex?: number;
+  quiz: EnglishCoachQuizState;
+}
+
+export interface EnglishCoachDraftGradeOptions {
+  level?: EnglishCoachLevel;
+  kind?: 'cet_writing' | 'zh_to_en' | 'free_writing';
+  hintOnly?: boolean;
+  expectedTaskId?: string;
+  expectedMaterialId?: string | null;
+  expectedMaterialVersion?: number;
+  signal?: AbortSignal;
+}
+
+export interface EnglishCoachDraftGradeResult {
+  hintOnly: boolean;
+  summary: string;
+  attempt?: WritingAttempt;
+  suggestions?: string[];
+  stale?: boolean;
+  identity?: EnglishCoachAsyncIdentity;
+  detail: EnglishCoachSessionDetail;
+}
+
+export interface EnglishCoachEvidenceItem {
+  source: 'reading' | 'words' | 'writing' | 'expressions' | 'speaking' | 'skills';
+  summary: string;
+  count?: number;
+  timestamp?: number;
+}
+
+export interface EnglishCoachEvidenceProfile {
+  insufficientEvidence: boolean;
+  preferredLevel: EnglishCoachLevel;
+  recentArticles: { id: string; title: string }[];
+  recentSavedWords: string[];
+  savedExpressionCount: number;
+  writingAttempts: number;
+  recurringErrors: { kind: WritingIssueKind; pattern: string; count: number }[];
+  latestPronunciation?: EnglishCoachPronunciationSummary;
+  evidence: EnglishCoachEvidenceItem[];
+  recommendations: { title: string; reason: string; mode: EnglishCoachMode }[];
+}
+
+export interface EnglishCoachActionResult {
+  approved: boolean;
+  applied: boolean;
+  proposalId?: string;
+  reason?: 'approved' | 'rejected' | 'expired' | 'tampered' | 'session_mismatch' | 'already_handled' | 'not_found';
+  expressionId?: string;
+  message: string;
+  detail: EnglishCoachSessionDetail;
 }
 
 export interface PracticePrompt {
@@ -2273,3 +2849,77 @@ export interface DesktopUpdate {
   /** RFC 3339 publish date, when the endpoint provided one. */
   date?: string;
 }
+
+// Ice public contracts
+export type IceMode = 'ice' | 'coach';
+export type IceCapabilityGroup = 'ice' | 'nav' | 'courses' | 'lessons' | 'notes' | 'review' | 'exam' | 'plan' | 'english' | 'coach' | 'library' | 'footprints' | 'dictionary' | 'settings' | 'files' | 'bookshelf' | 'memory' | 'ui';
+export interface IceCapability {
+  name: string; title: string; description: string; inputSchema: Record<string, unknown>;
+  readOnly: boolean; group: IceCapabilityGroup; effects: IceUiEffect['type'][]; returns: string;
+}
+export interface IcePageContext {
+  route: string; title: string;
+  page: 'today' | 'courses' | 'space' | 'lesson' | 'reader' | 'reading' | 'exam' | 'review' | 'words' | 'footprints' | 'library' | 'settings' | 'search' | 'import' | 'ice' | 'english' | 'coach';
+  tab?: string; spaceId?: string; lessonId?: string; articleId?: string; examPlanId?: string;
+  wordbookId?: string; selection?: string; visibleItems?: string[]; pending?: string; availablePageActions?: string[];
+}
+export interface IceUiEffect {
+  type: 'navigate' | 'focus' | 'highlight' | 'scroll' | 'open_panel' | 'toast' | 'request_authorization';
+  target?: string; params?: Record<string, unknown>; stepLabel?: string; waitFor?: 'route_ready' | 'target_visible' | 'none';
+}
+export interface IceUiReceipt {
+  ok: boolean; message?: string; context?: IcePageContext; visible?: boolean; approved?: boolean; scope?: 'once' | 'session';
+}
+export type IceUiHandler = (effect: IceUiEffect, signal?: AbortSignal) => Promise<IceUiReceipt>;
+export interface IceToolError { ok: false; code: string; message: string; recoverable: boolean; suggestions: string[]; }
+export type IceToolResult<T = unknown> = IceToolError | { ok: true; data: T; summary?: string; effects?: IceUiEffect[]; undoToken?: string; };
+export interface IceToolCall { id?: string; name: string; args: Record<string, unknown>; }
+export interface IceToolStep {
+  id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number;
+}
+export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; inputTokens?: number; outputTokens?: number; }
+export interface IceTurnResult { ok: boolean; content: string; steps: IceToolStep[]; metrics: IceTurnMetrics; error?: IceToolError; }
+export type IceStreamEvent = { type: 'thinking'; } | { type: 'delta'; delta: string; } | { type: 'step'; step: IceToolStep; }
+  | { type: 'done'; result: IceTurnResult; } | { type: 'error' | 'cancelled'; error: IceToolError; };
+export type IceConversationEvent = IceStreamEvent;
+export interface IceExecutionOptions {
+  context?: IcePageContext; mode?: IceMode; sessionId?: string; signal?: AbortSignal; onEvent?: (event: IceStreamEvent) => void;
+  ui?: IceUiHandler; allowedSpaceIds?: string[];
+  /** Snapshot from an explicit user selection in the controlled browser, never from model arguments. */
+  webExcerpt?: { sessionId: string; spaceId: string; title: string; text: string; source: string; };
+}
+export interface IceTurnInput extends IceExecutionOptions {
+  content: string; history?: Array<{ role: 'user' | 'assistant'; content: string; }>;
+}
+export interface IceFilePermissionRequest {
+  operation: 'create' | 'edit'; path: string; purpose: string; preview: string; scope: 'once' | 'session'; diff?: string;
+}
+export interface IceFileGrant extends IceFilePermissionRequest { grantId: string; sessionId: string; expiresAt: number; }
+export type IceFilePermissionResult = { ok: true; grantId: string; scope: 'once' | 'session'; expiresAt: number; }
+  | { ok: false; code: 'denied' | 'cancelled' | 'expired'; message: string; };
+export interface IceFileBackend {
+  read(path: string): Promise<string | null>;
+  compareAndWrite(path: string, expected: string | null, next: string | null): Promise<boolean>;
+}
+export interface IceMemoryEvent {
+  id: string; kind: 'behavior' | 'conversation'; sourceId: string; category: MemoryCategory; text: string; createdAt: number; spaceId?: string;
+}
+export interface IceMemorySummary { id: string; eventIds: string[]; text: string; createdAt: number; spaceId?: string; }
+export interface IceMemoryCandidate extends LongTermMemory { summaryId: string; batchId: string; }
+export interface IceMemoryConflict extends MemoryConflict { batchId: string; }
+export interface IceMemoryBatch { id: string; createdAt: number; summaryIds: string[]; candidateIds: string[]; conflictIds: string[]; }
+export interface IceMemoryState {
+  events: IceMemoryEvent[]; summaries: IceMemorySummary[]; candidates: IceMemoryCandidate[];
+  conflicts: IceMemoryConflict[]; batches: IceMemoryBatch[]; memories: LongTermMemory[];
+}
+export type ReadingNamespace = 'reading' | 'english';
+export interface BookshelfSettings { enabled: boolean; sources: string[]; dailyLimit: number; }
+export interface BookshelfProgress {
+  phase: 'check' | 'fetch' | 'extract' | 'save' | 'failed' | 'done'; index?: number; total?: number; url?: string;
+}
+export interface BookshelfItem {
+  saved?: boolean;
+  namespace: 'reading'; articleId: string; title: string; url: string; contentHash: string; date: string;
+  author?: string; publishedAt?: string; source: string; summary: string; minutes: number;
+}
+export interface BookshelfDaily { date: string; items: BookshelfItem[]; errors: string[]; enabled: boolean; lastPushDate?: string; }

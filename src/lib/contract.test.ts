@@ -21,9 +21,13 @@ const FUNCTIONS = [
   'getEnglishCoachHome', 'listEnglishCoachSessions', 'getEnglishCoachSession',
   'getLastEnglishCoachSession', 'createEnglishCoachSession', 'deleteEnglishCoachSession',
   'createEnglishCoachMaterial', 'createEnglishCoachMaterialFromArticle',
-  'setEnglishCoachMaterial', 'switchEnglishCoachMode', 'saveEnglishCoachDraft',
-  'getEnglishCoachDraft', 'sendEnglishCoachMessage', 'completeEnglishCoachTask',
-  'onEnglishCoachChanged',
+  'setEnglishCoachMaterial', 'switchEnglishCoachMode', 'resumeEnglishCoachTask',
+  'saveEnglishCoachDraft', 'getEnglishCoachDraft', 'listEnglishCoachDrafts',
+  'assignEnglishCoachLegacyDraft', 'updateEnglishCoachTaskConfig', 'updateEnglishCoachSessionPreferences',
+  'sendEnglishCoachMessage', 'completeEnglishCoachTask',
+  'recordEnglishCoachPronunciation', 'generateEnglishCoachQuiz', 'requestEnglishCoachQuizHint',
+  'submitEnglishCoachQuizAnswer', 'gradeEnglishCoachDraft', 'getEnglishCoachEvidenceProfile',
+  'confirmEnglishCoachAction', 'onEnglishCoachChanged',
   // pronunciation scoring
   'scorePronunciation', 'releasePronunciation',
   'listExamPlansForSpace', 'previewSpaceExamMigration', 'migrateSpaceExamDates',
@@ -33,7 +37,7 @@ const FUNCTIONS = [
   'getArticleReadability',
   'listArticles', 'getArticle', 'createArticle', 'updateProgress', 'deleteArticle', 'ensureSampleArticle', 'onArticlesChanged',
   'importText', 'importHtml', 'importFile', 'listenForBookmarklet', 'bookmarkletSource',
-  'lookup',
+  'lookup', 'lookupLearnerExtension', 'getDictLearnerMeta', 'matchContextSense', 'lookupWithLearnerDetails',
   'saveWord', 'unsaveWord', 'getSavedWord', 'listSavedWords', 'savedForms', 'onWordsChanged',
   'dueWords', 'dueCount', 'reviewWord', 'previewIntervals',
   'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'stopSpeaking', 'playVoicePreview', 'readAloud',
@@ -76,7 +80,57 @@ const FUNCTIONS = [
   'updateMemory', 'isMemoryEnabled', 'setMemoryEnabled',
   // V3a desktop shell
   'isDesktopShell', 'minimizeWindow', 'toggleMaximizeWindow', 'isWindowMaximized', 'closeWindow',
-  'startWindowDragging', 'onWindowMaximizedChanged', 'onDesktopOpenCompanion'
+  'startWindowDragging', 'onWindowMaximizedChanged', 'onDesktopOpenCompanion',
+  // R3 guard completion: every remaining runtime function export (plus constructor exports)
+  // from src/lib/index.ts, appended after the historical guarded list.
+  'AccountError', 'AiError', 'BilingualQueue', 'ExerciseError', 'ImportError',
+  'StudyBrowserError', 'addDaysToDateStr', 'addRecallToReview', 'analyzeSpaceMemories', 'applyBackupRetention',
+  'archiveSpace', 'assembleMockExam', 'attachExamMaterial', 'autoClaimGatewayCheckins', 'buildAlignedPageSlices',
+  'buildBilingualBag', 'buildMemoryPromptContext', 'buildRecallOutline', 'buildRecallPractice', 'buildVirtualPagesFromBlocks',
+  'chatMessageToFlashcard', 'checkDesktopUpdate', 'checkRecallAnswer', 'chooseGatewayModel', 'classifyMasteryStatus',
+  'clearBilingualCache', 'clearLastLearningLocation', 'clearTimeline', 'cloneAndAlignTranslateArticle', 'compileDiagramExpression',
+  'computeKnowledgeMastery', 'confirmMemory', 'continueAlignedTranslation', 'convertFile',
+  'cosineSimilarity', 'createCapture', 'createChatSession', 'createChatSubSession', 'createFlashcard',
+  'createKnowledgePoint', 'createLocalBackupSnapshot', 'createMemory', 'createQuestion', 'createSpace',
+  'createStudyTask', 'deleteAiProvider', 'deleteBackupSnapshot', 'deleteCapture', 'deleteChatSession',
+  'deleteFlashcard', 'deleteKnowledgePoint', 'deleteMemory', 'deleteQuestion', 'deleteSpace',
+  'deleteStudyTask', 'deleteWritingAttempt', 'deriveRecallClue', 'detectBilingualDirection', 'detectMemoryConflicts',
+  'dismissNotification', 'dueFlashcardCount', 'dueFlashcards', 'emitArticlesChanged', 'emptyTrash',
+  'ensureBetaDefaultProvider', 'estimateCostUsd', 'estimateTokensFromText', 'evaluateDiagramExpression', 'exportAlignedMarkdown',
+  'exportBackupJson', 'extractLeadingSentenceFragment', 'extractRecallKeyPoints', 'findRecallSuggestion', 'fitDesktopWindowToScreen',
+  'formatDiagramNumber', 'formatLocalDate', 'formatMonthKey', 'gatewayLoggedIn', 'generateSpaceQuestions',
+  'generateStudyPlan', 'generateWeeklyReport', 'getAgentHostCapabilities', 'getAiBudget', 'getAnalyticsOverview',
+  'getArticleBlob', 'getArticlePage', 'getArticlePages', 'getCachedBilingual', 'getCachedEnSenses',
+  'getChatSession', 'getDiagnosticSession', 'getEnglishCoachAsyncIdentity', 'getExam', 'getExamOutlineMaterial',
+  'getFlashcard', 'getGatewayModel', 'getGatewayOrder', 'getLastLearningLocation', 'getManualAiSettings',
+  'getMonthlyAiUsage', 'getOrCreateArticleChatSession', 'getPageViewStats', 'getRecallItem', 'getRecallItemForSource',
+  'getSectionRoute', 'getSpace', 'getSpaceStats', 'getSpaceWeakPoints', 'getTrashStats',
+  'globalSearch', 'hasActiveBudgetLimits', 'hasUserConfiguredAi', 'hashBilingualSource', 'importBackupJson',
+  'importConvertedToLibrary', 'importFromUrl', 'installDesktopUpdate', 'interpolateDiagramText', 'isMemoryLocked',
+  'isPageEndingIncomplete', 'isUtilityPrompt', 'latexToMathNodes', 'listAiProviders', 'listBackupSnapshots',
+  'listBilingualSegments', 'listCaptures', 'listChatMessages', 'listChatSessions', 'listDiagnosticSessions',
+  'listExams', 'listFlashcards', 'listGatewayLogs', 'listGatewayRewards', 'listKnowledgePoints',
+  'listMemories', 'listNotifications', 'listQuestions', 'listRecallItems', 'listSpaces',
+  'listStudyTasks', 'listTimelineEvents', 'listTrashItems', 'listWeekCalendar', 'listWrongQuestions',
+  'markAllNotificationsRead', 'markNotificationRead', 'markdownToBlocks', 'moveTaskToDate', 'moveToTrash',
+  'onCapturesChanged', 'onChatChanged', 'onExamsChanged', 'onFlashcardsChanged', 'onKnowledgeChanged',
+  'onMemoryChanged', 'onModelTiersChanged', 'onNotificationsChanged', 'onPlannerChanged', 'onProvidersChanged',
+  'onRecallChanged', 'onSpacesChanged', 'onTimelineChanged', 'onTrashChanged', 'openBookBrowser',
+  'pairAlignedParagraphs', 'parseDiagramSpec', 'parseInline', 'parseIsoDate', 'parseMarkdown',
+  'previewBackupRetention', 'previewFlashcardIntervals', 'providerToAiSettings', 'purgeExpiredTrash', 'purgeTrashItem',
+  'recalculateSpaceMastery', 'recallCandidatesFromMessages', 'recallClueOptions', 'recallSourceFromItem', 'recallTransferPrompt',
+  'reconstructAlignedSourceText', 'recordAiUsage', 'recordEnglishCoachPlaybackRange', 'recordKnowledgeAttempt', 'recordPageView',
+  'recordTimelineEvent', 'refreshNotifications', 'rejectMemory', 'removeRecallItem', 'resolveAiProvider',
+  'resolveLegacyAiSettings', 'resolveWrongQuestion', 'restoreBackupSnapshot', 'restoreGateways', 'restoreSpace',
+  'restoreTrashItem', 'retranslateAlignedPage', 'retrieveMaterialCitations', 'retryEnglishCoachQuizGrade', 'reviewFlashcard',
+  'sanitizeUrl', 'saveAiProvider', 'saveCachedEnSenses', 'saveExamDraft', 'saveLastLearningLocation',
+  'saveRecallItem', 'saveSectionRoute', 'sendChatMessageStream', 'setAiBudget', 'setDefaultAiProvider',
+  'setDesktopUiZoom', 'setGatewayOrder', 'setTaskStatus', 'startDiagnostic', 'startMockExam',
+  'streamComplete', 'submitDiagnosticAnswer', 'submitMockExam', 'submitQuestionAttempt', 'syncFromLegacyAiSettings',
+  'takeGatewayReward', 'textSimilarity', 'toggleMemoryLock', 'toggleSpaceFavorite', 'tokenizeWeighted',
+  'transcribeAudioBlob', 'translateBilingualStream', 'unreadNotificationCount', 'updateArticleMeta', 'updateCapture',
+  'updateFlashcard', 'updateKnowledgePoint', 'updateRecallItem', 'updateSpace', 'updateStudyTask',
+  'validateLastLearningLocation', 'warmLocalSpeech', 'withdrawChatMessage'
 ] as const;
 
 describe('public contract', () => {
@@ -222,4 +276,39 @@ describe('public contract', () => {
     const t = 'First one. The word consolidate sits here! Last.';
     expect(lib.sentenceAt(t, t.indexOf('consolidate'))).toBe('The word consolidate sits here!');
   });
+});
+
+describe('Ice public contracts', () => {
+  it('keeps the frozen names, routes and context snapshots', () => {
+    const names = lib.ICE_CAPABILITY_NAMES;
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter(n => n.startsWith('coach.'))).toHaveLength(12);
+    for (const group of ['ice', 'nav', 'courses', 'lessons', 'notes', 'review', 'exam', 'plan', 'english', 'coach', 'library', 'footprints', 'dictionary', 'settings', 'files', 'bookshelf', 'memory', 'ui']) {
+      expect(names.some(n => n.startsWith(group + '.')), group).toBe(true);
+    }
+    expect(lib.ICE_ROUTE_TARGETS).toContain('reading');
+    const old = lib.getIcePageContext();
+    const page: lib.IcePageContext = { page: 'lesson', route: '#/lessons/a', title: '课堂', visibleItems: ['极限'] };
+    lib.setIcePageContext(page);
+    page.visibleItems!.push('变化');
+    expect(lib.getIcePageContext().visibleItems).toEqual(['极限']);
+    lib.setIcePageContext(old);
+  });
+});
+
+it('exports the Ice runtime, data services and strict tool manifests', () => {
+  for (const fn of [lib.runIceTurn, lib.executeIceTool, lib.setIceUiHandler, lib.listIceCapabilities, lib.getIceToolSchemas,
+  lib.getBookshelfDaily, lib.setBookshelfSettings, lib.refreshBookshelf, lib.listReadingArticles, lib.setIceFileBackend,
+  lib.saveBookshelfItem, lib.dismissBookshelfItem, lib.createIceDirectoryBackend, lib.revokeIceFileSession, lib.rejectIceMemoryCandidate, lib.recordIceMemoryEvent, lib.getIceMemoryState, lib.consolidateIceMemory, lib.confirmIceMemory,
+  lib.resolveIceMemoryConflict, lib.undoIceMemoryBatch, lib.clearIceMemoryData, lib.exportIceMemoryData]) expect(typeof fn).toBe('function');
+  const active = [...lib.listIceCapabilities(), ...lib.listIceCapabilities('coach')].map(c => c.name);
+  expect(active.sort()).toEqual([...lib.ICE_CAPABILITY_NAMES].sort());
+  for (const mode of ['ice', 'coach'] as const) {
+    const caps = lib.listIceCapabilities(mode);
+    expect(lib.getIceToolSchemas(mode)).toHaveLength(caps.length);
+    for (const cap of caps) {
+      expect(lib.ICE_CAPABILITY_NAMES).toContain(cap.name);
+      expect(cap.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+    }
+  }
 });

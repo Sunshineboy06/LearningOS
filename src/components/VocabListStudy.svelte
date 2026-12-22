@@ -2,13 +2,22 @@
   import Icon from './Icon.svelte';
   import VocabMetaBadges from './VocabMetaBadges.svelte';
   import {
+    lookupLearnerExtension,
     speakWord,
     stopSpeaking,
     ttsSupported,
     type DictEntry,
+    type DictLearnerExtension,
     type Rating,
     type VocabWordMeta
   } from '../lib';
+  import {
+    blindZhPrompt,
+    cleanMeaning,
+    phoneticText,
+    shapeEntry
+  } from './english/dictionary/senses';
+  import LearnerExtension from './english/dictionary/LearnerExtension.svelte';
 
   interface StudyWord {
     word: string;
@@ -38,12 +47,16 @@
   let revealed = $state<Set<string>>(new Set());
   let pending = $state<string | null>(null);
   let error = $state('');
+  let extByKey = $state<Record<string, DictLearnerExtension | null>>({});
+  let extLoadingKey = $state('');
 
   const keyOf = (item: StudyWord) => item.word.toLowerCase();
   const displayWord = (item: StudyWord) => item.entry.word || item.word;
 
   function meaningOf(entry: DictEntry): string {
-    const zh = entry.senses.map((s) => s.meaning.trim()).filter(Boolean);
+    const zh = entry.senses
+      .map((s) => cleanMeaning(s.meaning))
+      .filter(Boolean);
     return zh.length ? zh.join('；') : '（暂无释义）';
   }
 
@@ -57,15 +70,29 @@
     stopSpeaking();
   }
 
-  function toggle(key: string) {
+  function toggle(key: string, word: string) {
     const next = new Set(revealed);
     if (next.has(key)) {
       next.delete(key);
       stopSpeaking();
     } else {
       next.add(key);
+      void loadExtension(key, word);
     }
     revealed = next;
+  }
+
+  async function loadExtension(key: string, word: string) {
+    if (Object.hasOwn(extByKey, key)) return;
+    extLoadingKey = key;
+    try {
+      const ext = await lookupLearnerExtension(word);
+      extByKey = { ...extByKey, [key]: ext };
+    } catch {
+      extByKey = { ...extByKey, [key]: null };
+    } finally {
+      if (extLoadingKey === key) extLoadingKey = '';
+    }
   }
 
   async function rate(key: string, rating: Rating) {
@@ -130,19 +157,30 @@
               class="reveal"
               aria-expanded={open}
               aria-label={open ? `收起 ${word}` : direction === 'en' ? `显示 ${word} 的中文释义` : `显示这个中文释义对应的英文单词`}
-              onclick={() => toggle(key)}
+              onclick={() => toggle(key, word)}
             >
               {#if open}
+                {@const shape = shapeEntry(item.entry)}
+                {@const displayIpa = phoneticText(item.entry.phonetic)}
                 <span class="row-head">
                   <span class="word-main" lang="en">{word}</span>
-                  {#if item.entry.phonetic}<span class="ipa">/{item.entry.phonetic}/</span>{/if}
+                  {#if displayIpa}<span class="ipa" lang="en">{displayIpa}</span>{/if}
                 </span>
-                {#if item.entry.senses.length > 0}
+                {#if shape.common.length > 0 || shape.domain.length > 0}
                   <span class="senses">
-                    {#each item.entry.senses as sense}
-                      <span class="sense">
-                        {#if sense.pos}<em>{sense.pos}</em>{/if}
-                        {sense.meaning}
+                    {#each shape.common as group, gi (group.pos + ':' + gi)}
+                      {#each group.meanings as meaning, mi (mi)}
+                        <span class="sense">
+                          {#if mi === 0 && group.pos}<em lang="en">{group.pos}</em>{:else if mi > 0}<span class="sense-indent" aria-hidden="true"></span>{/if}
+                          {cleanMeaning(meaning)}
+                        </span>
+                      {/each}
+                    {/each}
+                    {#each shape.domain as itemSense, di (di)}
+                      <span class="sense is-domain">
+                        <span class="domain-tag">[{itemSense.label}]</span>
+                        {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                        {cleanMeaning(itemSense.meaning)}
                       </span>
                     {/each}
                   </span>
@@ -155,7 +193,7 @@
               {:else if direction === 'en'}
                 <span class="word-front" lang="en">{word}</span>
               {:else}
-                <span class="meaning-front">{meaningOf(item.entry)}</span>
+                <span class="meaning-front">{blindZhPrompt(item.entry)}</span>
               {/if}
             </button>
             {#if open && ttsSupported()}
@@ -173,6 +211,12 @@
 
           {#if open && item.example}
             <p class="study-example" lang="en">{item.example}</p>
+          {/if}
+
+          {#if open && (extByKey[key] || extLoadingKey === key)}
+            <div class="study-ext">
+              <LearnerExtension extension={extByKey[key] ?? null} loading={extLoadingKey === key} compact />
+            </div>
           {/if}
 
           {#if open && onRate}
@@ -354,10 +398,39 @@
     margin-right: 4px;
   }
 
+  .sense-indent {
+    display: inline-block;
+    width: 1.55em;
+  }
+
+  .sense.is-domain {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .domain-tag {
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
   .speak-btn {
     flex: none;
     align-self: center;
     color: var(--green-500);
+  }
+
+  .study-ext {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--rule);
   }
 
   .study-example {

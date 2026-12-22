@@ -90,13 +90,25 @@ describe('ExamPrepView new-user exam prep', () => {
     expect(body()).not.toContain('开始诊断测试');
     expect(document.querySelector('.stages')).toBeNull();
     // No AI configured: companion collapsed by default, manual 问 AI entry remains.
-    expect(body()).not.toContain('备考问答');
+    expect(document.querySelector('.companion')).toBeNull();
     expect(hasButton('问 AI')).toBe(true);
     button('问 AI').click();
     flushSync();
-    await wait(() => expect(body()).toContain('备考问答'));
+    await wait(() => expect(document.querySelector('.companion')).not.toBeNull());
+    expect(document.querySelector('.companion')?.textContent).toContain('Ice');
+    const companionInput = document.querySelector<HTMLTextAreaElement>('[data-companion-input]');
+    expect(companionInput).not.toBeNull();
+    expect(companionInput?.disabled).toBe(false);
+    const sendButton = Array.from(document.querySelectorAll<HTMLButtonElement>('.companion button')).find(
+      (b) => b.textContent?.trim() === '发送'
+    );
+    expect(sendButton).toBeTruthy();
+    expect(sendButton?.disabled).toBe(true);
+    setInput(companionInput!, '这道题怎么复习？');
+    expect(sendButton?.disabled).toBe(false);
     button('收起 AI').click();
     flushSync();
+    await wait(() => expect(document.querySelector('.companion')).toBeNull());
 
     fillChoiceQuestionForm('掷一枚硬币两次，至少出现一次正面的概率是多少？', '1/4', '3/4');
     // Double submit must not create two questions.

@@ -59,6 +59,8 @@
     onPreloadReader?: () => void;
     onPreloadReview?: () => void;
     onPreloadSettings?: () => void;
+    /** When set, only list articles in this reading namespace (same rule as listReadingArticles). */
+    namespace?: 'english' | 'reading';
   }
 
   let {
@@ -68,8 +70,17 @@
     onGoSettings,
     onPreloadReader,
     onPreloadReview,
-    onPreloadSettings
+    onPreloadSettings,
+    namespace
   }: Props = $props();
+
+  function readingNamespaceOf(
+    article: Pick<ArticleSummary, 'readingNamespace' | 'role'>
+  ): 'english' | 'reading' {
+    return (
+      article.readingNamespace ?? (article.role === 'english-reading' ? 'english' : 'reading')
+    );
+  }
 
   const MATERIAL_TYPE_OPTIONS: { id: MaterialSourceType; label: string }[] = [
     { id: 'textbook', label: '教材' },
@@ -313,16 +324,20 @@
   );
 
   async function refreshAll() {
+    const ns = namespace;
     const [articleList, homeStats] = await Promise.all([listArticles(), getHomeStats()]);
-    articles = articleList;
+    const visible = ns
+      ? articleList.filter((a) => !a.spaceId && readingNamespaceOf(a) === ns)
+      : articleList;
+    articles = visible;
     stats = homeStats;
     loadingList = false;
-    void resolveDisplayCounts(articleList).then((map) => {
+    void resolveDisplayCounts(visible).then((map) => {
       displayCounts = map;
     });
 
     savedFormSet = await savedForms();
-    await pickContinue(articleList.filter(a => a.role === 'english-reading' && a.readability === 'ok'));
+    await pickContinue(visible.filter(a => a.role === 'english-reading' && a.readability === 'ok'));
   }
 
   // Prefer a half-read article; otherwise the newest unread one; otherwise the last one opened.

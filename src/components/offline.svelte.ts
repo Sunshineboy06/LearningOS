@@ -1,8 +1,11 @@
 // Installable + offline support on the page side: service worker registration, the "new version"
 // prompt, the browser's install prompt, online state, and downloading the dictionary for offline use.
 
+import { DICTIONARY_CACHE_TOTAL, countCachedDictionaryFiles } from './offline-dict-files';
+
+export { DICT_SHARDS, DICTIONARY_CACHE_FILES, DICTIONARY_CACHE_TOTAL } from './offline-dict-files';
+
 const DICT_CACHE = 'lo-dict';
-export const DICT_SHARDS = 'abcdefghijklmnopqrstuvwxyz'.split('');
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -24,7 +27,7 @@ export const offline = $state({
   /** The browser offered an install prompt we can show. */
   canInstall: false,
   dictCached: 0,
-  dictTotal: DICT_SHARDS.length,
+  dictTotal: DICTIONARY_CACHE_TOTAL,
   dictDownloading: false,
   dictError: ''
 });
@@ -237,17 +240,25 @@ export async function promptInstall(): Promise<boolean> {
 }
 
 export async function refreshDictionaryStatus(): Promise<void> {
-  if (!('caches' in window)) return;
-  const pointer = await caches.match(new URL('dict/.active', document.baseURI), { cacheName: DICT_CACHE });
-  const name = pointer ? await pointer.text() : DICT_CACHE;
-  if (!await caches.has(name)) {
+  if (typeof caches === 'undefined') return;
+  let name = '';
+  const pointer = await caches.match(new URL('dict/.active', document.baseURI), { cacheName: DICT_CACHE }).catch(() => undefined);
+  if (pointer) {
+    const generation = (await pointer.text()).trim();
+    if (generation && await caches.has(generation)) name = generation;
+  }
+  // Older caches have no generation pointer; mirror public/sw.js and fall back to lo-dict.
+  if (!name && await caches.has(DICT_CACHE)) name = DICT_CACHE;
+  if (!name) {
     offline.dictCached = 0;
     return;
   }
   const cache = await caches.open(name);
   const keys = await cache.keys();
-  const names = new Set(keys.map((r) => new URL(r.url).pathname.split('/').pop()));
-  offline.dictCached = DICT_SHARDS.filter((s) => names.has(`${s}.json`)).length;
+  offline.dictCached = countCachedDictionaryFiles(
+    keys.map((request) => request.url),
+    document.baseURI
+  );
 }
 
 /** Check the published dictionary and have the worker stage any replacement. */

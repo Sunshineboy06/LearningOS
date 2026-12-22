@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from '../Icon.svelte';
+  import Icon, { type IconName } from '../Icon.svelte';
   import type { StudyTool, StudyToolEvent } from './contract';
   import {
     doneLabel,
@@ -16,7 +16,7 @@
 
   let { events }: Props = $props();
 
-  const TOOL_ICON: Record<StudyTool, 'search' | 'question' | 'note' | 'bookmark' | 'brain' | 'analytics' | 'review' | 'sparkles'> = {
+  const TOOL_ICON: Record<StudyTool, IconName> = {
     search: 'search',
     inquiries: 'question',
     save_note: 'note',
@@ -24,7 +24,11 @@
     outline: 'note',
     exam_overview: 'analytics',
     drill: 'review',
-    questions: 'sparkles'
+    questions: 'sparkles',
+    search_notes: 'search',
+    handoff_english_coach: 'english',
+    create_study_plan: 'calendar',
+    web_browse: 'compass'
   };
 
   let items = $derived(mergeToolEvents(events));

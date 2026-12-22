@@ -49,6 +49,8 @@
   import Icon, { type IconName } from '../components/Icon.svelte';
   import MaterialPane from '../components/lesson/MaterialPane.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
+  import StudyBrowserPanel from '../components/study-browser/StudyBrowserPanel.svelte';
+  import { browserTaskIdFor } from '../components/study-browser/task';
 
   interface Props {
     lessonId: string;
@@ -74,14 +76,15 @@
     onNavigate
   }: Props = $props();
 
-  type Pane = 'live' | 'assets' | 'board' | 'notes';
+  type Pane = 'live' | 'assets' | 'board' | 'notes' | 'web';
   /** Fixed panes plus one tab per opened course material ("m:<articleId>"). */
   type PaneId = Pane | `m:${string}`;
   const PANES: { id: Pane; label: string; icon: IconName }[] = [
     { id: 'live', label: '课中', icon: 'lesson' },
     { id: 'assets', label: '课后素材', icon: 'upload' },
     { id: 'board', label: '板书对照', icon: 'image' },
-    { id: 'notes', label: '课堂笔记', icon: 'note' }
+    { id: 'notes', label: '课堂笔记', icon: 'note' },
+    { id: 'web', label: '网页资料', icon: 'compass' }
   ];
 
   const MARK_KINDS: { id: LessonMarkKind; label: string }[] = [
@@ -108,6 +111,7 @@
   let split = $state<PaneId | null>(null);
   let matPages = $state<Record<string, number>>({});
   let matSelection = $state<{ id: string; text: string } | null>(null);
+  let browserSelection = $state<{ text: string; source: string; title: string } | null>(null);
   // On laptop-width screens the centre column needs the room; the rail stays one click away.
   let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
   let showCompanion = $state(loadCompanionSidebarOpen('lesson') || Boolean(untrack(() => chatSessionId)));
@@ -160,6 +164,10 @@
   });
 
   let companionContext = $derived.by(() => {
+    if ((activePane === 'web' || splitPane === 'web') && browserSelection) {
+      const sel = browserSelection.text.replace(/\s+/g, ' ');
+      return `网页摘录《${browserSelection.title}》${sel ? ` · 选中「${sel.length > 24 ? `${sel.slice(0, 24)}…` : sel}」` : ''}`;
+    }
     if (!focusMat) return '本课程的笔记、板书、转写与课件，回答会标出处';
     const p = matPages[focusMat];
     const sel = matSelection?.id === focusMat ? matSelection.text.replace(/\s+/g, ' ') : '';
@@ -273,6 +281,7 @@
         matPages = {};
       }
       matSelection = null;
+      browserSelection = null;
       touchedMat = null;
       restoredFor = id;
     });
@@ -722,6 +731,11 @@
             {#each unlinkedMaterials as m (m.id)}<option value={m.id}>{#if m.readability === 'missing-original'}【缺原件】{/if}{m.title}</option>{/each}
           </select>
         {/if}
+        <div class="rail-web">
+          <button type="button" class="rail-link rail-web-btn" onclick={() => (pane = 'web')}>
+            <Icon name="compass" size={13} />浏览网页资料
+          </button>
+        </div>
 
         <h2 class="rail-title">这门课的课堂</h2>
         <ul class="rail-list">
@@ -797,6 +811,19 @@
           onActivate={() => (touchedMat = mid)}
           onOpenInReader={onOpenArticle}
         />
+      {:else if id === 'web'}
+        <section class="pane web-pane">
+          <StudyBrowserPanel
+            taskId={browserTaskIdFor({ lessonId: lesson.id, spaceId: lesson.spaceId })}
+            spaceId={lesson.spaceId}
+            spaceName={space?.name ?? '当前课程'}
+            onOpenArticle={onOpenArticle}
+            onUseSelection={(sel) => {
+              browserSelection = sel;
+              setCompanionOpen(true);
+            }}
+          />
+        </section>
       {:else if id === 'live'}
         <section class="pane">
           <p class="v-hint">
@@ -1058,7 +1085,8 @@
           spaceId={lesson.spaceId}
           lessonId={lesson.id}
           initialSessionId={chatSessionId}
-          selection={focusMat && matSelection?.id === focusMat ? matSelection.text
+          selection={browserSelection && (activePane === 'web' || splitPane === 'web') ? browserSelection.text
+            : focusMat && matSelection?.id === focusMat ? matSelection.text
             : activePane === 'board' || splitPane === 'board' ? boardText.slice(0, 1200) : undefined}
           articleId={focusMat ?? undefined}
           page={focusMat ? matPages[focusMat] || undefined : undefined}
@@ -1142,6 +1170,9 @@
   .duo .board-compare { grid-template-columns: minmax(0, 1fr); }
   .duo .board-original { position: static; }
   .pane { display: flex; flex-direction: column; gap: 14px; }
+  .web-pane { padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2); }
+  .rail-web { margin-top: 12px; }
+  .rail-web-btn { width: 100%; justify-content: flex-start; gap: 6px; color: var(--green-800); border: 1px dashed var(--rule); }
   .pane .v-section-title { margin-top: 14px; }
 
   .mark-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

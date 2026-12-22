@@ -16,6 +16,11 @@ export function registerCompanionToggle(toggle: Toggle): () => void {
   };
 }
 
+/** True when the page on screen registered its own companion panel toggle. */
+export function hasCompanionToggle(): boolean {
+  return toggles.length > 0;
+}
+
 /** Toggle the companion of the page on screen; false when no page offers one. */
 export function toggleCompanion(): boolean {
   const toggle = toggles.at(-1);

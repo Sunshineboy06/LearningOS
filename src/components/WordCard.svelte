@@ -4,12 +4,16 @@
     AiError,
     aiConfigured,
     explainInContext,
+    lookupLearnerExtension,
+    matchContextSense,
     onProvidersChanged,
     saveWord,
     speakWord,
     ttsSupported,
     unsaveWord,
     type ContextMeaning,
+    type DictContextMatch,
+    type DictLearnerExtension,
     type LookupResult,
     type Sense
   } from '../lib';
@@ -24,6 +28,9 @@
   import AiOrb from './AiOrb.svelte';
   import Icon from './Icon.svelte';
   import TextHighlight from './TextHighlight.svelte';
+  import LearnerExtension from './english/dictionary/LearnerExtension.svelte';
+  import { openWordInCoach } from './english/coach/handoff';
+  import { cleanMeaning, phoneticText, shapeEntry } from './english/dictionary/senses';
 
   export interface AnchorRect {
     left: number;
@@ -151,6 +158,39 @@
   });
 
   $effect(() => {
+    const target = entry;
+    const contextSentence = sentence;
+    if (!target) {
+      extension = null;
+      contextMatch = null;
+      extLoading = false;
+      return;
+    }
+    let active = true;
+    extLoading = true;
+    void lookupLearnerExtension(target.word)
+      .then(async (ext) => {
+        const match = contextSentence.trim()
+          ? await matchContextSense(target, contextSentence, ext)
+          : null;
+        if (!active) return;
+        extension = ext;
+        contextMatch = match;
+      })
+      .catch(() => {
+        if (!active) return;
+        extension = null;
+        contextMatch = null;
+      })
+      .finally(() => {
+        if (active) extLoading = false;
+      });
+    return () => {
+      active = false;
+    };
+  });
+
+  $effect(() => {
     void query;
     void sentence;
     aiAbort?.abort();
@@ -176,6 +216,13 @@
 
   let entry = $derived(result?.entry ?? null);
   let headword = $derived(entry?.word ?? query);
+  let extension = $state<DictLearnerExtension | null>(null);
+  let contextMatch = $state<DictContextMatch | null>(null);
+  let extLoading = $state(false);
+  let displayPhonetic = $derived(
+    phoneticText(entry?.phonetic) ||
+      phoneticText(extension?.pronunciations?.[0]?.ipa)
+  );
   let dictEnSenses = $derived(entry?.enSenses ?? []);
   let hasDictEn = $derived(dictEnSenses.length > 0 && entry?.enSource !== 'ai');
   let hasCachedAiEn = $derived(dictEnSenses.length > 0 && entry?.enSource === 'ai');
@@ -413,6 +460,19 @@
     }
   }
 
+  function openInCoach() {
+    const targetWord = headword.trim();
+    if (!targetWord) return;
+    const contextSentence = sentence.trim();
+    onClose();
+    openWordInCoach(targetWord, {
+      sentence: contextSentence,
+      articleId,
+      articleTitle,
+      defaultTitle: '阅读词卡'
+    });
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -499,8 +559,8 @@
         <h2 id="word-card-headword" class="hw">{headword}</h2>
       </div>
       <div class="ipa">
-        {#if entry?.phonetic}
-          <span>/{entry.phonetic}/</span>
+        {#if displayPhonetic}
+          <span lang="en">{displayPhonetic}</span>
         {/if}
         {#if ttsSupported()}
           <button
@@ -538,14 +598,45 @@
     {#if loading}
       <p class="card-status">正在查词…</p>
     {:else if entry}
-      {#if entry.senses.length > 0}
-        <div class="senses">
-          {#each entry.senses as sense}
-            <div class="sense-line">
-              {#if sense.pos}
-                <em>{sense.pos}</em>
-              {/if}
-              <span>{sense.meaning}</span>
+      {@const shape = shapeEntry(entry)}
+      {#if shape.common.length > 0}
+        <div class="senses" aria-label="中文释义">
+          {#each shape.common as group, gi (group.pos + ':' + gi)}
+            <div class="sense-group">
+              {#if group.pos}<em class="sense-pos" lang="en">{group.pos}</em>{/if}
+              <div class="sense-meanings">
+                {#each group.meanings as meaning, mi (mi)}
+                  <span class="sense-meaning">{cleanMeaning(meaning)}</span>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+        {#if shape.domain.length > 0}
+          <details class="domain-details">
+            <summary>专业释义 · {shape.domain.length}</summary>
+            <div class="senses is-domain" aria-label="专业释义">
+              {#each shape.domain as item, di (di)}
+                <div class="sense-group">
+                  <em class="domain-tag">[{item.label}]</em>
+                  <div class="sense-meanings">
+                    {#if item.pos}<span class="domain-pos" lang="en">{item.pos}</span>{/if}
+                    <span class="sense-meaning">{cleanMeaning(item.meaning)}</span>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </details>
+        {/if}
+      {:else if shape.domain.length > 0}
+        <div class="senses" aria-label="专业释义">
+          {#each shape.domain as item, di (di)}
+            <div class="sense-group">
+              <em class="domain-tag">[{item.label}]</em>
+              <div class="sense-meanings">
+                {#if item.pos}<span class="domain-pos" lang="en">{item.pos}</span>{/if}
+                <span class="sense-meaning">{cleanMeaning(item.meaning)}</span>
+              </div>
             </div>
           {/each}
         </div>
@@ -643,6 +734,10 @@
       </div>
     {/if}
 
+    {#if !loading && entry}
+      <LearnerExtension {extension} {contextMatch} loading={extLoading} compact />
+    {/if}
+
     {#if !loading && entry && entry.tags.length > 0}
       <div class="chips" aria-label="考试标签">
         {#each entry.tags as tag}
@@ -725,6 +820,14 @@
           去词本
         </a>
       {/if}
+      <button
+        type="button"
+        class="card-coach-btn"
+        title="带着当前句子去英语 Coach 讨论这个词"
+        onclick={openInCoach}
+      >
+        <Icon name="sparkles" size={14} />用 Coach 学这个词
+      </button>
     </div>
   {/if}
 </div>
@@ -918,17 +1021,87 @@
     border-top: 1px dashed var(--rule);
     border-bottom: 1px dashed var(--rule);
     font-size: 14px;
-    line-height: 1.8;
+    line-height: 1.7;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .sense-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .sense-pos {
+    flex: 0 0 30px;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 13px;
+    color: var(--brass-ink);
+    text-align: right;
+  }
+
+  .sense-meanings {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
 
-  .sense-line em {
+  .sense-meaning {
+    overflow-wrap: anywhere;
+    color: var(--ink);
+  }
+
+  .domain-tag {
+    flex: 0 0 auto;
+    align-self: flex-start;
+    padding: 0 5px;
+    margin-top: 2px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    font-style: normal;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .domain-pos {
     font-family: var(--font-display);
     font-style: italic;
+    font-size: 12.5px;
     color: var(--brass-ink);
-    margin-right: 8px;
+    margin-right: 4px;
+  }
+
+  .domain-details {
+    margin: 2px 0;
+    font-size: 13.5px;
+  }
+
+  .domain-details > summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .domain-details > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .domain-details .senses {
+    margin-top: 6px;
+    padding: 8px 0 6px;
+    border-top: 1px dashed var(--rule);
+    border-bottom: 0;
   }
 
   .simple-en-box {
@@ -1235,7 +1408,40 @@
     margin-top: 12px;
     display: flex;
     align-items: stretch;
+    flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .card-coach-btn {
+    flex: 1 1 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .card-coach-btn:hover {
+    border-color: color-mix(in srgb, var(--green-700) 32%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .card-coach-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .card-vocab-link {

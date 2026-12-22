@@ -1,6 +1,6 @@
 import { abortIfNeeded, type AiMessage } from './ai';
 import { parseControlMessage, shouldBufferControlPrefix } from './agent/protocol';
-import { runAgentLoop, type AgentLoopOutput } from './agent/runner';
+import { runAgentLoop, type AgentAnswerResult, type AgentLoopOutput } from './agent/runner';
 import type { StudyToolHostContext } from './agent/tools';
 import type { ChatCitation, StudyToolEvent } from './types';
 
@@ -82,7 +82,7 @@ export async function investigate(turn: Turn): Promise<string> {
 export interface RunStudyAgentParams {
   ctx: StudyToolHostContext;
   outlinePreview?: string;
-  answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string>;
+  answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }

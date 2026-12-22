@@ -1,16 +1,104 @@
 import { db } from '../db';
 import { internalPrefix } from '../storage/api';
-import type { StudySpace, StudyTool } from '../types';
+import type { AgentStudyTool, StudySpace, StudyTool } from '../types';
 import type { HostClarificationKind, PendingClarificationDraft } from './policy';
 
 const CLARIFY_KEY_PREFIX = `${internalPrefix}agent-clarify:`;
 const ACTIVE_CLARIFY_KEY = `${internalPrefix}agent-clarify-active`;
+const AUTH_NOTES_KEY_PREFIX = `${internalPrefix}agent-auth-notes:`;
+const AUTH_NOTES_TTL_MS = 30 * 60 * 1000;
+const AUTH_NOTES_MAX = 20;
+
+interface AuthorizedNotesLedger {
+  sessionId: string;
+  spaceId?: string;
+  examScope?: string;
+  noteIds: string[];
+  updatedAt: number;
+}
+
+export function authorizedNotesMetaKey(sessionId: string): string {
+  return `${AUTH_NOTES_KEY_PREFIX}${sessionId}`;
+}
+
+export async function recordAuthorizedNotes(
+  sessionId: string,
+  scope: { spaceId?: string; examScope?: string },
+  noteIds: readonly string[]
+): Promise<void> {
+  if (!sessionId || noteIds.length === 0) return;
+  const key = authorizedNotesMetaKey(sessionId);
+  const existingRow = await db.metadata.get(key);
+  let merged: string[] = [];
+  const now = Date.now();
+  if (existingRow?.value) {
+    try {
+      const parsed = JSON.parse(existingRow.value) as AuthorizedNotesLedger;
+      if (
+        parsed &&
+        parsed.sessionId === sessionId &&
+        (parsed.spaceId ?? '') === (scope.spaceId ?? '') &&
+        (parsed.examScope ?? '') === (scope.examScope ?? '') &&
+        now - parsed.updatedAt <= AUTH_NOTES_TTL_MS &&
+        Array.isArray(parsed.noteIds)
+      ) {
+        merged = parsed.noteIds.filter((id): id is string => typeof id === 'string' && id.length > 0);
+      }
+    } catch {
+      // Reset malformed ledger.
+    }
+  }
+  for (const id of noteIds) {
+    if (!id) continue;
+    merged = merged.filter((x) => x !== id);
+    merged.push(id);
+  }
+  const next: AuthorizedNotesLedger = {
+    sessionId,
+    ...(scope.spaceId ? { spaceId: scope.spaceId } : {}),
+    ...(scope.examScope ? { examScope: scope.examScope } : {}),
+    noteIds: merged.slice(-AUTH_NOTES_MAX),
+    updatedAt: now
+  };
+  await db.metadata.put({ key, value: JSON.stringify(next) });
+}
+
+export async function readAuthorizedNotes(
+  sessionId: string,
+  scope: { spaceId?: string; examScope?: string }
+): Promise<Set<string>> {
+  const key = authorizedNotesMetaKey(sessionId);
+  const row = await db.metadata.get(key);
+  if (!row?.value) return new Set();
+  try {
+    const parsed = JSON.parse(row.value) as AuthorizedNotesLedger;
+    const valid =
+      parsed &&
+      parsed.sessionId === sessionId &&
+      (parsed.spaceId ?? '') === (scope.spaceId ?? '') &&
+      (parsed.examScope ?? '') === (scope.examScope ?? '') &&
+      Date.now() - parsed.updatedAt <= AUTH_NOTES_TTL_MS &&
+      Array.isArray(parsed.noteIds);
+    if (!valid) {
+      await db.metadata.delete(key);
+      return new Set();
+    }
+    return new Set(parsed.noteIds.filter((id): id is string => typeof id === 'string' && id.length > 0));
+  } catch {
+    await db.metadata.delete(key);
+    return new Set();
+  }
+}
+
+export async function clearAuthorizedNotesInTx(sessionId: string): Promise<void> {
+  await db.metadata.delete(authorizedNotesMetaKey(sessionId));
+}
 
 export interface HostPendingClarification {
   sessionId?: string;
   assistantMessageId: string;
   examScope?: string;
-  tool: StudyTool;
+  tool: AgentStudyTool;
   kind: HostClarificationKind;
   allowedCourseIds?: string[];
   allowedCourseNames?: string[];
@@ -107,7 +195,15 @@ export async function clearForeignClarification(currentSessionId: string): Promi
 // Layer 1: Utterance Analyzer (Use vs. Mention, Modality & Agency/Delegation)
 // ============================================================================
 
-type WriteTool = 'save_note' | 'make_card' | 'outline' | 'questions';
+type WriteTool =
+  | 'save_note'
+  | 'make_card'
+  | 'outline'
+  | 'questions'
+  | 'handoff_english_coach'
+  | 'create_study_plan'
+  | 'update_study_plan'
+  | 'cancel_study_plan';
 
 type ClauseModality =
   | 'realis'
@@ -176,11 +272,166 @@ const POLITE_CONDITION_RE = /^(?:如果|要是|假如)(?:你)?(?:方便|可以|�
 const EXPLICIT_ASSISTANT_DELEGATION_RE =
   /(?:请你?|帮我|给我|替我|麻烦(?:你)?|劳驾|你(?:帮我?|给我?|替我?|来|现在|先帮|直接帮|顺便帮))/;
 
-const REPORTED_TASK_RE =
-  /(?:(?:老师|教授|导师|讲师|助教|班主任|同学|室友|学长|学姐|班长|学委|学校|学院|教务|课上|课堂上|作业|题目|题干|教材|课本|书上|大纲|通知|群里)[^，。；！？]{0,12}(?:让|叫|要|要求|布置|安排|建议|提醒|交代|嘱咐|吩咐|督促|催|希望|说要|说让)[^，。；！？]{0,8}(?:我|我们|大家|同学们|学生|全班|每人|自己)|(?:老师|教授|导师|助教|课上|课堂上|学校|学院|昨天|今天|上周|本周)[^，。；！？]{0,8}(?:布置|留|安排|发)(?:了|过|的)[^，。；！？]{0,14}(?:任务|作业|要求|闪卡|卡片|笔记|考点|提纲|题|练习)|(?:老师|教授|导师|助教|同学|室友|学长|学姐|班长|他|她|他们|别人)(?:昨天|前天|上周|刚才|刚刚|之前|以前|课上|已经|也|还)?(?:做了|做过|制了|建了|存了|存过|写了|写过|整理了|整理过|梳理了|梳理过|改了|改过|出了|出过|加了|加过|找了|找过|查了|查过))/;
+const THIRD_PARTY_SUBJECT_SRC =
+  '(?:(?:我|他|她|我们|他们)(?:哥|姐|弟|妹|爸|妈|父|母|舅|叔|姨|姑|爷|奶|室友|舍友|同学|朋友|老师|导师|学长|学姐|学弟|学妹|对象|同桌|搭档|队友|同事|家人|闺蜜|哥们|兄弟)|老师|教授|导师|讲师|助教|班主任|同学|室友|舍友|同桌|搭档|队友|学长|学姐|学弟|学妹|班长|学委|课代表|朋友|闺蜜|哥们|兄弟|同事|家长|父母|爸妈|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|家人|对象|男友|女友|群友|网友|学校|学院|教务|课上|课堂上|作业|题目|题干|教材|课本|书上|大纲|通知|群里|他们|她们|他|她|别人|人家|有人|对方|大家|那个人|那个同学|小[\\u4e00-\\u9fff]|老[\\u4e00-\\u9fff]|阿[\\u4e00-\\u9fff]|[A-Z][a-z]{1,12})';
+
+const REPORTED_ACTION_VERBS_SRC =
+  '(?:转交|交给|送到|发到|发给|传到|传给|丢给|放进|拿到|导入到?|保存|存成|存到|存进|存好|存入|写入|写进|同步到?|做成|制成|做好|建好|创建|加进|加入|安排|改到|挪到|取消|删掉?|删除)';
+
+const MATERIAL_TOPIC_PREFIX_RE =
+  /^(?:(?:这|那)(?:段|份|篇|条|个|张|道|版|题)?|上面的?|刚才(?:查到|预览|摘录|解释)?的?|该)?(?:高数|高等数学|数分|数学分析|线代|线性代数|高代|高等代数|大物|大学物理|英文|英语|课程|学习|网页)?(?:笔记|讲义|段落|内容|文本|材料|摘录|总结|定义|定理|证明|公式|结论|题目|题|任务|计划|提醒)(?:里(?:的)?|中(?:的)?)?$/i;
+
+const ASSISTANT_AGENT_DELEGATION_RE =
+  /^(?:英语\s*coach|coach|助手|学习助手|ai)\s*(?:帮我|给我|替我)/i;
+
+const USER_DIRECT_ASSISTANT_REQUEST_RE =
+  /^(?:我|我们)(?:现在|先|也|就)?(?:想|想要|要|需要|希望|请求)?(?:请|麻烦|让|叫)你/;
+
+const COMMAND_LEAD_TOKENS: readonly RegExp[] = [
+  /^[\s，,、…·]+/,
+  /^(?:嗯+|哦|啊|好(?:的|吧|呀)?|行(?:吧)?|对|是(?:的|啊)?|那(?:就|么)?|就|先|再|还|也|另(?:外)?|顺便|顺手|直接|马上|立刻|立即|赶紧|尽快|现在|今天|今日|明天|明日|后天|今晚|今天晚上|明天(?:早上|上午|下午|晚上)|这?周[一二三四五六日天]|下周[一二三四五六日天]|这?星期[一二三四五六日天]|下星期[一二三四五六日天]|这边|这里|然后|接着|倒是|干脆|还是|最好|尽量|一起|一并|并|统一|单独|重新|只|仅|仅限|改为|改成|换成|改一下|不如|要不|能否|能不能|可不可以|可以|能|算了|别忘了|记得|麻烦(?:你)?|劳驾(?:你)?|请你?|帮我|给我|替我|为我|帮(?=[把将])|给(?=[把将])|你(?:帮我|给我|替我|为我|来|先|再|现在|直接|顺便|马上|立刻|就)?)/i,
+  /^(?:我|我们)(?:现在|先|也|就|还是)?(?:想|想要|要|需要|希望|请求|打算让你|准备让你)(?:你|请你?|麻烦(?:你)?|让你?|叫你?|帮我|给我|替我)?/,
+  /^(?:在|从|用|拿|按(?:照)?|根据|结合|基于|针对|关于|对于|给|为)(?:本讲|这讲|这节课|这门课|当前|上面|刚才|这段|这个|这版|这一版|高数|高等数学|数分|数学分析|线代|线性代数|高代|高等代数|大物|大学物理|四栏|三栏|两栏|定义)[^，。；！？]{0,10}/i
+];
+
+function isValidUserCommandLead(prefix: string): boolean {
+  let rest = prefix.replace(/^[，,、：:；;。！？!?\s…·]+|[，,、：:；;。！？!?\s…·]+$/g, '');
+  if (!rest) return true;
+  while (rest.length > 0) {
+    let matched = false;
+    for (const tokenRe of COMMAND_LEAD_TOKENS) {
+      const m = rest.match(tokenRe);
+      if (m && m[0].length > 0) {
+        rest = rest.slice(m[0].length);
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
+function hasReportedLeadDelegation(stripped: string): boolean {
+  if (ASSISTANT_AGENT_DELEGATION_RE.test(stripped) || USER_DIRECT_ASSISTANT_REQUEST_RE.test(stripped)) {
+    return false;
+  }
+  // A noun in the object of 把/将 is not a reporting verb. Preserve
+  // the rest of the clause so a later reporting verb is still checked.
+  const leadText = stripped.replace(
+    /([把将][^，。；！？]{0,10}?)(?:要点|要素|要求|需要)(?=(?:都|也|一起|分别)?[做制转整变写存归])/g,
+    '$1对象'
+  );
+  const quoteLead = leadText.match(
+    /^([^，。；！？]{1,14}?)(?:说|提到|告诉我|问我|让|叫|(?<!不)要|要求|拜托|嘱咐|吩咐|交代|催|希望)/
+  );
+  if (quoteLead && quoteLead[1].trim() && !isValidUserCommandLead(quoteLead[1])) {
+    return true;
+  }
+  const proxyLead = stripped.match(/^([^，。；！？]{1,14}?)(?:帮我|替我|给我)/);
+  if (proxyLead) {
+    const subj = proxyLead[1].trim();
+    if (
+      subj &&
+      !isValidUserCommandLead(subj) &&
+      !MATERIAL_TOPIC_PREFIX_RE.test(subj) &&
+      (/(?:把|将)/.test(stripped) ||
+        /(?:昨天|前天|昨晚|上周|刚才|刚刚|已经|曾经|刚)/.test(stripped) ||
+        /[了过]$/.test(stripped))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasExplicitAssistantDelegation(stripped: string): boolean {
+  if (!EXPLICIT_ASSISTANT_DELEGATION_RE.test(stripped)) return false;
+  if (hasReportedLeadDelegation(stripped)) return false;
+  return true;
+}
+
+const THIRD_PARTY_DISPOSAL_RE = new RegExp(
+  `(?:把|将)[^，。；！？]{1,28}${REPORTED_ACTION_VERBS_SRC}`
+);
+const HANDOFF_COMPLETED_STATE_RE =
+  /(?:转交|交给|送到|发到|发给|传到|传给|丢给|导入到?|同步到?)(?:了|过)|(?:英语\s*coach|coach|精读)(?:里|中)?(?:了|过)$/i;
+const HANDOFF_VERB_DEST_RE =
+  /(?:交给|转交|送到|发到|发给|传到|传给|丢给|导入到?|放进|拿到|同步到?)[^，。；！？]{0,16}(?:英语\s*coach|英语精读|英语练|英语听力|英语跟读|英语翻译|英语写作|coach)/i;
+const COACH_ACTION_RE =
+  /(?:英语\s*coach|coach)[^，。；！？]{0,8}(?:帮我|帮他|帮她|帮他们|帮她们|给我|来)?(?:精读|练|听|跟读|翻译|写作)/i;
+const THIRD_PARTY_DIRECTIVE_RE =
+  /^([^，。；！？]{1,14}?)(?:说(?:他|她|他们|她们|自己)?|提到|告诉我|问我|让|叫|要|要求|布置|安排|建议|提醒|交代|嘱咐|吩咐|督促|催|拜托|希望)[^，。；！？]{0,6}(?:我|我们|大家|同学们|学生|全班|每人|自己|他|她)/;
+
+function isThirdPartyReportedAction(stripped: string): boolean {
+  // A. Disposal (把/将) structure: any non-command prefix before 把/将 is treated as third-party / non-delegated actor.
+  const disposalMatch = stripped.match(THIRD_PARTY_DISPOSAL_RE);
+  if (disposalMatch) {
+    const prefix = stripped.slice(0, disposalMatch.index ?? 0).trim();
+    if (!isValidUserCommandLead(prefix)) return true;
+    if (
+      TARGET_MENTION_COACH_RE.test(stripped) &&
+      HANDOFF_COMPLETED_STATE_RE.test(stripped) &&
+      !hasExplicitAssistantDelegation(stripped)
+    ) {
+      return true;
+    }
+  }
+
+  // B. Non-disposal handoff_english_coach actions (subject-first or completed/passive).
+  const hm = stripped.match(HANDOFF_VERB_DEST_RE);
+  if (hm) {
+    if (HANDOFF_COMPLETED_STATE_RE.test(stripped) && !hasExplicitAssistantDelegation(stripped)) {
+      return true;
+    }
+    const pre = stripped.slice(0, hm.index ?? 0).trim();
+    if (
+      !/[把将]/.test(pre) &&
+      !isValidUserCommandLead(pre) &&
+      !MATERIAL_TOPIC_PREFIX_RE.test(pre)
+    ) {
+      return true;
+    }
+  }
+
+  const cm = stripped.match(COACH_ACTION_RE);
+  if (cm) {
+    if (/帮(?:他|她|他们|她们|人家|对方)/.test(stripped)) return true;
+    const pre = stripped.slice(0, cm.index ?? 0).trim();
+    if (!/[把将]/.test(pre)) {
+      const preBase = pre.replace(/(?:用|在|让|叫|请)$/, '').trim();
+      if (preBase && !isValidUserCommandLead(preBase)) return true;
+    }
+  }
+
+  // C. Generic third-party quote/directive without relying on closed noun enumeration.
+  const dm = stripped.match(THIRD_PARTY_DIRECTIVE_RE);
+  if (dm && !isValidUserCommandLead(dm[1].trim())) {
+    return true;
+  }
+
+  return false;
+}
+
+const REPORTED_TASK_RE = new RegExp(
+  [
+    // 1. Reported directives / requests ("老师让我们...", "他说让我帮他把...转交...")
+    `${THIRD_PARTY_SUBJECT_SRC}[^，。；！？]{0,12}(?:让|叫|要|要求|布置|安排|建议|提醒|交代|嘱咐|吩咐|督促|催|希望|说要|说让|说叫|告诉我说?要)[^，。；！？]{0,8}(?:我|我们|大家|同学们|学生|全班|每人|自己|他|她)`,
+    // 2. Assigned tasks / homework
+    '(?:老师|教授|导师|助教|课上|课堂上|学校|学院|昨天|今天|上周|本周)[^，。；！？]{0,8}(?:布置|留|安排|发)(?:了|过|的)[^，。；！？]{0,14}(?:任务|作业|要求|闪卡|卡片|笔记|考点|提纲|题|练习)',
+    // 3. Third-person past/perfect action verbs
+    `${THIRD_PARTY_SUBJECT_SRC}(?:说(?:他|她|他们|她们|自己)?|提到|告诉我)?(?:昨天|前天|昨晚|上周|上个月|刚才|刚刚|之前|以前|课上|已经|也|还|刚|曾经|早上|下午|晚上)?(?:做了|做过|制了|建了|存了|存过|保存了|保存过|记了|记过|写了|写过|整理了|整理过|梳理了|梳理过|改了|改过|改到了|改到过|挪到了|挪到过|出了|出过|加了|加过|找了|找过|查了|查过|转交了|转交过|交给了|交给过|送到了|送到过|发到了|发到过|发给了|发给过|传到了|传到过|导入了|导入过|安排了|安排过|创建了|创建过|取消了|取消过|删了|删过|删掉了)`,
+    // 4. Third-person disposal (把/将) WITHOUT requiring trailing 了/过
+    `${THIRD_PARTY_SUBJECT_SRC}(?:说(?:他|她|他们|她们|自己)?|提到|告诉我)?[^，。；！？]{0,14}(?:把|将)[^，。；！？]{1,28}${REPORTED_ACTION_VERBS_SRC}`,
+    // 5. Generic short name/subject + past time marker + 把/将 or completed verb ("张三昨天把高数笔记转交英语 Coach")
+    `^(?!(?:请|帮|给|替|麻烦|劳驾|你|我|把|将|这|那|如果|假如|要是|先|再|顺便|现在|立刻|直接|数学|高数|数分|线代|大物|英语))[\\u4e00-\\u9fffA-Za-z]{1,6}(?:昨天|前天|昨晚|上周|上个月|刚才|刚刚|之前|以前|前几天|早上|下午|晚上|已经)[^，。；！？]{0,10}(?:(?:把|将)[^，。；！？]{1,28}${REPORTED_ACTION_VERBS_SRC}|${REPORTED_ACTION_VERBS_SRC}(?:了|过))`,
+    // 6. Passive / fronted-object completed statement ("高数笔记已经转交英语 Coach 了", "这段笔记已经被转交英语 Coach 了")
+    `^(?!(?:请|帮我?|给我?|替我?|麻烦|把|将|你))[^，。；！？]{0,20}(?:已经|早已|已被|已经被|昨天已经|刚才已经|刚才被|昨天被|被[^，。；！？]{0,6})[^，。；！？]{0,6}${REPORTED_ACTION_VERBS_SRC}(?!的)[^，。；！？]{0,18}(?:了|过|好|完|完毕|完成)?$`
+  ].join('|')
+);
 
 const SELF_ACTION_RE =
-  /(?:我(?:自己|亲自|先自己|想自己|要自己|得自己|打算自己|准备自己|回头自己|待会自己|等会自己|一会儿自己|明天自己|周末自己|课后自己)[^，。；！？]{0,4}(?:来|去|先)?(?:做|制|建|试|试试|写|存|保存|记|整理|梳理|改|修改|出|加|查|找|翻)|我(?:打算|准备|计划)(?:回头|等会|待会|一会儿|明天|后天|周末|晚上|课后|下周|以后|之后|自己)[^，。；！？]{0,8}(?:做|制|建|写|存|保存|记|整理|梳理|改|修改|出|加|查|找|翻)|我(?:正在|正|在|刚在|要去|正要去|刚去)(?:找|寻|查|翻|看|写|做|存|整理|改|出)|(?:我|我们)(?:昨天|前天|上周|上个月|之前|以前|上次|已经|曾经|刚|刚刚|刚才)[^，。；！？]{0,8}(?:做了|做过|制了|制过|建了|建过|存了|存过|保存了|保存过|记了|记过|写了|写过|整理了|整理过|梳理了|梳理过|改了|改过|出了|出过|加了|加过|入库了|查了|查过|找了|找过))/;
+  /(?:我(?:自己|亲自|先自己|想自己|要自己|得自己|打算自己|准备自己|回头自己|待会自己|等会自己|一会儿自己|明天自己|周末自己|课后自己)[^，。；！？]{0,4}(?:来|去|先)?(?:做|制|建|试|试试|写|存|保存|记|整理|梳理|改|修改|出|加|查|找|翻|转交|交给|导入|取消|删)|我(?:打算|准备|计划)(?:回头|等会|待会|一会儿|明天|后天|周末|晚上|课后|下周|以后|之后|自己)[^，。；！？]{0,8}(?:做|制|建|写|存|保存|记|整理|梳理|改|修改|出|加|查|找|翻|转交|交给|导入|取消|删)|我(?:正在|正|在|刚在|要去|正要去|刚去)(?:找|寻|查|翻|看|写|做|存|整理|改|出|转交|导入)|(?:我|我们)(?:昨天|前天|上周|上个月|之前|以前|上次|已经|曾经|刚|刚刚|刚才)[^，。；！？]{0,8}(?:做了|做过|制了|制过|建了|建过|存了|存过|保存了|保存过|记了|记过|写了|写过|整理了|整理过|梳理了|梳理过|改了|改过|改到了|挪到了|出了|出过|加了|加过|入库了|查了|查过|找了|找过|转交了|转交过|交给了|发给了|导入了|取消了|删了))/;
 
 const BACKGROUND_STATE_RE =
   /(?:我|我们|这学期|本学期|目前)?(?:下学期|下周|以后|之后|还没|还没有|尚未|还没来得及|还没开始|上学期|以前|曾经|已经|刚才|听说|记得).{0,14}(?:才学|学过|上过|选过|选修|修过|开课|才开|接触|听过|存过|做过|写过|生成过|讲过|提过)/;
@@ -195,8 +446,19 @@ const TARGET_MENTION_NOTE_RE = /(?:笔记|note)/i;
 const TARGET_MENTION_CARD_RE = /(?:闪卡|复习卡|卡片|制卡|做卡|建卡|flashcard)/i;
 const TARGET_MENTION_OUTLINE_RE = /(?:考点|梳理|提纲|大纲|复习结构|版本|底稿|这版|这一版|新版|上一版)/;
 const TARGET_MENTION_QUESTIONS_RE = /(?:题库|(?:出|做|考|来).{0,8}题|练习题|试题)/;
+const TARGET_MENTION_COACH_RE = /(?:英语\s*coach|英语精读|精读|英语练|英语听力|英语跟读|英语翻译|英语写作|转交.{0,8}英语|交给.{0,8}英语|coach)/i;
+const TARGET_MENTION_PLAN_RE = /(?:学习计划|复习计划|学习任务|复习任务|明日提醒|明天.{0,8}提醒|计划|提醒|日程|任务|安排.{0,8}复习|明天.{0,8}复习|后天.{0,8}复习|今天.{0,8}复习|今日.{0,8}复习)/;
 
-const ALL_WRITE_TOOLS: readonly WriteTool[] = ['save_note', 'make_card', 'outline', 'questions'];
+const ALL_WRITE_TOOLS: readonly WriteTool[] = [
+  'save_note',
+  'make_card',
+  'outline',
+  'questions',
+  'handoff_english_coach',
+  'create_study_plan',
+  'update_study_plan',
+  'cancel_study_plan'
+];
 
 function normalizeUserText(raw: string): string {
   return raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -264,7 +526,9 @@ function splitSentenceIntoClauses(sentence: string): string[] {
       const cleaned = sub.trim();
       if (!cleaned) continue;
       // Split inline switch from statement to explicit assistant request ("老师昨天让我们做卡请你帮我做一张").
-      const delegatedParts = cleaned.split(/(?<=[\u4e00-\u9fffA-Za-z0-9])(?=请你|你帮我|你给我|你替我|麻烦你)/);
+      const delegatedParts = cleaned.split(
+        /(?<![说让叫要催])(?<!提到|告诉|告诉我|问我|拜托|嘱咐|吩咐|交代|要求)(?<=[\u4e00-\u9fffA-Za-z0-9])(?=请你|你帮我|你给我|你替我|麻烦你)/
+      );
       for (const item of delegatedParts) {
         const finalClause = item.trim();
         if (finalClause) clauses.push(finalClause);
@@ -284,10 +548,13 @@ function classifyClauseBaseModality(stripped: string, rawClause: string): Clause
   if (META_LANGUAGE_RE.test(stripped)) {
     return 'meta_language';
   }
-  if (REPORTED_TASK_RE.test(stripped) && !EXPLICIT_ASSISTANT_DELEGATION_RE.test(stripped)) {
+  if (
+    hasReportedLeadDelegation(stripped) ||
+    ((REPORTED_TASK_RE.test(stripped) || isThirdPartyReportedAction(stripped)) && !hasExplicitAssistantDelegation(stripped))
+  ) {
     return 'reported_task';
   }
-  if (SELF_ACTION_RE.test(stripped) && !EXPLICIT_ASSISTANT_DELEGATION_RE.test(stripped)) {
+  if (SELF_ACTION_RE.test(stripped) && !hasExplicitAssistantDelegation(stripped)) {
     return 'self_action';
   }
   if (BACKGROUND_STATE_RE.test(stripped) && !ACTIVE_REQUEST_CUES_RE.test(stripped)) {
@@ -315,7 +582,7 @@ function matchesWriteToolPattern(
       );
     case 'outline': {
       if (
-        /(?:生成|(?<!考点)梳理|整理|改|修改|改写|重写|修订|补充|补全|补进|补上|加上|加入|添加|展开|细化|压缩|精简|精炼|删|去掉|重排|调整|更新|刷新|完善|扩写|合并|拆分|同步|保存|归档|写入|写进).{0,18}(?:考点|梳理|提纲|大纲|复习提纲|复习结构|这版|这一版|新版|上一版|底稿)|(?:考点|提纲|大纲|这版|这一版|新版).{0,12}(?:生成|修改|改写|重写|补充|展开|精简|更新|刷新|重排|同步|保存|归档|写入|写进)/.test(
+        /(?:生成|(?<!考点)梳理|整理|改|修改|改写|重写|修订|补充|补全|补进|补上|加上|加入|添加|展开|细化|压缩|精简|精炼|删|去掉|重排|调整|更新|刷新|完善|扩写|合并|拆分|同步|保存|归档|写入|写进).{0,18}(?:考点|梳理|提纲|大纲|复习提纲|复习结构|这版|这一版|新版|上一版|底稿)|(?:考点|提纲|大纲|这版|这一版|新版).{0,12}(?:生成|修改|改写|重写|补充|展开|精简|更新|刷新|重排|同步|保存|归档|写入|写进)|(?:换成|改成|改按).{0,32}(?:重新排|重排|排一版|新版|一版|版式)|(?:重新排|重排|刷新).{0,6}一版/.test(
           stripped
         )
       ) {
@@ -323,11 +590,13 @@ function matchesWriteToolPattern(
       }
       if (opts?.outlineId || opts?.hasExistingOutline) {
         return (
-          /(?:展开|补充|补全|补进|补上|补|加上|加入|添加|加|删掉|删除|删|去掉|压缩|精简|精炼|细化|重排|重写|改写|修订|合并|拆分|挪到|移到|替换成|改成).{0,24}(?:第.{1,6}[章讲节部分]|证明|推导|定义|公式|例题|易错|重点|要点|结构|目录|章节|定理)/.test(
+          /(?:展开|补充|补全|补进|补上|补|加上|加入|添加|加|删掉|删除|删|去掉|压缩|精简|精炼|细化|重排|重新排|重写|改写|修订|合并|拆分|挪到|移到|换到|调到|替换成|改成|换成).{0,24}(?:第.{1,6}[章讲节部分]|前.{1,4}[章节讲节段]|后.{1,4}[章节讲节段]|证明|推导|定义|公式|例题|易错|重点|要点|结构|目录|章节|定理|条件|反例|对比|版式|分栏|四栏|三栏|两栏|模板|排版|顺序)/.test(
             stripped
           ) ||
-          /(?:把|将).{1,32}(?:加上|补上|补进|补充|展开|删掉|去掉|精简|压缩|改写|重写)/.test(stripped) ||
-          /(?:第.{1,6}[章讲节部分]|推导|证明|定义|公式).{0,14}(?:补充|补全|展开|删掉|去掉|精简|压缩|改写|重写|细化)/.test(
+          /(?:把|将).{1,32}(?:加上|补上|补进|补充|展开|删掉|去掉|精简|压缩|改写|重写|放在一起|放一起|放一块|合在一起|并在一起|合并|拆分|挪到|移到|换到|调到|改成|换成|排在一起|并列|对照排|单列|分开)/.test(
+            stripped
+          ) ||
+          /(?:第.{1,6}[章讲节部分]|前.{1,4}[章节讲节段]|后.{1,4}[章节讲节段]|推导|证明|定义|公式|条件|反例).{0,14}(?:补充|补全|展开|删掉|去掉|精简|压缩|改写|重写|细化|重排|重新排|放在一起|放一起|合并)/.test(
             stripped
           )
         );
@@ -336,6 +605,22 @@ function matchesWriteToolPattern(
     }
     case 'questions':
       return /(?:加入|加进|塞进|放进|存进|写入|存到|收录到?)题库|入库|存成?题|保存.{0,6}题|留着练|一题一题练|逐题练|做成练习|建.{0,6}题组/.test(
+        stripped
+      );
+    case 'handoff_english_coach':
+      return /(?:交给|转交|送到|发到|发给|传到|丢给|导入到?|放进|拿到|同步到?).{0,16}(?:英语\s*coach|英语精读|英语练|英语听力|英语跟读|英语翻译|英语写作|coach)|(?:英语\s*coach|coach).{0,8}(?:帮我|给我|来)?(?:精读|练|听|跟读|翻译|写作)|(?:用|在).{0,8}(?:英语\s*coach|coach).{0,8}(?:精读|练|听|跟读|翻译|写作)|(?:把|将).{0,24}(?:英文|英语|这段).{0,12}(?:精读|跟读|练听力|练写作|练翻译)/i.test(
+        stripped
+      );
+    case 'create_study_plan':
+      return /(?:创建|新建|建立|添加|加(?:个|一个?|一条|条|上|进|入|到)?|补(?:个|一个?|一条|条)?|添(?:个|一个?|一条|条|加)?|列(?:个|一个?|一条|条)?|写入|写进|排进|安排|定(?:个|一个?|一条|条)?|设(?:置|个|一个?|一条|条)?|建(?:立|个|一个?|一条|条)?|记(?:个|一个?|一条|条|下)?).{0,18}(?:学习计划|复习计划|学习任务|复习任务|计划|任务|提醒|日程)|(?:安排|排上|排一个?).{0,8}(?:明天|后天|今天|今日|周[一二三四五六日天]|星期[一二三四五六日天]|\d{4}-\d{2}-\d{2}).{0,10}(?:复习|学习|任务|计划|看|练|背|做)|(?:明天|后天|今天|今日|周[一二三四五六日天]|星期[一二三四五六日天]|\d{4}-\d{2}-\d{2}).{0,8}(?:提醒我|安排|排上|写入|写进|加个|建个|建).{0,14}(?:复习|任务|计划|看|练|背|做)|(?:提醒我|把).{0,16}(?:复习|任务|计划).{0,12}(?:写入|写进|加到|加入|安排到|定在|放在|建到)/i.test(
+        stripped
+      );
+    case 'update_study_plan':
+      return /(?:(?:学习|复习)?(?:任务|计划|提醒|日程)|(?:明天|后天|今天|今日|周[一二三四五六日天]|星期[一二三四五六日天])(?:的)?(?:那个|那条|这条)).{0,12}(?:改到|改期(?:到|至)?|改为|换成|换到|挪到|移到|推迟(?:到|至|[一二两三四五六七\d]+天)?|顺延(?:到|至|[一二两三四五六七\d]+天)?|提前(?:到|至|[一二两三四五六七\d]+天)?|延后(?:到|至|[一二两三四五六七\d]+天)?|往后推(?:[一二两三四五六七\d]+天)?|调整(?:到|至|为)?|修改为|改成)|(?:改期|推迟|顺延|提前|延后|挪动|修改|更新|调整).{0,16}(?:学习|复习)?(?:任务|计划|提醒|日程|复习)/i.test(
+        stripped
+      );
+    case 'cancel_study_plan':
+      return /(?:(?:学习|复习)?(?:任务|计划|提醒|日程)|(?:周[一二三四五六日天]|星期[一二三四五六日天]|明天|后天|今天|今日)(?:的)?(?:那个|那条|这条)).{0,10}(?:取消掉?|删掉?|删除|移除|撤掉|划掉)|(?:取消掉?|删掉?|删除|移除|撤掉).{0,12}(?:已有|那条|那个|这条|这个|周[一二三四五六日天]|星期[一二三四五六日天]|明天|后天|今天|今日)?(?:的)?(?:复习任务|学习任务|复习计划|学习计划|任务|计划|提醒|日程)/i.test(
         stripped
       );
   }
@@ -387,7 +672,7 @@ function analyzeUtterance(rawUserContent: string): AnalyzedUtterance {
         stripped,
         sentenceIndex,
         modality,
-        hasExplicitDelegation: EXPLICIT_ASSISTANT_DELEGATION_RE.test(stripped),
+        hasExplicitDelegation: hasExplicitAssistantDelegation(stripped),
         candidateWriteTools: []
       };
     });
@@ -496,6 +781,19 @@ export function matchesCourseInText(text: string, courseName: string): boolean {
   return courseNameCandidates(courseName).some((cand) => lower.includes(cand));
 }
 
+/** Matches a course query against a stored space name using aliases and stripped suffix labels (e.g. "高数" <-> "高等数学（合成）"). */
+export function matchesCourseQuery(spaceName: string, query: string): boolean {
+  const cleanSpace = normalizeUserText(spaceName).toLowerCase();
+  const cleanQuery = normalizeUserText(query).toLowerCase();
+  if (!cleanSpace || !cleanQuery) return false;
+  if (cleanSpace === cleanQuery || cleanSpace.includes(cleanQuery) || cleanQuery.includes(cleanSpace)) {
+    return true;
+  }
+  const spaceCands = new Set(courseNameCandidates(spaceName));
+  const queryCands = courseNameCandidates(query);
+  return queryCands.some((c) => spaceCands.has(c));
+}
+
 function stripNonMaterialCourseEntities(clauseText: string, courseName: string): string {
   const coursePat = courseNamePattern(courseName);
   const personEntityRe = new RegExp(
@@ -558,14 +856,14 @@ function normalizeDegreeAdverbs(
 }
 
 const CONTRAST_VERB_SRC = '(?:对照|对比|区分|异同|差别|区别|比对|对标)';
-const COMPARE_VERB_SRC = '(?:比较(?:一下|下|看看)?|作比较|做比较)';
+const COMPARE_VERB_SRC = '(?:比较(?:一下|下|看看)?|比一下|比一比|比下|作比较|做比较)';
 const LOOKUP_VERB_SRC =
   '(?:查|查查|查一下|翻|翻翻|翻一下|搜|搜一下|检索|调出|调取|查看|参考|引用|借鉴|援引|(?:帮我|给我|替我|请)找(?:一下|找|出|到)?)';
 const STRICT_LOOKUP_VERB_SRC = '(?:查|查查|查一下|翻|翻翻|翻一下|搜|检索|调出|调取|查看)';
 
 const CONTRAST_VERB_RE = new RegExp(CONTRAST_VERB_SRC);
 const COMPARE_ACTION_RE =
-  /(?:比较(?:一下|下|看看)|(?:做个?|作|进行)比较|比较[^，。；！？]{1,24}(?:和|与|跟|同|两|这|那|本讲|讲义|笔记|课件|资料|定义|定理|证明|公式|写法|讲法|异同|区别|差别)|(?:和|与|跟|同|把|将)[^，。；！？]{1,24}(?:比较一下|比较下|作比较|做比较))/;
+  /(?:比较(?:一下|下|看看)|比一下|比一比|比下|(?:做个?|作|进行)比较|比较[^，。；！？]{1,24}(?:和|与|跟|同|两|这|那|本讲|讲义|笔记|课件|资料|定义|定理|证明|公式|写法|讲法|异同|区别|差别)|(?:和|与|跟|同|把|将)[^，。；！？]{1,24}(?:比较一下|比较下|比一下|比一比|比下|作比较|做比较))/;
 
 const MATERIAL_OR_KNOWLEDGE_RE =
   /(?:讲义|笔记|课件|ppt|板书|转写|录音|资料|教材|课本|教案|习题|例题|真题|错题|试卷|提纲|大纲|那节课|那一讲|那节|那讲|这门课|那门课|课上|课堂|第[一二三四五六七八九十\d]+[章讲节页]|定义|定理|引理|推论|性质|公式|证明|推导|思路|方法|解法|写法|讲法|表述|概念|要点|知识点|结论|条件|步骤|里(?:面|头)?的|中的|里的|里怎么|中怎么)/i;
@@ -573,8 +871,10 @@ const MATERIAL_OR_KNOWLEDGE_RE =
 const EXPLICIT_LOOKUP_VERB_RE = new RegExp(LOOKUP_VERB_SRC);
 
 function hasExplicitCourseRefusal(clauses: readonly AnalyzedClause[], courseName: string): boolean {
+  const courseVerbSrc =
+    '(?:查|找|看|搜|用|发|发送|传|对比|对照|引用|写入?|同步|保存|存|放进|放到|放在|加进|加到|加入|加|建|创建|新建|做|制|记|留|安排|排|定|改|改期|修改|挪|移|推迟|顺延|提前|延后|调整|更新|取消|删掉?|删除|移除|撤掉)';
   const forbidCourseRe = new RegExp(
-    `(?:${NEG_OP_SRC}.{0,14}(?:查|找|看|搜|用|发|发送|传|对比|对照|引用|写入?|同步|保存|存|放进|加进)|(?:查|找|看|搜|发|发送|传|对比|对照|写入?|同步|保存|存).{0,8}${NEG_POST_CANCEL_SRC})`
+    `(?:${NEG_OP_SRC}[^，。；！？]{0,20}${courseVerbSrc}|${courseVerbSrc}.{0,8}${NEG_POST_CANCEL_SRC})`
   );
   const unstudiedCourseRe = /(?:还没|还没有|尚未|未)(?:学|学过|上过|选|选过|修|修过|接触过)/;
   return clauses.some(
@@ -619,29 +919,72 @@ export function isCourseExplicitlyAuthorizedForOutlineSync(
   );
 
   return utt.realisClauses.some((c) => {
+    if (NEG_ANY_RE.test(c.stripped)) return false;
     const s = c.stripped.toLowerCase();
     return destVerbAfterRe.test(s) || baDestRe.test(s) || explicitTargetAssignRe.test(s);
   });
 }
 
+// A short destination only completes a same-turn correction of another save.
+function isShortSaveCorrection(utt: AnalyzedUtterance, clause: AnalyzedClause, coursePat: string): boolean {
+  return /^(?:别|不要|不)(?:保存|存|记).+/.test(
+    utt.clauses[utt.clauses.indexOf(clause) - 1]?.stripped ?? ''
+  ) && new RegExp(`^(?:改为?)?(?:保存|存|记)${coursePat}(?:就好|就行)?$`, 'i').test(clause.stripped);
+}
+
 function hasExplicitWriteDestinationForCourseInUtterance(utt: AnalyzedUtterance, courseName: string): boolean {
   const coursePat = courseNamePattern(courseName);
   const destAfterRe = new RegExp(
-    `(?:放进|放到|存到|存进|存成|保存进|保存到|写入|写进|写到|归档到|归入|记在|放在)[^，。；！？]{0,6}${coursePat}`,
+    `(?:放进|放到|存到|存进|存成|保存进|保存到|写入|写进|写到|归档到|归入|记在|放在|加到|加入|排进|排到|安排到|定在|建到|建在)[^，。；！？]{0,6}${coursePat}`,
     'i'
   );
   const inCourseWriteRe = new RegExp(
-    `(?:在|给)${coursePat}[^，。；！？]{0,8}(?:存|保存|记|建|做|加|新增|留)`,
+    `(?:在|给|为)${coursePat}[^，。；！？]{0,12}(?:存|保存|记|建|做|加|新增|留|安排|排|改|取消|删)`,
     'i'
   );
   const courseOwnedNoteRe = new RegExp(
-    `(?:存|保存|记|写|做|制|建)(?:成|为|进|入)?(?:一张|一份)?${coursePat}[^，。；！？]{0,4}(?:笔记|闪卡|卡片)`,
+    `(?:存|保存|记|写|做|制|建)(?:成|为|进|入)?(?:一张|一份|一个|一条)?${coursePat}[^，。；！？]{0,4}(?:笔记|闪卡|卡片|任务|计划|提醒)`,
+    'i'
+  );
+  const courseOwnedPlanRe = new RegExp(
+    `(?:(?:把|将)?[^，。；！？]{0,6}${coursePat}(?:这?门?课)?(?:的|里(?:的)?|下(?:的)?)?[^，。；！？]{0,10}(?:任务|计划|提醒|日程)[^，。；！？]{0,12}(?:改到|改期|改为|改成|挪到|移到|推迟|顺延|提前|延后|调整|修改|更新|取消掉?|删掉?|删除|移除|撤掉)|(?:改期|修改|推迟|顺延|提前|延后|调整|更新|取消掉?|删掉?|删除|移除|撤掉)[^，。；！？]{0,6}${coursePat}(?:这?门?课)?[^，。；！？]{0,10}(?:任务|计划|提醒|日程)|${coursePat}(?:这?门?课)?(?:这边|那边|里|上)?(?:新建|创建|加个?|添加|安排|排个?|设个?|定个?)[^，。；！？]{0,8}(?:复习任务|学习任务|复习计划|学习计划|任务|计划|提醒|日程))`,
     'i'
   );
 
   return utt.realisClauses.some((c) => {
+    if (NEG_ANY_RE.test(c.stripped)) return false;
     const s = c.stripped.toLowerCase();
-    return destAfterRe.test(s) || inCourseWriteRe.test(s) || courseOwnedNoteRe.test(s);
+    return isShortSaveCorrection(utt, c, coursePat) || destAfterRe.test(s) || inCourseWriteRe.test(s) || courseOwnedNoteRe.test(s) || courseOwnedPlanRe.test(s);
+  });
+}
+
+/**
+ * Returns true when a negative clause only excludes a DIFFERENT course from a write target
+ * (e.g. "只保存到数学分析，不要保存到高数。"), rather than cancelling the write action itself.
+ */
+function isOtherCourseScopedExclusionClause(
+  clause: AnalyzedClause,
+  utt: AnalyzedUtterance,
+  courseMap: Map<string, StudySpace>,
+  requestedCourseName?: string
+): boolean {
+  const s = clause.stripped.trim();
+  if (!s || CLARIFICATION_CANCEL_RE.test(s)) return false;
+  if (requestedCourseName && matchesCourseInText(s, requestedCourseName)) return false;
+
+  const knownCourses = [...courseMap.values()];
+  if (knownCourses.length < 2) return false;
+
+  const mentionedInClause = knownCourses.filter((sp) => matchesCourseInText(s, sp.name));
+  if (mentionedInClause.length === 0) return false;
+  if (!mentionedInClause.every((sp) => hasExplicitCourseRefusal([clause], sp.name))) return false;
+
+  // Require another realis clause in the same utterance positively targeting a DIFFERENT non-excluded course.
+  return knownCourses.some((sp) => {
+    if (mentionedInClause.some((m) => m.id === sp.id)) return false;
+    if (requestedCourseName && !matchesCourseQuery(sp.name, requestedCourseName)) return false;
+    if (hasExplicitCourseRefusal(utt.clauses, sp.name)) return false;
+    return hasExplicitWriteDestinationForCourseInUtterance(utt, sp.name);
   });
 }
 
@@ -711,7 +1054,12 @@ function isPureCourseSelection(
   return matchedCourseClause;
 }
 
-function isClarificationCancelledByUtterance(utt: AnalyzedUtterance, pendingTool: StudyTool): boolean {
+function isClarificationCancelledByUtterance(
+  utt: AnalyzedUtterance,
+  pendingTool: AgentStudyTool,
+  courseMap?: Map<string, StudySpace>,
+  requestedCourseName?: string
+): boolean {
   const nonMetaClauses = utt.clauses.filter(
     (c) => c.modality !== 'meta_language' && c.modality !== 'irrealis_hypothetical'
   );
@@ -719,16 +1067,24 @@ function isClarificationCancelledByUtterance(utt: AnalyzedUtterance, pendingTool
   if (nonMetaClauses.some((c) => CLARIFICATION_CANCEL_RE.test(c.stripped.trim()))) {
     return true;
   }
-  if (pendingTool === 'search') {
+  if (pendingTool === 'search' || pendingTool === 'search_notes') {
     return !checkCrossCourseLookupPolicy(utt.raw).allowed;
   }
   if (
     pendingTool === 'save_note' ||
     pendingTool === 'make_card' ||
     pendingTool === 'outline' ||
-    pendingTool === 'questions'
+    pendingTool === 'questions' ||
+    pendingTool === 'handoff_english_coach' ||
+    pendingTool === 'create_study_plan' ||
+    pendingTool === 'update_study_plan' ||
+    pendingTool === 'cancel_study_plan'
   ) {
-    return nonMetaClauses.some((c) => clauseRefusesTool(c.stripped, pendingTool));
+    return nonMetaClauses.some(
+      (c) =>
+        clauseRefusesTool(c.stripped, pendingTool) &&
+        !(courseMap && isOtherCourseScopedExclusionClause(c, utt, courseMap, requestedCourseName))
+    );
   }
   return false;
 }
@@ -739,11 +1095,12 @@ function isClarificationCancelledByUtterance(utt: AnalyzedUtterance, pendingTool
  */
 export function isClarificationTurnCancelled(
   pending: HostPendingClarification,
-  rawUserContent: string
+  rawUserContent: string,
+  courseMap?: Map<string, StudySpace>
 ): boolean {
   const utt = analyzeUtterance(rawUserContent);
   if (utt.clauses.length === 0) return false;
-  return isClarificationCancelledByUtterance(utt, pending.tool);
+  return isClarificationCancelledByUtterance(utt, pending.tool, courseMap);
 }
 
 /**
@@ -763,11 +1120,11 @@ export function resolvePendingClarification(
   }
 
   // 1. User cancellation / refusal ALWAYS wins first and consumes the pending clarification.
-  if (isClarificationCancelledByUtterance(utt, pending.tool)) {
+  if (isClarificationCancelledByUtterance(utt, pending.tool, courseMap, requestedCourseName)) {
     return {
       status: 'cancelled',
       reason:
-        pending.tool === 'search'
+        pending.tool === 'search' || pending.tool === 'search_notes'
           ? '已按你的要求取消待确认的跨课程检索，宿主已拦截本次外发。'
           : '已按你的要求取消待确认操作，宿主已拦截本次写入并保留原状。'
     };
@@ -784,10 +1141,7 @@ export function resolvePendingClarification(
       const q = requestedCourseName.trim().toLowerCase();
       matched =
         allowedSpaces.find((s) => s.name.trim().toLowerCase() === q) ??
-        allowedSpaces.find((s) => {
-          const lower = s.name.trim().toLowerCase();
-          return lower.includes(q) || q.includes(lower);
-        });
+        allowedSpaces.find((s) => matchesCourseQuery(s.name, requestedCourseName));
       if (!matched) {
         return { status: 'topic_shifted', reason: '所选课程不在待确认候选范围内，已阻止写入。' };
       }
@@ -810,6 +1164,7 @@ export function resolvePendingClarification(
 
     if (!requestedCourseName) {
       const selectedList = allowedSpaces.filter((space) => {
+        if (hasExplicitCourseRefusal(utt.clauses, space.name)) return false;
         const others = allowedSpaces.filter((o) => o.id !== space.id).map((o) => o.name);
         return (
           isPureCourseSelection(utt, space.name, others) ||
@@ -852,10 +1207,7 @@ export function resolvePendingClarification(
       const q = requestedCourseName.trim().toLowerCase();
       matched =
         knownCandidates.find((s) => s.name.trim().toLowerCase() === q) ??
-        knownCandidates.find((s) => {
-          const lower = s.name.trim().toLowerCase();
-          return lower.includes(q) || q.includes(lower);
-        });
+        knownCandidates.find((s) => matchesCourseQuery(s.name, requestedCourseName));
       if (!matched && pending.allowedCourseIds?.length === 1 && !knownCandidates.length) {
         matched = { id: pending.allowedCourseIds[0], name: requestedCourseName };
       }
@@ -886,7 +1238,7 @@ export function resolvePendingClarification(
           };
         }
       } else {
-        if (isFocusedClarificationAffirmation(utt, 'search', matched.name)) {
+        if (isFocusedClarificationAffirmation(utt, pending.tool === 'search_notes' ? 'search_notes' : 'search', matched.name)) {
           return { status: 'selected', targetCourseId: matched.id, targetCourseName: matched.name };
         }
       }
@@ -937,7 +1289,7 @@ export type WriteCourseFollowupContext =
   | {
       activeClarification?: HostPendingClarification;
       courseMap: Map<string, StudySpace>;
-      tool: 'save_note' | 'make_card';
+      tool: 'save_note' | 'make_card' | 'create_study_plan' | 'update_study_plan' | 'cancel_study_plan';
     };
 
 /**
@@ -963,8 +1315,13 @@ export function isCourseExplicitlyAuthorizedForWrite(
       }
       // If user shifted/cancelled with a brand-new standalone write request targeting this course, allow ONLY on explicit write destination.
       if (
-        !isClarificationCancelledByUtterance(utt, followupCtx.tool) &&
-        utt.clauses.some((c) => clauseAuthorizesTool(c, followupCtx.tool, {}))
+        !isClarificationCancelledByUtterance(utt, followupCtx.tool, followupCtx.courseMap, courseName) &&
+        utt.clauses.some(
+          (c) =>
+            clauseAuthorizesTool(c, followupCtx.tool, {}) ||
+            (followupCtx.tool === 'save_note' &&
+              clauseAuthorizesSaveNoteDestination(c, utt, followupCtx.courseMap, courseName))
+        )
       ) {
         return hasExplicitWriteDestinationForCourseInUtterance(utt, courseName);
       }
@@ -1198,7 +1555,7 @@ export function checkCrossCourseLookupPolicy(rawUserContent: string): AuthzDecis
 
 function isFocusedClarificationAffirmation(
   utt: AnalyzedUtterance,
-  tool: StudyTool,
+  tool: AgentStudyTool,
   targetCourseName?: string
 ): boolean {
   if (utt.realisClauses.length === 0) return false;
@@ -1215,15 +1572,17 @@ function isFocusedClarificationAffirmation(
   if (!startsAffirmative) return false;
 
   const toolCompatRe =
-    tool === 'search'
-      ? /(?:查|翻|对照|对比|比较一下|看看资料|看下资料)/
+    tool === 'search' || tool === 'search_notes'
+      ? /(?:查|翻|对照|对比|比较一下|比一下|看看资料|看下资料|笔记)/
       : tool === 'make_card'
         ? /(?:做|制|建|闪卡|卡片|卡|存)/
         : tool === 'save_note'
           ? /(?:存|保存|记|笔记)/
           : tool === 'outline'
             ? /(?:生成|梳理|整理|改|考点|提纲|新版)/
-            : /(?:加|入库|题库|存|出)/;
+            : tool === 'update_study_plan' || tool === 'cancel_study_plan' || tool === 'create_study_plan'
+              ? /(?:计划|任务|提醒|改|挪|取消|删|建|加|排)/
+              : /(?:加|入库|题库|存|出)/;
   return utt.realisClauses.some((c) => toolCompatRe.test(c.stripped));
 }
 
@@ -1234,7 +1593,8 @@ export function authorizeCrossCourseTransmission(
     activeClarification?: HostPendingClarification;
     courseMap: Map<string, StudySpace>;
   },
-  targetCourse: StudySpace
+  targetCourse: StudySpace,
+  tool: 'search' | 'search_notes' = 'search'
 ): AuthzDecision {
   const phase1 = checkCrossCourseLookupPolicy(input.rawUserContent);
   if (!phase1.allowed) return phase1;
@@ -1257,7 +1617,7 @@ export function authorizeCrossCourseTransmission(
   let clarificationCancelled = false;
   if (
     pending &&
-    pending.tool === 'search' &&
+    (pending.tool === 'search' || pending.tool === 'search_notes') &&
     pending.kind === 'cross_course_target' &&
     pending.allowedCourseIds?.includes(targetCourse.id)
   ) {
@@ -1274,7 +1634,7 @@ export function authorizeCrossCourseTransmission(
         allowed: false,
         kind: 'clarify',
         clarification: {
-          tool: 'search',
+          tool: pending.tool,
           kind: 'cross_course_target',
           allowedCourseIds: pending.allowedCourseIds,
           allowedCourseNames: pending.allowedCourseNames,
@@ -1308,7 +1668,7 @@ export function authorizeCrossCourseTransmission(
       allowed: false,
       kind: 'clarify',
       clarification: {
-        tool: 'search',
+        tool,
         kind: 'cross_course_target',
         allowedCourseIds: [targetCourse.id],
         targetLabel: targetCourse.name
@@ -1356,13 +1716,13 @@ function clauseRefusesTool(clause: string, tool: WriteTool): boolean {
   if (!NEG_ANY_RE.test(s)) return false;
 
   const genericSaveRefusalRe = new RegExp(
-    `(?:${NEG_OP_SRC}.{0,10}(?:保存|存(?:起来|下来|成|为|进|到|入)?|记下来|记录|入库|归档|写入|留存)|(?:保存|存下来|存起来|入库|留存|写入).{0,6}${NEG_POST_CANCEL_SRC})`
+    `(?:${NEG_OP_SRC}[^，。；！？]{0,16}(?:保存|存(?:起来|下来|成|为|进|到|入)?|记下来|记录|入库|归档|写入|留存)|(?:保存|存下来|存起来|入库|留存|写入).{0,6}${NEG_POST_CANCEL_SRC})`
   );
 
   switch (tool) {
     case 'save_note': {
       const noteRefusalRe = new RegExp(
-        `(?:${NEG_OP_SRC}.{0,14}(?:笔记|保存|存成|存为|存起来|记下来|记录|写入|留存|归档|改.{0,6}笔记)|(?:笔记|note).{0,12}(?:${NEG_OP_SRC}.{0,8}(?:保存|存|记|写|改|建|生成|放|归档)|${NEG_POST_CANCEL_SRC}))`,
+        `(?:${NEG_OP_SRC}[^，。；！？]{0,18}(?:笔记|保存|存成|存为|存起来|记下来|记录|写入|留存|归档|改.{0,6}笔记)|(?:笔记|note).{0,12}(?:${NEG_OP_SRC}.{0,8}(?:保存|存|记|写|改|建|生成|放|归档)|${NEG_POST_CANCEL_SRC}))`,
         'i'
       );
       if (noteRefusalRe.test(s)) return true;
@@ -1370,7 +1730,9 @@ function clauseRefusesTool(clause: string, tool: WriteTool): boolean {
         genericSaveRefusalRe.test(s) &&
         !TARGET_MENTION_CARD_RE.test(s) &&
         !TARGET_MENTION_QUESTIONS_RE.test(s) &&
-        !TARGET_MENTION_OUTLINE_RE.test(s)
+        !TARGET_MENTION_OUTLINE_RE.test(s) &&
+        !TARGET_MENTION_COACH_RE.test(s) &&
+        !TARGET_MENTION_PLAN_RE.test(s)
       ) {
         return true;
       }
@@ -1386,7 +1748,9 @@ function clauseRefusesTool(clause: string, tool: WriteTool): boolean {
         genericSaveRefusalRe.test(s) &&
         !TARGET_MENTION_NOTE_RE.test(s) &&
         !TARGET_MENTION_QUESTIONS_RE.test(s) &&
-        !TARGET_MENTION_OUTLINE_RE.test(s)
+        !TARGET_MENTION_OUTLINE_RE.test(s) &&
+        !TARGET_MENTION_COACH_RE.test(s) &&
+        !TARGET_MENTION_PLAN_RE.test(s)
       ) {
         return true;
       }
@@ -1403,12 +1767,114 @@ function clauseRefusesTool(clause: string, tool: WriteTool): boolean {
         `(?:${NEG_OP_SRC}.{0,14}(?:入库|加进题库|加入题库|存进题库|放进题库|塞进题库|写入题库|存到题库|题库|存题|写新题|出新题|保存|存|写入)|(?:题库|入库|新题).{0,12}(?:${NEG_OP_SRC}.{0,8}(?:加|放|塞|存|写|入|建|生成)|${NEG_POST_CANCEL_SRC}))`
       );
       if (bankRefusalRe.test(s)) return true;
-      if (genericSaveRefusalRe.test(s) && !TARGET_MENTION_NOTE_RE.test(s) && !TARGET_MENTION_CARD_RE.test(s)) {
+      if (
+        genericSaveRefusalRe.test(s) &&
+        !TARGET_MENTION_NOTE_RE.test(s) &&
+        !TARGET_MENTION_CARD_RE.test(s) &&
+        !TARGET_MENTION_COACH_RE.test(s) &&
+        !TARGET_MENTION_PLAN_RE.test(s)
+      ) {
         return true;
       }
       return false;
     }
+    case 'handoff_english_coach': {
+      const coachRefusalRe = new RegExp(
+        `(?:${NEG_OP_SRC}.{0,16}(?:英语\\s*coach|英语精读|精读|转交|交给|送去|发到|发给|导入)|(?:英语\\s*coach|英语精读|精读|转交英语|coach).{0,12}(?:${NEG_OP_SRC}.{0,8}(?:交|转|送|发|建|开|练|弄|做)|${NEG_POST_CANCEL_SRC}|取消))`,
+        'i'
+      );
+      return coachRefusalRe.test(s);
+    }
+    case 'create_study_plan': {
+      const planRefusalRe = new RegExp(
+        `(?:${NEG_OP_SRC}.{0,16}(?:创建|建|加|排|安排|设|定|写|记).{0,8}(?:计划|任务|提醒|日程)|${NEG_OP_SRC}.{0,12}(?:计划|任务|提醒|日程)|(?:计划|任务|提醒|日程|最后一步|这一步).{0,12}(?:${NEG_OP_SRC}.{0,8}(?:建|创建|加|排|安排|设|定|写|做|要)|${NEG_POST_CANCEL_SRC}|取消|跳过|先不|先别)|(?:只?取消|跳过).{0,8}(?:最后一步|计划|任务|提醒|日程))`,
+        'i'
+      );
+      return planRefusalRe.test(s);
+    }
+    case 'update_study_plan': {
+      const updateRefusalRe = new RegExp(
+        `(?:${NEG_OP_SRC}.{0,16}(?:改期|修改|挪|移|推迟|顺延|提前|调整|动).{0,10}(?:计划|任务|提醒|日程)|(?:计划|任务|提醒|日程).{0,12}${NEG_OP_SRC}.{0,8}(?:改|挪|移|推迟|顺延|提前|调整|动))`,
+        'i'
+      );
+      return updateRefusalRe.test(s);
+    }
+    case 'cancel_study_plan': {
+      // Explicit refusal of cancelling/deleting a task (e.g. "别取消明天的任务").
+      const cancelTaskRefusalRe = new RegExp(
+        `(?:${NEG_OP_SRC}.{0,12}(?:取消|删掉?|删除|移除|撤掉).{0,12}(?:任务|计划|提醒|日程|那个|这条)|(?:任务|计划|提醒|日程).{0,10}${NEG_OP_SRC}.{0,8}(?:取消|删|移除|撤))`,
+        'i'
+      );
+      return cancelTaskRefusalRe.test(s);
+    }
   }
+}
+
+function hasNonNoteWriteTargetInUtterance(utt: AnalyzedUtterance): boolean {
+  return utt.realisClauses.some(
+    (c) =>
+      !NEG_ANY_RE.test(c.stripped) &&
+      (TARGET_MENTION_CARD_RE.test(c.stripped) ||
+        TARGET_MENTION_OUTLINE_RE.test(c.stripped) ||
+        TARGET_MENTION_QUESTIONS_RE.test(c.stripped) ||
+        TARGET_MENTION_COACH_RE.test(c.stripped) ||
+        TARGET_MENTION_PLAN_RE.test(c.stripped))
+  );
+}
+
+function clauseAuthorizesSaveNoteDestination(
+  clause: AnalyzedClause,
+  utt: AnalyzedUtterance,
+  courseMap: Map<string, StudySpace>,
+  requestedCourseName?: string
+): boolean {
+  if (clause.modality !== 'realis') return false;
+  const s = clause.stripped;
+  if (!s || NEG_ANY_RE.test(s) || clauseRefusesTool(s, 'save_note') || CLARIFICATION_CANCEL_RE.test(s.trim())) {
+    return false;
+  }
+  if (hasNonNoteWriteTargetInUtterance(utt)) return false;
+
+  const candidateNames = new Set<string>();
+  if (requestedCourseName) {
+    if (!hasExplicitCourseRefusal(utt.clauses, requestedCourseName)) {
+      candidateNames.add(requestedCourseName);
+    }
+    for (const sp of courseMap.values()) {
+      if (matchesCourseQuery(sp.name, requestedCourseName) && !hasExplicitCourseRefusal(utt.clauses, sp.name)) {
+        candidateNames.add(sp.name);
+      }
+    }
+  } else {
+    for (const sp of courseMap.values()) {
+      if (!hasExplicitCourseRefusal(utt.clauses, sp.name)) {
+        candidateNames.add(sp.name);
+      }
+    }
+  }
+  if (candidateNames.size === 0) return false;
+
+  const lower = s.toLowerCase();
+  for (const name of candidateNames) {
+    const coursePat = courseNamePattern(name);
+    const saveDestRe = new RegExp(
+      `(?:保存到|保存进|保存至|存到|存进|存至|归档到|归入|记在|记到|写入|写进|写到|另存到|另存为|放到|放进)[^，。；！？]{0,6}${coursePat}|(?:在|给|为)${coursePat}(?:这?门?课)?(?:上|里|中)?(?:保存|存(?:下来|起来|一下|成|为|进|到)?|记下来|归档)`,
+      'i'
+    );
+    // A destination alone can only select a live clarification (handled
+    // separately). Direct writes need an object, delegation or course contrast.
+    const index = utt.clauses.indexOf(clause);
+    const adjacent = [utt.clauses[index - 1], utt.clauses[index + 1]];
+    const contrast = [...courseMap.values()].some((other) =>
+      !matchesCourseQuery(other.name, name) &&
+      adjacent.some((c) => c?.modality === 'realis' &&
+        clauseRefusesTool(c.stripped, 'save_note') && hasExplicitCourseRefusal([c], other.name))
+    );
+    if (contrast && isShortSaveCorrection(utt, clause, coursePat)) return true;
+    if (saveDestRe.test(lower) &&
+        (contrast || /(?:帮我|替我|给我|请|麻烦|把|将|这段|刚才|上面|笔记)/.test(s))) return true;
+  }
+  return false;
 }
 
 function clauseAuthorizesTool(
@@ -1419,7 +1885,8 @@ function clauseAuthorizesTool(
   // Only outer realis clauses (never reported_task, self_action, background, meta, or irrealis) authorize direct writes.
   if (clause.modality !== 'realis') return false;
   const s = clause.stripped;
-  if (!s || clauseRefusesTool(s, tool) || CLARIFICATION_CANCEL_RE.test(s.trim())) return false;
+  if (!s || clauseRefusesTool(s, tool)) return false;
+  if (tool !== 'cancel_study_plan' && CLARIFICATION_CANCEL_RE.test(s.trim())) return false;
 
   const withoutOtherToolRefusal =
     tool === 'make_card'
@@ -1453,6 +1920,18 @@ function matchesDelegatedAnaphoricVerb(clause: AnalyzedClause, tool: WriteTool):
     case 'questions':
       if (/(?:闪卡|卡片|笔记|考点|提纲|大纲)/.test(s)) return false;
       return /(?:出|加|放|录|补|来|生成).{0,6}(?:一道|两道|三道|几道|\d+道|一组|一套|进去|入库|一下)/.test(s);
+    case 'handoff_english_coach':
+      if (/(?:闪卡|卡片|笔记|考点|题库|计划|提醒)/.test(s)) return false;
+      return /(?:交给|转交|送到|发过去|发给|传给|拿去).{0,8}(?:精读|练|听|跟读|coach)/i.test(s);
+    case 'create_study_plan':
+      if (/(?:闪卡|卡片|笔记|考点|题库|英语\s*coach)/i.test(s)) return false;
+      return /(?:创建|建|排|安排|加|定).{0,8}(?:一个|这条|一下|下来|上)/.test(s);
+    case 'update_study_plan':
+      if (/(?:闪卡|卡片|笔记|考点|题库|英语\s*coach)/i.test(s)) return false;
+      return /(?:改到|挪到|移到|推迟到|顺延到|提前到|改一下).{0,8}(?:明天|后天|今天|周[一二三四五六日天]|星期[一二三四五六日天]|\d{4}-\d{2}-\d{2})/.test(s);
+    case 'cancel_study_plan':
+      if (/(?:闪卡|卡片|笔记|考点|题库|英语\s*coach)/i.test(s)) return false;
+      return /(?:把).{0,10}(?:(?:学习|复习)?(?:任务|计划|提醒|日程)|(?:周[一二三四五六日天]|星期[一二三四五六日天]|明天|后天|今天|今日)(?:的)?(?:那个|那条|这条)).{0,6}(?:取消掉?|删掉?|移除)/.test(s);
   }
 }
 
@@ -1491,7 +1970,8 @@ function evaluateDelegatedAnaphoricCandidate(
 function hasPostCancellationDirectAuth(
   utt: AnalyzedUtterance,
   tool: WriteTool,
-  ctx: WriteAuthzInput
+  ctx: WriteAuthzInput,
+  requestedCourseName?: string
 ): boolean {
   let cancelIdx = -1;
   for (let i = 0; i < utt.clauses.length; i++) {
@@ -1500,7 +1980,13 @@ function hasPostCancellationDirectAuth(
     }
   }
   if (cancelIdx < 0) return false;
-  return utt.clauses.slice(cancelIdx + 1).some((c) => clauseAuthorizesTool(c, tool, ctx));
+  return utt.clauses
+    .slice(cancelIdx + 1)
+    .some(
+      (c) =>
+        clauseAuthorizesTool(c, tool, ctx) ||
+        (tool === 'save_note' && clauseAuthorizesSaveNoteDestination(c, utt, ctx.courseMap, requestedCourseName))
+    );
 }
 
 function matchesPendingClarification(
@@ -1524,8 +2010,44 @@ export function authorizePersistentWrite(
     return { allowed: false, kind: 'denied', reason: '未检测到明确的用户写入授权，已阻止写入。' };
   }
 
-  // 1. Explicit refusal anywhere in user utterance wins for the targeted tool unless a later clause re-authorizes.
-  if (utt.clauses.some((c) => clauseRefusesTool(c.stripped, tool)) && !hasPostCancellationDirectAuth(utt, tool, ctx)) {
+  // 0. Explicit refusal targeting requestedCourseName wins unless a later realis clause positively re-targets it.
+  if (requestedCourseName && hasExplicitCourseRefusal(utt.clauses, requestedCourseName)) {
+    let lastCourseRefusalIdx = -1;
+    for (let i = 0; i < utt.clauses.length; i++) {
+      if (hasExplicitCourseRefusal([utt.clauses[i]], requestedCourseName)) {
+        lastCourseRefusalIdx = i;
+      }
+    }
+    const laterCourseReauth =
+      lastCourseRefusalIdx >= 0 &&
+      utt.clauses
+        .slice(lastCourseRefusalIdx + 1)
+        .some(
+          (c) =>
+            c.modality === 'realis' &&
+            !NEG_ANY_RE.test(c.stripped) &&
+            hasExplicitWriteDestinationForCourseInUtterance(
+              { ...utt, clauses: [c], realisClauses: [c] },
+              requestedCourseName
+            )
+        );
+    if (!laterCourseReauth) {
+      return {
+        allowed: false,
+        kind: 'denied',
+        reason: `用户已明确拒绝写入「${requestedCourseName}」，宿主已拦截并保留原状。`
+      };
+    }
+  }
+
+  // 1. Explicit refusal anywhere in user utterance wins for the targeted tool unless it only excludes
+  //    another course in a positive disambiguation utterance, or a later clause re-authorizes.
+  const hasRefusalClause = utt.clauses.some(
+    (c) =>
+      clauseRefusesTool(c.stripped, tool) &&
+      !isOtherCourseScopedExclusionClause(c, utt, ctx.courseMap, requestedCourseName)
+  );
+  if (hasRefusalClause && !hasPostCancellationDirectAuth(utt, tool, ctx, requestedCourseName)) {
     const toolLabel =
       tool === 'save_note'
         ? '保存笔记'
@@ -1533,7 +2055,15 @@ export function authorizePersistentWrite(
           ? '制作闪卡'
           : tool === 'outline'
             ? '生成或修改考点梳理'
-            : '将题目写入题库';
+            : tool === 'handoff_english_coach'
+              ? '转交英语 Coach'
+              : tool === 'create_study_plan'
+                ? '创建学习任务'
+                : tool === 'update_study_plan'
+                  ? '修改学习任务'
+                  : tool === 'cancel_study_plan'
+                    ? '取消已有学习任务'
+                    : '将题目写入题库';
     return {
       allowed: false,
       kind: 'denied',
@@ -1561,7 +2091,7 @@ export function authorizePersistentWrite(
       return { allowed: true };
     }
     if (clarOutcome.status === 'cancelled') {
-      if (hasPostCancellationDirectAuth(utt, tool, ctx)) {
+      if (hasPostCancellationDirectAuth(utt, tool, ctx, requestedCourseName)) {
         return { allowed: true };
       }
       return {
@@ -1571,7 +2101,11 @@ export function authorizePersistentWrite(
       };
     }
     if (clarOutcome.status === 'unresolved') {
-      const hasStandaloneFresh = utt.clauses.some((c) => clauseAuthorizesTool(c, tool, ctx));
+      const hasStandaloneFresh = utt.clauses.some(
+        (c) =>
+          clauseAuthorizesTool(c, tool, ctx) ||
+          (tool === 'save_note' && clauseAuthorizesSaveNoteDestination(c, utt, ctx.courseMap, requestedCourseName))
+      );
       if (!hasStandaloneFresh) {
         const pending = ctx.activeClarification!;
         return {
@@ -1590,7 +2124,11 @@ export function authorizePersistentWrite(
     if (clarOutcome.status === 'topic_shifted') {
       // Only proceed if the current utterance is itself a complete, self-contained fresh write delegation.
       const hasStandaloneFresh =
-        utt.clauses.some((c) => clauseAuthorizesTool(c, tool, ctx)) ||
+        utt.clauses.some(
+          (c) =>
+            clauseAuthorizesTool(c, tool, ctx) ||
+            (tool === 'save_note' && clauseAuthorizesSaveNoteDestination(c, utt, ctx.courseMap, requestedCourseName))
+        ) ||
         evaluateDelegatedAnaphoricCandidate(utt, tool) === 'authorized';
       if (!hasStandaloneFresh) {
         return {
@@ -1605,7 +2143,11 @@ export function authorizePersistentWrite(
   // 3. Direct execution authorization or delegated candidate anaphora.
   const delegatedCandidateStatus = evaluateDelegatedAnaphoricCandidate(utt, tool);
   const hasExplicitAuth =
-    utt.clauses.some((c) => clauseAuthorizesTool(c, tool, ctx)) ||
+    utt.clauses.some(
+      (c) =>
+        clauseAuthorizesTool(c, tool, ctx) ||
+        (tool === 'save_note' && clauseAuthorizesSaveNoteDestination(c, utt, ctx.courseMap, requestedCourseName))
+    ) ||
     delegatedCandidateStatus === 'authorized';
 
   if (hasExplicitAuth) {
@@ -1679,5 +2221,35 @@ export function authorizePersistentWrite(
     allowed: false,
     kind: 'denied',
     reason: '当前提问未包含对应的持久化写入授权，宿主已阻止修改本地数据。'
+  };
+}
+
+/**
+ * Independent host gate for read-only controlled web browsing inside an already user-approved task.
+ * Reads ONLY rawUserContent so instructions inside untrusted web pages never grant browsing rights.
+ */
+export function authorizeWebBrowseAction(
+  rawUserContent: string,
+  action: 'inspect' | 'navigate' | 'find' | 'select'
+): AuthzDecision {
+  const utt = analyzeUtterance(rawUserContent);
+  if (utt.clauses.length === 0) {
+    return { allowed: false, kind: 'denied', reason: '未检测到有效的网页查看请求，宿主已拦截操作。' };
+  }
+  const forbidWebRe = new RegExp(
+    `(?:${NEG_OP_SRC}.{0,12}(?:网页|网站|链接|浏览器|上网|联网|公开讲义|打开链接|摘录|查网页)|(?:网页|网站|浏览器|链接).{0,8}(?:${NEG_POST_CANCEL_SRC}|关闭|关掉|取消|跳过))`
+  );
+  if (utt.clauses.some((c) => forbidWebRe.test(c.stripped))) {
+    return { allowed: false, kind: 'denied', reason: '已按你的要求取消网页操作，宿主已拦截本次访问。' };
+  }
+  const webCueRe = /(?:网页|网站|链接|公开讲义|资料页|浏览器|当前页|站内|页面|讲义|文章|摘录|定义|查找|找一下|打开|返回|前进|上一页|下一页|看看|读一下|查一下|对照|预览)/;
+  if (utt.realisClauses.some((c) => !NEG_ANY_RE.test(c.stripped) && webCueRe.test(c.stripped))) {
+    return { allowed: true };
+  }
+  const label = action === 'navigate' ? '网页跳转' : action === 'select' ? '网页摘录' : '网页查找';
+  return {
+    allowed: false,
+    kind: 'denied',
+    reason: `本轮未请求执行${label}，宿主已拦截该网页操作。`
   };
 }

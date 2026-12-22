@@ -1,0 +1,147 @@
+import { streamComplete, type AiMessage, type StreamCompleteOptions } from '../ai';
+import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
+import { capability, fail, getIceToolSchemas, validate } from './manifest';
+
+type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
+type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; };
+type Execute = (call: IceToolCall) => Promise<IceToolResult>;
+
+function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
+  chunks.forEach((chunk, i) => {
+    const c = chunk as Partial<Native> & { index?: number; };
+    const key = c?.index ?? i;
+    if (!Number.isInteger(key) || key < 0 || key >= 16) throw new Error('工具数量超限');
+    const call = parts.get(key) ?? { id: '', type: 'function', function: { name: '', arguments: '' } };
+    call.id += c.id ?? '';
+    call.function.name += c.function?.name ?? '';
+    call.function.arguments += c.function?.arguments ?? '';
+    if (call.function.arguments.length > 128000) throw new Error('工具参数过长');
+    parts.set(key, call);
+  });
+}
+
+export class IceRuntime {
+  readonly mode: IceMode;
+  readonly steps: IceToolStep[] = [];
+  readonly metrics: IceTurnMetrics = { requests: 0, toolCalls: 0, durationMs: 0 };
+  private start = Date.now();
+  private native = true;
+  private pending: Native[] = [];
+  private lastText = '';
+  constructor(private options: IceExecutionOptions = {}) { this.mode = options.mode ?? 'ice'; }
+
+  async dispatch(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
+    const start = Date.now();
+    const step: IceToolStep = { id: call.id || crypto.randomUUID(), name: call.name, title: capability(call.name)?.title ?? '未知能力', status: 'running' };
+    this.options.onEvent?.({ type: 'step', step: { ...step } });
+    this.metrics.toolCalls++;
+    let result: IceToolResult;
+    try {
+      this.options.signal?.throwIfAborted();
+      result = validate(call.name, call.args, this.mode) ?? await execute(call);
+    } catch {
+      result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');
+    }
+    step.durationMs = Date.now() - start;
+    step.result = result;
+    step.status = result.ok ? 'done' : result.code === 'cancelled' ? 'cancelled' : 'error';
+    this.steps.push(step);
+    this.options.onEvent?.({ type: 'step', step });
+    return result;
+  }
+
+  async batch(calls: IceToolCall[], execute: Execute, after?: (result: IceToolResult, call: IceToolCall) => void) {
+    const results: IceToolResult[] = [];
+    for (const call of calls) {
+      const result = await this.dispatch(call, execute);
+      results.push(result);
+      after?.(result, call);
+      if (this.options.signal?.aborted) break;
+    }
+    return results;
+  }
+
+  // Both skins use this iterator. A skin may finish early after a terminal card.
+  async *rounds(provider: AiSettings, messages: AiMessage[], limit: number, options: StreamCompleteOptions = {}): AsyncGenerator<Frame> {
+    const schemas = getIceToolSchemas(this.mode);
+    const switchToCompatibility = () => {
+      this.native = false;
+      // A channel without function calling may also reject prior tool-role messages.
+      for (let i = 1; i < messages.length; i++) {
+        const m = messages[i] as unknown as { role: string; content: string; tool_calls?: Native[]; };
+        if (m.role === 'tool') messages[i] = { role: 'user', content: JSON.stringify({ toolResult: m.content }) };
+        else if (m.tool_calls) messages[i] = {
+          role: 'assistant', content: JSON.stringify({
+            toolCalls: m.tool_calls.map(c => ({
+              name: c.function.name.replace('__', '.'), args: JSON.parse(c.function.arguments || '{}')
+            }))
+          })
+        };
+      }
+      messages[0] = { role: 'system', content: messages[0].content + '\n使用兼容 JSON 工具调用。可用接口：' + JSON.stringify(schemas) };
+    };
+    try {
+      for (let step = 0; step < limit; step++) {
+        this.options.onEvent?.({ type: 'thinking' });
+        const parts = new Map<number, Native>();
+        let text = '';
+        let visible = false;
+        const request = async () => {
+          this.metrics.requests++;
+          return streamComplete(provider, messages, {
+            ...options, signal: this.options.signal,
+            ...(this.native ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
+            temperature: step ? 0.2 : options.temperature ?? 0.3,
+            onCompleteMeta: ({ usage, finishReason }) => {
+              if (usage) {
+                this.metrics.inputTokens = (this.metrics.inputTokens ?? 0) + usage.promptTokens;
+                this.metrics.outputTokens = (this.metrics.outputTokens ?? 0) + usage.completionTokens;
+              }
+              if (parts.size && finishReason === 'length') throw new Error('工具输出被截断');
+            },
+            onDelta: (delta, full) => {
+              if (!step) options.onDelta?.(delta, full);
+              if (!visible && (!full.trim() || ['{', '[', '`'].includes(full.trimStart()[0]))) return;
+              this.options.onEvent?.({ type: 'delta', delta: visible ? delta : full });
+              visible = true;
+            }
+          });
+        };
+        try {
+          try { text = await request(); }
+          catch (e) {
+            const status = (e as { status?: number; })?.status;
+            if (parts.size || visible || this.options.signal?.aborted) throw e;
+            if (this.native && [400, 404, 415, 422, 501].includes(status ?? 0)) switchToCompatibility();
+            else if (this.mode === 'coach' || ![502, 503, 504].includes(status ?? 0)) throw e;
+            // Only retry the failed model request. Never repeat an executed tool batch.
+            text = await request();
+          }
+          this.options.signal?.throwIfAborted();
+          this.pending = [...parts.values()];
+          this.lastText = text;
+          const calls = this.pending.map((c, i) => {
+            c.id ||= 'call_' + step + '_' + i;
+            return { id: c.id, name: c.function.name.replace('__', '.'), args: JSON.parse(c.function.arguments || '{}') };
+          });
+          yield { step, text, calls };
+        } catch (error) {
+          yield { step, text: '', calls: [], error };
+          return;
+        }
+      }
+    } finally { this.metrics.durationMs = Date.now() - this.start; }
+  }
+
+  feedback(messages: AiMessage[], results: IceToolResult[], compat: unknown) {
+    if (this.pending.length) {
+      // Tool roles are transport-only and never persisted as chat messages.
+      messages.push({ role: 'assistant', content: this.lastText, tool_calls: this.pending } as AiMessage);
+      this.pending.forEach((c, i) => messages.push({
+        role: 'tool', tool_call_id: c.id, content: JSON.stringify(results[i] ?? fail('cancelled', '未执行'))
+      } as unknown as AiMessage));
+    } else {
+      messages.push({ role: 'assistant', content: this.lastText }, { role: 'user', content: JSON.stringify(compat) });
+    }
+  }
+}

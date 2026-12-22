@@ -1,14 +1,17 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { createExamPlan, type ExamPlan, type StudySpace } from '../../lib';
-
-  const KIND_OPTIONS: { id: ExamPlan['kind']; label: string }[] = [
-    { id: 'quiz', label: '小测' },
-    { id: 'midterm', label: '期中' },
-    { id: 'final', label: '期末' },
-    { id: 'other', label: '其他' }
-  ];
+  import { currentSourceHash } from '../navigation';
+  import {
+    courseBaseName,
+    dateWithOffset,
+    EXAM_KIND_OPTIONS,
+    isValidLocalDate,
+    pickInitialSpaceIds,
+    suggestExamTitle,
+    type QuickExamPatch
+  } from './examForm';
 
   interface Props {
     /** Single-course context (course overview): the course is already chosen. */
@@ -17,82 +20,161 @@
     /** When given, shows a multi-select of courses (the exam list page). */
     courses?: StudySpace[];
     initialSpaceIds?: string[];
-    onCreated: (plan: ExamPlan, goToExam: boolean) => void;
+    /** The course the user is coming from, used as the default selection. */
+    currentSpaceId?: string;
+    /** When given, edits this plan instead of creating a new one. */
+    plan?: ExamPlan;
+    updatePlan?: (id: string, patch: QuickExamPatch) => Promise<ExamPlan | undefined>;
+    onCreated?: (plan: ExamPlan, goToExam: boolean) => void;
+    onUpdated?: (plan: ExamPlan) => void;
     onCancel?: () => void;
   }
 
-  let { spaceId, spaceName, courses, initialSpaceIds, onCreated, onCancel }: Props = $props();
+  let {
+    spaceId,
+    spaceName,
+    courses,
+    initialSpaceIds,
+    currentSpaceId,
+    plan,
+    updatePlan,
+    onCreated,
+    onUpdated,
+    onCancel
+  }: Props = $props();
 
-  function baseNameFor(
-    selectedIds: string[],
-    singleId: string | undefined,
-    singleName: string | undefined,
-    list: StudySpace[] | undefined
-  ): string {
-    if (singleId) return (singleName ?? '').trim();
-    const names = (list ?? []).filter((c) => selectedIds.includes(c.id)).map((c) => c.name).filter(Boolean);
-    if (names.length === 0) return '';
-    if (names.length === 1) return names[0];
-    return `${names[0]}等 ${names.length} 门`;
-  }
-
+  const editingPlan = untrack(() => plan ?? null);
+  const initialKind: ExamPlan['kind'] = untrack(() => plan?.kind ?? 'final');
   const initialPicked = untrack(() =>
-    initialSpaceIds
-      ? [...initialSpaceIds]
-      : spaceId
-        ? [spaceId]
-        : courses && courses.length === 1
-          ? [courses[0].id]
-          : []
+    plan
+      ? [...plan.spaceIds]
+      : pickInitialSpaceIds({
+          explicit: initialSpaceIds,
+          singleSpaceId: spaceId,
+          currentSpaceId,
+          sourceHash: currentSourceHash(),
+          courses
+        })
   );
-  const initialKind: ExamPlan['kind'] = 'final';
-  const initialBase = untrack(() => baseNameFor(initialPicked, spaceId, spaceName, courses));
-  const initialTitle = `${initialBase ? `${initialBase} ` : ''}${KIND_OPTIONS.find((o) => o.id === initialKind)!.label}`;
+  const initialTitle = untrack(() => {
+    if (plan) return plan.title;
+    return suggestExamTitle(
+      courseBaseName(initialPicked, spaceId, spaceName, courses),
+      initialKind
+    );
+  });
+  const today = dateWithOffset(0);
+  const quickDates = [
+    { key: 'today', label: '今天', value: today },
+    { key: 'tomorrow', label: '明天', value: dateWithOffset(1) },
+    { key: 'week', label: '一周后', value: dateWithOffset(7) }
+  ];
+  const courseRequired = untrack(
+    () => !editingPlan && Boolean(courses !== undefined || spaceId || currentSpaceId)
+  );
 
-  let kind = $state<ExamPlan['kind']>(initialKind);
-  let date = $state('');
   let title = $state(initialTitle);
-  let nameTouched = $state(false);
-  let pickedSpaces = $state<string[]>(initialPicked);
+  let date = $state(untrack(() => plan?.date ?? ''));
+  let kind = $state<ExamPlan['kind']>(initialKind);
+  let pickedSpaces = $state<string[]>([...initialPicked]);
+  let nameTouched = $state(Boolean(editingPlan));
   let busy = $state(false);
-  let error = $state('');
+  let titleError = $state('');
   let dateError = $state('');
+  let courseError = $state('');
+  let formError = $state('');
+  let titleEl = $state<HTMLInputElement | null>(null);
   let dateEl = $state<HTMLInputElement | null>(null);
+  let courseGroupEl = $state<HTMLElement | null>(null);
 
-  let kindLabel = $derived(KIND_OPTIONS.find((o) => o.id === kind)?.label ?? '');
-  let courseBaseName = $derived(baseNameFor(pickedSpaces, spaceId, spaceName, courses));
-  let autoTitle = $derived(courseBaseName ? `${courseBaseName} ${kindLabel}` : kindLabel);
+  let autoTitle = $derived(
+    suggestExamTitle(courseBaseName(pickedSpaces, spaceId, spaceName, courses), kind)
+  );
 
   // Name follows the course and type until the user edits it.
   $effect(() => {
-    if (!nameTouched) title = autoTitle;
+    if (nameTouched) return;
+    if (title !== autoTitle) title = autoTitle;
+    if (autoTitle.trim() && titleError) titleError = '';
+  });
+
+  onMount(() => {
+    titleEl?.focus();
   });
 
   function toggleCourse(id: string) {
-    pickedSpaces = pickedSpaces.includes(id) ? pickedSpaces.filter((x) => x !== id) : [...pickedSpaces, id];
+    pickedSpaces = pickedSpaces.includes(id)
+      ? pickedSpaces.filter((x) => x !== id)
+      : [...pickedSpaces, id];
+    courseError = '';
+    formError = '';
   }
 
-  async function create(goToExam: boolean) {
-    if (busy) return;
-    error = '';
-    if (!date) {
-      dateError = '先选考试日期';
-      dateEl?.focus();
-      return;
-    }
+  function pickDate(value: string) {
+    date = value;
     dateError = '';
+    formError = '';
+  }
+
+  function validate(): boolean {
+    const nextTitleError = title.trim() ? '' : '先填写考试名称';
+    const nextDateError = !date
+      ? '先选考试日期'
+      : !isValidLocalDate(date)
+        ? '日期格式应为 YYYY-MM-DD'
+        : '';
+    const nextCourseError =
+      courseRequired && pickedSpaces.length === 0
+        ? courses && courses.length === 0
+          ? '还没有课程，先去「课程」建一门再添加考试'
+          : '先选择至少一门关联课程'
+        : '';
+    titleError = nextTitleError;
+    dateError = nextDateError;
+    courseError = nextCourseError;
+    formError = '';
+    if (nextTitleError) {
+      titleEl?.focus();
+      return false;
+    }
+    if (nextDateError) {
+      dateEl?.focus();
+      return false;
+    }
+    if (nextCourseError) {
+      courseGroupEl?.querySelector<HTMLButtonElement>('button')?.focus();
+      return false;
+    }
+    return true;
+  }
+
+  async function submit(goToExam: boolean) {
+    if (busy) return;
+    if (!validate()) return;
+    const patch: QuickExamPatch = {
+      title: title.trim(),
+      date,
+      kind,
+      spaceIds: [...pickedSpaces]
+    };
     busy = true;
     try {
-      const plan = await createExamPlan({
-        title: title.trim() || autoTitle,
-        date,
-        kind,
-        spaceIds: [...pickedSpaces],
-        scopeText: ''
-      });
-      onCreated(plan, goToExam);
+      if (editingPlan) {
+        if (!updatePlan) throw new Error('当前无法保存修改，请刷新后重试。');
+        const updated = await updatePlan(editingPlan.id, patch);
+        if (!updated) throw new Error('保存失败，这场考试可能已被删除。');
+        onUpdated?.(updated);
+      } else {
+        const created = await createExamPlan(patch);
+        onCreated?.(created, goToExam);
+      }
     } catch (err) {
-      error = err instanceof Error ? err.message : '创建失败，请稍后重试。';
+      formError =
+        err instanceof Error
+          ? err.message
+          : editingPlan
+            ? '保存失败，请稍后重试。'
+            : '创建失败，请稍后重试。';
     } finally {
       busy = false;
     }
@@ -100,7 +182,7 @@
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
-    void create(true);
+    void submit(true);
   }
 </script>
 
@@ -110,35 +192,77 @@
       <span>考试名称</span>
       <input
         class="field-input"
+        bind:this={titleEl}
         bind:value={title}
-        oninput={() => (nameTouched = true)}
-        placeholder={autoTitle}
+        oninput={() => {
+          nameTouched = true;
+          titleError = '';
+          formError = '';
+        }}
+        placeholder="比如：高等数学 · 期末考试"
+        required
+        aria-required="true"
+        aria-invalid={titleError ? 'true' : undefined}
+        aria-describedby={titleError ? 'quick-exam-title-error' : undefined}
+        autocomplete="off"
       />
+      {#if titleError}
+        <em class="qe-error" id="quick-exam-title-error" role="alert">{titleError}</em>
+      {/if}
     </label>
-    <label class="qe-field">
-      <span>日期</span>
-      <input
-        class="field-input"
-        type="date"
-        bind:this={dateEl}
-        bind:value={date}
-        oninput={() => (dateError = '')}
-        aria-invalid={dateError ? 'true' : undefined}
-      />
-      {#if dateError}<em class="qe-error" role="alert">{dateError}</em>{/if}
-    </label>
+
+    <div class="qe-field qe-date-field">
+      <span id="quick-exam-date-label">考试日期</span>
+      <div class="qe-quick-dates" role="group" aria-labelledby="quick-exam-date-label">
+        {#each quickDates as q (q.key)}
+          <button
+            type="button"
+            class="qe-date-chip"
+            aria-pressed={date === q.value}
+            data-quick-date={q.key}
+            onclick={() => pickDate(q.value)}
+          >
+            {q.label}<small>{q.value.slice(5).replace('-', '/')}</small>
+          </button>
+        {/each}
+      </div>
+      <label class="qe-custom-date">
+        <span class="qe-custom-date-label">自选</span>
+        <input
+          class="field-input"
+          type="date"
+          bind:this={dateEl}
+          bind:value={date}
+          oninput={() => {
+            dateError = '';
+            formError = '';
+          }}
+          aria-label="自选考试日期"
+          required
+          aria-required="true"
+          aria-invalid={dateError ? 'true' : undefined}
+          aria-describedby={dateError ? 'quick-exam-date-error' : undefined}
+        />
+      </label>
+      {#if dateError}
+        <em class="qe-error" id="quick-exam-date-error" role="alert">{dateError}</em>
+      {/if}
+    </div>
   </div>
 
   <div class="qe-field">
-    <span id="quick-exam-kind-label">类型</span>
+    <span id="quick-exam-kind-label">类型（可选）</span>
     <div class="qe-seg" role="group" aria-labelledby="quick-exam-kind-label">
-      {#each KIND_OPTIONS as opt (opt.id)}
+      {#each EXAM_KIND_OPTIONS as opt (opt.id)}
         <button
           type="button"
           class="qe-seg-btn"
           class:is-active={kind === opt.id}
           aria-pressed={kind === opt.id}
-          onclick={() => (kind = opt.id)}
+          onclick={() => {
+            kind = opt.id;
+            formError = '';
+          }}
         >
           {opt.label}
         </button>
@@ -146,40 +270,71 @@
     </div>
   </div>
 
-  {#if courses}
-    <fieldset class="qe-courses">
-      <legend>课程（可多选）</legend>
-      <div class="qe-chips">
-        {#each courses as c (c.id)}
-          <button
-            type="button"
-            class="qe-chip"
-            class:is-on={pickedSpaces.includes(c.id)}
-            aria-pressed={pickedSpaces.includes(c.id)}
-            onclick={() => toggleCourse(c.id)}
-          >
-            {c.name}
-          </button>
-        {/each}
-      </div>
+  {#if courses !== undefined}
+    <!-- svelte-ignore a11y_role_supports_aria_props_implicit -->
+    <fieldset
+      class="qe-courses"
+      aria-required={courseRequired ? 'true' : undefined}
+      aria-describedby={courseError ? 'quick-exam-course-error' : undefined}
+    >
+      <legend>关联课程（可多选）</legend>
       {#if courses.length === 0}
-        <p class="qe-hint">还没有课程。可以先建考试，之后再关联；或者先去「课程」建一门。</p>
+        <p class="qe-hint">还没有课程。先去「课程」建一门，再回来添加考试。</p>
+      {:else}
+        <div class="qe-chips" bind:this={courseGroupEl}>
+          {#each courses as c (c.id)}
+            <button
+              type="button"
+              class="qe-chip"
+              class:is-on={pickedSpaces.includes(c.id)}
+              aria-pressed={pickedSpaces.includes(c.id)}
+              onclick={() => toggleCourse(c.id)}
+            >
+              {c.name}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if courseError}
+        <em class="qe-error" id="quick-exam-course-error" role="alert">{courseError}</em>
       {/if}
     </fieldset>
+  {:else if spaceId}
+    <div class="qe-courses-fixed" role="group" aria-label="关联课程">
+      <span class="qe-courses-fixed-label">关联课程</span>
+      <span class="qe-chip is-on">{spaceName?.trim() || '当前课程'}（当前课程）</span>
+    </div>
   {/if}
 
-  {#if error}<p class="qe-error" role="alert">{error}</p>{/if}
+  {#if formError}
+    <p class="qe-error qe-form-error" role="alert">{formError}</p>
+  {/if}
 
   <div class="qe-actions">
-    <button type="submit" class="btn btn-primary" disabled={busy}><Icon name="exam" size={16} />
-      {busy ? '创建中…' : '创建并去备考'}
+    <button type="submit" class="btn btn-primary" disabled={busy}>
+      <Icon name={editingPlan ? 'check' : 'exam'} size={16} />
+      {busy
+        ? editingPlan
+          ? '保存中…'
+          : '创建中…'
+        : editingPlan
+          ? '保存修改'
+          : '创建考试'}
     </button>
-    <button type="button" class="btn" disabled={busy} onclick={() => void create(false)}><Icon name="plus" size={16} />只创建</button>
+    {#if !editingPlan}
+      <button type="button" class="btn" disabled={busy} onclick={() => void submit(false)}>
+        <Icon name="plus" size={16} />只创建
+      </button>
+    {/if}
     {#if onCancel}
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={onCancel}>取消</button>
     {/if}
   </div>
-  <p class="qe-note">范围、目标和要考的课堂，可以以后在备考里补。不填就默认整门课。</p>
+  {#if editingPlan}
+    <p class="qe-note">只修改名称、日期、类型和课程；范围、目标和课堂设置保持不变。</p>
+  {:else}
+    <p class="qe-note">创建后会直接进入这场考试的计划。范围、目标和要考的课堂，可以以后在备考里补。不填就默认整门课。</p>
+  {/if}
 </form>
 
 <style>
@@ -196,8 +351,9 @@
 
   .qe-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.9fr);
     gap: 12px 16px;
+    align-items: start;
   }
 
   .qe-field {
@@ -212,6 +368,72 @@
 
   .qe-field .field-input {
     width: 100%;
+    min-width: 0;
+  }
+
+  .qe-date-field {
+    gap: 7px;
+  }
+
+  .qe-quick-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .qe-date-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast, 0.15s) ease,
+      border-color var(--duration-fast, 0.15s) ease,
+      color var(--duration-fast, 0.15s) ease;
+  }
+
+  .qe-date-chip small {
+    font-size: 10.5px;
+    font-weight: 500;
+    opacity: 0.78;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qe-date-chip:hover {
+    border-color: var(--rule-strong, var(--rule));
+    color: var(--ink);
+  }
+
+  .qe-date-chip[aria-pressed='true'] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper-2);
+  }
+
+  .qe-custom-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  .qe-custom-date-label {
+    flex: none;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .qe-custom-date .field-input {
+    flex: 1;
     min-width: 0;
   }
 
@@ -250,6 +472,7 @@
     color: var(--paper-2);
   }
 
+  .qe-date-chip:focus-visible,
   .qe-seg-btn:focus-visible,
   .qe-chip:focus-visible {
     outline: 2px solid var(--green-700);
@@ -274,6 +497,19 @@
     color: var(--ink-2);
   }
 
+  .qe-courses-fixed {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .qe-courses-fixed-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
   .qe-chips {
     display: flex;
     flex-wrap: wrap;
@@ -281,6 +517,8 @@
   }
 
   .qe-chip {
+    display: inline-flex;
+    align-items: center;
     padding: 6px 12px;
     border-radius: 999px;
     border: 1px solid var(--rule);
@@ -290,6 +528,8 @@
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .qe-chip:hover {
@@ -317,6 +557,12 @@
     color: var(--danger);
   }
 
+  .qe-form-error {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--danger-wash);
+  }
+
   .qe-actions {
     display: flex;
     flex-wrap: wrap;
@@ -331,13 +577,15 @@
     color: var(--ink-3);
   }
 
+  @media (max-width: 720px) {
+    .qe-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   @media (max-width: 600px) {
     .quick-exam {
       padding: 14px;
-    }
-
-    .qe-grid {
-      grid-template-columns: minmax(0, 1fr);
     }
 
     .qe-actions .btn {

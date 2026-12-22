@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { EnglishCoachHomeState, EnglishCoachMode } from '../../../lib';
+  import type { EnglishCoachEvidenceProfile, EnglishCoachHomeState, EnglishCoachMode } from '../../../lib';
   import Icon from '../../Icon.svelte';
+  import IceAvatar from '../../ice/avatar/IceAvatar.svelte';
+  import { BlurText, TextShimmer } from '../../motion';
   import { formatRelativeTime } from '../../format';
   import CoachComposer from './CoachComposer.svelte';
   import {
@@ -20,7 +22,10 @@
     input: string;
     busy: boolean;
     modeBusy: EnglishCoachMode | null;
+    profile?: EnglishCoachEvidenceProfile | null;
+    profileLoading?: boolean;
     onSend: (text: string) => void;
+    onExample: (example: string) => void;
     onMode: (mode: EnglishCoachMode) => void;
     onContinue: () => void;
     onOpenHistory: () => void;
@@ -39,7 +44,10 @@
     input = $bindable(''),
     busy,
     modeBusy,
+    profile = null,
+    profileLoading = false,
     onSend,
+    onExample,
     onMode,
     onContinue,
     onOpenHistory,
@@ -50,18 +58,24 @@
     onDismissBootError
   }: Props = $props();
 
-  function useExample(example: string) {
-    if (busy) return;
-    input = example;
-  }
+  const SOURCE_LABEL: Record<string, string> = {
+    reading: '阅读',
+    words: '生词',
+    writing: '写作',
+    expressions: '表达',
+    speaking: '口语',
+    skills: '技能'
+  };
 </script>
 
 <div class="coach-home">
   <header class="home-head">
     <div class="home-brand">
-      <p class="home-eyebrow">英语练 · Coach</p>
-      <h1 class="home-title">今天，想怎么练英语？</h1>
-      <p class="home-sub">选一篇读过的文章，或直接告诉 Coach 你的想法。左边对话、右边练习，草稿和进度都会保留。</p>
+      <p class="home-eyebrow"><IceAvatar state="idle" size={18} name="Coach" decorative={true} />英语练 · Coach</p>
+      <h1 class="home-title"><BlurText text="今天，想怎么练英语？" delay={24} duration={260} /></h1>
+      <p class="home-sub">
+        直接告诉 Coach 你想做什么：读一段、听一段、译一句、写一段或复习表达。它会结合当前材料和草稿，把工具带到你身边。
+      </p>
     </div>
     <div class="home-top-actions">
       <button type="button" class="btn btn-sm" onclick={onOpenHistory}>
@@ -97,20 +111,117 @@
       {busy}
       onSend={onSend}
       onOpenArticles={onOpenArticles}
-      placeholder="说说你想练什么，或输入 @ 选文章…"
+      placeholder="说说你想练什么，或输入 @ 选一篇英语读文章…"
     />
     <div class="home-composer-foot">
-      <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenPaste}>
-        <Icon name="note" size={15} />粘贴一段文本
-      </button>
-      <span class="v-hint">Enter 发送 · Shift+Enter 换行 · 输入 @ 打开英语读</span>
+      <div class="composer-shortcuts">
+        <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenPaste}>
+          <Icon name="note" size={15} />粘贴一段文本
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenArticles}>
+          <Icon name="library" size={15} />从英语读选文
+        </button>
+      </div>
+      <span class="v-hint">Enter 发送 · Shift+Enter 换行 · 也可以直接描述主题让我生成材料</span>
     </div>
   </section>
 
+  <section class="home-examples" aria-label="示例起手式">
+    <span class="example-label">可以这样说</span>
+    <div class="example-row">
+      {#each COACH_EXAMPLES as example (example)}
+        <button
+          type="button"
+          class="example-chip"
+          disabled={busy || modeBusy !== null}
+          onclick={() => onExample(example)}
+        >{example}</button>
+      {/each}
+    </div>
+  </section>
+
+  {#if homeState.lastSession}
+    {@const last = homeState.lastSession}
+    <section class="continue-card tile-card" aria-label="继续上次练习">
+      <div class="continue-main">
+        <span class="continue-label">继续上次练习</span>
+        <strong class="continue-title">{sessionLabel(last.session)}</strong>
+        <span class="continue-meta">
+          {MODE_LABELS[last.session.mode]} · {formatRelativeTime(last.session.updatedAt)}{#if last.material}
+            · {last.material.title}{/if}
+          {#if last.draft?.content?.trim()} · 已有草稿{/if}
+        </span>
+      </div>
+      <button type="button" class="btn btn-primary" onclick={onContinue}>
+        <Icon name="play" size={14} />继续上次练习
+      </button>
+    </section>
+  {/if}
+
+  {#if profileLoading && !profile}
+    <div class="home-loading v-hint"><TextShimmer text="正在整理你的学习记录…" /></div>
+  {:else if profile}
+    <section class="profile-card tile-card" aria-label="根据学习记录的建议">
+      <div class="profile-head">
+        <div>
+          <p class="profile-eyebrow">根据你的真实学习记录</p>
+          <h2 class="profile-title">接下来可以练这些</h2>
+        </div>
+        <details class="profile-basis">
+          <summary>查看依据</summary>
+          <ul>
+            {#if profile.recentSavedWords.length > 0}
+              <li>最近收藏的生词：{[...profile.recentSavedWords].slice(0, 6).join('、')}</li>
+            {/if}
+            {#if profile.savedExpressionCount > 0}
+              <li>表达库已收藏 {profile.savedExpressionCount} 条表达</li>
+            {/if}
+            {#if profile.writingAttempts > 0}
+              <li>已有 {profile.writingAttempts} 次写作 / 翻译批改记录</li>
+            {/if}
+            {#if profile.latestPronunciation}
+              <li>最近跟读综合分 {profile.latestPronunciation.totalScore}</li>
+            {/if}
+            {#each profile.evidence as item, index (index)}
+              <li>
+                {SOURCE_LABEL[item.source] ?? item.source}：{item.summary}{#if item.count !== undefined}（{item.count} 条）{/if}
+              </li>
+            {/each}
+            {#if profile.evidence.length === 0 && profile.recentSavedWords.length === 0 && profile.savedExpressionCount === 0 && profile.writingAttempts === 0 && !profile.latestPronunciation}
+              <li>目前还没有足够的练习记录，建议不会推断你的能力。</li>
+            {/if}
+          </ul>
+        </details>
+      </div>
+      {#if profile.insufficientEvidence}
+        <p class="profile-note">目前练习记录还不多，先从一次精听、翻译或跟读开始；有了真实作答后建议才会更有针对性。</p>
+      {/if}
+      {#if profile.recommendations.length > 0}
+        <div class="rec-grid">
+          {#each profile.recommendations as rec, index (rec.title + ':' + index)}
+            <button
+              type="button"
+              class="rec-item"
+              disabled={busy || modeBusy !== null}
+              onclick={() => onMode(rec.mode)}
+            >
+              <span class="rec-icon" aria-hidden="true"><Icon name={MODE_ICONS[rec.mode]} size={16} /></span>
+              <span class="rec-body">
+                <strong>{rec.title}</strong>
+                <span>{rec.reason}</span>
+              </span>
+              <span class="rec-mode">{MODE_LABELS[rec.mode]}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </section>
+  {/if}
+
   <section class="home-section" aria-labelledby="coach-home-modes">
     <div class="home-section-head">
-      <h2 id="coach-home-modes">直接开始</h2>
-      <span class="v-hint">先选练法，进入工作区后也可以随时切换</span>
+      <h2 id="coach-home-modes">或者直接选一种工具</h2>
+      <span class="v-hint">进入工作区后也可以随时切换或直接对 Coach 说</span>
     </div>
     <div class="mode-grid">
       {#each COACH_MODES as mode (mode)}
@@ -138,42 +249,14 @@
     </div>
   </section>
 
-  <section class="home-section" aria-label="示例起手式">
-    <div class="example-row">
-      <span class="example-label">试试：</span>
-      {#each COACH_EXAMPLES as example (example)}
-        <button type="button" class="example-chip" disabled={busy} onclick={() => useExample(example)}>
-          {example}
-        </button>
-      {/each}
-    </div>
-  </section>
-
-  {#if homeState.lastSession}
-    {@const last = homeState.lastSession}
-    <section class="continue-card tile-card" aria-label="继续上次练习">
-      <div class="continue-main">
-        <span class="continue-label">继续上次练习</span>
-        <strong class="continue-title">{sessionLabel(last.session)}</strong>
-        <span class="continue-meta">
-          {MODE_LABELS[last.session.mode]} · {formatRelativeTime(last.session.updatedAt)}{#if last.material}
-            · {last.material.title}{/if}
-        </span>
-      </div>
-      <button type="button" class="btn btn-primary" onclick={onContinue}>
-        <Icon name="play" size={14} />继续上次练习
-      </button>
-    </section>
-  {/if}
-
   {#if loading}
-    <p class="home-loading v-hint" role="status">正在读取练习记录…</p>
+    <div class="home-loading v-hint"><TextShimmer text="正在读取练习记录…" /></div>
   {/if}
 </div>
 
 <style>
   .coach-home {
-    width: min(840px, 100%);
+    width: min(860px, 100%);
     margin: 0 auto;
     display: flex;
     flex-direction: column;
@@ -195,26 +278,28 @@
 
   .home-eyebrow {
     margin: 0 0 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.05em;
     color: var(--green-700);
   }
 
   .home-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(26px, 3vw, 36px);
+    font-size: clamp(28px, 3.2vw, 38px);
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.18;
     letter-spacing: -0.02em;
     color: var(--ink);
   }
 
   .home-sub {
     margin: 8px 0 0;
-    max-width: 56ch;
+    max-width: 60ch;
     font-size: 14px;
     line-height: 1.65;
     color: var(--ink-2);
@@ -256,6 +341,233 @@
     gap: 8px 12px;
     flex-wrap: wrap;
     margin-top: 8px;
+  }
+
+  .composer-shortcuts {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .home-examples {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .example-label {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .example-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .example-chip {
+    padding: 5px 12px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .example-chip:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .example-chip:disabled {
+    opacity: 0.58;
+  }
+
+  .example-chip:focus-visible,
+  .rec-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .continue-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 16px 18px;
+  }
+
+  .continue-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .continue-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--green-700);
+  }
+
+  .continue-title {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .continue-meta {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-card {
+    padding: 15px 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .profile-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 14px;
+    flex-wrap: wrap;
+  }
+
+  .profile-eyebrow {
+    margin: 0 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--green-700);
+  }
+
+  .profile-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .profile-basis {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .profile-basis summary {
+    cursor: pointer;
+    color: var(--green-700);
+    font-weight: 600;
+  }
+
+  .profile-basis ul {
+    margin: 6px 0 0;
+    padding-left: 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
+  .profile-note {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+
+  .rec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+  }
+
+  .rec-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 11px;
+    text-align: left;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2);
+    color: var(--ink);
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+
+  .rec-item:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--green-700) 36%, var(--rule));
+    background: var(--green-wash);
+  }
+
+  .rec-item:disabled {
+    opacity: 0.6;
+  }
+
+  .rec-icon {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: var(--card);
+    color: var(--green-700);
+  }
+
+  .rec-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .rec-body strong {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .rec-body span {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .rec-mode {
+    flex: none;
+    align-self: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--green-700);
+    white-space: nowrap;
   }
 
   .home-section {
@@ -355,83 +667,6 @@
     font-size: 12px;
     font-weight: 700;
     color: var(--green-700);
-  }
-
-  .example-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 7px;
-  }
-
-  .example-label {
-    font-size: 12.5px;
-    color: var(--ink-3);
-  }
-
-  .example-chip {
-    padding: 5px 12px;
-    border-radius: 99px;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    color: var(--ink-2);
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1.5;
-    transition:
-      background-color var(--duration-fast) ease,
-      border-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .example-chip:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
-    background: var(--green-wash);
-    color: var(--green-800);
-  }
-
-  .example-chip:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .continue-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    padding: 16px 18px;
-  }
-
-  .continue-main {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .continue-label {
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: var(--green-700);
-  }
-
-  .continue-title {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.35;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .continue-meta {
-    font-size: 12.5px;
-    color: var(--ink-3);
-    overflow-wrap: anywhere;
   }
 
   .home-loading {

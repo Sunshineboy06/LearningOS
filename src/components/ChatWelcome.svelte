@@ -72,51 +72,51 @@
 
   const READER_INVITES: Record<QuickGroup, string[]> = {
     exam: [
-      '想从哪道题开始？我陪你一道一道拆。',
+      '想从哪道题开始？Ice 陪你一道一道拆。',
       '要我带你先看考点，还是直接做第一题？',
       '哪道题卡住了？发我看看。'
     ],
     textbook: [
       '哪里没看懂，或者要我先讲讲这页？',
       '想让我先讲这一页，还是出两道题试试？',
-      '有不懂的概念随时问我。'
+      '有不懂的概念随时问 Ice。'
     ],
     article: [
       '哪句读着别扭，或者想挑几个生词讲讲？',
       '要我帮你顺一遍这段在说什么吗？',
-      '有生词或长句随时问我。'
+      '有生词或长句随时问 Ice。'
     ],
-    free: ['想聊什么都可以，直接问吧。', '想到什么就问，不用拘束。', '随便聊聊也行。']
+    free: ['想聊什么、想做什么都可以，直接告诉 Ice。', '想到什么就问，不用拘束。', '随便聊聊也行，Ice 在听。']
   };
 
   const FREE_PATTERNS = [
-    '现在可以自由问答，想聊什么都可以。',
-    '自由问答模式，不结合材料，想到什么就问吧。',
-    '自由问答模式，随便聊聊也行。'
+    '我是 Ice，你的 Learning OS 个人管家。现在是自由问答，想聊什么、想做什么，直接说。',
+    'Ice 在。自由问答时间，学习上的事、页面里的事，都可以交给我。',
+    '自由问答模式，想到什么就问 Ice，或直接让我帮你处理学习任务。'
   ];
 
   const LESSON_PATTERNS = [
-    '在学《{title}》呀，这一讲哪里没跟上？',
-    '《{title}》的课堂伴学在这儿，有不懂的直接问。',
-    '这节《{title}》听下来怎么样？没跟上的地方我帮你补。'
+    '在学《{title}》呀，这一讲哪里没跟上？Ice 帮你补。',
+    '《{title}》的课堂 Ice 在这儿，有不懂的直接问。',
+    '这节《{title}》听下来怎么样？没跟上的地方交给 Ice。'
   ];
 
   const LESSON_FALLBACK = [
-    '这一讲哪里没跟上？直接问我。',
-    '课堂伴学在这儿，有不懂的直接问。',
-    '没跟上的地方我帮你补。'
+    '这一讲哪里没跟上？直接问 Ice。',
+    '课堂 Ice 在这儿，有不懂的直接问。',
+    '没跟上的地方 Ice 帮你补。'
   ];
 
   const EXAM_PATTERNS = [
-    '在准备「{title}」呀，想先梳理考点还是先做诊断？',
-    '「{title}」的备考问答在这儿，哪块没底就问我。',
-    '备考「{title}」，考点、错题、范围都可以问我。'
+    '在准备「{title}」呀，想先梳理考点还是先做诊断？Ice 陪你。',
+    '「{title}」的备考 Ice 在这儿，哪块没底就问我。',
+    '备考「{title}」，考点、错题、范围都可以交给 Ice。'
   ];
 
   const EXAM_FALLBACK = [
-    '想先梳理考点还是先做诊断？',
-    '备考问答在这儿，哪块没底就问我。',
-    '考点、错题、范围都可以问我。'
+    '想先梳理考点还是先做诊断？Ice 陪你。',
+    '备考 Ice 在这儿，哪块没底就问我。',
+    '考点、错题、范围都可以交给 Ice。'
   ];
 
   function hashSeed(input: string): number {
@@ -178,15 +178,17 @@
 </script>
 
 <script lang="ts">
+  import { BlurText } from './motion';
+
   interface Props {
     spec: WelcomeSpec;
-    /** Small role label above the bubble, matching each panel. */
+    /** Small role label above the bubble, matching each panel (Ice by default, or Coach when passed). */
     speaker?: string;
     disabled?: boolean;
     onAsk: (question: string) => void;
   }
 
-  let { spec, speaker = '助手', disabled = false, onAsk }: Props = $props();
+  let { spec, speaker = 'Ice', disabled = false, onAsk }: Props = $props();
 
   // One random seed per mounted welcome; the variant stays put when only the page/title updates.
   const seed = Math.floor(Math.random() * 100000);
@@ -198,7 +200,7 @@
 
 <section class="welcome" aria-label="开场白">
   {#if speaker}
-    <div class="welcome-role">{speaker}</div>
+    <div class="welcome-role"><BlurText text={speaker} delay={20} duration={220} /></div>
   {/if}
   <div class="welcome-bubble" role="note" aria-label={text}>
     <span class="welcome-text" aria-hidden="true">{#each chars as ch, i (i)}<span class="tw-char" style={`animation-delay: ${Math.min(i * 14, 600)}ms`}>{ch}</span>{/each}</span>

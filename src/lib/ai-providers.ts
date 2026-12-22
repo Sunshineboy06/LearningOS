@@ -1,7 +1,6 @@
 import { gatewayProviders, isProviderUsable } from './gateway';
 import { db } from './db';
 import { providersChanged } from './events';
-import { betaDefaultDeepSeekKey, isBetaBuild } from './beta-env';
 import type {
   AiBudgetConfig,
   AiBudgetUsage,
@@ -16,7 +15,6 @@ const PROVIDERS_STORAGE_KEY = 'lo.ai.providers';
 const BUDGET_STORAGE_KEY = 'lo.ai.budget';
 const LEGACY_PROVIDER_ID = 'default';
 const BETA_DEFAULT_PROVIDER_ID = 'beta-deepseek-default';
-const BETA_DEFAULT_SEEDED_KEY = 'lo.betaDefaultProvider';
 
 export const onProvidersChanged = providersChanged.subscribe;
 
@@ -397,29 +395,12 @@ export function resolveAiProvider(preferredId?: string, feature?: AiFeatureKind)
 }
 
 /**
- * Beta test builds ship with a default DeepSeek provider so acceptance testing can exercise
- * AI features immediately. The key is injected only by Vite mode "beta" from a git-ignored
- * local env file; formal builds have no key and this function does nothing.
+ * Beta builds used to seed a default DeepSeek provider from a build-time key. A shared key must
+ * never be inlined into the front-end bundle, so no provider is seeded in any build; the user
+ * configures their own provider at runtime in Settings.
  */
 export function ensureBetaDefaultProvider(): AiProviderConfig | null {
-  const apiKey = betaDefaultDeepSeekKey();
-  if (!isBetaBuild() || !apiKey) return null;
-  try {
-    if (localStorage.getItem(BETA_DEFAULT_SEEDED_KEY) === '1') return null;
-    localStorage.setItem(BETA_DEFAULT_SEEDED_KEY, '1');
-  } catch {
-    return null;
-  }
-  if (manualProviders().length > 0 || readLegacySettingsRaw()?.apiKey?.trim()) return null;
-  return saveAiProvider({
-    id: BETA_DEFAULT_PROVIDER_ID,
-    label: 'DeepSeek（Beta 默认）',
-    baseUrl: 'https://api.deepseek.com/v1',
-    apiKey,
-    model: 'deepseek-chat',
-    enabled: true,
-    isDefault: true
-  });
+  return null;
 }
 
 /** True when the user has a usable AI configuration of their own (not just the Beta default). */

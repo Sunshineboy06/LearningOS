@@ -11,6 +11,12 @@
   } from '../../lib';
   import Icon from '../Icon.svelte';
 
+  interface Props {
+    onPractice?: (prompt: string) => void;
+  }
+
+  let { onPractice }: Props = $props();
+
   const SOURCE_LABEL: Record<Expression['source'], string> = { writing: '写作', reading: '阅读', speaking: '口语', manual: '手动' };
   const DIMS: { id: SkillDimension; label: string }[] = [
     { id: 'read', label: '读' }, { id: 'listen', label: '听' }, { id: 'write', label: '写' }, { id: 'speak', label: '说' }
@@ -73,8 +79,19 @@
 </script>
 
 <p class="v-hint lead">
-  积累的是能直接用的说法，不只是单词。每个表达会按「读 / 听 / 写 / 说」四个维度记录你真实用对的次数——在作文或口语里用上，才算真正会了。
+  积累的是能直接用的说法，不只是单词。每个表达会按「读 / 听 / 写 / 说」四个维度记录你真实用对的次数——在作文或口语里用上，才算真正会了。也可以直接对左侧 Coach 说「用我最近收藏的表达陪我练」。
 </p>
+{#if onPractice}
+  <div class="practice-row">
+    <button
+      type="button"
+      class="btn btn-sm btn-primary"
+      onclick={() => onPractice?.('请用我最近收藏的表达陪我做一个输出练习：先给一个场景，让我试着造句。')}
+    >
+      <Icon name="sparkles" size={14} />让 Coach 带我练
+    </button>
+  </div>
+{/if}
 
 <form class="v-surface add" onsubmit={add}>
   <div class="v-form-grid">
@@ -111,6 +128,14 @@
           {/each}
         </div>
         <span class="v-chip">{SOURCE_LABEL[e.source]}</span>
+        {#if onPractice}
+          <button
+            type="button"
+            class="btn btn-sm expr-practice"
+            title={`用 ${e.text} 造句`}
+            onclick={() => onPractice?.(`请让我用「${e.text}」造一个句子，并帮我判断是否自然。`)}
+          >造句</button>
+        {/if}
         <button type="button" class="icon-btn" aria-label="删除这个表达" onclick={() => deleteExpression(e.id)}><Icon name="trash" size={12} /></button>
       </li>
     {/each}
@@ -123,7 +148,9 @@
 {/if}
 
 <style>
-  .lead { margin: 0 0 14px; max-width: 66ch; }
+  .lead { margin: 0 0 10px; max-width: 66ch; }
+  .practice-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .expr-practice { padding: 2px 8px; font-size: 11.5px; color: var(--green-700); }
   .add { margin-bottom: 18px; }
   .search { max-width: 300px; margin-bottom: 8px; }
   .expr { display: flex; align-items: center; gap: 12px; padding: 12px 2px; }

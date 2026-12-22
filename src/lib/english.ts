@@ -1,4 +1,5 @@
 import type {
+  EnglishCoachLevel,
   EnglishErrorProfile,
   Expression,
   ListeningProgress,
@@ -19,6 +20,10 @@ export const LISTENING_STAGES: readonly ListeningStage[] = ['blind', 'en_sub', '
 export interface GradeWritingInput {
   kind: WritingTaskKind;
   level: 'cet4' | 'cet6';
+  /** Extended practice level (e.g. ielts / toefl / general). Falls back to `level`. */
+  band?: EnglishCoachLevel;
+  /** Extended style (e.g. free_writing for emails/general essays instead of CET templates). */
+  taskStyle?: 'cet_writing' | 'zh_to_en' | 'free_writing';
   prompt: string;
   source?: string;
   text: string;

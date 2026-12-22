@@ -1,6 +1,8 @@
 <script lang="ts">
   import { attachExamMaterial, importFile, type ExamPlan } from '../../lib';
   import BookBrowser from '../BookBrowser.svelte';
+  import StudyBrowserPanel from '../study-browser/StudyBrowserPanel.svelte';
+  import { browserTaskIdFor } from '../study-browser/task';
   let { plan, names, empty, onOpen }: {
     plan: ExamPlan; names: Record<string, string>; empty: boolean; onOpen: (id: string) => void;
   } = $props();
@@ -10,6 +12,8 @@
   let busy = $state(false);
   let error = $state('');
   let added = $state<{id: string; title: string} | null>(null);
+  let showBrowser = $state(false);
+  let spaceOptions = $derived(plan.spaceIds.map((id) => ({ id, name: names[id] ?? '课程' })));
   async function add() {
     const file = picker.files?.[0];
     if (!file || busy) return;
@@ -37,6 +41,9 @@
   {/if}
   <input hidden type="file" aria-label="导入备考资料" bind:this={picker} accept=".pdf,.txt,.md,.docx,.pptx,.xlsx,.csv,.html,.htm" onchange={add} />
   <button type="button" class="btn btn-sm" disabled={busy} onclick={() => picker.click()}>{busy ? '正在导入…' : '导入资料'}</button>
+  <button type="button" class="btn btn-sm" aria-expanded={showBrowser} onclick={() => (showBrowser = !showBrowser)}>
+    {showBrowser ? '收起网页资料' : '浏览网页资料'}
+  </button>
   {#if empty}
     <BookBrowser />
     <span class="v-hint">下载有权使用的 PDF 后，点「导入资料」加入本次考试{course ? '和所选课程' : '和书架'}。</span>
@@ -44,8 +51,23 @@
   {#if added}<button type="button" class="btn btn-sm" onclick={() => added && onOpen(added.id)}>打开《{added.title}》</button>{/if}
   {#if error}<span role="alert">{error}</span>{/if}
 </section>
+{#if showBrowser}
+  <section class="exam-browser" aria-label="备考网页资料">
+    <StudyBrowserPanel
+      taskId={browserTaskIdFor({ examPlanId: plan.id, spaceId: course })}
+      spaceId={course ?? ''}
+      spaceName={names[course ?? ''] ?? '课程'}
+      {spaceOptions}
+      planId={plan.id}
+      planName={plan.title}
+      onOpenArticle={onOpen}
+      onClose={() => (showBrowser = false)}
+    />
+  </section>
+{/if}
 
 <style>
   .materials { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 0; font-size:14px; }
   select { width:auto; max-width:15em; }
+  .exam-browser { margin: 0 0 14px; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2); }
 </style>

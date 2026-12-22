@@ -1,5 +1,20 @@
 import { abortIfNeeded, type AiMessage } from '../ai';
-import { AiError, type StudyResult, type StudyTool, type StudyToolEvent } from '../types';
+import {
+  AiError,
+  type AgentStudyTool,
+  type AgentTokenUsage,
+  type AgentTurnMetrics,
+  type StudyResult,
+  type StudyTool,
+  type StudyToolEvent
+} from '../types';
+
+function toUiEventTool(tool: AgentStudyTool): StudyTool {
+  if (tool === 'update_study_plan' || tool === 'cancel_study_plan') {
+    return 'create_study_plan';
+  }
+  return tool;
+}
 import { AgentAuthorizationError, AgentPolicyError, sanitizeToolError, validateToolArgs } from './policy';
 import { parseControlMessage, shouldBufferControlPrefix } from './protocol';
 import { buildAgentToolPrompt, STUDY_TOOLS } from './registry';
@@ -11,10 +26,16 @@ import {
 
 type Delta = (delta: string, full: string) => void;
 
+export interface AgentAnswerResult {
+  text: string;
+  usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+  firstTokenMs?: number;
+}
+
 export interface AgentLoopParams {
   ctx: StudyToolHostContext;
   outlinePreview?: string;
-  answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string>;
+  answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }
@@ -23,17 +44,35 @@ export interface AgentLoopOutput {
   reply: string;
   studyResults: StudyResult[];
   examSheetId?: string;
+  metrics: AgentTurnMetrics;
 }
 
 const MAX_AGENT_STEPS = 8;
 const MAX_INVALID_CALLS = 2;
+const COMPACT_AFTER_ENTRIES = 6;
+const COMPACT_ENTRY_LIMIT = 600;
+
+function compactTranscriptForContext(transcript: AiMessage[]): AiMessage[] {
+  if (transcript.length <= COMPACT_AFTER_ENTRIES) return transcript;
+  const keepFrom = transcript.length - 4; // Keep latest 2 tool rounds intact
+  return transcript.map((msg, idx) => {
+    if (idx >= keepFrom || msg.content.length <= COMPACT_ENTRY_LIMIT) return msg;
+    return {
+      ...msg,
+      content: `${msg.content.slice(0, COMPACT_ENTRY_LIMIT)}…（较早工具观察已折叠）`
+    };
+  });
+}
 
 function mergePersistedResult(list: StudyResult[], next: StudyResult): void {
-  if (next.kind === 'evidence') return;
+  if (next.kind === 'evidence' || next.kind === 'web_excerpt') return;
   const exists = list.some((item) => {
     if (item.kind !== next.kind) return false;
     if (item.kind === 'practice' && next.kind === 'practice') {
       return item.planId === next.planId && JSON.stringify(item.questionIds) === JSON.stringify(next.questionIds);
+    }
+    if (item.kind === 'study_task' && next.kind === 'study_task') {
+      return item.id === next.id && (item.action ?? 'created') === (next.action ?? 'created');
     }
     if (item.kind !== 'practice' && next.kind !== 'practice') {
       return item.id === next.id;
@@ -52,23 +91,60 @@ function isFatalProviderError(error: unknown): boolean {
 export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOutput> {
   const { ctx } = params;
   const allowed = allowedToolsForContext(ctx);
-  const allowedSet = new Set<StudyTool>(allowed);
-  const usedCounts: Partial<Record<StudyTool, number>> = {};
+  const allowedSet = new Set<AgentStudyTool>(allowed);
+  const usedCounts: Partial<Record<AgentStudyTool, number>> = {};
   const searchedQueries: string[] = [];
   const transcript: AiMessage[] = [];
   const persistedResults: StudyResult[] = [];
-  const openCalls = new Map<string, StudyTool>();
+  const openCalls = new Map<string, AgentStudyTool>();
   let examSheetId: string | undefined;
   let invalidCalls = 0;
   let finalized = false;
+  const startedAt = Date.now();
+  let firstOutputMs: number | undefined;
+  let modelCalls = 0;
+  let toolCallsCount = 0;
+  let succeededTools = 0;
+  let failedTools = 0;
+  let cancelledTools = 0;
+  let allUsageKnown = true;
+  let promptTokensSum = 0;
+  let completionTokensSum = 0;
+  let totalTokensSum = 0;
+
+  const buildMetrics = (): AgentTurnMetrics => {
+    const usage: AgentTokenUsage = allUsageKnown && modelCalls > 0
+      ? {
+          known: true,
+          promptTokens: promptTokensSum,
+          completionTokens: completionTokensSum,
+          totalTokens: totalTokensSum
+        }
+      : { known: false };
+    return {
+      sessionId: ctx.session.id,
+      ...(firstOutputMs !== undefined ? { firstOutputMs } : {}),
+      totalMs: Date.now() - startedAt,
+      modelCalls,
+      toolCalls: toolCallsCount,
+      succeededTools,
+      failedTools,
+      cancelledTools,
+      usage
+    };
+  };
 
   const emitEvent = (event: StudyToolEvent) => {
     if (finalized) return;
     if (ctx.signal?.aborted && event.state !== 'cancelled') return;
+    const trackedTool = event.actionTool ?? event.tool;
     if (event.state === 'running') {
-      openCalls.set(event.callId, event.tool);
+      openCalls.set(event.callId, trackedTool);
     } else {
       openCalls.delete(event.callId);
+      if (event.state === 'done') succeededTools++;
+      else if (event.state === 'failed') failedTools++;
+      else if (event.state === 'cancelled') cancelledTools++;
     }
     params.onToolEvent?.(event);
   };
@@ -80,13 +156,22 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
 
   const emitDelta: Delta = (delta, full) => {
     if (finalized || ctx.signal?.aborted) return;
+    if (firstOutputMs === undefined && delta.length > 0) {
+      firstOutputMs = Date.now() - startedAt;
+    }
     params.onDelta?.(delta, full);
   };
 
   const flushCancelledOpenCalls = () => {
     if (openCalls.size === 0) return;
     for (const [callId, tool] of openCalls) {
-      params.onToolEvent?.({ callId, tool, state: 'cancelled', message: '操作已取消' });
+      params.onToolEvent?.({
+        callId,
+        tool: toUiEventTool(tool),
+        ...(tool !== toUiEventTool(tool) ? { actionTool: tool } : {}),
+        state: 'cancelled',
+        message: '操作已取消'
+      });
     }
     openCalls.clear();
   };
@@ -114,16 +199,34 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
           });
 
       let sent = 0;
-      const rawReply = await params.answer(instruction, transcript, (_, full) => {
+      modelCalls++;
+      const stepTranscript = compactTranscriptForContext(transcript);
+      const answerOut = await params.answer(instruction, stepTranscript, (_, full) => {
         if (!forceFinalAnswer && shouldBufferControlPrefix(full)) return;
         emitDelta(full.slice(sent), full);
         sent = full.length;
       });
       abortIfNeeded(ctx.signal);
+      const rawReply = typeof answerOut === 'string' ? answerOut : answerOut.text;
+      if (firstOutputMs === undefined && typeof answerOut !== 'string' && answerOut.firstTokenMs !== undefined) {
+        firstOutputMs = answerOut.firstTokenMs;
+      }
+      if (typeof answerOut !== 'string' && answerOut.usage) {
+        promptTokensSum += answerOut.usage.promptTokens;
+        completionTokensSum += answerOut.usage.completionTokens;
+        totalTokensSum += answerOut.usage.totalTokens;
+      } else {
+        allUsageKnown = false;
+      }
 
       const parsed = parseControlMessage(rawReply);
       if (parsed.kind === 'text') {
-        return { reply: rawReply, studyResults: persistedResults, ...(examSheetId ? { examSheetId } : {}) };
+        return {
+          reply: rawReply,
+          studyResults: persistedResults,
+          ...(examSheetId ? { examSheetId } : {}),
+          metrics: buildMetrics()
+        };
       }
 
       if (forceFinalAnswer) {
@@ -149,7 +252,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
       }
 
       const rawTool = parsed.tool;
-      if (!Object.hasOwn(STUDY_TOOLS, rawTool) || !allowedSet.has(rawTool as StudyTool)) {
+      if (!Object.hasOwn(STUDY_TOOLS, rawTool) || !allowedSet.has(rawTool as AgentStudyTool)) {
         if (parsed.legacy === 'outline') {
           throw new Error('当前对话未开放考点梳理能力。');
         }
@@ -167,7 +270,9 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
         continue;
       }
 
-      const tool = rawTool as StudyTool;
+      const tool = rawTool as AgentStudyTool;
+      const uiTool = toUiEventTool(tool);
+      const actionMeta = uiTool !== tool ? { actionTool: tool } : {};
       const spec = STUDY_TOOLS[tool];
       const count = usedCounts[tool] ?? 0;
       if (count >= spec.maxCallsPerTurn) {
@@ -194,8 +299,8 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
         validated = validateToolArgs(tool, parsed.rawArgs);
       } catch (err) {
         const msg = sanitizeToolError(err, '工具参数不合法，未执行。');
-        emitEvent({ callId, tool, state: 'running' });
-        emitEvent({ callId, tool, state: 'failed', message: msg });
+        emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'running' });
+        emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'failed', message: msg });
         invalidCalls++;
         if (invalidCalls > MAX_INVALID_CALLS) {
           throw new AgentPolicyError(msg);
@@ -233,7 +338,8 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
       }
 
       usedCounts[tool] = count + 1;
-      emitEvent({ callId, tool, state: 'running' });
+      toolCallsCount++;
+      emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'running' });
       emitProgress(spec.progressText(validated));
 
       const execCtx: StudyToolHostContext = {
@@ -250,16 +356,20 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
         if (outcome.examSheetId) {
           examSheetId = outcome.examSheetId;
         }
-        if (outcome.persisted || (tool === 'search' && !outcome.modelSummary.includes('"ambiguous_course"'))) {
+        if (
+          outcome.persisted ||
+          ((tool === 'search' || tool === 'search_notes') && !outcome.modelSummary.includes('"ambiguous_course"'))
+        ) {
           ctx.onClarification?.(undefined);
         }
-        emitEvent({ callId, tool, state: 'done', result: outcome.result });
+        emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'done', result: outcome.result });
 
         if (outcome.stopWithReply) {
           return {
             reply: outcome.stopWithReply,
             studyResults: persistedResults,
-            ...(examSheetId ? { examSheetId } : {})
+            ...(examSheetId ? { examSheetId } : {}),
+            metrics: buildMetrics()
           };
         }
 
@@ -273,14 +383,14 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
         );
       } catch (err) {
         if ((err instanceof AiError && err.code === 'aborted') || ctx.signal?.aborted) {
-          emitEvent({ callId, tool, state: 'cancelled', message: '操作已取消' });
+          emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'cancelled', message: '操作已取消' });
           throw err;
         }
         if (err instanceof AgentAuthorizationError && err.clarification) {
           ctx.onClarification?.(err.clarification);
         }
         const safeMsg = sanitizeToolError(err, '执行学习动作时遇到问题，未完成该步骤。');
-        emitEvent({ callId, tool, state: 'failed', message: safeMsg });
+        emitEvent({ callId, tool: uiTool, ...actionMeta, state: 'failed', message: safeMsg });
 
         if ((tool === 'outline' && !(err instanceof AgentPolicyError)) || isFatalProviderError(err)) {
           throw err;

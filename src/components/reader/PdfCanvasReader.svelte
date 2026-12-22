@@ -1,10 +1,27 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import { sentenceAt, wordAtPoint } from '../../lib';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import PdfPageCanvas from './PdfPageCanvas.svelte';
   import Icon from '../Icon.svelte';
   import { liquid } from '../glass/liquid';
+  import {
+    PDF_PAGE_GAP,
+    PDF_ZOOM_MAX,
+    PDF_ZOOM_MIN,
+    clampPage,
+    clampPdfScale,
+    computePdfLayout,
+    detectHorizontalSwipe,
+    horizontalWheelDirection,
+    pageAtReadingLine,
+    resolvePdfRestoreScroll,
+    scrollProgressFromMetrics,
+    scrollTopForPage,
+    visiblePageRange
+  } from './readerScroll';
 
   const THUMB_GLASS = { radius: 8, bezel: 7, refraction: 16, dispersion: 0.14, blur: 1.4, saturate: 1.5 };
+  const ZOOM_STEP = 0.15;
+  const DEFAULT_PAGE_SIZE = { width: 612, height: 792 };
 
   export interface PdfRectBox {
     left: number;
@@ -17,6 +34,7 @@
 
   interface Props {
     data: ArrayBuffer;
+    /** Current page (controlled by the reader; synced back from continuous scrolling). */
     page: number;
     title: string;
     onNumPages?: (n: number) => void;
@@ -24,6 +42,16 @@
     onWordClick?: (word: string, sentence: string, rect: PdfRectBox) => void;
     onPrevPage?: () => void;
     onNextPage?: () => void;
+    /** Fires when continuous scroll moves to another page (1-based). */
+    onPageChange?: (page: number) => void;
+    /** Fires with overall 0..1 scroll progress while scrolling. */
+    onProgress?: (progress: number) => void;
+    /** Announces a programmatic scroll (restore / jump / zoom anchor) so chrome stays visible. */
+    onProgrammaticScroll?: () => void;
+    /** Overall scroll progress to restore on open (0..1). Falls back to `page` when 0. */
+    initialProgress?: number;
+    /** Increment to request an explicit page jump to `page` (buttons, nav, arrow keys). */
+    jumpToken?: number;
     /** Controlled by the reader so the zoom capsule folds together with the other floating bars. */
     collapsed?: boolean;
     onToggleCollapsed?: () => void;
@@ -40,19 +68,21 @@
     onWordClick,
     onPrevPage,
     onNextPage,
+    onPageChange,
+    onProgress,
+    onProgrammaticScroll,
+    initialProgress = 0,
+    jumpToken = 0,
     collapsed = $bindable(false),
     onToggleCollapsed,
     hideWhenCollapsed = false
   }: Props = $props();
 
-  type FitMode = 'fit-width' | 'fit-page' | 'manual';
-  const ZOOM_MIN = 0.25;
-  const ZOOM_MAX = 4.0;
-  const ZOOM_STEP = 0.15;
+  type PdfJsModule = typeof import('pdfjs-dist');
+  type PdfDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
+  type PdfBaseSize = { width: number; height: number };
 
   let viewportEl = $state<HTMLElement | null>(null);
-  let canvasEl = $state<HTMLCanvasElement | null>(null);
-  let textLayerEl = $state<HTMLElement | null>(null);
   let vTrackEl = $state<HTMLElement | null>(null);
   let hTrackEl = $state<HTMLElement | null>(null);
 
@@ -79,107 +109,189 @@
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   let loadingDoc = $state(true);
-  let renderingPage = $state(false);
   let errorMsg = $state('');
   let numPages = $state(0);
 
-  let fitMode = $state<FitMode>('fit-width');
+  let fitMode = $state<'fit-width' | 'fit-page' | 'manual'>('fit-width');
   let manualScale = $state(1.0);
-  let effectiveScale = $state(1.0);
   let rotation = $state(0);
-  let pageCssWidth = $state(0);
-  let pageCssHeight = $state(0);
   let containerWidth = $state(0);
   let containerHeight = $state(0);
+  let layoutPadding = $state({ top: 16, bottom: 24 });
 
-  // Loaded pdf.js module and active document proxy (non-reactive handles)
-  type PdfJsModule = typeof import('pdfjs-dist');
-  type PdfDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
-  type PdfRenderTask = import('pdfjs-dist').RenderTask;
-  type PdfTextLayerInstance = import('pdfjs-dist').TextLayer;
-
-  let pdfjsMod: PdfJsModule | null = null;
+  let pdfjsMod = $state.raw<PdfJsModule | null>(null);
   let pdfDoc = $state.raw<PdfDocumentProxy | null>(null);
-  let activeRenderTask: PdfRenderTask | null = null;
-  let activeTextLayer: PdfTextLayerInstance | null = null;
-  let renderSeq = 0;
-  let lastPageForScroll = 0;
+  let baseDims = $state.raw<Record<number, PdfBaseSize>>({});
+  let defaultDims = $state<PdfBaseSize | null>(null);
+  let dimToken = 0;
+  const dimInFlight = new Set<number>();
 
-  // Wheel-to-turn state: accumulate at a page boundary and rate-limit page turns.
-  let wheelAccum = 0;
-  let wheelDir = 0;
+  let viewportScrollTop = $state(0);
+  let visiblePage = $state(1);
+  let lastReportedPage = 1;
+  let lastReportedProgress = -1;
+  let restored = false;
+  let pendingJump: number | null = null;
+  let lastJumpToken = 0;
+  let pendingAnchor: { page: number; fraction: number; viewportRatio: number } | null = null;
+
+  // Progress restore: page sizes are fetched around the progress target before the first scroll
+  // so heterogeneous PDFs (covers, scans, landscape pages) do not restore to the wrong page.
+  // Until the user scrolls or turns a page, later size discoveries re-converge from the original
+  // progress instead of anchoring the intermediate estimate.
+  const RESTORE_PREFETCH_TIMEOUT_MS = 500;
+  const RESTORE_SETTLE_MS = 1600;
+  const MAX_RESTORE_CONVERGENCE = 3;
+  let restoreTargetProgress = 0;
+  let restoringByProgress = false;
+  let restoreApplied = false;
+  let restoreConvergenceCount = 0;
+  let lastRestoreLayoutKey = '';
+  let expectedRestoreScrollTop = -1;
+  let restoreSettleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // Wheel-to-turn state for horizontal trackpad swipes only.
+  let wheelAccumX = 0;
   let wheelCooldownUntil = 0;
   let wheelResetTimer: ReturnType<typeof setTimeout> | null = null;
+  let touchStart: { x: number; y: number } | null = null;
 
-  // Pending scroll anchor to keep viewport stable across zoom changes
-  interface ZoomAnchor {
-    ratioX: number;
-    ratioY: number;
-    offsetX: number;
-    offsetY: number;
+  function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
-  let pendingAnchor: ZoomAnchor | null = null;
+
+  function sizeFor(pageNumber: number): PdfBaseSize {
+    return baseDims[pageNumber] ?? defaultDims ?? DEFAULT_PAGE_SIZE;
+  }
+
+  // Continuous vertical layout: every page has a deterministic box height, so off-screen pages
+  // can be virtualized without guessing scroll offsets.
+  let layout = $derived.by(() =>
+    computePdfLayout({
+      pageCount: numPages,
+      sizeFor,
+      fitMode,
+      manualScale,
+      box: { width: containerWidth, height: containerHeight },
+      rotation,
+      gap: PDF_PAGE_GAP
+    })
+  );
+
+  let visibleRange = $derived.by(() =>
+    visiblePageRange(
+      layout.entries,
+      viewportScrollTop,
+      containerHeight || 600,
+      layoutPadding.top,
+      1
+    )
+  );
+
+  let renderedPages = $derived.by(() => {
+    const range = visibleRange;
+    if (!range) return [];
+    return layout.entries.slice(range.start, range.end + 1);
+  });
+
+  let topSpacer = $derived.by(() => {
+    const range = visibleRange;
+    if (!range) return 0;
+    return layout.entries[range.start]?.top ?? 0;
+  });
+
+  let bottomSpacer = $derived.by(() => {
+    const range = visibleRange;
+    if (!range) return 0;
+    const end = range.end;
+    if (end >= layout.entries.length - 1) return 0;
+    const entry = layout.entries[end];
+    const after = entry.top + entry.height + layout.gap;
+    return Math.max(0, layout.totalHeight - after);
+  });
+
+  let flowWidth = $derived.by(() => {
+    let max = 0;
+    for (const entry of layout.entries) max = Math.max(max, entry.width);
+    return Math.max(1, max);
+  });
+
+  let effectiveScale = $derived.by(() => {
+    const entries = layout.entries;
+    if (entries.length === 0) return clampPdfScale(manualScale);
+    const idx = Math.max(0, Math.min(entries.length - 1, visiblePage - 1));
+    return entries[idx].scale;
+  });
 
   let zoomPercent = $derived(Math.round(effectiveScale * 100));
 
-  function clampScale(val: number): number {
-    // Floor so fit-width/fit-page never round past the available box and spawn a scrollbar.
-    return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.floor(val * 100) / 100));
+  function measurePadding(el: HTMLElement): { top: number; bottom: number } {
+    try {
+      const cs = getComputedStyle(el);
+      const top = Number.parseFloat(cs.paddingTop);
+      const bottom = Number.parseFloat(cs.paddingBottom);
+      return {
+        top: Number.isFinite(top) && top > 0 ? top : 16,
+        bottom: Number.isFinite(bottom) && bottom > 0 ? bottom : 24
+      };
+    } catch {
+      return { top: 16, bottom: 24 };
+    }
   }
 
-  function captureAnchor(clientX?: number, clientY?: number) {
-    const scroller = viewportEl;
-    if (!scroller || pageCssWidth <= 0 || pageCssHeight <= 0) return;
-    const rect = scroller.getBoundingClientRect();
-    const offsetX = clientX !== undefined ? clientX - rect.left : rect.width / 2;
-    const offsetY = clientY !== undefined ? clientY - rect.top : rect.height / 2;
-    const contentX = scroller.scrollLeft + offsetX;
-    const contentY = scroller.scrollTop + offsetY;
-    const ratioX = scroller.scrollWidth > 0 ? contentX / scroller.scrollWidth : 0.5;
-    const ratioY = scroller.scrollHeight > 0 ? contentY / scroller.scrollHeight : 0.5;
-    pendingAnchor = { ratioX, ratioY, offsetX, offsetY };
+  function layoutSignature(entries: Array<{ height: number }>, totalHeight: number): string {
+    let hash = 0;
+    for (const entry of entries) {
+      hash = (Math.imul(hash, 31) + Math.round(entry.height)) | 0;
+    }
+    return `${entries.length}:${Math.round(totalHeight)}:${hash}`;
   }
 
-  function restoreAnchor() {
-    const anchor = pendingAnchor;
-    pendingAnchor = null;
-    const scroller = viewportEl;
-    if (!anchor || !scroller) return;
-    requestAnimationFrame(() => {
-      if (!viewportEl) return;
-      const targetLeft = anchor.ratioX * viewportEl.scrollWidth - anchor.offsetX;
-      const targetTop = anchor.ratioY * viewportEl.scrollHeight - anchor.offsetY;
-      viewportEl.scrollLeft = Math.max(0, Math.round(targetLeft));
-      viewportEl.scrollTop = Math.max(0, Math.round(targetTop));
+  function stopRestoringByProgress() {
+    if (!restoringByProgress) return;
+    restoringByProgress = false;
+    expectedRestoreScrollTop = -1;
+    if (restoreSettleTimer) {
+      clearTimeout(restoreSettleTimer);
+      restoreSettleTimer = undefined;
+    }
+  }
+
+  function scheduleRestoreSettle() {
+    if (restoreSettleTimer) clearTimeout(restoreSettleTimer);
+    restoreSettleTimer = setTimeout(() => {
+      restoreSettleTimer = undefined;
+      stopRestoringByProgress();
+    }, RESTORE_SETTLE_MS);
+  }
+
+  function waitWithTimeout(promise: Promise<void>, ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      timer = setTimeout(finish, ms);
+      void promise.then(finish, finish);
     });
   }
 
-  function setFit(mode: FitMode) {
-    captureAnchor();
-    fitMode = mode;
-  }
-
-  function zoomBy(delta: number, clientX?: number, clientY?: number) {
-    captureAnchor(clientX, clientY);
-    const base = effectiveScale || manualScale || 1;
-    manualScale = clampScale(base + delta);
-    fitMode = 'manual';
-  }
-
-  function resetZoom() {
-    captureAnchor();
-    manualScale = 1.0;
-    fitMode = 'fit-width';
-  }
-
-  function rotateClockwise() {
-    captureAnchor();
-    rotation = (rotation + 90) % 360;
-  }
-
-  function toggleCollapsed() {
-    if (onToggleCollapsed) onToggleCollapsed();
-    else collapsed = !collapsed;
+  function captureAnchor() {
+    const el = viewportEl;
+    const entries = layout.entries;
+    if (!el || entries.length === 0) return;
+    const vh = el.clientHeight || containerHeight || 600;
+    const viewportRatio = 0.35;
+    const flowLine = el.scrollTop + vh * viewportRatio - layoutPadding.top;
+    const atPage = pageAtReadingLine(entries, el.scrollTop, vh, layoutPadding.top, viewportRatio);
+    const entry = entries[Math.max(0, Math.min(entries.length - 1, atPage - 1))];
+    const fraction = Math.min(1, Math.max(0, (flowLine - entry.top) / Math.max(1, entry.height)));
+    pendingAnchor = { page: entry.page, fraction, viewportRatio };
   }
 
   function updateScrollMetrics() {
@@ -194,7 +306,7 @@
     scrollMetrics = { scrollHeight: sh, clientHeight: ch, scrollWidth: sw, clientWidth: cw, maxY, maxX };
     vScrollable = maxY > 2;
     if (vScrollable && vTrackEl) {
-      const trackH = vTrackEl.clientHeight;
+      const trackH = vTrackEl.clientHeight || 500;
       thumbHeight = Math.max(44, Math.min(132, Math.round(trackH * (ch / Math.max(1, sh)))));
       const range = Math.max(1, trackH - thumbHeight);
       thumbTop = Math.round((el.scrollTop / maxY) * range);
@@ -204,7 +316,7 @@
 
     hScrollable = maxX > 2;
     if (hScrollable && hTrackEl) {
-      const trackW = hTrackEl.clientWidth;
+      const trackW = hTrackEl.clientWidth || 500;
       hThumbWidth = Math.max(44, Math.min(140, Math.round(trackW * (cw / Math.max(1, sw)))));
       const range = Math.max(1, trackW - hThumbWidth);
       hThumbLeft = Math.round((el.scrollLeft / maxX) * range);
@@ -230,12 +342,56 @@
   }
 
   function handleViewportScroll() {
-    // Coalesce scroll metrics + thumb updates into one animation frame to avoid layout thrash.
+    if (restoringByProgress) {
+      const el = viewportEl;
+      if (el && expectedRestoreScrollTop >= 0 && Math.abs(el.scrollTop - expectedRestoreScrollTop) > 2) {
+        stopRestoringByProgress();
+      }
+    }
+    // Coalesce scroll metrics, page sync and progress into one animation frame.
     if (scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
-      revealScrollbar();
+      syncFromScroll();
     });
+  }
+
+  function syncFromScroll() {
+    const el = viewportEl;
+    if (!el) return;
+    viewportScrollTop = el.scrollTop;
+    updateScrollMetrics();
+    if (vScrollable || hScrollable) {
+      if (vScrollable) vVisible = true;
+      if (hScrollable) hVisible = true;
+      scheduleScrollHide();
+    }
+
+    const entries = layout.entries;
+    const vh = el.clientHeight || containerHeight || 600;
+    const totalHeight = layout.totalHeight + layoutPadding.top + layoutPadding.bottom;
+    const scrollHeight = el.scrollHeight > 0 ? Math.max(el.scrollHeight, totalHeight) : totalHeight;
+    const maxY = Math.max(0, scrollHeight - vh);
+    let nextPage = entries.length > 0
+      ? pageAtReadingLine(entries, el.scrollTop, vh, layoutPadding.top, 0.35)
+      : 1;
+    if (entries.length > 0 && el.scrollTop >= maxY - 2) {
+      // At the very end a short last page may sit below the 35% reading line: keep it current.
+      const lastVisible = visiblePageRange(entries, el.scrollTop, vh, layoutPadding.top, 0)?.end ?? entries.length - 1;
+      nextPage = entries[Math.max(0, Math.min(entries.length - 1, lastVisible))].page;
+    }
+    nextPage = clampPage(nextPage, Math.max(1, entries.length));
+    if (nextPage !== visiblePage) visiblePage = nextPage;
+    if (nextPage !== lastReportedPage) {
+      lastReportedPage = nextPage;
+      onPageChange?.(nextPage);
+    }
+
+    const progress = scrollProgressFromMetrics(el.scrollTop, scrollHeight, vh);
+    if (Math.abs(progress - lastReportedProgress) >= 0.001) {
+      lastReportedProgress = progress;
+      onProgress?.(progress);
+    }
   }
 
   function handleViewportPointer(e: PointerEvent) {
@@ -263,7 +419,7 @@
     }
     if (axis === 'v') {
       vDragging = true;
-      const trackH = vTrackEl?.clientHeight ?? 1;
+      const trackH = vTrackEl?.clientHeight || 500;
       dragState = {
         axis,
         startPos: e.clientY,
@@ -273,7 +429,7 @@
       };
     } else {
       hDragging = true;
-      const trackW = hTrackEl?.clientWidth ?? 1;
+      const trackW = hTrackEl?.clientWidth || 500;
       dragState = {
         axis,
         startPos: e.clientX,
@@ -326,28 +482,68 @@
     if (!loadingDoc && !errorMsg && numPages > 0) showReadingHint();
   });
 
-  // Track container dimensions via ResizeObserver for fit-width / fit-page
+  function setFit(mode: 'fit-width' | 'fit-page') {
+    stopRestoringByProgress();
+    captureAnchor();
+    fitMode = mode;
+  }
+
+  function zoomBy(delta: number, clientX?: number, clientY?: number) {
+    stopRestoringByProgress();
+    captureAnchor();
+    const base = effectiveScale || manualScale || 1;
+    manualScale = clampPdfScale(base + delta);
+    fitMode = 'manual';
+    void clientX;
+    void clientY;
+  }
+
+  function resetZoom() {
+    stopRestoringByProgress();
+    captureAnchor();
+    manualScale = 1.0;
+    fitMode = 'fit-width';
+  }
+
+  function rotateClockwise() {
+    stopRestoringByProgress();
+    captureAnchor();
+    rotation = (rotation + 90) % 360;
+  }
+
+  function toggleCollapsed() {
+    if (onToggleCollapsed) onToggleCollapsed();
+    else collapsed = !collapsed;
+  }
+
+  // Track container dimensions via ResizeObserver for fit-width / fit-page.
   $effect(() => {
     const el = viewportEl;
     if (!el) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const updateSize = () => {
-      // clientWidth/clientHeight exclude the scrollbar so fit-width never overflows by its width.
-      if (el.clientWidth > 0) containerWidth = el.clientWidth;
-      if (el.clientHeight > 0) containerHeight = el.clientHeight;
+      const nextW = el.clientWidth;
+      const nextH = el.clientHeight;
+      const pad = measurePadding(el);
+      const changed =
+        (nextW > 0 && nextW !== containerWidth) ||
+        (nextH > 0 && nextH !== containerHeight) ||
+        pad.top !== layoutPadding.top ||
+        pad.bottom !== layoutPadding.bottom;
+      if (changed && restored && !restoringByProgress) captureAnchor();
+      if (nextW > 0 && nextW !== containerWidth) containerWidth = nextW;
+      if (nextH > 0 && nextH !== containerHeight) containerHeight = nextH;
+      if (pad.top !== layoutPadding.top || pad.bottom !== layoutPadding.bottom) layoutPadding = pad;
+      updateScrollMetrics();
     };
 
     updateSize();
-    updateScrollMetrics();
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             if (timer) clearTimeout(timer);
-            timer = setTimeout(() => {
-              updateSize();
-              updateScrollMetrics();
-            }, 80);
+            timer = setTimeout(updateSize, 80);
           })
         : null;
     ro?.observe(el);
@@ -358,34 +554,61 @@
     };
   });
 
-  // Load PDF document whenever `data` changes
+  // Load PDF document whenever `data` changes.
   $effect(() => {
     const rawBuffer = data;
+    const cachedMod = untrack(() => pdfjsMod);
     let cancelled = false;
     let loadingTask: ReturnType<PdfJsModule['getDocument']> | null = null;
     let loadedDoc: PdfDocumentProxy | null = null;
+    const token = ++dimToken;
+    dimInFlight.clear();
 
     loadingDoc = true;
     errorMsg = '';
     pdfDoc = null;
+    numPages = 0;
+    baseDims = {};
+    defaultDims = null;
+    restored = false;
+    restoreApplied = false;
+    restoreConvergenceCount = 0;
+    restoreTargetProgress = 0;
+    restoringByProgress = false;
+    lastRestoreLayoutKey = '';
+    expectedRestoreScrollTop = -1;
+    if (restoreSettleTimer) {
+      clearTimeout(restoreSettleTimer);
+      restoreSettleTimer = undefined;
+    }
+    pendingJump = null;
+    pendingAnchor = null;
+    viewportScrollTop = 0;
+    visiblePage = 1;
+    lastReportedPage = 1;
+    lastReportedProgress = -1;
 
     void (async () => {
       try {
-        if (!pdfjsMod) {
+        let mod = cachedMod;
+        if (!mod) {
           const [pdfjs, worker] = await Promise.all([
             import('pdfjs-dist'),
             import('pdfjs-dist/build/pdf.worker.min.mjs?url')
           ]);
           pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-          pdfjsMod = pdfjs;
+          // Copy the namespace into a plain object: module namespaces can carry non-configurable
+          // symbols that Svelte's dev tracing proxy does not expect.
+          pdfjsMod = { ...pdfjs } as PdfJsModule;
+          mod = pdfjsMod;
         }
-        if (cancelled) return;
+        if (cancelled || !mod) return;
 
-        // Clone buffer before transfer so caller's ArrayBuffer is never detached
+        // Clone buffer before transfer so caller's ArrayBuffer is never detached.
         const bytes = new Uint8Array(rawBuffer.slice(0));
         // Absolute URLs: the pdf.js worker resolves them relative to the worker script otherwise.
         const assetBase = new URL('./pdfjs/', document.baseURI).href;
-        loadingTask = pdfjsMod.getDocument({
+        loadingTask = mod.getDocument({
           data: bytes,
           cMapUrl: `${assetBase}cmaps/`,
           cMapPacked: true,
@@ -399,6 +622,21 @@
           return;
         }
         loadedDoc = doc;
+
+        // Fetch page 1's size up front so fit-width/fit-page layout starts from the real aspect.
+        let firstSize: PdfBaseSize = DEFAULT_PAGE_SIZE;
+        try {
+          const firstPage = await doc.getPage(1);
+          const firstViewport = firstPage.getViewport({ scale: 1, rotation: 0 });
+          if (!cancelled && firstViewport.width > 0 && firstViewport.height > 0) {
+            firstSize = { width: firstViewport.width, height: firstViewport.height };
+          }
+        } catch {
+          // Fall back to Letter dimensions when page metadata is unavailable.
+        }
+        if (cancelled) return;
+        defaultDims = firstSize;
+        baseDims = { 1: firstSize };
         pdfDoc = doc;
         numPages = doc.numPages;
         onNumPages?.(doc.numPages);
@@ -414,10 +652,8 @@
 
     return () => {
       cancelled = true;
-      activeRenderTask?.cancel();
-      activeRenderTask = null;
-      activeTextLayer?.cancel();
-      activeTextLayer = null;
+      if (token === dimToken) dimToken += 1;
+      dimInFlight.clear();
       if (loadedDoc) {
         void loadedDoc.destroy().catch(() => {});
       } else if (loadingTask) {
@@ -426,185 +662,345 @@
     };
   });
 
-  // Render active page to offscreen canvas + TextLayer
-  $effect(() => {
-    const doc = pdfDoc;
-    const mod = pdfjsMod;
-    const targetCanvas = canvasEl;
-    const targetTextLayer = textLayerEl;
-    const currentPage = Math.max(1, Math.min(page, doc?.numPages ?? Math.max(1, page)));
-    const mode = fitMode;
-    const userScale = manualScale;
-    const rot = rotation;
-    const cw = containerWidth;
-    const ch = containerHeight;
-
-    if (!doc || !mod || !targetCanvas || !targetTextLayer) return;
-
-    // A page turn always starts at the top-left of the new page; zoom changes keep their anchor.
-    if (currentPage !== lastPageForScroll) {
-      lastPageForScroll = currentPage;
-      pendingAnchor = null;
-      if (viewportEl) {
-        viewportEl.scrollTop = 0;
-        viewportEl.scrollLeft = 0;
+  async function fetchDims(doc: PdfDocumentProxy, pages: number[]) {
+    const token = dimToken;
+    for (const p of pages) dimInFlight.add(p);
+    try {
+      const results = await Promise.all(
+        pages.map(async (p) => {
+          try {
+            const pdfPage = await doc.getPage(p);
+            const vp = pdfPage.getViewport({ scale: 1, rotation: 0 });
+            if (!(vp.width > 0) || !(vp.height > 0)) return null;
+            return [p, { width: vp.width, height: vp.height }] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (token !== dimToken) return;
+      if (untrack(() => pdfDoc) !== doc) return;
+      const next: Record<number, PdfBaseSize> = { ...baseDims };
+      let changed = false;
+      for (const result of results) {
+        if (!result) continue;
+        if (!(result[0] in next)) {
+          next[result[0]] = result[1];
+          changed = true;
+        }
+      }
+      if (changed) {
+        if (restored && !restoringByProgress) captureAnchor();
+        baseDims = next;
+      }
+    } finally {
+      if (token === dimToken) {
+        for (const p of pages) dimInFlight.delete(p);
       }
     }
+  }
 
-    const seq = ++renderSeq;
-    let cancelled = false;
-
-    activeRenderTask?.cancel();
-    activeRenderTask = null;
-    activeTextLayer?.cancel();
-    activeTextLayer = null;
-
-    renderingPage = true;
-    errorMsg = '';
-
-    void (async () => {
-      try {
-        const pdfPage = await doc.getPage(currentPage);
-        if (cancelled || seq !== renderSeq) return;
-
-        const baseViewport = pdfPage.getViewport({ scale: 1, rotation: rot });
-        const padX = 36;
-        const padY = 44;
-        const availW = Math.max(240, (cw || 760) - padX);
-        const availH = Math.max(240, (ch || 640) - padY);
-
-        let computedScale = userScale;
-        if (mode === 'fit-width') {
-          computedScale = clampScale(availW / Math.max(1, baseViewport.width));
-        } else if (mode === 'fit-page') {
-          const sx = availW / Math.max(1, baseViewport.width);
-          const sy = availH / Math.max(1, baseViewport.height);
-          computedScale = clampScale(Math.min(sx, sy));
-        } else {
-          computedScale = clampScale(userScale);
-        }
-
-        effectiveScale = computedScale;
-        const viewport = pdfPage.getViewport({ scale: computedScale, rotation: rot });
-        // Supersample on 1x displays so vector text and scanned pages stay crisp.
-        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5);
-        const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
-        const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
-
-        // Render onto an offscreen canvas first to eliminate flicker on zoom/page turn
-        const offscreen = document.createElement('canvas');
-        offscreen.width = pixelWidth;
-        offscreen.height = pixelHeight;
-
-        const renderTask = pdfPage.render({
-          canvas: offscreen,
-          viewport,
-          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined
-        });
-        activeRenderTask = renderTask;
-        await renderTask.promise;
-
-        if (cancelled || seq !== renderSeq) return;
-
-        // Atomically commit offscreen pixels onto the visible canvas
-        pageCssWidth = Math.round(viewport.width);
-        pageCssHeight = Math.round(viewport.height);
-        targetCanvas.width = pixelWidth;
-        targetCanvas.height = pixelHeight;
-        targetCanvas.style.width = `${pageCssWidth}px`;
-        targetCanvas.style.height = `${pageCssHeight}px`;
-
-        const visibleCtx = targetCanvas.getContext('2d');
-        if (visibleCtx) {
-          visibleCtx.clearRect(0, 0, pixelWidth, pixelHeight);
-          visibleCtx.drawImage(offscreen, 0, 0);
-        }
-
-        // Render transparent TextLayer for native text selection & English word lookup
-        targetTextLayer.replaceChildren();
-        targetTextLayer.style.setProperty('--scale-factor', String(computedScale));
-        targetTextLayer.style.setProperty('--total-scale-factor', String(computedScale));
-        targetTextLayer.style.width = `${pageCssWidth}px`;
-        targetTextLayer.style.height = `${pageCssHeight}px`;
-
-        const textContent = await pdfPage.getTextContent();
-        if (cancelled || seq !== renderSeq) return;
-
-        const layer = new mod.TextLayer({
-          textContentSource: textContent,
-          container: targetTextLayer,
-          viewport
-        });
-        activeTextLayer = layer;
-        await layer.render();
-
-        if (cancelled || seq !== renderSeq) return;
-        restoreAnchor();
-        requestAnimationFrame(() => revealScrollbar());
-      } catch (err) {
-        if (cancelled || seq !== renderSeq) return;
-        const name = (err as { name?: string } | null)?.name;
-        if (name === 'RenderingCancelledException' || name === 'AbortException') return;
-        errorMsg = err instanceof Error ? `渲染第 ${currentPage} 页失败：${err.message}` : '渲染 PDF 页面失败';
-      } finally {
-        if (!cancelled && seq === renderSeq) {
-          renderingPage = false;
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      activeRenderTask?.cancel();
-      activeRenderTask = null;
-      activeTextLayer?.cancel();
-      activeTextLayer = null;
-    };
+  // Lazily fetch page sizes for the visible window only (large PDFs stay bounded).
+  $effect(() => {
+    const doc = pdfDoc;
+    const range = visibleRange;
+    const entries = layout.entries;
+    if (!doc || !restored) return;
+    if (!range || entries.length === 0) return;
+    const start = Math.max(0, range.start - 2);
+    const end = Math.min(entries.length - 1, range.end + 2);
+    const wanted: number[] = [];
+    for (let i = start; i <= end; i += 1) {
+      const p = entries[i].page;
+      if (!(p in baseDims) && !dimInFlight.has(p)) wanted.push(p);
+    }
+    if (wanted.length > 0) void fetchDims(doc, wanted);
   });
+
+  function applyRestoreMetrics(
+    el: HTMLElement,
+    entries: typeof layout.entries,
+    options: { progressOnly: boolean }
+  ) {
+    if (entries.length === 0) return;
+    const vh = el.clientHeight || containerHeight || 600;
+    const progress = options.progressOnly
+      ? restoreTargetProgress
+      : Number.isFinite(initialProgress) && initialProgress > 0.001
+        ? initialProgress
+        : 0;
+    const lastEntry = entries[entries.length - 1];
+    const totalHeight = lastEntry ? lastEntry.top + lastEntry.height : layout.totalHeight;
+    const restore = resolvePdfRestoreScroll({
+      progress,
+      page: untrack(() => page),
+      entries,
+      totalHeight,
+      paddingTop: layoutPadding.top,
+      paddingBottom: layoutPadding.bottom,
+      viewportHeight: vh,
+      align: 'start'
+    });
+    if (restore.scrollTop > 0 || options.progressOnly) {
+      onProgrammaticScroll?.();
+      el.scrollTop = restore.scrollTop;
+      viewportScrollTop = el.scrollTop;
+    }
+    const restoredPage = pageAtReadingLine(entries, el.scrollTop, vh, layoutPadding.top, 0.35);
+    let resolvedPage = restore.source === 'page' ? untrack(() => page) : restoredPage;
+    const totalWithPadding = totalHeight + layoutPadding.top + layoutPadding.bottom;
+    const scrollHeight = el.scrollHeight > 0 ? Math.max(el.scrollHeight, totalWithPadding) : totalWithPadding;
+    const maxY = Math.max(0, scrollHeight - vh);
+    if (restore.source === 'progress' && maxY > 0 && el.scrollTop >= maxY - 2) {
+      resolvedPage = entries[entries.length - 1].page;
+    }
+    visiblePage = clampPage(resolvedPage, Math.max(1, entries.length));
+    lastReportedPage = visiblePage;
+    if (visiblePage !== untrack(() => page)) onPageChange?.(visiblePage);
+    updateScrollMetrics();
+    expectedRestoreScrollTop = el.scrollTop;
+    lastRestoreLayoutKey = layoutSignature(entries, totalHeight);
+    if (options.progressOnly) scheduleRestoreSettle();
+  }
+
+  async function applyInitialRestore() {
+    const el = viewportEl;
+    if (!el) return;
+    await tick();
+    let entries = layout.entries;
+    if (entries.length === 0) return;
+    const progress = untrack(() => initialProgress);
+    const wantsProgress = Number.isFinite(progress) && progress > 0.001;
+    const doc = untrack(() => pdfDoc);
+    const total = Math.max(1, untrack(() => numPages));
+    const pageFallback = untrack(() => page);
+    const targetPage = wantsProgress
+      ? clampPage(Math.round(progress * total), total)
+      : pageFallback > 1
+        ? clampPage(pageFallback, total)
+        : 0;
+    if (doc && targetPage > 0) {
+      // Guard anchor capture/anchor effects while we await metadata before the first restore.
+      restoringByProgress = true;
+      restoreApplied = false;
+      if (wantsProgress) {
+        restoreTargetProgress = Math.min(1, Math.max(0, progress));
+        restoreConvergenceCount = 0;
+      }
+      const wanted = new Set<number>([1]);
+      for (let p = Math.max(1, targetPage - 2); p <= Math.min(total, targetPage + 2); p += 1) {
+        wanted.add(p);
+      }
+      const missing = Array.from(wanted).filter(
+        (p) => !(p in untrack(() => baseDims)) && !dimInFlight.has(p)
+      );
+      if (missing.length > 0) {
+        await waitWithTimeout(fetchDims(doc, missing), RESTORE_PREFETCH_TIMEOUT_MS);
+        if (untrack(() => pdfDoc) !== doc || untrack(() => viewportEl) !== el) return;
+        await tick();
+        entries = layout.entries;
+        if (entries.length === 0) return;
+      }
+    }
+    if (!wantsProgress) {
+      restoringByProgress = false;
+      restoreTargetProgress = 0;
+    }
+    applyRestoreMetrics(el, entries, { progressOnly: wantsProgress });
+    restoreApplied = true;
+    requestAnimationFrame(() => {
+      syncFromScroll();
+      if (pendingJump !== null) {
+        const target = pendingJump;
+        pendingJump = null;
+        jumpToPage(target);
+      }
+    });
+  }
+
+  $effect(() => {
+    const doc = pdfDoc;
+    const ready = !loadingDoc && !errorMsg && doc !== null && numPages > 0 && viewportEl !== null;
+    const entries = layout.entries;
+    if (!ready || restored || entries.length === 0) return;
+    restored = true;
+    untrack(() => {
+      void applyInitialRestore();
+    });
+  });
+
+  // If another page's real size arrives before the user scrolls or turns the page, re-apply the
+  // original progress against the corrected layout instead of anchoring the stale estimate.
+  $effect(() => {
+    const entries = layout.entries;
+    const doc = pdfDoc;
+    if (!doc || !restored || !restoreApplied || !restoringByProgress || loadingDoc) return;
+    if (entries.length === 0) return;
+    const lastEntry = entries[entries.length - 1];
+    const totalHeight = lastEntry ? lastEntry.top + lastEntry.height : layout.totalHeight;
+    const key = layoutSignature(entries, totalHeight);
+    if (key === lastRestoreLayoutKey) return;
+    if (restoreConvergenceCount >= MAX_RESTORE_CONVERGENCE) {
+      stopRestoringByProgress();
+      return;
+    }
+    restoreConvergenceCount += 1;
+    const el = viewportEl;
+    if (!el) return;
+    untrack(() => {
+      applyRestoreMetrics(el, entries, { progressOnly: true });
+      requestAnimationFrame(() => syncFromScroll());
+    });
+  });
+
+  function jumpToPage(target: number) {
+    stopRestoringByProgress();
+    const el = viewportEl;
+    const entries = layout.entries;
+    if (!el || entries.length === 0) {
+      pendingJump = target;
+      return;
+    }
+    const safe = clampPage(target, entries.length);
+    const vh = el.clientHeight || containerHeight || 600;
+    const rawTop = scrollTopForPage(entries, safe, vh, layoutPadding.top, 'start');
+    const totalHeight = layout.totalHeight + layoutPadding.top + layoutPadding.bottom;
+    const scrollHeight = el.scrollHeight > 0 ? Math.max(el.scrollHeight, totalHeight) : totalHeight;
+    const maxY = Math.max(0, scrollHeight - vh);
+    onProgrammaticScroll?.();
+    el.scrollTop = Math.max(0, Math.min(maxY, rawTop));
+    viewportScrollTop = el.scrollTop;
+    visiblePage = safe;
+    lastReportedPage = safe;
+    updateScrollMetrics();
+    requestAnimationFrame(() => {
+      syncFromScroll();
+      // A short trailing page can clamp at the bottom; report the page the jump asked for.
+      if (visiblePage !== safe) {
+        visiblePage = safe;
+        lastReportedPage = safe;
+      }
+    });
+  }
+
+  // Explicit page jump requests (buttons / nav / arrow keys / page input).
+  $effect(() => {
+    const token = jumpToken;
+    if (token === lastJumpToken) return;
+    lastJumpToken = token;
+    const target = untrack(() => page);
+    if (!restored) {
+      pendingJump = target;
+      return;
+    }
+    requestAnimationFrame(() => jumpToPage(target));
+  });
+
+  // Keep the viewport anchored on the same reading position after zoom/rotation/resize or
+  // asynchronously discovered page sizes change the continuous layout.
+  $effect(() => {
+    const entries = layout.entries;
+    const el = viewportEl;
+    const anchor = pendingAnchor;
+    if (!el || !entries.length || !anchor || loadingDoc || !restored) return;
+    pendingAnchor = null;
+    const entry = entries[Math.max(0, Math.min(entries.length - 1, anchor.page - 1))];
+    const vh = el.clientHeight || containerHeight || 600;
+    const totalHeight = layout.totalHeight + layoutPadding.top + layoutPadding.bottom;
+    const scrollHeight = el.scrollHeight > 0 ? Math.max(el.scrollHeight, totalHeight) : totalHeight;
+    const maxY = Math.max(0, scrollHeight - vh);
+    const targetFlow = entry.top + anchor.fraction * entry.height;
+    const targetTop = Math.round(layoutPadding.top + targetFlow - vh * anchor.viewportRatio);
+    onProgrammaticScroll?.();
+    el.scrollTop = Math.max(0, Math.min(maxY, targetTop));
+    viewportScrollTop = el.scrollTop;
+    requestAnimationFrame(() => syncFromScroll());
+  });
+
+  function notifyPageFromInteraction(pageNumber: number) {
+    const safe = clampPage(pageNumber, Math.max(1, layout.entries.length || numPages));
+    if (safe !== visiblePage) visiblePage = safe;
+    if (safe !== lastReportedPage) {
+      lastReportedPage = safe;
+      onPageChange?.(safe);
+    }
+  }
+
+  function currentPageNumber(): number {
+    const total = Math.max(1, numPages || layout.entries.length);
+    return clampPage(visiblePage || page, total);
+  }
+
+  function canTurnPage(dir: -1 | 1): boolean {
+    const total = Math.max(0, numPages || layout.entries.length);
+    if (total <= 1) return false;
+    const current = currentPageNumber();
+    return dir > 0 ? current < total : current > 1;
+  }
 
   function handleWheel(e: WheelEvent) {
     if (e.ctrlKey || e.metaKey) {
+      stopRestoringByProgress();
       e.preventDefault();
       const step = e.deltaY < 0 ? 0.12 : -0.12;
       zoomBy(step, e.clientX, e.clientY);
       return;
     }
 
-    const scroller = viewportEl;
-    if (!scroller || e.deltaY === 0) return;
-
-    const dir = e.deltaY > 0 ? 1 : -1;
-    if (scrollMetrics.scrollHeight <= 0) updateScrollMetrics();
-    const atBottom = scroller.scrollTop >= scrollMetrics.maxY - 2;
-    const atTop = scroller.scrollTop <= 2;
-    const canTurn = dir > 0 ? atBottom && page < numPages : atTop && page > 1;
-    if (!canTurn) {
-      wheelAccum = 0;
-      wheelDir = 0;
+    // Horizontal trackpad swipe switches pages; vertical wheel is never intercepted so continuous
+    // scrolling stays native and vertical motion never turns a page.
+    const dir = horizontalWheelDirection(e.deltaX, e.deltaY);
+    if (dir !== 0) {
+      // At the first/last page do not swallow the gesture or ask the reader to re-jump to the
+      // current page (which would scroll back to that page's top).
+      if (!canTurnPage(dir)) {
+        wheelAccumX = 0;
+        return;
+      }
+      stopRestoringByProgress();
+      e.preventDefault();
+      const now = performance.now();
+      wheelAccumX += Math.abs(e.deltaX);
+      if (wheelResetTimer) clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => {
+        wheelAccumX = 0;
+      }, 220);
+      if (now < wheelCooldownUntil) return;
+      if (wheelAccumX >= 80) {
+        wheelAccumX = 0;
+        wheelCooldownUntil = now + 520;
+        if (dir > 0) onNextPage?.();
+        else onPrevPage?.();
+      }
       return;
     }
+    stopRestoringByProgress();
+    wheelAccumX = 0;
+  }
 
-    e.preventDefault();
-    const now = performance.now();
-    if (now < wheelCooldownUntil) return;
-
-    if (wheelDir !== dir) {
-      wheelDir = dir;
-      wheelAccum = 0;
+  function handleTouchStart(e: TouchEvent) {
+    if (e.touches.length !== 1) {
+      touchStart = null;
+      return;
     }
-    wheelAccum += Math.abs(e.deltaY);
-    if (wheelResetTimer) clearTimeout(wheelResetTimer);
-    wheelResetTimer = setTimeout(() => {
-      wheelAccum = 0;
-      wheelDir = 0;
-    }, 240);
+    stopRestoringByProgress();
+    touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
 
-    if (wheelAccum >= 60) {
-      wheelAccum = 0;
-      wheelCooldownUntil = now + 550;
-      if (dir > 0) onNextPage?.();
-      else onPrevPage?.();
-    }
+  function handleTouchEnd(e: TouchEvent) {
+    const start = touchStart;
+    touchStart = null;
+    if (!start) return;
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    const dir = detectHorizontalSwipe(touch.clientX - start.x, touch.clientY - start.y, {
+      threshold: 56,
+      ratio: 1.5
+    });
+    if (dir === 0) return;
+    if (!canTurnPage(dir)) return;
+    if (dir > 0) onNextPage?.();
+    else onPrevPage?.();
   }
 
   function isTypingTarget(target: EventTarget | null): boolean {
@@ -634,76 +1030,6 @@
     }
   }
 
-  function toRectBox(r: DOMRect): PdfRectBox {
-    return {
-      left: r.left,
-      top: r.top,
-      right: r.right,
-      bottom: r.bottom,
-      width: r.width,
-      height: r.height
-    };
-  }
-
-  function handleTextLayerPointerUp() {
-    if (!textLayerEl) return;
-    requestAnimationFrame(() => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
-      const range = sel.getRangeAt(0);
-      if (!textLayerEl?.contains(range.startContainer) || !textLayerEl.contains(range.endContainer)) {
-        return;
-      }
-      const text = sel.toString().replace(/\s+/g, ' ').trim();
-      if (!text || text.length < 2) return;
-      const rect = range.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) return;
-      onTextSelect?.(text, toRectBox(rect));
-    });
-  }
-
-  function extractSentenceAroundSpan(node: Text, offset: number): string {
-    if (!textLayerEl) return sentenceAt(node.data, offset);
-    // Combine nearby text spans on the page for natural English sentence context
-    const spans = Array.from(textLayerEl.querySelectorAll('span'));
-    const parentSpan = node.parentElement?.closest('span');
-    const idx = parentSpan ? spans.indexOf(parentSpan) : -1;
-    if (idx < 0) return sentenceAt(node.data, offset);
-
-    const startIdx = Math.max(0, idx - 8);
-    const endIdx = Math.min(spans.length - 1, idx + 8);
-    let combined = '';
-    let caretPos = 0;
-
-    for (let i = startIdx; i <= endIdx; i++) {
-      const s = spans[i].textContent ?? '';
-      if (i === idx) {
-        caretPos = combined.length + Math.min(offset, s.length);
-      }
-      combined += (combined && !combined.endsWith(' ') && !s.startsWith(' ') ? ' ' : '') + s;
-    }
-
-    return sentenceAt(combined, caretPos) || node.data;
-  }
-
-  function handleTextLayerClick(e: MouseEvent) {
-    if (!textLayerEl || !onWordClick) return;
-    const selText = window.getSelection()?.toString().trim() ?? '';
-    if (selText.length > 0) return;
-
-    const hit = wordAtPoint(e.clientX, e.clientY, textLayerEl);
-    if (!hit) return;
-
-    const range = document.createRange();
-    range.setStart(hit.node, hit.start);
-    range.setEnd(hit.node, hit.end);
-    const rect = range.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return;
-
-    const sentence = extractSentenceAroundSpan(hit.node, hit.start);
-    onWordClick(hit.word, sentence, toRectBox(rect));
-  }
-
   onDestroy(() => {
     if (scrollHideTimer) clearTimeout(scrollHideTimer);
     if (hintTimer) clearTimeout(hintTimer);
@@ -711,6 +1037,9 @@
     if (scrollRaf) cancelAnimationFrame(scrollRaf);
     if (pointerRaf) cancelAnimationFrame(pointerRaf);
     if (metricsRaf) cancelAnimationFrame(metricsRaf);
+    if (restoreSettleTimer) clearTimeout(restoreSettleTimer);
+    dimToken += 1;
+    dimInFlight.clear();
   });
 </script>
 
@@ -758,7 +1087,7 @@
         class="capsule-icon-btn"
         aria-label="缩小 (-)"
         title="缩小 (-)"
-        disabled={effectiveScale <= ZOOM_MIN + 0.01}
+        disabled={effectiveScale <= PDF_ZOOM_MIN + 0.01}
         onclick={() => zoomBy(-ZOOM_STEP)}
       >
         <Icon name="minus" size={13} />
@@ -776,7 +1105,7 @@
         class="capsule-icon-btn"
         aria-label="放大 (+)"
         title="放大 (+)"
-        disabled={effectiveScale >= ZOOM_MAX - 0.01}
+        disabled={effectiveScale >= PDF_ZOOM_MAX - 0.01}
         onclick={() => zoomBy(ZOOM_STEP)}
       >
         <Icon name="plus" size={13} />
@@ -811,7 +1140,7 @@
   </div>
   {/if}
 
-  <!-- Scrollable PDF canvas stage -->
+  <!-- Continuous scrollable PDF stage: only pages near the viewport are actually rendered. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={viewportEl}
@@ -822,6 +1151,9 @@
     onscroll={handleViewportScroll}
     onpointermove={handleViewportPointer}
     onpointerenter={() => revealScrollbar()}
+    ontouchstart={handleTouchStart}
+    ontouchend={handleTouchEnd}
+    ontouchcancel={() => (touchStart = null)}
   >
     {#if errorMsg}
       <div class="pdf-state-card">
@@ -832,31 +1164,41 @@
         <span class="pdf-spinner" aria-hidden="true"></span>
         <span>正在解析原版 PDF…</span>
       </div>
+    {:else if pdfDoc && pdfjsMod && layout.entries.length > 0}
+      <div class="pdf-pages-flow" style={`width: ${flowWidth}px;`}>
+        {#if topSpacer > 0}
+          <div class="pdf-spacer" style={`height: ${topSpacer}px;`} aria-hidden="true"></div>
+        {/if}
+        {#each renderedPages as entry (entry.page)}
+          <div
+            class="pdf-page-slot"
+            data-pdf-page={entry.page}
+            style={`width: ${entry.width}px; height: ${entry.height}px; margin-bottom: ${entry.page < numPages ? layout.gap : 0}px;`}
+          >
+            <PdfPageCanvas
+              doc={pdfDoc}
+              pdfjs={pdfjsMod}
+              pageNumber={entry.page}
+              scale={entry.scale}
+              rotation={rotation}
+              width={entry.width}
+              height={entry.height}
+              onWordClick={(word, sentence, rect) => {
+                notifyPageFromInteraction(entry.page);
+                onWordClick?.(word, sentence, rect);
+              }}
+              onTextSelect={(text, rect) => {
+                notifyPageFromInteraction(entry.page);
+                onTextSelect?.(text, rect);
+              }}
+            />
+          </div>
+        {/each}
+        {#if bottomSpacer > 0}
+          <div class="pdf-spacer" style={`height: ${bottomSpacer}px;`} aria-hidden="true"></div>
+        {/if}
+      </div>
     {/if}
-
-    <div
-      class="pdf-page-frame"
-      class:is-hidden={loadingDoc || Boolean(errorMsg)}
-      style={pageCssWidth > 0 ? `width: ${pageCssWidth}px; height: ${pageCssHeight}px;` : ''}
-    >
-      <canvas bind:this={canvasEl} class="pdf-canvas"></canvas>
-
-      <!-- Transparent TextLayer enables native selection & English click-to-lookup -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div
-        bind:this={textLayerEl}
-        class="textLayer pdf-text-layer"
-        onpointerup={handleTextLayerPointerUp}
-        onclick={handleTextLayerClick}
-      ></div>
-
-      {#if renderingPage && !loadingDoc}
-        <div class="pdf-page-loading" role="status" aria-label="正在渲染页面">
-          <span class="pdf-spinner" aria-hidden="true"></span>
-        </div>
-      {/if}
-    </div>
-
   </div>
 
   <!-- Glass scroll sliders (the native scrollbar is hidden) -->
@@ -891,6 +1233,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="pdf-scroll-thumb is-h"
+        class:is-dragging={hDragging}
         style:left="{hThumbLeft}px"
         style:width="{hThumbWidth}px"
         use:liquid={THUMB_GLASS}
@@ -913,7 +1256,7 @@
         hintTimer = undefined;
       }}
     >
-      第 {page} / {numPages} 页 · ← → / PgUp PgDn 翻页 · 点击英文词查词 · 拖选摘录或翻译 · Ctrl + 滚轮缩放
+      第 {page} / {numPages} 页 · 上下滚动连续阅读 · ← → 切页 · 点击英文词查词 · Ctrl + 滚轮缩放
     </button>
   {/if}
 </div>
@@ -1023,16 +1366,14 @@
   }
 
   .pdf-viewport {
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: auto;
     scrollbar-width: none;
     -ms-overflow-style: none;
     padding: 16px 14px 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
+    overscroll-behavior: contain;
   }
 
   .pdf-viewport::-webkit-scrollbar {
@@ -1041,8 +1382,28 @@
     height: 0;
   }
 
+  .pdf-pages-flow {
+    margin: 0 auto;
+    display: block;
+  }
+
+  .pdf-spacer {
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .pdf-page-slot {
+    margin-left: auto;
+    margin-right: auto;
+    display: flex;
+    justify-content: center;
+  }
+
   .pdf-state-card {
-    margin: auto;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -1053,82 +1414,7 @@
     color: var(--ink-2);
     font-size: 13.5px;
     box-shadow: var(--shadow);
-  }
-
-  .pdf-page-frame {
-    position: relative;
-    background: #ffffff;
-    border-radius: 4px;
-    box-shadow: 0 12px 34px -16px rgba(15, 20, 30, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.08);
-    flex-shrink: 0;
-    overflow: hidden;
-  }
-
-  .pdf-page-frame.is-hidden {
-    display: none;
-  }
-
-  .pdf-canvas {
-    display: block;
-    user-select: none;
-  }
-
-  /* pdf.js v5 TextLayer alignment rules */
-  .pdf-text-layer {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    line-height: 1;
-    text-size-adjust: none;
-    forced-color-adjust: none;
-    transform-origin: 0 0;
-    z-index: 2;
-    --min-font-size: 1;
-    --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
-    --min-font-size-inv: calc(1 / var(--min-font-size));
-  }
-
-  .pdf-text-layer :global(:is(span, br)) {
-    color: transparent;
-    position: absolute;
-    white-space: pre;
-    cursor: text;
-    transform-origin: 0% 0%;
-  }
-
-  .pdf-text-layer :global(> :not(.markedContent)),
-  .pdf-text-layer :global(.markedContent span:not(.markedContent)) {
-    z-index: 1;
-    --font-height: 0;
-    font-size: calc(var(--text-scale-factor) * var(--font-height));
-    --scale-x: 1;
-    --rotate: 0deg;
-    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
-  }
-
-  .pdf-text-layer :global(.markedContent) {
-    display: contents;
-  }
-
-  .pdf-text-layer :global(::selection) {
-    background: color-mix(in srgb, var(--green-500) 28%, transparent);
-  }
-
-  .pdf-text-layer :global(br::selection) {
-    background: transparent;
-  }
-
-  .pdf-page-loading {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    z-index: 5;
-    padding: 6px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--card) 90%, transparent);
-    border: 1px solid var(--rule);
-    display: grid;
-    place-items: center;
+    max-width: calc(100% - 32px);
   }
 
   .pdf-spinner {
@@ -1264,6 +1550,9 @@
     .pdf-scrollbar-v,
     .pdf-scrollbar-h {
       transition: none;
+    }
+    .pdf-spinner {
+      animation: none;
     }
     .pdf-footer-hint {
       animation: none;

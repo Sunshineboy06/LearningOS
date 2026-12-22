@@ -9,6 +9,8 @@ import { createFlashcard } from './flashcards';
 import { isMemoryEnabled } from './memory';
 import {
   AiError,
+  type AgentTurnMetrics,
+  type AgentTurnMetricsSummary,
   type AiContextHint,
   type AiSettings,
   type ChatAttachment,
@@ -51,6 +53,8 @@ export interface CreateChatSubSessionInput {
 }
 
 export interface SendChatMessageStreamParams {
+  /** Opt into Ice without replacing conversation persistence, citations or attachments. */
+  ice?: Pick<import('./types').IceExecutionOptions,'context'|'onEvent'|'ui'|'allowedSpaceIds'|'webExcerpt'>;
   sessionId: string;
   articleId?: string;
   spaceId?: string;
@@ -74,6 +78,8 @@ export interface SendChatMessageStreamParams {
   onDelta?: (delta: string, full: string) => void;
   onTaskProgress?: (status: string) => void;
   onToolEvent?: (event: StudyToolEvent) => void;
+  onMetrics?: (metrics: AgentTurnMetrics) => void;
+  browserTaskId?: string;
   outlineId?: string;
 }
 
@@ -222,7 +228,7 @@ export async function createChatSubSession(input: CreateChatSubSessionInput): Pr
 }
 
 export async function deleteChatSession(sessionId: string): Promise<void> {
-  const [{ clearSessionIdempotencyInTx }, { clearClarificationInTx }] = await Promise.all([
+  const [{ clearSessionIdempotencyInTx }, { clearClarificationInTx, clearAuthorizedNotesInTx }] = await Promise.all([
     import('./agent/idempotency'),
     import('./agent/authz')
   ]);
@@ -238,6 +244,7 @@ export async function deleteChatSession(sessionId: string): Promise<void> {
     for (const id of ids) {
       await clearSessionIdempotencyInTx(id);
       await clearClarificationInTx(id);
+      await clearAuthorizedNotesInTx(id);
     }
     return count;
   });
@@ -302,7 +309,10 @@ export async function withdrawChatMessage(messageId: string): Promise<WithdrawCh
   );
 
   const now = Date.now();
-  const { clearClarificationInTx } = await import('./agent/authz');
+  const [{ clearClarificationInTx, clearAuthorizedNotesInTx }, { clearSessionIdempotencyInTx }] = await Promise.all([
+    import('./agent/authz'),
+    import('./agent/idempotency')
+  ]);
   let removedInquiryIds: string[] = [];
   let timelineRemoved = false;
   await db.transaction(
@@ -312,6 +322,12 @@ export async function withdrawChatMessage(messageId: string): Promise<WithdrawCh
       await db.chatMessages.bulkDelete([...removedMessageIds]);
       if (removedSessionIds.size) await db.chatSessions.bulkDelete([...removedSessionIds]);
       await clearClarificationInTx(target.sessionId);
+      await clearAuthorizedNotesInTx(target.sessionId);
+      for (const childSessionId of removedSessionIds) {
+        await clearClarificationInTx(childSessionId);
+        await clearAuthorizedNotesInTx(childSessionId);
+        await clearSessionIdempotencyInTx(childSessionId);
+      }
 
       // If the withdrawn messages were already folded into the rolling context summary, drop
       // the summary so removed content cannot leak back into later AI requests.
@@ -965,6 +981,8 @@ export async function sendChatMessageStream(
       clearClarificationInTx,
       clearClarification,
       clearForeignClarification,
+      checkCrossCourseLookupPolicy,
+      readAuthorizedNotes,
       isClarificationTurnCancelled,
       resolvePendingClarification
     }
@@ -1048,6 +1066,24 @@ export async function sendChatMessageStream(
   const excerpt = params.recordInquiry !== false
     ? await inquiryExcerpt({ selection: ctx?.selection, articleId, page })
     : undefined;
+  const {
+    lessonId: _oldLessonId,
+    examPlanId: _oldExamPlanId,
+    articleId: _oldArticleId,
+    spaceId: _oldSpaceId,
+    ...sessionBase
+  } = session;
+  const updatedSession: ChatSession = {
+    ...sessionBase,
+    title: nextTitle,
+    ...(lessonId ? { lessonId } : {}),
+    ...(examPlanId ? { examPlanId } : {}),
+    ...(articleId ? { articleId } : {}),
+    ...(spaceId ? { spaceId } : {}),
+    sourceMode: params.sourceMode,
+    updatedAt: userNow
+  };
+
   await db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
     await db.chatMessages.add(userMessage);
     if (params.recordInquiry !== false) await createInquiry({
@@ -1056,13 +1092,9 @@ export async function sendChatMessageStream(
       messageId: userMessage.id, thinkingMode,
       ...(excerpt ? { excerpt } : {})
     });
-    await db.chatSessions.put({
-      ...session!,
-      title: nextTitle, lessonId, examPlanId, articleId, spaceId,
-      sourceMode: params.sourceMode,
-      updatedAt: userNow
-    });
+    await db.chatSessions.put(updatedSession);
   });
+  session = updatedSession;
   chatChanged.emit();
 
   // W3: the lesson / exam companion answers from retrieved course evidence, with sources.
@@ -1074,7 +1106,9 @@ export async function sendChatMessageStream(
     ? await (await import('./evidence')).openEvidence({ examPlanId, lessonId, articleId, page }, true)
     : undefined;
   const citations = reader?.citations ?? (pool ? await pool.search(content, 6) : []);
-  const usedMemories = await loadConfirmedMemories(spaceId);
+  const usedMemories = params.ice
+    ? await (await import('./ice/memory')).selectIceMemories(content,spaceId,600)
+    : await loadConfirmedMemories(spaceId);
   const memories = usedMemories.map(memoryLine);
   const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
     ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
@@ -1099,6 +1133,7 @@ export async function sendChatMessageStream(
   let contextSummary = summaryMatchesScope ? session.contextSummary!.trim() : '';
   let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
   let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
+  let contextCompressed = false;
   const userPromptContent = messagePromptContent(userMessage);
   const systemTokens = estimateTokensFromText(systemPrompt) + 4;
   const userTokens = estimateTokensFromText(userPromptContent) + 4;
@@ -1152,6 +1187,7 @@ export async function sendChatMessageStream(
         const compressedAt = Date.now();
         contextSummary = nextSummary;
         contextSummaryUntil = lastSummarized.createdAt;
+        contextCompressed = true;
         summaryTokens = estimateTokensFromText(contextSummary) + 24;
         pendingHistory = pendingHistory.filter((m) => m.createdAt > contextSummaryUntil!);
         const patch: Partial<ChatSession> = {
@@ -1199,7 +1235,7 @@ export async function sendChatMessageStream(
   ];
 
   if (urls.length) aiMessages[aiMessages.length - 1] = withImages(userPromptContent, urls);
-  const answer = (
+  const answer = async (
     instruction: string,
     transcript: AiMessage[] = [],
     onDelta = params.onDelta
@@ -1209,17 +1245,83 @@ export async function sendChatMessageStream(
       ...aiMessages.slice(1),
       ...transcript
     ];
-    return streamComplete(settings, turnMessages, {
+    let meta: { usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; firstTokenMs?: number } | undefined;
+    const text = await streamComplete(settings, turnMessages, {
       feature: 'chat', spaceId, articleId, providerId, signal: params.signal,
-      temperature: 0.35, maxTokens: 2048, onDelta
+      temperature: 0.35, maxTokens: 2048, onDelta,
+      onCompleteMeta: (m) => { meta = m; }
     }).catch(error => { if (urls.length) imageError(error); throw error; });
+    return {
+      text,
+      ...(meta?.usage ? { usage: meta.usage } : {}),
+      ...(meta?.firstTokenMs !== undefined ? { firstTokenMs: meta.firstTokenMs } : {})
+    };
   };
 
+  let iceActions: string[] = [];
   let reply: string;
   let examSheetId: string | undefined;
   let studyResults: StudyResult[] = [];
+  let turnMetrics: AgentTurnMetrics | undefined;
   let nextClarification: import('./agent/policy').PendingClarificationDraft | undefined;
-  if (pool) {
+  if (params.ice) {
+    const { runBoundIceTurn } = await import('./ice/turn');
+    const { getIcePageContext } = await import('./ice/context');
+    const pageContext = params.ice.context ?? getIcePageContext();
+    // Explicit scope, including [], takes precedence over inferred host context.
+    const scope = params.ice.allowedSpaceIds ?? (plan && !plan.deletedAt && plan.spaceIds.length
+      ? plan.spaceIds : spaceId ? [spaceId] : undefined);
+    const outlineCourses = pool && plan && !plan.deletedAt ? await db.spaces.bulkGet(plan.spaceIds) : [];
+    let streamed = '';
+    const out = await runBoundIceTurn({
+      content, sessionId: session.id, signal: params.signal, ui: params.ice.ui, webExcerpt: params.ice.webExcerpt,
+      context: pageContext, allowedSpaceIds: scope,
+      onEvent(event) {
+        if (event.type === 'delta') {
+          streamed += event.delta;
+          params.onDelta?.(event.delta, streamed);
+        }
+        params.ice?.onEvent?.(event);
+      }
+    }, {
+      settings, providerId, messages: aiMessages,
+      outline: pool && plan && !plan.deletedAt ? {
+        session, userMessageId: userMessage.id, userContent: userPromptContent, rawUserContent: content,
+        prevAssistantId, quote, spaceId, lessonId, articleId, examPlan: plan, examScope, outlineId: params.outlineId,
+        hasExistingOutline: (await (await import('./exam-plans-store')).listExamSheets(plan.id)).some(s => s.kind === 'outline'),
+        pool, citations, boundProvider: { ...settings, id: providerId }, candidates: new Map(), candidateSummaries: [],
+        courseMap: new Map(outlineCourses.flatMap(s => s && !s.deletedAt ? [[s.id, s] as const] : [])),
+        signal: params.signal, turnKey, onTaskProgress: params.onTaskProgress
+      } : undefined
+    });
+    abortIfNeeded(params.signal);
+    const completed = out.steps.filter(step => step.result?.ok);
+    iceActions = completed.map(step => step.name);
+    if (!out.ok && !completed.length && !out.content) throw new Error(out.error?.message ?? 'Ice 未完成本轮请求');
+    reply = out.content || '请核对已完成的操作，后续步骤未完成。';
+    for (const step of completed) {
+      if (!step.result?.ok) continue;
+      const data = step.result.data as {id?:string; title?:string; front?:string; spaceId?:string; dueDate?:string};
+      if (!data?.id) continue;
+      if (step.name === 'notes.create' || step.name === 'notes.save_from_answer' || step.name === 'notes.save_web_excerpt') {
+        studyResults.push({kind:'note', id:data.id, label:data.title || '学习笔记'});
+      } else if (step.name === 'review.create_flashcard') {
+        studyResults.push({kind:'card', id:data.id, label:data.front || '闪卡'});
+      } else if (step.name === 'exam.generate_outline') {
+        examSheetId = data.id;
+        studyResults.push({kind:'outline', id:data.id, label: (data as {label?: string}).label || '考点梳理'});
+      } else if (step.name.startsWith('plan.') && data.spaceId) {
+        studyResults.push({kind:'study_task', id:data.id, label:data.title || '学习任务', spaceId:data.spaceId,
+          dueDate:data.dueDate, action:step.name==='plan.cancel_task'?'cancelled':step.name==='plan.update_task'?'updated':'created'});
+      }
+    }
+    const {requests,toolCalls,durationMs,inputTokens,outputTokens} = out.metrics;
+    turnMetrics = {sessionId:session.id,contextCompressed,modelCalls:requests,toolCalls,totalMs:durationMs,
+      succeededTools:completed.length,failedTools:out.steps.filter(s=>s.status==='error').length,
+      cancelledTools:out.steps.filter(s=>s.status==='cancelled').length,
+      usage:{known:inputTokens!==undefined,promptTokens:inputTokens,completionTokens:outputTokens,
+        totalTokens:inputTokens===undefined?undefined:inputTokens+(outputTokens??0)}};
+  } else if (pool) {
     const exam = plan && !plan.deletedAt ? await import('./exam-plans-store') : undefined;
     const versions = exam && plan ? (await exam.listExamSheets(plan.id)).filter(s => s.kind === 'outline') : [];
     const selected = params.outlineId ? versions.find(s => s.id === params.outlineId) : versions[0];
@@ -1234,7 +1336,7 @@ export async function sendChatMessageStream(
       courseList.filter((s): s is NonNullable<typeof s> => Boolean(s && s.deletedAt === undefined)).map((s) => [s.id, s])
     );
     if (activeClarification) {
-      const preOutcome = isClarificationTurnCancelled(activeClarification, content)
+      const preOutcome = isClarificationTurnCancelled(activeClarification, content, courseMap)
         ? { status: 'cancelled' as const }
         : resolvePendingClarification(activeClarification, content, courseMap);
       // Consume stale pending clarification from storage immediately when cancelled or topic-shifted,
@@ -1243,6 +1345,9 @@ export async function sendChatMessageStream(
         await clearClarification(session.id);
       }
     }
+    const persistedAuthorizedNotes = checkCrossCourseLookupPolicy(content).allowed
+      ? await readAuthorizedNotes(session.id, { spaceId, examScope })
+      : new Set<string>();
 
     const candidates = new Map<string, ChatMessage>();
     const candidateSummaries: Array<{ ref: string; questionPreview: string; answerPreview: string }> = [];
@@ -1293,6 +1398,9 @@ export async function sendChatMessageStream(
         candidates,
         candidateSummaries,
         courseMap,
+        selection: ctx?.selection,
+        browserTaskId: params.browserTaskId ?? session.id,
+        authorizedNoteIds: persistedAuthorizedNotes,
         signal: params.signal,
         turnKey,
         onTaskProgress: params.onTaskProgress
@@ -1305,9 +1413,37 @@ export async function sendChatMessageStream(
     reply = agentOutput.reply;
     studyResults = agentOutput.studyResults;
     examSheetId = agentOutput.examSheetId;
+    turnMetrics = { ...agentOutput.metrics, contextCompressed };
   } else {
-    reply = await answer('');
+    const startedDirect = Date.now();
+    const out = await answer('');
+    reply = out.text;
+    turnMetrics = {
+      sessionId: session.id,
+      ...(out.firstTokenMs !== undefined ? { firstOutputMs: out.firstTokenMs } : {}),
+      totalMs: Date.now() - startedDirect,
+      modelCalls: 1,
+      toolCalls: 0,
+      succeededTools: 0,
+      failedTools: 0,
+      cancelledTools: 0,
+      contextCompressed,
+      usage: out.usage ? { known: true, ...out.usage } : { known: false }
+    };
   }
+
+  const metricsSummary: AgentTurnMetricsSummary | undefined = turnMetrics
+    ? {
+        ...(turnMetrics.firstOutputMs !== undefined ? { firstOutputMs: turnMetrics.firstOutputMs } : {}),
+        totalMs: turnMetrics.totalMs,
+        modelCalls: turnMetrics.modelCalls,
+        toolCalls: turnMetrics.toolCalls,
+        succeededTools: turnMetrics.succeededTools,
+        failedTools: turnMetrics.failedTools,
+        cancelledTools: turnMetrics.cancelledTools,
+        usage: turnMetrics.usage
+      }
+    : undefined;
 
   const assistantNow = Math.max(userNow + 1, Date.now());
   const assistantMessage: ChatMessage = {
@@ -1317,6 +1453,7 @@ export async function sendChatMessageStream(
     content: reply, thinkingMode,
     ...(examSheetId ? { examSheetId } : {}),
     ...(studyResults.length > 0 ? { studyResults } : {}),
+    ...(metricsSummary ? { turnMetrics: metricsSummary } : {}),
     ...(examScope ? { examScope } : {}),
     sourceMode: params.sourceMode,
     ...(!examSheetId && citations.length > 0 ? { citations } : {}),
@@ -1357,6 +1494,10 @@ export async function sendChatMessageStream(
 
   chatChanged.emit();
   timelineChanged.emit();
+  if (iceActions.length) {
+    await import('./ice/memory').then(m => m.recordIceActivity(assistantMessage.id,'ice',iceActions,spaceId)).catch(() => {});
+  }
+  if (turnMetrics) params.onMetrics?.(turnMetrics);
   return assistantMessage;
   } catch (err) {
     if ((err instanceof AiError && err.code === 'aborted') || params.signal?.aborted) {
