@@ -107,6 +107,40 @@ describe('TodayReadingEntry', () => {
     expect(onNavigate).toHaveBeenLastCalledWith('/import');
   });
 
+  it('flags expired read pushes waiting for deletion confirmation', async () => {
+    const onNavigate = vi.fn();
+    const client: Pick<BookshelfClient, 'getDaily' | 'refresh'> = {
+      getDaily: async () =>
+        makeDaily({
+          expiredRead: [
+            {
+              namespace: 'reading',
+              articleId: 'old-push',
+              title: '昨天读过的推送',
+              url: 'https://example.com/old',
+              contentHash: 'hash-old',
+              date: '2026-12-22',
+              source: '人民日报电子版',
+              summary: '摘要',
+              minutes: 1
+            }
+          ]
+        }),
+      refresh: async () => makeDaily({ expiredRead: [] })
+    };
+
+    app = mount(TodayReadingEntry, {
+      target: document.body,
+      props: { onNavigate, client, autoCheck: false }
+    });
+    flushSync();
+
+    await wait(() => expect(document.body.textContent).toContain('有 1 篇读过的过期推送待确认删除'));
+    const cleanup = button('确认过期推送（1）');
+    cleanup.click();
+    expect(onNavigate).toHaveBeenCalledWith('/reading?tab=daily');
+  });
+
   it('shows a disabled-state hint and keeps navigation available when daily push is off', async () => {
     const onNavigate = vi.fn();
     const client: Pick<BookshelfClient, 'getDaily' | 'refresh'> = {

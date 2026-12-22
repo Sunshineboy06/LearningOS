@@ -33,6 +33,7 @@
   let refreshError = $state('');
   let actionError = $state('');
   let lastMessage = $state('');
+  let cleanupBusy = $state<'delete' | 'snooze' | 'keep' | null>(null);
 
   let savedKeys = $state<Set<string>>(readSavedPushKeys());
   let dismissedKeys = $state<Set<string>>(readDismissedPushKeys());
@@ -56,6 +57,7 @@
     (daily?.items ?? []).filter((item) => !dismissedKeys.has(pushKey(item)))
   );
   let savedCount = $derived(visibleItems.filter((item) => savedKeys.has(pushKey(item))).length);
+  let expiredRead = $derived(daily?.expiredRead ?? []);
 
   function syncForm(next: BookshelfSettings) {
     formEnabled = next.enabled;
@@ -142,6 +144,69 @@
       return;
     }
     void runRefresh(true);
+  }
+
+  async function keepCleanup() {
+    if (cleanupBusy || expiredRead.length === 0) return;
+    if (!client.keepExpired) {
+      actionError = '当前版本不支持永久保留。';
+      return;
+    }
+    const ids = expiredRead.map((item) => item.articleId);
+    cleanupBusy = 'keep';
+    actionError = '';
+    try {
+      await client.keepExpired(ids);
+      if (disposed) return;
+      lastMessage = `已永久保留 ${ids.length} 篇推送，不再自动清理`;
+      await reloadDaily();
+    } catch (err) {
+      if (!disposed) actionError = err instanceof Error ? err.message : '永久保留失败，请重试';
+    } finally {
+      if (!disposed) cleanupBusy = null;
+    }
+  }
+
+  async function confirmCleanup() {
+    if (cleanupBusy || expiredRead.length === 0) return;
+    if (!client.confirmDeleteExpired) {
+      actionError = '当前版本不支持清理过期推送。';
+      return;
+    }
+    const ids = expiredRead.map((item) => item.articleId);
+    cleanupBusy = 'delete';
+    actionError = '';
+    try {
+      await client.confirmDeleteExpired(ids);
+      if (disposed) return;
+      lastMessage = `已删除 ${ids.length} 篇过期已读推送并释放空间`;
+      await reloadDaily();
+    } catch (err) {
+      if (!disposed) actionError = err instanceof Error ? err.message : '删除过期推送失败，请重试';
+    } finally {
+      if (!disposed) cleanupBusy = null;
+    }
+  }
+
+  async function snoozeCleanup() {
+    if (cleanupBusy || expiredRead.length === 0) return;
+    if (!client.snoozeExpiredCleanup) {
+      actionError = '当前版本不支持暂缓清理。';
+      return;
+    }
+    const ids = expiredRead.map((item) => item.articleId);
+    cleanupBusy = 'snooze';
+    actionError = '';
+    try {
+      await client.snoozeExpiredCleanup(ids);
+      if (disposed) return;
+      lastMessage = '已暂缓删除，明天再提醒；最多保留 7 天后自动删除';
+      await reloadDaily();
+    } catch (err) {
+      if (!disposed) actionError = err instanceof Error ? err.message : '暂缓删除失败，请重试';
+    } finally {
+      if (!disposed) cleanupBusy = null;
+    }
   }
 
   function openSettings() {
@@ -282,7 +347,7 @@
         {/if}
       </div>
       <p class="daily-sub">
-        {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；推送内容已保存到本机，离线可读。
+        {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；推送内容已保存到本机，离线可读。过期推送自动清理，读过的推送请确认后再删除，最多保留 7 天。
       </p>
     </div>
 
@@ -339,6 +404,48 @@
     <div class="alert alert-error" role="alert">{actionError}</div>
   {/if}
 
+  {#if expiredRead.length > 0}
+    <section class="cleanup-card tile-card" aria-labelledby="expired-push-cleanup-title">
+      <div class="cleanup-copy">
+        <strong id="expired-push-cleanup-title">有 {expiredRead.length} 篇读过的过期推送待确认删除</strong>
+        <p>
+          未读推送过期后会直接删除；读过的推送在删除前先请你确认，可选择永久保留或延后处理，未确认最多保留 7 天，到期自动删除。之前已保存的推送长期保留。
+        </p>
+        <ul class="cleanup-list">
+          {#each expiredRead as item (item.articleId)}
+            <li>{item.date} · {item.title}</li>
+          {/each}
+        </ul>
+      </div>
+      <div class="cleanup-actions">
+        <button
+          type="button"
+          class="btn btn-sm cleanup-keep"
+          disabled={cleanupBusy !== null}
+          onclick={() => void keepCleanup()}
+        >
+          {cleanupBusy === 'keep' ? '正在保存…' : '永久保留'}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-danger cleanup-delete"
+          disabled={cleanupBusy !== null}
+          onclick={() => void confirmCleanup()}
+        >
+          {cleanupBusy === 'delete' ? '正在删除…' : `删除这 ${expiredRead.length} 篇并释放空间`}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm cleanup-snooze"
+          disabled={cleanupBusy !== null}
+          onclick={() => void snoozeCleanup()}
+        >
+          {cleanupBusy === 'snooze' ? '正在保存…' : '暂不删除（明天再提醒）'}
+        </button>
+      </div>
+    </section>
+  {/if}
+
   {#if settingsOpen}
     <form id="daily-push-settings" class="daily-settings" onsubmit={saveSettings}>
       <div class="settings-head">
@@ -381,7 +488,7 @@
       </label>
 
       <p class="settings-hint">
-        已预置人民日报电子报（直接下载每日 PDF 版面并导入阅读器）与 Quanta Magazine 科普外刊，可自由增删。订阅地址会自动解析最新文章；电子报版面会自动下载 PDF 原文，阅读器按原版 PDF 打开并支持随阅读位置自动翻译。抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
+        已预置人民日报电子报（每天自动下载当期全部版面并合并为一份完整 PDF 电子报）与 Quanta Magazine 科普外刊，可自由增删。订阅地址会自动解析最新文章；电子报会自动下载全部版面 PDF 原版并导入阅读器，译文需手动开启，开启后随阅读位置自动推进。过期推送会自动清理：未读的直接删除，读过的先确认，最多保留 7 天；已保存的推送长期保留。
       </p>
 
       {#if settingsError}
@@ -448,7 +555,7 @@
     <div class="push-empty tile-card">
       <p class="empty-title">每日推送已关闭</p>
       <p class="empty-desc">
-        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报每日电子报（PDF 原版）与 Quanta Magazine 科普外刊，可在推送设置里增删。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
+        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报每日完整电子报（合并当日全部版面为一份 PDF）与 Quanta Magazine 科普外刊，可在推送设置里增删。译文需在阅读器里手动开启，开启后随阅读位置自动翻译。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
       </p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary" onclick={openSettingsToEnable}>开启并配置来源</button>
@@ -612,6 +719,51 @@
     flex: none;
     margin-top: 2px;
     color: var(--green-700);
+  }
+
+  .cleanup-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-color: color-mix(in srgb, var(--danger) 28%, var(--rule));
+    background: color-mix(in srgb, var(--danger-wash) 55%, var(--paper));
+  }
+
+  .cleanup-copy {
+    min-width: 0;
+    flex: 1 1 320px;
+  }
+
+  .cleanup-copy strong {
+    display: block;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .cleanup-copy p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .cleanup-list {
+    margin: 7px 0 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .cleanup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .daily-settings {

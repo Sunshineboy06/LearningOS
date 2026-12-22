@@ -211,6 +211,64 @@ describe('DailyPushPanel', () => {
     expect(onOpenArticle).toHaveBeenCalledWith('article-a');
   });
 
+  it('asks for confirmation before deleting expired read pushes and supports snoozing', async () => {
+    const expired = makeItem('old', { date: '2026-12-22', title: '昨天读过的推送' });
+    let daily = makeDaily([], { expiredRead: [expired] });
+    const deleteCalls: string[][] = [];
+    const snoozeCalls: string[][] = [];
+    const keepCalls: string[][] = [];
+    const client: BookshelfClient = {
+      getDaily: async () => daily,
+      getSettings: async () => defaultSettings,
+      refresh: async () => daily,
+      setSettings: async (next) => next,
+      confirmDeleteExpired: async (ids) => {
+        deleteCalls.push(ids);
+        daily = makeDaily([], { expiredRead: [] });
+      },
+      snoozeExpiredCleanup: async (ids) => {
+        snoozeCalls.push(ids);
+        daily = makeDaily([], { expiredRead: [] });
+      },
+      keepExpired: async (ids) => {
+        keepCalls.push(ids);
+        daily = makeDaily([], { expiredRead: [] });
+      }
+    };
+
+    mountPanel({ client });
+    await wait(() => expect(body()).toContain('有 1 篇读过的过期推送待确认删除'));
+    expect(document.querySelector('.cleanup-list')?.textContent).toContain('昨天读过的推送');
+    expect(document.querySelector('.cleanup-snooze')?.textContent).toContain('暂不删除');
+
+    (document.querySelector('.cleanup-snooze') as HTMLButtonElement).click();
+    await wait(() => expect(snoozeCalls).toEqual([['article-old']]));
+    await wait(() => expect(document.querySelector('.cleanup-card')).toBeNull());
+    expect(body()).toContain('最多保留 7 天');
+
+    daily = makeDaily([], { expiredRead: [expired] });
+    unmount(app!);
+    app = null;
+    document.body.innerHTML = '';
+    mountPanel({ client });
+    await wait(() => expect(document.querySelector('.cleanup-keep')).toBeTruthy());
+    (document.querySelector('.cleanup-keep') as HTMLButtonElement).click();
+    await wait(() => expect(keepCalls).toEqual([['article-old']]));
+    await wait(() => expect(document.querySelector('.cleanup-card')).toBeNull());
+    expect(body()).toContain('已永久保留 1 篇推送');
+
+    daily = makeDaily([], { expiredRead: [expired] });
+    unmount(app!);
+    app = null;
+    document.body.innerHTML = '';
+    mountPanel({ client });
+    await wait(() => expect(document.querySelector('.cleanup-delete')).toBeTruthy());
+    (document.querySelector('.cleanup-delete') as HTMLButtonElement).click();
+    await wait(() => expect(deleteCalls).toEqual([['article-old']]));
+    await wait(() => expect(document.querySelector('.cleanup-card')).toBeNull());
+    expect(body()).toContain('已删除 1 篇过期已读推送并释放空间');
+  });
+
   it('checks today once on mount with refreshBookshelf() without force', async () => {
     const calls: Array<{ force?: boolean; signal?: AbortSignal } | undefined> = [];
     const client = makeClient(makeDaily([makeItem('a')]), defaultSettings, async (options) => {

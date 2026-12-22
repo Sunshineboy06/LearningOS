@@ -169,8 +169,10 @@ it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures,
   expect(stub).toHaveBeenCalledTimes(4);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.advanceTimersByTime(86400000);
-  expect((await lib.refreshBookshelf()).items).toHaveLength(1);
+  const afterDay = await lib.refreshBookshelf();
+  expect(afterDay.items).toHaveLength(2);
   expect((await lib.listReadingArticles()).length).toBe(3);
+  expect(await lib.getArticle(articleId)).toBeTruthy();
 });
 it('memory filters sensitive fields and disabled capture, deduplicates, locks conflicts and supports cleanup', async () => {
   const event = { kind: 'conversation', sourceId: 'turn1', text: '喜欢分步讲解', category: 'preference' } as const;
@@ -350,26 +352,35 @@ it('parses the latest People\'s Daily e-paper layout and resolves its PDF editio
   expect(isPeopleEpaperUrl('https://example.test/rmrb/pc/layout/index.html')).toBe(false);
 });
 
-it('imports today\'s People\'s Daily e-paper as the original PDF article, not extracted HTML text', async () => {
+it('imports the whole People\'s Daily e-paper issue as one merged PDF article', async () => {
   const pdf = await (await import('node:fs/promises')).readFile(
     (await import('node:path')).resolve(process.cwd(), 'public/samples/learning-os-sample.pdf')
   );
   const layout = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
-  const node = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_01.html';
-  const pdfUrl = 'https://paper.people.com.cn/rmrb/pc/attachement/202612/22/test.pdf';
+  const node1 = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_01.html';
+  const node2 = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_02.html';
+  const pdfUrl1 = 'https://paper.people.com.cn/rmrb/pc/attachement/202612/22/test1.pdf';
+  const pdfUrl2 = 'https://paper.people.com.cn/rmrb/pc/attachement/202612/22/test2.pdf';
   await lib.setBookshelfSettings({ enabled: true, dailyLimit: 1, sources: [layout] });
   const stub = vi.fn(async (url: string) => {
     if (url === layout) {
-      return new Response('<a href="202612/22/node_01.html">第01版 要闻</a>', {
+      return new Response(
+        '<a href="202612/22/node_01.html">第01版 要闻</a>' +
+        '<a href="202612/22/node_02.html">第02版 要闻</a>',
+        { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+      );
+    }
+    if (url === node1) {
+      return new Response(`<a href="../../../attachement/202612/22/test1.pdf">PDF下载</a>`, {
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
     }
-    if (url === node) {
-      return new Response(`<a href="../../../attachement/202612/22/test.pdf">PDF下载</a>`, {
+    if (url === node2) {
+      return new Response(`<a href="../../../attachement/202612/22/test2.pdf">PDF下载</a>`, {
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
     }
-    if (url === pdfUrl) {
+    if (url === pdfUrl1 || url === pdfUrl2) {
       return new Response(pdf, { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
     throw new Error('unexpected ' + url);
@@ -395,21 +406,26 @@ it('imports today\'s People\'s Daily e-paper as the original PDF article, not ex
     expect(daily.errors).toEqual([]);
     expect(daily.items).toHaveLength(1);
     expect(daily.items[0]).toMatchObject({
-      title: '人民日报 2026年12月22日 第01版 要闻',
+      title: '人民日报 2026年12月22日（2版）',
+      summary: '人民日报电子版 PDF · 共 2 版',
       source: '人民日报电子版',
-      url: node
+      url: node1
     });
     const summary = await lib.getArticle(daily.items[0].articleId);
     expect(summary).toMatchObject({
       kind: 'pdf',
-      source: pdfUrl,
+      source: node1,
       siteName: '人民日报',
       hasBlob: true,
       pageCount: 1
     });
     const blob = await lib.getArticleBlob(daily.items[0].articleId);
     expect(blob?.mimeType).toBe('application/pdf');
-    expect(blob?.data.byteLength).toBe(pdf.byteLength);
+    expect(blob?.data.byteLength).toBeGreaterThan(pdf.byteLength);
+    let mergedText = '';
+    const bytes = new Uint8Array(blob!.data);
+    for (let i = 0; i < bytes.length; i++) mergedText += String.fromCharCode(bytes[i]);
+    expect(mergedText).toContain('/Count 6');
   } finally {
     vi.doUnmock('pdfjs-dist');
   }

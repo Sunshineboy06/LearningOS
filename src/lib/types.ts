@@ -2969,7 +2969,15 @@ export interface BookshelfItem {
   namespace: 'reading'; articleId: string; title: string; url: string; contentHash: string; date: string;
   author?: string; publishedAt?: string; source: string; summary: string; minutes: number;
 }
-export interface BookshelfDaily { date: string; items: BookshelfItem[]; errors: string[]; enabled: boolean; lastPushDate?: string; }
+export interface BookshelfDaily {
+  date: string;
+  items: BookshelfItem[];
+  errors: string[];
+  enabled: boolean;
+  lastPushDate?: string;
+  /** Expired but read daily pushes waiting for the user's deletion confirmation. */
+  expiredRead?: BookshelfItem[];
+}
 
 // Ice desktop windows: main owns the only session/runtime; pet and panel only exchange
 // intents and display snapshots. Approvals are validated in main by id + session/turn.

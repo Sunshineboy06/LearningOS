@@ -1254,7 +1254,6 @@
     if (backup.target === 'bilingual' && bilingualRatio >= BILINGUAL_COLLAPSE_AT) {
       if (viewMode !== 'aligned' && viewMode !== 'markdown') {
         bilingualOn = false;
-        persistPanel('bilingualOn', false);
         bilingualRatio = BILINGUAL_WIDTH_DEFAULT;
         persistPanel('bilingualRatio', bilingualRatio);
       }
@@ -2442,7 +2441,7 @@
       courseMode = !!loaded.spaceId ||
         (summary?.role === 'course-material' && loaded.readingNamespace !== 'reading' ||
           summary?.roleOverride === 'course-material');
-      bilingualOn = !courseMode && loadFlag('bilingualOn', false);
+      bilingualOn = false;
       courseChat = !!loaded.spaceId || courseMode;
       // No explicit choice: keep the chat pane folded until AI is configured, so an
       // unconfigured reader is not squeezed by an empty assistant panel.
@@ -3917,7 +3916,6 @@
 
   function toggleBilingual() {
     bilingualOn = !bilingualOn;
-    persistPanel('bilingualOn', bilingualOn);
   }
 
   function handlePdfWordClick(word: string, sentence: string, rect: PdfRectBox) {
@@ -5447,12 +5445,10 @@
               {onGoSettings}
               onRequestAlignedCopy={() => {
                 bilingualOn = false;
-                persistPanel('bilingualOn', false);
                 void toggleAlignedTranslation();
               }}
               onRequestAlignedCopyModal={() => {
                 bilingualOn = false;
-                persistPanel('bilingualOn', false);
                 alignedModalOpen = true;
               }}
             />

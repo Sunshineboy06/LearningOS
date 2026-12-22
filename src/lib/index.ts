@@ -1156,7 +1156,7 @@ export {
 } from './ice/workspace';
 export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';
 export { validDependencyPackage } from './ice/deps';
-export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles } from './ice/bookshelf';
+export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles, confirmDeleteExpiredDailyPushes, snoozeExpiredDailyPushes } from './ice/bookshelf';
 export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
   confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext } from './ice/memory';
 export { createIceDirectoryBackend } from './ice/files';

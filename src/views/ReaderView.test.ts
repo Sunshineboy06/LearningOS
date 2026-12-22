@@ -174,7 +174,8 @@ describe('ReaderView new-user reading flow', () => {
     expect(document.querySelector('.reader-block.has-formula [data-math-display]')).not.toBeNull();
   });
 
-  it('keeps word lookup and translation controls available for general reading articles', async () => {
+  it('keeps word lookup and translation controls available for general reading articles and starts translation off', async () => {
+    localStorage.setItem('lo.readerPanels.bilingualOn', '1');
     const article = await importText(
       'The theoretical computer scientist emailed four colleagues and asked them to entertain a hypothesis.',
       'Reading space article',
@@ -194,6 +195,7 @@ describe('ReaderView new-user reading flow', () => {
     });
 
     expect(document.querySelector('button[aria-label="一键开启译文"]')).not.toBeNull();
+    expect(document.querySelector('.pane-bilingual')).toBeNull();
     expect(document.querySelector('.block-p.is-dropcap')).not.toBeNull();
   });
 });

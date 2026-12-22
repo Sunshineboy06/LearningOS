@@ -6,7 +6,9 @@ import { isDesktopShell } from '../desktop-env';
 import { request, token } from '../storage/api';
 
 const settingsKey = 'ice.bookshelf.settings.v1';
-const statusKey = 'ice.bookshelf.status.v1';
+const statusKey = 'ice.bookshelf.status.v2';
+const cleanupSnoozeKey = 'lo.reading.push.cleanupSnooze.v1';
+const READ_RETENTION_DAYS = 7;
 const today = () => formatLocalDate(new Date());
 
 // Default daily reading: People's Daily e-paper (imported as its original PDF pages, not HTML
@@ -166,19 +168,150 @@ async function toggle(articleId: string, kind: 'saved' | 'dismissed', enabled: b
 }
 export const saveBookshelfItem = (articleId: string, saved = true) => toggle(articleId, 'saved', saved);
 export const dismissBookshelfItem = (articleId: string, dismissed = true) => toggle(articleId, 'dismissed', dismissed);
+type PushedItemFields = Omit<BookshelfItem, 'articleId'>;
+
+function isFullEpaperItem(push: PushedItemFields): boolean {
+  return push.source === '人民日报电子版' && /^人民日报 .*（\d+版）$/.test(push.title);
+}
+
+function isSingleEpaperItem(push: PushedItemFields): boolean {
+  return push.source === '人民日报电子版' && /^人民日报 .*第\d+版/.test(push.title);
+}
+
+function epaperIssueKey(push: PushedItemFields): string {
+  return push.publishedAt?.slice(0, 10) || push.title;
+}
+
+function localDateNumber(date: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const value = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isFinite(value) ? Math.floor(value / 86400000) : null;
+}
+
+function readCleanupSnooze(): Record<string, string> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const parsed = JSON.parse(localStorage.getItem(cleanupSnoozeKey) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string') out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeCleanupSnooze(value: Record<string, string>) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(cleanupSnoozeKey, JSON.stringify(value));
+  } catch {
+    // Storage is only a convenience for the prompt; deletion rules still apply.
+  }
+}
+
+async function permanentlyDeleteDailyArticle(articleId: string) {
+  const [{ deleteArticle }, { purgeTrashItem }] = await Promise.all([
+    import('../articles'),
+    import('../trash')
+  ]);
+  await deleteArticle(articleId);
+  await purgeTrashItem('article:' + articleId);
+}
+
+/** Delete expired unread/dismissed pushes; keep read ones for confirmation up to 7 days. */
+async function cleanupExpiredDailyPushes(articles: ArticleSummary[]): Promise<BookshelfItem[]> {
+  const todayDate = today();
+  const todayNumber = localDateNumber(todayDate);
+  if (todayNumber === null) return [];
+  const saved = preferences('saved').items;
+  const dismissed = preferences('dismissed').items;
+  const snooze = readCleanupSnooze();
+  const pending: BookshelfItem[] = [];
+  const deleteIds: string[] = [];
+  for (const article of articles) {
+    const push = article.dailyPush;
+    if (!push) continue;
+    const pushNumber = localDateNumber(push.date);
+    if (pushNumber === null) continue;
+    const ageDays = todayNumber - pushNumber;
+    if (ageDays < 1) continue;
+    const key = push.contentHash || article.id;
+    if (saved.has(key)) continue;
+    if (dismissed.has(key)) {
+      deleteIds.push(article.id);
+      continue;
+    }
+    const read =
+      (article.progress ?? 0) > 0.0001 ||
+      (article.lastPage ?? 1) > 1 ||
+      article.studyStatus === 'completed';
+    if (!read || ageDays >= READ_RETENTION_DAYS) {
+      deleteIds.push(article.id);
+      continue;
+    }
+    if (snooze[article.id] === todayDate) continue;
+    pending.push({ ...push, articleId: article.id, saved: false });
+  }
+  for (const id of deleteIds) {
+    await permanentlyDeleteDailyArticle(id).catch(() => {});
+    delete snooze[id];
+  }
+  if (!deleteIds.length) {
+    // Prune snooze entries for articles that no longer exist.
+    const liveIds = new Set(articles.map((article) => article.id));
+    for (const id of Object.keys(snooze)) {
+      if (!liveIds.has(id)) delete snooze[id];
+    }
+  }
+  writeCleanupSnooze(snooze);
+  pending.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+  return pending;
+}
+
+export async function confirmDeleteExpiredDailyPushes(articleIds: string[]): Promise<void> {
+  const snooze = readCleanupSnooze();
+  for (const id of [...new Set(articleIds)]) {
+    await permanentlyDeleteDailyArticle(id).catch(() => {});
+    delete snooze[id];
+  }
+  writeCleanupSnooze(snooze);
+}
+
+export async function snoozeExpiredDailyPushes(articleIds: string[]): Promise<void> {
+  const date = today();
+  const snooze = readCleanupSnooze();
+  for (const id of [...new Set(articleIds)]) snooze[id] = date;
+  writeCleanupSnooze(snooze);
+}
+
 export async function getBookshelfDaily(): Promise<BookshelfDaily> {
   const date = today();
   const [settings, row, articles] = await Promise.all([getBookshelfSettings(), db.metadata.get(statusKey), listReadingArticles()]);
+  const expiredRead = await cleanupExpiredDailyPushes(articles);
   const status: { lastPushDate?: string; errors: string[]; } = row?.value ? JSON.parse(row.value) : { errors: [] };
   const saved = preferences('saved').items;
   const dismissed = preferences('dismissed').items;
   const legacyHomepageUrls = new Set(LEGACY_DEFAULT_BOOKSHELF_SOURCES);
   const activeHosts = activeSourceHosts(settings.sources);
+  const fullIssueKeys = new Set(
+    articles
+      .filter((a) => a.dailyPush?.date === date && isFullEpaperItem(a.dailyPush))
+      .map((a) => epaperIssueKey(a.dailyPush!))
+  );
   return {
     date, enabled: settings.enabled, lastPushDate: status.lastPushDate, errors: status.lastPushDate === date ? status.errors : [],
-    items: articles.flatMap(a => a.dailyPush?.date === date && !dismissed.has(a.dailyPush.contentHash) &&
-      !legacyHomepageUrls.has(a.dailyPush.url) && !isRetiredDefaultPush(a.dailyPush.url, activeHosts)
-      ? [{ ...a.dailyPush, articleId: a.id, saved: saved.has(a.dailyPush.contentHash) }] : [])
+    expiredRead,
+    items: articles.flatMap(a => {
+      const push = a.dailyPush;
+      if (!push || push.date !== date || dismissed.has(push.contentHash) ||
+        legacyHomepageUrls.has(push.url) || isRetiredDefaultPush(push.url, activeHosts)) return [];
+      if (isSingleEpaperItem(push) && fullIssueKeys.has(epaperIssueKey(push))) return [];
+      return [{ ...push, articleId: a.id, saved: saved.has(push.contentHash) }];
+    })
   };
 }
 async function hash(text: string) {
@@ -369,6 +502,24 @@ function pdfFileName(url: string, fallback: string): string {
   }
 }
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
 interface PushCandidate {
   url: string;
   title: string;
@@ -378,6 +529,8 @@ interface PushCandidate {
   html?: string;
   /** An e-paper page/PDF that must be fetched and imported as a PDF article. */
   epaper?: boolean;
+  /** All editions of one e-paper issue; merged into one multi-page PDF. */
+  epaperIssue?: EpaperEdition[];
 }
 
 function decodeEntities(text: string): string {
@@ -575,13 +728,25 @@ async function loadSourceCandidates(source: string, signal?: AbortSignal): Promi
     const html = await fetchPage(target, signal);
     const editions = parsePeopleEpaperLayout(html, target);
     if (!editions.length) throw new Error('empty');
-    return editions.map(edition => ({
-      url: edition.url,
-      title: edition.title,
-      summary: `人民日报电子版 PDF · ${edition.label}`,
-      publishedAt: edition.issueDate,
-      epaper: true
-    }));
+    if (editions.length === 1) {
+      const only = editions[0];
+      return [{
+        url: only.url,
+        title: only.title,
+        summary: `人民日报电子版 PDF · ${only.label}`,
+        publishedAt: only.issueDate,
+        epaper: true
+      }];
+    }
+    const first = editions[0];
+    return [{
+      url: first.url,
+      title: `人民日报 ${issueDateLabel(first.issueDate.replace(/-/g, ''))}（${editions.length}版）`,
+      summary: `人民日报电子版 PDF · 共 ${editions.length} 版`,
+      publishedAt: first.issueDate,
+      epaper: true,
+      epaperIssue: editions
+    }];
   }
   const html = await fetchPage(target, signal);
   const candidates = looksLikeFeedDocument(html)
@@ -628,7 +793,8 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
   let count = 0;
   for (const row of await listArticles()) {
     if (row.dailyPush?.date === current.date && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
-      !isRetiredDefaultPush(row.dailyPush.url, activeHosts)) count++;
+      !isRetiredDefaultPush(row.dailyPush.url, activeHosts) &&
+      !isSingleEpaperItem(row.dailyPush)) count++;
     if (row.source) {
       const sourceUrl = normalizeArticleUrl(row.source);
       if (sourceUrl) urls.add(sourceUrl);
@@ -693,23 +859,45 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
         if (candidate.epaper || isPeopleEpaperUrl(candidate.url)) {
           try {
             report({ phase: 'extract', ...progress });
-            let pdfUrl = candidate.url;
-            if (!/\.pdf(?:\?|$)/i.test(pdfUrl)) {
-              const nodeHtml = await fetchPage(candidate.url, signal);
-              const resolved = extractPeopleEpaperPdfUrl(nodeHtml, candidate.url);
-              if (!resolved) throw new Error('empty');
-              pdfUrl = resolved;
+            const issueEditions =
+              candidate.epaperIssue && candidate.epaperIssue.length > 1 ? candidate.epaperIssue : null;
+            let pdfData: ArrayBuffer;
+            let sourceUrl: string;
+            let fileName: string;
+            if (issueEditions) {
+              const pdfUrls = await mapWithConcurrency(issueEditions, 4, async (edition) => {
+                signal?.throwIfAborted();
+                const nodeHtml = await fetchPage(edition.url, signal);
+                const pdf = extractPeopleEpaperPdfUrl(nodeHtml, edition.url);
+                if (!pdf) throw new Error(`第 ${edition.page} 版缺少 PDF 链接`);
+                return pdf;
+              });
+              const buffers = await mapWithConcurrency(pdfUrls, 4, async (pdfUrl) => {
+                signal?.throwIfAborted();
+                return fetchPdfBytes(pdfUrl, signal);
+              });
+              const { mergePdfBytes } = await import('../import/pdf-merge');
+              const merged = mergePdfBytes(buffers.map((buffer) => new Uint8Array(buffer)));
+              pdfData = merged.buffer.slice(merged.byteOffset, merged.byteOffset + merged.byteLength) as ArrayBuffer;
+              sourceUrl = candidate.url;
+              fileName = `人民日报-${candidate.publishedAt || 'epaper'}-${issueEditions.length}版.pdf`;
+            } else {
+              let pdfUrl = candidate.url;
+              if (!/\.pdf(?:\?|$)/i.test(pdfUrl)) {
+                const nodeHtml = await fetchPage(candidate.url, signal);
+                const resolved = extractPeopleEpaperPdfUrl(nodeHtml, candidate.url);
+                if (!resolved) throw new Error('empty');
+                pdfUrl = resolved;
+              }
+              pdfData = await fetchPdfBytes(pdfUrl, signal);
+              sourceUrl = pdfUrl;
+              fileName = pdfFileName(pdfUrl, candidate.publishedAt || 'people-daily-epaper');
             }
-            const bytes = await fetchPdfBytes(pdfUrl, signal);
             signal?.throwIfAborted();
-            const contentHash = await hash(pdfUrl);
+            const contentHash = await hash(sourceUrl);
             if (hashes.has(contentHash)) { urls.add(candidate.url); continue; }
             const { parseFile } = await import('../import');
-            const file = new File(
-              [bytes],
-              pdfFileName(pdfUrl, candidate.publishedAt || 'people-daily-epaper'),
-              { type: 'application/pdf' }
-            );
+            const file = new File([pdfData], fileName, { type: 'application/pdf' });
             const { article, assets } = await parseFile(file, { readingNamespace: 'reading' });
             const latestBeforeSave = await getBookshelfSettings();
             if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit) break;
@@ -728,7 +916,7 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
               {
                 ...article,
                 title,
-                source: pdfUrl,
+                source: sourceUrl,
                 siteName: '人民日报',
                 readingNamespace: 'reading',
                 dailyPush: push

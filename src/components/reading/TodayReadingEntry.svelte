@@ -29,6 +29,7 @@
   let firstItem = $derived(daily?.items[0] ?? null);
   let enabled = $derived(daily?.enabled ?? false);
   let itemCount = $derived(daily?.items.length ?? 0);
+  let expiredReadCount = $derived(daily?.expiredRead?.length ?? 0);
 
   async function loadDaily() {
     try {
@@ -102,11 +103,25 @@
       {#if browserError}
         <p class="tr-desc" role="alert">{browserError}</p>
       {/if}
+      {#if expiredReadCount > 0}
+        <p class="tr-latest tr-cleanup-hint" role="status">
+          有 {expiredReadCount} 篇读过的过期推送待确认删除（最多保留 7 天）。
+        </p>
+      {/if}
       {#if firstItem}
         <p class="tr-latest">最新：{firstItem.title} · {firstItem.source}</p>
       {/if}
     </div>
     <div class="tr-actions">
+      {#if expiredReadCount > 0}
+        <button
+          type="button"
+          class="btn btn-sm tr-cleanup"
+          onclick={() => onNavigate('/reading?tab=daily')}
+        >
+          确认过期推送（{expiredReadCount}）
+        </button>
+      {/if}
       {#if firstItem}
         <button
           type="button"

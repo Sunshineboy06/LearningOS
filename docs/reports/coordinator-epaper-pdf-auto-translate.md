@@ -54,6 +54,38 @@
 - 人民日报每个版面是一个独立 PDF；默认每日上限 3 时，今日推送会按来源轮询获取第 01 版、第 02 版与 Quanta（可在推送设置里调高每日上限获取更多版面）。
 - 本次未提交 git；改动已打包为 Beta 安装包并覆盖安装启动（见下方打包记录）。
 
+## 补修：抓全人民日报全部版面 + 译文默认关闭（2026-12-23）
+
+- 原因： People's Daily 电子报每天 20 个版面，每个版面是独立 PDF；之前按每日条数上限只取了前 2 版。
+- 修复：新增 `src/lib/import/pdf-merge.ts`，把同一期全部版面 PDF 按顺序合并成一份多页 PDF，标题形如「人民日报 2026年12月22日（20版）」，阅读器连续翻页并保留每页文本供翻译跟随。默认 1 条推送名额覆盖整期报纸。
+- 兼容旧数据：刷新状态升级到 v2，已存在当日的旧「第01版/第02版」单版条目会被完整合刊替代并隐藏，不再重复占位。
+- 翻译默认关闭：阅读器打开文章时不再自动恢复实时双语栏/自动翻译，必须手动点击「译文」或「实时双语栏」开启；开启后仍随阅读位置自动续译。
+- 真实验证（临时目录）：下载全部 20 版 PDF 共 59,305,368 字节，合并得到 59,300,237 字节 PDF，pdfjs 识别 20 页、20,762 个文本项，第 1/2/12/16/20 版文本预览正常；合并耗时约 0.6 秒（不含下载）。
+
+## 补修：过期每日推送自动清理 + 已读确认（2026-12-23）
+
+- 原因：人民日报整期 PDF 单份约 59MB，过期推送长期保留占用空间；用户要求过期自动删除，读过的推送删除前确认，未确认最多保留 7 天。
+- 规则（`src/lib/ice/bookshelf.ts`）：
+  - 每日推送按本地日期过期（`push.date < 今天`）；未读、已隐藏且未保存的过期推送直接永久删除，连同 `materialBlobs` PDF 字节、分页文本、翻译与摘录一并释放。
+  - 读过的过期推送（`progress > 0`、`lastPage > 1` 或 `studyStatus === 'completed'`）进入 `expiredRead`，不自动删除；用户可在今日推送确认卡选择「删除并释放空间」「永久保留」或「暂不删除（明天再提醒）」。
+  - 已保存（`lo.reading.push.saved.v1`）的推送长期保留，不参与自动清理。
+  - 读取今日推送时执行清理；清理后仍显示今日条目；`BookshelfDaily` 增加可选字段 `expiredRead`，新增导出 `confirmDeleteExpiredDailyPushes`、`snoozeExpiredDailyPushes`。
+  - 待确认列表保存在 `BookshelfDaily.expiredRead`；暂缓记录存于 `lo.reading.push.cleanupSnooze.v1`（按本地日期，次日重新提醒）；读过的推送满 7 天后即使未确认也自动永久删除。
+- UI（`src/components/reading/DailyPushPanel.svelte`、`src/components/reading/bookshelfClient.ts`、`src/components/reading/TodayReadingEntry.svelte`）：
+  - 今日推送页显示待确认清理卡，列出过期已读标题，提供删除 / 永久保留 / 暂不删除三个按钮；
+  - 今天页显示「有 N 篇读过的过期推送待确认删除（最多保留 7 天）」并可一键跳转阅读空间确认。
+  - 推送设置与页面副标题同步说明清理规则。
+- 测试：
+  - 新增 `src/lib/ice/bookshelf-cleanup.test.ts`：未读/隐藏次日自动删除并释放 blob；读过进入确认、确认删除释放 blob；保存长期保留；暂缓当天隐藏、次日重现、满 7 天强制删除。
+  - `DailyPushPanel.test.ts` 覆盖删除 / 永久保留 / 暂不删除；`TodayReadingEntry.test.ts` 覆盖待清理提示与跳转。
+  - `services.test.ts` 跨天刷新断言按新清理规则更新（保存的旧推送保留，未读旧推送清理后次日可重新导入）。
+- 验证结果：
+  - `npm run check`：`1671 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS`
+  - 针对性测试：6 个文件 31 项通过
+  - `npm test -- --maxWorkers=2 --minWorkers=1`：`239 passed (239)`，`2096 passed (2096)`（204.82s）
+  - `npm run build`：构建成功（`✓ built in 14.27s`，仅有既有 chunk 大小与动态/静态导入提示）
+  - 本轮改动尚未重新打包、安装或提交 git。
+
 ## Beta 打包与安装记录（2026-12-23）
 
 - 构建命令：`npm run beta:build`（成功，Rust release 构建 1m 14s，NSIS 安装包生成成功）
