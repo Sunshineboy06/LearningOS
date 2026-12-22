@@ -160,8 +160,8 @@ describe('ExamPrepView outline flow', () => {
     await vi.waitFor(() => expect(body()).toContain('刷新一版'));
     expect(body()).toContain('仅据资料与笔记');
     expect(body()).toContain('实际保存位置：已同步到「高数测试课」资料');
-    expect(body()).toContain('刷新一版换版式');
-    expect(body()).toContain('版式可刷新');
+    expect(body()).toContain('每次自由排版');
+    expect(body()).not.toContain('之后沿用');
     expect(body()).toContain('这版已保存到「高数测试课」资料');
     expect(body()).not.toContain('正在梳理考点');
 
@@ -196,6 +196,29 @@ describe('ExamPrepView outline flow', () => {
 
     button('打开课程资料').click();
     await vi.waitFor(() => expect(onOpenArticle).toHaveBeenCalledWith(firstMaterial!.id));
+  });
+
+  it('follows a newer outline saved by Ice while the previous latest outline is open', async () => {
+    localStorage.setItem('lo.companion.examOpen', '0');
+    const space = await lib.createSpace({ name: '自动跟随课', category: 'math' });
+    await lib.createArticle({
+      title: '跟随讲义', kind: 'text', spaceId: space.id,
+      blocks: [{ type: 'p', text: '矩阵与线性方程组。' }]
+    });
+    const plan = await lib.createExamPlan({ title: '跟随期末', date: '2099-01-03', spaceIds: [space.id] });
+    const old = await lib.generateExamSheet(plan.id, 'outline', { useAi: false });
+    app = mount(ExamPrepView, { target: document.body, props: {
+      planId: plan.id, create: false, onNavigate: vi.fn(), onOpenArticle: vi.fn(),
+      onOpenSpace: vi.fn(), onGoSettings: vi.fn()
+    } });
+    await vi.waitFor(() => expect(button('查看考点梳理')).toBeTruthy());
+    button('查看考点梳理').click();
+    await vi.waitFor(() => expect(document.querySelector('.sheet-head')).toBeTruthy());
+    const newer = await lib.generateExamSheet(plan.id, 'outline', { useAi: false });
+    expect(newer.id).not.toBe(old.id);
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLSelectElement>('[aria-label="考点梳理版本"]')?.value).toBe(newer.id)
+    );
   });
 });
 
@@ -394,22 +417,14 @@ describe('ExamPrepView study results and multi-course safety', () => {
     expect(body()).toContain('这版仅保存在本次备考，没有写入任何课程资料');
     expect(body()).not.toContain('已保存到「');
     const print = vi.fn();
-    const appended: unknown[] = [];
-    const fakeWin = {
-      document: {
-        title: '',
-        createElement: () => ({}),
-        head: { appendChild: (node: unknown) => appended.push(node) },
-        body: { appendChild: (node: unknown) => appended.push(node) },
-        importNode: (node: unknown) => node
-      },
-      setTimeout: (fn: () => void) => fn(),
-      print
-    };
-    vi.spyOn(window, 'open').mockReturnValue(fakeWin as unknown as Window);
+    vi.stubGlobal('print', print);
+    vi.spyOn(window, 'print').mockImplementation(print);
+    const printSheet = document.querySelector('.print-sheet');
+    expect(printSheet?.textContent).toContain('一、范围与资料');
+    expect(printSheet?.classList.contains('print-only')).toBe(true);
+    expect(document.querySelector('.sheet')?.classList.contains('no-print')).toBe(true);
     button('打印 / 存为 PDF').click();
-    expect(fakeWin.document.title).toContain('考点梳理');
-    expect(print).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(print).toHaveBeenCalledTimes(1));
   });
 });
 

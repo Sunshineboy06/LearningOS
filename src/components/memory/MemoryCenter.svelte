@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
+  import TextShimmer from '../motion/TextShimmer.svelte';
   import MemoryDataPanel from './MemoryDataPanel.svelte';
   import MemoryToggle from './MemoryToggle.svelte';
   import {
@@ -994,7 +995,7 @@
     </div>
 
     {#if consolidating}
-      <p class="status-line" role="status" aria-live="polite">正在整理行为与对话摘要，结果马上出来…</p>
+      <p class="status-line"><TextShimmer text="正在整理行为与对话摘要，结果马上出来…" /></p>
     {/if}
 
     {#if lastBatch && showLastBatchBanner && !consolidating}

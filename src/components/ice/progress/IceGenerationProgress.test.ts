@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 
 vi.mock('../../../lib', () => ({
   DIAGRAM_FENCE: 'lo-diagram',
@@ -23,7 +23,8 @@ import {
   ICE_GENERATION_PHASES,
   ICE_PROGRESS_COPY,
   iceGenerationPhaseLabel,
-  liveGenerationPhase
+  liveGenerationPhase,
+  type IceProgressIndicatorProps
 } from './iceProgress';
 
 let app: ReturnType<typeof mount> | null = null;
@@ -66,6 +67,17 @@ describe('Ice progress helpers', () => {
 });
 
 describe('IceGenerationProgress component', () => {
+  it('supports a replacement indicator snippet without changing stage semantics', () => {
+    const indicator = createRawSnippet((ctx: () => IceProgressIndicatorProps) => ({
+      render: () => `<span data-custom-indicator="${ctx().phase}:${ctx().active}"></span>`
+    }));
+    const el = mountProgress({ phase: 'tool', indicator });
+    expect(el.getAttribute('data-phase')).toBe('tool');
+    expect(el.querySelector('[data-custom-indicator]')?.getAttribute('data-custom-indicator')).toBe('tool:true');
+    expect(el.querySelector('.progress-pulse')).toBeNull();
+    expect(el.textContent).toContain('正在调用工具 / 查阅资料');
+  });
+
   it('shows the thinking stage with TextShimmer and skeleton placeholder', () => {
     const el = mountProgress({ phase: 'thinking' });
     expect(el.getAttribute('data-phase')).toBe('thinking');

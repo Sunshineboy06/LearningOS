@@ -30,23 +30,22 @@ afterEach(() => {
 });
 
 describe('Coach visual alignment with Ice (P1)', () => {
-  it('wraps the Coach composer with the focus BorderTrail and keeps sending intact', () => {
+  it('renders the Coach composer without a rotating focus border and keeps sending intact', () => {
     const onSend = vi.fn();
     app = mount(CoachComposer, {
       target: document.body,
       props: { value: '', onSend }
     });
     flushSync();
-    const trail = document.querySelector('[data-motion="border-trail"]')!;
-    expect(trail).not.toBeNull();
-    const composer = trail.querySelector('.composer')!;
+    expect(document.querySelector('[data-motion="border-trail"]')).toBeNull();
+    const composer = document.querySelector('.composer')!;
+    expect(composer).not.toBeNull();
     const input = composer.querySelector<HTMLTextAreaElement>('.composer-input')!;
     expect(input.getAttribute('aria-label')).toBe('告诉 Coach 你想练什么');
-    expect(trail.getAttribute('data-active')).toBe('false');
 
     input.focus();
     flushSync();
-    expect(trail.getAttribute('data-active')).toBe('true');
+    expect(document.querySelector('[data-motion="border-trail"]')).toBeNull();
 
     input.value = '读一下这段';
     input.dispatchEvent(new Event('input', { bubbles: true }));

@@ -63,6 +63,8 @@ export type Route =
       inquiryId?: string;
       memoryId?: string;
       spaceId?: string;
+      /** Safe in-app path to return to, e.g. /exam/<id> when opening a note from exam prep. */
+      returnTo?: string;
     }
   | { name: 'review'; tab?: ReviewTab; spaceId?: string; cardId?: string }
   | { name: 'words'; q?: string }
@@ -81,6 +83,15 @@ function safeDecode(value: string): string {
   } catch {
     return value;
   }
+}
+
+function parseReturnTo(raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  const value = raw.trim();
+  if (!value || value.length > 300) return undefined;
+  if (!value.startsWith('/') || value.startsWith('//')) return undefined;
+  if (/[\\\r\n#\u0000-\u001f]/.test(value)) return undefined;
+  return value;
 }
 
 function parseSettingsFocus(raw: string | null): SettingsFocus | undefined {
@@ -213,6 +224,7 @@ export function parseHash(hash: string): Route {
     const inquiryId = params.get('inquiry') || undefined;
     const memoryId = params.get('memory') || undefined;
     const noteId = params.get('note') || undefined;
+    const returnTo = parseReturnTo(params.get('return'));
     const parsedTab: FootprintsTab | undefined =
       tab === 'insights' || tab === 'notes' || tab === 'questions' || tab === 'memory' || tab === 'timeline' || tab === 'stats'
         ? tab
@@ -223,12 +235,21 @@ export function parseHash(hash: string): Route {
       ...(inquiryId ? { inquiryId } : {}),
       ...(memoryId ? { memoryId } : {}),
       ...(noteId ? { noteId } : {}),
-      ...(params.get('space') ? { spaceId: params.get('space') || undefined } : {})
+      ...(params.get('space') ? { spaceId: params.get('space') || undefined } : {}),
+      ...(returnTo ? { returnTo } : {})
     };
   }
   if (clean.startsWith('/footprints/notes/')) {
     const noteId = safeDecode(clean.slice('/footprints/notes/'.length)).split('/')[0];
-    if (noteId) return { name: 'footprints', tab: 'notes', noteId };
+    const returnTo = parseReturnTo(params.get('return'));
+    if (noteId) {
+      return {
+        name: 'footprints',
+        tab: 'notes',
+        noteId,
+        ...(returnTo ? { returnTo } : {})
+      };
+    }
   }
   if (clean === '/review') {
     const tab = normalizeReviewTab(params.get('tab'));
@@ -347,6 +368,7 @@ export function routeToHash(r: Route): string {
     if (r.spaceId) params.set('space', r.spaceId);
     if (r.memoryId) params.set('memory', r.memoryId);
     if (r.noteId) params.set('note', r.noteId);
+    if (r.returnTo) params.set('return', r.returnTo);
     const query = params.toString();
     return query ? `/footprints?${query}` : '/footprints';
   }

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { ICE_AVATAR_LABELS, type IceAvatarState } from './iceAvatarMachine';
+  import type { Snippet } from 'svelte';
+  import {
+    ICE_AVATAR_LABELS,
+    type IceAvatarState,
+    type IceAvatarVisualProps
+  } from './iceAvatarMachine';
 
   interface Props {
     /** Runtime-driven state; defaults to idle. */
@@ -16,6 +21,8 @@
     /** Optional future static portrait/illustration; falls back to the built-in placeholder. */
     image?: string;
     imageAlt?: string;
+    /** Optional full visual override (art/lottie-like CSS/SVG); keeps outer state hooks and a11y. */
+    visual?: Snippet<[IceAvatarVisualProps]>;
   }
 
   let {
@@ -26,7 +33,8 @@
     decorative = false,
     class: className = '',
     image,
-    imageAlt
+    imageAlt,
+    visual
   }: Props = $props();
 
   let stateLabel = $derived(ICE_AVATAR_LABELS[state] ?? ICE_AVATAR_LABELS.idle);
@@ -44,33 +52,39 @@
   aria-hidden={decorative ? 'true' : undefined}
   title={decorative ? undefined : accessibleLabel}
 >
-  <span class="avatar-orbit" aria-hidden="true"></span>
-  <span class="avatar-core" aria-hidden="true">
-    {#if image}
-      <img class="avatar-image" src={image} alt={imageAlt ?? ''} draggable="false" />
-    {:else}
-      <svg viewBox="0 0 32 32" focusable="false">
-        <circle class="avatar-face" cx="16" cy="16" r="10.4" />
-        <circle class="avatar-eye" cx="12.4" cy="14.8" r="1.25" />
-        <circle class="avatar-eye" cx="19.6" cy="14.8" r="1.25" />
-        <path class="avatar-mouth" d="M12.7 19.3c1.2 1.7 5.4 1.7 6.6 0" />
-      </svg>
-    {/if}
-  </span>
-  {#if state !== 'idle'}
-    <span class="avatar-badge" aria-hidden="true">
-      {#if state === 'done'}
-        <span class="badge-mark">✓</span>
-      {:else if state === 'error'}
-        <span class="badge-mark">!</span>
-      {:else if state === 'cancelled'}
-        <span class="badge-mark">■</span>
-      {:else if state === 'thinking'}
-        <span class="avatar-dots"><i></i><i></i><i></i></span>
-      {:else if state === 'speaking'}
-        <span class="avatar-bars"><i></i><i></i><i></i></span>
+  {#if visual}
+    <span class="avatar-visual" aria-hidden="true">
+      {@render visual({ state, stateLabel, size, name })}
+    </span>
+  {:else}
+    <span class="avatar-orbit" aria-hidden="true"></span>
+    <span class="avatar-core" aria-hidden="true">
+      {#if image}
+        <img class="avatar-image" src={image} alt={imageAlt ?? ''} draggable="false" />
+      {:else}
+        <svg viewBox="0 0 32 32" focusable="false">
+          <circle class="avatar-face" cx="16" cy="16" r="10.4" />
+          <circle class="avatar-eye" cx="12.4" cy="14.8" r="1.25" />
+          <circle class="avatar-eye" cx="19.6" cy="14.8" r="1.25" />
+          <path class="avatar-mouth" d="M12.7 19.3c1.2 1.7 5.4 1.7 6.6 0" />
+        </svg>
       {/if}
     </span>
+    {#if state !== 'idle'}
+      <span class="avatar-badge" aria-hidden="true">
+        {#if state === 'done'}
+          <span class="badge-mark">✓</span>
+        {:else if state === 'error'}
+          <span class="badge-mark">!</span>
+        {:else if state === 'cancelled'}
+          <span class="badge-mark">■</span>
+        {:else if state === 'thinking'}
+          <span class="avatar-dots"><i></i><i></i><i></i></span>
+        {:else if state === 'speaking'}
+          <span class="avatar-bars"><i></i><i></i><i></i></span>
+        {/if}
+      </span>
+    {/if}
   {/if}
 </span>
 
@@ -114,6 +128,16 @@
     width: 78%;
     height: 78%;
     transform-origin: center;
+  }
+
+  .avatar-visual {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    overflow: visible;
+    pointer-events: none;
   }
 
   .avatar-core svg {

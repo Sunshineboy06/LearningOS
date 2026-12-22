@@ -44,7 +44,13 @@
   } from '../lib';
   import { aiReady } from '../components/aiReady';
   import CompanionPanel from '../components/CompanionPanel.svelte';
-  import { registerCompanionToggle } from '../components/companionHotkey';
+  import {
+    ICE_WORKING_EVENT,
+    isIceWorking,
+    notifyCompanionPanel,
+    registerCompanionPanel,
+    registerCompanionToggle
+  } from '../components/companionHotkey';
   import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import MaterialPane from '../components/lesson/MaterialPane.svelte';
@@ -114,12 +120,23 @@
   let browserSelection = $state<{ text: string; source: string; title: string } | null>(null);
   // On laptop-width screens the centre column needs the room; the rail stays one click away.
   let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
-  let showCompanion = $state(loadCompanionSidebarOpen('lesson') || Boolean(untrack(() => chatSessionId)));
+  let showCompanion = $state((!isIceWorking() && loadCompanionSidebarOpen('lesson')) || Boolean(untrack(() => chatSessionId)));
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
     saveCompanionSidebarOpen('lesson', next);
+    notifyCompanionPanel(next);
   }
   $effect(() => registerCompanionToggle(() => setCompanionOpen(!showCompanion)));
+  $effect(() => registerCompanionPanel({ isOpen: () => showCompanion, setOpen: (open) => setCompanionOpen(open) }));
+  $effect(() => notifyCompanionPanel(showCompanion));
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onIceWorking = (event: Event) => {
+      if ((event as CustomEvent<{ active?: boolean }>).detail?.active) showCompanion = false;
+    };
+    window.addEventListener(ICE_WORKING_EVENT, onIceWorking);
+    return () => window.removeEventListener(ICE_WORKING_EVENT, onIceWorking);
+  });
   // Deep links (?chat=<sessionId>) always expand the companion panel to show the conversation.
   $effect(() => {
     if (chatSessionId) showCompanion = true;

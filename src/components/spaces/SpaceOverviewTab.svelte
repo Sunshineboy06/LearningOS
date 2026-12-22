@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
+  import TextShimmer from '../motion/TextShimmer.svelte';
   import CourseExamCard from './CourseExamCard.svelte';
   import { type ExamPlan } from '../../lib';
   import {
@@ -189,7 +190,7 @@
       <button type="button" class="btn btn-sm" onclick={() => void refresh()}>重试</button>
     </div>
   {:else if loading}
-    <div class="overview-loading tile-card" role="status">正在整理课程总览…</div>
+    <div class="overview-loading tile-card"><TextShimmer text="正在整理课程总览…" /></div>
   {:else}
     <CourseExamCard
       {spaceId}

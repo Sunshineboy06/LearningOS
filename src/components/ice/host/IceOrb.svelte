@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Icon from '../../Icon.svelte';
   import { lazyLiquidAction } from './liquidAction';
+  import type { IceOrbVisualProps } from './types';
   import {
     clampIceOrbTop,
     ICE_ORB_SIZE,
@@ -19,6 +21,8 @@
     onToggle: () => void;
     onPositionCommit: (position: IceOrbPosition) => void;
     onOpenDetails: () => void;
+    /** Optional full visual override for the floating Ice orb; the button shell keeps drag/ARIA. */
+    visual?: Snippet<[IceOrbVisualProps]>;
   }
 
   let {
@@ -31,7 +35,8 @@
     top,
     onToggle,
     onPositionCommit,
-    onOpenDetails
+    onOpenDetails,
+    visual
   }: Props = $props();
 
   const ORB_GLASS = { radius: 28, bezel: 16, refraction: 24, dispersion: 0.08, blur: 1.5, elastic: true };
@@ -187,21 +192,27 @@
   onpointercancel={finishPointer}
   onclick={onClick}
 >
-  <svg class="ice-orb-ring" viewBox="0 0 64 64" aria-hidden="true">
-    <circle class="ice-ring-track" cx="32" cy="32" r="29" />
-    {#if phase === 'running'}
-      <circle class="ice-ring-spin" cx="32" cy="32" r="29" />
-    {:else if phase === 'done'}
-      <circle class="ice-ring-done" cx="32" cy="32" r="29" />
-    {:else if phase === 'error'}
-      <circle class="ice-ring-error" cx="32" cy="32" r="29" />
+  {#if visual}
+    <span class="ice-orb-visual" aria-hidden="true">
+      {@render visual({ phase, open, dragging, side, stepLabel, stepIndex, stepCount })}
+    </span>
+  {:else}
+    <svg class="ice-orb-ring" viewBox="0 0 64 64" aria-hidden="true">
+      <circle class="ice-ring-track" cx="32" cy="32" r="29" />
+      {#if phase === 'running'}
+        <circle class="ice-ring-spin" cx="32" cy="32" r="29" />
+      {:else if phase === 'done'}
+        <circle class="ice-ring-done" cx="32" cy="32" r="29" />
+      {:else if phase === 'error'}
+        <circle class="ice-ring-error" cx="32" cy="32" r="29" />
+      {/if}
+    </svg>
+    <span class="ice-orb-icon" aria-hidden="true">
+      <Icon name="sparkles" size={22} />
+    </span>
+    {#if stepCount > 0 && phase !== 'idle'}
+      <span class="ice-orb-badge" aria-hidden="true">{stepCount}</span>
     {/if}
-  </svg>
-  <span class="ice-orb-icon" aria-hidden="true">
-    <Icon name="sparkles" size={22} />
-  </span>
-  {#if stepCount > 0 && phase !== 'idle'}
-    <span class="ice-orb-badge" aria-hidden="true">{stepCount}</span>
   {/if}
 </button>
 
@@ -262,6 +273,14 @@
     display: grid;
     place-items: center;
     line-height: 0;
+  }
+  .ice-orb-visual {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: visible;
+    pointer-events: none;
   }
   .ice-orb-badge {
     position: absolute;

@@ -38,10 +38,11 @@ export async function effectResult(effect: IceUiEffect, opts: IceExecutionOption
   };
 }
 
-// The caller supplies the scope. A model-directed navigation never grants more course access.
+// The caller may supply an explicit narrower scope. Omitting it means the whole Learning OS
+// sandbox, so Ice can read and modify any course the user asks about; explicit [] still denies.
 export function scopeOptions(opts: IceExecutionOptions) {
   const context = opts.context ? snapshot(opts.context) : getIcePageContext();
-  return { ...opts, context, allowedSpaceIds: opts.allowedSpaceIds?.slice() ?? (context.spaceId ? [context.spaceId] : []) };
+  return { ...opts, context, allowedSpaceIds: opts.allowedSpaceIds?.slice() };
 }
 export async function executeIceTool(call: IceToolCall, opts: IceExecutionOptions = {}): Promise<IceToolResult> {
   const bound = scopeOptions(opts);
@@ -73,7 +74,7 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (name === 'notes.save_web_excerpt') {
     const excerpt = opts.webExcerpt && { ...opts.webExcerpt };
     if (!excerpt) return fail('not_supported', '尚未提供受控网页摘录');
-    if (!opts.sessionId || opts.sessionId !== excerpt.sessionId || !opts.allowedSpaceIds?.includes(excerpt.spaceId)) return denied();
+    if (!opts.sessionId || opts.sessionId !== excerpt.sessionId || (opts.allowedSpaceIds && !opts.allowedSpaceIds.includes(excerpt.spaceId))) return denied();
     if (!excerpt.text.trim() || !excerpt.title.trim() || excerpt.text.length > 12000) return invalid('webExcerpt');
     if (!await lib.getSpace(excerpt.spaceId)) return missing();
     const source = new URL(excerpt.source);
@@ -87,17 +88,28 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   }
   if (name.startsWith('files.')) return (await import('./files')).fileTool(name, args, opts);
   const sid = a.spaceId;
+  const restricted = opts.allowedSpaceIds !== undefined;
   const allowed = opts.allowedSpaceIds ?? [];
-  if (!allowed.length && (name === 'exam.create_plan' || name === 'exam.update_plan')) return denied();
-  const scoped = (id: string) => allowed.includes(id);
-  if (sid && !await lib.getSpace(sid)) return missing();
-  if (sid && !scoped(sid) && !target && name !== 'courses.list_lessons') return denied();
+  if (restricted && !allowed.length && (name === 'exam.create_plan' || name === 'exam.update_plan' || name === 'courses.create')) return denied();
+  const scoped = (id: string) => !restricted || allowed.includes(id);
+  if (sid) {
+    const space = await lib.getSpace(sid, { includeDeleted: name === 'courses.restore' });
+    if (!space) return missing();
+  }
+  if (sid && !scoped(sid) && !target) return denied();
   const lesson = a.lessonId ? await lib.getLesson(a.lessonId) : undefined;
   if (a.lessonId && !lesson) return missing();
   if (lesson && ((sid && lesson.spaceId !== sid) || (!target && !scoped(lesson.spaceId)))) return denied();
   const exam = a.examPlanId ? await lib.getExamPlan(a.examPlanId) : undefined;
   if (a.examPlanId && !exam) return missing();
   if (exam && !target && (!exam.spaceIds.length || !exam.spaceIds.every(scoped))) return denied();
+  const flashcard = a.flashcardId ? await lib.getFlashcard(a.flashcardId) : undefined;
+  if (a.flashcardId && !flashcard) return missing();
+  if (flashcard?.spaceId && !scoped(flashcard.spaceId)) return denied();
+  const articleId = a.articleId;
+  const article = articleId ? await lib.getArticle(articleId) : undefined;
+  if (articleId && !article) return missing();
+  if (article?.spaceId && !scoped(article.spaceId)) return denied();
   if (target) {
     if (a.articleId && !await lib.getArticle(a.articleId)) return missing();
     if (a.sessionId && !await lib.getEnglishCoachSession(a.sessionId)) return missing();
@@ -127,15 +139,72 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   opts.signal?.throwIfAborted();
   switch (name) {
     case 'courses.list': return success((await lib.listSpaces()).map(({ id, name }) => ({ id, name })));
+    case 'courses.create': {
+      const space = await lib.createSpace({
+        name: a.name,
+        category: a.category as import('../types').SpaceCategory | undefined,
+        description: a.description
+      });
+      return success({ id: space.id, name: space.name, category: space.category, description: space.description });
+    }
+    case 'courses.update': {
+      if (a.name === undefined && a.category === undefined && a.description === undefined && args.isFavorite === undefined) {
+        return invalid('name/category/description/isFavorite');
+      }
+      const updated = await lib.updateSpace(sid, {
+        ...(a.name !== undefined ? { name: a.name } : {}),
+        ...(a.category !== undefined ? { category: a.category as import('../types').SpaceCategory } : {}),
+        ...(a.description !== undefined ? { description: a.description } : {}),
+        ...(args.isFavorite !== undefined ? { isFavorite: args.isFavorite as boolean } : {})
+      });
+      return updated ? success({ id: updated.id, name: updated.name, category: updated.category, description: updated.description, isFavorite: updated.isFavorite }) : missing();
+    }
+    case 'courses.delete': {
+      const removed = await lib.deleteSpace(sid);
+      return removed ? success({ id: sid, deleted: true }) : missing();
+    }
+    case 'courses.restore': {
+      const restored = await lib.restoreSpace(sid);
+      return restored ? success({ id: restored.id, name: restored.name }) : missing();
+    }
     case 'courses.get_overview': return success(await lib.getSpaceStats(sid));
     case 'courses.list_lessons': return success((await lib.listLessons(sid)).map(({ id, index, title }) => ({ id, index, title })));
     case 'courses.list_materials': return success((await lib.listArticles({ spaceId: sid })).map(({ id, title }) => ({ id, title })));
+    case 'lessons.create': {
+      const created = await lib.createLesson({ spaceId: sid, title: a.title, ...(a.date ? { date: a.date } : {}) });
+      return success({ id: created.id, spaceId: created.spaceId, title: created.title, date: created.date });
+    }
+    case 'lessons.update': {
+      if (a.title === undefined && a.date === undefined && a.status === undefined && a.notesMarkdown === undefined && a.draftMarkdown === undefined) {
+        return invalid('title/date/status/notesMarkdown/draftMarkdown');
+      }
+      const updated = await lib.updateLesson(a.lessonId, {
+        ...(a.title !== undefined ? { title: a.title } : {}),
+        ...(a.date !== undefined ? { date: a.date } : {}),
+        ...(a.status !== undefined ? { status: a.status as import('../types').LessonStatus } : {}),
+        ...(a.notesMarkdown !== undefined ? { notesMarkdown: a.notesMarkdown } : {}),
+        ...(a.draftMarkdown !== undefined ? { draftMarkdown: a.draftMarkdown } : {})
+      });
+      return updated ? success({ id: updated.id, title: updated.title, date: updated.date, status: updated.status }) : missing();
+    }
+    case 'lessons.confirm_notes': {
+      const confirmed = await lib.confirmLessonNotes(a.lessonId, a.markdown);
+      return success({ id: confirmed.id, title: confirmed.title, notesMarkdown: confirmed.notesMarkdown });
+    }
+    case 'lessons.delete': {
+      await lib.deleteLesson(a.lessonId);
+      return success({ id: a.lessonId, deleted: true });
+    }
     case 'lessons.get': return success(lesson);
     case 'lessons.get_notes': return success(lesson?.notesMarkdown);
     case 'lessons.list_marks': return success(await lib.listLessonMarks({ lessonId: a.lessonId }));
     case 'notes.search': return success((await lib.listNotes({ spaceId: sid, query: a.query })).slice(0, 20).map(({ id, title }) => ({ id, title })));
     case 'notes.get': return success(note);
     case 'notes.create': return success(await lib.createNote({ spaceId: sid, layer: 'knowledge', title: a.title, markdown: a.markdown, lessonId: lesson?.id }));
+    case 'notes.delete': {
+      await lib.deleteNote(a.noteId);
+      return success({ id: a.noteId, deleted: true });
+    }
     case 'notes.save_from_answer': {
       if (!opts.sessionId) return denied();
       const session = await lib.getChatSession(opts.sessionId);
@@ -150,12 +219,48 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'review.get_due': return success(await lib.dueFlashcards(Date.now(), { spaceId: sid }));
     case 'review.list_flashcards': return success(await lib.listFlashcards({ spaceId: sid }));
     case 'review.create_flashcard': return success(await lib.createFlashcard({ spaceId: sid, front: a.front, back: a.back }));
+    case 'review.update_flashcard': {
+      if (a.front === undefined && a.back === undefined) return invalid('front/back');
+      if (a.front !== undefined && !a.front.trim()) return invalid('front');
+      if (a.back !== undefined && !a.back.trim()) return invalid('back');
+      const updated = await lib.updateFlashcard(a.flashcardId, {
+        ...(a.front !== undefined ? { front: a.front } : {}),
+        ...(a.back !== undefined ? { back: a.back } : {})
+      });
+      return updated ? success({ id: updated.id, front: updated.front, back: updated.back }) : missing();
+    }
+    case 'review.delete_flashcard': {
+      await lib.deleteFlashcard(a.flashcardId);
+      return success({ id: a.flashcardId, deleted: true });
+    }
     case 'exam.list_plans': return success((await lib.listExamPlans()).filter(p => p.spaceIds.every(scoped)).map(({ id, title, date }) => ({ id, title, date })));
     case 'exam.get_plan': return success(exam);
     case 'exam.get_overview': return success(await lib.getExamPracticeOverview(a.examPlanId));
-    case 'exam.generate_outline':
+    case 'exam.generate_outline': {
       if (legacyOutline && exam) return legacyOutline(exam);
-      return success(await lib.generateExamSheet(a.examPlanId, 'outline', { signal: opts.signal }));
+      if (!exam) return missing();
+      const instruction = typeof a.instruction === 'string' ? a.instruction.trim() : '';
+      const requestedBaseId = typeof a.outlineId === 'string' ? a.outlineId.trim() : '';
+      if (instruction || requestedBaseId) {
+        const versions = (await lib.listExamSheets(exam.id)).filter(s => s.kind === 'outline');
+        const base = requestedBaseId ? versions.find(s => s.id === requestedBaseId) : versions[0];
+        if (requestedBaseId && !base) return missing();
+        if (instruction) {
+          const sheet = await lib.generateExamSheet(exam.id, 'outline', {
+            signal: opts.signal,
+            revision: {
+              request: input || instruction,
+              brief: instruction,
+              ...(base ? { baseId: base.id } : {}),
+              planUpdatedAt: exam.updatedAt
+            }
+          });
+          return success({ id: sheet.id, title: sheet.title, label: '考点梳理', origin: sheet.origin });
+        }
+      }
+      const sheet = await lib.generateExamSheet(exam.id, 'outline', { signal: opts.signal });
+      return success({ id: sheet.id, title: sheet.title, label: '考点梳理', origin: sheet.origin });
+    }
     case 'exam.create_questions': {
       const count = args.count as number | undefined;
       if (count !== undefined && (count < 1 || count > 20)) return invalid('count');
@@ -170,11 +275,25 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       const { examPlanId, ...patch } = args;
       return success(await lib.updateExamPlan(String(examPlanId), patch));
     }
+    case 'exam.delete_plan': {
+      await lib.deleteExamPlan(String(a.examPlanId));
+      return success({ id: a.examPlanId, deleted: true });
+    }
+    case 'exam.delete_sheet': {
+      const sheets = await lib.listExamSheets(String(a.examPlanId));
+      if (!sheets.some(sheet => sheet.id === a.sheetId)) return missing();
+      await lib.deleteExamSheet(a.sheetId);
+      return success({ id: a.sheetId, deleted: true });
+    }
     case 'plan.list_tasks': return success(await lib.listStudyTasks(sid));
     case 'plan.create_task': return success(await lib.createStudyTask({ spaceId: sid, title: a.title, dueDate: a.dueDate, sourceType: 'ai' }));
     case 'plan.update_task': {
-      if (!a.title && !a.dueDate) return invalid('title/dueDate');
-      return success(await lib.updateStudyTask(a.taskId, { ...(a.title ? { title: a.title } : {}), ...(a.dueDate ? { dueDate: a.dueDate } : {}) }));
+      if (a.title === undefined && a.dueDate === undefined && a.status === undefined) return invalid('title/dueDate/status');
+      return success(await lib.updateStudyTask(a.taskId, {
+        ...(a.title !== undefined ? { title: a.title } : {}),
+        ...(a.dueDate !== undefined ? { dueDate: a.dueDate } : {}),
+        ...(a.status !== undefined ? { status: a.status as import('../types').StudyTaskStatus } : {})
+      }));
     }
     case 'plan.cancel_task': return await lib.deleteStudyTask(a.taskId) ? success({ id: a.taskId, spaceId: sid }) : missing();
     case 'english.list_coach_sessions': return success((await lib.listEnglishCoachSessions()).map(({ id, title }) => ({ id, title })));
@@ -185,6 +304,29 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'library.import': {
       const article = await lib.importText(a.text, a.title, { readingNamespace: 'reading' });
       return success({ id: article.id, title: article.title });
+    }
+    case 'library.import_url': {
+      try {
+        const imported = await lib.importFromUrl(a.url.trim(), { readingNamespace: 'reading' });
+        opts.signal?.throwIfAborted();
+        const updated = a.title ? await lib.updateArticleMeta(imported.id, { title: a.title }) : undefined;
+        return success({ id: imported.id, title: updated?.title ?? imported.title, url: a.url.trim() });
+      } catch (err) {
+        return fail('execution_failed', err instanceof Error ? err.message : '网页导入失败');
+      }
+    }
+    case 'library.update_article': {
+      if (a.title === undefined && a.spaceId === undefined) return invalid('title/spaceId');
+      if (a.title !== undefined && !a.title.trim()) return invalid('title');
+      const updated = await lib.updateArticleMeta(a.articleId, {
+        ...(a.title !== undefined ? { title: a.title } : {}),
+        ...(a.spaceId !== undefined ? { spaceId: a.spaceId } : {})
+      });
+      return updated ? success({ id: updated.id, title: updated.title, spaceId: updated.spaceId }) : missing();
+    }
+    case 'library.delete_article': {
+      await lib.deleteArticle(a.articleId);
+      return success({ id: a.articleId, deleted: true });
     }
     case 'library.open_browser':
       if (!page.availablePageActions?.includes('study_browser')) return fail('not_supported', '当前页面未提供受控浏览器');
@@ -214,7 +356,7 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'bookshelf.get_settings': return success(await lib.getBookshelfSettings());
     case 'bookshelf.set_settings': return success(await lib.setBookshelfSettings({ enabled: args.enabled as boolean, sources: args.sources as string[], dailyLimit: args.dailyLimit as number }));
     default:
-      if (name.startsWith('memory.') || name === 'footprints.list_memories') return (await import('./memory')).memoryTool(name, a, allowed);
+      if (name.startsWith('memory.') || name === 'footprints.list_memories') return (await import('./memory')).memoryTool(name, a, opts.allowedSpaceIds);
       return fail('not_supported', '当前没有这个接口');
   }
 }

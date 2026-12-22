@@ -1,12 +1,17 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import Icon from '../../Icon.svelte';
-  import { hasCompanionToggle, openCompanion } from '../../companionHotkey';
+  import {
+    closeCompanion,
+    COMPANION_PANEL_EVENT,
+    hasCompanionToggle,
+    openCompanion,
+    setIceWorking
+  } from '../../companionHotkey';
   import {
     clampIceOrbTop,
     defaultIceOrbPosition,
     ICE_ORB_SIZE,
-    loadIceHostExpanded,
     loadIceOrbPosition,
     saveIceHostExpanded,
     saveIceOrbPosition,
@@ -24,6 +29,7 @@
   import IceAuthorizationCard from './IceAuthorizationCard.svelte';
   import IceOrb from './IceOrb.svelte';
   import { lazyLiquidAction } from './liquidAction';
+  import type { IceAvatarVisualProps } from '../avatar/iceAvatarMachine';
   import { performElementEffect, readingHomeActions } from './actions';
   import {
     createIceEffectQueue,
@@ -45,6 +51,7 @@
     IceAuthorizationRequest,
     IceDomEffectType,
     IceHostStepState,
+    IceOrbVisualProps,
     IcePageAction
   } from './types';
 
@@ -68,6 +75,10 @@
     onUiHandlerReady?: (handler: ((effect: IceUiEffect, signal?: AbortSignal) => Promise<IceUiReceipt>) | null) => void;
     /** Tests may inject a lazy-panel loader to exercise failure/retry deterministically. */
     loadPanel?: () => Promise<{ default: CompanionPanelComponent }>;
+    /** Optional replaceable visual for the collapsed floating Ice orb. */
+    orbVisual?: Snippet<[IceOrbVisualProps]>;
+    /** Optional replaceable visual for the panel header Ice/Coach avatar. */
+    avatarVisual?: Snippet<[IceAvatarVisualProps]>;
     /** Tests may disable global Esc handling. */
     keyboard?: boolean;
   }
@@ -81,6 +92,8 @@
     onStepChange,
     onUiHandlerReady,
     loadPanel = () => import('../../CompanionPanel.svelte'),
+    orbVisual,
+    avatarVisual,
     keyboard = true
   }: Props = $props();
 
@@ -95,8 +108,6 @@
   let panelLoading = $state(false);
   let panelError = $state(false);
   let panelLoadPromise: Promise<CompanionPanelComponent | null> | null = null;
-  let preferExpanded = loadIceHostExpanded();
-  let reopenTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---- orb state -----------------------------------------------------------------------------
   function initialOrbPosition(): IceOrbPosition {
@@ -254,21 +265,15 @@
     onStepChange?.({ phase, stepLabel, stepIndex, stepCount });
   }
 
-  function clearReopenTimer() {
-    if (reopenTimer) {
-      clearTimeout(reopenTimer);
-      reopenTimer = null;
-    }
-  }
-
   function handleQueueStart({ effect }: IceEffectQueueEvent) {
-    clearReopenTimer();
+    setIceWorking(true);
     if (Date.now() - lastEffectEndedAt > 15_000) runSteps = 0;
     runSteps += 1;
     stepIndex = runSteps;
     stepCount = 0;
     stepLabel = normalizeStepLabel(effect);
     phase = 'running';
+    closeCompanion();
     if (panelOpen) setPanelOpen(false, false);
     emitHostStep();
   }
@@ -282,19 +287,13 @@
       phase = 'done';
       stepCount = runSteps;
       emitHostStep();
-      if (preferExpanded && !coachRoute) {
-        clearReopenTimer();
-        reopenTimer = setTimeout(() => {
-          reopenTimer = null;
-          if (preferExpanded && !coachRoute) setPanelOpen(true, false);
-        }, 900);
-      }
     } else {
       phase = 'error';
       stepLabel = normalizeStepLabel(effect);
       stepCount = Math.max(0, runSteps - 1);
       emitHostStep();
     }
+    if (effectQueue.pending() <= 1) setIceWorking(false);
   }
 
   // ---- panel control -------------------------------------------------------------------------
@@ -392,6 +391,7 @@
 
   function setPanelOpen(open: boolean, persist = true) {
     if (open) {
+      closeCompanion();
       panelMounted = true;
       panelOpen = true;
       void ensurePanelModule();
@@ -399,13 +399,11 @@
       panelOpen = false;
     }
     if (persist) {
-      preferExpanded = open;
       saveIceHostExpanded(open);
     }
   }
 
   function beginPanelOpen() {
-    clearReopenTimer();
     phase = 'idle';
     stepCount = 0;
     emitHostStep();
@@ -418,7 +416,6 @@
 
   function onOrbToggle() {
     if (panelOpen) {
-      clearReopenTimer();
       setPanelOpen(false, true);
     } else {
       openPanelManually();
@@ -426,7 +423,6 @@
   }
 
   function collapsePanel() {
-    clearReopenTimer();
     setPanelOpen(false, true);
   }
 
@@ -629,6 +625,16 @@
   });
 
   $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onCompanionPanel = (event: Event) => {
+      if (!(event as CustomEvent<{ open?: boolean }>).detail?.open) return;
+      if (panelOpen) setPanelOpen(false, false);
+    };
+    window.addEventListener(COMPANION_PANEL_EVENT, onCompanionPanel);
+    return () => window.removeEventListener(COMPANION_PANEL_EVENT, onCompanionPanel);
+  });
+
+  $effect(() => {
     if (!keyboard || typeof window === 'undefined' || typeof document === 'undefined') return;
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -636,7 +642,6 @@
       if (document.querySelector('dialog[open]')) return;
       if (!panelOpen) return;
       event.preventDefault();
-      clearReopenTimer();
       setPanelOpen(false, true);
     };
     window.addEventListener('keydown', onKeydown);
@@ -645,7 +650,7 @@
 
   $effect(() => {
     return () => {
-      clearReopenTimer();
+      setIceWorking(false);
       authCleanup?.();
       authCleanup = null;
       for (const timer of toastTimers) clearTimeout(timer);
@@ -676,6 +681,7 @@
           examPlanId={panelContext.examPlanId}
           articleId={panelContext.articleId}
           selection={panelContext.selection}
+          {avatarVisual}
           onClose={collapsePanel}
           onGoSettings={() => void onNavigate('/settings?tab=ai')}
         />
@@ -711,6 +717,7 @@
       onToggle={onOrbToggle}
       onPositionCommit={onPositionCommit}
       onOpenDetails={onStepPillClick}
+      visual={orbVisual}
     />
   {:else}
     <button

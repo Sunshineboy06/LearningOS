@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { onArticlesChanged, type BookshelfItem, type BookshelfSettings } from '../../lib';
+  import { onArticlesChanged, openReadingBrowser, type BookshelfItem, type BookshelfSettings } from '../../lib';
   import Icon from '../Icon.svelte';
   import AnimatedList from '../motion/AnimatedList.svelte';
   import DailyPushCard from './DailyPushCard.svelte';
@@ -15,12 +15,13 @@
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
+    onOpenBrowser?: (item: BookshelfItem) => void | Promise<void>;
     client?: BookshelfClient;
     /** Entering the page checks once by local date (non-force); tests may turn this off. */
     autoRefresh?: boolean;
   }
 
-  let { onOpenArticle, client = realBookshelfClient, autoRefresh = true }: Props = $props();
+  let { onOpenArticle, onOpenBrowser, client = realBookshelfClient, autoRefresh = true }: Props = $props();
 
   let daily = $state<Awaited<ReturnType<BookshelfClient['getDaily']>> | null>(null);
   let settings = $state<BookshelfSettings | null>(null);
@@ -216,6 +217,16 @@
     onOpenArticle(item.articleId);
   }
 
+  async function openItemInBrowser(item: BookshelfItem) {
+    actionError = '';
+    try {
+      if (onOpenBrowser) await onOpenBrowser(item);
+      else await openReadingBrowser(item.url, item.title);
+    } catch (err) {
+      if (!disposed) actionError = err instanceof Error ? err.message : '打开浏览器窗口失败，请稍后重试';
+    }
+  }
+
   function toggleSave(item: BookshelfItem) {
     const key = pushKey(item);
     const next = new Set(savedKeys);
@@ -360,17 +371,17 @@
       </label>
 
       <label class="field-row">
-        <span>来源链接（每行一个公开的 HTTPS 文章链接）</span>
+        <span>来源链接（每行一个公开的 RSS/Atom 订阅地址或网站首页）</span>
         <textarea
           class="field-textarea"
           rows="4"
-          placeholder={'https://example.com/article\nhttps://example.org/essay'}
+          placeholder={'https://example.com/feed\nhttps://example.org/articles'}
           bind:value={formSourcesText}
         ></textarea>
       </label>
 
       <p class="settings-hint">
-        仅访问你配置的公开 HTTPS 正文链接，不带查询参数；抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
+        已预置几个常用阅读来源（阮一峰的网络日志、中国日报双语、The Conversation、少数派、Solidot），可自由增删。订阅地址会自动解析最新文章；网站首页会查找同站文章链接。抓取失败的来源会如实显示原因并跳过，不影响其他条目。当前已配置 {settings?.sources.length ?? 0} 个来源。
       </p>
 
       {#if settingsError}
@@ -437,7 +448,7 @@
     <div class="push-empty tile-card">
       <p class="empty-title">每日推送已关闭</p>
       <p class="empty-desc">
-        开启后每天首次进入阅读空间会按本地日期检查并更新今日推送；已保存的推送始终可以离线阅读。
+        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置 5 个常用来源，可在推送设置里增删。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
       </p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary" onclick={openSettingsToEnable}>开启并配置来源</button>
@@ -498,6 +509,7 @@
               {item}
               saved={savedKeys.has(pushKey(item))}
               onStart={startItem}
+              onOpenBrowser={openItemInBrowser}
               onToggleSave={toggleSave}
               onDismiss={dismissItem}
             />

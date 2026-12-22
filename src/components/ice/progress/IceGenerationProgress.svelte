@@ -5,7 +5,8 @@
   import { TextShimmer } from '../../motion';
   import {
     ICE_PROGRESS_COPY,
-    type IceGenerationPhase
+    type IceGenerationPhase,
+    type IceProgressIndicatorProps
   } from './iceProgress';
 
   interface Props {
@@ -26,6 +27,8 @@
     onRetry?: () => void;
     retryLabel?: string;
     class?: string;
+    /** Optional custom indicator animation; the outer stage/status semantics stay unchanged. */
+    indicator?: Snippet<[IceProgressIndicatorProps]>;
     /** Optional extra content such as tool steps or result cards. */
     children?: Snippet;
   }
@@ -42,6 +45,7 @@
     onRetry,
     retryLabel = '重试',
     class: className = '',
+    indicator,
     children
   }: Props = $props();
 
@@ -76,7 +80,9 @@
 >
   <div class="ice-progress-head">
     <span class="ice-progress-indicator" aria-hidden="true">
-      {#if active}
+      {#if indicator}
+        {@render indicator({ phase, active })}
+      {:else if active}
         <span class="progress-pulse"></span>
       {:else if phase === 'done'}
         <Icon name="check" size={13} />

@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import https from 'node:https';
+import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -89,7 +90,9 @@ function urlExtension(url) {
 function classifyWebResource(contentType, url) {
   const type = mimeBase(contentType);
   const ext = urlExtension(url);
-  if (type.includes('text/html') || type.includes('application/xhtml+xml')) return { kind: 'html' };
+  if (type.includes('text/html') || type.includes('application/xhtml+xml') ||
+    type.includes('application/rss+xml') || type.includes('application/atom+xml') ||
+    type.includes('text/xml') || type.includes('application/xml')) return { kind: 'html' };
   if (type.includes('application/pdf')) return { kind: 'file', ext: 'pdf' };
   if (type.includes('wordprocessingml.document')) return { kind: 'file', ext: 'docx' };
   if (type.includes('presentationml.presentation')) return { kind: 'file', ext: 'pptx' };
@@ -119,6 +122,10 @@ function sniffWebResource(buffer) {
   if (buffer.subarray(0, 5).toString('latin1') === '%PDF-') return { kind: 'file', ext: 'pdf' };
   const head = buffer.subarray(0, 4096).toString('latin1').trimStart().toLowerCase();
   if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.includes('<body') || head.includes('<head')) {
+    return { kind: 'html' };
+  }
+  if ((head.startsWith('<?xml') || head.startsWith('<rss') || head.startsWith('<feed') || head.startsWith('<rdf:rdf')) &&
+    (head.includes('<rss') || head.includes('<feed') || head.includes('<rdf:rdf'))) {
     return { kind: 'html' };
   }
   return null;
@@ -225,28 +232,72 @@ function webFileName(finalUrl, info, disposition) {
   }
   return name;
 }
-async function fetchWebResource(raw) {
+const WEB_FETCH_FALLBACK_CODES = new Set([
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'ECONNRESET', 'ETIMEDOUT',
+  'ENETUNREACH', 'EHOSTUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'AbortError', 'TimeoutError'
+]);
+
+function proxyWebFetch(url, init, proxyEnv, signal) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const isHttps = target.protocol === 'https:';
+    const agent = isHttps
+      ? new https.Agent({ keepAlive: false, proxyEnv })
+      : new http.Agent({ keepAlive: false, proxyEnv });
+    const request = (isHttps ? https : http).get(target, { agent, signal, headers: init.headers }, res => {
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (Array.isArray(value)) value.forEach(item => headers.append(key, item));
+        else if (typeof value === 'string') headers.set(key, value);
+      }
+      const status = res.statusCode && res.statusCode >= 200 ? res.statusCode : 502;
+      const noBody = [101, 204, 205, 304].includes(status);
+      if (noBody) res.resume();
+      resolve(new Response(noBody ? null : Readable.toWeb(res), { status, headers }));
+    });
+    request.on('error', reject);
+  });
+}
+
+async function fetchWebPage(url, init, signal) {
+  const proxyEnv = await systemProxyEnv();
+  if (!proxyEnv) return fetch(url, { ...init, signal });
+  const direct = new AbortController();
+  const timer = setTimeout(() => direct.abort(), 1200);
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.any([signal, direct.signal]) });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const code = error?.cause?.code ?? error?.name;
+    if (!WEB_FETCH_FALLBACK_CODES.has(code)) throw error;
+    return await proxyWebFetch(url, init, proxyEnv, signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchWebResource(raw, { strict = false } = {}) {
   let current = publicWebUrl(raw);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEB_IMPORT_TIMEOUT_MS);
   try {
     for (let hop = 0; hop <= 5; hop++) {
       requireValid(!PRIVATE_HOST.test(current.hostname), '不支持导入本机或内网地址',400,'URL');
-      const response = await fetch(current, {
+      const response = await fetchWebPage(current, {
         redirect: 'manual',
-        signal: controller.signal,
         credentials: 'omit',
         headers: {
           'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36',
-          accept: 'text/html,application/xhtml+xml,application/pdf,text/plain,text/markdown,text/csv,' +
+          accept: 'text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,application/xml,text/xml,application/pdf,text/plain,text/markdown,text/csv,' +
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document,' +
             'application/vnd.openxmlformats-officedocument.presentationml.presentation,' +
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*;q=0.5'
         }
-      });
+      }, controller.signal);
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get('location');
         void response.body?.cancel().catch(() => {});
+        if (strict) requireValid(false, '来源页面不能跳转', 422, 'REDIRECT');
         requireValid(location && hop < 5, '网页跳转次数过多',400,'URL');
         current = publicWebUrl(new URL(location, current).href);
         continue;
@@ -257,7 +308,14 @@ async function fetchWebResource(raw) {
       const info = classifyWebResource(contentType, current);
       const knownUnsupported = info === null && type && type !== 'application/octet-stream';
       requireValid(!knownUnsupported, '暂不支持这种链接类型（支持网页、PDF、DOCX、PPTX、XLSX、CSV、TXT、MD）',400,'URL');
-      const limit = info?.kind === 'file' ? WEB_IMPORT_FILE_MAX : WEB_IMPORT_MAX;
+      if (strict && type && type !== 'application/octet-stream' &&
+        !(type.includes('text/html') || type.includes('application/xhtml+xml') ||
+          type.includes('application/rss+xml') || type.includes('application/atom+xml') ||
+          type.includes('text/xml') || type.includes('application/xml') || type.startsWith('text/plain'))) {
+        void response.body?.cancel().catch(() => {});
+        requireValid(false, '页面不可读', 422, 'FETCH');
+      }
+      const limit = info?.kind === 'file' ? WEB_IMPORT_FILE_MAX : strict ? 2 * 1024 * 1024 : WEB_IMPORT_MAX;
       const reader = response.body?.getReader();
       requireValid(reader, '链接没有可读取的内容',422,'FETCH');
       const chunks = [];
@@ -461,7 +519,8 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
           params.get('mime') ?? 'application/octet-stream',req));
         if (req.method === 'POST' && endpoint === '/ai-forward') return await forwardAi(req,res,port);
         if (req.method === 'POST' && endpoint === '/web-import') {
-          const result = await fetchWebResource((await body(req))?.url);
+          const payload = await body(req);
+          const result = await fetchWebResource(payload?.url, { strict: payload?.strict === true });
           if (result.kind === 'file') {
             res.setHeader('Content-Type', 'application/octet-stream');
             res.setHeader('X-LO-Web-URL', encodeURIComponent(result.url));

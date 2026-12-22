@@ -253,6 +253,162 @@ async fn open_book_browser(webview: tauri::Webview, url: String) -> Result<(), S
     Ok(())
 }
 
+fn reading_web_origin(url: &tauri::Url) -> bool {
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.as_str().len() > 2048
+    {
+        return false;
+    }
+    if let Some(port) = url.port() {
+        let standard = (url.scheme() == "http" && port == 80) || (url.scheme() == "https" && port == 443);
+        if !standard {
+            return false;
+        }
+    }
+    let Some(raw_host) = url.host_str() else {
+        return false;
+    };
+    let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() || host.len() > 253 || host.starts_with('[') {
+        return false;
+    }
+    // Direct IP literals make SSRF/loopback checks error-prone; reading URLs must be named hosts.
+    if host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 {
+        return false;
+    }
+    if labels.iter().any(|label| {
+        label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    }) {
+        return false;
+    }
+    if labels.iter().any(|label| {
+        matches!(
+            *label,
+            "localhost"
+                | "localdomain"
+                | "loopback"
+                | "local"
+                | "lan"
+                | "internal"
+                | "home"
+                | "arpa"
+                | "corp"
+                | "intranet"
+                | "private"
+                | "localnet"
+                | "onion"
+                | "invalid"
+        )
+    }) {
+        return false;
+    }
+    let Some(tld) = labels.last() else {
+        return false;
+    };
+    if tld.len() < 2
+        || !(tld.chars().all(|c| c.is_ascii_alphabetic())
+            || (tld.starts_with("xn--") && tld.len() >= 6))
+    {
+        return false;
+    }
+    const WILDCARD_SUFFIXES: [&str; 10] = [
+        "nip.io",
+        "sslip.io",
+        "xip.io",
+        "localtest.me",
+        "lvh.me",
+        "localhost.direct",
+        "vcap.me",
+        "local.gd",
+        "traefik.me",
+        "deploy.local",
+    ];
+    !WILDCARD_SUFFIXES
+        .iter()
+        .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
+}
+
+#[test]
+fn reading_window_origin_is_public_only() {
+    let allowed = |s: &str| reading_web_origin(&tauri::Url::parse(s).unwrap());
+    assert!(allowed("https://www.ruanyifeng.com/blog/2026/12/post.html"));
+    assert!(allowed("http://language.chinadaily.com.cn/a/202612/22/WS.html"));
+    assert!(allowed("https://sspai.com/post/12345?utm_source=feed"));
+    for address in [
+        "http://127.0.0.1:5181/",
+        "http://localhost:5191/web-import",
+        "http://192.168.1.20/article",
+        "http://10.0.0.2/",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[::1]/",
+        "http://2130706433/",
+        "file:///C:/Windows/win.ini",
+        "javascript:alert(1)",
+        "ftp://example.com/file",
+        "https://user@example.com/",
+        "https://example.com:8443/",
+        "https://foo.localhost.direct/",
+        "https://thing.internal/",
+    ] {
+        assert!(!allowed(address), "should reject {address}");
+    }
+}
+
+fn sanitize_reading_title(title: Option<String>) -> String {
+    let cleaned: String = title
+        .unwrap_or_default()
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(80)
+        .collect();
+    if cleaned.is_empty() {
+        "阅读".into()
+    } else {
+        format!("{cleaned} · 阅读")
+    }
+}
+
+#[tauri::command]
+async fn open_reading_browser(
+    webview: tauri::Webview,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let target = tauri::Url::parse(&url).map_err(|_| "地址无效")?;
+    if webview.label() != "main" || !reading_web_origin(&target) {
+        return Err("仅允许打开公开文章地址".into());
+    }
+    let window_title = sanitize_reading_title(title);
+    let app = webview.app_handle();
+    if let Some(win) = app.get_webview_window("reading-browser") {
+        win.navigate(target).map_err(|e| e.to_string())?;
+        win.set_title(&window_title).map_err(|e| e.to_string())?;
+        win.unminimize().map_err(|e| e.to_string())?;
+        return win.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(app, "reading-browser", tauri::WebviewUrl::External(target))
+        .title(window_title)
+        .inner_size(1120.0, 820.0)
+        .on_navigation(reading_web_origin)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// True only for release builds whose updater endpoint is actually configured (not the
 /// repo placeholder and not a dev/test build). The frontend asks this before every check so
 /// builds without a real update address never touch the network.
@@ -706,6 +862,7 @@ pub fn run() {
             study_browser::study_browser_call,
             get_desktop_config,
             open_book_browser,
+            open_reading_browser,
             read_dropped_file,
             updater_configured
         ]);

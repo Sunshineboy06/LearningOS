@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
+import { parseFeedCandidates } from './bookshelf';
 
 beforeEach(async () => {
   localStorage.clear();
@@ -60,6 +61,10 @@ it('files require exact approvals, prevent replay, preserve edits and support un
 });
 
 it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures, stores readable text offline', async () => {
+  const initial = await lib.getBookshelfSettings();
+  expect(initial.enabled).toBe(true);
+  expect(initial.sources.length).toBeGreaterThanOrEqual(3);
+  await expect(lib.setBookshelfSettings({ ...initial, enabled: false })).resolves.toMatchObject({ enabled: false });
   expect((await lib.refreshBookshelf()).enabled).toBe(false);
   expect(fetch).not.toHaveBeenCalled();
   const prefix = 'https://reading.example.test/';
@@ -134,6 +139,76 @@ it('memory filters sensitive fields and disabled capture, deduplicates, locks co
   expect(await lib.listMemories()).toHaveLength(0);
 });
 
+
+it('enables daily push by default and parses Atom/RSS feeds plus same-site listing links', async () => {
+  expect((await lib.getBookshelfSettings()).enabled).toBe(true);
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: false,
+      dailyLimit: 3,
+      sources: [
+        'https://www.ruanyifeng.com/blog/',
+        'https://language.chinadaily.com.cn/',
+        'https://theconversation.com/global',
+        'https://sspai.com/',
+        'https://www.21voa.com/'
+      ]
+    })
+  });
+  const migrated = await lib.getBookshelfSettings();
+  expect(migrated.enabled).toBe(false);
+  expect(migrated.sources).toContain('https://www.ruanyifeng.com/blog/atom.xml');
+  expect(migrated.sources).not.toContain('https://www.ruanyifeng.com/blog/');
+
+  await lib.setBookshelfSettings({
+    enabled: true,
+    dailyLimit: 3,
+    sources: ['https://feeds.example.test/atom.xml', 'https://news.example.test/']
+  });
+  const atom = `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom">
+    <entry><title>Atom 精选文章</title><link rel="alternate" href="https://feeds.example.test/posts/atom-one.html"/>
+    <updated>2026-12-22T08:00:00Z</updated><summary>摘要一</summary></entry>
+    <entry><title>第二篇</title><link href="https://feeds.example.test/posts/atom-two.html"/></entry>
+  </feed>`;
+  const stub = vi.fn(async (url: string) => {
+    if (url.endsWith('/atom.xml')) {
+      return new Response(atom, { headers: { 'Content-Type': 'application/atom+xml' } });
+    }
+    if (url === 'https://news.example.test/') {
+      return new Response('<html><body><nav><a href="/about">关于我们</a></nav><main>' +
+        '<a href="/a/202612/22/story.html">深入理解学习科学的最新研究</a></main></body></html>',
+        { headers: { 'Content-Type': 'text/html' } });
+    }
+    if (url.includes('/a/202612/22/story.html')) throw new Error('文章页拒绝抓取');
+    const second = url.includes('atom-two');
+    const articleHtml = `<html><head><title>${second ? '第二篇文章' : 'Atom 精选文章'}</title></head><body><article><p>${
+      (second
+        ? 'The second feed entry has its own distinct body and should not be deduplicated against the first item. '
+        : 'Learning science is an interesting topic and this feed entry keeps a complete article body for offline reading. ').repeat(12)
+    }</p></article></body></html>`;
+    return new Response(articleHtml, { headers: { 'Content-Type': 'text/html' } });
+  });
+  vi.stubGlobal('fetch', stub);
+  const daily = await lib.refreshBookshelf({ force: true });
+  expect(daily.errors).toEqual([]);
+  expect(daily.items).toHaveLength(3);
+  const feedItem = daily.items.find(item => item.url.includes('/posts/atom-one.html'));
+  expect(feedItem?.title).toContain('Atom 精选文章');
+  const stubItem = daily.items.find(item => item.url === 'https://news.example.test/a/202612/22/story.html');
+  expect(stubItem).toMatchObject({
+    title: '深入理解学习科学的最新研究',
+    summary: '深入理解学习科学的最新研究',
+    source: 'news.example.test'
+  });
+  expect(await lib.getArticle(stubItem!.articleId)).toBeTruthy();
+  const parsed = parseFeedCandidates(
+    '<feed><entry><title>双编码摘要</title><link href="https://feeds.example.test/posts/encoded.html"/>' +
+    '<summary><![CDATA[&lt;p&gt;真正的摘要内容&lt;a href="https://feeds.example.test/x"&gt;查看全文&lt;/a&gt;&lt;/p&gt;]]></summary></entry></feed>',
+    'https://feeds.example.test/atom.xml'
+  );
+  expect(parsed[0]).toMatchObject({ title: '双编码摘要', summary: '真正的摘要内容' });
+});
 
 it('limits push imports to configured pages and keeps English and general text independent', async () => {
   const imported = await lib.executeIceTool({ name: 'library.import', args: { title: '普通书籍', text: 'This is a general reading book.' } });

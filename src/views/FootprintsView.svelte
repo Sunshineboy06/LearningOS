@@ -12,12 +12,14 @@
     inquiryId?: string;
     /** W4: memory to highlight when coming from an AI answer. */
     memoryId?: string;
+    /** Safe in-app path to return to from an opened note (e.g. /exam/<id>). */
+    returnTo?: string;
     onNavigate: (hash: string) => void;
     onOpenArticle: (id: string, page?: number) => void;
     onGoSettings: (focus?: 'ai') => void;
   }
 
-  let { tab, spaceId, noteId, inquiryId, memoryId, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
+  let { tab, spaceId, noteId, inquiryId, memoryId, returnTo, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
 
   const COPY = {
     questions: {
@@ -46,7 +48,7 @@
   {#if tab === 'questions'}
     <InquiryPane focusId={inquiryId} {onOpenArticle} {onNavigate} />
   {:else if tab === 'notes'}
-    <NotesPane {noteId} {onNavigate} />
+    <NotesPane {noteId} {onNavigate} {returnTo} />
   {:else}
     <nav class="growth" aria-label="成长记录">
       <a class="btn btn-sm" href="#/footprints?tab=insights" aria-current={tab==='insights'?'page':undefined}><Icon name="analytics" size={16} />盲区洞察与学习过程</a>

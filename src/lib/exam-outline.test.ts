@@ -199,7 +199,7 @@ describe('outline generation, style reuse and course material', () => {
     expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(original.markdown);
   });
 
-  it('lets the first AI generation choose freely, reuses it for another subject, and asks refresh for a different layout', async () => {
+  it('lets every AI generation choose its own layout and never carries a previous or other subject outline forward', async () => {
     const { plan: planA } = await seedExam();
     setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
     const freeA = '# 高数期末 · 自由版考点\n\n## 第一章 极限\n| 要点 | 说明 |\n| --- | --- |\n| 极限定义 | 来自高数讲义 |\n\n> 复习顺序：先看定义';
@@ -219,8 +219,8 @@ describe('outline generation, style reuse and course material', () => {
     expect(sheetA.markdown).toBe(freeA);
     expect(sheetA.markdown).not.toContain('一、范围与资料');
     const firstSystem = calls[0].messages[0].content;
-    expect(firstSystem).toContain('首次生成');
     expect(firstSystem).toContain('自由选择');
+    expect(firstSystem).toContain('不套固定模板');
     expect(firstSystem).toContain('不要推断题型');
     expect(firstSystem).toContain('排版与公式要求');
     expect(firstSystem).toContain('规范 LaTeX 排版');
@@ -234,7 +234,7 @@ describe('outline generation, style reuse and course material', () => {
     expect(firstInput.indexOf('ε-δ 定义')).toBeLessThan(firstInput.indexOf('## 资料原文'));
     expect(firstInput).not.toContain('一、范围与资料');
 
-    // 2. A new subject reuses the already generated outline's layout.
+    // 2. A new subject chooses its own layout: the first subject's outline is not a style reference.
     await seedCourses('course-2');
     await createArticle({
       title: '线代讲义',
@@ -251,24 +251,28 @@ describe('outline generation, style reuse and course material', () => {
     const sheetB = await generateExamSheet(planB.id, 'outline');
     expect(sheetB.markdown).toBe(freeB.replace(/^```markdown\n|\n```$/g, ''));
     const secondSystem = calls[1].messages[0].content;
-    expect(secondSystem).toContain('版式参考');
-    expect(secondSystem).toContain('自由版考点');
-    expect(secondSystem).toContain('只参考版式');
-    expect(secondSystem).toContain('不要照抄');
+    expect(secondSystem).toContain('自由选择');
+    expect(secondSystem).not.toContain('版式参考');
+    expect(secondSystem).not.toContain('自由版考点');
+    expect(secondSystem).not.toContain('只参考版式');
 
-    // 3. Refreshing the same plan explicitly asks for a different layout than its previous version.
+    // 3. Refreshing the same plan asks for a fresh layout without injecting the previous output.
     const refreshedA = await generateExamSheet(planA.id, 'outline');
     expect(refreshedA.markdown).toBe(freeC);
     const refreshSystem = calls[2].messages[0].content;
-    expect(refreshSystem).toContain('刷新一版');
-    expect(refreshSystem).toContain('换一种输出版式');
-    expect(refreshSystem).toContain('自由版考点');
-    expect(refreshSystem).not.toContain('版式参考（来自已生成的考点梳理）');
+    expect(refreshSystem).toContain('重新梳理');
+    expect(refreshSystem).toContain('自由选择');
+    expect(refreshSystem).toContain('不套固定模板');
+    expect(refreshSystem).toContain('不要照搬任何旧版');
+    expect(refreshSystem).not.toContain('版式参考');
+    expect(refreshSystem).not.toContain('自由版考点');
+    expect(refreshSystem).not.toContain('换一种输出版式');
+    expect(calls[2].messages[1].content).not.toContain('自由版考点');
     const planASheets = await listExamSheets(planA.id);
     expect(planASheets.map((sheet) => sheet.markdown)).toEqual(expect.arrayContaining([freeA, freeC]));
     expect((await getExamOutlineMaterial(planA.id))?.rawMarkdown).toBe(freeC);
 
-    // 4. The refreshed layout becomes the new reference for the next new subject.
+    // 4. A refreshed outline is also not carried forward to the next new subject.
     await seedCourses('course-3');
     await createArticle({
       title: '概率讲义',
@@ -285,8 +289,9 @@ describe('outline generation, style reuse and course material', () => {
     const sheetC = await generateExamSheet(planC.id, 'outline');
     expect(sheetC.markdown).toBe(freeD);
     const thirdSystem = calls[3].messages[0].content;
-    expect(thirdSystem).toContain('版式参考');
-    expect(thirdSystem).toContain('刷新后的另一种版式');
+    expect(thirdSystem).toContain('自由选择');
+    expect(thirdSystem).not.toContain('版式参考');
+    expect(thirdSystem).not.toContain('刷新后的另一种版式');
     expect(thirdSystem).not.toContain('自由版考点');
   });
 
@@ -315,8 +320,8 @@ describe('outline generation, style reuse and course material', () => {
     const sheet = await generateExamSheet(planNext.id, 'outline');
     expect(sheet.origin).toBe('ai');
     const system = calls[0].messages[0].content;
-    expect(system).toContain('首次生成');
-    expect(system).not.toContain('版式参考（来自已生成的考点梳理）');
+    expect(system).toContain('自由选择');
+    expect(system).not.toContain('版式参考');
     expect(system).not.toContain('一、范围与资料');
   });
 
@@ -368,6 +373,55 @@ describe('outline generation, style reuse and course material', () => {
     expect(sheet.markdown).toBe(fixed);
     expect(sheet.markdown).not.toContain('\uFFFD');
     expect((await getExamOutlineMaterial(plan.id))?.rawMarkdown).toBe(fixed);
+  });
+
+  it('repairs a garbled existing outline from a revision instruction and cleans garbled source input', async () => {
+    const { plan, material } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const original = '# 高数期末\n\n## 第一章 极限\n- 极限定义与性质';
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse(calls.length === 1 ? original : '# 高数期末\n\n## 第一章 极限\n- 极限定义与性质（修订）');
+    }));
+    const first = await generateExamSheet(plan.id, 'outline');
+    expect(first.markdown).toBe(original);
+    await db.articles.update(material.id, {
+      blocks: [{ type: 'p', text: '资料里的乱码 \uFFFD\uFFFD 不应进入提示词' }]
+    });
+    const revised = await generateExamSheet(plan.id, 'outline', {
+      revision: {
+        brief: '修复排版乱码',
+        request: '帮我修复排版乱码，重新排版',
+        baseId: first.id,
+        planUpdatedAt: plan.updatedAt
+      }
+    });
+    expect(calls).toHaveLength(2);
+    const revisionSystem = calls[1].messages[0].content;
+    const revisionInput = calls[1].messages[1].content;
+    expect(revisionSystem).toContain('修复排版或乱码');
+    expect(revisionInput).toContain('编辑底稿');
+    expect(revisionInput).toContain('修复排版乱码');
+    expect(revisionInput).not.toContain('\uFFFD');
+    expect(revised.markdown).toContain('修订');
+    expect(revised.markdown).not.toContain('\uFFFD');
+    expect(await listExamSheets(plan.id)).toHaveLength(2);
+  });
+
+  it('repairs locally repairable AI garble in one pass without a redundant review call', async () => {
+    const { plan } = await seedExam();
+    setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model' });
+    const calls: unknown[] = [];
+    // GBK bytes decoded as Latin-1: locally recoverable "文档标题".
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return jsonResponse('# 高数期末\n\n## 第一章\n- \u00ce\u00c4\u00b5\u00b5\u00b1\u00ea\u00cc\u00e2');
+    }));
+    const sheet = await generateExamSheet(plan.id, 'outline');
+    expect(calls).toHaveLength(1);
+    expect(sheet.origin).toBe('ai');
+    expect(sheet.markdown).toContain('文档标题');
   });
 
   it('falls back to the local outline when garbled AI output stays unrepairable', async () => {

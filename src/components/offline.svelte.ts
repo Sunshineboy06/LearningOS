@@ -1,6 +1,7 @@
 // Installable + offline support on the page side: service worker registration, the "new version"
 // prompt, the browser's install prompt, online state, and downloading the dictionary for offline use.
 
+import { isDesktopShell } from '../lib';
 import { DICTIONARY_CACHE_TOTAL, countCachedDictionaryFiles } from './offline-dict-files';
 
 export { DICT_SHARDS, DICTIONARY_CACHE_FILES, DICTIONARY_CACHE_TOTAL } from './offline-dict-files';
@@ -63,7 +64,7 @@ export function initOffline(): void {
 
   window.addEventListener('online', () => {
     offline.online = true;
-    void downloadDictionary();
+    if (!isDesktopShell()) void downloadDictionary();
   });
   window.addEventListener('offline', () => (offline.online = false));
 
@@ -78,8 +79,10 @@ export function initOffline(): void {
     offline.installed = true;
   });
 
-  // Only production builds register the worker; in dev it would cache stale modules.
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // The desktop shell bundles the page and dictionary assets; WebView2 cannot install this
+  // service worker against the app protocol, and it has no browser install prompt either.
+  // Only production browser builds register the worker; in dev it would cache stale modules.
+  if (isDesktopShell() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   offline.supported = true;
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data?.type === 'dictionary-updated') void refreshDictionaryStatus().catch(() => {});
@@ -240,7 +243,7 @@ export async function promptInstall(): Promise<boolean> {
 }
 
 export async function refreshDictionaryStatus(): Promise<void> {
-  if (typeof caches === 'undefined') return;
+  if (isDesktopShell() || typeof caches === 'undefined') return;
   let name = '';
   const pointer = await caches.match(new URL('dict/.active', document.baseURI), { cacheName: DICT_CACHE }).catch(() => undefined);
   if (pointer) {
@@ -263,7 +266,7 @@ export async function refreshDictionaryStatus(): Promise<void> {
 
 /** Check the published dictionary and have the worker stage any replacement. */
 export async function downloadDictionary(): Promise<void> {
-  if (offline.dictDownloading || !offline.ready) return;
+  if (isDesktopShell() || offline.dictDownloading || !offline.ready) return;
   offline.dictDownloading = true;
   offline.dictError = '';
   try {

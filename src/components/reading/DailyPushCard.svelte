@@ -7,11 +7,12 @@
     item: BookshelfItem;
     saved: boolean;
     onStart: (item: BookshelfItem) => void;
+    onOpenBrowser: (item: BookshelfItem) => void;
     onToggleSave: (item: BookshelfItem) => void;
     onDismiss: (item: BookshelfItem) => void;
   }
 
-  let { item, saved, onStart, onToggleSave, onDismiss }: Props = $props();
+  let { item, saved, onStart, onOpenBrowser, onToggleSave, onDismiss }: Props = $props();
 
   let titleId = $derived(`push-title-${item.articleId}`);
 </script>
@@ -30,16 +31,15 @@
   {/if}
 
   <div class="push-foot">
-    <a
+    <button
+      type="button"
       class="push-origin"
-      href={item.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`查看《${item.title}》原文（在新窗口打开）`}
+      onclick={() => onOpenBrowser(item)}
+      aria-label={`在浏览器窗口查看《${item.title}》原文`}
     >
       <Icon name="external" size={13} />原文
-    </a>
-    <span class="push-saved-hint">已保存到本机，离线可读</span>
+    </button>
+    <span class="push-saved-hint">已保存到本机，可离线精读</span>
     <div class="push-actions">
       <button
         type="button"
@@ -54,11 +54,19 @@
       </button>
       <button
         type="button"
-        class="btn btn-sm btn-primary push-start"
-        aria-label={`开始阅读《${item.title}》`}
+        class="btn btn-sm push-reader"
+        aria-label={`在应用内精读《${item.title}》`}
         onclick={() => onStart(item)}
       >
-        <Icon name="play" size={13} />开始读
+        <Icon name="eye" size={13} />精读
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary push-start"
+        aria-label={`用浏览器窗口打开《${item.title}》`}
+        onclick={() => onOpenBrowser(item)}
+      >
+        <Icon name="external" size={13} />浏览器打开
       </button>
       <button
         type="button"
@@ -167,9 +175,13 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
     font-size: 12px;
     color: var(--ink-2);
     text-decoration: none;
+    cursor: pointer;
   }
 
   .push-origin:hover {

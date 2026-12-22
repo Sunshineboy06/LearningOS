@@ -35,8 +35,8 @@ describe('AboutCard', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('最新更新说明');
     expect(document.querySelectorAll('.about-card .note')).toHaveLength(1);
-    expect(text).toContain('319.0.3');
-    expect(text).not.toContain('319.0.2');
+    expect(text).toContain('319.0.7');
+    expect(text).not.toContain('319.0.6');
     expect(text).not.toContain('第一版正式版');
   });
 

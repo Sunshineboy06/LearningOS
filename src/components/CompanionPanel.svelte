@@ -56,7 +56,8 @@
   import {
     ICE_AVATAR_LABELS,
     nextIceAvatarState,
-    type IceAvatarState
+    type IceAvatarState,
+    type IceAvatarVisualProps
   } from './ice/avatar/iceAvatarMachine';
   import IceGenerationProgress from './ice/progress/IceGenerationProgress.svelte';
   import { liveGenerationPhase } from './ice/progress/iceProgress';
@@ -64,8 +65,7 @@
   import IceToolSteps from './ice/chat/IceToolSteps.svelte';
   import IceCopyButton from './ice/chat/IceCopyButton.svelte';
   import { mergeIceStep, settleIceSteps } from './ice/chat/iceSteps';
-  import { BorderTrail } from './motion';
-  import ChatWelcome, {
+    import ChatWelcome, {
     quickGroupForArticle,
     type QuickGroup,
     type WelcomeSpec
@@ -145,6 +145,8 @@
     onGoSettings?: () => void;
     onClose?: () => void;
     tools?: Snippet;
+    /** Optional replaceable Ice/Coach avatar visual for the panel header. */
+    avatarVisual?: Snippet<[IceAvatarVisualProps]>;
   }
 
   let {
@@ -166,7 +168,8 @@
     allowImages = false,
     onGoSettings,
     onClose,
-    tools
+    tools,
+    avatarVisual
   }: Props = $props();
 
   let session = $state<ChatSession | null>(null);
@@ -1472,7 +1475,7 @@
 <section class="companion" aria-label={displayTitle}>
   <header class="head">
     <div class="head-main">
-      <IceAvatar state={avatarState} size={26} name={displayTitle} />
+      <IceAvatar state={avatarState} size={26} name={displayTitle} visual={avatarVisual} />
       <div class="head-titles">
         <div class="head-title-row">
           <strong class="head-title">{displayTitle}</strong>
@@ -1800,7 +1803,6 @@
     </div>
   {/if}
 
-  <BorderTrail active={inputFocused || sending} radius="14px" class="composer-trail">
   <footer class="composer" data-voice-scope>
     <textarea
       class="v-input composer-input"
@@ -1829,7 +1831,6 @@
       {/if}
     </div>
   </footer>
-  </BorderTrail>
   {/if}
 </section>
 

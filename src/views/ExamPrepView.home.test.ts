@@ -208,7 +208,7 @@ describe('ExamPrepView home', () => {
     mountView({ onNavigate });
     await vi.waitFor(() => expect(body()).toContain('高数期末考试'));
 
-    expect(document.querySelector('.plan-countdown strong')?.textContent).toBe('10');
+    expect(document.querySelector('.plan-countdown [data-motion="sliding-number"]')?.getAttribute('aria-label')).toBe('10 天后');
     expect(body()).toContain('第一章 极限与连续');
     expect(body()).toContain('导航高数课');
     expect(body()).toContain('期中');

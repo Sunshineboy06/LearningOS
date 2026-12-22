@@ -30,6 +30,14 @@ beforeEach(async () => {
     db.inquiries.clear(),
     db.notifications.clear()
   ]);
+  // These UI tests assert the disabled state and must never reach the network for default feeds.
+  vi.stubGlobal('fetch', vi.fn(() => {
+    throw new Error('测试不联网');
+  }));
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({ enabled: false, dailyLimit: 3, sources: ['https://example.com/feed'] })
+  });
 });
 
 afterEach(() => {
@@ -38,6 +46,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
   sessionStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 describe('TodayView reading entry card', () => {

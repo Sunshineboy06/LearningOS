@@ -5,5 +5,6 @@ export {
   iceGenerationPhaseLabel,
   liveGenerationPhase,
   type IceGenerationPhase,
+  type IceProgressIndicatorProps,
   type LiveGenerationSignal
 } from './iceProgress';

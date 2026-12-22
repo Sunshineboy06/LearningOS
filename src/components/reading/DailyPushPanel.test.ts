@@ -74,7 +74,7 @@ function setInput(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
 function mountPanel(props: Record<string, unknown>) {
   app = mount(DailyPushPanel, {
     target: document.body,
-    props: { onOpenArticle: vi.fn(), autoRefresh: false, ...props }
+    props: { onOpenArticle: vi.fn(), onOpenBrowser: vi.fn(), autoRefresh: false, ...props }
   });
   flushSync();
 }
@@ -91,23 +91,27 @@ afterEach(() => {
 });
 
 describe('DailyPushPanel', () => {
-  it('renders pushed cards with source, summary and minutes, and wires 开始读 / 保存 / 不感兴趣', async () => {
+  it('renders pushed cards with source, summary and minutes, and wires 浏览器打开 / 精读 / 保存 / 不感兴趣', async () => {
     const itemA = makeItem('a', { title: '晨读文章 A', summary: '摘要 A', minutes: 5 });
     const itemB = makeItem('b', { title: '夜间文章 B', source: 'example.org' });
     const onOpenArticle = vi.fn();
+    const onOpenBrowser = vi.fn();
     const client = makeClient(makeDaily([itemA, itemB]), defaultSettings);
 
-    mountPanel({ onOpenArticle, client });
+    mountPanel({ onOpenArticle, onOpenBrowser, client });
     await wait(() => expect(body()).toContain('晨读文章 A'));
 
     const panelText = document.querySelector('[data-reading-section="daily"]')?.textContent ?? '';
     expect(panelText).toContain('example.com');
     expect(panelText).toContain('摘要 A');
     expect(panelText).toContain('约 5 分钟');
-    expect(panelText).toContain('已保存到本机，离线可读');
+    expect(panelText).toContain('已保存到本机，可离线精读');
 
     const firstCard = () => document.querySelectorAll('.push-card')[0] as HTMLElement;
     (firstCard().querySelector('.push-start') as HTMLButtonElement).click();
+    expect(onOpenBrowser).toHaveBeenCalledWith(itemA);
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    (firstCard().querySelector('.push-reader') as HTMLButtonElement).click();
     expect(onOpenArticle).toHaveBeenCalledWith('article-a');
 
     const saveBtn = firstCard().querySelector('.push-save') as HTMLButtonElement;
@@ -185,6 +189,7 @@ describe('DailyPushPanel', () => {
   it('keeps locally stored push items readable when a refresh is rejected', async () => {
     const itemA = makeItem('a', { title: '离线仍可读的文章' });
     const onOpenArticle = vi.fn();
+    const onOpenBrowser = vi.fn();
     const client = makeClient(
       makeDaily([itemA]),
       defaultSettings,
@@ -193,7 +198,7 @@ describe('DailyPushPanel', () => {
       }
     );
 
-    mountPanel({ onOpenArticle, client });
+    mountPanel({ onOpenArticle, onOpenBrowser, client });
     await wait(() => expect(body()).toContain('离线仍可读的文章'));
 
     (document.querySelector('.daily-refresh') as HTMLButtonElement).click();
@@ -201,6 +206,8 @@ describe('DailyPushPanel', () => {
 
     expect(document.querySelectorAll('.push-card').length).toBe(1);
     (document.querySelector('.push-start') as HTMLButtonElement).click();
+    expect(onOpenBrowser).toHaveBeenCalledWith(itemA);
+    (document.querySelector('.push-reader') as HTMLButtonElement).click();
     expect(onOpenArticle).toHaveBeenCalledWith('article-a');
   });
 

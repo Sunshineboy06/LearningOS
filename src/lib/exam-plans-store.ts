@@ -16,6 +16,7 @@ import {
   OUTLINE_MATERIAL_SOURCE,
   OUTLINE_REPAIR_PROMPT,
   repairOutlineText,
+  sanitizeOutlinePromptText,
   type OutlineMaterialInput
 } from './exam-outline';
 import type { ArticleSummary, Block, NoteSource } from './types';
@@ -135,20 +136,6 @@ export async function collectExamScope(planId: string): Promise<ExamScope> {
 }
 
 const OUTLINE_MATERIALS_KEY = 'exam-outline-materials-v1';
-const OUTLINE_STYLE_KEY = 'exam-outline-style-v2';
-
-async function getOutlineStyleReference(): Promise<string | undefined> {
-  try {
-    const row = await db.metadata.get(OUTLINE_STYLE_KEY);
-    return row?.value?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function saveOutlineStyleReference(markdown: string): Promise<void> {
-  await db.metadata.put({ key: OUTLINE_STYLE_KEY, value: markdown.slice(0, 12000) });
-}
 
 async function readOutlineMaterialMap(): Promise<Record<string, string>> {
   try {
@@ -218,7 +205,7 @@ function materialTextForAi(blocks: Block[]): string {
               : block.type === 'li' ? '- '
                 : block.type === 'quote' ? '> '
                   : '';
-      return `${prefix}${block.text.trim()}`;
+      return `${prefix}${sanitizeOutlinePromptText(block.text.trim())}`;
     })
     .filter((line) => line.trim())
     .join('\n');
@@ -246,22 +233,22 @@ function outlineAiInput(
 
   const recordLines: string[] = [];
   if (scope.weakPoints.length) {
-    recordLines.push(`- 薄弱知识点：${scope.weakPoints.slice(0, 5).map((point) => point.name).join('、')}`);
+    recordLines.push(`- 薄弱知识点：${scope.weakPoints.slice(0, 5).map((point) => sanitizeOutlinePromptText(point.name)).join('、')}`);
   }
   const openMarks = scope.marks.filter((mark) => !mark.resolved);
   if (openMarks.length) {
-    recordLines.push(`- 课堂标记：${openMarks.slice(0, 4).map((mark) => mark.text).join('；')}`);
+    recordLines.push(`- 课堂标记：${openMarks.slice(0, 4).map((mark) => sanitizeOutlinePromptText(mark.text)).join('；')}`);
   }
   const openInquiries = scope.inquiries.filter((inquiry) => inquiry.status === 'open');
   if (openInquiries.length) {
-    recordLines.push(`- 待验证问题：${openInquiries.slice(0, 4).map((inquiry) => inquiry.text).join('；')}`);
+    recordLines.push(`- 待验证问题：${openInquiries.slice(0, 4).map((inquiry) => sanitizeOutlinePromptText(inquiry.text)).join('；')}`);
   }
   if (scope.wrongQuestions.length) recordLines.push(`- 未掌握错题：${scope.wrongQuestions.length} 道`);
   if (recordLines.length) parts.push(`## 已有学习记录\n${recordLines.join('\n')}`);
 
   let remaining = 18000;
   const add = (heading: string, raw: string | undefined, maxChars = 2400) => {
-    const text = raw?.trim();
+    const text = sanitizeOutlinePromptText(raw?.trim() ?? '');
     if (!text || remaining <= 0) return;
     const piece = text.slice(0, Math.min(maxChars, remaining));
     remaining -= piece.length;
@@ -269,20 +256,20 @@ function outlineAiInput(
   };
   const seen = new Set<string>();
   for (const lesson of scope.lessons) {
-    const notes = lesson.notesMarkdown?.trim();
+    const notes = sanitizeOutlinePromptText(lesson.notesMarkdown?.trim() ?? '');
     const marks = scope.marks.filter((mark) => mark.lessonId === lesson.id && !mark.resolved);
     const inquiries = scope.inquiries.filter((inquiry) => inquiry.lessonId === lesson.id && inquiry.status === 'open');
     const extra = [
       notes || '',
-      marks.length ? `课堂标记：${marks.slice(0, 4).map((mark) => mark.text).join('；')}` : '',
-      inquiries.length ? `待验证问题：${inquiries.slice(0, 4).map((inquiry) => inquiry.text).join('；')}` : ''
+      marks.length ? `课堂标记：${marks.slice(0, 4).map((mark) => sanitizeOutlinePromptText(mark.text)).join('；')}` : '',
+      inquiries.length ? `待验证问题：${inquiries.slice(0, 4).map((inquiry) => sanitizeOutlinePromptText(inquiry.text)).join('；')}` : ''
     ].filter(Boolean).join('\n\n');
     if (!extra || seen.has(extra)) continue;
     seen.add(extra);
     add(`## 课堂笔记 · ${lesson.title}`, extra);
   }
   for (const note of scope.notes) {
-    const text = note.markdown?.trim();
+    const text = sanitizeOutlinePromptText(note.markdown?.trim() ?? '');
     if (!text || seen.has(text)) continue;
     seen.add(text);
     add(`## 知识笔记 · ${note.title}`, text);
@@ -425,15 +412,19 @@ async function generateSheet(
     if (revision?.baseId && !base) throw new Error('当前考点版本已不可用，请重新打开考点梳理。');
     let markdown = local.markdown;
     if (origin === 'ai') {
-      const styleReference = previousOutline || revision ? undefined : await getOutlineStyleReference();
-      const prompt = buildOutlinePrompt({ conversational: !!revision, previous: previousOutline?.markdown, styleReference });
+      const prompt = buildOutlinePrompt({ conversational: !!revision, previous: previousOutline?.markdown });
+      const revisionText = revision ? `${revision.brief}\n${revision.request}` : '';
+      const repairTask = Boolean(revision) && /乱码|乱字符|编码|排版|版式|格式|错乱|字体|公式|表格|修复|修正|校正|校对|纠正|美化/.test(revisionText);
+      const effectivePrompt = repairTask
+        ? prompt + '\n本轮用户要求修复排版或乱码：请以编辑底稿为基础完整输出修复后的全文，彻底消除所有替换符、编码错误和异常字符，按上下文补全为规范中文；不要照抄原始资料中的乱码，也不要改变用户没有要求改动的正常内容。'
+        : prompt;
       let input = outlineAiInput(plan, courseNames, scope, outlineMaterials);
       if (revision) {
         input += '\n\n' + JSON.stringify({
-          编辑底稿: base?.markdown ?? '', 伴学整理的需求: revision.brief, 用户本轮原话: revision.request
+          编辑底稿: sanitizeOutlinePromptText(base?.markdown ?? ''), 伴学整理的需求: revision.brief, 用户本轮原话: revision.request
         });
       }
-      const result = await askLong('strong', 'exam_prep', prompt, input, {
+      const result = await askLong('strong', 'exam_prep', effectivePrompt, input, {
         signal: opts.signal,
         onDelta: opts.onDelta,
         ...(aiSpaceId ? { spaceId: aiSpaceId } : {})
@@ -512,7 +503,6 @@ async function generateSheet(
       }
       opts.signal?.throwIfAborted();
     });
-    if (origin === 'ai' && !revision) await saveOutlineStyleReference(markdown).catch(() => {});
     changed.emit();
     return sheet;
   }

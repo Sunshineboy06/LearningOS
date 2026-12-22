@@ -1268,9 +1268,8 @@ export async function sendChatMessageStream(
     const { runBoundIceTurn } = await import('./ice/turn');
     const { getIcePageContext } = await import('./ice/context');
     const pageContext = params.ice.context ?? getIcePageContext();
-    // Explicit scope, including [], takes precedence over inferred host context.
-    const scope = params.ice.allowedSpaceIds ?? (plan && !plan.deletedAt && plan.spaceIds.length
-      ? plan.spaceIds : spaceId ? [spaceId] : undefined);
+    // Explicit scope, including [], takes precedence; omitted means the whole Learning OS sandbox.
+    const scope = params.ice.allowedSpaceIds;
     const outlineCourses = pool && plan && !plan.deletedAt ? await db.spaces.bulkGet(plan.spaceIds) : [];
     let streamed = '';
     const out = await runBoundIceTurn({

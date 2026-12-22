@@ -7,6 +7,7 @@
   import ReviewView from './ReviewView.svelte';
   import { cleanMeaning, phoneticText, shapeEntry } from '../components/english/dictionary/senses';
   import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
+  import TransitionPanel from '../components/motion/TransitionPanel.svelte';
   import { openWordInCoach } from '../components/english/coach/handoff';
   import {
     addVocabBook,
@@ -552,6 +553,7 @@
     >我的词书</button>
   </div>
 
+  <TransitionPanel panelKey={tab} label="背单词内容">
   {#if tab === 'review'}
     <ReviewView {onOpenArticle} {onGoLibrary} {onReviewed} />
   {:else if loading}
@@ -1052,6 +1054,7 @@
       {/if}
     </section>
   {/if}
+  </TransitionPanel>
 </div>
 
 <style>

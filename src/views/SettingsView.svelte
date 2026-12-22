@@ -1024,69 +1024,7 @@
       </section>
     {/if}
 
-    <!-- Offline & Install Section -->
-    <section class="tile-card settings-card" aria-labelledby="offline-heading">
-      <div class="section-head">
-        <h2 id="offline-heading" class="section-title">离线与安装</h2>
-        <p class="section-desc">
-          安装后可以像应用一样从桌面打开；断网时已导入的文章、查词、复习和统计都能照常使用，AI 释义、翻译和网页导入需要联网。
-        </p>
-      </div>
-
-      {#if !offline.supported}
-        <p class="offline-line">当前打开方式不支持离线（需要通过 https 或本机地址打开正式构建版本）。</p>
-      {:else}
-        <ul class="offline-status">
-          <li>
-            <span class="offline-dot" class:is-on={offline.ready}></span>
-            应用离线缓存：{offline.ready ? '已就绪' : '准备中…'}
-          </li>
-          <li>
-            <span class="offline-dot" class:is-on={offline.dictCached >= offline.dictTotal}></span>
-            离线词典：{offline.dictCached >= offline.dictTotal
-              ? '已全部下载（约 6.5 MB）'
-              : `${offline.dictCached} / ${offline.dictTotal} 部分（${dictPct}%）`}
-          </li>
-          <li>
-            <span class="offline-dot" class:is-on={offline.installed}></span>
-            {offline.installed ? '正在以已安装的应用运行' : '尚未安装到桌面'}
-          </li>
-        </ul>
-
-        {#if offline.dictCached < offline.dictTotal}
-          <div class="offline-progress" aria-hidden="true"><i style:width="{dictPct}%"></i></div>
-        {/if}
-
-        <div class="offline-actions">
-          {#if offline.dictCached < offline.dictTotal}
-            <button
-              type="button"
-              class="btn btn-primary"
-              disabled={offline.dictDownloading || !offline.online}
-              onclick={() => void downloadDictionary()}
-            ><Icon name="words" size={16} />
-              {offline.dictDownloading ? '正在下载词典…' : '下载离线词典'}
-            </button>
-          {/if}
-          {#if offline.canInstall && !offline.installed}
-            <button type="button" class="btn btn-primary" onclick={handleInstall}><Icon name="pin" size={16} />安装到桌面</button>
-          {:else if !offline.installed}
-            <p class="offline-line">
-              如果没有看到安装按钮：在浏览器地址栏右侧点「安装」图标，或在浏览器菜单里选「安装 Learning OS」。
-            </p>
-          {/if}
-        </div>
-
-        {#if offline.dictError}
-          <div class="alert alert-error" role="alert">{offline.dictError}</div>
-        {/if}
-        {#if installMessage}
-          <div class="alert alert-success" role="status">{installMessage}</div>
-        {/if}
-      {/if}
-    </section>
-    <p class="privacy-note"><a href="#/privacy">隐私说明</a></p>
-  </div>
+    </div>
   <div class="sections" hidden={active !== 'reading'}>
     <VoiceSettingsCard />
     <section class="tile-card settings-card" aria-labelledby="companion-default-heading">
@@ -1645,6 +1583,87 @@
   </div>
   <div class="sections" id="local-section" hidden={active !== 'backup'}>
     <LocalModelsCard />
+    <!-- Offline & Install Section -->
+    <section class="tile-card settings-card" aria-labelledby="offline-heading">
+      <div class="section-head">
+        <h2 id="offline-heading" class="section-title">离线与安装</h2>
+        <p class="section-desc">
+          {#if desktopApp}
+            桌面版已内置界面与离线词典；断网时已导入的文章、查词、复习和统计都能照常使用，AI 释义、翻译和网页导入需要联网。
+          {:else}
+            安装后可以像应用一样从桌面打开；断网时已导入的文章、查词、复习和统计都能照常使用，AI 释义、翻译和网页导入需要联网。
+          {/if}
+        </p>
+      </div>
+
+      {#if desktopApp}
+        <ul class="offline-status">
+          <li>
+            <span class="offline-dot is-on"></span>
+            应用离线资源：已内置
+          </li>
+          <li>
+            <span class="offline-dot is-on"></span>
+            离线词典：已内置，无需下载（约 6.5 MB）
+          </li>
+          <li>
+            <span class="offline-dot is-on"></span>
+            正在以桌面应用运行
+          </li>
+        </ul>
+      {:else if !offline.supported}
+        <p class="offline-line">当前打开方式不支持离线（需要通过 https 或本机地址打开正式构建版本）。</p>
+      {:else}
+        <ul class="offline-status">
+          <li>
+            <span class="offline-dot" class:is-on={offline.ready}></span>
+            应用离线缓存：{offline.ready ? '已就绪' : '准备中…'}
+          </li>
+          <li>
+            <span class="offline-dot" class:is-on={offline.dictCached >= offline.dictTotal}></span>
+            离线词典：{offline.dictCached >= offline.dictTotal
+              ? '已全部下载（约 6.5 MB）'
+              : `${offline.dictCached} / ${offline.dictTotal} 部分（${dictPct}%）`}
+          </li>
+          <li>
+            <span class="offline-dot" class:is-on={offline.installed}></span>
+            {offline.installed ? '正在以已安装的应用运行' : '尚未安装到桌面'}
+          </li>
+        </ul>
+
+        {#if offline.dictCached < offline.dictTotal}
+          <div class="offline-progress" aria-hidden="true"><i style:width="{dictPct}%"></i></div>
+        {/if}
+
+        <div class="offline-actions">
+          {#if offline.dictCached < offline.dictTotal}
+            <button
+              type="button"
+              class="btn btn-primary"
+              disabled={offline.dictDownloading || !offline.online}
+              onclick={() => void downloadDictionary()}
+            ><Icon name="words" size={16} />
+              {offline.dictDownloading ? '正在下载词典…' : '下载离线词典'}
+            </button>
+          {/if}
+          {#if offline.canInstall && !offline.installed}
+            <button type="button" class="btn btn-primary" onclick={handleInstall}><Icon name="pin" size={16} />安装到桌面</button>
+          {:else if !offline.installed}
+            <p class="offline-line">
+              如果没有看到安装按钮：在浏览器地址栏右侧点「安装」图标，或在浏览器菜单里选「安装 Learning OS」。
+            </p>
+          {/if}
+        </div>
+
+        {#if offline.dictError}
+          <div class="alert alert-error" role="alert">{offline.dictError}</div>
+        {/if}
+        {#if installMessage}
+          <div class="alert alert-success" role="status">{installMessage}</div>
+        {/if}
+      {/if}
+    </section>
+    <p class="privacy-note"><a href="#/privacy">隐私说明</a></p>
   </div>
   <div class="sections" hidden={active !== 'backup'}>
     <DataBackendCard />

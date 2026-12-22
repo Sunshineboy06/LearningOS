@@ -16,6 +16,9 @@
     type WeeklyReport
   } from '../lib';
   import Icon from '../components/Icon.svelte';
+  import CountUp from '../components/motion/CountUp.svelte';
+  import InView from '../components/motion/InView.svelte';
+  import TextShimmer from '../components/motion/TextShimmer.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
@@ -416,21 +419,26 @@
   {/if}
 
   {#if loading && !overview}
-    <div class="tile-card loading-box" role="status">正在统计近 {windowDays} 天学习数据…</div>
+    <div class="tile-card loading-box"><TextShimmer text={`正在统计近 ${windowDays} 天学习数据…`} /></div>
   {:else if overview}
     {#if part === 'all'}
     <!-- Top KPI cards -->
     <section class="kpi-grid" aria-label="核心学情指标">
       <article class="kpi-card">
         <span class="kpi-label">活跃课程</span>
-        <strong class="kpi-value">{overview.bySpace.length}</strong>
+        <strong class="kpi-value"><CountUp value={overview.bySpace.length} label={`活跃课程 ${overview.bySpace.length}`} /></strong>
         <span class="kpi-sub">近 {windowDays} 天活跃 {overview.activeDays} 天</span>
       </article>
 
       <article class="kpi-card">
         <span class="kpi-label">平均掌握度</span>
         <strong class="kpi-value tone-{masteryTone(overview.averageMastery)}">
-          {overview.averageMastery}%
+          <CountUp
+            value={overview.averageMastery}
+            decimals={Number.isInteger(overview.averageMastery) ? 0 : 1}
+            suffix="%"
+            label={`平均掌握度 ${overview.averageMastery}%`}
+          />
         </strong>
         <span class="kpi-sub">覆盖全部有效知识点</span>
       </article>
@@ -438,20 +446,29 @@
       <article class="kpi-card">
         <span class="kpi-label">练习正确率</span>
         <strong class="kpi-value">
-          {overview.examsCompleted > 0 ? `${overview.averageExamAccuracy}%` : '—'}
+          {#if overview.examsCompleted > 0}
+            <CountUp
+              value={overview.averageExamAccuracy}
+              decimals={Number.isInteger(overview.averageExamAccuracy) ? 0 : 1}
+              suffix="%"
+              label={`练习正确率 ${overview.averageExamAccuracy}%`}
+            />
+          {:else}
+            —
+          {/if}
         </strong>
         <span class="kpi-sub">周期完成 {overview.examsCompleted} 场测验</span>
       </article>
 
       <article class="kpi-card">
         <span class="kpi-label">待复习总数</span>
-        <strong class="kpi-value" class:is-warn={dueTotal > 0}>{dueTotal}</strong>
+        <strong class="kpi-value" class:is-warn={dueTotal > 0}><CountUp value={dueTotal} label={`待复习总数 ${dueTotal}`} /></strong>
         <span class="kpi-sub">闪卡 {overview.flashcardsDue} · 生词 {overview.wordsDue}</span>
       </article>
 
       <article class="kpi-card">
         <span class="kpi-label">未解决错题</span>
-        <strong class="kpi-value" class:is-danger={unresolvedWrongs > 0}>{unresolvedWrongs}</strong>
+        <strong class="kpi-value" class:is-danger={unresolvedWrongs > 0}><CountUp value={unresolvedWrongs} label={`未解决错题 ${unresolvedWrongs}`} /></strong>
         <span class="kpi-sub">
           待攻克 {overview.wrongDistribution.open} · 复习中 {overview.wrongDistribution.reviewing}
         </span>
@@ -465,7 +482,7 @@
 
       <article class="kpi-card">
         <span class="kpi-label">连续学习</span>
-        <strong class="kpi-value is-accent">{overview.streakDays} 天</strong>
+        <strong class="kpi-value is-accent"><CountUp value={overview.streakDays} suffix=" 天" label={`连续学习 ${overview.streakDays} 天`} /></strong>
         <span class="kpi-sub">资料 {overview.materialsCount} 份 · 摘录 {overview.capturesCount} 条</span>
       </article>
     </section>
@@ -473,6 +490,7 @@
 
     {#if showGrowth}
     <!-- Dual-axis SVG trend chart -->
+    <InView label="每日学习与正确率趋势">
     <section class="tile-card section-card" aria-labelledby="trend-heading">
       <div class="card-head">
         <div>
@@ -608,6 +626,7 @@
         {/if}
       </div>
     </section>
+    </InView>
 
     <!-- Two-column middle row: Spaces mastery & Wrong question distribution -->
     <div class="two-col" class:is-single={part !== 'all'}>
@@ -879,6 +898,7 @@
 
     {#if showGrowth}
     <!-- One-click Weekly Report generator -->
+    <InView label="一键生成学习周报">
     <section class="tile-card section-card report-card" aria-labelledby="report-heading">
       <div class="card-head">
         <div>
@@ -976,6 +996,7 @@
         </div>
       {/if}
     </section>
+    </InView>
     {/if}
   {/if}
 </div>

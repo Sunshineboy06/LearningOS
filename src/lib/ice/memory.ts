@@ -216,7 +216,7 @@ export async function recordIceActivity(sourceId: string, mode: 'ice' | 'coach',
   });
 }
 
-export async function memoryTool(name: string, a: Record<string, string>, allowed: string[]): Promise<IceToolResult> {
+export async function memoryTool(name: string, a: Record<string, string>, allowed?: string[]): Promise<IceToolResult> {
   if (!isMemoryEnabled()) return fail('denied', '记忆功能已关闭');
   if (a.content && !clean(a.content)) return fail('denied', '不能收录敏感信息');
   const rows = (await listMemories(a.spaceId ?? null, 'confirmed')).filter(m => clean(m.content));
@@ -228,7 +228,7 @@ export async function memoryTool(name: string, a: Record<string, string>, allowe
     const data = await load();
     const item = data.conflicts.find(x => x.id === a.conflictId);
     const c = data.candidates.find(x => x.id === item?.candidateMemoryId);
-    if (!c || (c.spaceId && !allowed.includes(c.spaceId))) return fail('denied', '冲突不在授权范围');
+    if (!c || (c.spaceId && allowed && !allowed.includes(c.spaceId))) return fail('denied', '冲突不在授权范围');
     return { ok: true, data: await resolveIceMemoryConflict(a.conflictId, a.resolution as NonNullable<IceMemoryConflict['resolution']>, a.content) };
   }
   if (name === 'memory.create') return { ok: true, data: await createMemory({ spaceId: a.spaceId, category: a.category as MemoryCategory, content: a.content, status: 'candidate', sourceType: 'ai' }) };

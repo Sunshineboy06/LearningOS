@@ -1,16 +1,42 @@
-import type { BookshelfProgress, BookshelfSettings, BookshelfDaily, BookshelfItem, ReadingNamespace, ArticleSummary } from '../types';
+import type { BookshelfProgress, BookshelfSettings, BookshelfDaily, BookshelfItem, ReadingNamespace, ArticleSummary, NewArticle } from '../types';
 import { createArticle, listArticles, getArticle } from '../articles';
 import { formatLocalDate } from '../planner';
 import { db } from '../db';
+import { isDesktopShell } from '../desktop-env';
+import { request, token } from '../storage/api';
 
 const settingsKey = 'ice.bookshelf.settings.v1';
 const statusKey = 'ice.bookshelf.status.v1';
 const today = () => formatLocalDate(new Date());
-const defaults: BookshelfSettings = { enabled: false, sources: [], dailyLimit: 3 };
+
+// Public reading feeds and sites. Feeds are parsed by entry; regular sites are crawled for their
+// newest same-site article links. Fetched only when the daily push checks for today.
+export const DEFAULT_BOOKSHELF_SOURCES = [
+  'https://www.ruanyifeng.com/blog/atom.xml',
+  'https://language.chinadaily.com.cn/',
+  'https://theconversation.com/global/articles.atom',
+  'https://sspai.com/feed',
+  'https://www.solidot.org/index.rss'
+];
+
+const LEGACY_DEFAULT_BOOKSHELF_SOURCES = [
+  'https://www.ruanyifeng.com/blog/',
+  'https://language.chinadaily.com.cn/',
+  'https://theconversation.com/global',
+  'https://sspai.com/',
+  'https://www.21voa.com/'
+];
+
+const defaults: BookshelfSettings = {
+  enabled: true,
+  sources: [...DEFAULT_BOOKSHELF_SOURCES],
+  dailyLimit: 3
+};
 
 // Browser fetch does not expose resolved addresses. Reject literals, local suffixes
 // and common wildcard DNS aliases both on configuration and on every refresh.
 function publicHostname(host: string) {
+  host = host.toLowerCase();
   if (host.length > 253 || !/\.[a-z]{2,}$/.test(host)) return false;
   const labels = host.split('.');
   if (labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
@@ -29,9 +55,54 @@ function normalize(value: string) {
   url.hash = '';
   return url.href;
 }
+
+// Article/feed entry links discovered inside a source may carry query strings (common on news
+// sites), but still stay public HTTPS/HTTP and credential-free. Used only for discovered entries.
+function normalizeArticleUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
+    if (!publicHostname(url.hostname) || url.href.length > 2048) return null;
+    url.hash = '';
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function sameRequestedUrl(a: string, b: string) {
+  try {
+    const left = new URL(a);
+    const right = new URL(b);
+    left.hash = '';
+    right.hash = '';
+    return left.href === right.href;
+  } catch {
+    return false;
+  }
+}
+
 export async function getBookshelfSettings(): Promise<BookshelfSettings> {
   const row = await db.metadata.get(settingsKey);
-  return row?.value ? JSON.parse(row.value) : structuredClone(defaults);
+  if (!row?.value) return structuredClone(defaults);
+  try {
+    const stored = JSON.parse(row.value) as Partial<BookshelfSettings>;
+    const sources = Array.isArray(stored.sources) ? stored.sources.filter((s): s is string => typeof s === 'string') : [];
+    const legacyDefaults = sources.length === LEGACY_DEFAULT_BOOKSHELF_SOURCES.length &&
+      LEGACY_DEFAULT_BOOKSHELF_SOURCES.every(source => sources.includes(source));
+    const next: BookshelfSettings = {
+      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
+      dailyLimit: Number.isInteger(stored.dailyLimit) ? Number(stored.dailyLimit) : 3,
+      sources: legacyDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (sources.length ? sources : [...DEFAULT_BOOKSHELF_SOURCES])
+    };
+    if (legacyDefaults) {
+      await db.metadata.put({ key: settingsKey, value: JSON.stringify(next) });
+      await db.metadata.delete(statusKey);
+    }
+    return next;
+  } catch {
+    return structuredClone(defaults);
+  }
 }
 export async function setBookshelfSettings(settings: BookshelfSettings) {
   if (typeof settings.enabled !== 'boolean' || !Number.isInteger(settings.dailyLimit) || settings.dailyLimit < 1 ||
@@ -70,9 +141,12 @@ export async function getBookshelfDaily(): Promise<BookshelfDaily> {
   const status: { lastPushDate?: string; errors: string[]; } = row?.value ? JSON.parse(row.value) : { errors: [] };
   const saved = preferences('saved').items;
   const dismissed = preferences('dismissed').items;
+  const legacyHomepageUrls = new Set(LEGACY_DEFAULT_BOOKSHELF_SOURCES);
   return {
     date, enabled: settings.enabled, lastPushDate: status.lastPushDate, errors: status.lastPushDate === date ? status.errors : [],
-    items: articles.flatMap(a => a.dailyPush?.date === date && !dismissed.has(a.dailyPush.contentHash) ? [{ ...a.dailyPush, articleId: a.id, saved: saved.has(a.dailyPush.contentHash) }] : [])
+    items: articles.flatMap(a => a.dailyPush?.date === date && !dismissed.has(a.dailyPush.contentHash) &&
+      !legacyHomepageUrls.has(a.dailyPush.url)
+      ? [{ ...a.dailyPush, articleId: a.id, saved: saved.has(a.dailyPush.contentHash) }] : [])
   };
 }
 async function hash(text: string) {
@@ -80,15 +154,38 @@ async function hash(text: string) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), v => v.toString(16).padStart(2, '0')).join('');
 }
 
-// Only the exact configured page. No credentials, redirects, linked assets or scripts.
+// Only the exact configured page (or an article link discovered on it). No credentials,
+// redirects, linked assets or scripts.
 async function fetchPage(url: string, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(15000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  if (typeof window !== 'undefined' && (isDesktopShell() || token())) {
+    // The desktop WebView keeps CSP local-only; route this user-configured fetch through the
+    // authenticated local data service with strict single-page (no redirect) semantics.
+    const response = await request('/web-import', {
+      method: 'POST',
+      body: JSON.stringify({ url, strict: true }),
+      signal: combined
+    });
+    if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+      throw new Error('页面不可读');
+    }
+    const page = (await response.json()) as { url?: unknown; html?: unknown };
+    if (typeof page.url !== 'string' || typeof page.html !== 'string') throw new Error('页面不可读');
+    if (!sameRequestedUrl(page.url, url)) throw new Error('页面不可读');
+    if (new TextEncoder().encode(page.html).byteLength > 2 * 1024 * 1024) throw new Error('页面过大');
+    return page.html;
+  }
   const response = await fetch(url, {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'text/html' }
+    signal: combined,
+    redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { Accept: 'text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,text/xml;q=0.9,*/*;q=0.5' }
   });
-  if (!response.ok || response.redirected || (response.url && response.url !== url) || !response.body ||
-    !response.headers.get('content-type')?.toLowerCase().startsWith('text/html')) throw new Error('页面不可读');
+  const type = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!response.ok || response.redirected || (response.url && !sameRequestedUrl(response.url, url)) || !response.body ||
+    !(type.startsWith('text/html') || type.includes('xml') || type.includes('rss') || type.includes('atom') || type.startsWith('text/plain'))) {
+    throw new Error('页面不可读');
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let size = 0, html = '';
@@ -103,6 +200,189 @@ async function fetchPage(url: string, signal?: AbortSignal) {
     return html + decoder.decode();
   } finally { await reader.cancel().catch(() => { }); }
 }
+
+interface PushCandidate {
+  url: string;
+  title: string;
+  summary: string;
+  publishedAt?: string;
+  /** Already-fetched HTML when the configured source itself is the article. */
+  html?: string;
+}
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
+function cleanText(text: string): string {
+  const withoutTags = text.replace(/<[^>]+>/g, ' ');
+  // Some feeds double-encode HTML inside CDATA (`&lt;p&gt;...`); strip again after decoding.
+  return decodeEntities(withoutTags).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function cdataText(text: string): string {
+  const trimmed = text.trim();
+  const cdata = /^<!\[CDATA\[([\s\S]*?)\]\]>$/.exec(trimmed);
+  return cdata ? cdata[1] : trimmed;
+}
+
+function tagText(block: string, names: string[]): string {
+  for (const name of names) {
+    const match = new RegExp('<(' + name.replace(':', '\\:') + ')(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name.replace(':', '\\:') + '>', 'i').exec(block);
+    if (match) return cdataText(match[2]);
+  }
+  return '';
+}
+
+function feedLink(block: string): string {
+  let preferred = '';
+  let fallback = '';
+  for (const match of block.matchAll(/<link\b([^>]*?)(?:\/>|>([\s\S]*?)<\/link>)/gi)) {
+    const attrs = match[1] ?? '';
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1];
+    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1]?.toLowerCase() ?? '';
+    if (href) {
+      const value = decodeEntities(href.trim());
+      if (rel === 'alternate' && !preferred) preferred = value;
+      else if (rel !== 'self' && rel !== 'enclosure' && rel !== 'replies' && !fallback) fallback = value;
+    } else if (match[2] && !fallback) {
+      fallback = cleanText(match[2]);
+    }
+  }
+  if (!preferred && !fallback) {
+    const guid = cleanText(tagText(block, ['guid', 'id']));
+    if (/^https?:\/\//i.test(guid)) fallback = guid;
+  }
+  return preferred || fallback;
+}
+
+export function looksLikeFeedDocument(text: string): boolean {
+  const head = text.slice(0, 4096).trimStart();
+  return /^<\?xml\b/i.test(head) || /<(?:rss|feed|rdf:RDF)\b/i.test(head);
+}
+
+export function parseFeedCandidates(xml: string, feedUrl: string): PushCandidate[] {
+  const out: PushCandidate[] = [];
+  const seen = new Set<string>();
+  for (const match of xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const block = match[2];
+    const link = feedLink(block);
+    if (!link) continue;
+    let resolved: string | null = null;
+    try { resolved = normalizeArticleUrl(new URL(link, feedUrl).href); } catch { /* ignore invalid link */ }
+    if (!resolved || seen.has(resolved)) continue;
+    seen.add(resolved);
+    const rawTitle = cleanText(tagText(block, ['title', 'media:title']));
+    const rawSummary = cleanText(tagText(block, ['description', 'summary', 'content:encoded', 'content']))
+      .replace(/\s*(?:查看全文|阅读全文|Read more)\s*$/i, '');
+    const published = cleanText(tagText(block, ['pubDate', 'published', 'updated', 'dc:date']));
+    out.push({
+      url: resolved,
+      title: rawTitle.slice(0, 200),
+      summary: rawSummary.slice(0, 260),
+      ...(published ? { publishedAt: published } : {})
+    });
+    if (out.length >= 16) break;
+  }
+  return out;
+}
+
+function hostKey(value: string): string {
+  try { return new URL(value).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; }
+}
+
+function sameSite(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
+}
+
+const SKIP_LINK_PATH = /\/(?:tag|tags|category|categories|author|authors|about|contact|privacy|terms|login|signin|signup|register|search|rss|feed|subscribe|download|app|apps|user|member|account|advertise|help|faq)(?:\/|$)/i;
+const SKIP_LINK_EXT = /\.(?:css|js|mjs|json|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf|eot|zip|rar|7z|mp3|mp4|webm|avi|mov|apk|exe|dmg|msi|xml|rss|atom|pdf)(?:$|\?)/i;
+const ARTICLE_LINK_HINT = /(?:\/a\/\d{6}\/\d{2}\/|\/article|\/articles|\/post|\/posts|\/story|\/news|\/blog\/\d{4}|\/\d{4}\/\d{1,2}\/\d{1,2}|\d{4,})/i;
+
+export function extractHtmlCandidates(html: string, pageUrl: string): PushCandidate[] {
+  if (typeof DOMParser === 'undefined') return [];
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const baseHref = doc.querySelector('base[href]')?.getAttribute('href') || pageUrl;
+  let base = baseHref;
+  try { base = new URL(baseHref, pageUrl).href; } catch { /* keep page url */ }
+  const titleOfPage = cleanText(doc.querySelector('title')?.textContent ?? '') || cleanText(doc.querySelector('h1')?.textContent ?? '');
+  const description = (doc.querySelector('meta[name="description"]')?.getAttribute('content') ??
+    doc.querySelector('meta[property="og:description"]')?.getAttribute('content') ?? '').trim();
+  const ogType = doc.querySelector('meta[property="og:type"]')?.getAttribute('content')?.toLowerCase() ?? '';
+  const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href') || pageUrl;
+  // A configured article page (or fixture) should keep itself as the first candidate.
+  const selfCandidate = ogType === 'article' || Boolean(doc.querySelector('article')) || /\/(?:a\/\d{6}\/\d{2}\/|p\/|post\/|article\/).+/i.test(new URL(canonical).pathname)
+    ? { url: normalizeArticleUrl(pageUrl) ?? pageUrl, title: titleOfPage.slice(0, 200), summary: cleanText(description).slice(0, 260), html }
+    : null;
+
+  const scored: Array<{ candidate: PushCandidate; score: number; order: number }> = [];
+  const pageHost = hostKey(pageUrl);
+  const seen = new Set<string>();
+  let order = 0;
+  for (const anchor of doc.querySelectorAll('a[href]')) {
+    const rawHref = anchor.getAttribute('href')?.trim() ?? '';
+    if (!rawHref || /^(?:#|javascript:|mailto:|tel:)/i.test(rawHref)) continue;
+    let url: URL;
+    try { url = new URL(rawHref, base); } catch { continue; }
+    if (!['http:', 'https:'].includes(url.protocol)) continue;
+    const resolved = normalizeArticleUrl(url.href);
+    if (!resolved) continue;
+    if (!sameSite(hostKey(resolved), pageHost)) continue;
+    url = new URL(resolved);
+    const path = url.pathname;
+    if (path === '/' || path === '') continue;
+    if (SKIP_LINK_PATH.test(path) || SKIP_LINK_EXT.test(path)) continue;
+    if (sameRequestedUrl(resolved, pageUrl) || sameRequestedUrl(resolved, canonical)) continue;
+    if (seen.has(resolved)) continue;
+    const label = cleanText(anchor.textContent ?? '') || cleanText(anchor.getAttribute('title') ?? '') || cleanText(anchor.getAttribute('aria-label') ?? '');
+    if (!label || label.length < 3) continue;
+    if (/^(?:首页|主页|更多|登录|注册|关于|订阅|下载|搜索|标签|分类|上一篇|下一篇|返回|English|中文|APP|客户端|Home|More|Login|Sign in|Sign up)$/i.test(label)) continue;
+    let score = 0;
+    if (ARTICLE_LINK_HINT.test(path)) score += 4;
+    if (/\.(?:html?|shtml)$/i.test(path)) score += 3;
+    if (label.length >= 8) score += 2;
+    else if (label.length >= 5) score += 1;
+    if (/\d{4,}/.test(path + url.search)) score += 2;
+    if (url.search) score -= 1;
+    if (anchor.closest('nav, header, footer, aside')) score -= 2;
+    if (score <= 0) continue;
+    seen.add(resolved);
+    scored.push({
+      score,
+      order: order++,
+      candidate: { url: resolved, title: label.slice(0, 200), summary: '' }
+    });
+  }
+  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  const links = scored.slice(0, 12).map(item => item.candidate);
+  return [...(selfCandidate ? [selfCandidate] : []), ...links];
+}
+
+async function loadSourceCandidates(source: string, signal?: AbortSignal): Promise<PushCandidate[]> {
+  const target = normalize(source);
+  const html = await fetchPage(target, signal);
+  const candidates = looksLikeFeedDocument(html)
+    ? parseFeedCandidates(html, target)
+    : extractHtmlCandidates(html, target);
+  if (!candidates.length) throw new Error('empty');
+  return candidates;
+}
+
 let refreshing: Promise<BookshelfDaily> | undefined;
 const listeners = new Set<(e: BookshelfProgress) => void>();
 function report(event: BookshelfProgress) {
@@ -138,8 +418,11 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
   const urls = new Set<string>(), hashes = new Set<string>();
   let count = 0;
   for (const row of await listArticles()) {
-    if (row.dailyPush?.date === current.date) count++;
-    if (row.source) { try { urls.add(normalize(row.source)); } catch { /* non-web material */ } }
+    if (row.dailyPush?.date === current.date && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url)) count++;
+    if (row.source) {
+      const sourceUrl = normalizeArticleUrl(row.source);
+      if (sourceUrl) urls.add(sourceUrl);
+    }
     if (row.dailyPush) hashes.add(row.dailyPush.contentHash);
     else if (!row.spaceId && row.kind === 'web') {
       const full = await getArticle(row.id);
@@ -147,43 +430,116 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
     }
   }
 
-  for (const source of config.sources) {
-    if (target && source !== target) continue;
-    const progress = { index: config.sources.indexOf(source) + 1, total: config.sources.length, url: source };
-    signal?.throwIfAborted();
-    if (count >= config.dailyLimit) break;
-    const live = await getBookshelfSettings();
-    if (!live.enabled || !live.sources.includes(source)) break;
-    try {
-      const url = normalize(source);
-      if (urls.has(url)) continue;
-      report({ phase: 'fetch', ...progress });
-      const html = await fetchPage(url, signal);
-      signal?.throwIfAborted();
-      report({ phase: 'extract', ...progress });
-      const { extractHtml } = await import('../import/html');
-      const article = await extractHtml(html, url);
-      const text = article.blocks.map(b => b.text).join(' ');
-      const contentHash = await hash(text);
-      if (hashes.has(contentHash)) continue;
-      const stamp = html.match(/<meta[^>]+(?:article:published_time|datePublished)[^>]+content=["']([0-9:T.+Z-]+)["']/i)?.[1];
-      const push: Omit<BookshelfItem, 'articleId'> = {
-        namespace: 'reading', date: current.date, url, contentHash, title: article.title,
-        source: article.siteName || new URL(url).hostname, author: article.byline, summary: text.slice(0, 180),
-        minutes: Math.max(1, Math.ceil(text.length / 650)), publishedAt: stamp
-      };
-      const latest = await getBookshelfSettings();
-      if (!latest.enabled || !latest.sources.includes(source) || count >= latest.dailyLimit) break;
-      signal?.throwIfAborted();
-      report({ phase: 'save', ...progress });
-      await createArticle({ ...article, readingNamespace: 'reading', dailyPush: push });
-      urls.add(url);
-      hashes.add(contentHash);
-      count++;
-    } catch {
-      signal?.throwIfAborted();
-      report({ phase: 'failed', ...progress });
-      errors.push('来源 ' + (config.sources.indexOf(source) + 1) + ' 无法读取或提取正文，请检查来源和网络权限');
+  interface SourceState {
+    source: string;
+    index: number;
+    candidates: PushCandidate[] | null;
+    cursor: number;
+    failed: boolean;
+    exhausted: boolean;
+  }
+  const states: SourceState[] = config.sources
+    .filter(source => !target || source === target)
+    .map(source => ({
+      source,
+      index: config.sources.indexOf(source) + 1,
+      candidates: null,
+      cursor: 0,
+      failed: false,
+      exhausted: false
+    }));
+
+  let anyPending = true;
+  while (anyPending && count < config.dailyLimit) {
+    anyPending = false;
+    for (const state of states) {
+      const live = await getBookshelfSettings();
+      if (!live.enabled || !live.sources.includes(state.source)) break;
+      if (count >= live.dailyLimit) break;
+      if (state.failed || state.exhausted) continue;
+      const progress = { index: state.index, total: config.sources.length, url: state.source };
+      if (!state.candidates) {
+        try {
+          signal?.throwIfAborted();
+          report({ phase: 'fetch', ...progress });
+          state.candidates = await loadSourceCandidates(state.source, signal);
+        } catch {
+          signal?.throwIfAborted();
+          report({ phase: 'failed', ...progress });
+          state.failed = true;
+          errors.push('来源 ' + state.index + ' 无法读取或提取正文，请检查来源和网络权限');
+          continue;
+        }
+      }
+      if (!state.candidates.length) { state.exhausted = true; continue; }
+      if (state.cursor >= state.candidates.length) { state.exhausted = true; continue; }
+
+      while (state.cursor < state.candidates.length && count < live.dailyLimit) {
+        const candidate = state.candidates[state.cursor++];
+        const latest = await getBookshelfSettings();
+        if (!latest.enabled || !latest.sources.includes(state.source) || count >= latest.dailyLimit) break;
+        signal?.throwIfAborted();
+        if (urls.has(candidate.url)) continue;
+        try {
+          report({ phase: 'extract', ...progress });
+          let html = candidate.html;
+          if (!html) {
+            try { html = await fetchPage(candidate.url, signal); } catch { html = undefined; }
+          }
+          let article: NewArticle | null = null;
+          let text = '';
+          if (html) {
+            try {
+              const { extractHtml } = await import('../import/html');
+              const extracted = await extractHtml(html, candidate.url, candidate.title || undefined);
+              const extractedText = extracted.blocks.map(b => b.text).join(' ');
+              if (extracted.blocks.length && extractedText.trim()) {
+                article = extracted;
+                text = extractedText;
+              }
+            } catch { /* Fall back to the feed/listing entry so the original page stays readable in the browser window. */ }
+          }
+          if (!article) {
+            if (!candidate.title && !candidate.summary) continue;
+            const fallbackText = candidate.summary || candidate.title;
+            article = {
+              title: candidate.title || new URL(candidate.url).hostname.replace(/^www\./, ''),
+              kind: 'web',
+              source: candidate.url,
+              blocks: [{ type: 'p', text: fallbackText }]
+            };
+            text = fallbackText;
+          }
+          const contentHash = await hash(text || candidate.url);
+          if (hashes.has(contentHash)) { urls.add(candidate.url); continue; }
+          const latestBeforeSave = await getBookshelfSettings();
+          if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit) break;
+          signal?.throwIfAborted();
+          report({ phase: 'save', ...progress });
+          const stamp = candidate.publishedAt ||
+            html?.match(/<meta[^>]+(?:article:published_time|datePublished)[^>]+content=["']([0-9:T.+Z-]+)["']/i)?.[1];
+          const displayText = text || candidate.summary;
+          const push: Omit<BookshelfItem, 'articleId'> = {
+            namespace: 'reading', date: current.date, url: candidate.url, contentHash,
+            title: article.title,
+            source: article.siteName || new URL(candidate.url).hostname.replace(/^www\./, ''),
+            author: article.byline,
+            summary: displayText.slice(0, 180),
+            minutes: Math.max(1, Math.ceil(displayText.length / 650)),
+            ...(stamp ? { publishedAt: stamp } : {})
+          };
+          await createArticle({ ...article, source: article.source || candidate.url, readingNamespace: 'reading', dailyPush: push });
+          urls.add(candidate.url);
+          hashes.add(contentHash);
+          count++;
+          break;
+        } catch {
+          signal?.throwIfAborted();
+          urls.add(candidate.url);
+        }
+      }
+      if (state.cursor >= state.candidates.length) state.exhausted = true;
+      else anyPending = true;
     }
   }
   if (!target) await db.metadata.put({ key: statusKey, value: JSON.stringify({ lastPushDate: current.date, errors }) });

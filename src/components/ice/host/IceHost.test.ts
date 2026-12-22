@@ -7,6 +7,7 @@ import {
   type IceUiReceipt
 } from '../../../lib';
 import HostHarness from './HostHarness.svelte';
+import { registerCompanionPanel, isIceWorking, setIceWorking } from '../../companionHotkey';
 import type { ResolvedIceNavigation } from './effectQueue';
 import type { IceHostStepState } from './types';
 import type { AppRoute } from './routes';
@@ -420,6 +421,68 @@ describe('root Ice host', () => {
     expect(panel.classList.contains('is-hidden')).toBe(true);
     expect(document.querySelector('[data-panel-stub]')).toBeTruthy();
     expect(orb.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the root panel and page companion mutually exclusive', async () => {
+    mountHost({ initialRoute: { name: 'today' } });
+    await settle();
+    let companionOpen = true;
+    const off = registerCompanionPanel({
+      isOpen: () => companionOpen,
+      setOpen: (next) => (companionOpen = next)
+    });
+    try {
+      const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+      orb.click();
+      flushSync();
+      await waitForElement('[data-panel-stub]');
+      expect(orb.getAttribute('aria-expanded')).toBe('true');
+      expect(companionOpen).toBe(false);
+
+      window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: true } }));
+      flushSync();
+      expect(orb.getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-hidden')).toBe(true);
+    } finally {
+      off();
+    }
+  });
+
+  it('folds both chat surfaces while executing and stays folded afterwards', async () => {
+    const host = mountHost({ initialRoute: { name: 'today' } });
+    await settle();
+    let companionOpen = false;
+    const off = registerCompanionPanel({
+      isOpen: () => companionOpen,
+      setOpen: (next) => (companionOpen = next)
+    });
+    try {
+      const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+      orb.click();
+      flushSync();
+      await waitForElement('[data-panel-stub]');
+      expect(orb.getAttribute('aria-expanded')).toBe('true');
+      companionOpen = true;
+
+      const receipt = await host.getHandler()({
+        type: 'navigate',
+        target: 'lesson',
+        params: { lessonId: 'lesson-1' },
+        stepLabel: '打开课堂'
+      });
+      expect(receipt.ok).toBe(true);
+      flushSync();
+      expect(companionOpen).toBe(false);
+      expect(orb.getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-hidden')).toBe(true);
+      expect(isIceWorking()).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      flushSync();
+      expect(orb.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      off();
+      setIceWorking(false);
+    }
   });
 
   it('runs declared reading actions with real DOM receipts and rejects undeclared ones', async () => {

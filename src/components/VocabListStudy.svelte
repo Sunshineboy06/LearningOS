@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import AnimatedList from './motion/AnimatedList.svelte';
   import VocabMetaBadges from './VocabMetaBadges.svelte';
   import {
     lookupLearnerExtension,
@@ -145,12 +146,20 @@
       <p class="alert alert-error" role="alert">{error}</p>
     {/if}
 
-    <ul class="word-list">
-      {#each words as item (keyOf(item))}
+    <AnimatedList
+      as="div"
+      class="vocab-study-list"
+      items={words}
+      key={(item) => keyOf(item)}
+      label="待复习单词"
+      stagger={36}
+      duration={200}
+    >
+      {#snippet children(item)}
         {@const key = keyOf(item)}
         {@const open = revealed.has(key)}
         {@const word = displayWord(item)}
-        <li class="word-row" class:is-open={open} class:is-pending={pending === key}>
+        <div class="word-row" class:is-open={open} class:is-pending={pending === key}>
           <div class="row-main">
             <button
               type="button"
@@ -232,9 +241,9 @@
               {#if pending === key}<span class="rate-status" role="status">记录中…</span>{/if}
             </div>
           {/if}
-        </li>
-      {/each}
-    </ul>
+        </div>
+      {/snippet}
+    </AnimatedList>
   </section>
 {/if}
 
@@ -299,7 +308,7 @@
     color: var(--ink-3);
   }
 
-  .word-list {
+  :global(.vocab-study-list) {
     list-style: none;
     margin: 0;
     padding: 0;

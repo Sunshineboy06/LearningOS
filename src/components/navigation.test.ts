@@ -172,6 +172,33 @@ describe('parseHash / routeToHash navigation contract', () => {
     expect(canonicalHash('#/analytics')).toBe('#/footprints?tab=stats');
     expect(canonicalHash('#/search?q=x')).toBe('#/search?q=x');
   });
+
+  it('keeps a safe in-app return path on notes and rejects unsafe values', () => {
+    const noteRoute = {
+      name: 'footprints' as const,
+      tab: 'notes' as const,
+      noteId: 'n1',
+      returnTo: '/exam/plan-1'
+    };
+    expect(parseHash('#/footprints/notes/n1?return=%2Fexam%2Fplan-1')).toEqual(noteRoute);
+    expect(parseHash('#/footprints?tab=notes&note=n1&return=%2Fexam%2Fplan-1')).toEqual(noteRoute);
+    expect(routeToHash(noteRoute)).toBe('/footprints?tab=notes&note=n1&return=%2Fexam%2Fplan-1');
+    expect(parseHash('#/footprints/notes/n1?return=https%3A%2F%2Fevil.test')).toEqual({
+      name: 'footprints',
+      tab: 'notes',
+      noteId: 'n1'
+    });
+    expect(parseHash('#/footprints/notes/n1?return=%2F%2Fevil.test')).toEqual({
+      name: 'footprints',
+      tab: 'notes',
+      noteId: 'n1'
+    });
+    expect(parseHash('#/footprints/notes/n1?return=%2Fexam%2F..%0A%2Fevil')).toEqual({
+      name: 'footprints',
+      tab: 'notes',
+      noteId: 'n1'
+    });
+  });
 });
 
 describe('navigation history source tracking', () => {

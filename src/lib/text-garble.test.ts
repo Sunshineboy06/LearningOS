@@ -51,6 +51,18 @@ describe('garbled text detection and repair', () => {
     expect(result.remaining).toBe(true);
   });
 
+  it('keeps technical Chinese with rare characters and does not flag it as leftover garble', () => {
+    for (const text of [
+      '使用 DFT、FFT 与 Laplace 变换求解偏微分方程，注意 ε-δ 语言。',
+      '光学：衍射、干涉、偏振；场强通量 Ψ，量子态叠加原理。',
+      '线性代数：矩阵的秩、特征多项式、Jordan 标准形。'
+    ]) {
+      const result = repairGarbledText(text);
+      expect(result.text, text).toBe(text);
+      expect(result.remaining, text).toBe(false);
+    }
+  });
+
   it('picks clean imported titles and skips garbled metadata', () => {
     expect(cleanImportedTitle(['\u00ce\u00c4\u00b5\u00b5\u00b1\u00ea\u00cc\u00e2', '第二个候选'], '文件.pdf')).toBe('文档标题');
     expect(cleanImportedTitle(['\uFFFD\uFFFD乱码', undefined], '课程讲义.pdf')).toBe('课程讲义.pdf');

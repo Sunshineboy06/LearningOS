@@ -1049,6 +1049,7 @@ export {
 export {
   isDesktopShell, // () => boolean
   openBookBrowser,
+  openReadingBrowser,
   minimizeWindow, // () => Promise<void>
   toggleMaximizeWindow, // () => Promise<void>
   isWindowMaximized, // () => Promise<boolean>

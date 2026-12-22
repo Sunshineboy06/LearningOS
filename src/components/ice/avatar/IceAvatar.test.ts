@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import type { IceStreamEvent } from '../../../lib';
 import IceAvatar from './IceAvatar.svelte';
 import {
@@ -10,7 +10,8 @@ import {
   applyIceStreamEventToAvatar,
   iceAvatarStateLabel,
   isNavigationStep,
-  nextIceAvatarState
+  nextIceAvatarState,
+  type IceAvatarVisualProps
 } from './iceAvatarMachine';
 
 let app: ReturnType<typeof mount> | null = null;
@@ -191,6 +192,19 @@ describe('IceAvatar component', () => {
     expect(el.getAttribute('role')).toBeNull();
     expect(el.getAttribute('aria-hidden')).toBe('true');
     expect(el.getAttribute('aria-label')).toBeNull();
+  });
+
+  it('supports a replacement visual snippet with state context and preserved accessibility', () => {
+    const visual = createRawSnippet((ctx: () => IceAvatarVisualProps) => ({
+      render: () => `<span data-custom-avatar="${ctx().state}">${ctx().name}:${ctx().size}</span>`
+    }));
+    const el = mountAvatar({ state: 'navigating', name: 'Ice', size: 36, visual });
+    expect(el.getAttribute('data-state')).toBe('navigating');
+    expect(el.getAttribute('aria-label')).toBe(`Ice · ${ICE_AVATAR_LABELS.navigating}`);
+    const custom = el.querySelector<HTMLElement>('[data-custom-avatar]')!;
+    expect(custom.getAttribute('data-custom-avatar')).toBe('navigating');
+    expect(custom.textContent).toBe('Ice:36');
+    expect(el.querySelector('.avatar-core')).toBeNull();
   });
 
   it('disables motion under prefers-reduced-motion', () => {

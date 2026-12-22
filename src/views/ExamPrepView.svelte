@@ -48,9 +48,16 @@
   import ExamStartEmpty from '../components/exam/ExamStartEmpty.svelte';
   import QuickExamForm from '../components/exam/QuickExamForm.svelte';
   import type { PracticeRequest } from '../components/agent/contract';
-  import { registerCompanionToggle } from '../components/companionHotkey';
+  import {
+    ICE_WORKING_EVENT,
+    isIceWorking,
+    notifyCompanionPanel,
+    registerCompanionPanel,
+    registerCompanionToggle
+  } from '../components/companionHotkey';
   import { currentSourceHash } from '../components/navigation';
   import SpotlightCard from '../components/motion/SpotlightCard.svelte';
+  import SlidingNumber from '../components/motion/SlidingNumber.svelte';
   import {
     courseIdFromSourceHash,
     dateWithOffset,
@@ -162,11 +169,22 @@
     }
     return false;
   }
-  let showCompanion = $state(examSidebarInitialOpen() || Boolean(untrack(() => chatSessionId)));
+  let showCompanion = $state((!isIceWorking() && examSidebarInitialOpen()) || Boolean(untrack(() => chatSessionId)));
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
     saveCompanionSidebarOpen('exam', next);
+    notifyCompanionPanel(next);
   }
+  $effect(() => registerCompanionPanel({ isOpen: () => showCompanion, setOpen: (open) => setCompanionOpen(open) }));
+  $effect(() => notifyCompanionPanel(showCompanion));
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onIceWorking = (event: Event) => {
+      if ((event as CustomEvent<{ active?: boolean }>).detail?.active) showCompanion = false;
+    };
+    window.addEventListener(ICE_WORKING_EVENT, onIceWorking);
+    return () => window.removeEventListener(ICE_WORKING_EVENT, onIceWorking);
+  });
   // Deep links (?chat=<sessionId>) always expand the companion panel to show the conversation.
   $effect(() => {
     if (chatSessionId) showCompanion = true;
@@ -248,6 +266,18 @@
     }
   }
 
+  let followedPlanId = '';
+  let lastLatestOutlineId: string | null = null;
+
+  function latestOutlineSheetId(list: ExamSheet[]): string | null {
+    let latest: ExamSheet | undefined;
+    for (const sheet of list) {
+      if (sheet.kind !== 'outline') continue;
+      if (!latest || sheet.createdAt > latest.createdAt) latest = sheet;
+    }
+    return latest?.id ?? null;
+  }
+
   async function refresh() {
     const seq = ++refreshSeq;
     const [list, sp, preview] = await Promise.all([
@@ -272,6 +302,20 @@
           p.spaceIds[0] ? listExams(p.spaceIds[0]).catch(() => [] as MockExam[]) : Promise.resolve([] as MockExam[])
         ]);
         if (seq !== refreshSeq) return;
+        const nextLatestOutline = latestOutlineSheetId(sh);
+        if (followedPlanId !== p.id) {
+          followedPlanId = p.id;
+          lastLatestOutlineId = nextLatestOutline;
+        } else if (nextLatestOutline && nextLatestOutline !== lastLatestOutlineId) {
+          // Ice or another surface just saved a newer outline: follow it unless the user is
+          // deliberately reading an older history version.
+          if (!openSheetId || openSheetId === lastLatestOutlineId || !sh.some(s => s.id === openSheetId)) {
+            openSheetId = nextLatestOutline;
+          }
+          lastLatestOutlineId = nextLatestOutline;
+        } else {
+          lastLatestOutlineId = nextLatestOutline;
+        }
         scope = sc;
         sheets = sh;
         allLessons = ls;
@@ -418,9 +462,9 @@
   let outlineBeforeGenerateNote = $derived.by(() => {
     if (!plan) return '';
     const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
-    if (names.length > 1) return '首次自由排版，之后沿用；仅保存在本次备考，不会自动写入某门课程的资料';
-    if (names.length === 1) return `首次自由排版，之后沿用；完成后保存到「${names[0]}」资料`;
-    return '首次自由排版，之后沿用；未关联课程，仅保存在本次备考';
+    if (names.length > 1) return '每次自由排版；仅保存在本次备考，不会自动写入某门课程的资料';
+    if (names.length === 1) return `每次自由排版；完成后保存到「${names[0]}」资料`;
+    return '每次自由排版；未关联课程，仅保存在本次备考';
   });
   let upcoming = $derived(plans.filter((p) => p.date >= todayStr));
   let past = $derived(plans.filter((p) => p.date < todayStr));
@@ -839,18 +883,15 @@
   }
 
   function printSheet() {
-    if (!sheetEl || !openSheet) return;
-    const win = window.open('', '_blank', 'width=900,height=1000');
-    if (!win) return;
-    const doc = win.document;
-    doc.title = openSheet.title;
-    const style = doc.createElement('style');
-    style.textContent = `body{font:15px/1.75 "Literata","Noto Serif SC",serif;max-width:760px;margin:32px auto;padding:0 24px;color:#1b2230}
-      h1,h2,h3{font-family:system-ui,"Microsoft YaHei",sans-serif;line-height:1.3}math{font-size:1.05em}
-      table{border-collapse:collapse}td,th{border:1px solid #ccd;padding:4px 8px}@page{margin:18mm}`;
-    doc.head.appendChild(style);
-    doc.body.appendChild(doc.importNode(sheetEl, true));
-    win.setTimeout(() => win.print(), 300);
+    if (!openSheet) return;
+    void tick().then(() => window.print());
+  }
+
+  function noteHref(noteId: string): string {
+    const base = `#/footprints/notes/${encodeURIComponent(noteId)}`;
+    if (!plan) return base;
+    const returnPath = `/exam/${encodeURIComponent(plan.id)}`;
+    return `${base}?return=${encodeURIComponent(returnPath)}`;
   }
 
   async function removePlan() {
@@ -918,9 +959,9 @@
 {/snippet}
 
 {#if loading}
-  <div class="v-page"><p class="v-empty" role="status">正在加载…</p></div>
+  <div class="v-page no-print"><p class="v-empty" role="status">正在加载…</p></div>
   {:else if planId && !plan}
-  <div class="v-page">
+  <div class="v-page no-print">
     <div class="v-empty"><strong>找不到这场考试</strong>它可能已经被删除了。</div>
     <div class="v-actions">
       {#if returnCourse && onReturnCourse}
@@ -933,7 +974,7 @@
   </div>
 {:else if plan}
   {@const left = daysLeft(plan.date)}
-  <div class="exam-layout" class:with-side={showCompanion}>
+  <div class="exam-layout no-print" class:with-side={showCompanion}>
     <div class="v-page exam-main">
       <div class="exam-back-row">
         <button type="button" class="back" onclick={() => onNavigate('/exam')}><Icon name="back" size={14} />全部考试</button>
@@ -1103,7 +1144,7 @@
                 <span class="scope-items">{#each scope.weakPoints.slice(0, 8) as k (k.id)}<span>{k.name}</span>{/each}</span></li>
               <li class="scope-row"><span class="scope-n">{scope.notes.length}</span>篇笔记 · <span class="scope-n">{scope.materials.length}</span>份资料
                 <span class="scope-items">
-                  {#each scope.notes.slice(0, 5) as n (n.id)}<a href={`#/footprints/notes/${encodeURIComponent(n.id)}`}>{n.title}</a>{/each}
+                  {#each scope.notes.slice(0, 5) as n (n.id)}<a href={noteHref(n.id)}>{n.title}</a>{/each}
                   {#each scope.materials.slice(0, 5) as m (m.id)}<button type="button" class="link-like" onclick={() => onOpenArticle(m.id)}>{m.title}</button>{/each}
                 </span></li>
             </ul>
@@ -1121,7 +1162,7 @@
                 class="btn btn-sm outline-refresh-btn"
                 disabled={busySheet !== null}
                 aria-label="刷新考点梳理"
-                title="对当前内容或版式有异议？换一种输出版式重新梳理"
+                title="对当前内容或版式有异议？重新梳理一版"
                 onclick={() => void makeSheet('outline')}
               >
                 <Icon name="rotate" size={14} />刷新一版
@@ -1133,9 +1174,9 @@
             {/if}
             <span class="v-hint outline-format-note">
               仅据资料与笔记{#if outlineMaterial}
-                {` · 实际保存位置：已同步到${outlineMaterialLabel} · 刷新一版换版式`}
+                {` · 实际保存位置：已同步到${outlineMaterialLabel} · 每次自由排版`}
               {:else if latestSheet.outline}
-                {' · 仅保存在本次备考，不会自动写入课程资料 · 刷新一版换版式'}
+                {' · 仅保存在本次备考，不会自动写入课程资料 · 每次自由排版'}
               {:else}
                 {` · ${outlineBeforeGenerateNote}`}
               {/if}
@@ -1193,14 +1234,14 @@
       {#if busySheet === 'outline'}
         <article class="sheet outline-progress" role="status" aria-live="polite">
           <div class="outline-progress-head">
-            <p class="outline-progress-title"><Icon name="sparkles" size={15} />{latestSheet.outline ? '正在换一种版式梳理考点…' : '正在梳理考点…'}</p>
+            <p class="outline-progress-title"><Icon name="sparkles" size={15} />{latestSheet.outline ? '正在重新梳理考点…' : '正在梳理考点…'}</p>
             <span class="outline-progress-pct" aria-label={`梳理进度 ${outlineProgress}%`}>{outlineProgress}%</span>
           </div>
           <div class="outline-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={outlineProgress}>
             <div class="outline-progress-fill" style={`width: ${outlineProgress}%`}></div>
           </div>
           <p class="v-hint">
-            首次由 AI 自由选择版式，之后沿用已生成的梳理版式；刷新一版会换一种版式。仅依据课程资料、课堂笔记与已有记录，没有试卷时不推断题型或分值；内容较多时会自动续写完整。
+            每次梳理由 AI 根据本次资料自由选择清晰版式，不套用旧版或固定模板。仅依据课程资料、课堂笔记与已有记录，没有试卷时不推断题型或分值；内容较多时会自动续写完整。
           </p>
         </article>
       {:else if busySheet && streamingSheet}
@@ -1208,7 +1249,7 @@
       {:else if openSheet}
         <section class="v-section">
           <div class="sheet-head">
-            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 版式可刷新' : ''}</small></h2>
+            <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 每次自由排版' : ''}</small></h2>
             <div class="v-actions">
               <button type="button" class="btn btn-sm" onclick={printSheet}><Icon name="external" size={13} />打印 / 存为 PDF</button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => (openSheetId = null)}>收起</button>
@@ -1250,7 +1291,7 @@
               />
             {/if}
           {/if}
-          <article class="sheet" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} strict={true} /></article>
+          <article class="sheet no-print" bind:this={sheetEl}><SafeMarkdown source={openSheet.markdown} strict={true} /></article>
           {#if openSheet.kind === 'outline'}
             <p class="v-hint outline-saved-line">
               {#if openOutlineMaterialState.state === 'saved'}
@@ -1295,7 +1336,7 @@
     {/if}
   </div>
 {:else}
-  <div class="v-page is-narrow exam-home">
+  <div class="v-page is-narrow exam-home no-print">
     <header class="v-head">
       <div class="v-head-row">
         <div>
@@ -1402,7 +1443,7 @@
                   <div class="plan-card-top">
                     <div class="plan-countdown" class:is-near={left >= 0 && left <= 7}>
                       {#if left > 0}
-                        <strong>{left}</strong><span>天后</span>
+                        <strong><SlidingNumber value={left} label={`${left} 天后`} /></strong><span>天后</span>
                       {:else if left === 0}
                         <strong>今天</strong><span>考试</span>
                       {:else}
@@ -1495,6 +1536,12 @@
       </details>
     {/if}
   </div>
+{/if}
+
+{#if openSheet}
+  <section class="print-sheet print-only" aria-label="考点梳理打印版">
+    <SafeMarkdown source={openSheet.markdown} strict={true} />
+  </section>
 {/if}
 
 <style>
@@ -1638,6 +1685,10 @@
   .exam-next-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .exam-next-copy strong { font-size: 14.5px; color: var(--ink); }
   .exam-next .v-actions { margin: 0; }
+  .print-only { display: none; }
+  @media print {
+    .print-sheet { padding: 0; margin: 0; background: #fff; color: #111; font-size: 11.5pt; line-height: 1.65; }
+  }
   @media (max-width: 1000px) {
     .exam-layout.with-side { grid-template-columns: minmax(0, 1fr); }
     .exam-side { position: static; height: 520px; margin: 0 16px 24px; }

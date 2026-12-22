@@ -2,6 +2,7 @@
   export type IconName =
     | 'more'
     | 'today'
+    | 'folder'
     | 'library'
     | 'words'
     | 'review'
@@ -84,6 +85,8 @@
   {:else if name === 'today'}
     <circle cx="12" cy="12" r="4" />
     <path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+  {:else if name === 'folder'}
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
   {:else if name === 'library'}
     <path d="M4 5h5v14H4zM10 5h5v14h-5zM16 6l4 1-3 13-4-1z" />
   {:else if name === 'words'}

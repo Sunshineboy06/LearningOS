@@ -19,6 +19,29 @@ export async function openBookBrowser(term = ''): Promise<void> {
   await invoke('open_book_browser', { url });
 }
 
+const PUBLIC_READING_HOST = /^(?=.{4,253}$)(?!.*(?:^|\.)(?:localhost|local|lan|internal|home|arpa|corp|intranet|private|localnet|onion|invalid)(?:\.|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i;
+
+export async function openReadingBrowser(url: string, title = ''): Promise<void> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new Error('阅读链接无效。');
+  }
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password ||
+    target.href.length > 2048 || target.hostname.startsWith('[') || target.hostname.includes(':') ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(target.hostname) || !PUBLIC_READING_HOST.test(target.hostname)) {
+    throw new Error('仅支持打开公开的文章链接。');
+  }
+  const cleanTitle = title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+  if (!isDesktopShell()) {
+    window.open(target.href, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('open_reading_browser', { url: target.href, title: cleanTitle });
+}
+
 const load = () => import('./desktop');
 
 export async function minimizeWindow(): Promise<void> {

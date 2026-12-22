@@ -5,7 +5,6 @@
     importFile,
     importFromUrl,
     isDesktopShell,
-    updateArticleMeta,
     type Block
   } from '../../lib';
   import Icon from '../Icon.svelte';
@@ -105,13 +104,7 @@
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file);
-      try {
-        // General reading keeps its own namespace even for English PDFs/web pages.
-        await updateArticleMeta(article.id, { roleOverride: 'course-material' });
-      } catch {
-        // The imported article still opens even if the namespace tag could not be saved.
-      }
+      const article = await importFile(file, { readingNamespace: 'reading' });
       onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文件导入失败，请检查文件格式。';
@@ -139,12 +132,7 @@
     webImporting = true;
     importStatus = '正在读取链接…';
     try {
-      const article = await importFromUrl(url);
-      try {
-        await updateArticleMeta(article.id, { roleOverride: 'course-material' });
-      } catch {
-        // Keep the imported article available even if tagging failed.
-      }
+      const article = await importFromUrl(url, { readingNamespace: 'reading' });
       webUrl = '';
       onOpenArticle(article.id);
     } catch (err) {
@@ -420,7 +408,7 @@
   </form>
 
   <p class="import-note">
-    课程课件请到 <a href="#/spaces">课程空间</a> 导入；英语精读材料请到 <a href="#/english?tab=read">英语板块</a> 导入。
+    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；英语精读材料可直接在这里导入，并在书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹查看。
   </p>
 </section>
 

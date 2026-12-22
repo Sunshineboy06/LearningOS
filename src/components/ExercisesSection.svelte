@@ -22,6 +22,7 @@
   import ExerciseCard from './ExerciseCard.svelte';
   import Icon from './Icon.svelte';
   import StateButton from './StateButton.svelte';
+  import TextShimmer from './motion/TextShimmer.svelte';
 
   interface Props {
     article: Article;
@@ -317,13 +318,16 @@
 
       <div class="ex-toolbar-actions">
         {#if generating}
-          <div class="gen-progress" role="status" aria-live="polite">
+          <div class="gen-progress">
             {#if generatingSource === 'ai'}
               <AiOrb size={16} />
             {:else}
               <span class="gen-spinner" aria-hidden="true"></span>
             {/if}
-            <span>{generatingSource === 'ai' ? '正在请 AI 出题…' : '正在生成收藏词练习…'}</span>
+            <TextShimmer
+              text={generatingSource === 'ai' ? '正在请 AI 出题…' : '正在生成收藏词练习…'}
+              active={generating}
+            />
             <StateButton
               mode="active"
               icon="close"

@@ -129,6 +129,17 @@ it('downloads supported file links as original bytes with filename and source he
   expect((await unsupported.json()).error.message).toContain('暂不支持');
 });
 
+it('returns RSS/Atom feed XML for strict daily-push sources', async () => {
+  vi.stubGlobal('fetch', async () => new Response(
+    '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title></entry></feed>',
+    { status: 200, headers: { 'content-type': 'application/atom+xml; charset=utf-8' } }
+  ));
+  const feed = await post({ url: 'https://example.test/feed.xml', strict: true });
+  expect(feed.status).toBe(200);
+  expect(feed.headers.get('content-type')).toContain('application/json');
+  expect((await feed.json()).html).toContain('<feed');
+});
+
 it('decodes GBK filenames and GBK pages when the server sends a generic Latin-1 charset', async () => {
   const l1 = (bytes) => Buffer.from(bytes).toString('latin1');
   const gbkName = l1([0xce, 0xc4, 0xb5, 0xb5, 0x2e, 0x70, 0x64, 0x66]); // 文档.pdf

@@ -45,6 +45,53 @@ export function isCompanionShortcut(e: KeyboardEvent): boolean {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j';
 }
 
+// Page-embedded companions register a small controller so the root Ice host can keep only
+// one chat surface open at a time and stay folded as the orb while AI is working.
+export interface CompanionPanelControl {
+  isOpen: () => boolean;
+  setOpen: (open: boolean) => void;
+}
+
+export const COMPANION_PANEL_EVENT = 'lo:companion-panel';
+export const ICE_WORKING_EVENT = 'lo:ice-working';
+
+const panelControls: CompanionPanelControl[] = [];
+let iceWorking = false;
+
+export function registerCompanionPanel(control: CompanionPanelControl): () => void {
+  panelControls.push(control);
+  return () => {
+    const index = panelControls.lastIndexOf(control);
+    if (index >= 0) panelControls.splice(index, 1);
+  };
+}
+
+export function isCompanionPanelOpen(): boolean {
+  return panelControls.at(-1)?.isOpen() ?? false;
+}
+
+export function closeCompanion(): boolean {
+  const control = panelControls.at(-1);
+  if (!control || !control.isOpen()) return false;
+  control.setOpen(false);
+  return true;
+}
+
+export function notifyCompanionPanel(open: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(COMPANION_PANEL_EVENT, { detail: { open } }));
+}
+
+export function isIceWorking(): boolean {
+  return iceWorking;
+}
+
+export function setIceWorking(working: boolean): void {
+  iceWorking = working;
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ICE_WORKING_EVENT, { detail: { active: working } }));
+}
+
 /** Focus the composer of the companion that just opened (after Svelte has rendered it). */
 export function focusCompanionInput(): void {
   if (typeof window === 'undefined') return;

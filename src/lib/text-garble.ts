@@ -34,7 +34,7 @@ const CP1252_REVERSE = new Map<string, number>([
   ['\u017E', 0x9E], ['\uFFFD', 0x9F]
 ]);
 
-const MOJIBAKE_MARKER = /[锛銆鈥锟烫]|Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|â€|ðŸ|ï¿½|ï»¿/;
+const MOJIBAKE_MARKER = /[锛銆鈥锟]|Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|â€|ðŸ|ï¿½|ï»¿/;
 const CONTROL_CHAR = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
 
 let gbkReverse: Map<string, [number, number]> | null = null;
@@ -89,17 +89,7 @@ function textQuality(text: string): number {
 
 function looksLikeMojibakeSignature(text: string): boolean {
   if (text.includes('\uFFFD') || CONTROL_CHAR.test(text) || hasLoneSurrogate(text)) return true;
-  if (MOJIBAKE_MARKER.test(text)) return true;
-  let cjk = 0;
-  let common = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (isCjk(code)) {
-      cjk += 1;
-      if (COMMON_HANZI.has(ch)) common += 1;
-    }
-  }
-  return cjk >= 4 && common / cjk < 0.25;
+  return MOJIBAKE_MARKER.test(text);
 }
 
 function latinBytes(text: string): Uint8Array | null {
@@ -202,8 +192,35 @@ function tryGbkUtf8Repair(text: string): string | null {
   return decoded;
 }
 
+function looksLikeRecoverableGbkMojibake(text: string): boolean {
+  let cjk = 0;
+  let common = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (isCjk(code)) {
+      cjk += 1;
+      if (COMMON_HANZI.has(ch)) common += 1;
+    }
+  }
+  if (cjk < 6 || common / cjk >= 0.35) return false;
+  return tryGbkUtf8Repair(text) !== null;
+}
+
+function hasDenseLatinMojibake(segment: string): boolean {
+  if (/[\u2e80-\u9fff\uac00-\ud7af]/.test(segment)) return false;
+  let high = 0;
+  let visible = 0;
+  for (const ch of segment) {
+    if (/\s/.test(ch)) continue;
+    visible += 1;
+    const code = ch.codePointAt(0) ?? 0;
+    if ((code >= 0x80 && code <= 0xff) || CP1252_REVERSE.has(ch)) high += 1;
+  }
+  return high >= 3 && high / visible >= 0.5;
+}
+
 function repairSuspiciousSegment(segment: string): string | null {
-  if (!looksLikeMojibakeSignature(segment)) return null;
+  if (!looksLikeMojibakeSignature(segment) && !looksLikeRecoverableGbkMojibake(segment) && !hasDenseLatinMojibake(segment)) return null;
   let best = segment;
   let bestScore = textQuality(segment);
   for (const candidate of tryLatinRepair(segment)) {
@@ -298,7 +315,7 @@ export function repairGarbledText(input: string): GarbleCheck {
     CONTROL_CHAR.test(best) ||
     hasLoneSurrogate(best) ||
     MOJIBAKE_MARKER.test(best) ||
-    looksLikeMojibakeSignature(best);
+    looksLikeRecoverableGbkMojibake(best);
   return {
     garbled,
     text: best,

@@ -64,8 +64,12 @@ describe('buildIcePageContext', () => {
     ).toMatchObject({ page: 'reading', tab: 'discover', route: '#/reading?tab=discover' });
 
     expect(
-      buildIcePageContext({ route: { name: 'english', tab: 'read' } })
-    ).toMatchObject({ page: 'library', tab: 'read', route: '#/english?tab=read' });
+      buildIcePageContext({ route: { name: 'reading', tab: 'shelf', folder: 'english' } })
+    ).toMatchObject({
+      page: 'reading',
+      tab: 'shelf',
+      route: '#/reading?tab=shelf&folder=english'
+    });
 
     expect(buildIcePageContext({ route: { name: 'english' } })).toMatchObject({
       page: 'coach',

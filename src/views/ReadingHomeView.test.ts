@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import {
   createArticle,
+  createSpace,
   importText,
   listReadingArticles,
   updateArticleMeta,
@@ -74,8 +75,17 @@ beforeEach(async () => {
     db.articleSummaries.clear(),
     db.materialBlobs.clear(),
     db.materialPages.clear(),
-    db.metadata.clear()
+    db.metadata.clear(),
+    db.spaces.clear()
   ]);
+  // Default daily push is enabled; pin this UI test suite offline unless it injects a client.
+  vi.stubGlobal('fetch', vi.fn(() => {
+    throw new Error('测试不联网');
+  }));
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({ enabled: false, dailyLimit: 3, sources: ['https://example.com/feed'] })
+  });
 });
 
 afterEach(() => {
@@ -84,6 +94,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
   window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
 });
 
 describe('ReadingHomeView', () => {
@@ -132,10 +143,12 @@ describe('ReadingHomeView', () => {
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
     expect(document.activeElement).toBe(tabButton('import'));
 
-    const englishLink = document.querySelector<HTMLAnchorElement>('a[href="#/english?tab=read"]');
+    const englishLink = document.querySelector<HTMLAnchorElement>(
+      'a[href="#/reading?tab=shelf&folder=english"]'
+    );
     expect(englishLink).toBeTruthy();
     englishLink?.click();
-    expect(onNavigate).toHaveBeenCalledWith('/english?tab=read');
+    expect(onNavigate).toHaveBeenCalledWith('/reading?tab=shelf&folder=english');
   });
 
   it('syncs the active tab when initialTab changes while mounted without re-emitting onTabChange', async () => {
@@ -246,37 +259,184 @@ describe('ReadingHomeView', () => {
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
   });
 
-  it('shows only general-reading items on the shelf and calls onOpenArticle when a book is opened', async () => {
+  it('groups course materials into one folder per course, English into its own folder, and keeps others as cards', async () => {
+    const analysis = await createSpace({ name: '数学分析', category: 'math' });
+    const linear = await createSpace({ name: '线性代数', category: 'math' });
+    const course = await createArticle({
+      title: '课程课件',
+      kind: 'text',
+      blocks: [{ type: 'p', text: '课程资料正文。' }],
+      spaceId: analysis.id,
+      sourceType: 'slides'
+    });
+    const linearCourse = await createArticle({
+      title: '线代讲义',
+      kind: 'text',
+      blocks: [{ type: 'p', text: '线性代数课程资料正文。' }],
+      spaceId: linear.id,
+      sourceType: 'textbook'
+    });
     const reading = await createArticle({
       title: '通用阅读书',
       kind: 'text',
-      blocks: [{ type: 'p', text: '这是一本放进通用阅读空间的书的正文。' }],
+      blocks: [{ type: 'p', text: '这是一本放进阅读空间的书的正文。' }],
       readingNamespace: 'reading'
     });
     const english = await importText(
-      'A short English article that belongs to the English reading shelf.',
+      'A short English article that belongs to the English reading folder.',
       'English Only Shelf Item'
     );
     await updateArticleMeta(english.id, { roleOverride: 'english-reading' });
 
     const onOpenArticle = vi.fn();
+    const onFolderChange = vi.fn();
     app = mount(ReadingHomeView, {
       target: document.body,
-      props: { initialTab: 'shelf', onOpenArticle }
+      props: { initialTab: 'shelf', onOpenArticle, onFolderChange }
     });
     flushSync();
 
     await wait(() => expect(document.querySelectorAll('.book').length).toBe(1));
     expect(body()).toContain('通用阅读书');
     expect(body()).not.toContain('English Only Shelf Item');
+    expect(body()).not.toContain('课程课件');
     expect(document.querySelector('.book .badge')?.textContent).toContain('文本');
+    const analysisFolder = document.querySelector(
+      `.folder-card[data-folder="course-${analysis.id}"]`
+    );
+    const linearFolder = document.querySelector(
+      `.folder-card[data-folder="course-${linear.id}"]`
+    );
+    expect(analysisFolder?.textContent).toContain('数学分析');
+    expect(analysisFolder?.textContent).toContain('1 份');
+    expect(linearFolder?.textContent).toContain('线性代数');
+    expect(linearFolder?.textContent).toContain('1 份');
+    expect(document.querySelector('.folder-card[data-folder="course"]')).toBeNull();
+    expect(document.querySelector('.folder-card[data-folder="english"]')?.textContent).toContain('1 份');
 
     (document.querySelector('.book .cover') as HTMLButtonElement).click();
-    expect(onOpenArticle).toHaveBeenCalled();
-    expect(onOpenArticle.mock.calls[0][0]).toBe(reading.id);
+    expect(onOpenArticle).toHaveBeenCalledWith(reading.id, undefined);
+    expect(course.id).toBeTruthy();
+    expect(linearCourse.id).toBeTruthy();
+
+    (analysisFolder as HTMLButtonElement).click();
+    flushSync();
+    expect(onFolderChange).toHaveBeenLastCalledWith(`course-${analysis.id}`);
+    await wait(() => expect(body()).toContain('课程课件'));
+    expect(body()).toContain('数学分析');
+    expect(body()).not.toContain('线代讲义');
+    expect(body()).not.toContain('通用阅读书');
+    (document.querySelector('.folder-back') as HTMLButtonElement).click();
+    flushSync();
+
+    (document.querySelector('.folder-card[data-folder="english"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(onFolderChange).toHaveBeenLastCalledWith('english');
+    await wait(() => expect(body()).toContain('English Only Shelf Item'));
+    expect(body()).not.toContain('通用阅读书');
+    expect(document.querySelector('.book .badge')?.textContent).toContain('文本');
   });
 
-  it('wires the injected bookshelf client into the daily panel and starts a pushed article', async () => {
+  it('creates a custom folder, moves an unclassified item into it, persists, renames and deletes', async () => {
+    const other = await createArticle({
+      title: '待分类的文章',
+      kind: 'text',
+      blocks: [{ type: 'p', text: '正文内容。' }],
+      readingNamespace: 'reading'
+    });
+    const onFolderChange = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'shelf', onOpenArticle: vi.fn(), onFolderChange }
+    });
+    flushSync();
+    await wait(() => expect(body()).toContain('待分类的文章'));
+
+    (Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((btn) =>
+      btn.textContent?.includes('新建文件夹')
+    ))!.click();
+    flushSync();
+    const nameInput = document.querySelector<HTMLInputElement>('#reading-shelf-folder-name')!;
+    nameInput.value = '论文写作';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    (document.querySelector('form[aria-label="新建书架文件夹"]') as HTMLFormElement).dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    );
+    flushSync();
+
+    const customCard = Array.from(document.querySelectorAll<HTMLButtonElement>('.folder-card')).find(
+      (card) => card.textContent?.includes('论文写作')
+    )!;
+    expect(customCard).toBeTruthy();
+    const customId = customCard.dataset.folder!;
+    expect(customId).toMatch(/^f-/);
+
+    const select = document.querySelector<HTMLSelectElement>(
+      'select[aria-label="归入文件夹：待分类的文章"]'
+    )!;
+    select.value = customId;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+
+    await wait(() =>
+      expect(customCard.textContent).toContain('1 份')
+    );
+    expect(document.querySelector('.book')).toBeNull();
+    expect(localStorage.getItem('lo.reading.shelf.folders.v1')).toContain('论文写作');
+
+    customCard.click();
+    flushSync();
+    expect(onFolderChange).toHaveBeenLastCalledWith(customId);
+    await wait(() => expect(body()).toContain('待分类的文章'));
+
+    (Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((btn) =>
+      btn.textContent?.includes('重命名')
+    ))!.click();
+    flushSync();
+    const renameInput = document.querySelector<HTMLInputElement>('#reading-shelf-rename-folder')!;
+    renameInput.value = '期末论文';
+    renameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    (document.querySelector('form[aria-label="重命名文件夹"]') as HTMLFormElement).dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    );
+    flushSync();
+    expect(body()).toContain('期末论文');
+    expect(localStorage.getItem('lo.reading.shelf.folders.v1')).toContain('期末论文');
+
+    (Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((btn) =>
+      btn.textContent?.includes('删除文件夹')
+    ))!.click();
+    flushSync();
+    (Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => btn.textContent?.trim() === '确认删除'
+    ))!.click();
+    flushSync();
+    expect(onFolderChange).toHaveBeenLastCalledWith(null);
+    await wait(() => expect(body()).toContain('待分类的文章'));
+    expect(body()).not.toContain('期末论文');
+    expect(localStorage.getItem('lo.reading.shelf.folders.v1')).not.toContain('期末论文');
+    expect(other.id).toBeTruthy();
+  });
+
+  it('opens the English folder directly from the deep link and shows it from reading hash changes', async () => {
+    const english = await importText(
+      'Deep-linked English reading material that lives in the reading space.',
+      'Deep Link English'
+    );
+    await updateArticleMeta(english.id, { roleOverride: 'english-reading' });
+    window.history.replaceState(null, '', '#/reading?tab=shelf&folder=english');
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { onOpenArticle: vi.fn() }
+    });
+    flushSync();
+    await wait(() => expect(body()).toContain('Deep Link English'));
+    expect(body()).toContain('英语资料');
+  });
+
+  it('wires the injected bookshelf client into the daily panel and opens reader/browser actions', async () => {
     const item = makeItem('a', { title: '早上八点的推送', articleId: 'push-article-a' });
     const client = makeClient(makeDaily([item]), {
       enabled: true,
@@ -291,7 +451,8 @@ describe('ReadingHomeView', () => {
     flushSync();
 
     await wait(() => expect(body()).toContain('早上八点的推送'));
-    (document.querySelector('.push-start') as HTMLButtonElement).click();
+    expect(document.querySelector('.push-start')?.textContent).toContain('浏览器打开');
+    (document.querySelector('.push-reader') as HTMLButtonElement).click();
     expect(onOpenArticle).toHaveBeenCalledWith('push-article-a');
   });
 

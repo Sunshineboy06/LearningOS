@@ -99,6 +99,7 @@
     appRouteSection,
     appRouteToHash,
     canonicalAppHash,
+    isMainAppRoute,
     parseAppHash,
     readerSourceLabel,
     routeToAppPathOnly,
@@ -114,6 +115,7 @@
   } from './components/english/coach/handoff';
   import { waitForEnglishCoachWorkspace } from './components/ice/host/coachHandoff';
   import Icon, { type IconName } from './components/Icon.svelte';
+  import AnimatedBackground from './components/motion/AnimatedBackground.svelte';
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
@@ -391,6 +393,9 @@
 
   let currentSection = $derived(appRouteSection(route));
   let isAirHome = $derived(route.name === 'today');
+  // Top-level pages keep the brand mark instead of repeating a back button after the user
+  // has already arrived at a main page. Only drill-down pages show the global back control.
+  let isMainPage = $derived(isMainAppRoute(route));
   // The reader keeps its paper surface for long-form prose; every other view shares the glass language.
   let isReader = $derived(route.name === 'read');
   // A day in the study: English mornings, course middays, exam afternoons, footprints at dusk.
@@ -470,7 +475,6 @@
 
   // Dynamic lazy-loaded views (TodayView stays eager and lightweight)
   let LoadedReadingHome = $state<typeof import('./views/ReadingHomeView.svelte').default | null>(null);
-  let LoadedLibrary = $state<typeof import('./views/LibraryView.svelte').default | null>(null);
   let LoadedReader = $state<typeof import('./views/ReaderView.svelte').default | null>(null);
   let LoadedSpaces = $state<typeof import('./views/SpacesView.svelte').default | null>(null);
   let LoadedSpaceDetail = $state<typeof import('./views/SpaceDetailView.svelte').default | null>(null);
@@ -543,10 +547,7 @@
       case 'lesson':
         return LoadedLesson !== null;
       case 'english':
-        // The English Coach workspace and the English reading shelf load independently.
-        return target?.name === 'english' && target.tab === 'read'
-          ? LoadedLibrary !== null
-          : LoadedEnglish !== null;
+        return LoadedEnglish !== null;
       case 'exam':
         return LoadedExam !== null;
       case 'footprints':
@@ -558,10 +559,7 @@
 
   function preloadView(name: LazyRouteName, target?: AppRoute): Promise<boolean> {
     if (isViewLoaded(name, target)) return Promise.resolve(true);
-    const wantsEnglishReading =
-      name === 'english' && target?.name === 'english' && target.tab === 'read';
-    const cacheKey =
-      name === 'english' ? (wantsEnglishReading ? 'english:read' : 'english:coach') : name;
+    const cacheKey = name;
     const existing = inflightViews.get(cacheKey);
     if (existing) return existing;
 
@@ -621,12 +619,7 @@
             LoadedLesson = (await import('./views/LessonView.svelte')).default;
             break;
           case 'english':
-            // Loading one English unit must never block or be blocked by the other.
-            if (wantsEnglishReading) {
-              if (!LoadedLibrary) LoadedLibrary = (await import('./views/LibraryView.svelte')).default;
-            } else if (!LoadedEnglish) {
-              LoadedEnglish = (await import('./views/EnglishView.svelte')).default;
-            }
+            if (!LoadedEnglish) LoadedEnglish = (await import('./views/EnglishView.svelte')).default;
             break;
           case 'exam':
             LoadedExam = (await import('./views/ExamPrepView.svelte')).default;
@@ -901,7 +894,7 @@
     if (coachSessionId) {
       const opened = await waitForEnglishCoachWorkspace({
         doc: typeof document !== 'undefined' ? document : undefined,
-        isCoachRoute: () => route.name === 'english' && route.tab !== 'read',
+        isCoachRoute: () => route.name === 'english',
         ...(signal ? { signal } : {})
       });
       if (!opened) {
@@ -940,6 +933,28 @@
     replaceCurrentHash(normalized, { clearSource: true });
     navFromHash = null;
     void applyRoute(parseAppHash(normalized));
+  }
+
+  function globalBackFallback(): string {
+    const source = currentSourceHash();
+    switch (route.name) {
+      case 'space-detail':
+        return '/spaces';
+      case 'lesson':
+        return source && parseAppHash(source).name === 'space-detail' ? source : '/spaces';
+      case 'exam':
+        return source && parseAppHash(source).name === 'space-detail' ? source : '/exam';
+      case 'footprints':
+        return route.returnTo || '/footprints';
+      case 'privacy':
+        return privacyBackHash || '/settings';
+      default:
+        return source || '/';
+    }
+  }
+
+  function handleGlobalBack() {
+    returnToSource(globalBackFallback());
   }
 
   function leaveFlashcards() {
@@ -1000,6 +1015,18 @@
     const nextRoute: AppRoute = {
       name: 'reading',
       ...(nextTab === 'daily' ? {} : { tab: nextTab })
+    };
+    const targetHash = `#${appRouteToHash(nextRoute)}`;
+    if (window.location.hash !== targetHash) replaceCurrentHash(targetHash);
+    route = nextRoute;
+  }
+
+  function handleReadingFolderChange(folder: string | null) {
+    if (route.name !== 'reading') return;
+    const nextRoute: AppRoute = {
+      name: 'reading',
+      tab: 'shelf',
+      ...(folder ? { folder } : {})
     };
     const targetHash = `#${appRouteToHash(nextRoute)}`;
     if (window.location.hash !== targetHash) replaceCurrentHash(targetHash);
@@ -1114,7 +1141,7 @@
     { name: 'today', section: 'today', label: '今天', icon: 'today', hash: '#/' },
     { name: 'spaces', section: 'spaces', label: '课程', icon: 'spaces', hash: '#/spaces' },
     { name: 'reading', section: 'reading', label: '阅读', icon: 'library', hash: '#/reading' },
-    { name: 'english', section: 'english', label: '英语', icon: 'english', hash: '#/english?tab=read' },
+    { name: 'english', section: 'english', label: '英语', icon: 'english', hash: '#/english' },
     { name: 'exam', section: 'exam', label: '备考', icon: 'exam', hash: '#/exam' },
     { name: 'footprints', section: 'footprints', label: '足迹', icon: 'footprints', hash: '#/footprints' }
   ];
@@ -1122,6 +1149,21 @@
   const utilityNav: Destination[] = [
     { name: 'search', label: '检索', icon: 'search', hash: '#/search' }
   ];
+
+  const sideNavItems = spacesNav.map((item) => ({ key: item.name, label: item.label, href: item.hash }));
+  const utilitySideNavItems = utilityNav.map((item) => ({ key: item.name, label: item.label, href: item.hash }));
+  const navMetaByKey = new Map<string, Destination>(
+    [...spacesNav, ...utilityNav].map((item) => [item.name, item])
+  );
+  function navMetaFor(key: string | number): Destination | undefined {
+    return navMetaByKey.get(String(key));
+  }
+  function warmNavKey(key: string | number): void {
+    const meta = navMetaFor(key);
+    if (meta) warm(meta.name, meta.hash);
+  }
+  let activeSpacesNavKey = $derived(spacesNav.find((item) => currentSection === item.section)?.name ?? '');
+  let activeUtilityNavKey = $derived(route.name === 'search' ? 'search' : '');
 
   interface SubTab {
     key: string;
@@ -1132,9 +1174,8 @@
   }
 
   const englishTabs: SubTab[] = [
-    { key: 'read', name: 'english', label: '读', icon: 'library', hash: '#/english?tab=read' },
-    { key: 'vocab', name: 'words', label: '词', icon: 'words', hash: '#/words' },
-    { key: 'english', name: 'english', label: '练', icon: 'pen', hash: '#/english' }
+    { key: 'english', name: 'english', label: '练', icon: 'pen', hash: '#/english' },
+    { key: 'vocab', name: 'words', label: '词', icon: 'words', hash: '#/words' }
   ];
 
   const footprintTabs: SubTab[] = [
@@ -1145,9 +1186,8 @@
 
   let activeSubTabKey = $derived.by(() => {
     if (route.name === 'footprints') return !route.tab || route.tab === 'questions' ? 'questions' : route.tab === 'notes' ? 'notes' : 'insights';
-    if (route.name === 'reading' || route.name === 'library') return 'read';
     if (route.name === 'review' || route.name === 'words') return 'vocab';
-    if (route.name === 'english') return route.tab === 'read' ? 'read' : 'english';
+    if (route.name === 'english') return 'english';
     return route.name;
   });
 
@@ -1397,6 +1437,15 @@
   class:has-titlebar={desktopShell}
   class:focus-titlebar-hidden={desktopShell && isReader && readerFocusMode}
 >
+  {#snippet sideNavLeading(item: { key: string | number })}
+    {@const meta = navMetaFor(item.key)}
+    {#if meta}<Icon name={meta.icon} size={18} />{/if}
+  {/snippet}
+  {#snippet sideNavTrailing(item: { key: string | number })}
+    {@const meta = navMetaFor(item.key)}
+    {#if meta?.name === 'spaces' && cardsDueBadgeText}<b>{cardsDueBadgeText}</b>{/if}
+    {#if meta?.name === 'english' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
+  {/snippet}
   {#if desktopShell}
     <DesktopTitlebar focusHidden={isReader && readerFocusMode} />
   {/if}
@@ -1413,20 +1462,33 @@
   {/if}
   {#if !isReader && compact}
     <header class="compact-top">
-      <a href="#/" class="logo-ball" aria-label="Learning OS 首页" title="Learning OS" use:lazyLiquid={LOGO_BALL_GLASS}>
-        <!-- The app icon's two letters, cut out: L is the study's window frame, O the sun behind it. -->
-        <svg viewBox="0 0 1024 1024" width="26" height="26" aria-hidden="true">
-          <defs>
-            <radialGradient id="logo-ball-sun" cx="570" cy="540" r="230" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#fff4c4" />
-              <stop offset="0.5" stop-color="#ffcf5c" />
-              <stop offset="1" stop-color="#ff9c38" />
-            </radialGradient>
-          </defs>
-          <circle cx="610" cy="600" r="172" fill="url(#logo-ball-sun)" />
-          <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="currentColor" />
-        </svg>
-      </a>
+      {#if isMainPage}
+        <a href="#/" class="logo-ball" aria-label="Learning OS 首页" title="Learning OS" use:lazyLiquid={LOGO_BALL_GLASS}>
+          <!-- The app icon's two letters, cut out: L is the study's window frame, O the sun behind it. -->
+          <svg viewBox="0 0 1024 1024" width="26" height="26" aria-hidden="true">
+            <defs>
+              <radialGradient id="logo-ball-sun" cx="570" cy="540" r="230" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#fff4c4" />
+                <stop offset="0.5" stop-color="#ffcf5c" />
+                <stop offset="1" stop-color="#ff9c38" />
+              </radialGradient>
+            </defs>
+            <circle cx="610" cy="600" r="172" fill="url(#logo-ball-sun)" />
+            <path d="M250 262 Q250 196 312 196 Q374 196 374 262 V736 H690 Q772 736 812 676 Q828 652 852 664 Q878 678 866 708 Q818 868 690 868 H312 Q250 868 250 806 Z" fill="currentColor" />
+          </svg>
+        </a>
+      {:else}
+        <button
+          type="button"
+          class="logo-ball global-back-ball"
+          aria-label="返回上一页"
+          title="返回"
+          onclick={handleGlobalBack}
+          use:lazyLiquid={LOGO_BALL_GLASS}
+        >
+          <Icon name="back" size={21} />
+        </button>
+      {/if}
       <div class="tool-pill" role="group" aria-label="快捷工具" use:lazyLiquid={TOOL_PILL_GLASS}>
         {#if syncIndicator}
           <button
@@ -1461,10 +1523,16 @@
   {:else if !isReader}
     <header class="topbar">
       <div class="brand">
-        <a href="#/" class="logo" aria-label="Learning OS 首页">
-          <img src="favicon.svg" width="30" height="30" alt="" aria-hidden="true" />
-          Learning OS
-        </a>
+        {#if isMainPage}
+          <a href="#/" class="logo" aria-label="Learning OS 首页">
+            <img src="favicon.svg" width="30" height="30" alt="" aria-hidden="true" />
+            Learning OS
+          </a>
+        {:else}
+          <button type="button" class="global-back" aria-label="返回上一页" title="返回上一页" onclick={handleGlobalBack}>
+            <Icon name="back" size={18} /><span>返回</span>
+          </button>
+        {/if}
           {#if syncIndicator}
             <button
               type="button"
@@ -1497,22 +1565,28 @@
       </button>
       <nav class="side-nav" aria-label="主导航">
         <div class="nav-group">
-          {#each spacesNav as item}
-            <a class="destination" href={item.hash} aria-current={currentSection === item.section ? 'page' : undefined}
-              onmouseenter={() => warm(item.name, item.hash)} onfocus={() => warm(item.name, item.hash)}>
-              <Icon name={item.icon} size={18} />{item.label}
-              {#if item.name === 'spaces' && cardsDueBadgeText}<b>{cardsDueBadgeText}</b>{/if}
-              {#if item.name === 'english' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
-            </a>
-          {/each}
+          <AnimatedBackground
+            items={sideNavItems}
+            active={activeSpacesNavKey}
+            orientation="vertical"
+            as="div"
+            label="主导航"
+            leading={sideNavLeading}
+            trailing={sideNavTrailing}
+            onhover={warmNavKey}
+          />
         </div>
         <div class="nav-group is-quiet">
-          {#each utilityNav as item}
-            <a class="destination" href={item.hash} aria-current={item.name === route.name ? 'page' : undefined}
-              onmouseenter={() => warm(item.name, item.hash)} onfocus={() => warm(item.name, item.hash)}>
-              <Icon name={item.icon} size={16} />{item.label}
-            </a>
-          {/each}
+          <AnimatedBackground
+            items={utilitySideNavItems}
+            active={activeUtilityNavKey}
+            orientation="vertical"
+            as="div"
+            label="工具导航"
+            leading={sideNavLeading}
+            trailing={sideNavTrailing}
+            onhover={warmNavKey}
+          />
         </div>
       </nav>
       <div class="utilities">
@@ -1543,18 +1617,12 @@
             </div>
             {#if currentSection === 'english' && activeSubTabKey !== 'english'}
               <div class="tabs-secondary" role="group" aria-label="英语功能">
-                {#if activeSubTabKey === 'read'}
-                  <a href="#/reading" aria-current={undefined} title="独立阅读空间：书籍、PDF、文章与今日推送">
-                    <Icon name="library" size={14} />独立阅读
-                  </a>
-                {:else}
-                  <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>
-                    <Icon name="words" size={14} />词本
-                  </a>
-                  <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>
-                    <Icon name="review" size={14} />背单词
-                  </a>
-                {/if}
+                <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>
+                  <Icon name="words" size={14} />词本
+                </a>
+                <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>
+                  <Icon name="review" size={14} />背单词
+                </a>
               </div>
             {/if}
           </nav>
@@ -1574,22 +1642,13 @@
     {:else if (route.name === 'reading' || route.name === 'library') && LoadedReadingHome}
       <LoadedReadingHome
         initialTab={route.name === 'reading' ? route.tab : undefined}
+        initialFolder={route.name === 'reading' ? route.folder : undefined}
         onOpenArticle={openArticle}
         onGoReview={() => navigate('/review?tab=words')}
         onGoSettings={goToSettings}
         onNavigate={navigate}
         onTabChange={handleReadingTabChange}
-        onPreloadReader={preloadReaderBundle}
-        onPreloadReview={() => void preloadView('review')}
-        onPreloadSettings={() => void preloadView('settings')}
-      />
-    {:else if route.name === 'english' && route.tab === 'read' && LoadedLibrary}
-      <LoadedLibrary
-        namespace="english"
-        onOpenArticle={openArticle}
-        onOpenSpace={openSpace}
-        onGoReview={() => navigate('/review?tab=words')}
-        onGoSettings={goToSettings}
+        onFolderChange={handleReadingFolderChange}
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSettings={() => void preloadView('settings')}
@@ -1705,7 +1764,7 @@
           onNavigate={navigate}
         />
       {/key}
-    {:else if route.name === 'english' && route.tab !== 'read' && LoadedEnglish}
+    {:else if route.name === 'english' && LoadedEnglish}
       {#key englishCoachViewKey}
         <LoadedEnglish
           tab={route.tab}
@@ -1732,6 +1791,7 @@
         noteId={route.noteId}
         inquiryId={route.inquiryId}
         memoryId={route.memoryId} spaceId={route.spaceId}
+        returnTo={route.returnTo}
         onNavigate={navigate}
         onOpenArticle={openArticle}
         onGoSettings={goToSettings}
@@ -2058,6 +2118,9 @@
   }
   .brand { padding-left: 7px; gap: 3px; flex-wrap: wrap; }
   .logo { font-size: 20px; font-weight: 750; letter-spacing: -0.75px; }
+  .global-back { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+  .global-back:hover { background: var(--nav-hover); color: var(--ink); }
+  .global-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sync-dot-btn { padding: 6px; }
   .sync-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: #2ba882; }
   .is-syncing .sync-dot { background: var(--accent); }
@@ -2075,9 +2138,9 @@
   kbd { font: 11px var(--sans); padding: 0 4px; background: var(--paper-2); border: 1px solid var(--rule); margin-left: auto; border-radius: 4px; }
   .nav-group + .nav-group { margin-top: 24px; }
   .nav-group.is-quiet { padding-top: 14px; border-top: 1px solid var(--glass-edge); }
-  .nav-group.is-quiet .destination { height: 36px; font-size: 13px; color: var(--ink-3); }
-  .nav-group.is-quiet .destination[aria-current] { color: var(--green-700); }
-  .group-label { color: var(--ink-3); font-size: 12px; padding: 0 13px 6px; }
+  .nav-group.is-quiet :global(.motion-nav-item) { height: 36px; min-height: 36px; font-size: 13px; color: var(--ink-3); }
+  .nav-group.is-quiet :global(.motion-nav-item.is-active) { color: var(--green-700); }
+    .group-label { color: var(--ink-3); font-size: 12px; padding: 0 13px 6px; }
   .destination {
     position: relative;
     height: 42px;
@@ -2529,6 +2592,8 @@
   }
   .logo-ball svg { translate: -1px -1px; }
   .logo-ball:hover { --lg-tint: color-mix(in srgb, var(--glass-fill) 85%, transparent); }
+  .global-back-ball { border: 0; padding: 0; background: transparent; font: inherit; color: var(--ink-2); cursor: pointer; }
+  .global-back-ball:hover { color: var(--ink); }
   .tool-pill {
     display: flex;
     align-items: center;

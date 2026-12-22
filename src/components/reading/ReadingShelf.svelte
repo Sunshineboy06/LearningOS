@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     deleteArticle,
     getArticle,
-    listReadingArticles,
+    listArticles,
+    listSpaces,
     onArticlesChanged,
     type Article,
     type ArticleKind,
-    type ArticleSummary
+    type ArticleSummary,
+    type StudySpace
   } from '../../lib';
   import BookCover from '../BookCover.svelte';
   import Icon from '../Icon.svelte';
@@ -21,15 +23,40 @@
     resolveDisplayCounts,
     type DisplayCount
   } from '../reader/materialText';
+  import {
+    COURSE_FOLDER_ID,
+    COURSE_UNFILED_FOLDER_ID,
+    ENGLISH_FOLDER_ID,
+    assignArticleToCustomFolder,
+    classifyShelfArticle,
+    courseFolderId,
+    createCustomFolder,
+    customFolderForArticle,
+    deleteCustomFolder,
+    readShelfFolderState,
+    renameCustomFolder,
+    writeShelfFolderState,
+    type CustomShelfFolder,
+    type ShelfFolderState
+  } from './shelfFolders';
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
     onGoImport: () => void;
     onGoDiscover?: () => void;
     onPreloadReader?: () => void;
+    initialFolder?: string | null;
+    onFolderChange?: (folder: string | null) => void;
   }
 
-  let { onOpenArticle, onGoImport, onGoDiscover, onPreloadReader }: Props = $props();
+  let {
+    onOpenArticle,
+    onGoImport,
+    onGoDiscover,
+    onPreloadReader,
+    initialFolder = null,
+    onFolderChange
+  }: Props = $props();
 
   type ContinueMode = 'continue' | 'start' | 'again';
   const CONTINUE_COPY: Record<ContinueMode, { heading: string; button: string }> = {
@@ -51,10 +78,22 @@
   };
 
   let articles = $state<ArticleSummary[]>([]);
+  let spaces = $state<StudySpace[]>([]);
+  let folderState = $state<ShelfFolderState>({ folders: [], assignments: {} });
   let displayCounts = $state<Record<string, DisplayCount>>({});
   let loadingList = $state(true);
   let loadError = $state('');
   let query = $state('');
+
+  let activeFolder = $state<string | null>(untrack(() => initialFolder ?? null));
+
+  let creatingFolder = $state(false);
+  let newFolderName = $state('');
+  let pendingMoveArticleId = $state<string | null>(null);
+  let folderError = $state('');
+  let renamingFolder = $state(false);
+  let renameFolderName = $state('');
+  let confirmingFolderDelete = $state(false);
 
   let confirmingId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
@@ -66,18 +105,149 @@
   let continueExcerpt = $state('');
 
   let loadSeq = 0;
+  let continueSeq = 0;
   let alive = true;
 
-  let filteredArticles = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return articles;
-    return articles.filter((article) => {
-      const haystack = [article.title, article.source ?? '', article.siteName ?? '']
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
+  let lastInitialFolder = untrack(() => initialFolder ?? null);
+  $effect(() => {
+    const next = initialFolder ?? null;
+    if (next === lastInitialFolder) return;
+    lastInitialFolder = next;
+    activeFolder = next;
+    query = '';
+    creatingFolder = false;
+    pendingMoveArticleId = null;
+    renamingFolder = false;
+    confirmingFolderDelete = false;
+    folderError = '';
   });
+
+  interface CourseShelfFolder {
+    id: string;
+    spaceId: string | null;
+    name: string;
+    count: number;
+  }
+
+  let courseArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'course'));
+  let englishArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'english'));
+  let otherArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'other'));
+
+  let courseFolders = $derived.by((): CourseShelfFolder[] => {
+    const known = new Set(spaces.map((space) => space.id));
+    const bySpace = new Map<string, ArticleSummary[]>();
+    const unassigned: ArticleSummary[] = [];
+    for (const article of courseArticles) {
+      const spaceId = article.spaceId?.trim();
+      if (spaceId && known.has(spaceId)) {
+        const list = bySpace.get(spaceId) ?? [];
+        list.push(article);
+        bySpace.set(spaceId, list);
+      } else {
+        unassigned.push(article);
+      }
+    }
+    const entries: CourseShelfFolder[] = spaces.map((space) => ({
+      id: courseFolderId(space.id),
+      spaceId: space.id,
+      name: space.name,
+      count: bySpace.get(space.id)?.length ?? 0
+    }));
+    if (unassigned.length > 0) {
+      entries.push({
+        id: COURSE_UNFILED_FOLDER_ID,
+        spaceId: null,
+        name: '未归属课程',
+        count: unassigned.length
+      });
+    }
+    return entries;
+  });
+
+  function courseArticlesForFolder(folderId: string): ArticleSummary[] {
+    const folder = courseFolders.find((item) => item.id === folderId);
+    if (!folder) return [];
+    if (folder.spaceId === null) {
+      const known = new Set(spaces.map((space) => space.id));
+      return courseArticles.filter((article) => {
+        const spaceId = article.spaceId?.trim();
+        return !spaceId || !known.has(spaceId);
+      });
+    }
+    return courseArticles.filter((article) => article.spaceId?.trim() === folder.spaceId);
+  }
+
+  let customArticlesByFolder = $derived.by(() => {
+    const map = new Map<string, ArticleSummary[]>();
+    for (const folder of folderState.folders) map.set(folder.id, []);
+    for (const article of otherArticles) {
+      const assigned = folderState.assignments[article.id];
+      if (assigned && map.has(assigned)) map.get(assigned)!.push(article);
+    }
+    return map;
+  });
+
+  let unfiledArticles = $derived(
+    otherArticles.filter((article) => customFolderForArticle(article, folderState) === null)
+  );
+
+  let activeCustomFolder = $derived<ShelfFolderState['folders'][number] | null>(
+    folderState.folders.find((folder) => folder.id === activeFolder) ?? null
+  );
+  let activeCourseFolder = $derived<CourseShelfFolder | null>(
+    courseFolders.find((folder) => folder.id === activeFolder) ?? null
+  );
+  let activeBuiltin = $derived(
+    activeFolder === ENGLISH_FOLDER_ID ? ENGLISH_FOLDER_ID : null
+  );
+  let folderViewOpen = $derived(
+    activeBuiltin !== null || activeCustomFolder !== null || activeCourseFolder !== null
+  );
+  let activeFolderName = $derived(
+    activeCourseFolder
+      ? activeCourseFolder.name
+      : activeBuiltin === ENGLISH_FOLDER_ID
+        ? '英语资料'
+        : activeCustomFolder?.name ?? '我的书架'
+  );
+  let activeFolderDescription = $derived(
+    activeCourseFolder
+      ? activeCourseFolder.spaceId
+        ? `「${activeCourseFolder.name}」课程的教材、课件、笔记与习题会自动归入这里。`
+        : '没有对应课程或课程已移除的资料集中在这里，可以回到课程空间重新归档。'
+      : activeBuiltin === ENGLISH_FOLDER_ID
+        ? '英语精读、双语与英语学习材料集中在这里。'
+        : activeCustomFolder
+          ? '自定义文件夹里的资料可以继续移动、重命名，或整体移回未分类。'
+          : ''
+  );
+
+  let currentArticles = $derived.by(() => {
+    if (activeCourseFolder) return courseArticlesForFolder(activeCourseFolder.id);
+    if (activeBuiltin === ENGLISH_FOLDER_ID) return englishArticles;
+    if (activeCustomFolder) return customArticlesByFolder.get(activeCustomFolder.id) ?? [];
+    return unfiledArticles;
+  });
+
+  let searching = $derived(query.trim().length > 0);
+
+  function matchesQuery(article: ArticleSummary): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [article.title, article.source ?? '', article.siteName ?? '']
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  }
+
+  let searchResults = $derived.by(() => {
+    if (!searching) return [];
+    const pool = folderViewOpen ? currentArticles : articles;
+    return pool.filter(matchesQuery);
+  });
+  let displayedArticles = $derived(
+    searching ? searchResults : folderViewOpen ? currentArticles : unfiledArticles
+  );
 
   let continueCount = $derived(
     continueArticle
@@ -87,6 +257,24 @@
 
   function kindLabel(kind: ArticleKind): string {
     return KIND_LABELS[kind] ?? '资料';
+  }
+
+  function folderLabelFor(article: ArticleSummary): string {
+    const category = classifyShelfArticle(article);
+    if (category === 'course') {
+      const spaceId = article.spaceId?.trim();
+      const space = spaceId ? spaces.find((item) => item.id === spaceId) : undefined;
+      return space?.name ?? '未归属课程';
+    }
+    if (category === 'english') return '英语资料';
+    return customFolderForArticle(article, folderState)?.name ?? '未分类';
+  }
+
+  function folderCount(folderId: string): number {
+    const course = courseFolders.find((folder) => folder.id === folderId);
+    if (course) return course.count;
+    if (folderId === ENGLISH_FOLDER_ID) return englishArticles.length;
+    return customArticlesByFolder.get(folderId)?.length ?? 0;
   }
 
   function excerptOf(article: Article): string {
@@ -139,8 +327,14 @@
     return `cover c${colorIdx} pat${patIdx}`;
   }
 
-  async function pickContinue(list: ArticleSummary[], seq: number) {
+  async function refreshContinue(list: ArticleSummary[]) {
+    const seq = ++continueSeq;
     const readable = list.filter((article) => article.readability !== 'missing-original');
+    if (continueArticle && !list.some((article) => article.id === continueArticle!.id)) {
+      continueArticle = null;
+      continueExcerpt = '';
+      continueProgress = 0;
+    }
     const byRecent = [...readable].sort((a, b) => b.updatedAt - a.updatedAt);
     const progressOf = (article: ArticleSummary) => readingProgress(article);
 
@@ -160,6 +354,7 @@
       mode = 'again';
     }
     if (!pick) {
+      if (seq !== continueSeq) return;
       continueArticle = null;
       continueExcerpt = '';
       continueProgress = 0;
@@ -167,27 +362,157 @@
     }
 
     const full = continueArticle?.id === pick.id ? continueArticle : ((await getArticle(pick.id)) ?? null);
-    if (!alive || seq !== loadSeq) return;
+    if (!alive || seq !== continueSeq) return;
     continueArticle = full;
     continueMode = mode;
     continueProgress = progressOf(pick);
     continueExcerpt = full ? excerptOf(full) : '';
   }
 
+  $effect(() => {
+    const scope = currentArticles;
+    if (loadingList) return;
+    void refreshContinue(scope);
+  });
+
+  $effect(() => {
+    if (loadingList || !alive || !activeFolder) return;
+    if (activeFolder === ENGLISH_FOLDER_ID) return;
+    if (activeFolder === COURSE_FOLDER_ID) {
+      untrack(() => setFolder(null));
+      return;
+    }
+    if (courseFolders.some((folder) => folder.id === activeFolder)) return;
+    if (folderState.folders.some((folder) => folder.id === activeFolder)) return;
+    untrack(() => setFolder(null));
+  });
+
+  function setFolder(next: string | null) {
+    if (activeFolder === next) return;
+    activeFolder = next;
+    query = '';
+    creatingFolder = false;
+    pendingMoveArticleId = null;
+    renamingFolder = false;
+    confirmingFolderDelete = false;
+    folderError = '';
+    onFolderChange?.(next);
+  }
+
+  function openFolder(folderId: string) {
+    setFolder(folderId);
+  }
+
+  function moveArticle(articleId: string, folderId: string) {
+    const next = assignArticleToCustomFolder(folderState, articleId, folderId || null);
+    if (next === folderState) return;
+    folderState = next;
+    writeShelfFolderState(next);
+  }
+
+  function onFolderSelectChange(articleId: string, event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    if (select.value === '__new') {
+      select.value = folderState.assignments[articleId] ?? '';
+      creatingFolder = true;
+      pendingMoveArticleId = articleId;
+      newFolderName = '';
+      folderError = '';
+      return;
+    }
+    moveArticle(articleId, select.value);
+  }
+
+  function startCreateFolder() {
+    creatingFolder = true;
+    pendingMoveArticleId = null;
+    newFolderName = '';
+    folderError = '';
+  }
+
+  function cancelCreateFolder() {
+    creatingFolder = false;
+    pendingMoveArticleId = null;
+    newFolderName = '';
+    folderError = '';
+  }
+
+  function submitCreateFolder(e: SubmitEvent) {
+    e.preventDefault();
+    const result = createCustomFolder(folderState, newFolderName);
+    if (result.error || !result.folder) {
+      folderError = result.error ?? '创建文件夹失败';
+      return;
+    }
+    let nextState = result.state;
+    if (pendingMoveArticleId) {
+      nextState = assignArticleToCustomFolder(nextState, pendingMoveArticleId, result.folder.id);
+    }
+    folderState = nextState;
+    writeShelfFolderState(nextState);
+    creatingFolder = false;
+    pendingMoveArticleId = null;
+    newFolderName = '';
+    folderError = '';
+  }
+
+  function startRenameFolder() {
+    if (!activeCustomFolder) return;
+    renameFolderName = activeCustomFolder.name;
+    folderError = '';
+    renamingFolder = true;
+    confirmingFolderDelete = false;
+  }
+
+  function cancelRenameFolder() {
+    renamingFolder = false;
+    renameFolderName = '';
+    folderError = '';
+  }
+
+  function submitRenameFolder(e: SubmitEvent) {
+    e.preventDefault();
+    if (!activeCustomFolder) return;
+    const result = renameCustomFolder(folderState, activeCustomFolder.id, renameFolderName);
+    if (result.error) {
+      folderError = result.error;
+      return;
+    }
+    folderState = result.state;
+    writeShelfFolderState(result.state);
+    renamingFolder = false;
+    renameFolderName = '';
+    folderError = '';
+  }
+
+  function confirmDeleteFolder() {
+    if (!activeCustomFolder) return;
+    const next = deleteCustomFolder(folderState, activeCustomFolder.id);
+    folderState = next;
+    writeShelfFolderState(next);
+    confirmingFolderDelete = false;
+    setFolder(null);
+  }
+
   async function load() {
     const seq = ++loadSeq;
     loadError = '';
     try {
-      const list = await listReadingArticles('reading');
+      const [list, spaceList, state] = await Promise.all([
+        listArticles(),
+        listSpaces({ includeArchived: true }).catch(() => []),
+        Promise.resolve(readShelfFolderState())
+      ]);
       if (!alive || seq !== loadSeq) return;
       articles = list;
+      spaces = spaceList;
+      folderState = state;
       loadingList = false;
       void resolveDisplayCounts(list)
         .then((map) => {
           if (alive && seq === loadSeq) displayCounts = map;
         })
         .catch(() => {});
-      await pickContinue(list, seq);
     } catch (err) {
       if (!alive || seq !== loadSeq) return;
       loadingList = false;
@@ -218,12 +543,97 @@
   });
 </script>
 
+{#snippet articleCard(article: ArticleSummary)}
+  <article class="book">
+    <div class="cover-wrap">
+      <button
+        type="button"
+        class={coverClasses(article.id)}
+        class:is-file-cover={isFileMaterial(article)}
+        aria-label={`打开《${article.title}》`}
+        onmouseenter={() => onPreloadReader?.()}
+        onfocusin={() => onPreloadReader?.()}
+        onclick={() =>
+          article.readability === 'missing-original'
+            ? (repairId = article.id)
+            : onOpenArticle(article.id, article.lastPage)}
+      >
+        <BookCover {article} originLabel={articleOriginLabel(article)} />
+      </button>
+
+      {#if confirmingId === article.id}
+        <div class="book-confirm" role="group" aria-label="确认删除">
+          <span>确认删除？</span>
+          <div class="book-confirm-btns">
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              disabled={deletingId === article.id}
+              onclick={() => void confirmDelete(article.id)}
+            >
+              删除
+            </button>
+            <button type="button" class="btn btn-sm" onclick={() => (confirmingId = null)}>
+              取消
+            </button>
+          </div>
+        </div>
+      {:else}
+        <button
+          type="button"
+          class="book-del"
+          aria-label={`删除《${article.title}》`}
+          title="删除资料"
+          onclick={(e) => {
+            e.stopPropagation();
+            confirmingId = article.id;
+          }}
+        >
+          <Icon name="trash" size={14} />
+        </button>
+      {/if}
+    </div>
+
+    <div class="badges">
+      {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
+      {#if !folderViewOpen && searching}<span class="badge">{folderLabelFor(article)}</span>{/if}
+      <span class="badge">{kindLabel(article.kind)}</span>
+      <span class="badge">{progressLabel(readingProgress(article))}</span>
+    </div>
+
+    <h4 class="book-title">{article.title}</h4>
+    <div class="meta">
+      <span>{materialCountLabel(article)}</span>
+      <span>{articleOriginLabel(article)}</span>
+    </div>
+    {#if classifyShelfArticle(article) === 'other'}
+      <div class="book-folder-row">
+        <select
+          class="folder-select"
+          aria-label={`归入文件夹：${article.title}`}
+          value={folderState.assignments[article.id] ?? ''}
+          onchange={(e) => onFolderSelectChange(article.id, e)}
+        >
+          <option value="">未分类</option>
+          {#each folderState.folders as folder (folder.id)}
+            <option value={folder.id}>{folder.name}</option>
+          {/each}
+          <option value="__new">＋ 新建文件夹…</option>
+        </select>
+      </div>
+    {/if}
+    <div class="bar" aria-hidden="true">
+      <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
+    </div>
+  </article>
+{/snippet}
+
 <section class="shelf-panel" aria-label="阅读空间书架" data-reading-section="shelf">
   <div class="shelf-toolbar">
     <div class="shelf-title-wrap">
       <h2>我的书架</h2>
       <p class="shelf-sub">
-        书籍、PDF、文章与网页都在这里；英语精读材料仍在 <a href="#/english?tab=read">英语板块</a>。
+        每门课程的课程资料会自动归入各自课程的文件夹；英语资料集中在一个文件夹；其他资料先直接展示，分到自定义文件夹后也会收进文件夹。
       </p>
     </div>
     <div class="shelf-tools">
@@ -236,10 +646,34 @@
           placeholder="搜索标题或来源"
           bind:value={query}
         />
+        <button type="button" class="btn btn-sm" onclick={startCreateFolder}>
+          <Icon name="folder" size={14} />新建文件夹
+        </button>
       {/if}
-      <a class="btn btn-sm" href="#/english?tab=read">英语阅读</a>
     </div>
   </div>
+
+  {#if creatingFolder}
+    <form class="folder-form" onsubmit={submitCreateFolder} aria-label="新建书架文件夹">
+      <label class="sr-only" for="reading-shelf-folder-name">文件夹名称</label>
+      <input
+        id="reading-shelf-folder-name"
+        class="field-input folder-name-input"
+        type="text"
+        maxlength="30"
+        placeholder="给文件夹起个名字，例如：论文写作"
+        bind:value={newFolderName}
+      />
+      <button type="submit" class="btn btn-sm btn-primary">创建</button>
+      <button type="button" class="btn btn-sm" onclick={cancelCreateFolder}>取消</button>
+      {#if pendingMoveArticleId}
+        <span class="folder-form-hint">创建后会把这篇资料放进去</span>
+      {/if}
+    </form>
+  {/if}
+  {#if folderError && (creatingFolder || renamingFolder)}
+    <div class="alert alert-error" role="alert">{folderError}</div>
+  {/if}
 
   {#if loadingList}
     <p class="empty-hint" aria-busy="true">正在读取书架…</p>
@@ -264,7 +698,115 @@
       </div>
     </div>
   {:else}
-    {#if continueArticle}
+    {#if folderViewOpen}
+      <div class="folder-view-head">
+        <button type="button" class="btn btn-sm folder-back" onclick={() => setFolder(null)}>
+          <Icon name="back" size={14} />全部书架
+        </button>
+        <div class="folder-title-wrap">
+          <h3><Icon name="folder" size={18} />{activeFolderName}</h3>
+          <p>{activeFolderDescription}</p>
+        </div>
+        {#if activeCustomFolder}
+          <div class="folder-actions">
+            {#if !renamingFolder}
+              <button type="button" class="btn btn-sm" onclick={startRenameFolder}>
+                <Icon name="pen" size={14} />重命名
+              </button>
+            {/if}
+            {#if !confirmingFolderDelete}
+              <button
+                type="button"
+                class="btn btn-sm"
+                onclick={() => {
+                  confirmingFolderDelete = true;
+                  renamingFolder = false;
+                  folderError = '';
+                }}
+              >
+                <Icon name="trash" size={14} />删除文件夹
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      {#if renamingFolder && activeCustomFolder}
+        <form class="folder-form" onsubmit={submitRenameFolder} aria-label="重命名文件夹">
+          <label class="sr-only" for="reading-shelf-rename-folder">新的文件夹名称</label>
+          <input
+            id="reading-shelf-rename-folder"
+            class="field-input folder-name-input"
+            type="text"
+            maxlength="30"
+            bind:value={renameFolderName}
+          />
+          <button type="submit" class="btn btn-sm btn-primary">保存名称</button>
+          <button type="button" class="btn btn-sm" onclick={cancelRenameFolder}>取消</button>
+        </form>
+      {:else if confirmingFolderDelete && activeCustomFolder}
+        <div class="folder-delete-confirm" role="group" aria-label="确认删除文件夹">
+          <span>删除「{activeCustomFolder.name}」不会删除资料，里面的资料会回到未分类。</span>
+          <div class="folder-confirm-btns">
+            <button type="button" class="btn btn-sm btn-danger" onclick={confirmDeleteFolder}>
+              确认删除
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              onclick={() => (confirmingFolderDelete = false)}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      {/if}
+    {:else if !searching}
+      <div class="folder-grid" aria-label="书架文件夹">
+        {#each courseFolders as folder (folder.id)}
+          <button
+            type="button"
+            class="folder-card"
+            data-folder={folder.id}
+            onclick={() => openFolder(folder.id)}
+          >
+            <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
+            <span class="folder-copy">
+              <strong>{folder.name}</strong>
+              <small>{folder.count} 份 · 课程资料</small>
+            </span>
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="folder-card"
+          data-folder={ENGLISH_FOLDER_ID}
+          onclick={() => openFolder(ENGLISH_FOLDER_ID)}
+        >
+          <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
+          <span class="folder-copy">
+            <strong>英语资料</strong>
+            <small>{englishArticles.length} 份 · 英语精读与学习材料</small>
+          </span>
+        </button>
+        {#each folderState.folders as folder (folder.id)}
+          <button
+            type="button"
+            class="folder-card"
+            data-folder={folder.id}
+            onclick={() => openFolder(folder.id)}
+          >
+            <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
+            <span class="folder-copy">
+              <strong>{folder.name}</strong>
+              <small>{folderCount(folder.id)} 份 · 自定义文件夹</small>
+            </span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if continueArticle && !searching}
       {@const targetId = continueArticle.id}
       {@const targetPage = continueArticle.lastPage}
       {@const copy = CONTINUE_COPY[continueMode]}
@@ -303,85 +845,66 @@
     {/if}
 
     <div class="list-head">
-      <h3>{query.trim() ? `搜索结果 · ${filteredArticles.length} 份` : `全部资料 · ${articles.length} 份`}</h3>
-      {#if query.trim()}
+      {#if searching}
+        <h3>搜索结果 · {displayedArticles.length} 份</h3>
         <button type="button" class="sub-link" onclick={() => (query = '')}>清除搜索</button>
+      {:else if folderViewOpen}
+        <h3>{activeFolderName} · {displayedArticles.length} 份</h3>
+      {:else}
+        <h3>未分类资料 · {unfiledArticles.length} 份</h3>
+        <span class="list-note">已分类的资料会收进上方文件夹</span>
       {/if}
     </div>
 
-    {#if filteredArticles.length === 0}
-      <div class="empty-state tile-card">
-        <p class="empty-title">没有找到匹配的资料</p>
-        <p class="empty-desc">试试更换关键词，或清除搜索查看全部资料。</p>
-      </div>
+    {#if displayedArticles.length === 0}
+      {#if searching}
+        <div class="empty-state tile-card">
+          <p class="empty-title">没有找到匹配的资料</p>
+          <p class="empty-desc">试试更换关键词，或清除搜索查看全部资料。</p>
+          <div class="empty-actions">
+            <button type="button" class="btn" onclick={() => (query = '')}>清除搜索</button>
+          </div>
+        </div>
+      {:else if folderViewOpen}
+        <div class="empty-state tile-card">
+          <p class="empty-title">
+            {#if activeCourseFolder}
+              {activeCourseFolder.name}文件夹是空的
+            {:else if activeBuiltin === ENGLISH_FOLDER_ID}
+              英语资料文件夹是空的
+            {:else}
+              这个文件夹还没有资料
+            {/if}
+          </p>
+          <p class="empty-desc">
+            {#if activeCourseFolder}
+              {#if activeCourseFolder.spaceId}
+                在「课程」空间的「{activeCourseFolder.name}」导入教材、课件、笔记或习题后，会自动出现在这个文件夹里。
+              {:else}
+                没有对应课程或课程已移除的资料会出现在这里。
+              {/if}
+            {:else if activeBuiltin === ENGLISH_FOLDER_ID}
+              在「导入」里导入英语精读材料，或从英语 Coach 选文时，材料会集中在这里。
+            {:else}
+              回到全部书架，在资料卡片下方选择这个文件夹，即可把资料收进来。
+            {/if}
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn" onclick={() => setFolder(null)}>返回全部书架</button>
+          </div>
+        </div>
+      {:else}
+        <div class="empty-state tile-card">
+          <p class="empty-title">未分类资料为空</p>
+          <p class="empty-desc">
+            其他资料都已经收进文件夹了；以后导入的新资料会先出现在这里，再按需归入自定义文件夹。
+          </p>
+        </div>
+      {/if}
     {:else}
       <div class="shelf">
-        {#each filteredArticles as article (article.id)}
-          <article class="book">
-            <div class="cover-wrap">
-              <button
-                type="button"
-                class={coverClasses(article.id)}
-                class:is-file-cover={isFileMaterial(article)}
-                aria-label={`打开《${article.title}》`}
-                onmouseenter={() => onPreloadReader?.()}
-                onfocusin={() => onPreloadReader?.()}
-                onclick={() =>
-                  article.readability === 'missing-original'
-                    ? (repairId = article.id)
-                    : onOpenArticle(article.id, article.lastPage)}
-              >
-                <BookCover {article} originLabel={articleOriginLabel(article)} />
-              </button>
-
-              {#if confirmingId === article.id}
-                <div class="book-confirm" role="group" aria-label="确认删除">
-                  <span>确认删除？</span>
-                  <div class="book-confirm-btns">
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-danger"
-                      disabled={deletingId === article.id}
-                      onclick={() => void confirmDelete(article.id)}
-                    >
-                      删除
-                    </button>
-                    <button type="button" class="btn btn-sm" onclick={() => (confirmingId = null)}>
-                      取消
-                    </button>
-                  </div>
-                </div>
-              {:else}
-                <button
-                  type="button"
-                  class="book-del"
-                  aria-label={`删除《${article.title}》`}
-                  title="删除资料"
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    confirmingId = article.id;
-                  }}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
-              {/if}
-            </div>
-
-            <div class="badges">
-              {#if article.readability === 'missing-original'}<span class="badge">缺原件</span>{/if}
-              <span class="badge">{kindLabel(article.kind)}</span>
-              <span class="badge">{progressLabel(readingProgress(article))}</span>
-            </div>
-
-            <h4 class="book-title">{article.title}</h4>
-            <div class="meta">
-              <span>{materialCountLabel(article)}</span>
-              <span>{articleOriginLabel(article)}</span>
-            </div>
-            <div class="bar" aria-hidden="true">
-              <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
-            </div>
-          </article>
+        {#each displayedArticles as article (article.id)}
+          {@render articleCard(article)}
         {/each}
       </div>
     {/if}
@@ -447,6 +970,165 @@
 
   .shelf-search {
     width: min(220px, 100%);
+  }
+
+  .folder-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px dashed var(--rule-strong);
+    border-radius: 12px;
+    background: var(--paper-2);
+  }
+
+  .folder-name-input {
+    flex: 1 1 180px;
+    max-width: 280px;
+  }
+
+  .folder-form-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+  }
+
+  .folder-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--shadow-soft);
+    transition:
+      border-color var(--duration-fast) ease,
+      transform var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
+  }
+
+  .folder-card:hover {
+    border-color: var(--green-700);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-float);
+  }
+
+  .folder-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .folder-icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--green-wash);
+    color: var(--green-700);
+  }
+
+  .folder-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .folder-copy strong {
+    font-size: 14px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .folder-copy small {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .folder-view-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--rule);
+  }
+
+  .folder-back {
+    flex: none;
+  }
+
+  .folder-title-wrap {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .folder-title-wrap h3 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .folder-title-wrap h3 :global(svg) {
+    color: var(--green-700);
+    flex: none;
+  }
+
+  .folder-title-wrap p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .folder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .folder-delete-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--rule));
+    background: var(--danger-wash);
+    font-size: 12.5px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .folder-confirm-btns {
+    display: flex;
+    gap: 6px;
   }
 
   .continue-card {
@@ -520,6 +1202,11 @@
     font-size: 16px;
     font-weight: 700;
     color: var(--ink);
+  }
+
+  .list-note {
+    font-size: 12px;
+    color: var(--ink-3);
   }
 
   .sub-link {
@@ -719,6 +1406,30 @@
     white-space: nowrap;
   }
 
+  .book-folder-row {
+    margin-top: 8px;
+    min-width: 0;
+  }
+
+  .folder-select {
+    width: 100%;
+    max-width: 100%;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .folder-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
   .bar {
     height: 3px;
     background: var(--rule);
@@ -776,6 +1487,10 @@
       font-size: 19px;
     }
 
+    .folder-grid {
+      grid-template-columns: 1fr;
+    }
+
     .shelf {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
@@ -796,7 +1511,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .cover,
-    .book:hover .cover {
+    .book:hover .cover,
+    .folder-card,
+    .folder-card:hover {
       transition: none;
       transform: none;
     }

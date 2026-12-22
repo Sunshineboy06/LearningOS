@@ -9,8 +9,6 @@ const api = vi.hoisted(() => ({
   listLocalModels: vi.fn(),
   installLocalModel: vi.fn(),
   removeLocalModel: vi.fn(async () => {}),
-  getModelDownloadSource: vi.fn(() => 'mirror'),
-  setModelDownloadSource: vi.fn(),
   onLocalModelsChanged: vi.fn(() => () => {}),
   getSemanticIndexStatus: vi.fn(async () => ({ available: true, indexed: 120, pending: 3, running: false })),
   rebuildSemanticIndex: vi.fn(async () => ({ available: true, indexed: 123, pending: 0, running: false })),
@@ -143,12 +141,11 @@ describe('LocalModelsCard', () => {
     await vi.waitFor(() => expect(api.removeLocalModel).toHaveBeenCalledWith('embedding'));
   });
 
-  it('remembers the download source', async () => {
+  it('does not offer a download source selector and keeps the CNB release note', async () => {
     await render();
-    const select = document.querySelector('select') as HTMLSelectElement;
-    select.value = 'official';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(api.setModelDownloadSource).toHaveBeenCalledWith('official');
+    expect(document.querySelector('select')).toBeNull();
+    expect(body()).not.toContain('下载来源');
+    expect(body()).toContain('CNB 仓库 learningos-release');
   });
 
   it('shows the local pronunciation pack and installs it from CNB Release', async () => {
@@ -161,7 +158,7 @@ describe('LocalModelsCard', () => {
     expect(pronunciation.textContent).toContain('约 76 MB');
     expect(pronunciation.textContent).toContain('learningos-release/pronunciation-en-v1');
     expect(pronunciation.textContent).toContain('CNB Release');
-    expect(body()).toContain('英语语音包从 learningos-release 仓库获取');
+    expect(body()).toContain('CNB 仓库 learningos-release');
     expect(body()).toContain('发布版不内置语音包');
 
     buttonIn(pronunciation, '安装').click();

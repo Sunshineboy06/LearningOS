@@ -13,11 +13,14 @@
   interface Props {
     /** Deep link support: `#/reading?tab=shelf` (Z2 may pass the parsed query). */
     initialTab?: ReadingHomeTab;
+    /** Deep link into a shelf folder: `#/reading?tab=shelf&folder=english`. */
+    initialFolder?: string | null;
     onOpenArticle: (id: string, page?: number) => void;
     onGoReview?: () => void;
     onGoSettings?: (focus?: 'ai' | 'account' | 'bookmarklet' | 'reading') => void;
     onNavigate?: (hash: string) => void;
     onTabChange?: (tab: ReadingHomeTab) => void;
+    onFolderChange?: (folder: string | null) => void;
     onPreloadReader?: () => void;
     onPreloadReview?: () => void;
     onPreloadSettings?: () => void;
@@ -27,11 +30,13 @@
 
   let {
     initialTab,
+    initialFolder = null,
     onOpenArticle,
     onGoReview,
     onGoSettings,
     onNavigate,
     onTabChange,
+    onFolderChange,
     onPreloadReader,
     onPreloadReview,
     onPreloadSettings,
@@ -51,37 +56,67 @@
       : null;
   }
 
-  /** Reads `?tab=` only on reading-related hashes so other routes never hijack this view. */
-  function readLocationTab(): { isReadingRoute: boolean; tab: ReadingHomeTab | null } {
-    if (typeof window === 'undefined') return { isReadingRoute: false, tab: null };
+  function normalizeFolder(value: string | null | undefined): string | null {
+    const trimmed = value?.trim() ?? '';
+    return /^[a-zA-Z0-9_-]{1,64}$/.test(trimmed) ? trimmed : null;
+  }
+
+  /** Reads `?tab=` / `?folder=` only on reading-related hashes so other routes never hijack this view. */
+  function readLocation(): {
+    isReadingRoute: boolean;
+    tab: ReadingHomeTab | null;
+    folder: string | null;
+  } {
+    if (typeof window === 'undefined') return { isReadingRoute: false, tab: null, folder: null };
     try {
       const raw = window.location.hash.replace(/^#/, '');
       const queryIndex = raw.indexOf('?');
       const rawPath = queryIndex >= 0 ? raw.slice(0, queryIndex) : raw;
       const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
       if (path !== '/reading' && path !== '/library') {
-        return { isReadingRoute: false, tab: null };
+        return { isReadingRoute: false, tab: null, folder: null };
       }
       const query = queryIndex >= 0 ? raw.slice(queryIndex + 1) : '';
-      return { isReadingRoute: true, tab: normalizeTab(new URLSearchParams(query).get('tab')) };
+      const params = new URLSearchParams(query);
+      const rawTab = params.get('tab');
+      const folder = normalizeFolder(params.get('folder'));
+      const tab = normalizeTab(rawTab) ?? (folder ? 'shelf' : null);
+      return { isReadingRoute: true, tab, folder };
     } catch {
-      return { isReadingRoute: false, tab: null };
+      return { isReadingRoute: false, tab: null, folder: null };
     }
   }
 
   function tabFromHash(): ReadingHomeTab | null {
-    const parsed = readLocationTab();
+    const parsed = readLocation();
     return parsed.isReadingRoute ? parsed.tab : null;
+  }
+
+  function folderFromHash(): string | null {
+    const parsed = readLocation();
+    return parsed.isReadingRoute ? parsed.folder : null;
   }
 
   let tab = $state<ReadingHomeTab>(
     untrack(() => normalizeTab(initialTab)) ?? tabFromHash() ?? 'daily'
   );
+  let folder = $state<string | null>(
+    untrack(() => normalizeFolder(initialFolder)) ?? folderFromHash()
+  );
 
   function setTab(next: ReadingHomeTab) {
-    if (tab === next) return;
+    if (tab === next && folder === null) return;
     tab = next;
+    folder = null;
     onTabChange?.(next);
+  }
+
+  function setFolder(next: string | null) {
+    const normalized = normalizeFolder(next);
+    if (folder === normalized) return;
+    folder = normalized;
+    if (normalized && tab !== 'shelf') tab = 'shelf';
+    onFolderChange?.(normalized);
   }
 
   // Follow external prop changes (deep link / section navigation) without emitting onTabChange,
@@ -94,21 +129,31 @@
     if (next) tab = next;
   });
 
+  let lastInitialFolder = untrack(() => normalizeFolder(initialFolder));
+  $effect(() => {
+    const next = normalizeFolder(initialFolder);
+    if (next === lastInitialFolder) return;
+    lastInitialFolder = next;
+    folder = next;
+    if (next) tab = 'shelf';
+  });
+
   // Browser back/forward and external hash edits while this view stays mounted.
-  function syncTabFromLocation() {
-    const parsed = readLocationTab();
+  function syncFromLocation() {
+    const parsed = readLocation();
     if (!parsed.isReadingRoute) return;
-    const next = parsed.tab ?? 'daily';
-    if (next === tab) return;
-    tab = next;
+    const nextFolder = parsed.folder;
+    const nextTab = parsed.tab ?? 'daily';
+    if (nextTab !== tab) tab = nextTab;
+    if (nextFolder !== folder) folder = nextFolder;
   }
 
   onMount(() => {
-    window.addEventListener('hashchange', syncTabFromLocation);
-    window.addEventListener('popstate', syncTabFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('popstate', syncFromLocation);
     return () => {
-      window.removeEventListener('hashchange', syncTabFromLocation);
-      window.removeEventListener('popstate', syncTabFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('popstate', syncFromLocation);
     };
   });
 
@@ -131,10 +176,12 @@
     buttons?.[nextIdx]?.focus();
   }
 
-  function goEnglish(e: MouseEvent) {
+  function goEnglishFolder(e: MouseEvent) {
     if (!onNavigate) return;
     e.preventDefault();
-    onNavigate('/english?tab=read');
+    tab = 'shelf';
+    folder = 'english';
+    onNavigate('/reading?tab=shelf&folder=english');
   }
 </script>
 
@@ -146,11 +193,11 @@
       <p class="rh-kicker">READING · 独立阅读空间</p>
       <h1 class="page-title">阅读</h1>
       <p class="rh-sub">
-        书籍、PDF、文章、发现与今日推送都在这里；课程资料留在课程，英语精读材料留在英语板块。
+        书籍、PDF、文章、发现与今日推送都在这里；课程资料会按课程归入各自文件夹，英语资料单独归类，其他资料按需整理。
       </p>
     </div>
     <div class="rh-head-actions">
-      <a class="btn btn-sm" href="#/english?tab=read" onclick={goEnglish}>英语板块</a>
+      <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english" onclick={goEnglishFolder}>英语资料</a>
       <button
         type="button"
         class="btn btn-sm btn-primary rh-import-btn"
@@ -212,6 +259,8 @@
         onGoImport={() => setTab('import')}
         onGoDiscover={() => setTab('discover')}
         onPreloadReader={onPreloadReader}
+        initialFolder={folder}
+        onFolderChange={setFolder}
       />
     </div>
   {:else if tab === 'discover'}

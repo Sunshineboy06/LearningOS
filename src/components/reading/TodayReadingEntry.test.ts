@@ -38,9 +38,10 @@ afterEach(() => {
 });
 
 describe('TodayReadingEntry', () => {
-  it('shows today push count and latest title, opens the first item and navigates to reading/import', async () => {
+  it('shows today push count and latest title, opens the first item in browser or reader and navigates', async () => {
     const onNavigate = vi.fn();
     const onOpenArticle = vi.fn();
+    const onOpenBrowser = vi.fn();
     const refreshCalls: Array<{ force?: boolean; signal?: AbortSignal } | undefined> = [];
     const client: Pick<BookshelfClient, 'getDaily' | 'refresh'> = {
       getDaily: async () =>
@@ -81,7 +82,7 @@ describe('TodayReadingEntry', () => {
 
     app = mount(TodayReadingEntry, {
       target: document.body,
-      props: { onNavigate, onOpenArticle, client }
+      props: { onNavigate, onOpenArticle, onOpenBrowser, client }
     });
     flushSync();
 
@@ -90,7 +91,12 @@ describe('TodayReadingEntry', () => {
     expect(refreshCalls.length).toBe(1);
     expect(refreshCalls[0]).toBeUndefined();
 
-    button('开始读').click();
+    button('浏览器打开').click();
+    expect(onOpenBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({ articleId: 'push-a', url: 'https://example.com/a' })
+    );
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    button('精读').click();
     expect(onOpenArticle).toHaveBeenCalledWith('push-a');
 
     button('打开今日推送').click();

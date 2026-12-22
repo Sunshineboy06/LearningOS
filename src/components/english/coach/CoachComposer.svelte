@@ -1,8 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import Icon from '../../Icon.svelte';
-  import { BorderTrail } from '../../motion';
-
+  
   interface Props {
     value?: string;
     busy?: boolean;
@@ -24,7 +23,6 @@
   }: Props = $props();
 
   let inputEl = $state<HTMLTextAreaElement | null>(null);
-  let focused = $state(false);
 
   $effect(() => {
     if (focusToken <= 0) return;
@@ -65,35 +63,31 @@
   }
 </script>
 
-<BorderTrail active={focused || busy} radius={compact ? '13px' : '16px'} class="composer-trail">
-  <div class="composer" class:is-compact={compact}>
-    <textarea
-      bind:this={inputEl}
-      class="composer-input"
-      rows={compact ? 2 : 3}
-      {placeholder}
-      aria-label="告诉 Coach 你想练什么"
-      value={value}
-      disabled={busy}
-      oninput={handleInput}
-      onkeydown={handleKeydown}
-      onfocus={() => (focused = true)}
-      onblur={() => (focused = false)}
-    ></textarea>
-    <div class="composer-actions">
-      {#if onOpenArticles}
-        <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
-          <Icon name="library" size={15} />@ 英语读
-        </button>
-      {:else}
-        <span></span>
-      {/if}
-      <button type="button" class="btn btn-sm btn-primary" disabled={busy || !value.trim()} onclick={submit}>
-        {busy ? '发送中…' : '发送'}
+<div class="composer" class:is-compact={compact}>
+  <textarea
+    bind:this={inputEl}
+    class="composer-input"
+    rows={compact ? 2 : 3}
+    {placeholder}
+    aria-label="告诉 Coach 你想练什么"
+    value={value}
+    disabled={busy}
+    oninput={handleInput}
+    onkeydown={handleKeydown}
+  ></textarea>
+  <div class="composer-actions">
+    {#if onOpenArticles}
+      <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
+        <Icon name="library" size={15} />@ 英语读
       </button>
-    </div>
+    {:else}
+      <span></span>
+    {/if}
+    <button type="button" class="btn btn-sm btn-primary" disabled={busy || !value.trim()} onclick={submit}>
+      {busy ? '发送中…' : '发送'}
+    </button>
   </div>
-</BorderTrail>
+</div>
 
 <style>
   .composer {

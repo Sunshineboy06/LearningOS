@@ -42,6 +42,12 @@ export interface LiveGenerationSignal {
   taskStatus?: string;
 }
 
+/** Context passed to a custom progress indicator animation. */
+export interface IceProgressIndicatorProps {
+  phase: IceGenerationPhase;
+  active: boolean;
+}
+
 /**
  * Derives an honest phase from live runtime signals. There is deliberately no percentage:
  * the UI only reports the real stage it is in.

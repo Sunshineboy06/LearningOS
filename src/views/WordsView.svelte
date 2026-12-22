@@ -14,6 +14,7 @@
   } from '../lib';
   import { EXAM_LABELS } from '../components/format';
   import DictionaryBrowser from '../components/english/DictionaryBrowser.svelte';
+  import AnimatedList from '../components/motion/AnimatedList.svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import TextHighlight from '../components/TextHighlight.svelte';
@@ -366,14 +367,22 @@
       >清除筛选</button>
     </div>
   {:else}
-    <ul class="word-list">
-      {#each filteredWords as item (item.word)}
+    <AnimatedList
+      as="div"
+      class="words-card-list"
+      items={filteredWords}
+      key={(item) => item.word}
+      label="生词列表"
+      stagger={36}
+      duration={200}
+    >
+      {#snippet children(item)}
         {@const isExpanded = expandedWords.has(item.word)}
         {@const summary = summaryItems(item.entry, 2)}
         {@const shape = shapeEntry(item.entry)}
         {@const displayIpa = phoneticText(item.entry.phonetic)}
         {@const memorized = item.memorized === true}
-        <li
+        <article
           class="word-card tile-card"
           class:is-highlight={Boolean(targetQuery) &&
             item.word.toLowerCase() === targetQuery.toLowerCase()}
@@ -528,9 +537,9 @@
               </ul>
             </div>
           {/if}
-        </li>
-      {/each}
-    </ul>
+        </article>
+      {/snippet}
+    </AnimatedList>
   {/if}
   <DictionaryBrowser marked={new Set(words.map(w => w.word.toLowerCase()))} />
 </div>
@@ -677,7 +686,7 @@
     font-weight: 600;
   }
 
-  .word-list {
+  :global(.words-card-list) {
     list-style: none;
     margin: 0;
     padding: 0;

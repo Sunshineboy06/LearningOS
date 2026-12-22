@@ -24,6 +24,7 @@
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import BorderTrail from '../motion/BorderTrail.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import VoiceInputButton from '../VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from '../voiceShortcut';
@@ -33,9 +34,11 @@
   interface Props {
     noteId?: string;
     onNavigate: (hash: string) => void;
+    /** Optional in-app path the note was opened from (e.g. /exam/<id>). */
+    returnTo?: string;
   }
 
-  let { noteId, onNavigate }: Props = $props();
+  let { noteId, onNavigate, returnTo }: Props = $props();
 
   const LAYER_LABEL: Record<NoteLayer, string> = { raw: '原始', digest: '小结', knowledge: '知识' };
 
@@ -90,8 +93,16 @@
     );
   });
 
+  const backTarget = $derived(returnTo || '/footprints?tab=notes');
+  const backLabel = $derived(returnTo ? '返回考点梳理' : '知识库');
+
+  function noteHref(id: string): string {
+    const base = `/footprints/notes/${encodeURIComponent(id)}`;
+    return returnTo ? `${base}?return=${encodeURIComponent(returnTo)}` : base;
+  }
+
   function openNote(id: string) {
-    onNavigate(`/footprints/notes/${encodeURIComponent(id)}`);
+    onNavigate(noteHref(id));
   }
 
   async function newNote() {
@@ -179,7 +190,7 @@
 
 {#if current}
   <div class="note-view" data-voice-scope>
-    <button type="button" class="back" onclick={() => onNavigate('/footprints?tab=notes')}><Icon name="back" size={14} />知识库</button>
+    <button type="button" class="back" onclick={() => onNavigate(backTarget)}><Icon name="back" size={14} />{backLabel}</button>
     {#if editing}
       <input class="v-input title-input" bind:value={draftTitle} aria-label="标题" />
       <div class="v-split">
@@ -211,7 +222,7 @@
               <Icon name="sparkles" size={13} />{busy === 'propose' ? '提炼中…' : '提炼进知识库'}
             </button>
           {/if}
-          <button type="button" class="btn btn-sm btn-ghost" onclick={async () => { await deleteNote(current!.id); onNavigate('/footprints?tab=notes'); }}>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={async () => { await deleteNote(current!.id); onNavigate(backTarget); }}>
             <Icon name="trash" size={13} />删除
           </button>
         </div>
@@ -230,7 +241,7 @@
               {#if s.type === 'lesson'}<a href={`#/lessons/${encodeURIComponent(s.id)}`}>{s.label}</a>
               {:else if s.type === 'article'}<a href={`#/read/${encodeURIComponent(s.id)}${s.page ? `?page=${s.page}` : ''}`}>{s.label}</a>
               {:else if s.type === 'inquiry'}<a href={`#/footprints?inquiry=${encodeURIComponent(s.id)}`}>{s.label}</a>
-              {:else if s.type === 'note'}<a href={`#/footprints/notes/${encodeURIComponent(s.id)}`}>{s.label}</a>
+              {:else if s.type === 'note'}<a href={`#${noteHref(s.id)}`}>{s.label}</a>
               {:else}{s.label}{/if}
             </li>
           {/each}
@@ -244,7 +255,7 @@
       <ul class="plain">
         {#each current.links as id (id)}
           <li>
-            <a href={`#/footprints/notes/${encodeURIComponent(id)}`}>{titleOf[id] ?? '笔记'}</a>
+            <a href={`#${noteHref(id)}`}>{titleOf[id] ?? '笔记'}</a>
             <button type="button" class="link-btn" onclick={() => unlinkNotes(current!.id, id)}>取消关联</button>
           </li>
         {/each}
@@ -294,6 +305,7 @@
       <ul class="v-list">
         {#each proposals as p (p.id)}
           <li class="proposal">
+            <BorderTrail class="proposal-trail" active={true} radius="12px" label="待确认补充">
             <div class="proposal-head">
               <strong>{p.noteId ? `补充到《${titleOf[p.noteId] ?? p.title}》` : `新建《${p.title}》`}</strong>
               <span class="spacer"></span>
@@ -301,6 +313,7 @@
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => dismissNoteProposal(p.id)}>不要</button>
             </div>
             <div class="preview small"><SafeMarkdown source={p.appendMarkdown} compact={true} diagrams={true} /></div>
+            </BorderTrail>
           </li>
         {/each}
       </ul>
@@ -343,6 +356,8 @@
   .spacer { flex: 1; }
   .proposals { margin-top: 8px; margin-bottom: 26px; }
   .proposal { padding: 12px 2px; display: flex; flex-direction: column; gap: 8px; }
+  :global(.proposal-trail) { border-radius: 12px; padding: 8px 10px; }
+  .proposal :global(.motion-trail-content) { display: flex; flex-direction: column; gap: 8px; }
   .proposal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .preview { padding: 12px 14px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--rule); min-height: 120px; overflow: auto; }
   .preview.small { min-height: 0; font-size: 13.5px; }

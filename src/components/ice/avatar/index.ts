@@ -7,5 +7,6 @@ export {
   isNavigationStep,
   nextIceAvatarState,
   type IceAvatarEvent,
-  type IceAvatarState
+  type IceAvatarState,
+  type IceAvatarVisualProps
 } from './iceAvatarMachine';

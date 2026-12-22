@@ -33,6 +33,14 @@ export const ICE_AVATAR_LABELS: Record<IceAvatarState, string> = {
   cancelled: '已停止'
 };
 
+/** Context passed to a custom Ice avatar visual; the outer shell keeps accessibility and sizing. */
+export interface IceAvatarVisualProps {
+  state: IceAvatarState;
+  stateLabel: string;
+  size: number;
+  name: string;
+}
+
 export type IceAvatarEvent =
   | { type: 'reset' }
   | { type: 'send' }

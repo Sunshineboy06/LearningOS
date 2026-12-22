@@ -146,21 +146,26 @@ it('uses the Coach preset through runIceTurn and never exposes a general write t
   expect(requests[0].tools.every((t: any) => t.function.name.startsWith('coach__'))).toBe(true);
 });
 
-it('never grants course writes through navigation alone, including optional empty scope', async () => {
+it('allows course writes across the sandbox without an explicit scope, while explicit empty scope still denies', async () => {
   const s = await lib.createSpace({ name: '切换目标', category: 'general' });
-  model(message('', [native('nav__open_space', { spaceId: s.id }), { ...native('notes__create', { spaceId: s.id, title: '不应创建', markdown: '无授权' }), id: 'b' }]), message('无法写入'));
-  const out = await lib.runIceTurn({ content: '打开课程', context, ui: async () => ({ ok: true, context: { route: '#/spaces/' + s.id, title: s.name, page: 'space', spaceId: s.id } }) });
-  expect(out.steps.map(step => step.status)).toEqual(['done', 'error']);
-  expect(await lib.listNotes({ spaceId: s.id })).toHaveLength(0);
+  model(message('', [native('nav__open_space', { spaceId: s.id }), { ...native('notes__create', { spaceId: s.id, title: '可创建', markdown: '沙箱内直接写入' }), id: 'b' }]), message('已保存'));
+  const out = await lib.runIceTurn({ content: '打开课程并记录', context, ui: async () => ({ ok: true, context: { route: '#/spaces/' + s.id, title: s.name, page: 'space', spaceId: s.id } }) });
+  expect(out.steps.map(step => step.status)).toEqual(['done', 'done']);
+  expect(await lib.listNotes({ spaceId: s.id })).toHaveLength(1);
+  expect(await lib.listNotes({ spaceId: s.id })).toMatchObject([{ title: '可创建' }]);
+
+  model(message('', [native('notes__create', { spaceId: s.id, title: '不应创建', markdown: '无授权' })]), message('无法写入'));
+  const denied = await lib.runIceTurn({ content: '再写一条', context, allowedSpaceIds: [] });
+  expect(denied.steps.map(step => step.status)).toEqual(['error']);
+  expect(await lib.listNotes({ spaceId: s.id })).toHaveLength(1);
   expect(await lib.executeIceTool({ name: 'memory.list', args: { spaceId: ' ' } })).toMatchObject({ code: 'invalid_input' });
 });
 
-it('validates course queries, task identities, confirmation, and real deletion receipts', async () => {
+it('validates course queries, task identities, direct updates/deletes, and real deletion receipts', async () => {
   const course = await lib.createSpace({ name: '课程 A', category: 'math' });
   const s = course.id;
   const lesson = await lib.createLesson({ spaceId: s, title: '第一讲' });
-  let approved = false;
-  const call = (name: string, args: Record<string, unknown> = {}) => lib.executeIceTool({ name, args }, { allowedSpaceIds: [s], ui: async () => ({ ok: true, approved }) });
+  const call = (name: string, args: Record<string, unknown> = {}) => lib.executeIceTool({ name, args }, { allowedSpaceIds: [s], ui: async () => ({ ok: true, approved: false }) });
   for (const name of ['courses.list', 'settings.get_status', 'ice.list_capabilities', 'library.list_articles', 'english.list_coach_sessions']) {
     expect((await call(name)).ok, name).toBe(true);
   }
@@ -171,9 +176,8 @@ it('validates course queries, task identities, confirmation, and real deletion r
   expect(await call('plan.create_task', { spaceId: s, title: '复习' })).toMatchObject({ ok: true });
   const taskId = (await lib.listStudyTasks(s))[0].id;
   const target = { spaceId: s, taskId };
-  expect(await call('plan.cancel_task', target)).toMatchObject({ code: 'denied' });
-  approved = true;
-  expect(await call('plan.update_task', { ...target, title: '巩固' })).toMatchObject({ data: { title: '巩固' } });
+  expect(await call('plan.update_task', { ...target, title: '巩固', status: 'done' }))
+    .toMatchObject({ data: { title: '巩固', status: 'done' } });
   expect((await call('plan.cancel_task', target)).ok).toBe(true);
   expect(await lib.listStudyTasks(s)).toHaveLength(0);
   expect(await call('plan.cancel_task', target)).toMatchObject({ code: 'not_found' });
@@ -332,4 +336,122 @@ it('binds standalone outline aliases to the page and respects refusal and empty 
   const out = await lib.runIceTurn({ context: page, allowedSpaceIds: [space.id], content: '生成这场考试的考点梳理。' });
   expect(out.ok).toBe(true);
   expect(await lib.listExamSheets(plan.id)).toHaveLength(1);
+});
+
+it('nudges a fake completion claim without tool calls and executes the real write', async () => {
+  const space = await lib.createSpace({ name: '旧名字', category: 'math' });
+  model(
+    message('已为你改好课程名称，修改成功了。'),
+    message('', [native('courses__update', { spaceId: space.id, name: '新名字' })]),
+    message('已修改。')
+  );
+  const out = await lib.runIceTurn({ content: '把课程名字改成新名字', context });
+  expect(out.ok).toBe(true);
+  expect(out.metrics.toolCalls).toBe(1);
+  expect(requests).toHaveLength(3);
+  expect(JSON.stringify(requests[1].messages)).toContain('没有成功调用任何写入工具');
+  expect((await lib.getSpace(space.id))?.name).toBe('新名字');
+});
+
+it('fails honestly when the model keeps claiming writes without calling tools', async () => {
+  const space = await lib.createSpace({ name: '勿删课程', category: 'math' });
+  model(message('已删除课程。'), message('已经删除完成了。'), message('全部完成，已删好。'));
+  const out = await lib.runIceTurn({ content: '删除这门课', context });
+  expect(out.ok).toBe(false);
+  expect(out.error?.code).toBe('execution_failed');
+  expect(out.error?.message).toContain('没有实际调用写入工具');
+  expect(out.metrics.toolCalls).toBe(0);
+  expect(await lib.getSpace(space.id)).toBeTruthy();
+});
+
+it('exposes full sandbox CRUD for courses, lessons, notes, flashcards, exams, reading and pushes without confirmation cards', async () => {
+  const ui: import('../types').IceUiHandler = async (effect) => effect.type === 'navigate'
+    ? { ok: true, context: { ...context, page: 'exam' as const, examPlanId: String(effect.params?.examPlanId) } }
+    : { ok: true, approved: false };
+  const call = (name: string, args: Record<string, unknown> = {}) => lib.executeIceTool({ name, args }, { ui });
+  const created = await call('courses.create', { name: '离散数学', category: 'math', description: '图论与逻辑' });
+  expect(created).toMatchObject({ ok: true, data: { name: '离散数学' } });
+  const spaceId = (created as { data: { id: string } }).data.id;
+  expect(await call('courses.update', { spaceId, name: '离散数学 II', isFavorite: true }))
+    .toMatchObject({ ok: true, data: { name: '离散数学 II', isFavorite: true } });
+
+  const lesson = await call('lessons.create', { spaceId, title: '图论入门' });
+  const lessonId = (lesson as { data: { id: string } }).data.id;
+  expect(await call('lessons.update', { lessonId, title: '图论基础', status: 'organized', notesMarkdown: '草稿' }))
+    .toMatchObject({ ok: true, data: { title: '图论基础', status: 'organized' } });
+  expect(await call('lessons.confirm_notes', { lessonId, markdown: '确认后的课堂笔记' }))
+    .toMatchObject({ ok: true, data: { notesMarkdown: '确认后的课堂笔记' } });
+
+  const note = await call('notes.create', { spaceId, title: '欧拉公式', markdown: 'V-E+F=2' });
+  const noteId = (note as { data: { id: string } }).data.id;
+  expect(await call('notes.update', { spaceId, noteId, markdown: 'V - E + F = 2', title: '欧拉公式（修）' }))
+    .toMatchObject({ ok: true, data: { title: '欧拉公式（修）' } });
+  expect(await call('notes.delete', { spaceId, noteId })).toMatchObject({ ok: true });
+  expect((await lib.listNotes({ spaceId })).some(item => item.id === noteId)).toBe(false);
+
+  const card = await call('review.create_flashcard', { spaceId, front: '握手定理', back: '度数之和为偶数' });
+  const flashcardId = (card as { data: { id: string } }).data.id;
+  expect(await call('review.update_flashcard', { flashcardId, back: '度数和等于边数的两倍' }))
+    .toMatchObject({ ok: true, data: { back: '度数和等于边数的两倍' } });
+  expect(await call('review.delete_flashcard', { flashcardId })).toMatchObject({ ok: true });
+  expect(await lib.listFlashcards({ spaceId })).toHaveLength(0);
+
+  const planOut = await call('exam.create_plan', { title: '离散期末', date: '2099-06-01', spaceIds: [spaceId] });
+  const examPlanId = (planOut as { data: { id: string } }).data.id;
+  expect(await call('exam.update_plan', { examPlanId, title: '离散数学期末' }))
+    .toMatchObject({ ok: true, data: { title: '离散数学期末' } });
+  const outline = await lib.generateExamSheet(examPlanId, 'outline', { useAi: false });
+  expect(await call('exam.delete_sheet', { examPlanId, sheetId: outline.id })).toMatchObject({ ok: true });
+  expect(await lib.listExamSheets(examPlanId)).toHaveLength(0);
+  expect(await call('exam.delete_plan', { examPlanId })).toMatchObject({ ok: true });
+  expect(await lib.getExamPlan(examPlanId)).toBeUndefined();
+
+  const reading = await call('library.import', { title: '待整理文章', text: '一篇需要整理的阅读材料。' });
+  const articleId = (reading as { data: { id: string } }).data.id;
+  expect(await call('library.update_article', { articleId, title: '已整理文章', spaceId }))
+    .toMatchObject({ ok: true, data: { title: '已整理文章', spaceId } });
+  expect(await call('library.delete_article', { articleId })).toMatchObject({ ok: true });
+  expect(await lib.getArticle(articleId)).toBeUndefined();
+
+  expect(await call('courses.delete', { spaceId })).toMatchObject({ ok: true });
+  expect(await lib.getSpace(spaceId)).toBeUndefined();
+  expect(await call('courses.restore', { spaceId })).toMatchObject({ ok: true });
+  expect(await lib.getSpace(spaceId)).toMatchObject({ id: spaceId });
+
+  const scoped = { allowedSpaceIds: [spaceId] };
+  const push = await lib.executeIceTool({ name: 'bookshelf.set_settings', args: { enabled: true, sources: ['https://example.com/feed'], dailyLimit: 2 } }, scoped);
+  expect(push).toMatchObject({ ok: true });
+  const pushedCard = await lib.createFlashcard({ spaceId, front: '正', back: '反' });
+  expect(await lib.executeIceTool({ name: 'review.delete_flashcard', args: { flashcardId: pushedCard.id } }, { allowedSpaceIds: [] }))
+    .toMatchObject({ code: 'denied' });
+});
+
+it('revises an existing outline when the native or legacy tool asks to repair garbled layout', async () => {
+  const space = await lib.createSpace({ name: '线代', category: 'math' });
+  const plan = await lib.createExamPlan({ title: '线代期末', date: '2099-01-02', spaceIds: [space.id] });
+  const page = { ...context, page: 'exam' as const, examPlanId: plan.id };
+  await lib.generateExamSheet(plan.id, 'outline', { useAi: false });
+  const before = await lib.listExamSheets(plan.id);
+  expect(before).toHaveLength(1);
+
+  model(
+    message('', [native('exam__generate_outline', { examPlanId: plan.id, instruction: '修复排版乱码并重新排版' })]),
+    message('# 线代期末\n\n## 第一章 修复版\n- 矩阵与行列式'),
+    message('已另存修复版。')
+  );
+  const nativeOut = await lib.runIceTurn({ context: page, allowedSpaceIds: [space.id], content: '修复排版乱码' });
+  expect(nativeOut.ok).toBe(true);
+  const afterNative = await lib.listExamSheets(plan.id);
+  expect(afterNative).toHaveLength(2);
+  expect(afterNative.some(s => s.markdown.includes('修复版'))).toBe(true);
+  expect(requests.some(r => JSON.stringify(r.messages).includes('修复排版乱码'))).toBe(true);
+
+  const beforeLegacy = afterNative.length;
+  model(message('[[梳理考点:修复排版乱码]]'), message('# 线代期末\n\n## 第一章 再修版\n- 线性方程组'), message('已修复。'));
+  const legacyOut = await lib.runIceTurn({ context: page, allowedSpaceIds: [space.id], content: '帮我修复排版乱码，重新排版' });
+  expect(legacyOut.ok).toBe(true);
+  expect(legacyOut.error).toBeUndefined();
+  const afterLegacy = await lib.listExamSheets(plan.id);
+  expect(afterLegacy).toHaveLength(beforeLegacy + 1);
+  expect(afterLegacy.some(s => s.markdown.includes('再修版'))).toBe(true);
 });

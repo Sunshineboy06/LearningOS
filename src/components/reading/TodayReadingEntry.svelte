@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { onArticlesChanged, type BookshelfDaily } from '../../lib';
+  import { onArticlesChanged, openReadingBrowser, type BookshelfDaily, type BookshelfItem } from '../../lib';
   import Icon from '../Icon.svelte';
   import { realBookshelfClient, type BookshelfClient } from './bookshelfClient';
 
   interface Props {
     onNavigate: (hash: string) => void;
     onOpenArticle?: (id: string, page?: number) => void;
+    onOpenBrowser?: (item: BookshelfItem) => void | Promise<void>;
     client?: Pick<BookshelfClient, 'getDaily' | 'refresh'>;
     autoCheck?: boolean;
   }
@@ -14,6 +15,7 @@
   let {
     onNavigate,
     onOpenArticle,
+    onOpenBrowser,
     client = realBookshelfClient,
     autoCheck = true
   }: Props = $props();
@@ -21,6 +23,7 @@
   let daily = $state<BookshelfDaily | null>(null);
   let loading = $state(true);
   let loadError = $state('');
+  let browserError = $state('');
   let disposed = false;
 
   let firstItem = $derived(daily?.items[0] ?? null);
@@ -38,6 +41,17 @@
       loadError = err instanceof Error ? err.message : '读取今日推送失败';
     } finally {
       if (!disposed) loading = false;
+    }
+  }
+
+  async function openFirstInBrowser() {
+    if (!firstItem) return;
+    browserError = '';
+    try {
+      if (onOpenBrowser) await onOpenBrowser(firstItem);
+      else await openReadingBrowser(firstItem.url, firstItem.title);
+    } catch (err) {
+      if (!disposed) browserError = err instanceof Error ? err.message : '打开浏览器窗口失败';
     }
   }
 
@@ -85,19 +99,31 @@
           每日推送未开启；也可以在阅读空间整理书籍、PDF 与文章，英语精读材料仍在英语板块。
         {/if}
       </p>
+      {#if browserError}
+        <p class="tr-desc" role="alert">{browserError}</p>
+      {/if}
       {#if firstItem}
         <p class="tr-latest">最新：{firstItem.title} · {firstItem.source}</p>
       {/if}
     </div>
     <div class="tr-actions">
-      {#if firstItem && onOpenArticle}
+      {#if firstItem}
         <button
           type="button"
           class="btn btn-sm tr-start"
-          onclick={() => onOpenArticle?.(firstItem!.articleId)}
+          onclick={() => void openFirstInBrowser()}
         >
-          <Icon name="play" size={13} />开始读
+          <Icon name="external" size={13} />浏览器打开
         </button>
+        {#if onOpenArticle}
+          <button
+            type="button"
+            class="btn btn-sm tr-reader"
+            onclick={() => onOpenArticle?.(firstItem!.articleId)}
+          >
+            <Icon name="eye" size={13} />精读
+          </button>
+        {/if}
       {/if}
       <button
         type="button"

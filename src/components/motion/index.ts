@@ -18,6 +18,8 @@ export { default as AnimatedList } from './AnimatedList.svelte';
 export { default as BorderTrail } from './BorderTrail.svelte';
 export { default as TransitionPanel } from './TransitionPanel.svelte';
 export { default as AnimatedBackground } from './AnimatedBackground.svelte';
+export { default as Tilt } from './Tilt.svelte';
+export { default as InView } from './InView.svelte';
 export {
   REDUCED_MOTION_QUERY,
   prefersReducedMotion,

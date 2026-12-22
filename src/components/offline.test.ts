@@ -5,7 +5,7 @@ import {
   countCachedDictionaryFiles,
   isCompleteDictionaryGeneration
 } from './offline-dict-files';
-import { offline, refreshDictionaryStatus } from './offline.svelte';
+import { downloadDictionary, offline, refreshDictionaryStatus } from './offline.svelte';
 
 const BASE = document.baseURI;
 const DICT_URLS = (files: string[]) => files.map((file) => new URL(`dict/${file}`, BASE).href);
@@ -132,5 +132,21 @@ describe('offline dictionary status', () => {
     });
     await refreshDictionaryStatus();
     expect(offline.dictCached).toBe(0);
+  });
+
+  it('uses the bundled desktop dictionary instead of browser cache storage', async () => {
+    const desktopWindow = window as Window & { __TAURI_INTERNALS__?: unknown };
+    desktopWindow.__TAURI_INTERNALS__ = {};
+    try {
+      const caches = mockCaches({ generations: { 'lo-dict': DICT_URLS(DICTIONARY_CACHE_FILES) } });
+      offline.dictCached = 26;
+      await refreshDictionaryStatus();
+      expect(offline.dictCached).toBe(26);
+      expect(caches.open).not.toHaveBeenCalled();
+      await downloadDictionary();
+      expect(offline.dictDownloading).toBe(false);
+    } finally {
+      delete desktopWindow.__TAURI_INTERNALS__;
+    }
   });
 });

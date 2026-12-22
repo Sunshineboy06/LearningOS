@@ -8,6 +8,7 @@
     examPlanId?: string;
     articleId?: string;
     selection?: string;
+    avatarVisual?: unknown;
     onClose?: () => void;
     onGoSettings?: () => void;
   }

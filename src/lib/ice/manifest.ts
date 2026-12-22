@@ -12,7 +12,7 @@ const fields: Record<string, Field> = {
   resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] }
 };
 for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit']) fields[k] = { type: 'integer' };
-for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly']) fields[k] = { type: 'boolean' };
+for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
   const properties: Record<string, Field> = {};
@@ -23,6 +23,9 @@ function register(name: Name, title: string, signature = '', write = false, effe
     properties[key] = fields[key] ?? { type: 'string' };
     if (key === 'kind' && name.startsWith('exam.')) properties[key] = { type: 'string', enum: ['quiz', 'midterm', 'final', 'other'] };
     if (key === 'operation' && name.startsWith('files.')) properties[key] = { type: 'string', enum: ['create', 'edit'] };
+    if (key === 'category' && name.startsWith('courses.')) properties[key] = { type: 'string', enum: ['general', 'math', 'science', 'language', 'programming', 'custom'] };
+    if (key === 'status' && name.startsWith('plan.')) properties[key] = { type: 'string', enum: ['todo', 'doing', 'done', 'skipped'] };
+    if (key === 'status' && name.startsWith('lessons.')) properties[key] = { type: 'string', enum: ['live', 'pending', 'organized'] };
   }
   catalog.set(name, {
     name, title, description: title, group: name.split('.')[0] as IceCapability['group'],
@@ -49,9 +52,17 @@ for (const type of ['focus', 'highlight', 'scroll', 'open_panel', 'toast'] as co
   register('ui.' + type as Name, ({ focus: '聚焦', highlight: '高亮', scroll: '滚动到', open_panel: '打开面板', toast: '提示' })[type], type === 'toast' ? 'message' : 'target', false, [type]);
 }
 register('courses.list', '列出课程');
+register('courses.create', '创建课程', 'name category? description?', true);
+register('courses.update', '修改课程名称、分类、简介或收藏', 'spaceId name? category? description? isFavorite?', true);
+register('courses.delete', '删除课程（移入回收站）', 'spaceId', true);
+register('courses.restore', '恢复回收站中的课程', 'spaceId', true);
 register('courses.get_overview', '课程概览', 'spaceId');
 register('courses.list_lessons', '课程课堂列表', 'spaceId');
 register('courses.list_materials', '课程资料列表', 'spaceId');
+register('lessons.create', '创建课堂', 'spaceId title? date?', true);
+register('lessons.update', '修改课堂标题、日期、状态、笔记或草稿', 'lessonId title? date? status? notesMarkdown? draftMarkdown?', true);
+register('lessons.confirm_notes', '确认并保存课堂笔记', 'lessonId markdown', true);
+register('lessons.delete', '删除课堂', 'lessonId', true);
 register('lessons.get', '课堂详情', 'lessonId');
 register('lessons.list_marks', '课堂标记', 'lessonId');
 register('lessons.get_notes', '课堂确认笔记', 'lessonId');
@@ -60,29 +71,37 @@ register('notes.get', '读取课程笔记', 'spaceId noteId');
 register('notes.create', '创建课程笔记', 'spaceId title markdown lessonId?', true);
 register('notes.save_web_excerpt', '确认保存用户在受控浏览器选中的摘录', '', true, ['request_authorization']);
 register('notes.save_from_answer', '保存当前课程会话中的回答', 'spaceId messageId', true);
-register('exam.generate_outline', '生成考试考点梳理', 'examPlanId', true);
+register('exam.generate_outline', '生成或修改考试考点梳理；传 instruction 可按要求修复乱码、重排版式、增删或改写内容并另存新版', 'examPlanId instruction? outlineId? courseName?', true);
 register('exam.create_questions', '生成考试题目', 'examPlanId count?', true);
-register('notes.update', '确认后更新课程笔记', 'spaceId noteId markdown title?', true, ['request_authorization']);
+register('notes.update', '更新课程笔记', 'spaceId noteId markdown title?', true);
+register('notes.delete', '删除课程笔记', 'spaceId noteId', true);
 register('review.get_due', '到期闪卡', 'spaceId');
 register('review.list_flashcards', '课程闪卡', 'spaceId');
 register('review.create_flashcard', '创建闪卡', 'spaceId front back', true);
+register('review.update_flashcard', '修改闪卡正面或背面', 'flashcardId front? back?', true);
+register('review.delete_flashcard', '删除闪卡', 'flashcardId', true);
 register('exam.list_plans', '列出考试');
 register('exam.get_plan', '读取考试计划', 'examPlanId');
 register('exam.get_overview', '读取考试概览', 'examPlanId');
 register('exam.get_drill', '读取考试训练队列', 'examPlanId');
 register('exam.create_plan', '创建考试并打开，日期 YYYY-MM-DD', 'title date spaceIds kind?', true, ['navigate']);
-register('exam.update_plan', '确认后更新考试', 'examPlanId title? date? spaceIds? kind?', true, ['request_authorization']);
+register('exam.update_plan', '更新考试标题、日期、范围或类型', 'examPlanId title? date? spaceIds? kind?', true);
+register('exam.delete_plan', '删除考试计划（移入回收站）', 'examPlanId', true);
+register('exam.delete_sheet', '删除考试的某个考点梳理或试卷版本', 'examPlanId sheetId', true);
 register('plan.list_tasks', '列出学习任务', 'spaceId');
 register('plan.create_task', '创建学习任务', 'spaceId title dueDate?', true);
-register('plan.update_task', '修改学习任务', 'spaceId taskId title? dueDate?', true, ['request_authorization']);
-register('plan.cancel_task', '取消学习任务', 'spaceId taskId', true, ['request_authorization']);
+register('plan.update_task', '修改学习任务标题、截止日期或状态', 'spaceId taskId title? dueDate? status?', true);
+register('plan.cancel_task', '取消学习任务', 'spaceId taskId', true);
 register('english.handoff_to_coach', '创建英语精读会话并打开', 'title text', true, ['navigate']);
 register('english.list_coach_sessions', '英语会话目录');
 register('library.import', '导入纯文本到通用阅读', 'title text', true);
+register('library.import_url', '从网页链接导入文章到阅读空间', 'url title?', true);
+register('library.update_article', '修改阅读资料标题或移动到课程', 'articleId title? spaceId?', true);
+register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开受控浏览器面板', '', false, ['open_panel']);
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
-register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true, ['request_authorization']);
+register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true);
 register('library.list_articles', '通用书架');
 register('footprints.list_inquiries', '课程提问足迹', 'spaceId');
 register('footprints.search', '查找课程提问', 'spaceId query');
@@ -96,15 +115,15 @@ register('files.list_operations', '本会话文件操作');
 register('bookshelf.get_daily', '今日阅读推送');
 register('bookshelf.refresh', '刷新已授权来源', '', true);
 register('bookshelf.get_settings', '推送设置');
-register('bookshelf.set_settings', '确认后更新推送设置', 'enabled sources dailyLimit', true, ['request_authorization']);
+register('bookshelf.set_settings', '更新推送设置', 'enabled sources dailyLimit', true);
 register('memory.list', '已确认记忆', 'spaceId?');
 register('footprints.list_memories', '已确认记忆', 'spaceId?');
 register('memory.search', '检索已确认记忆', 'query spaceId?');
 register('memory.create', '添加候选记忆', 'category content spaceId?', true);
-register('memory.update', '确认后编辑记忆', 'memoryId content spaceId?', true, ['request_authorization']);
-register('memory.forget', '确认后遗忘记忆', 'memoryId spaceId?', true, ['request_authorization']);
+register('memory.update', '编辑记忆', 'memoryId content spaceId?', true);
+register('memory.forget', '遗忘记忆', 'memoryId spaceId?', true);
 register('memory.consolidate', '整理本地记忆候选', '', true);
-register('memory.resolve_conflict', '确认后解决冲突', 'conflictId resolution content?', true, ['request_authorization']);
+register('memory.resolve_conflict', '解决记忆冲突', 'conflictId resolution content?', true);
 
 register('coach.read_material_range', '读取材料区间', 'startBlock endBlock');
 register('coach.read_draft_range', '读取草稿区间', 'startParagraph? endParagraph?');

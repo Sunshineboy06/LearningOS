@@ -3,6 +3,7 @@
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
   import { onboardingDirection, readOnboarding } from '../components/onboarding/onboarding';
+  import BlurText from '../components/motion/BlurText.svelte';
   import {
     markAirIntroPlayed,
     notifyAirIntroDone,
@@ -354,7 +355,7 @@
       <p><Icon name="calendar" size={16} />{dateLabel}</p>
       <h1>{period}{name ? '，' + name : ''}</h1>
       {#if !airIntroActive}
-        {#key greeting}<p class="greeting font-talk">{greeting}</p>{/key}
+        {#key greeting}<p class="greeting font-talk"><BlurText text={greeting} label={greeting} delay={18} duration={240} /></p>{/key}
       {/if}
     </div>
     <aside class="air-sky-rail" aria-label="主页天空时辰切换">

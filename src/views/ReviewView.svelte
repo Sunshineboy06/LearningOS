@@ -26,6 +26,8 @@
     shapeEntry
   } from '../components/english/dictionary/senses';
   import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
+  import BorderTrail from '../components/motion/BorderTrail.svelte';
+  import Tilt from '../components/motion/Tilt.svelte';
   import { openWordInCoach } from '../components/english/coach/handoff';
 
   interface Props {
@@ -251,6 +253,8 @@
     <VocabListStudy words={wordQueue} onRate={rateListWord} emptyText="没有待复习的单词。" />
   {:else if currentWord}
     {#key `${currentWord.word}-${cardKey}`}
+      <Tilt class="review-tilt" maxTilt={4} label="当前复习词卡">
+      <BorderTrail class="review-trail" active={!revealed} radius="4px 16px 16px 16px" label="当前复习卡片">
       <section class="review-card" aria-label="复习卡片">
         <div class="card-top">
           <div class="word-title-row">
@@ -400,6 +404,8 @@
           </div>
         {/if}
       </section>
+      </BorderTrail>
+      </Tilt>
     {/key}
   {:else if totalSaved === 0}
     <div class="done-card tile-card">
@@ -480,6 +486,10 @@
     border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
     color: var(--green-800);
     font-weight: 650;
+  }
+
+  .review-trail {
+    border-radius: 4px 16px 16px 16px;
   }
 
   .review-card {

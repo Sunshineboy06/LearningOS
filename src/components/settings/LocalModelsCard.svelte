@@ -4,7 +4,6 @@
   import { setVoiceProofreadEnabled, voiceProofreadEnabled } from '../dictation';
   import {
     BUNDLED_PIPER_VOICE_AVAILABLE,
-    getModelDownloadSource,
     getSemanticIndexStatus,
     installLocalModel,
     listLocalModels,
@@ -12,10 +11,8 @@
     onSemanticIndexChanged,
     rebuildSemanticIndex,
     removeLocalModel,
-    setModelDownloadSource,
     type LocalModelPack,
     type LocalModelStatus,
-    type ModelDownloadSource,
     type ModelInstallProgress,
     type SemanticIndexStatus
   } from '../../lib';
@@ -74,7 +71,6 @@
   }
 
   let packs = $state<LocalModelStatus[]>([]);
-  let source = $state<ModelDownloadSource>(getModelDownloadSource());
   let aiProofread = $state(voiceProofreadEnabled());
   let progress = $state<Partial<Record<LocalModelPack, ModelInstallProgress>>>({});
   let errors = $state<Partial<Record<LocalModelPack, string>>>({});
@@ -173,11 +169,6 @@
     await refresh();
   }
 
-  function changeSource(value: string) {
-    source = value === 'official' ? 'official' : 'mirror';
-    setModelDownloadSource(source);
-  }
-
   function changeProofread(checked: boolean) {
     aiProofread = checked;
     setVoiceProofreadEnabled(checked);
@@ -203,15 +194,8 @@
     </p>
   </div>
 
-  <label class="source">
-    <span>下载来源</span>
-    <select class="v-input" value={source} onchange={(e) => changeSource(e.currentTarget.value)}>
-      <option value="mirror">国内镜像 hf-mirror.com（推荐）</option>
-      <option value="official">官方 huggingface.co</option>
-    </select>
-  </label>
   <p class="source-note v-hint">
-    语义检索与语音转写使用上面的下载来源；发音评分包与英语语音包从 learningos-release 仓库获取。发布版不内置语音包，由你选择后再下载。
+    本地功能包只在你点「安装」时按需下载，可以随时取消；发音评分包与英语语音包来自 CNB 仓库 learningos-release。发布版不内置语音包，由你选择后再下载。
   </p>
 
   <label class="proofread">
@@ -251,7 +235,7 @@
           <i style:width="{pct(prog)}%"></i>
         </div>
         <p class="prog-line">
-          {prog.totalBytes > 0 ? `${mb(prog.loadedBytes)} / ${mb(prog.totalBytes)}（${pct(prog)}%）` : '正在连接下载来源…'}
+          {prog.totalBytes > 0 ? `${mb(prog.loadedBytes)} / ${mb(prog.totalBytes)}（${pct(prog)}%）` : '正在连接下载服务器…'}
         </p>
       {/if}
 
@@ -331,8 +315,6 @@
 </section>
 
 <style>
-  .source { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13.5px; color: var(--ink-2); }
-  .source select { max-width: 300px; }
   .source-note { margin: 0 0 14px; }
   .proofread { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; cursor: pointer; }
   .proofread input { margin-top: 3px; accent-color: var(--accent); }

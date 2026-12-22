@@ -24,6 +24,7 @@
   import { formatRelativeTime } from '../components/format';
   import StudyArt from '../components/StudyArt.svelte';
   import Icon from '../components/Icon.svelte';
+  import SpotlightCard from '../components/motion/SpotlightCard.svelte';
 
   interface Props {
     onGoCards: (spaceId?: string) => void;
@@ -459,6 +460,7 @@
         {@const matPct = st && st.materialsTotal > 0 ? Math.round((st.materialsCompleted / st.materialsTotal) * 100) : 0}
         {@const mastery = st?.averageMastery ?? 0}
         {@const busy = busyIds.has(sp.id)}
+        <SpotlightCard label={sp.name} class="space-spotlight">
         <article class="space-card tile-card" class:is-archived={sp.status === 'archived'}>
           <div class="card-accent cat-{sp.category}" aria-hidden="true"></div>
 
@@ -645,6 +647,7 @@
             </div>
           {/if}
         </article>
+        </SpotlightCard>
       {/each}
     </div>
   {/if}
@@ -894,6 +897,9 @@
     padding-top: 20px;
     transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
   }
+  :global(.space-spotlight) { border-radius: var(--radius-card, 16px); display: flex; }
+  :global(.space-spotlight > .motion-spotlight-content) { display: flex; width: 100%; }
+  :global(.space-spotlight) .space-card { flex: 1; }
 
   .space-card:hover {
     border-color: var(--rule-strong);
