@@ -1,5 +1,6 @@
 mod study_browser;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -7,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{
+    AppHandle, DragDropEvent, Emitter, EventTarget, LogicalPosition, Manager, RunEvent, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const DEFAULT_DATA_PORT: u16 = 5181;
@@ -40,6 +44,544 @@ struct DesktopState {
     config: DesktopConfig,
     dropped_paths: Mutex<HashSet<PathBuf>>,
     sidecars: Mutex<Sidecars>,
+}
+
+const PET_WINDOW: &str = "ice-pet";
+const PANEL_WINDOW: &str = "ice-panel";
+const PET_WIDTH: f64 = 164.0;
+const PET_HEIGHT: f64 = 224.0;
+const PANEL_WIDTH: f64 = 420.0;
+const PANEL_HEIGHT: f64 = 660.0;
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct IceDeskPrefs {
+    hidden: bool,
+    pet_x: Option<f64>,
+    pet_y: Option<f64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IceDeskStateView {
+    hidden: bool,
+    pet_x: Option<f64>,
+    pet_y: Option<f64>,
+    panel_open: bool,
+}
+
+struct IceDeskState {
+    prefs: Mutex<IceDeskPrefs>,
+    snapshot: Mutex<Option<Value>>,
+    path: PathBuf,
+    last_position_save: Mutex<Instant>,
+}
+
+fn load_ice_prefs(path: &Path) -> IceDeskPrefs {
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(_) => return IceDeskPrefs::default(),
+    };
+    let trimmed = raw.trim_start_matches('\u{feff}');
+    serde_json::from_str::<IceDeskPrefs>(trimmed).unwrap_or_default()
+}
+
+fn persist_ice_prefs(state: &IceDeskState) {
+    let prefs = match state.prefs.lock() {
+        Ok(guard) => guard.clone(),
+        Err(_) => return,
+    };
+    if let Some(parent) = state.path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(body) = serde_json::to_string_pretty(&prefs) {
+        let _ = fs::write(&state.path, body);
+    }
+}
+
+fn detached_position_for_pet(app: &AppHandle, prefs: &IceDeskPrefs) -> LogicalPosition<f64> {
+    if let (Some(x), Some(y)) = (prefs.pet_x, prefs.pet_y) {
+        if x.is_finite() && y.is_finite() {
+            return LogicalPosition::new(x, y);
+        }
+    }
+    if let Some(monitor) = app
+        .get_webview_window("main")
+        .and_then(|win| win.primary_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+    {
+        let scale = monitor.scale_factor().max(0.5);
+        let width = monitor.size().width as f64 / scale;
+        let height = monitor.size().height as f64 / scale;
+        return LogicalPosition::new(
+            (width - PET_WIDTH - 24.0).max(12.0),
+            (height * 0.68).clamp(12.0, (height - PET_HEIGHT - 12.0).max(12.0)),
+        );
+    }
+    LogicalPosition::new(1120.0, 560.0)
+}
+
+fn local_desk_url(url: &tauri::Url) -> bool {
+    let host_ok = matches!(
+        url.host_str(),
+        Some("tauri.localhost") | Some("localhost") | Some("127.0.0.1")
+    );
+    let scheme_ok = matches!(url.scheme(), "tauri" | "http" | "https");
+    scheme_ok && host_ok && url.username().is_empty() && url.password().is_none()
+}
+
+fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
+    let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
+    if app.get_webview_window(PET_WINDOW).is_none() {
+        let position = detached_position_for_pet(app, &prefs);
+        let pet = WebviewWindowBuilder::new(app, PET_WINDOW, WebviewUrl::App("pet.html".into()))
+            .title("Ice")
+            .inner_size(PET_WIDTH, PET_HEIGHT)
+            .position(position.x, position.y)
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .focusable(false)
+            .focused(false)
+            .visible(!prefs.hidden)
+            .on_navigation(local_desk_url)
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .build();
+        if let Err(error) = pet {
+            eprintln!("创建 Ice 桌宠窗口失败：{error}");
+        }
+    }
+    if app.get_webview_window(PANEL_WINDOW).is_none() {
+        let panel_position = detached_position_for_pet(app, &prefs);
+        let panel = WebviewWindowBuilder::new(app, PANEL_WINDOW, WebviewUrl::App("panel.html".into()))
+            .title("Ice 快捷对话")
+            .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
+            .position(panel_position.x - PANEL_WIDTH - 12.0, panel_position.y)
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(true)
+            .maximizable(false)
+            .minimizable(false)
+            .visible(false)
+            .on_navigation(local_desk_url)
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .build();
+        if let Err(error) = panel {
+            eprintln!("创建 Ice 浮动对话窗口失败：{error}");
+        }
+    }
+}
+
+fn cached_snapshot(state: &IceDeskState) -> Option<Value> {
+    state.snapshot.lock().ok().and_then(|guard| guard.clone())
+}
+
+fn position_panel_near_pet(app: &AppHandle) {
+    let Some(panel) = app.get_webview_window(PANEL_WINDOW) else {
+        return;
+    };
+    let Some(pet) = app.get_webview_window(PET_WINDOW) else {
+        return;
+    };
+    let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
+    let pet_pos = match pet.outer_position() {
+        Ok(pos) => pos,
+        Err(_) => return,
+    };
+    let pet_x = pet_pos.x as f64 / scale;
+    let pet_y = pet_pos.y as f64 / scale;
+    let mut target_x = pet_x - PANEL_WIDTH - 10.0;
+    let mut target_y = pet_y + PET_HEIGHT - PANEL_HEIGHT;
+    if let Ok(Some(monitor)) = pet.current_monitor() {
+        let m_scale = monitor.scale_factor().max(0.5);
+        let left = monitor.position().x as f64 / m_scale + 8.0;
+        let top = monitor.position().y as f64 / m_scale + 8.0;
+        let width = monitor.size().width as f64 / m_scale;
+        let height = monitor.size().height as f64 / m_scale;
+        let right_panel = pet_x + PET_WIDTH + 10.0;
+        let fits_left = pet_x - PANEL_WIDTH - 10.0 >= left;
+        let fits_right = right_panel + PANEL_WIDTH <= left + width - 8.0;
+        if !fits_left && fits_right {
+            target_x = right_panel;
+        } else if !fits_left && !fits_right {
+            target_x = (pet_x + PET_WIDTH / 2.0 - PANEL_WIDTH / 2.0)
+                .clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
+        }
+        target_x = target_x.clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
+        target_y = target_y.clamp(top, (top + height - PANEL_HEIGHT - 8.0).max(top));
+    }
+    let _ = panel.set_position(LogicalPosition::new(target_x, target_y));
+}
+
+fn snapshot_as_patch(snapshot: &Value) -> Value {
+    let epoch = snapshot.get("epoch").and_then(Value::as_u64).unwrap_or(0);
+    let seq = snapshot.get("seq").and_then(Value::as_u64).unwrap_or(0);
+    json!({ "epoch": epoch, "seq": seq, "kind": "snapshot", "snapshot": snapshot })
+}
+
+fn pet_safe_snapshot(snapshot: &Value) -> Value {
+    let mut safe = snapshot.clone();
+    if let Some(snap) = safe.as_object_mut() {
+        snap.remove("pendingApproval");
+        if let Some(turn) = snap.get_mut("activeTurn").and_then(Value::as_object_mut) {
+            turn.insert("assistantText".into(), Value::String(String::new()));
+        }
+    }
+    safe
+}
+
+fn show_panel(app: &AppHandle, focus: bool) {
+    position_panel_near_pet(app);
+    if let Some(panel) = app.get_webview_window(PANEL_WINDOW) {
+        let _ = panel.show();
+        if focus {
+            let _ = panel.set_focus();
+        }
+        if let Some(snapshot) = app.try_state::<IceDeskState>().and_then(|s| cached_snapshot(&s)) {
+            let _ = app.emit_to(
+                EventTarget::webview_window(PANEL_WINDOW),
+                "ice-desk:patch",
+                snapshot_as_patch(&snapshot),
+            );
+        }
+    }
+}
+
+fn hide_panel(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window(PANEL_WINDOW) {
+        let _ = panel.hide();
+    }
+}
+
+fn show_pet(app: &AppHandle, hidden: bool) {
+    if let Some(pet) = app.get_webview_window(PET_WINDOW) {
+        if hidden {
+            let _ = pet.hide();
+        } else {
+            let _ = pet.show();
+            if let Some(snapshot) = app.try_state::<IceDeskState>().and_then(|s| cached_snapshot(&s)) {
+                let _ = app.emit_to(
+                    EventTarget::webview_window(PET_WINDOW),
+                    "ice-desk:patch",
+                    snapshot_as_patch(&pet_safe_snapshot(&snapshot)),
+                );
+            }
+        }
+    }
+}
+
+fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::PhysicalPosition<i32>) {
+    let app = window.app_handle();
+    let Some(state) = app.try_state::<IceDeskState>() else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+    let x = position.x as f64 / scale;
+    let y = position.y as f64 / scale;
+    if !x.is_finite() || !y.is_finite() {
+        return;
+    }
+    if let Ok(mut prefs) = state.prefs.lock() {
+        prefs.pet_x = Some(x);
+        prefs.pet_y = Some(y);
+    }
+    let mut should_write = false;
+    if let Ok(mut last) = state.last_position_save.lock() {
+        if last.elapsed() >= Duration::from_millis(300) {
+            *last = Instant::now();
+            should_write = true;
+        }
+    }
+    if should_write {
+        persist_ice_prefs(&state);
+    }
+}
+
+fn set_ice_desk_hidden(app: &AppHandle, state: &IceDeskState, hidden: bool) -> IceDeskStateView {
+    if let Ok(mut prefs) = state.prefs.lock() {
+        prefs.hidden = hidden;
+    }
+    persist_ice_prefs(state);
+    show_pet(app, hidden);
+    if hidden {
+        let was_visible = app
+            .get_webview_window(PANEL_WINDOW)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        hide_panel(app);
+        if was_visible {
+            let _ = app.emit_to(
+                EventTarget::webview_window("main"),
+                "ice-desk:intent",
+                json!({ "type": "close_panel" }),
+            );
+        }
+    }
+    let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
+    let panel_open = app
+        .get_webview_window(PANEL_WINDOW)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    let view = IceDeskStateView {
+        hidden: prefs.hidden,
+        pet_x: prefs.pet_x,
+        pet_y: prefs.pet_y,
+        panel_open,
+    };
+    let _ = app.emit_to(
+        EventTarget::webview_window("main"),
+        "ice-desk:state",
+        &view,
+    );
+    view
+}
+
+fn valid_desk_intent(intent: &Value) -> bool {
+    let Some(kind) = intent.get("type").and_then(Value::as_str) else {
+        return false;
+    };
+    let short = |key: &str, max: usize| {
+        intent
+            .get(key)
+            .and_then(Value::as_str)
+            .map(|s| !s.is_empty() && s.len() <= max)
+            .unwrap_or(false)
+    };
+    match kind {
+        "open_panel" | "close_panel" | "new_session" => true,
+        "select_session" => short("sessionId", 128),
+        "send" => {
+            let text_ok = intent
+                .get("text")
+                .and_then(Value::as_str)
+                .map(|s| !s.trim().is_empty() && s.chars().count() <= 16_000)
+                .unwrap_or(false);
+            let request_ok = short("clientRequestId", 128);
+            let session_ok = intent
+                .get("sessionId")
+                .map(|v| v.is_null() || v.as_str().map(|s| s.len() <= 128).unwrap_or(false))
+                .unwrap_or(true);
+            text_ok && request_ok && session_ok
+        }
+        "stop" | "retry" => short("sessionId", 128) && short("turnId", 128),
+        "resolve_approval" => {
+            let ids_ok = short("approvalId", 128) && short("requestId", 128) && short("sessionId", 128);
+            let turn_ok = intent
+                .get("turnId")
+                .map(|v| v.is_null() || v.as_str().map(|s| s.len() <= 128).unwrap_or(false))
+                .unwrap_or(true);
+            let decision_ok = intent
+                .get("decision")
+                .and_then(Value::as_object)
+                .map(|decision| match decision.get("approved").and_then(Value::as_bool) {
+                    Some(true) => matches!(
+                        decision.get("scope").and_then(Value::as_str),
+                        Some("once") | Some("session")
+                    ),
+                    Some(false) => decision
+                        .get("message")
+                        .map(|v| v.as_str().map(|s| s.chars().count() <= 500).unwrap_or(false))
+                        .unwrap_or(true),
+                    None => false,
+                })
+                .unwrap_or(false);
+            ids_ok && turn_ok && decision_ok
+        }
+        _ => false,
+    }
+}
+
+#[tauri::command]
+fn ice_desk_get_state(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: tauri::State<IceDeskState>,
+) -> Result<IceDeskStateView, String> {
+    if !matches!(webview.label(), "main" | PET_WINDOW | PANEL_WINDOW) {
+        return Err("当前窗口不能读取 Ice 桌面状态".into());
+    }
+    let prefs = state.prefs.lock().map(|p| p.clone()).map_err(|_| "状态不可用")?;
+    let panel_open = app
+        .get_webview_window(PANEL_WINDOW)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    Ok(IceDeskStateView {
+        hidden: prefs.hidden,
+        pet_x: prefs.pet_x,
+        pet_y: prefs.pet_y,
+        panel_open,
+    })
+}
+
+#[tauri::command]
+fn ice_desk_snapshot(
+    webview: tauri::Webview,
+    state: tauri::State<IceDeskState>,
+) -> Result<Option<Value>, String> {
+    if !matches!(webview.label(), "main" | PET_WINDOW | PANEL_WINDOW) {
+        return Err("当前窗口不能读取 Ice 快照".into());
+    }
+    Ok(cached_snapshot(&state))
+}
+
+fn pet_safe_patch(patch: &Value) -> Option<Value> {
+    let kind = patch.get("kind").and_then(Value::as_str).unwrap_or("");
+    if kind == "turn_text" {
+        return None;
+    }
+    let mut safe = patch.clone();
+    if kind == "snapshot" {
+        if let Some(snapshot) = safe.get_mut("snapshot") {
+            *snapshot = pet_safe_snapshot(snapshot);
+        }
+    }
+    Some(safe)
+}
+
+#[tauri::command]
+fn ice_desk_publish(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: tauri::State<IceDeskState>,
+    patch: Value,
+) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("只有主窗口可以发布 Ice 状态".into());
+    }
+    let Some(obj) = patch.as_object() else {
+        return Err("Ice 状态格式无效".into());
+    };
+    let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+    if !matches!(
+        kind,
+        "snapshot" | "turn_text" | "turn_phase" | "approval" | "panel" | "motion"
+    ) {
+        return Err("Ice 状态类型无效".into());
+    }
+    if !obj.get("epoch").and_then(Value::as_u64).is_some()
+        || !obj.get("seq").and_then(Value::as_u64).is_some()
+    {
+        return Err("Ice 状态序号无效".into());
+    }
+    let encoded = serde_json::to_string(&patch).map_err(|_| "Ice 状态无法序列化")?;
+    if encoded.len() > 2 * 1024 * 1024 {
+        return Err("Ice 状态过大".into());
+    }
+
+    if kind == "snapshot" {
+        let Some(snapshot) = patch.get("snapshot").cloned() else {
+            return Err("Ice 快照缺失".into());
+        };
+        if !snapshot.is_object() {
+            return Err("Ice 快照格式无效".into());
+        }
+        if let Ok(mut guard) = state.snapshot.lock() {
+            *guard = Some(snapshot);
+        }
+    }
+
+    let panel_target = if kind == "snapshot" {
+        patch
+            .pointer("/snapshot/panelOpen")
+            .and_then(Value::as_bool)
+    } else if kind == "panel" {
+        patch.get("panelOpen").and_then(Value::as_bool)
+    } else {
+        None
+    };
+
+    if app
+        .get_webview_window(PET_WINDOW)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
+    {
+        if let Some(safe) = pet_safe_patch(&patch) {
+            let _ = app.emit_to(
+                EventTarget::webview_window(PET_WINDOW),
+                "ice-desk:patch",
+                safe,
+            );
+        }
+    }
+
+    match panel_target {
+        Some(true) => {
+            let was_visible = app
+                .get_webview_window(PANEL_WINDOW)
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false);
+            if was_visible {
+                let _ = app.emit_to(
+                    EventTarget::webview_window(PANEL_WINDOW),
+                    "ice-desk:patch",
+                    &patch,
+                );
+            } else {
+                show_panel(&app, true);
+            }
+        }
+        Some(false) => hide_panel(&app),
+        None => {
+            if app
+                .get_webview_window(PANEL_WINDOW)
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false)
+            {
+                let _ = app.emit_to(
+                    EventTarget::webview_window(PANEL_WINDOW),
+                    "ice-desk:patch",
+                    &patch,
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn ice_desk_intent(
+    webview: tauri::Webview,
+    app: AppHandle,
+    intent: Value,
+) -> Result<(), String> {
+    if !matches!(webview.label(), PET_WINDOW | PANEL_WINDOW) {
+        return Err("只有 Ice 桌宠和浮窗可以发送意图".into());
+    }
+    if !valid_desk_intent(&intent) {
+        return Err("Ice 意图格式无效".into());
+    }
+    match intent.get("type").and_then(Value::as_str) {
+        Some("open_panel") => show_panel(&app, true),
+        Some("close_panel") => hide_panel(&app),
+        _ => {}
+    }
+    app.emit_to(
+        EventTarget::webview_window("main"),
+        "ice-desk:intent",
+        &intent,
+    )
+    .map_err(|e| format!("无法发送 Ice 意图：{e}"))
+}
+
+#[tauri::command]
+fn ice_desk_set_hidden(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: tauri::State<IceDeskState>,
+    hidden: bool,
+) -> Result<IceDeskStateView, String> {
+    if !matches!(webview.label(), "main" | PET_WINDOW) {
+        return Err("当前窗口不能切换 Ice 桌宠显示".into());
+    }
+    Ok(set_ice_desk_hidden(&app, &state, hidden))
 }
 
 #[cfg(windows)]
@@ -336,6 +878,86 @@ fn reading_web_origin(url: &tauri::Url) -> bool {
     !WILDCARD_SUFFIXES
         .iter()
         .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
+}
+
+#[test]
+fn desk_intent_validation_is_strict() {
+    assert!(valid_desk_intent(&json!({ "type": "open_panel" })));
+    assert!(valid_desk_intent(&json!({
+        "type": "send", "text": "帮我复习", "clientRequestId": "req-1"
+    })));
+    assert!(valid_desk_intent(&json!({
+        "type": "resolve_approval",
+        "approvalId": "approval-1",
+        "requestId": "request-1",
+        "sessionId": "session-1",
+        "decision": { "approved": true, "scope": "once" }
+    })));
+    assert!(valid_desk_intent(&json!({
+        "type": "resolve_approval",
+        "approvalId": "approval-1",
+        "requestId": "request-1",
+        "sessionId": "session-1",
+        "decision": { "approved": false, "message": "不要写入" }
+    })));
+
+    for bad in [
+        json!({ "type": "delete_everything" }),
+        json!({ "type": "send", "text": "   ", "clientRequestId": "req-1" }),
+        json!({ "type": "send", "text": "hi" }),
+        json!({ "type": "send", "text": "hi", "clientRequestId": "req-1", "sessionId": 5 }),
+        json!({ "type": "stop", "sessionId": "s" }),
+        json!({ "type": "retry", "sessionId": "", "turnId": "t" }),
+        json!({ "type": "resolve_approval", "approvalId": "a", "requestId": "r", "sessionId": "s",
+                "decision": { "approved": true, "scope": "forever" } }),
+        json!({ "type": "resolve_approval", "approvalId": "a", "requestId": "r", "sessionId": "s",
+                "decision": { "approved": false, "message": 42 } }),
+        json!({ "type": "resolve_approval", "approvalId": "a", "requestId": "r", "sessionId": "s",
+                "decision": { "approved": "yes" } }),
+    ] {
+        assert!(!valid_desk_intent(&bad), "should reject {bad}");
+    }
+}
+
+#[test]
+fn pet_snapshots_never_carry_answer_bodies_or_approval_params() {
+    let snapshot = json!({
+        "epoch": 7,
+        "seq": 3,
+        "surface": "float",
+        "panelOpen": true,
+        "motion": "talk",
+        "activeTurn": {
+            "sessionId": "s",
+            "turnId": "t",
+            "userText": "问题",
+            "assistantText": "完整回答正文",
+            "phase": "streaming"
+        },
+        "pendingApproval": {
+            "approvalId": "a",
+            "requestId": "r",
+            "sessionId": "s",
+            "capability": "files.request_permission",
+            "title": "确认文件操作",
+            "params": { "preview": "敏感文件预览" }
+        },
+        "notice": "approval"
+    });
+
+    let safe = pet_safe_snapshot(&snapshot);
+    assert_eq!(safe.pointer("/activeTurn/assistantText").and_then(Value::as_str), Some(""));
+    assert_eq!(safe.pointer("/activeTurn/userText").and_then(Value::as_str), Some("问题"));
+    assert!(safe.get("pendingApproval").is_none());
+    assert_eq!(safe.get("notice").and_then(Value::as_str), Some("approval"));
+
+    let patch = json!({ "epoch": 7, "seq": 4, "kind": "turn_text", "sessionId": "s", "turnId": "t", "text": "正文" });
+    assert!(pet_safe_patch(&patch).is_none());
+    let snapshot_patch = json!({ "epoch": 7, "seq": 5, "kind": "snapshot", "snapshot": snapshot });
+    let safe_patch = pet_safe_patch(&snapshot_patch).unwrap();
+    assert_eq!(safe_patch.pointer("/snapshot/activeTurn/assistantText").and_then(Value::as_str), Some(""));
+    assert!(safe_patch.pointer("/snapshot/pendingApproval").is_none());
+    assert_eq!(safe_patch.pointer("/snapshot/seq").and_then(Value::as_u64), Some(3));
 }
 
 #[test]
@@ -772,6 +1394,12 @@ fn stop_sidecars(state: &DesktopState) {
 }
 
 fn summon_companion(app: &AppHandle) {
+    if let Some(state) = app.try_state::<IceDeskState>() {
+        let hidden = state.prefs.lock().map(|p| p.hidden).unwrap_or(false);
+        if hidden {
+            set_ice_desk_hidden(app, &state, false);
+        }
+    }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
@@ -838,24 +1466,65 @@ pub fn run() {
                 sidecars: Mutex::new(sidecars),
             });
 
+            let desk_config_dir = app
+                .path()
+                .app_config_dir()
+                .unwrap_or_else(|_| data_dir.join("config"));
+            let desk_path = desk_config_dir.join("ice-desk.json");
+            let desk_prefs = load_ice_prefs(&desk_path);
+            app.manage(IceDeskState {
+                prefs: Mutex::new(desk_prefs),
+                snapshot: Mutex::new(None),
+                path: desk_path,
+                last_position_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
+            });
+            let desk_state = app.state::<IceDeskState>();
+            ensure_ice_windows(app.handle(), &desk_state);
+
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() != "main" {
-                return;
-            }
-            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                let state = window.state::<DesktopState>();
-                if let Ok(mut guard) = state.dropped_paths.lock() {
-                    if guard.len() > 256 {
-                        guard.clear();
+            let label = window.label();
+            match event {
+                WindowEvent::CloseRequested { api, .. } if label == "main" => {
+                    // Closing the main window quits Learning OS; minimizing keeps the pet alive.
+                    api.prevent_close();
+                    window.app_handle().exit(0);
+                }
+                WindowEvent::CloseRequested { api, .. } if label == PET_WINDOW => {
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    if let Some(state) = app.try_state::<IceDeskState>() {
+                        set_ice_desk_hidden(app, &state, true);
                     }
-                    for p in paths {
-                        if let Ok(canon) = fs::canonicalize(p) {
-                            guard.insert(canon);
+                }
+                WindowEvent::CloseRequested { api, .. } if label == PANEL_WINDOW => {
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    hide_panel(app);
+                    let _ = app.emit_to(
+                        EventTarget::webview_window("main"),
+                        "ice-desk:intent",
+                        json!({ "type": "close_panel" }),
+                    );
+                }
+                WindowEvent::Moved(position) if label == PET_WINDOW => {
+                    save_pet_position_from_window(window, position);
+                }
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) if label == "main" => {
+                    let state = window.state::<DesktopState>();
+                    if let Ok(mut guard) = state.dropped_paths.lock() {
+                        if guard.len() > 256 {
+                            guard.clear();
                         }
-                    }
-                };
+                        for p in paths {
+                            if let Ok(canon) = fs::canonicalize(p) {
+                                guard.insert(canon);
+                            }
+                        }
+                    };
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -864,7 +1533,12 @@ pub fn run() {
             open_book_browser,
             open_reading_browser,
             read_dropped_file,
-            updater_configured
+            updater_configured,
+            ice_desk_get_state,
+            ice_desk_snapshot,
+            ice_desk_publish,
+            ice_desk_intent,
+            ice_desk_set_hidden
         ]);
 
     let app = builder
@@ -874,6 +1548,18 @@ pub fn run() {
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             let state = app_handle.state::<DesktopState>();
+            if let Some(pet) = app_handle.get_webview_window(PET_WINDOW) {
+                if let Ok(position) = pet.outer_position() {
+                    let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
+                    if let Some(desk) = app_handle.try_state::<IceDeskState>() {
+                        if let Ok(mut prefs) = desk.prefs.lock() {
+                            prefs.pet_x = Some(position.x as f64 / scale);
+                            prefs.pet_y = Some(position.y as f64 / scale);
+                        }
+                        persist_ice_prefs(&desk);
+                    }
+                }
+            }
             app_handle.state::<study_browser::Browser>().close();
             stop_sidecars(&state);
         }

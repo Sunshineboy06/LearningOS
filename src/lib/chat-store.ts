@@ -15,11 +15,14 @@ import {
   type AiSettings,
   type ChatAttachment,
   type ChatCitation,
+  type ChatContextSnapshot,
   type ChatExploration,
   type ChatMessage,
+  type ChatOrigin,
   type ChatQuote,
   type ChatSession,
   type ChatSourceMode,
+  type ChatTurnStatus,
   type Flashcard,
   type LongTermMemory,
   type StudyResult,
@@ -35,11 +38,18 @@ export interface CreateChatSessionInput {
   examPlanId?: string;
   title?: string;
   sourceMode?: ChatSourceMode;
+  origin?: ChatOrigin;
+  originContext?: ChatContextSnapshot;
 }
 
 export interface ListChatSessionsFilter {
   articleId?: string;
   spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  origin?: ChatOrigin;
+  /** Match a session created from the same explicit shell context. */
+  originContext?: ChatContextSnapshot;
   /** Include deep-dive child sessions. Default false so normal session pickers stay on main chats. */
   includeSubSessions?: boolean;
 }
@@ -74,6 +84,10 @@ export interface SendChatMessageStreamParams {
   recordInquiry?: boolean;
   /** Quote from an earlier assistant output that this follow-up question refers to. */
   quote?: ChatQuote;
+  /** Stable client turn id; generated once when omitted and shared by the user and assistant rows. */
+  turnId?: string;
+  /** Explicit context captured by the sending surface; never read from ambient window state. */
+  contextSnapshot?: ChatContextSnapshot;
   signal?: AbortSignal;
   onDelta?: (delta: string, full: string) => void;
   onTaskProgress?: (status: string) => void;
@@ -115,6 +129,8 @@ export async function createChatSession(input: CreateChatSessionInput = {}): Pro
 
   const session: ChatSession = {
     id: crypto.randomUUID(),
+    ...(input.origin ? { origin: input.origin } : {}),
+    ...(input.originContext ? { originContext: { ...input.originContext } } : {}),
     ...(input.lessonId ? { lessonId: input.lessonId } : {}),
     ...(input.examPlanId ? { examPlanId: input.examPlanId } : {}),
     ...(input.articleId ? { articleId: input.articleId } : {}),
@@ -154,6 +170,21 @@ export async function getChatSession(sessionId: string): Promise<ChatSession | u
   return db.chatSessions.get(sessionId);
 }
 
+function matchesOriginContext(
+  sessionContext: ChatContextSnapshot | undefined,
+  filter: ChatContextSnapshot
+): boolean {
+  if (!sessionContext) return false;
+  if (sessionContext.route !== filter.route || sessionContext.title !== filter.title) return false;
+  if (filter.spaceId !== undefined && sessionContext.spaceId !== filter.spaceId) return false;
+  if (filter.lessonId !== undefined && sessionContext.lessonId !== filter.lessonId) return false;
+  if (filter.examPlanId !== undefined && sessionContext.examPlanId !== filter.examPlanId) return false;
+  if (filter.articleId !== undefined && sessionContext.articleId !== filter.articleId) return false;
+  if (filter.page !== undefined && sessionContext.page !== filter.page) return false;
+  if (filter.selection !== undefined && sessionContext.selection !== filter.selection) return false;
+  return true;
+}
+
 export async function listChatSessions(filter: ListChatSessionsFilter = {}): Promise<ChatSession[]> {
   let rows: ChatSession[];
   if (filter.articleId) {
@@ -169,6 +200,10 @@ export async function listChatSessions(filter: ListChatSessionsFilter = {}): Pro
       if (!filter.includeSubSessions && s.parentSessionId) return false;
       if (filter.articleId && s.articleId !== filter.articleId) return false;
       if (filter.spaceId && s.spaceId !== filter.spaceId) return false;
+      if (filter.lessonId !== undefined && s.lessonId !== filter.lessonId) return false;
+      if (filter.examPlanId !== undefined && s.examPlanId !== filter.examPlanId) return false;
+      if (filter.origin !== undefined && s.origin !== filter.origin) return false;
+      if (filter.originContext && !matchesOriginContext(s.originContext, filter.originContext)) return false;
       return true;
     })
     .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -192,6 +227,8 @@ export async function createChatSubSession(input: CreateChatSubSessionInput): Pr
   const title = `深究：${compact.length > 24 ? compact.slice(0, 24).trimEnd() + '…' : compact}`;
   const child: ChatSession = {
     id: crypto.randomUUID(),
+    ...(parent.origin ? { origin: parent.origin } : {}),
+    ...(parent.originContext ? { originContext: { ...parent.originContext } } : {}),
     ...(parent.articleId ? { articleId: parent.articleId } : {}),
     ...(parent.spaceId ? { spaceId: parent.spaceId } : {}),
     ...(parent.lessonId ? { lessonId: parent.lessonId } : {}),
@@ -951,6 +988,12 @@ async function requestContextSummary(opts: {
 
 const activeChatTurns = new Set<string>();
 
+function isAbortFailure(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (error instanceof AiError && error.code === 'aborted') return true;
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 export async function sendChatMessageStream(
   params: SendChatMessageStreamParams
 ): Promise<ChatMessage> {
@@ -961,12 +1004,63 @@ export async function sendChatMessageStream(
   const quote: ChatQuote | undefined = params.quote?.text?.trim()
     ? { messageId: params.quote.messageId ?? '', text: params.quote.text.trim().slice(0, 8000) }
     : undefined;
+  const turnId = params.turnId?.trim() || crypto.randomUUID();
+  const contextSnapshot: ChatContextSnapshot | undefined = params.contextSnapshot
+    ? { ...params.contextSnapshot }
+    : undefined;
+  const thinkingMode = params.thinkingMode ?? 'deep';
+  let session: ChatSession | undefined;
+  let persistedUser: ChatMessage | undefined;
+  let activeModel: string | undefined;
+  let activeProviderId: string | undefined;
+  let examScope: string | undefined;
+  let latestFull = '';
+  let persistenceStarted = false;
+  let assistantSaved = false;
+
+  // Every streaming branch reports through onDelta(delta, full); full is the single source of truth
+  // for the partial text saved after cancellation or failure.
+  const trackDelta = (delta: string, full: string) => {
+    latestFull = full;
+    params.onDelta?.(delta, full);
+  };
+  const savePartialAssistant = async (status: ChatTurnStatus) => {
+    if (!session || !persistedUser || !latestFull.trim() || assistantSaved || persistenceStarted) return;
+    const partialNow = Math.max(Date.now(), persistedUser.createdAt + 1);
+    const currentMessages = await listChatMessages(session.id);
+    const existingAssistant = currentMessages.find(
+      (message) => message.role === 'assistant' && message.turnId === turnId
+    );
+    const partialMessage: ChatMessage = {
+      ...(existingAssistant ?? {}),
+      id: existingAssistant?.id ?? crypto.randomUUID(),
+      sessionId: session.id,
+      role: 'assistant',
+      content: latestFull,
+      thinkingMode,
+      status,
+      turnId,
+      ...(examScope ? { examScope } : {}),
+      sourceMode: params.sourceMode,
+      ...(activeModel ? { model: activeModel } : {}),
+      ...(activeProviderId ? { providerId: activeProviderId } : {}),
+      createdAt: existingAssistant?.createdAt ?? partialNow
+    };
+    await db.transaction('rw', [db.chatSessions, db.chatMessages], async () => {
+      if (existingAssistant) await db.chatMessages.put(partialMessage);
+      else await db.chatMessages.add(partialMessage);
+      await db.chatSessions.update(session!.id, { updatedAt: partialNow });
+    });
+    chatChanged.emit();
+  };
 
   // Validate AI provider, cancellation, and acquire synchronous per-session lock BEFORE any await or DB write.
   abortIfNeeded(params.signal);
   const tier = !params.providerId && resolveTierProvider('strong', 'chat');
   const { settings, providerId } = tier ? { settings: providerToAiSettings(tier), providerId: tier.id }
     : resolveChatAi(params.providerId);
+  activeModel = settings.model;
+  activeProviderId = providerId;
   if (activeChatTurns.has(params.sessionId)) {
     throw new Error('当前对话正在处理上一条请求，请稍候或先停止。');
   }
@@ -992,9 +1086,8 @@ export async function sendChatMessageStream(
   const { environment, prepareImages } = await import('./companion');
   const { withImages, imageError } = await import('./study-ai');
   const { createInquiry, inquiryExcerpt } = await import('./inquiries-store');
-  const thinkingMode = params.thinkingMode ?? 'deep';
 
-  let session = await db.chatSessions.get(params.sessionId);
+  session = await db.chatSessions.get(params.sessionId);
   const ctx = params.context;
   const requestedLesson = params.lessonId ?? ctx?.lessonId ?? session?.lessonId;
   const examPlanId = ctx?.examPlanId ?? session?.examPlanId;
@@ -1002,7 +1095,7 @@ export async function sendChatMessageStream(
   const lecture = requestedLesson ? await db.lessons.get(requestedLesson) : undefined;
   const lessonId = !plan || (lecture && !lecture.deletedAt && plan.spaceIds.includes(lecture.spaceId) &&
     (!plan.lessonIds.length || plan.lessonIds.includes(lecture.id))) ? requestedLesson : undefined;
-  const examScope = plan ? examScopeKey(plan) : undefined;
+  examScope = plan ? examScopeKey(plan) : undefined;
   const page = ctx?.page ?? params.currentPage;
   const { urls, stored } = await prepareImages(params.attachments ?? [], lessonId);
   const requestedArticle = params.articleId ?? ctx?.articleId ?? session?.articleId;
@@ -1031,8 +1124,24 @@ export async function sendChatMessageStream(
   }
 
   const history = await listChatMessages(session.id);
+  const existingTurnUser = history.find(
+    (message) => message.role === 'user' && (message.turnId === turnId || (!message.turnId && message.id === turnId))
+  );
+  const existingTurnAssistant = [...history].reverse().find(
+    (message) => message.role === 'assistant' && message.turnId === turnId
+  );
+  const currentTurnIds = new Set(
+    [existingTurnUser?.id, existingTurnAssistant?.id].filter(
+      (id): id is string => typeof id === 'string'
+    )
+  );
+  // A retry of the same turnId keeps the original preceding assistant for tool idempotency and
+  // does not feed the earlier partial answer back to the model as history.
+  const baseHistory = history.filter(
+    (message) => !currentTurnIds.has(message.id) && message.turnId !== turnId
+  );
   // Keep prior discussions visible locally without sending material from a removed course.
-  const priorMessages = examScope ? history.filter(m => 'examScope' in m && m.examScope === examScope) : history;
+  const priorMessages = examScope ? baseHistory.filter(m => 'examScope' in m && m.examScope === examScope) : baseHistory;
   const prevAssistantId = [...priorMessages].reverse().find((m) => m.role === 'assistant')?.id ?? 'root';
   const turnKey = await computeTurnKey({
     sessionId: session.id,
@@ -1044,19 +1153,29 @@ export async function sendChatMessageStream(
     examScope,
     lessonId
   });
-  const userNow = Math.max(Date.now(), (history.at(-1)?.createdAt ?? 0) + 1);
-  const userMessage: ChatMessage = {
-    id: crypto.randomUUID(),
-    sessionId: session.id,
-    role: 'user',
-    thinkingMode,
-    ...(examScope ? { examScope } : {}),
-    ...(stored.length ? { attachments: stored } : {}),
-    ...(quote ? { quote } : {}),
-    content,
-    sourceMode: params.sourceMode,
-    createdAt: userNow
-  };
+  const userNow = existingTurnUser
+    ? existingTurnUser.createdAt
+    : Math.max(Date.now(), (history.at(-1)?.createdAt ?? 0) + 1);
+  const userMessage: ChatMessage = existingTurnUser
+    ? {
+        ...existingTurnUser,
+        turnId,
+        ...(contextSnapshot && !existingTurnUser.contextSnapshot ? { contextSnapshot } : {})
+      }
+    : {
+        id: crypto.randomUUID(),
+        sessionId: session.id,
+        role: 'user',
+        turnId,
+        thinkingMode,
+        ...(examScope ? { examScope } : {}),
+        ...(stored.length ? { attachments: stored } : {}),
+        ...(quote ? { quote } : {}),
+        ...(contextSnapshot ? { contextSnapshot } : {}),
+        content,
+        sourceMode: params.sourceMode,
+        createdAt: userNow
+      };
 
   const nextTitle =
     priorMessages.length === 0 && session.title === DEFAULT_SESSION_TITLE
@@ -1081,19 +1200,28 @@ export async function sendChatMessageStream(
     ...(articleId ? { articleId } : {}),
     ...(spaceId ? { spaceId } : {}),
     sourceMode: params.sourceMode,
-    updatedAt: userNow
+    updatedAt: existingTurnUser ? session.updatedAt : userNow
   };
+  const reusedUserChanged = Boolean(
+    existingTurnUser &&
+    (existingTurnUser.turnId !== turnId || (!existingTurnUser.contextSnapshot && contextSnapshot))
+  );
 
   await db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
-    await db.chatMessages.add(userMessage);
-    if (params.recordInquiry !== false) await createInquiry({
-      text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
-      articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
-      messageId: userMessage.id, thinkingMode,
-      ...(excerpt ? { excerpt } : {})
-    });
+    if (!existingTurnUser) await db.chatMessages.add(userMessage);
+    else if (reusedUserChanged) await db.chatMessages.put(userMessage);
+    if (params.recordInquiry !== false) {
+      const existingInquiry = await db.inquiries.where('messageId').equals(userMessage.id).first();
+      if (!existingInquiry) await createInquiry({
+        text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
+        articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
+        messageId: userMessage.id, thinkingMode,
+        ...(excerpt ? { excerpt } : {})
+      });
+    }
     await db.chatSessions.put(updatedSession);
   });
+  persistedUser = userMessage;
   session = updatedSession;
   chatChanged.emit();
 
@@ -1238,7 +1366,7 @@ export async function sendChatMessageStream(
   const answer = async (
     instruction: string,
     transcript: AiMessage[] = [],
-    onDelta = params.onDelta
+    onDelta = trackDelta
   ) => {
     const turnMessages: AiMessage[] = [
       { role: 'system', content: makePrompt(instruction) },
@@ -1278,7 +1406,7 @@ export async function sendChatMessageStream(
       onEvent(event) {
         if (event.type === 'delta') {
           streamed += event.delta;
-          params.onDelta?.(event.delta, streamed);
+          trackDelta(event.delta, streamed);
         }
         params.ice?.onEvent?.(event);
       }
@@ -1406,7 +1534,7 @@ export async function sendChatMessageStream(
       },
       outlinePreview: activePlan ? base?.markdown.slice(0, 3500) : undefined,
       answer,
-      onDelta: params.onDelta,
+      onDelta: trackDelta,
       onToolEvent: params.onToolEvent
     });
     reply = agentOutput.reply;
@@ -1430,6 +1558,7 @@ export async function sendChatMessageStream(
       usage: out.usage ? { known: true, ...out.usage } : { known: false }
     };
   }
+  persistenceStarted = true;
 
   const metricsSummary: AgentTurnMetricsSummary | undefined = turnMetrics
     ? {
@@ -1446,24 +1575,28 @@ export async function sendChatMessageStream(
 
   const assistantNow = Math.max(userNow + 1, Date.now());
   const assistantMessage: ChatMessage = {
-    id: crypto.randomUUID(),
+    id: existingTurnAssistant?.id ?? crypto.randomUUID(),
     sessionId: session.id,
     role: 'assistant',
+    turnId,
+    status: 'complete',
     content: reply, thinkingMode,
     ...(examSheetId ? { examSheetId } : {}),
     ...(studyResults.length > 0 ? { studyResults } : {}),
     ...(metricsSummary ? { turnMetrics: metricsSummary } : {}),
     ...(examScope ? { examScope } : {}),
+    ...(existingTurnAssistant?.explorations?.length ? { explorations: existingTurnAssistant.explorations } : {}),
     sourceMode: params.sourceMode,
     ...(!examSheetId && citations.length > 0 ? { citations } : {}),
     ...(usedMemories.length > 0 ? { memoryIds: usedMemories.map((m) => m.id) } : {}),
     model: settings.model,
     ...(providerId ? { providerId } : {}),
-    createdAt: assistantNow
+    createdAt: existingTurnAssistant?.createdAt ?? assistantNow
   };
 
   await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
-    await db.chatMessages.add(assistantMessage);
+    if (existingTurnAssistant) await db.chatMessages.put(assistantMessage);
+    else await db.chatMessages.add(assistantMessage);
     await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
     await markTurnCompletedInTx(session!.id, turnKey);
     if (nextClarification) {
@@ -1479,7 +1612,9 @@ export async function sendChatMessageStream(
     }
     // W4: the memory page shows when each memory was last given to the AI.
     for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
-    await db.timelineEvents.add({
+    const existingTimeline = (await db.timelineEvents.where('type').equals('chat_asked').toArray())
+      .find((event) => event.entityId === assistantMessage.id);
+    if (!existingTimeline) await db.timelineEvents.add({
       id: crypto.randomUUID(),
       type: 'chat_asked',
       title: `伴读提问：${content.slice(0, 48)}`,
@@ -1490,6 +1625,7 @@ export async function sendChatMessageStream(
       createdAt: assistantNow
     });
   });
+  assistantSaved = true;
 
   chatChanged.emit();
   timelineChanged.emit();
@@ -1499,11 +1635,23 @@ export async function sendChatMessageStream(
   if (turnMetrics) params.onMetrics?.(turnMetrics);
   return assistantMessage;
   } catch (err) {
-    if ((err instanceof AiError && err.code === 'aborted') || params.signal?.aborted) {
-      if (clearClarificationFn) {
-        await clearClarificationFn(params.sessionId);
-      } else {
-        await (await import('./agent/authz')).clearClarification(params.sessionId);
+    const aborted = isAbortFailure(err, params.signal);
+    if (aborted) {
+      try {
+        if (clearClarificationFn) {
+          await clearClarificationFn(params.sessionId);
+        } else {
+          await (await import('./agent/authz')).clearClarification(params.sessionId);
+        }
+      } catch {
+        // Preserve the original abort error.
+      }
+    }
+    if (!assistantSaved && !persistenceStarted && persistedUser && latestFull.trim()) {
+      try {
+        await savePartialAssistant(aborted ? 'cancelled' : 'failed');
+      } catch {
+        // A failed partial save must never mask the original error.
       }
     }
     throw err;

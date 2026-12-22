@@ -60,6 +60,10 @@
   import Icon from '../components/Icon.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
+  import {
+    getIceDeskState,
+    setIceDeskHidden
+  } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
@@ -162,7 +166,31 @@
 
   // App auto-update (desktop only).
   const UPDATE_CHECK_KEY = 'lo.updateCheck';
-  const desktopApp = isDesktopShell();
+  let desktopApp = $state(isDesktopShell());
+  let petVisible = $state(true);
+  let petBusy = $state(false);
+  let petStateLoaded = false;
+  $effect(() => {
+    if (!desktopApp || petStateLoaded) return;
+    petStateLoaded = true;
+    void getIceDeskState()
+      .then((state) => {
+        petVisible = !state.hidden;
+      })
+      .catch(() => {});
+  });
+
+  async function togglePetVisible(visible: boolean) {
+    petBusy = true;
+    try {
+      const state = await setIceDeskHidden(!visible);
+      petVisible = !state.hidden;
+    } catch {
+      petVisible = !visible;
+    } finally {
+      petBusy = false;
+    }
+  }
   let appVersion = $state('');
   let autoCheckUpdate = $state(readAutoCheckUpdate());
   let checkingUpdate = $state(false);
@@ -1041,6 +1069,18 @@
         >默认开启伴学栏与适时提示</GlassSwitch>
       </div>
       <p class="muted-note">关闭后，普通问答、已有图形和主动发起的「试着回忆 / 考考我 / 三分钟回忆」仍可随时使用；你手动收起过的侧栏会继续保持收起。</p>
+      {#if desktopApp}
+        <div class="checkbox-row">
+          <GlassSwitch
+            size="sm"
+            label="显示桌面 Ice 宠物"
+            bind:checked={petVisible}
+            disabled={petBusy}
+            onchange={(next) => void togglePetVisible(next)}
+          >显示桌面 Ice 宠物</GlassSwitch>
+        </div>
+        <p class="muted-note">Ice 会常驻在桌面上，点击它可从身边唤起快捷对话窗口，也能在浮窗里确认需要授权的步骤。隐藏状态会被记住，可用全局快捷键或这个开关重新显示。</p>
+      {/if}
     </section>
   </div>
   <div class="sections" hidden={active !== 'reading'}>

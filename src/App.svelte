@@ -94,6 +94,7 @@
     type SettingsFocus
   } from './components/navigation';
   import IceHost from './components/ice/host/IceHost.svelte';
+  import IceDeskBridge from './components/ice/desk/IceDeskBridge.svelte';
   import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
     appRouteSection,
@@ -2065,6 +2066,9 @@
   </nav>
 
   <!-- Root-level Ice host: survives route changes, owns the orb / floating panel and executes UI effects. -->
+  {#if desktopShell}
+    <IceDeskBridge />
+  {/if}
   <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} />
 </div>
 

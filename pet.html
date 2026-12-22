@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Ice</title>
+    <script>
+      try {
+        var t = localStorage.getItem('lo.theme');
+        document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : 'auto';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'auto';
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/pet.ts"></script>
+  </body>
+</html>

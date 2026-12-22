@@ -311,10 +311,18 @@ export default defineConfig({
   plugins: [svelte(), precacheManifest(), pdfjsStaticAssets(), ortStaticAssets(), stripBundledVoiceModels(), localAiForwarder(), localDataToken()],
   // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
-  server: { proxy: devProxy },
+  // Cargo rewrites src-tauri/target constantly; watching it crashes Vite on locked Windows DLLs.
+  server: { proxy: devProxy, watch: { ignored: ['**/src-tauri/**'] } },
   preview: { proxy: devProxy },
   build: {
     target: 'es2022',
+    rollupOptions: {
+      input: {
+        main: resolve('index.html'),
+        pet: resolve('pet.html'),
+        panel: resolve('panel.html')
+      }
+    },
     // Budget guard for the first-load bundle (pdf.js and readability are lazy chunks).
     chunkSizeWarningLimit: 400
   },
