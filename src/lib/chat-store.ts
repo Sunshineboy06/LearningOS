@@ -94,6 +94,8 @@ export interface SendChatMessageStreamParams {
   onTaskProgress?: (status: string) => void;
   onToolEvent?: (event: StudyToolEvent) => void;
   onMetrics?: (metrics: AgentTurnMetrics) => void;
+  /** Called once the request context has been assembled, before the first model call. */
+  onContextInfo?: (info: { promptTokens: number; contextWindow: number; model: string }) => void;
   browserTaskId?: string;
   outlineId?: string;
 }
@@ -887,6 +889,40 @@ function messagePromptContent(m: ChatMessage): string {
   return quoted ? `[用户引用了上一轮回答]\n"""\n${quoted}\n"""\n\n${m.content}` : m.content;
 }
 
+async function uploadedFilePrompt(attachments?: ChatAttachment[]): Promise<string> {
+  const files = (attachments ?? []).filter((attachment) => attachment.kind === 'file').slice(0, 4);
+  if (!files.length) return '';
+  const { readIceWorkspaceFile } = await import('./ice/workspace');
+  let budget = 18_000;
+  const parts: string[] = [];
+  for (const file of files) {
+    const label = file.name || file.workspacePath || '未命名文件';
+    let content = '';
+    if (file.workspacePath) {
+      try {
+        content = (await readIceWorkspaceFile(file.workspacePath)) ?? '';
+      } catch {
+        content = '';
+      }
+    }
+    if (!content && file.text) content = file.text;
+    const pathHint = file.workspacePath ? `（工作区路径：${file.workspacePath}）` : '';
+    if (!content) {
+      parts.push(`[用户上传文件：${label}${pathHint}；未能读取内容，可用 files.list / files.read 查看工作区]`);
+      continue;
+    }
+    const limit = Math.min(8000, Math.max(0, budget));
+    const excerpt = limit > 0 ? content.slice(0, limit) : '';
+    budget -= excerpt.length;
+    const truncationHint = content.length > excerpt.length
+      ? `；以下为前 ${excerpt.length} 字，共 ${content.length} 字，完整内容可用 files.read 读取`
+      : '';
+    parts.push(`[用户上传文件：${label}${pathHint}${truncationHint}]\n${excerpt}`);
+    if (budget <= 0) break;
+  }
+  return parts.length ? '\n\n' + parts.join('\n\n') : '';
+}
+
 /** Estimated context window (tokens) of a chat model. Unknown models use a conservative 128K. */
 export function modelContextWindow(model: string | undefined): number {
   const m = (model ?? '').toLowerCase();
@@ -998,7 +1034,8 @@ function isAbortFailure(error: unknown, signal?: AbortSignal): boolean {
 export async function sendChatMessageStream(
   params: SendChatMessageStreamParams
 ): Promise<ChatMessage> {
-  const content = params.content.trim() || (params.attachments?.length ? '请讲解图片中的内容' : '');
+  const hasFileAttachment = Boolean(params.attachments?.some((attachment) => attachment.kind === 'file'));
+  const content = params.content.trim() || (params.attachments?.length ? (hasFileAttachment ? '请阅读并处理我上传的文件' : '请讲解图片中的内容') : '');
   if (!content) {
     throw new Error('提问内容不能为空');
   }
@@ -1098,7 +1135,34 @@ export async function sendChatMessageStream(
     (!plan.lessonIds.length || plan.lessonIds.includes(lecture.id))) ? requestedLesson : undefined;
   examScope = plan ? examScopeKey(plan) : undefined;
   const page = ctx?.page ?? params.currentPage;
-  const { urls, stored } = await prepareImages(params.attachments ?? [], lessonId);
+  const { urls, stored: storedImages } = await prepareImages(params.attachments ?? [], lessonId);
+  const fileAttachments: ChatAttachment[] = [];
+  if (params.attachments?.some((attachment) => attachment.kind === 'file')) {
+    const workspace = await import('./ice/workspace');
+    for (const attachment of params.attachments) {
+      if (attachment.kind !== 'file') continue;
+      const text = attachment.text;
+      let path = attachment.workspacePath?.trim();
+      if ((!path || !(await workspace.readIceWorkspaceFile(path))) && text) {
+        try {
+          path = (await workspace.saveIceWorkspaceText(attachment.name ?? '上传文件.txt', text)).path;
+        } catch {
+          // Keep the fallback text path below when saving fails.
+        }
+      }
+      if (!path && !text) continue;
+      const name = attachment.name?.trim();
+      fileAttachments.push({
+        kind: 'file',
+        mime: attachment.mime || 'text/plain',
+        ...(name ? { name } : {}),
+        ...(attachment.size !== undefined ? { size: attachment.size } : {}),
+        ...(path ? { workspacePath: path } : {}),
+        ...(attachment.truncated ? { truncated: true } : {})
+      });
+    }
+  }
+  const stored: ChatAttachment[] = [...storedImages, ...fileAttachments];
   const requestedArticle = params.articleId ?? ctx?.articleId ?? session?.articleId;
   const summary = requestedArticle ? await db.articleSummaries.get(requestedArticle) : undefined;
   const articleId = !plan || (summary && !summary.deletedAt &&
@@ -1263,7 +1327,8 @@ export async function sendChatMessageStream(
   let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
   let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
   let contextCompressed = false;
-  const userPromptContent = messagePromptContent(userMessage);
+  const uploadedPrompt = await uploadedFilePrompt(userMessage.attachments);
+  const userPromptContent = messagePromptContent(userMessage) + uploadedPrompt;
   const systemTokens = estimateTokensFromText(systemPrompt) + 4;
   const userTokens = estimateTokensFromText(userPromptContent) + 4;
   let pendingHistory = contextSummaryUntil !== undefined
@@ -1349,6 +1414,8 @@ export async function sendChatMessageStream(
   ) {
     pendingHistory.shift();
   }
+  const contextUsedTokens = Math.max(1, Math.round(systemTokens + userTokens + summaryTokens + pendingTokens()));
+  params.onContextInfo?.({ promptTokens: contextUsedTokens, contextWindow, model: settings.model });
 
   const summaryMessages: AiMessage[] = contextSummary
     ? [{
@@ -1458,8 +1525,11 @@ export async function sendChatMessageStream(
           dueDate:data.dueDate, action:step.name==='plan.cancel_task'?'cancelled':step.name==='plan.update_task'?'updated':'created'});
       }
     }
-    const {requests,toolCalls,durationMs,inputTokens,outputTokens} = out.metrics;
+    const {requests,toolCalls,durationMs,inputTokens,outputTokens,firstOutputMs,generationMs} = out.metrics;
     turnMetrics = {sessionId:session.id,contextCompressed,modelCalls:requests,toolCalls,totalMs:durationMs,
+      ...(firstOutputMs !== undefined ? { firstOutputMs } : {}),
+      ...(generationMs !== undefined ? { generationMs } : {}),
+      contextTokens: contextUsedTokens, contextWindow,
       succeededTools:completed.length,failedTools:out.steps.filter(s=>s.status==='error').length,
       cancelledTools:out.steps.filter(s=>s.status==='cancelled').length,
       usage:{known:inputTokens!==undefined,promptTokens:inputTokens,completionTokens:outputTokens,
@@ -1557,7 +1627,12 @@ export async function sendChatMessageStream(
     reply = agentOutput.reply;
     studyResults = agentOutput.studyResults;
     examSheetId = agentOutput.examSheetId;
-    turnMetrics = { ...agentOutput.metrics, contextCompressed };
+    turnMetrics = {
+      ...agentOutput.metrics,
+      contextCompressed,
+      contextTokens: agentOutput.metrics.contextTokens ?? contextUsedTokens,
+      contextWindow: agentOutput.metrics.contextWindow ?? contextWindow
+    };
   } else {
     const startedDirect = Date.now();
     // Keep partial text internally for cancellation/error recovery, but only emit the reviewed reply.
@@ -1574,6 +1649,8 @@ export async function sendChatMessageStream(
       failedTools: 0,
       cancelledTools: 0,
       contextCompressed,
+      contextTokens: contextUsedTokens,
+      contextWindow,
       usage: out.usage ? { known: true, ...out.usage } : { known: false }
     };
   }
@@ -1588,6 +1665,9 @@ export async function sendChatMessageStream(
         succeededTools: turnMetrics.succeededTools,
         failedTools: turnMetrics.failedTools,
         cancelledTools: turnMetrics.cancelledTools,
+        ...(turnMetrics.generationMs !== undefined ? { generationMs: turnMetrics.generationMs } : {}),
+        ...(turnMetrics.contextTokens !== undefined ? { contextTokens: turnMetrics.contextTokens } : {}),
+        ...(turnMetrics.contextWindow !== undefined ? { contextWindow: turnMetrics.contextWindow } : {}),
         usage: turnMetrics.usage
       }
     : undefined;

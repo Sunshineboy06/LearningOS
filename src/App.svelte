@@ -2069,7 +2069,7 @@
   {#if desktopShell}
     <IceDeskBridge />
   {/if}
-  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} />
+  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} hideOrb={desktopShell} />
 </div>
 
 <style>

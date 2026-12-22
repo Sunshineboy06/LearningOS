@@ -50,7 +50,7 @@
 
   .motion-transition-panel.is-animating .motion-panel-pane {
     animation: motion-panel-in var(--motion-panel-duration, 180ms)
-      cubic-bezier(0.22, 0.61, 0.36, 1) both;
+      cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
   }
 
   @keyframes motion-panel-in {

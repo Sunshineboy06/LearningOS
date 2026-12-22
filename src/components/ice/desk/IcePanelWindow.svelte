@@ -4,14 +4,25 @@
   import IceAvatar from '../avatar/IceAvatar.svelte';
   import type { IceAvatarState } from '../avatar/iceAvatarMachine';
   import IceAuthorizationCard from '../host/IceAuthorizationCard.svelte';
+  import IceUsageLine from '../chat/IceUsageLine.svelte';
+  import IceSessionUsage from '../chat/IceSessionUsage.svelte';
+  import { summarizeIceConversation } from '../chat/iceUsage';
   import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
   import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
+  import {
+    deleteIceWorkspaceFile,
+    importIceWorkspaceFile,
+    listIceWorkspaceFiles,
+    readIceWorkspaceFile
+  } from '../../../lib';
   import type {
+    ChatAttachment,
     IceDeskApprovalDecision,
     IceDeskIntent,
     IceDeskMotion,
     IceDeskPatch,
-    IceDeskSnapshot
+    IceDeskSnapshot,
+    IceWorkspaceFile
   } from '../../../lib';
   import { applyIceDeskPatch } from './iceDeskState';
   import {
@@ -50,8 +61,19 @@
   let copied = $state(false);
   let stickToBottom = $state(true);
   let lastSubmittedText = '';
+  let attachments = $state<ChatAttachment[]>([]);
+  let uploadInput = $state<HTMLInputElement | null>(null);
+  let uploadBusy = $state(false);
+  let uploadError = $state('');
+  let workspaceOpen = $state(false);
+  let workspaceFiles = $state<IceWorkspaceFile[]>([]);
+  let workspaceBusy = $state(false);
+  let workspaceNotice = $state('');
 
   let turn = $derived(snapshot?.activeTurn);
+  let panelUsage = $derived(
+    snapshot?.usage ?? (turn?.turnMetrics ? summarizeIceConversation([turn.turnMetrics]) : null)
+  );
   let approval = $derived(snapshot?.pendingApproval);
   let motion = $derived<IceDeskMotion>(snapshot?.motion ?? 'idle');
   let avatarState = $derived<IceAvatarState>(AVATAR_STATE[motion] ?? 'idle');
@@ -92,6 +114,8 @@
   async function newSession() {
     if (busy || approval) return;
     input = '';
+    attachments = [];
+    uploadError = '';
     copied = false;
     stickToBottom = true;
     try {
@@ -102,9 +126,112 @@
     await focusInput();
   }
 
+  function formatFileSize(size: number | undefined): string {
+    if (size === undefined || !Number.isFinite(size) || size < 0) return '';
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function refreshWorkspaceFiles() {
+    try {
+      workspaceFiles = await listIceWorkspaceFiles();
+    } catch {
+      // Workspace listing is optional when storage is still initializing.
+    }
+  }
+
+  async function pickFiles(event: Event) {
+    const target = event.currentTarget as HTMLInputElement;
+    const files = Array.from(target.files ?? []);
+    target.value = '';
+    if (busy || uploadBusy) return;
+    uploadBusy = true;
+    uploadError = '';
+    workspaceNotice = '';
+    try {
+      for (const file of files.slice(0, 4)) {
+        if (attachments.length >= 4) {
+          uploadError = '一次最多附带 4 个文件';
+          break;
+        }
+        try {
+          const uploaded = await importIceWorkspaceFile(file);
+          attachments = [
+            ...attachments,
+            {
+              kind: 'file',
+              mime: uploaded.mime,
+              name: uploaded.name,
+              size: uploaded.size,
+              workspacePath: uploaded.path,
+              text: uploaded.text.slice(0, 20_000),
+              ...(uploaded.truncated ? { truncated: true } : {})
+            }
+          ];
+          if (uploaded.truncated) {
+            workspaceNotice = `${uploaded.name} 内容较长，已截取前 ${uploaded.text.length} 字保存到工作区`;
+          }
+        } catch (err) {
+          uploadError = err instanceof Error && err.message.trim() ? err.message : '文件读取失败';
+        }
+      }
+      await refreshWorkspaceFiles();
+    } finally {
+      uploadBusy = false;
+    }
+  }
+
+  async function toggleWorkspace() {
+    workspaceOpen = !workspaceOpen;
+    workspaceNotice = '';
+    if (workspaceOpen) await refreshWorkspaceFiles();
+  }
+
+  async function downloadWorkspaceFile(path: string) {
+    try {
+      const text = await readIceWorkspaceFile(path);
+      if (text === null) {
+        workspaceNotice = '文件已不在工作区中';
+        await refreshWorkspaceFiles();
+        return;
+      }
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = path;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      workspaceNotice = err instanceof Error && err.message.trim() ? err.message : '下载文件失败';
+    }
+  }
+
+  async function removeWorkspaceFile(path: string) {
+    if (workspaceBusy) return;
+    workspaceBusy = true;
+    try {
+      if (await deleteIceWorkspaceFile(path)) {
+        attachments = attachments.filter((item) => item.workspacePath !== path);
+        workspaceNotice = `已删除 ${path}`;
+      }
+      await refreshWorkspaceFiles();
+    } catch (err) {
+      workspaceNotice = err instanceof Error && err.message.trim() ? err.message : '删除文件失败';
+    } finally {
+      workspaceBusy = false;
+    }
+  }
+
   async function send() {
-    const text = input.trim();
-    if (!text || busy || approval) return;
+    const rawText = input.trim();
+    const hasAttachments = attachments.length > 0;
+    if ((!rawText && !hasAttachments) || busy || approval) return;
+    const text = rawText || '请阅读并处理我上传的文件';
+    const sentAttachments = attachments.slice();
     const clientRequestId = crypto.randomUUID();
     lastSubmittedText = text;
     submitting = true;
@@ -112,16 +239,20 @@
     copied = false;
     stickToBottom = true;
     input = '';
+    attachments = [];
+    uploadError = '';
     try {
       await sendDeskIntent({
         type: 'send',
         text,
         ...(snapshot?.sessionId ? { sessionId: snapshot.sessionId } : {}),
+        ...(sentAttachments.length ? { attachments: sentAttachments } : {}),
         clientRequestId
       });
     } catch {
       submitting = false;
-      input = text;
+      input = rawText;
+      attachments = sentAttachments;
       return;
     }
     setTimeout(() => {
@@ -241,6 +372,12 @@
 
   $effect(() => {
     if (!turnBusy) stopRequested = false;
+  });
+
+  $effect(() => {
+    if (turn?.phase === 'done') {
+      void refreshWorkspaceFiles();
+    }
   });
 
   onMount(() => {
@@ -369,6 +506,17 @@
                 <div class="step-line" role="status">{turn.statusText}</div>
               {/if}
 
+              {#if turnBusy || turn.turnMetrics || turn.contextTokens !== undefined}
+                <div class="panel-usage">
+                  <IceUsageLine
+                    metrics={turn.turnMetrics}
+                    live={turnBusy && !turn?.turnMetrics}
+                    startedAt={turn.startedAt}
+                    timingOnly
+                  />
+                </div>
+              {/if}
+
               {#if turn.phase === 'stopped'}
                 <div class="turn-note is-stopped" role="status">
                   <Icon name="stop" size={11} />
@@ -431,7 +579,89 @@
       {:else if turnBusy}
         <p class="composer-hint">正在生成，可以随时停止并保留已生成的部分。</p>
       {/if}
+      {#if attachments.length > 0}
+        <div class="panel-attachments" aria-label="待发送文件">
+          {#each attachments as file, i (file.workspacePath ?? `${file.name ?? 'file'}-${i}`)}
+            <span class="panel-file-chip" title={file.workspacePath ?? file.name ?? '文件'}>
+              <Icon name="folder" size={11} />
+              <span class="panel-file-name">{file.name ?? file.workspacePath ?? '文件'}</span>
+              {#if file.truncated}<span class="panel-file-tag">已截断</span>{/if}
+              <button
+                type="button"
+                aria-label="移除文件"
+                disabled={busy}
+                onclick={() => (attachments = attachments.filter((_, index) => index !== i))}
+              >
+                <Icon name="close" size={10} />
+              </button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+      {#if uploadError}
+        <p class="composer-hint is-error" role="alert">{uploadError}</p>
+      {/if}
+      {#if workspaceOpen}
+        <section class="panel-workspace" aria-label="Ice 文件工作区" data-ice-workspace>
+          <header class="panel-workspace-head">
+            <strong>文件工作区</strong>
+            <span>上传或生成的文本文件</span>
+            <button type="button" class="panel-workspace-close" aria-label="关闭文件工作区" onclick={() => (workspaceOpen = false)}>
+              <Icon name="close" size={11} />
+            </button>
+          </header>
+          {#if workspaceNotice}<p class="panel-workspace-notice" role="status">{workspaceNotice}</p>{/if}
+          {#if workspaceFiles.length === 0}
+            <p class="panel-workspace-empty">还没有文件。点击上传按钮添加资料，或让 Ice 生成文件。</p>
+          {:else}
+            <ul class="panel-workspace-list">
+              {#each workspaceFiles as file (file.path)}
+                <li class="panel-workspace-item">
+                  <span class="panel-workspace-name" title={file.path}>{file.path}</span>
+                  <span class="panel-workspace-size">{formatFileSize(file.size)}</span>
+                  <button type="button" class="panel-workspace-btn" onclick={() => void downloadWorkspaceFile(file.path)}>下载</button>
+                  <button
+                    type="button"
+                    class="panel-workspace-btn is-danger"
+                    disabled={workspaceBusy}
+                    onclick={() => void removeWorkspaceFile(file.path)}
+                  >删除</button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
       <div class="composer-box" class:is-busy={busy}>
+        <input
+          bind:this={uploadInput}
+          type="file"
+          accept=".pdf,.docx,.pptx,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,text/*,application/pdf"
+          multiple
+          hidden
+          onchange={pickFiles}
+        />
+        <button
+          type="button"
+          class="composer-tool"
+          aria-label="上传文件"
+          title="上传文件（PDF / Word / PPT / Excel / 文本 / 代码）"
+          disabled={busy || Boolean(approval) || uploadBusy}
+          onclick={() => uploadInput?.click()}
+        >
+          <Icon name="upload" size={14} />
+        </button>
+        <button
+          type="button"
+          class="composer-tool"
+          class:is-active={workspaceOpen}
+          aria-label="文件工作区"
+          title="文件工作区（上传与生成的文件）"
+          disabled={Boolean(approval)}
+          onclick={() => void toggleWorkspace()}
+        >
+          <Icon name="folder" size={14} />
+        </button>
         <ComposerTextarea
           className="panel-input"
           bind:value={input}
@@ -462,7 +692,7 @@
             class="composer-send"
             aria-label="发送消息"
             title="发送（Enter）"
-            disabled={!input.trim() || busy || Boolean(approval)}
+            disabled={(!input.trim() && attachments.length === 0) || busy || Boolean(approval)}
             onclick={() => void send()}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -470,6 +700,16 @@
             </svg>
           </button>
         {/if}
+      </div>
+      <div class="panel-session-usage" data-ice-session-usage-bar>
+        <IceSessionUsage
+          usage={panelUsage}
+          liveContext={turn && turn.contextTokens !== undefined
+            ? { promptTokens: turn.contextTokens, contextWindow: turn.contextWindow }
+            : null}
+          live={turnBusy && !turn?.turnMetrics}
+          startedAt={turn?.startedAt}
+        />
       </div>
     </footer>
   </section>
@@ -526,6 +766,10 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
+  }
+
+  .panel-usage {
+    margin-top: 2px;
   }
 
   .panel-title {
@@ -632,16 +876,19 @@
 
   .panel-welcome h2 {
     margin: 0;
+    font-family: var(--font-talk);
     font-size: 17px;
-    font-weight: 750;
-    letter-spacing: -0.01em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
   .panel-welcome p {
     margin: 0;
     max-width: 300px;
-    font-size: 12.5px;
-    line-height: 1.6;
+    font-family: var(--font-talk);
+    font-size: 13px;
+    line-height: 1.65;
+    letter-spacing: 0.02em;
     color: var(--ink-2, #475467);
   }
 
@@ -854,11 +1101,199 @@
     color: var(--brass-ink, #7a4e08);
   }
 
+  .composer-hint.is-error {
+    color: var(--danger, #b42318);
+  }
+
+  .panel-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+    max-height: 60px;
+    overflow-y: auto;
+  }
+
+  .panel-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px 4px 2px 7px;
+    border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
+    border-radius: 8px;
+    background: var(--paper-2, #f7f8fa);
+    color: var(--ink-2, #475467);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .panel-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .panel-file-tag {
+    flex: none;
+    padding: 0 4px;
+    border-radius: 99px;
+    background: var(--warn-wash, #fff4e5);
+    color: var(--warn, #b45309);
+    font-size: 9.5px;
+  }
+
+  .panel-file-chip button {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-3, #667085);
+    cursor: pointer;
+  }
+
+  .panel-file-chip button:hover:not(:disabled) {
+    background: var(--green-wash, #e9f5ef);
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-workspace {
+    margin-bottom: 7px;
+    padding: 6px 8px;
+    border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
+    border-radius: 11px;
+    background: var(--paper-2, #f7f8fa);
+    max-height: 140px;
+    overflow-y: auto;
+  }
+
+  .panel-workspace-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .panel-workspace-head strong {
+    flex: none;
+    font-size: 11.5px;
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-workspace-head span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    color: var(--ink-3, #667085);
+  }
+
+  .panel-workspace-close {
+    flex: none;
+    width: 19px;
+    height: 19px;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-3, #667085);
+    cursor: pointer;
+  }
+
+  .panel-workspace-close:hover {
+    background: var(--green-wash, #e9f5ef);
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-workspace-notice {
+    margin: 4px 0 0;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--warn, #b45309);
+    overflow-wrap: anywhere;
+  }
+
+  .panel-workspace-empty {
+    margin: 5px 0 1px;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--ink-3, #667085);
+  }
+
+  .panel-workspace-list {
+    list-style: none;
+    margin: 5px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .panel-workspace-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding-top: 3px;
+    border-top: 1px dashed var(--rule, rgba(0, 0, 0, 0.08));
+  }
+
+  .panel-workspace-name {
+    flex: 1 1 60px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-workspace-size {
+    flex: none;
+    font-size: 10px;
+    color: var(--ink-3, #667085);
+  }
+
+  .panel-workspace-btn {
+    flex: none;
+    border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
+    border-radius: 6px;
+    background: var(--card, #fff);
+    color: var(--ink-2, #475467);
+    padding: 1px 5px;
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+  }
+
+  .panel-workspace-btn:hover:not(:disabled) {
+    border-color: var(--green-700, #1d6b4f);
+    color: var(--green-800, #14523d);
+  }
+
+  .panel-workspace-btn.is-danger:hover:not(:disabled) {
+    border-color: var(--danger, #b42318);
+    color: var(--danger, #b42318);
+  }
+
+  .panel-workspace-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
   .composer-box {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    padding: 7px 7px 7px 11px;
+    gap: 5px;
+    padding: 7px 7px 7px 6px;
     border-radius: 15px;
     border: 1px solid var(--rule, rgba(0, 0, 0, 0.14));
     background: var(--card, #fff);
@@ -876,6 +1311,39 @@
     min-width: 0;
     font-size: 13.5px;
     line-height: 1.5;
+  }
+
+  .composer-tool {
+    flex: none;
+    width: 27px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ink-3, #667085);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .composer-tool:hover:not(:disabled),
+  .composer-tool.is-active {
+    background: var(--green-wash, #e9f5ef);
+    color: var(--green-800, #14523d);
+  }
+
+  .composer-tool:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .panel-session-usage {
+    display: flex;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-top: 6px;
+    padding: 0 2px;
   }
 
   .composer-send {

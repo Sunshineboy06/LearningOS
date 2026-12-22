@@ -12,6 +12,12 @@ const today = () => formatLocalDate(new Date());
 // Public reading feeds and sites. Feeds are parsed by entry; regular sites are crawled for their
 // newest same-site article links. Fetched only when the daily push checks for today.
 export const DEFAULT_BOOKSHELF_SOURCES = [
+  'https://www.people.com.cn/',
+  'https://en.people.cn/',
+  'https://www.quantamagazine.org/feed/'
+];
+
+const PREVIOUS_DEFAULT_BOOKSHELF_SOURCES = [
   'https://www.ruanyifeng.com/blog/atom.xml',
   'https://language.chinadaily.com.cn/',
   'https://theconversation.com/global/articles.atom',
@@ -26,6 +32,24 @@ const LEGACY_DEFAULT_BOOKSHELF_SOURCES = [
   'https://sspai.com/',
   'https://www.21voa.com/'
 ];
+
+const RETIRED_DEFAULT_HOSTS = [
+  'ruanyifeng.com', 'chinadaily.com.cn', 'theconversation.com', 'sspai.com', 'solidot.org', '21voa.com'
+];
+
+function sameSourceSet(sources: string[], defaults: string[]) {
+  return sources.length === defaults.length && defaults.every(source => sources.includes(source));
+}
+
+function activeSourceHosts(sources: string[]) {
+  return sources.map(source => hostKey(source)).filter(Boolean);
+}
+
+function isRetiredDefaultPush(url: string, activeHosts: string[]) {
+  const host = hostKey(url);
+  if (!host || !RETIRED_DEFAULT_HOSTS.some(retired => sameSite(host, retired))) return false;
+  return !activeHosts.some(active => sameSite(host, active));
+}
 
 const defaults: BookshelfSettings = {
   enabled: true,
@@ -88,14 +112,14 @@ export async function getBookshelfSettings(): Promise<BookshelfSettings> {
   try {
     const stored = JSON.parse(row.value) as Partial<BookshelfSettings>;
     const sources = Array.isArray(stored.sources) ? stored.sources.filter((s): s is string => typeof s === 'string') : [];
-    const legacyDefaults = sources.length === LEGACY_DEFAULT_BOOKSHELF_SOURCES.length &&
-      LEGACY_DEFAULT_BOOKSHELF_SOURCES.every(source => sources.includes(source));
+    const outdatedDefaults = sameSourceSet(sources, LEGACY_DEFAULT_BOOKSHELF_SOURCES) ||
+      sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES);
     const next: BookshelfSettings = {
       enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
       dailyLimit: Number.isInteger(stored.dailyLimit) ? Number(stored.dailyLimit) : 3,
-      sources: legacyDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (sources.length ? sources : [...DEFAULT_BOOKSHELF_SOURCES])
+      sources: outdatedDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (sources.length ? sources : [...DEFAULT_BOOKSHELF_SOURCES])
     };
-    if (legacyDefaults) {
+    if (outdatedDefaults) {
       await db.metadata.put({ key: settingsKey, value: JSON.stringify(next) });
       await db.metadata.delete(statusKey);
     }
@@ -142,10 +166,11 @@ export async function getBookshelfDaily(): Promise<BookshelfDaily> {
   const saved = preferences('saved').items;
   const dismissed = preferences('dismissed').items;
   const legacyHomepageUrls = new Set(LEGACY_DEFAULT_BOOKSHELF_SOURCES);
+  const activeHosts = activeSourceHosts(settings.sources);
   return {
     date, enabled: settings.enabled, lastPushDate: status.lastPushDate, errors: status.lastPushDate === date ? status.errors : [],
     items: articles.flatMap(a => a.dailyPush?.date === date && !dismissed.has(a.dailyPush.contentHash) &&
-      !legacyHomepageUrls.has(a.dailyPush.url)
+      !legacyHomepageUrls.has(a.dailyPush.url) && !isRetiredDefaultPush(a.dailyPush.url, activeHosts)
       ? [{ ...a.dailyPush, articleId: a.id, saved: saved.has(a.dailyPush.contentHash) }] : [])
   };
 }
@@ -314,6 +339,21 @@ const SKIP_LINK_PATH = /\/(?:tag|tags|category|categories|author|authors|about|c
 const SKIP_LINK_EXT = /\.(?:css|js|mjs|json|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf|eot|zip|rar|7z|mp3|mp4|webm|avi|mov|apk|exe|dmg|msi|xml|rss|atom|pdf)(?:$|\?)/i;
 const ARTICLE_LINK_HINT = /(?:\/a\/\d{6}\/\d{2}\/|\/article|\/articles|\/post|\/posts|\/story|\/news|\/blog\/\d{4}|\/\d{4}\/\d{1,2}\/\d{1,2}|\d{4,})/i;
 
+function linkDateKey(path: string): number {
+  for (const pattern of [
+    /\/(20\d{2})\/(\d{1,2})\/(\d{1,2})(?:\/|$)/,
+    /\/(20\d{2})(\d{2})\/(\d{1,2})(?:\/|$)/,
+    /\/(20\d{2})\/(\d{2})(\d{2})(?:\/|$)/,
+    /\/(20\d{2})(\d{2})(\d{2})(?:\/|$)/
+  ]) {
+    const match = pattern.exec(path);
+    if (!match) continue;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return year * 10000 + month * 100 + day;
+  }
+  return 0;
+}
+
 export function extractHtmlCandidates(html: string, pageUrl: string): PushCandidate[] {
   if (typeof DOMParser === 'undefined') return [];
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -330,7 +370,7 @@ export function extractHtmlCandidates(html: string, pageUrl: string): PushCandid
     ? { url: normalizeArticleUrl(pageUrl) ?? pageUrl, title: titleOfPage.slice(0, 200), summary: cleanText(description).slice(0, 260), html }
     : null;
 
-  const scored: Array<{ candidate: PushCandidate; score: number; order: number }> = [];
+  const scored: Array<{ candidate: PushCandidate; score: number; order: number; dateKey: number }> = [];
   const pageHost = hostKey(pageUrl);
   const seen = new Set<string>();
   let order = 0;
@@ -347,6 +387,7 @@ export function extractHtmlCandidates(html: string, pageUrl: string): PushCandid
     const path = url.pathname;
     if (path === '/' || path === '') continue;
     if (SKIP_LINK_PATH.test(path) || SKIP_LINK_EXT.test(path)) continue;
+    if (/\/index\.(?:html?|shtml)$/i.test(path) || /^\/\d+(?:\/\d+)*\/?$/.test(path)) continue;
     if (sameRequestedUrl(resolved, pageUrl) || sameRequestedUrl(resolved, canonical)) continue;
     if (seen.has(resolved)) continue;
     const label = cleanText(anchor.textContent ?? '') || cleanText(anchor.getAttribute('title') ?? '') || cleanText(anchor.getAttribute('aria-label') ?? '');
@@ -365,10 +406,11 @@ export function extractHtmlCandidates(html: string, pageUrl: string): PushCandid
     scored.push({
       score,
       order: order++,
+      dateKey: linkDateKey(path),
       candidate: { url: resolved, title: label.slice(0, 200), summary: '' }
     });
   }
-  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  scored.sort((a, b) => b.dateKey - a.dateKey || b.score - a.score || a.order - b.order);
   const links = scored.slice(0, 12).map(item => item.candidate);
   return [...(selfCandidate ? [selfCandidate] : []), ...links];
 }
@@ -414,11 +456,13 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
   const current = await getBookshelfDaily();
   if (!current.enabled || (!force && current.lastPushDate === current.date)) { report({ phase: 'done' }); return current; }
   const config = await getBookshelfSettings();
+  const activeHosts = activeSourceHosts(config.sources);
   const errors: string[] = [];
   const urls = new Set<string>(), hashes = new Set<string>();
   let count = 0;
   for (const row of await listArticles()) {
-    if (row.dailyPush?.date === current.date && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url)) count++;
+    if (row.dailyPush?.date === current.date && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
+      !isRetiredDefaultPush(row.dailyPush.url, activeHosts)) count++;
     if (row.source) {
       const sourceUrl = normalizeArticleUrl(row.source);
       if (sourceUrl) urls.add(sourceUrl);

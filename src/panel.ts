@@ -1,4 +1,6 @@
 import '@fontsource-variable/nunito/wght.css';
+void import('@fontsource-variable/noto-sans-sc/wght.css');
+void import('lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css');
 import '@fontsource-variable/literata/opsz.css';
 import '@fontsource-variable/literata/opsz-italic.css';
 import './styles/tokens.css';

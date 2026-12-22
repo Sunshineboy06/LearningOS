@@ -3,6 +3,8 @@
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import VocabListStudy from '../components/VocabListStudy.svelte';
+  import VocabImmersive from '../components/VocabImmersive.svelte';
+  import VocabStudyLauncher from '../components/VocabStudyLauncher.svelte';
   import VocabMetaBadges from '../components/VocabMetaBadges.svelte';
   import ReviewView from './ReviewView.svelte';
   import { cleanMeaning, phoneticText, shapeEntry } from '../components/english/dictionary/senses';
@@ -97,6 +99,7 @@
   });
 
   let view = $state<ViewMode>('card');
+  let immersive = $state(false);
   let revealed = $state(false);
   let ratingBusy = $state(false);
   let studyError = $state('');
@@ -167,17 +170,27 @@
       .filter((book) => catalogGoal === 'all' || book.goal === catalogGoal)
       .sort((a, b) => a.recommendedOrder - b.recommendedOrder)
   );
-  // Only the visible card in the 「学新词」 tab reads aloud; list mode and other tabs stay silent.
+  // Only the visible card in immersive「学新词」reads aloud; the hub and list mode stay silent.
   let cardWord = $derived(
-    tab === 'learn' && !loading && !showGoalChooser && view === 'card' && today.book && current
+    immersive && tab === 'learn' && !loading && !showGoalChooser && view === 'card' && today.book && current
       ? current.word
       : undefined
   );
+
+  let immersiveTotal = $derived(today.learnedToday + today.newWords.length);
+  let immersivePct = $derived(immersiveTotal > 0 ? (today.learnedToday / immersiveTotal) * 100 : 0);
 
   $effect(() => {
     if (!cardWord) return;
     speakWord(cardWord);
     return () => stopSpeaking();
+  });
+
+  $effect(() => {
+    if (immersive && (loading || !current)) {
+      immersive = false;
+      revealed = false;
+    }
   });
 
   onMount(() => {
@@ -273,6 +286,7 @@
     if (tab === next) return;
     stopSpeaking();
     tab = next;
+    immersive = false;
     view = 'card';
     revealed = false;
     studyError = '';
@@ -318,6 +332,40 @@
     view = next;
     revealed = false;
     studyError = '';
+  }
+
+  function enterImmersive(next: ViewMode) {
+    if (!current) return;
+    stopSpeaking();
+    view = next;
+    revealed = false;
+    studyError = '';
+    immersive = true;
+  }
+
+  function exitImmersive() {
+    stopSpeaking();
+    immersive = false;
+    revealed = false;
+    studyError = '';
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (!immersive || tab !== 'learn' || view !== 'card' || !current || ratingBusy) return;
+    if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      return;
+    }
+    if (e.code === 'Space' && !revealed) {
+      e.preventDefault();
+      revealed = true;
+      return;
+    }
+    if (revealed && (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4')) {
+      e.preventDefault();
+      void rateCard(Number(e.key) as Rating);
+    }
   }
 
   function onDailyInput() {
@@ -527,6 +575,8 @@
   }
 </script>
 
+<svelte:window onkeydown={handleKeyDown} />
+
 <div class="page vocab">
   <header class="page-head"><h1 class="page-title">背单词 <Guide id="vocab"/></h1></header>
   <div class="v-tabs" role="tablist" aria-label="背单词">
@@ -725,34 +775,32 @@
       {#if dailyNewError}<p class="alert alert-error" role="alert">{dailyNewError}</p>{/if}
       {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
 
-      {#if current}
-        <div class="view-bar" role="group" aria-label="新词背诵方式">
-          <button
-            type="button"
-            class="btn btn-sm"
-            class:is-active={view === 'card'}
-            aria-pressed={view === 'card'}
-            disabled={ratingBusy}
-            onclick={() => setView('card')}
-          >卡片背诵</button>
-          <button
-            type="button"
-            class="btn btn-sm"
-            class:is-active={view === 'list'}
-            aria-pressed={view === 'list'}
-            disabled={ratingBusy}
-            onclick={() => setView('list')}
-          >列表背诵</button>
-        </div>
-
-        {#if view === 'list'}
-          <VocabListStudy
-            words={today.newWords}
-            onRate={rateListWord}
-            emptyText="今天没有剩余新词了。"
-          />
-        {:else}
-          <article class="study-card" aria-label="新词卡片" aria-live="polite">
+      {#if current && !immersive}
+        <VocabStudyLauncher
+          title="选一种方式，进入专注背词"
+          desc={`今天还有 ${today.newWords.length} 个新词。进入后会收起词书说明、侧栏和其他设置，只留下这一轮单词；可随时退出。`}
+          onCard={() => enterImmersive('card')}
+          onList={() => enterImmersive('list')}
+        />
+      {:else if current && immersive}
+        <VocabImmersive
+          title="学新词"
+          subtitle={today.book?.title ?? ''}
+          progressText={`剩余 ${today.newWords.length} 词`}
+          progressPercent={immersivePct}
+          mode={view}
+          onModeChange={setView}
+          onExit={exitImmersive}
+        >
+          {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
+          {#if view === 'list'}
+            <VocabListStudy
+              words={today.newWords}
+              onRate={rateListWord}
+              emptyText="今天没有剩余新词了。"
+            />
+          {:else}
+            <article class="study-card" aria-label="新词卡片" aria-live="polite">
             <div class="card-top">
               <div class="word-title-row">
                 <h2 class="word-title" lang="en">{current.word}</h2>
@@ -861,7 +909,8 @@
               </div>
             {/if}
           </article>
-        {/if}
+          {/if}
+        </VocabImmersive>
       {:else if bookFinished}
         <div class="done-card tile-card">
           <p class="done-title">本书已背完</p>
@@ -1471,21 +1520,6 @@
 
   .vocab :global(.alert) {
     margin: 10px 0;
-  }
-
-  /* ---- 新模式切换 ---- */
-  .view-bar {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin: 14px 0 12px;
-  }
-
-  .view-bar .btn.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
-    color: var(--green-800);
-    font-weight: 650;
   }
 
   /* ---- 新词卡片 ---- */

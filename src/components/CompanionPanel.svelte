@@ -13,13 +13,17 @@
     getExamPlan,
     getIcePageContext,
     getLesson,
+    importIceWorkspaceFile,
     listChatMessages,
     listChatSessions,
+    listIceWorkspaceFiles,
     listInquiries,
     listMemories,
     onChatChanged,
     onInquiriesChanged,
     onMemoryChanged,
+    readIceWorkspaceFile,
+    deleteIceWorkspaceFile,
     recallCandidatesFromMessages,
     recallSourceFromItem,
     saveAnswerToNotes,
@@ -33,6 +37,7 @@
     type ChatSession,
     type IceStreamEvent,
     type IceToolStep,
+    type IceWorkspaceFile,
     type LongTermMemory,
     type RecallItem,
     type RecallSessionCandidate,
@@ -64,6 +69,10 @@
   import IceStepTrail from './ice/chat/IceStepTrail.svelte';
   import IceToolSteps from './ice/chat/IceToolSteps.svelte';
   import IceCopyButton from './ice/chat/IceCopyButton.svelte';
+  import IceUsageLine from './ice/chat/IceUsageLine.svelte';
+  import IceSessionUsage from './ice/chat/IceSessionUsage.svelte';
+  import type { IceUsageContext } from './ice/chat/iceUsage';
+  import { summarizeIceConversation } from './ice/chat/iceUsage';
   import { mergeIceStep, settleIceSteps } from './ice/chat/iceSteps';
     import ChatWelcome, {
     quickGroupForArticle,
@@ -143,6 +152,8 @@
     sessionTitle: string;
     emptyHint: string;
     allowImages?: boolean;
+    /** Allow uploading documents/code/text into the Ice workspace. */
+    allowFiles?: boolean;
     onGoSettings?: () => void;
     onClose?: () => void;
     tools?: Snippet;
@@ -169,6 +180,7 @@
     initialSessionId,
     sessionTitle,
     allowImages = false,
+    allowFiles = false,
     onGoSettings,
     onClose,
     tools,
@@ -225,12 +237,25 @@
   let attachments = $state<ChatAttachment[]>([]);
   let listEl = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
+  let uploadInput = $state<HTMLInputElement | null>(null);
   let inputEl = $state<HTMLTextAreaElement | null>(null);
   let abort: AbortController | null = null;
   /** Ice runtime steps (step events from the optional persisted ice entry). */
   let iceSteps = $state<IceToolStep[]>([]);
   let avatarState = $state<IceAvatarState>('idle');
   let liveTurnId = $state('');
+  let liveContext = $state<IceUsageContext | null>(null);
+  let liveStartedAt = $state<number | undefined>(undefined);
+  let conversationUsage = $derived(
+    summarizeIceConversation(
+      messages.filter((message) => message.role === 'assistant').map((message) => message.turnMetrics)
+    )
+  );
+  let workspaceFiles = $state<IceWorkspaceFile[]>([]);
+  let workspaceOpen = $state(false);
+  let workspaceNotice = $state('');
+  let workspaceBusy = $state(false);
+  let uploadBusy = $state(false);
   // Only follow streaming output when the user was already near the bottom.
   let stickToBottom = $state(true);
   let historyOpen = $state(false);
@@ -358,6 +383,8 @@
     toolEvents = [];
     iceSteps = [];
     avatarState = 'idle';
+    liveContext = null;
+    liveStartedAt = undefined;
     withdrawing = false;
     proactiveHint = null;
     recurrence = null;
@@ -506,6 +533,7 @@
     }
     const useInitial = untrack(() => ignoreInitialSession);
     void load(sid, lid, eid, useInitial ? undefined : sessionId);
+    void refreshWorkspaceFiles();
     const unsubChat = onChatChanged(() => {
       if (!sending && session) {
         void listChatMessages(session.id).then((m) => {
@@ -930,6 +958,10 @@
   async function pickImages(event: Event) {
     const files = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
     for (const file of files.slice(0, 4)) {
+      if (attachments.filter((item) => item.kind === 'image').length >= 4) {
+        error = '一次最多附带 4 张图片';
+        break;
+      }
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -939,6 +971,114 @@
       attachments = [...attachments, { kind: 'image', mime: file.type || 'image/jpeg', dataUrl, name: file.name }];
     }
     if (fileInput) fileInput.value = '';
+  }
+
+  function formatFileSize(size: number | undefined): string {
+    if (size === undefined || !Number.isFinite(size) || size < 0) return '';
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function refreshWorkspaceFiles() {
+    try {
+      workspaceFiles = await listIceWorkspaceFiles();
+    } catch {
+      // Workspace listing is optional before the first file is saved.
+    }
+  }
+
+  async function pickFiles(event: Event) {
+    const inputEl = event.currentTarget as HTMLInputElement;
+    const files = Array.from(inputEl.files ?? []);
+    inputEl.value = '';
+    if (sending || uploadBusy) return;
+    uploadBusy = true;
+    error = '';
+    workspaceNotice = '';
+    try {
+      for (const file of files.slice(0, 4)) {
+        if (attachments.filter((item) => item.kind === 'file').length >= 4) {
+          error = '一次最多附带 4 个文件';
+          break;
+        }
+        try {
+          const uploaded = await importIceWorkspaceFile(file);
+          attachments = [
+            ...attachments,
+            {
+              kind: 'file',
+              mime: uploaded.mime,
+              name: uploaded.name,
+              size: uploaded.size,
+              workspacePath: uploaded.path,
+              ...(uploaded.truncated ? { truncated: true } : {})
+            }
+          ];
+          if (uploaded.truncated) {
+            workspaceNotice = `${uploaded.name} 内容较长，已截取前 ${uploaded.text.length} 字保存到工作区`;
+          }
+        } catch (err) {
+          error = err instanceof Error && err.message.trim() ? err.message : '文件读取失败';
+        }
+      }
+      await refreshWorkspaceFiles();
+    } finally {
+      uploadBusy = false;
+    }
+  }
+
+  async function toggleWorkspace() {
+    workspaceOpen = !workspaceOpen;
+    workspaceNotice = '';
+    if (workspaceOpen) await refreshWorkspaceFiles();
+  }
+
+  async function downloadWorkspaceFile(path: string) {
+    try {
+      const text = await readIceWorkspaceFile(path);
+      if (text === null) {
+        error = '文件已不在工作区中';
+        await refreshWorkspaceFiles();
+        return;
+      }
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = path;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      error = err instanceof Error && err.message.trim() ? err.message : '下载文件失败';
+    }
+  }
+
+  async function removeWorkspaceFile(path: string) {
+    if (workspaceBusy) return;
+    workspaceBusy = true;
+    try {
+      const removed = await deleteIceWorkspaceFile(path);
+      if (removed) {
+        attachments = attachments.filter((item) => item.workspacePath !== path);
+        workspaceNotice = `已删除 ${path}`;
+      }
+      await refreshWorkspaceFiles();
+    } catch (err) {
+      error = err instanceof Error && err.message.trim() ? err.message : '删除文件失败';
+    } finally {
+      workspaceBusy = false;
+    }
+  }
+
+  function fileAttachmentsOf(list: ChatAttachment[] | undefined): ChatAttachment[] {
+    return (list ?? []).filter((item) => item.kind === 'file');
+  }
+
+  function imageAttachmentsOf(list: ChatAttachment[] | undefined): ChatAttachment[] {
+    return (list ?? []).filter((item) => item.kind === 'image');
   }
 
   function sendFailureMessage(e: unknown): string {
@@ -951,8 +1091,11 @@
   }
 
   async function send(custom?: string, options?: SendOptions) {
-    const text = (custom ?? input).trim();
-    if (!text || sending) return;
+    const rawText = (custom ?? input).trim();
+    const hasAttachments = attachments.length > 0;
+    if ((!rawText && !hasAttachments) || sending) return;
+    const hasFileAttachment = attachments.some((item) => item.kind === 'file');
+    const text = rawText || (hasFileAttachment ? '请阅读并处理我上传的文件' : '请讲解图片中的内容');
     ready = aiReady();
     if (!ready) {
       error = '还没配好 AI。可以用账号登录，也可以自己填 API Key；不配也能记标记和整理笔记，要追问请先配好。';
@@ -968,6 +1111,9 @@
     iceSteps = [];
     avatarState = nextIceAvatarState(avatarState, { type: 'send' });
     liveTurnIncomplete = false;
+    liveContext = null;
+    liveStartedAt = Date.now();
+    workspaceNotice = '';
     let completed = false;
     let aborted = false;
     let failed = false;
@@ -1100,7 +1246,11 @@
       attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
       signal: controller.signal,
       ...(iceContext ? { ice: { context: iceContext, onEvent: handleIceEvent } } : {}),
-      onTaskProgress: (status) => {
+      onContextInfo: (info) => {
+        if (!isCurrent()) return;
+        liveContext = { promptTokens: info.promptTokens, contextWindow: info.contextWindow, model: info.model };
+      },
+            onTaskProgress: (status) => {
         if (!isCurrent()) return;
         taskStatus = status;
         scheduleScrollDown();
@@ -1228,6 +1378,9 @@
         sending = false;
         pendingText = '';
         streaming = '';
+        liveContext = null;
+        liveStartedAt = undefined;
+        await refreshWorkspaceFiles();
         await tick();
         if (followBottom) {
           stickToBottom = true;
@@ -1269,6 +1422,9 @@
         sending = false;
         pendingText = '';
         streaming = '';
+        liveContext = null;
+        liveStartedAt = undefined;
+        void refreshWorkspaceFiles();
       }
     }
   }
@@ -1657,7 +1813,25 @@
         <div class="msg-wrap is-user">
           <div class="msg is-user">
             <p class="user-text">{msg.content}</p>
-            {#if msg.attachments?.length}<span class="v-chip">附图 {msg.attachments.length} 张</span>{/if}
+            {#if msg.attachments?.length}
+              <div class="msg-attachments">
+                {#if imageAttachmentsOf(msg.attachments).length}
+                  <span class="v-chip">附图 {imageAttachmentsOf(msg.attachments).length} 张</span>
+                {/if}
+                {#each fileAttachmentsOf(msg.attachments) as file, i (file.workspacePath ?? `${file.name ?? 'file'}-${i}`)}
+                  {#if file.workspacePath}
+                    <button
+                      type="button"
+                      class="v-chip file-chip"
+                      title={`下载 ${file.name ?? file.workspacePath}`}
+                      onclick={() => void downloadWorkspaceFile(file.workspacePath!)}
+                    ><Icon name="folder" size={11} />{file.name ?? file.workspacePath}</button>
+                  {:else}
+                    <span class="v-chip file-chip"><Icon name="folder" size={11} />{file.name ?? '文件'}</span>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
           </div>
           {#if isUnansweredUser(msg) && !sending}
             <div class="user-message-actions is-failed">
@@ -1731,6 +1905,9 @@
           {/if}
           {#if msg.status === 'cancelled'}<span class="status-tag is-cancelled">已停止，已保留已生成部分</span>{:else if msg.status === 'failed'}<span class="status-tag is-failed">生成中断</span>{/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
+          {#if msg.turnMetrics}
+            <IceUsageLine metrics={msg.turnMetrics} timingOnly />
+          {/if}
           <AnswerActions
             noteId={answerFlagMap[msg.id]?.noteId}
             notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
@@ -1856,14 +2033,52 @@
   {#if attachments.length > 0}
     <div class="attach-row">
       {#each attachments as a, i (i)}
-        <span class="thumb">
-          {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
-          <button type="button" aria-label="移除这张图" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
-            <Icon name="close" size={11} />
-          </button>
-        </span>
+        {#if a.kind === 'image'}
+          <span class="thumb">
+            {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
+            <button type="button" aria-label="移除这张图" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
+              <Icon name="close" size={11} />
+            </button>
+          </span>
+        {:else}
+          <span class="file-attach" title={a.workspacePath ?? a.name ?? '文件'}>
+            <Icon name="folder" size={12} />
+            <span class="file-attach-name">{a.name ?? a.workspacePath ?? '文件'}</span>
+            {#if a.truncated}<span class="file-attach-tag">已截断</span>{/if}
+            <button type="button" aria-label="移除文件" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
+              <Icon name="close" size={11} />
+            </button>
+          </span>
+        {/if}
       {/each}
     </div>
+  {/if}
+
+  {#if workspaceOpen && allowFiles}
+    <section class="workspace-panel" aria-label="Ice 文件工作区" data-ice-workspace>
+      <header class="workspace-head">
+        <strong>文件工作区</strong>
+        <span class="workspace-sub">上传的文件和 Ice 生成的文件都保存在这里</span>
+        <button type="button" class="workspace-close" aria-label="关闭文件工作区" onclick={() => (workspaceOpen = false)}>
+          <Icon name="close" size={11} />
+        </button>
+      </header>
+      {#if workspaceNotice}<p class="workspace-notice" role="status">{workspaceNotice}</p>{/if}
+      {#if workspaceFiles.length === 0}
+        <p class="workspace-empty">还没有文件。点击上传按钮添加资料，或让 Ice 生成文件后会显示在这里。</p>
+      {:else}
+        <ul class="workspace-list">
+          {#each workspaceFiles as file (file.path)}
+            <li class="workspace-item">
+              <span class="workspace-name" title={file.path}>{file.path}</span>
+              <span class="workspace-size">{formatFileSize(file.size)}</span>
+              <button type="button" class="workspace-btn" onclick={() => void downloadWorkspaceFile(file.path)}>下载</button>
+              <button type="button" class="workspace-btn is-danger" disabled={workspaceBusy} onclick={() => void removeWorkspaceFile(file.path)}>删除</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {/if}
 
   {#if contextLabel}
@@ -1932,6 +2147,36 @@
     />
     <div class="composer-actions">
       <VoiceInputButton onText={insertDictation} disabled={sending} />
+      {#if allowFiles}
+        <input
+          bind:this={uploadInput}
+          type="file"
+          accept=".pdf,.docx,.pptx,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,.c,.cpp,.h,.java,.go,.rs,.toml,.ini,text/*,application/pdf"
+          multiple
+          hidden
+          onchange={pickFiles}
+        />
+        <button
+          type="button"
+          class="icon-btn"
+          title="上传文件（PDF / Word / PPT / Excel / 文本 / 代码）"
+          aria-label="上传文件"
+          disabled={sending || uploadBusy}
+          onclick={() => uploadInput?.click()}
+        >
+          <Icon name="upload" size={16} />
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          title="文件工作区（上传与生成的文件）"
+          aria-label="文件工作区"
+          aria-expanded={workspaceOpen}
+          onclick={() => void toggleWorkspace()}
+        >
+          <Icon name="folder" size={16} />
+        </button>
+      {/if}
       {#if allowImages}
         <input bind:this={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onchange={pickImages} />
         <button type="button" class="icon-btn" title="贴一张板书照片" aria-label="添加图片" onclick={() => fileInput?.click()}>
@@ -1941,10 +2186,18 @@
       {#if sending}
         <button type="button" class="btn btn-sm" onclick={() => abort?.abort()}><Icon name="stop" size={12} />停止</button>
       {:else}
-        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim()} onclick={() => void send()}>发送</button>
+        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim() && attachments.length === 0} onclick={() => void send()}>发送</button>
       {/if}
     </div>
   </footer>
+  <div class="session-usage-bar" data-ice-session-usage-bar>
+    <IceSessionUsage
+      usage={conversationUsage}
+      liveContext={liveContext}
+      live={sending}
+      startedAt={liveStartedAt}
+    />
+  </div>
   {/if}
 </section>
 
@@ -2054,11 +2307,43 @@
   .live-result-note { margin: 4px 0 6px; }
   .err { margin: 0; font-size: 13px; }
   .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
-  .attach-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .attach-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--rule); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
     border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+  .file-attach { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; padding: 4px 6px 4px 8px;
+    border: 1px solid var(--rule); border-radius: 9px; background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; }
+  .file-attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .file-attach-tag { flex: none; padding: 0 5px; border-radius: 99px; background: var(--warn-wash, #fff4e5); color: var(--warn, #b45309); font-size: 10px; }
+  .file-attach button { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%;
+    background: transparent; color: var(--ink-3); cursor: pointer; }
+  .file-attach button:hover { background: var(--green-wash); color: var(--ink); }
+  .msg-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; align-items: center; }
+  .file-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); font: inherit; font-size: 11px;
+    border-radius: 99px; padding: 1px 7px; cursor: pointer; }
+  .file-chip:hover { border-color: var(--green-700); color: var(--green-800); }
+  .workspace-panel { border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2); padding: 7px 9px; max-height: 190px;
+    overflow-y: auto; }
+  .workspace-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .workspace-head strong { font-size: 12px; color: var(--ink); }
+  .workspace-sub { flex: 1 1 140px; min-width: 0; font-size: 10.5px; color: var(--ink-3); }
+  .workspace-close { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--ink-3); cursor: pointer; }
+  .workspace-close:hover { background: var(--green-wash); color: var(--ink); }
+  .workspace-notice { margin: 5px 0 0; font-size: 11px; color: var(--warn, #b45309); line-height: 1.45; }
+  .workspace-empty { margin: 6px 0 2px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+  .workspace-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+  .workspace-item { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0; border-top: 1px dashed var(--rule); }
+  .workspace-name { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ink); }
+  .workspace-size { flex: none; font-size: 10.5px; color: var(--ink-3); }
+  .workspace-btn { flex: none; border: 1px solid var(--rule); border-radius: 6px; background: var(--card); color: var(--ink-2);
+    padding: 1px 6px; font: inherit; font-size: 10.5px; cursor: pointer; }
+  .workspace-btn:hover:not(:disabled) { border-color: var(--green-700); color: var(--green-800); }
+  .workspace-btn.is-danger:hover:not(:disabled) { border-color: var(--danger, #b42318); color: var(--danger, #b42318); }
+  .workspace-btn:disabled { opacity: 0.5; cursor: default; }
+  .session-usage-bar { display: flex; justify-content: flex-start; padding: 0 4px 1px; min-width: 0; }
   .composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px 7px; border: 1px solid var(--rule);
     border-radius: 14px; background: var(--card);
     transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }

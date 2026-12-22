@@ -74,7 +74,9 @@ export async function environment(mode: ThinkingMode, ctx: AiContextHint, latest
 export async function prepareImages(images: ChatAttachment[], lessonId?: string) {
   const urls: string[] = [];
   const stored: ChatAttachment[] = [];
-  for (const { dataUrl, assetId, mime, name } of images) {
+  for (const attachment of images) {
+    if (attachment.kind !== 'image') continue;
+    const { dataUrl, assetId, mime, name } = attachment;
     let id = assetId;
     if (dataUrl) {
       const match = /^data:(image\/[\w+.-]+);base64,(.+)$/i.exec(dataUrl);

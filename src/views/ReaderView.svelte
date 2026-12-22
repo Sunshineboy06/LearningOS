@@ -2421,8 +2421,9 @@
         loading = false;
         return;
       }
-      courseMode = summary?.role === 'course-material' ||
-        (!!loaded.spaceId && (!summary || backLabel === '课程' || backLabel === '课堂'));
+      courseMode = !!loaded.spaceId ||
+        (summary?.role === 'course-material' && loaded.readingNamespace !== 'reading' ||
+          summary?.roleOverride === 'course-material');
       bilingualOn = !courseMode && loadFlag('bilingualOn', false);
       courseChat = !!loaded.spaceId || courseMode;
       // No explicit choice: keep the chat pane folded until AI is configured, so an

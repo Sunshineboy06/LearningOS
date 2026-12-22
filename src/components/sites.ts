@@ -103,6 +103,13 @@ export const SITE_GROUPS: SiteGroup[] = [
         image: 'sites/the-conversation.jpg'
       },
       {
+        name: 'Quanta Magazine',
+        url: 'https://www.quantamagazine.org/',
+        desc: '美国西蒙斯基金会旗下的数学、物理、生命科学与计算机科普杂志，英文地道、文章偏深度，适合六级以上和雅思托福阅读。',
+        levels: ['六级', '雅思托福'],
+        import: 'link'
+      },
+      {
         name: 'China Daily',
         url: 'https://global.chinadaily.com.cn/china',
         desc: '中国日报英文版，讲国内时事和传统文化，四六级翻译题的表达很多出自这里。',

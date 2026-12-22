@@ -9,6 +9,7 @@ const fields: Record<string, Field> = {
   spaceIds: { type: 'array', items: { type: 'string' } }, speakers: { type: 'array', items: { type: 'string' } },
   sources: { type: 'array', items: { type: 'string' } }, scope: { type: 'string', enum: ['once', 'session'] },
   category: { type: 'string', enum: ['preference', 'habit', 'goal', 'terminology', 'confusion'] },
+  manager: { type: 'string', enum: ['npm', 'pip'] },
   resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] }
 };
 for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit']) fields[k] = { type: 'integer' };
@@ -108,10 +109,13 @@ register('footprints.search', '查找课程提问', 'spaceId query');
 register('dictionary.lookup', '查单词', 'word');
 register('dictionary.list_wordbooks', '词书目录');
 register('settings.get_status', '读取记忆开关和版本状态');
-register('files.request_permission', '请求文本文件授权，编辑须提供差异', 'operation path purpose preview scope content diff?', true, ['request_authorization']);
-for (const action of ['create', 'edit'] as const) register(`files.${action}`, action === 'create' ? '创建已授权文件' : '修改已授权文件', 'grantId path content', true);
+register('files.list', '列出 Ice 工作区（或已授权文件夹）中的文件');
+register('files.read', '读取 Ice 工作区中的文本文件', 'path');
+register('files.request_permission', '请求生成或修改文件授权，编辑须提供差异', 'operation path purpose preview scope content diff?', true, ['request_authorization']);
+for (const action of ['create', 'edit'] as const) register(`files.${action}`, action === 'create' ? '生成已授权文件' : '保存已授权文件修改', 'grantId path content', true);
 register('files.undo', '撤销文件操作', 'undoToken', true, ['request_authorization']);
 register('files.list_operations', '本会话文件操作');
+register('deps.install', '经用户确认后，在 Ice 独立依赖目录安装 npm 或 pip 包（仅桌面本地服务）', 'manager package purpose', true, ['request_authorization']);
 register('bookshelf.get_daily', '今日阅读推送');
 register('bookshelf.refresh', '刷新已授权来源', '', true);
 register('bookshelf.get_settings', '推送设置');

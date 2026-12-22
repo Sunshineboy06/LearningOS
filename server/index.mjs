@@ -12,6 +12,7 @@ import { systemProxyEnv } from './proxy.mjs';
 import { Store } from './store.mjs';
 import { listFiles, scanNotes } from './knowledge.mjs';
 import { setup, inside, requireValid, putObject, collectObjects, backup, hash } from './files.mjs';
+import { installDependency } from './deps.mjs';
 
 const maxBody = 64 * 1024 * 1024;
 function integer(value, fallback, max = Number.MAX_SAFE_INTEGER) {
@@ -518,6 +519,15 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         if (sha && req.method === 'PUT') return json(await putObject(store,sha,params.get('kind') ?? 'documents',
           params.get('mime') ?? 'application/octet-stream',req));
         if (req.method === 'POST' && endpoint === '/ai-forward') return await forwardAi(req,res,port);
+        if (req.method === 'POST' && endpoint === '/ice-deps/install') {
+          requireValid(Number(req.headers['content-length'] ?? 0) <= 4096,'请求体过大',413,'TOO_LARGE');
+          const payload = await body(req);
+          try {
+            return json(await installDependency({ root, manager: payload?.manager, package: payload?.package }));
+          } catch (error) {
+            requireValid(false, error.message?.startsWith('依赖') || error.message?.includes('未找到') ? error.message : '依赖安装失败', error.status ?? 500, error.apiCode ?? 'DEPENDENCY');
+          }
+        }
         if (req.method === 'POST' && endpoint === '/web-import') {
           const payload = await body(req);
           const result = await fetchWebResource(payload?.url, { strict: payload?.strict === true });

@@ -79,6 +79,8 @@
     orbVisual?: Snippet<[IceOrbVisualProps]>;
     /** Optional replaceable visual for the panel header Ice/Coach avatar. */
     avatarVisual?: Snippet<[IceAvatarVisualProps]>;
+    /** Desktop shell renders Ice as its own pet window, so the main window hides the orb. */
+    hideOrb?: boolean;
     /** Tests may disable global Esc handling. */
     keyboard?: boolean;
   }
@@ -94,6 +96,7 @@
     loadPanel = () => import('../../CompanionPanel.svelte'),
     orbVisual,
     avatarVisual,
+    hideOrb = false,
     keyboard = true
   }: Props = $props();
 
@@ -693,6 +696,8 @@
           articleId={panelContext.articleId}
           selection={panelContext.selection}
           {avatarVisual}
+          allowImages={true}
+          allowFiles={true}
           approval={panelApproval}
           onClose={collapsePanel}
           onGoSettings={() => void onNavigate('/settings?tab=ai')}
@@ -718,19 +723,21 @@
   {/if}
 
   {#if !coachRoute}
-    <IceOrb
-      open={panelOpen}
-      {phase}
-      {stepLabel}
-      {stepIndex}
-      stepCount={phase === 'running' ? stepIndex : stepCount}
-      side={orbPos.side}
-      top={orbPos.top}
-      onToggle={onOrbToggle}
-      onPositionCommit={onPositionCommit}
-      onOpenDetails={onStepPillClick}
-      visual={orbVisual}
-    />
+    {#if !hideOrb}
+      <IceOrb
+        open={panelOpen}
+        {phase}
+        {stepLabel}
+        {stepIndex}
+        stepCount={phase === 'running' ? stepIndex : stepCount}
+        side={orbPos.side}
+        top={orbPos.top}
+        onToggle={onOrbToggle}
+        onPositionCommit={onPositionCommit}
+        onOpenDetails={onStepPillClick}
+        visual={orbVisual}
+      />
+    {/if}
   {:else}
     <button
       type="button"

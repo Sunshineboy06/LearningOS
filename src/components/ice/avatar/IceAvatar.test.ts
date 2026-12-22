@@ -123,13 +123,15 @@ describe('IceAvatar state machine', () => {
 });
 
 describe('IceAvatar component', () => {
-  it('renders the static placeholder for every state with an accessible label', () => {
+  it('renders the Ice character portrait for every state with an accessible label', () => {
     for (const state of ICE_AVATAR_STATES) {
       const el = mountAvatar({ state });
       expect(el.getAttribute('data-state')).toBe(state);
       expect(el.getAttribute('role')).toBe('img');
       expect(el.getAttribute('aria-label')).toBe(`Ice · ${ICE_AVATAR_LABELS[state]}`);
-      expect(el.querySelector('.avatar-core svg')).not.toBeNull();
+      const portrait = el.querySelector<HTMLImageElement>('img.avatar-image');
+      expect(portrait?.getAttribute('src')).toBe('./ice/ice-avatar.png');
+      expect(el.querySelector('svg')).toBeNull();
       if (app) unmount(app);
       app = null;
       document.body.innerHTML = '';

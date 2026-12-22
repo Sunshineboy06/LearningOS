@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { ensureSampleArticle, listArticles, createSpace, importFile } from '../lib';
+import { ensureSampleArticle, listArticles, createSpace, importFile, importText } from '../lib';
 import { getReadRatioV2 } from '../components/reader/materialText';
 import ReaderView from './ReaderView.svelte';
 
@@ -172,5 +172,28 @@ describe('ReaderView new-user reading flow', () => {
     expect(document.querySelectorAll('.reader-block.has-formula math').length).toBeGreaterThanOrEqual(2);
     expect(document.querySelector('.block-p.is-dropcap')).toBeNull();
     expect(document.querySelector('.reader-block.has-formula [data-math-display]')).not.toBeNull();
+  });
+
+  it('keeps word lookup and translation controls available for general reading articles', async () => {
+    const article = await importText(
+      'The theoretical computer scientist emailed four colleagues and asked them to entertain a hypothesis.',
+      'Reading space article',
+      { readingNamespace: 'reading' }
+    );
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+      timeout: 8000
+    });
+
+    expect(document.querySelector('button[aria-label="一键开启译文"]')).not.toBeNull();
+    expect(document.querySelector('.block-p.is-dropcap')).not.toBeNull();
   });
 });

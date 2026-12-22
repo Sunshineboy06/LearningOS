@@ -42,6 +42,7 @@ interface MountOptions {
   ignoreNavigation?: boolean;
   navigateDelayMs?: number;
   pending?: string;
+  hideOrb?: boolean;
   keyboard?: boolean;
   loadPanel?: () => Promise<PanelModule>;
 }
@@ -61,6 +62,7 @@ function mountHost(options: MountOptions) {
       ignoreNavigation: options.ignoreNavigation ?? false,
       navigateDelayMs: options.navigateDelayMs ?? 0,
       pending: options.pending,
+      hideOrb: options.hideOrb ?? false,
       keyboard: options.keyboard ?? true,
       loadPanel: options.loadPanel,
       onNavigateSpy: (hashPath: string) => navigated.push(hashPath),
@@ -131,6 +133,27 @@ describe('root Ice host', () => {
     );
     expect(getIcePageContext().visibleItems).toEqual(expect.arrayContaining(['阅读', '我的书架']));
     expect(typeof host.getHandler()).toBe('function');
+  });
+
+  it('hides the duplicate orb on desktop while keeping UI effects available', async () => {
+    const host = mountHost({
+      initialRoute: { name: 'reading', tab: 'shelf' },
+      hideOrb: true
+    });
+    await settle();
+
+    expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
+    expect(document.querySelector('[data-ice-host]')).toBeTruthy();
+    expect(typeof host.getHandler()).toBe('function');
+
+    const receipt = await host.getHandler()({
+      type: 'toast',
+      params: { message: '桌面提示' },
+      stepLabel: '提示'
+    });
+    await settle();
+    expect(receipt.ok).toBe(true);
+    expect(document.querySelector('.ice-toast')?.textContent).toBe('桌面提示');
   });
 
   it('expands the root panel on click, keeps it mounted across collapse and closes on Esc', async () => {

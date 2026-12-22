@@ -87,6 +87,7 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     return success({ id: saved.id, title: saved.title });
   }
   if (name.startsWith('files.')) return (await import('./files')).fileTool(name, args, opts);
+  if (name === 'deps.install') return (await import('./deps')).dependencyTool(args, opts);
   const sid = a.spaceId;
   const restricted = opts.allowedSpaceIds !== undefined;
   const allowed = opts.allowedSpaceIds ?? [];

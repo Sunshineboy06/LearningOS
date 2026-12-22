@@ -18,7 +18,7 @@
     /** Decorative avatars are hidden from assistive tech and skip the label. */
     decorative?: boolean;
     class?: string;
-    /** Optional future static portrait/illustration; falls back to the built-in placeholder. */
+    /** Optional portrait override; defaults to the Ice character portrait. */
     image?: string;
     imageAlt?: string;
     /** Optional full visual override (art/lottie-like CSS/SVG); keeps outer state hooks and a11y. */
@@ -37,6 +37,9 @@
     visual
   }: Props = $props();
 
+  const DEFAULT_PORTRAIT = './ice/ice-avatar.png';
+
+  let portrait = $derived(image ?? DEFAULT_PORTRAIT);
   let stateLabel = $derived(ICE_AVATAR_LABELS[state] ?? ICE_AVATAR_LABELS.idle);
   let accessibleLabel = $derived(label ?? `${name} · ${stateLabel}`);
 </script>
@@ -59,16 +62,7 @@
   {:else}
     <span class="avatar-orbit" aria-hidden="true"></span>
     <span class="avatar-core" aria-hidden="true">
-      {#if image}
-        <img class="avatar-image" src={image} alt={imageAlt ?? ''} draggable="false" />
-      {:else}
-        <svg viewBox="0 0 32 32" focusable="false">
-          <circle class="avatar-face" cx="16" cy="16" r="10.4" />
-          <circle class="avatar-eye" cx="12.4" cy="14.8" r="1.25" />
-          <circle class="avatar-eye" cx="19.6" cy="14.8" r="1.25" />
-          <path class="avatar-mouth" d="M12.7 19.3c1.2 1.7 5.4 1.7 6.6 0" />
-        </svg>
-      {/if}
+      <img class="avatar-image" src={portrait} alt={imageAlt ?? ''} draggable="false" />
     </span>
     {#if state !== 'idle'}
       <span class="avatar-badge" aria-hidden="true">
@@ -127,6 +121,8 @@
     place-items: center;
     width: 78%;
     height: 78%;
+    border-radius: 50%;
+    overflow: hidden;
     transform-origin: center;
   }
 
@@ -140,34 +136,11 @@
     pointer-events: none;
   }
 
-  .avatar-core svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-
   .avatar-image {
     width: 100%;
     height: 100%;
     object-fit: cover;
     border-radius: 50%;
-  }
-
-  .avatar-face {
-    fill: color-mix(in srgb, var(--card) 88%, #fff 12%);
-    stroke: color-mix(in srgb, var(--green-700) 42%, var(--rule));
-    stroke-width: 1.1;
-  }
-
-  .avatar-eye {
-    fill: currentColor;
-  }
-
-  .avatar-mouth {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.25;
-    stroke-linecap: round;
   }
 
   .avatar-badge {

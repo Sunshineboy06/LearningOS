@@ -386,11 +386,17 @@ describe('VocabView', () => {
 
     click(cet4);
     await vi.waitFor(() => expect(mocks.chooseVocabGoals).toHaveBeenCalledWith(['cet4']));
-    await vi.waitFor(() => expect(text()).toContain('四级真题高频词'));
-    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
-    expect(document.querySelector('.book-bar-title')?.textContent).toBe('四级真题高频词');
+    await vi.waitFor(() =>
+      expect(document.querySelector('.book-bar-title')?.textContent).toBe('四级真题高频词')
+    );
     expect(text()).toContain('已背诵 20 / 100');
     expect(text()).not.toContain('你主要用英语做什么？');
+    expect(document.querySelector('.study-launcher')).not.toBeNull();
+    expect(document.querySelector('.word-title')).toBeNull();
+    expect(mocks.speakWord).not.toHaveBeenCalled();
+    click(button(document, '卡片背诵'));
+    expect(document.querySelector('.vocab-immersive')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
     expect(mocks.speakWord).toHaveBeenCalledWith('abandon');
   });
 
@@ -473,7 +479,12 @@ describe('VocabView', () => {
     expect(text()).toContain('四级大纲词');
     expect(text()).toContain('已背 15% · 剩 170 词');
 
-    // Only the first word is read aloud once when its card appears.
+    // The hub does not render or read the card; entering immersive card mode does.
+    expect(document.querySelector('.study-launcher')).not.toBeNull();
+    expect(document.querySelector('.word-title')).toBeNull();
+    expect(mocks.speakWord).not.toHaveBeenCalled();
+    click(button(document, '卡片背诵'));
+    expect(document.querySelector('.vocab-immersive')).not.toBeNull();
     await vi.waitFor(() => expect(mocks.speakWord).toHaveBeenCalledWith('abandon'));
     expect(mocks.speakWord).toHaveBeenCalledTimes(1);
 
@@ -518,14 +529,18 @@ describe('VocabView', () => {
     });
     mountView();
 
-    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
+    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
+    expect(document.querySelector('.word-title')).toBeNull();
     click(button(document, '列表背诵'));
     expect(mocks.stopSpeaking).toHaveBeenCalled();
+    expect(document.querySelector('.vocab-immersive')).not.toBeNull();
     expect(document.querySelector('.list-study')).not.toBeNull();
     expect(document.querySelectorAll('.word-row')).toHaveLength(2);
-    expect(text()).not.toContain('放弃；抛弃');
+    expect(text()).toContain('放弃；抛弃');
+    expect(text()).not.toContain('abandon');
 
-    click(document.querySelector('.word-row .reveal')!);
+    click(document.querySelector('.word-row .mask-cover')!);
+    expect(text()).toContain('abandon');
     expect(text()).toContain('放弃；抛弃');
     expect(text()).toContain('真题 12 次');
     expect(text()).toContain('核心');
@@ -540,8 +555,19 @@ describe('VocabView', () => {
     await vi.waitFor(() => expect(mocks.learnVocabBookWord).toHaveBeenCalledWith('abandon', 3));
     await vi.waitFor(() => expect(onReviewed).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(document.querySelectorAll('.word-row')).toHaveLength(1));
-    expect(text()).toContain('brisk');
+    expect(text()).toContain('轻快的；兴旺的');
+    expect(text()).not.toContain('brisk');
     expect(mocks.getVocabBookToday.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+    // Switching mode stays inside the immersive layer, and 退出 returns to the hub.
+    const cardMode = [...document.querySelectorAll<HTMLButtonElement>('.imm-mode-btn')].find(
+      (node) => node.textContent?.trim() === '卡片'
+    )!;
+    click(cardMode);
+    expect(document.querySelector('.word-title')?.textContent).toBe('brisk');
+    click(button(document, '退出'));
+    expect(document.querySelector('.vocab-immersive')).toBeNull();
+    expect(document.querySelector('.study-launcher')).not.toBeNull();
   });
 
   it('saves daily new count on blur and rejects values outside 1–200', async () => {
@@ -709,6 +735,8 @@ describe('VocabView', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('.book-bar-title')?.textContent).toBe('四级大纲词')
     );
+    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
+    click(button(document, '卡片背诵'));
     await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
   });
 });

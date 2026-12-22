@@ -6,10 +6,13 @@
     AiError,
     createChatSession,
     getChatSession,
+    listChatMessages,
     listIceCapabilities,
     sendChatMessageStream,
+    type ChatAttachment,
     type ChatContextSnapshot,
     type ChatSession,
+    type IceConversationUsage,
     type IceDeskApproval,
     type IceDeskApprovalDecision,
     type IceDeskIntent,
@@ -24,6 +27,7 @@
     type IceUiReceipt,
     type SendChatMessageStreamParams
   } from '../../../lib';
+  import { summarizeIceConversation } from '../chat/iceUsage';
   import {
     isDeskTauriWindow,
     listenDeskIntent,
@@ -54,6 +58,8 @@
   let sessionTitle: string | undefined;
   let activeTurn: IceDeskTurnView | undefined;
   let pendingApproval: IceDeskApproval | undefined;
+  let usageSummary: IceConversationUsage | undefined;
+  let lastAttachments: ChatAttachment[] = [];
   let approvalResolver: ((decision: IceDeskApprovalDecision) => void) | null = null;
   let approvalIdentity:
     | { approvalId: string; requestId: string; sessionId: string; turnId?: string }
@@ -84,8 +90,43 @@
       ...(sessionTitle ? { sessionTitle } : {}),
       ...(activeTurn ? { activeTurn: { ...activeTurn } } : {}),
       ...(pendingApproval ? { pendingApproval: { ...pendingApproval } } : {}),
+      ...(usageSummary ? { usage: { ...usageSummary } } : {}),
       ...(notice ? { notice } : {})
     };
+  }
+
+  async function refreshUsageSummary(sid: string): Promise<void> {
+    const rows = await listChatMessages(sid).catch(() => []);
+    const next = summarizeIceConversation(
+      rows.filter((row) => row.role === 'assistant').map((row) => row.turnMetrics)
+    );
+    usageSummary = next.turns > 0 ? next : undefined;
+  }
+
+  function sanitizeIntentAttachments(raw: unknown): ChatAttachment[] {
+    if (!Array.isArray(raw)) return [];
+    const out: ChatAttachment[] = [];
+    for (const item of raw.slice(0, 4)) {
+      if (!item || typeof item !== 'object') continue;
+      const value = item as Record<string, unknown>;
+      if (value.kind !== 'file') continue;
+      const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 200) : undefined;
+      const path = typeof value.workspacePath === 'string' && value.workspacePath.trim()
+        ? value.workspacePath.trim().slice(0, 160)
+        : undefined;
+      const text = typeof value.text === 'string' ? value.text.slice(0, 60_000) : undefined;
+      if (!name && !path && !text) continue;
+      out.push({
+        kind: 'file',
+        mime: typeof value.mime === 'string' ? value.mime.slice(0, 100) : 'text/plain',
+        ...(name ? { name } : {}),
+        ...(path ? { workspacePath: path } : {}),
+        ...(text ? { text } : {}),
+        ...(typeof value.size === 'number' && Number.isFinite(value.size) ? { size: value.size } : {}),
+        ...(value.truncated === true ? { truncated: true } : {})
+      });
+    }
+    return out;
   }
 
   function reportPublishError(error: unknown): void {
@@ -255,10 +296,12 @@
   async function runTurn(
     text: string,
     requestedSessionId: string | undefined,
-    turnId: string
+    turnId: string,
+    attachments: ChatAttachment[] = []
   ): Promise<void> {
     if (sending) return;
     sending = true;
+    lastAttachments = attachments.slice();
     const controller = new AbortController();
     abortController = controller;
     pendingText = '';
@@ -276,7 +319,8 @@
         turnId,
         userText: text,
         assistantText: '',
-        phase: 'waiting'
+        phase: 'waiting',
+        startedAt: Date.now()
       };
       motion = 'think';
       if (disposed) return;
@@ -291,6 +335,7 @@
         signal: controller.signal,
         turnId,
         contextSnapshot: DESK_CONTEXT,
+        ...(attachments.length ? { attachments } : {}),
         ice: {
           context: { page: 'ice', route: '#/ice', title: 'Ice' },
           ui: makeUiHandler(turnRef, controller.signal),
@@ -318,6 +363,37 @@
           }
           publishText(full);
         },
+        onContextInfo: (info) => {
+          if (disposed || controller.signal.aborted || !activeTurn) return;
+          activeTurn = {
+            ...activeTurn,
+            contextTokens: info.promptTokens,
+            contextWindow: info.contextWindow
+          };
+          void publishFull();
+        },
+        onMetrics: (metrics) => {
+          if (disposed || controller.signal.aborted || !activeTurn) return;
+          activeTurn = {
+            ...activeTurn,
+            ...(metrics.contextTokens !== undefined ? { contextTokens: metrics.contextTokens } : {}),
+            ...(metrics.contextWindow !== undefined ? { contextWindow: metrics.contextWindow } : {}),
+            turnMetrics: {
+              ...(metrics.firstOutputMs !== undefined ? { firstOutputMs: metrics.firstOutputMs } : {}),
+              totalMs: metrics.totalMs,
+              modelCalls: metrics.modelCalls,
+              toolCalls: metrics.toolCalls,
+              succeededTools: metrics.succeededTools,
+              failedTools: metrics.failedTools,
+              cancelledTools: metrics.cancelledTools,
+              ...(metrics.generationMs !== undefined ? { generationMs: metrics.generationMs } : {}),
+              ...(metrics.contextTokens !== undefined ? { contextTokens: metrics.contextTokens } : {}),
+              ...(metrics.contextWindow !== undefined ? { contextWindow: metrics.contextWindow } : {}),
+              usage: metrics.usage
+            }
+          };
+          void publishFull();
+        },
         onTaskProgress: (status) => {
           if (disposed || controller.signal.aborted || !activeTurn) return;
           const nextStatus = status.trim().slice(0, 120);
@@ -344,12 +420,21 @@
         turnId,
         userText: text,
         assistantText: finalText,
-        phase: 'done'
+        phase: 'done',
+        ...(activeTurn?.startedAt ? { startedAt: activeTurn.startedAt } : {}),
+        ...(activeTurn?.contextTokens !== undefined ? { contextTokens: activeTurn.contextTokens } : {}),
+        ...(activeTurn?.contextWindow !== undefined ? { contextWindow: activeTurn.contextWindow } : {}),
+        ...(result?.turnMetrics
+          ? { turnMetrics: result.turnMetrics }
+          : activeTurn?.turnMetrics
+            ? { turnMetrics: activeTurn.turnMetrics }
+            : {})
       };
       motion = 'done';
       notice = panelOpen ? undefined : 'done';
       const stored = await getChatSession(sid).catch(() => undefined);
       if (stored?.title) sessionTitle = stored.title;
+      await refreshUsageSummary(sid);
       if (!disposed) await publishFull();
     } catch (error) {
       if (disposed) return;
@@ -444,6 +529,8 @@
         pendingApproval = undefined;
         approvalIdentity = null;
         notice = undefined;
+        usageSummary = undefined;
+        lastAttachments = [];
         motion = 'idle';
         await publishFull();
         break;
@@ -458,6 +545,8 @@
         pendingApproval = undefined;
         approvalIdentity = null;
         notice = undefined;
+        lastAttachments = [];
+        await refreshUsageSummary(stored.id);
         motion = 'idle';
         await publishFull();
         break;
@@ -471,7 +560,8 @@
         const sid = typeof intent.sessionId === 'string' && intent.sessionId ? intent.sessionId : sessionId;
         if (sid && sessionId && sid !== sessionId) return;
         const turnId = crypto.randomUUID();
-        void runTurn(text, sid, turnId);
+        const attachments = sanitizeIntentAttachments(intent.attachments);
+        void runTurn(text, sid, turnId, attachments);
         break;
       }
       case 'stop': {
@@ -494,7 +584,7 @@
         if (!isCurrentTurn(intent.sessionId, intent.turnId) || !activeTurn) return;
         if (activeTurn.phase !== 'stopped' && activeTurn.phase !== 'error') return;
         const text = activeTurn.userText;
-        void runTurn(text, intent.sessionId, intent.turnId);
+        void runTurn(text, intent.sessionId, intent.turnId, lastAttachments.slice());
         break;
       }
       case 'resolve_approval': {

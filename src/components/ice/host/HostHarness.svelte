@@ -15,6 +15,7 @@
     pending?: string;
     navigateDelayMs?: number;
     ignoreNavigation?: boolean;
+    hideOrb?: boolean;
     keyboard?: boolean;
     loadPanel?: () => Promise<{ default: typeof import('../../CompanionPanel.svelte')['default'] }>;
     onNavigateSpy?: (hashPath: string) => void;
@@ -31,6 +32,7 @@
     pending,
     navigateDelayMs = 0,
     ignoreNavigation = false,
+    hideOrb = false,
     keyboard = true,
     loadPanel,
     onNavigateSpy,
@@ -139,6 +141,7 @@
   {route}
   {actions}
   {pending}
+  {hideOrb}
   {keyboard}
   {loadPanel}
   onNavigate={onNavigate}

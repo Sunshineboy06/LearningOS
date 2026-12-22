@@ -841,6 +841,12 @@ export interface AgentTurnMetricsSummary {
   succeededTools: number;
   failedTools: number;
   cancelledTools: number;
+  /** Time spent inside model requests (excludes user approval / tool waiting). */
+  generationMs?: number;
+  /** Estimated size of the context sent for this turn. */
+  contextTokens?: number;
+  /** Model context window used to calculate the context usage percentage. */
+  contextWindow?: number;
   usage: AgentTokenUsage;
 }
 
@@ -1617,13 +1623,22 @@ export interface AiContextHint {
 
 /** An image attached to a question (e.g. a photo of the blackboard). */
 export interface ChatAttachment {
-  kind: 'image';
+  /** image = vision attachment; file = text extracted and saved in the Ice workspace. */
+  kind: 'image' | 'file';
   /** LessonAsset id when the image is already stored. */
   assetId?: string;
   mime: string;
   /** data: URL; only for not-yet-stored images, never persisted in chat messages. */
   dataUrl?: string;
   name?: string;
+  /** Byte size of the original uploaded file. */
+  size?: number;
+  /** Ice workspace path for an uploaded document. */
+  workspacePath?: string;
+  /** Transient extracted text; never persisted on chat messages. */
+  text?: string;
+  /** True when the upload was cut to the workspace character limit. */
+  truncated?: boolean;
 }
 
 // ---------- lessons ("课堂") ----------
@@ -2906,7 +2921,7 @@ export interface IceToolCall { id?: string; name: string; args: Record<string, u
 export interface IceToolStep {
   id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number;
 }
-export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; inputTokens?: number; outputTokens?: number; }
+export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; firstOutputMs?: number; generationMs?: number; inputTokens?: number; outputTokens?: number; }
 export interface IceTurnResult { ok: boolean; content: string; steps: IceToolStep[]; metrics: IceTurnMetrics; error?: IceToolError; }
 export type IceStreamEvent = { type: 'thinking'; } | { type: 'delta'; delta: string; } | { type: 'step'; step: IceToolStep; }
   | { type: 'done'; result: IceTurnResult; } | { type: 'error' | 'cancelled'; error: IceToolError; };
@@ -2926,9 +2941,12 @@ export interface IceFilePermissionRequest {
 export interface IceFileGrant extends IceFilePermissionRequest { grantId: string; sessionId: string; expiresAt: number; }
 export type IceFilePermissionResult = { ok: true; grantId: string; scope: 'once' | 'session'; expiresAt: number; }
   | { ok: false; code: 'denied' | 'cancelled' | 'expired'; message: string; };
+export interface IceFileListItem { path: string; size: number; updatedAt?: number; }
 export interface IceFileBackend {
   read(path: string): Promise<string | null>;
   compareAndWrite(path: string, expected: string | null, next: string | null): Promise<boolean>;
+  /** Optional listing, used by files.list for workspace files or a granted folder. */
+  list?(): Promise<IceFileListItem[]>;
 }
 export interface IceMemoryEvent {
   id: string; kind: 'behavior' | 'conversation'; sourceId: string; category: MemoryCategory; text: string; createdAt: number; spaceId?: string;
@@ -2981,6 +2999,20 @@ export interface IceDeskTurnView {
   assistantText: string;
   phase: IceDeskTurnPhase;
   statusText?: string;
+  /** Client timestamp when this turn started (for live elapsed time). */
+  startedAt?: number;
+  contextTokens?: number;
+  contextWindow?: number;
+  turnMetrics?: AgentTurnMetricsSummary;
+}
+export interface IceConversationUsage {
+  contextTokens?: number;
+  contextWindow?: number;
+  turns: number;
+  totalPromptTokens?: number;
+  totalCompletionTokens?: number;
+  totalTokens?: number;
+  outputTokensPerSec?: number;
 }
 export interface IceDeskSnapshot {
   epoch: number;
@@ -2992,6 +3024,8 @@ export interface IceDeskSnapshot {
   sessionTitle?: string;
   activeTurn?: IceDeskTurnView;
   pendingApproval?: IceDeskApproval;
+  /** Accumulated context, token usage and output speed for the current conversation. */
+  usage?: IceConversationUsage;
   /** One-line notice only; full answer bodies are never pushed to the pet window. */
   notice?: 'done' | 'approval' | 'error';
 }
@@ -3007,7 +3041,7 @@ export type IceDeskIntent =
   | { type: 'close_panel' }
   | { type: 'new_session' }
   | { type: 'select_session'; sessionId: string }
-  | { type: 'send'; text: string; sessionId?: string; clientRequestId: string }
+  | { type: 'send'; text: string; sessionId?: string; clientRequestId: string; attachments?: ChatAttachment[] }
   | { type: 'stop'; sessionId: string; turnId: string }
   | { type: 'retry'; sessionId: string; turnId: string }
   | { type: 'resolve_approval'; approvalId: string; requestId: string; sessionId: string; turnId?: string; decision: IceDeskApprovalDecision };

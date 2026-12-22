@@ -6,7 +6,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { download } from './models.mjs';
+import { installDependency } from './deps.mjs';
 import { startService } from './index.mjs';
 import { scanNotes } from './knowledge.mjs';
 import { hash, backup, collectObjects } from './files.mjs';
@@ -38,6 +40,40 @@ async function json(...args) {
   expect(r.status, JSON.stringify(body)).toBe(200);
   return body;
 }
+it('installs approved dependencies only into the isolated Ice directory without a shell', async () => {
+  const endpoint = '/ice-deps/install';
+  expect((await api(endpoint, 'POST', { manager: 'npm', package: 'left-pad' }, { authorization: '' })).status).toBe(401);
+  expect((await api(endpoint, 'POST', { manager: 'npm', package: 'left-pad' }, { origin: 'http://other.test' })).status).toBe(403);
+  for (const packageName of ['--evil', 'left-pad;whoami', '../escape']) {
+    const response = await api(endpoint, 'POST', { manager: 'npm', package: packageName });
+    expect(response.status).toBe(400);
+  }
+  expect((await api(endpoint, 'POST', { manager: 'apt', package: 'curl' })).status).toBe(400);
+
+  let captured;
+  const fakeSpawn = (command, args, options) => {
+    captured = { command, args, options };
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    queueMicrotask(() => {
+      child.stdout.emit('data', 'added 1 package\n');
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  const result = await installDependency({ root: data, manager: 'npm', package: 'left-pad@1.3.0' }, { spawn: fakeSpawn });
+  expect(result.ok).toBe(true);
+  expect(result.targetDir).toBe(path.join(data, 'ice-deps'));
+  expect(result.output).toContain('added 1 package');
+  expect(captured.options.shell).toBe(false);
+  expect(captured.options.windowsHide).toBe(true);
+  expect(JSON.stringify(captured.args)).toContain('--ignore-scripts');
+  expect(JSON.stringify(captured.args)).toContain('left-pad@1.3.0');
+  await expect(installDependency({ root: data, manager: 'pip', package: 'bad package' }, { spawn: fakeSpawn }))
+    .rejects.toThrow('不允许');
+});
+
 it('keeps model downloads authenticated, pinned, atomic and constrained on redirects',async()=>{
   const url='/models/embedding/install';
   expect((await api(url,'POST',{source:'official'},{authorization:''})).status).toBe(401);

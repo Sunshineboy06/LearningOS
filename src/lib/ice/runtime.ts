@@ -92,7 +92,13 @@ export class IceRuntime {
             ...options, signal: this.options.signal,
             ...(this.native ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
             temperature: step ? 0.2 : options.temperature ?? 0.3,
-            onCompleteMeta: ({ usage, finishReason }) => {
+            onCompleteMeta: ({ usage, finishReason, firstTokenMs, latencyMs }) => {
+              if (this.metrics.firstOutputMs === undefined && firstTokenMs !== undefined) {
+                this.metrics.firstOutputMs = firstTokenMs;
+              }
+              if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+                this.metrics.generationMs = (this.metrics.generationMs ?? 0) + latencyMs;
+              }
               if (usage) {
                 this.metrics.inputTokens = (this.metrics.inputTokens ?? 0) + usage.promptTokens;
                 this.metrics.outputTokens = (this.metrics.outputTokens ?? 0) + usage.completionTokens;

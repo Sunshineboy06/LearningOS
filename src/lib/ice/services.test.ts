@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
-import { parseFeedCandidates } from './bookshelf';
+import { extractHtmlCandidates, parseFeedCandidates } from './bookshelf';
 
 beforeEach(async () => {
   localStorage.clear();
@@ -58,6 +58,71 @@ it('files require exact approvals, prevent replay, preserve edits and support un
   if (!grant3.ok) throw new Error(grant3.message);
   expect((await tool('create', { ...cmd, grantId: (grant3.data as lib.IceFileGrant).grantId })).ok).toBe(true);
   expect(files.get(create.path)).toBe('新版');
+});
+
+it('uploads workspace files, lists/reads them, and generates files only after approval', async () => {
+  const notes = new File(['第一章 极限\n\n当 x 趋近于 a 时，函数值趋近于 L。'], '高数笔记.md', { type: 'text/markdown' });
+  const uploaded = await lib.importIceWorkspaceFile(notes);
+  expect(uploaded).toMatchObject({ path: '高数笔记.md', name: '高数笔记.md', truncated: false });
+  expect(uploaded.text).toContain('函数值趋近于 L');
+  const duplicate = await lib.importIceWorkspaceFile(notes);
+  expect(duplicate.path).toBe('高数笔记-2.md');
+  expect((await lib.listIceWorkspaceFiles()).map(file => file.path)).toEqual(expect.arrayContaining(['高数笔记.md', '高数笔记-2.md']));
+
+  const call = (name: string, args: Record<string, unknown> = {}, ui = async () => ({ ok: true, approved: false })) =>
+    lib.executeIceTool({ name, args }, { sessionId: 'workspace-session', ui });
+  const listed = await call('files.list');
+  expect(listed.ok).toBe(true);
+  if (!listed.ok) throw new Error(listed.message);
+  expect((listed.data as { files: Array<{ path: string }>; source: string }).source).toBe('workspace');
+  expect((listed.data as { files: Array<{ path: string }> }).files.map(file => file.path)).toContain('高数笔记.md');
+  expect(await call('files.read', { path: '高数笔记.md' })).toMatchObject({
+    ok: true,
+    data: { path: '高数笔记.md', truncated: false }
+  });
+  expect(await call('files.read', { path: '不存在.md' })).toMatchObject({ code: 'not_found' });
+  expect(await call('files.request_permission', {
+    operation: 'create', path: '危险.exe', purpose: '测试', preview: 'x', scope: 'once', content: 'x'
+  })).toMatchObject({ code: 'denied' });
+
+  const request = {
+    operation: 'create', path: '总结.md', purpose: '整理上传的笔记',
+    preview: '# 总结\n\n极限定义', scope: 'once', content: '# 总结\n\n极限定义'
+  };
+  expect(await call('files.request_permission', request)).toMatchObject({ code: 'denied' });
+  expect(await lib.readIceWorkspaceFile('总结.md')).toBeNull();
+  const approved = await call('files.request_permission', request, async () => ({ ok: true, approved: true, scope: 'once' }));
+  if (!approved.ok) throw new Error(approved.message);
+  const grantId = (approved.data as { grantId: string }).grantId;
+  const generated = await call('files.create', { grantId, path: '总结.md', content: request.content });
+  expect(generated).toMatchObject({ ok: true, summary: '已生成 总结.md', data: { path: '总结.md', workspace: true } });
+  expect(await lib.readIceWorkspaceFile('总结.md')).toBe('# 总结\n\n极限定义');
+
+  const editRequest = {
+    operation: 'edit', path: '总结.md', purpose: '补充标题', preview: '# 总结\n\n补充',
+    scope: 'once', content: '# 总结\n\n补充', diff: '增加「补充」'
+  };
+  const editGrant = await call('files.request_permission', editRequest, async () => ({ ok: true, approved: true, scope: 'once' }));
+  if (!editGrant.ok) throw new Error(editGrant.message);
+  const edited = await call('files.edit', {
+    grantId: (editGrant.data as { grantId: string }).grantId,
+    path: '总结.md',
+    content: editRequest.content
+  });
+  expect(edited).toMatchObject({ ok: true, summary: '已保存 总结.md' });
+  expect(await lib.readIceWorkspaceFile('总结.md')).toBe('# 总结\n\n补充');
+
+  expect(lib.validDependencyPackage('npm', 'left-pad')).toBe(true);
+  expect(lib.validDependencyPackage('npm', '@scope/pkg@^1.2.3')).toBe(true);
+  expect(lib.validDependencyPackage('pip', 'numpy==1.26.4')).toBe(true);
+  for (const bad of ['--evil', 'a;rm -rf /', '../x', 'a b']) {
+    expect(lib.validDependencyPackage('npm', bad), bad).toBe(false);
+    expect(lib.validDependencyPackage('pip', bad), bad).toBe(false);
+  }
+  expect(await call('deps.install', { manager: 'npm', package: 'left-pad', purpose: '测试' }, async () => ({ ok: true, approved: false })))
+    .toMatchObject({ code: 'denied' });
+  expect(await call('deps.install', { manager: 'npm', package: 'left-pad', purpose: '测试' }, async () => ({ ok: true, approved: true })))
+    .toMatchObject({ code: 'not_supported' });
 });
 
 it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures, stores readable text offline', async () => {
@@ -142,6 +207,11 @@ it('memory filters sensitive fields and disabled capture, deduplicates, locks co
 
 it('enables daily push by default and parses Atom/RSS feeds plus same-site listing links', async () => {
   expect((await lib.getBookshelfSettings()).enabled).toBe(true);
+  expect((await lib.getBookshelfSettings()).sources).toEqual([
+    'https://www.people.com.cn/',
+    'https://en.people.cn/',
+    'https://www.quantamagazine.org/feed/'
+  ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
     value: JSON.stringify({
@@ -158,8 +228,42 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   });
   const migrated = await lib.getBookshelfSettings();
   expect(migrated.enabled).toBe(false);
-  expect(migrated.sources).toContain('https://www.ruanyifeng.com/blog/atom.xml');
-  expect(migrated.sources).not.toContain('https://www.ruanyifeng.com/blog/');
+  expect(migrated.sources).toEqual([
+    'https://www.people.com.cn/',
+    'https://en.people.cn/',
+    'https://www.quantamagazine.org/feed/'
+  ]);
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: true,
+      dailyLimit: 3,
+      sources: [
+        'https://www.ruanyifeng.com/blog/atom.xml',
+        'https://language.chinadaily.com.cn/',
+        'https://theconversation.com/global/articles.atom',
+        'https://sspai.com/feed',
+        'https://www.solidot.org/index.rss'
+      ]
+    })
+  });
+  expect((await lib.getBookshelfSettings()).sources).toEqual([
+    'https://www.people.com.cn/',
+    'https://en.people.cn/',
+    'https://www.quantamagazine.org/feed/'
+  ]);
+
+  const listing = extractHtmlCandidates(
+    '<a href="/102775/">频道首页</a><a href="/index.html">首页</a>' +
+    '<a href="http://politics.people.com.cn/n1/2026/1217/c1001-1.html">较早的一篇要闻标题</a>' +
+    '<a href="http://politics.people.com.cn/n1/2026/1222/c1001-2.html">最新的人民日报要闻标题</a>',
+    'https://www.people.com.cn/'
+  );
+  expect(listing[0]).toMatchObject({
+    url: 'http://politics.people.com.cn/n1/2026/1222/c1001-2.html',
+    title: '最新的人民日报要闻标题'
+  });
+  expect(listing.some(item => /index\.html|\/102775\//.test(item.url))).toBe(false);
 
   await lib.setBookshelfSettings({
     enabled: true,

@@ -43,7 +43,10 @@
     conflictId: '冲突',
     resolution: '处理方式',
     target: '目标',
-    message: '提示内容'
+    message: '提示内容',
+    manager: '包管理器',
+    package: '依赖包',
+    command: '执行命令'
   };
 
   const PARAM_ORDER = [

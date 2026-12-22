@@ -1146,6 +1146,16 @@ export { listIceCapabilities, getIceToolSchemas } from './ice/manifest';
 export { executeIceTool } from './ice/gateway';
 export { runIceTurn } from './ice/turn';
 export { setIceFileBackend, revokeIceFileSession } from './ice/files';
+export {
+  listIceWorkspaceFiles,
+  readIceWorkspaceFile,
+  writeIceWorkspaceFile,
+  saveIceWorkspaceText,
+  deleteIceWorkspaceFile,
+  importIceWorkspaceFile
+} from './ice/workspace';
+export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';
+export { validDependencyPackage } from './ice/deps';
 export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles } from './ice/bookshelf';
 export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
   confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext } from './ice/memory';
