@@ -1,0 +1,23 @@
+{
+  "productName": "Learning OS Dev",
+  "identifier": "com.learningos.desktop.dev",
+  "build": {
+    "beforeDevCommand": "node scripts/dev.mjs serve",
+    "devUrl": "http://127.0.0.1:5373",
+    "beforeBuildCommand": "node -e \"throw Error('Dev is preview only')\""
+  },
+  "app": {
+    "windows": [{
+      "label": "main", "title": "Learning OS Dev",
+      "width": 1280, "height": 840, "minWidth": 800, "minHeight": 500,
+      "decorations": false, "transparent": true, "backgroundColor": "#00000000",
+      "dragDropEnabled": true, "visible": true
+    }],
+    "security": {
+      "csp": {
+        "connect-src": "'self' ipc: http://ipc.localhost ws://127.0.0.1:5373 http://127.0.0.1:5201 http://127.0.0.1:5200"
+      }
+    }
+  },
+  "plugins": { "updater": { "endpoints": ["https://download.example.invalid/dev/latest.json"] } }
+}

@@ -1,0 +1,27 @@
+if (import.meta.hot) {
+  const send = value => import.meta.hot.send('lo:event', value);
+  send('loaded');
+  document.addEventListener('lo:app-ready', () => {
+    document.title = 'Learning OS Dev';
+    const badge = document.createElement('span');
+    badge.textContent = 'DEV';
+    badge.style.cssText = 'position:fixed;bottom:5px;left:5px;z-index:2147483647;pointer-events:none;font:700 10px/16px system-ui;color:white;background:#06795e;padding:0 5px;border-radius:4px;letter-spacing:1px';
+    document.body.append(badge);
+    send('ready');
+  }, { once: true });
+  window.addEventListener('error', event => {
+    const file = event.filename?.match(/\/src\/(?:[\w.-]+\/)*([\w.-]+)(?:\?|$)/)?.[1];
+    send(file ? 'error ' + file + ':' + event.lineno : 'error');
+  });
+  window.addEventListener('unhandledrejection', () => send('rejection'));
+  import.meta.hot.on('vite:afterUpdate', () => send('updated'));
+  import.meta.hot.on('vite:error', () => send('vite-error'));
+  new PerformanceObserver(list => {
+    for (const item of list.getEntries()) {
+      if (item.responseStatus >= 400 && /^\/(api|gw)\//.test(new URL(item.name).pathname)) {
+        send('api-' + item.responseStatus);
+      }
+    }
+  }).observe({ type: 'resource', buffered: true });
+}
+

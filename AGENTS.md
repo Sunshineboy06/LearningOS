@@ -9,6 +9,14 @@ asked, growth, a lightweight knowledge base). It is built with Svelte 5 + Vite +
 **The product vision `docs/design/vision.md` is the source of truth for positioning and all
 user-facing copy** (app and website); `docs/BRIEF.md` is the short brief.
 
+## 日常开发流程（2026-12-23，优先于下方历史轮次安排）
+
+- 默认 Codex 负责 Core，Antigravity 负责 UI 与协调，DeepSeek 负责普通修复和验证。额度不足时 DeepSeek 可接替对应角色及其文件范围。接手先看当前差异，不覆盖他人工作。交接在 docs/requests/ 对应任务记录目标、已改文件、复现步骤、已测与下一步。
+- 先运行 `node scripts/dev.mjs doctor`。已有 Dev 就复用，未启动用桌面 Learning OS Dev 或 `scripts\dev.cmd`。前端保存后优先看热更新，不随意关进程、清数据或重启。只改文案、样式、局部交互时直接验证对应界面，无需长计划和全量构建。
+- Bug 先复现，查本次 Dev 事件，再跑相关用例 `node scripts/dev.mjs test <测试文件>`，可自动化的 Bug 尽量留下回归用例。未传文件只检查模拟数据及默认账号。跨模块变更增加类型检查、相关集成测试。涉及数据、权限或发布时覆盖异常与回退。
+- 日常不打包。批量集成或准备上线时执行下方三项完整检查，候选版本用 `npm run beta:build` 验证安装、重启及升级。安装器、更新、资源封装问题可提前出包。正式发布须用户明确授权。
+- 反馈写清实际验证、未验证项和风险。小修改直接在回复说明，跨模块或发布任务写报告。见 docs/requests/dev-workflow.md。
+
 ## Team and file ownership
 
 Two roles work in this folder at the same time (since 2026-12-16; Antigravity's UI role moved to
@@ -58,7 +66,7 @@ The user watches your work live in a terminal. **Write all progress messages, ex
 questions and reports in Simplified Chinese (简体中文).** Code, identifiers, commit-style notes in
 code comments and file names stay in English.
 
-## Commands (all must pass before you report done)
+## Integration and release gates (all must pass before declaring a candidate ready)
 
 ```
 npm run check    # svelte-check, zero errors AND zero warnings
@@ -93,6 +101,6 @@ npm run build    # vite build
 
 ## When you finish
 
-Write `docs/reports/<your-role>-<milestone>.md` with: what you did, what you did **not** do and
+For cross-module or release work, write `docs/reports/<your-role>-<milestone>.md` with: what you did, what you did **not** do and
 why, exact results of the three commands above, known issues, and any requests. Be factual —
 the coordinator verifies every claim.

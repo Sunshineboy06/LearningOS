@@ -19,6 +19,7 @@ const DEFAULT_GATEWAY_PORT: u16 = 5180;
 // Beta builds run alongside the stable install without sharing ports, data or config.
 const BETA_DATA_PORT: u16 = 5191;
 const BETA_GATEWAY_PORT: u16 = 5190;
+const DEV_IDENTIFIER: &str = "com.learningos.desktop.dev";
 const BETA_IDENTIFIER: &str = "com.learningos.desktop.beta";
 // Keep in sync with MAX_IMPORT_BYTES in src/lib/import/limits.ts.
 const MAX_DROPPED_FILE_BYTES: u64 = 200 * 1024 * 1024;
@@ -1193,7 +1194,15 @@ struct ChannelProfile {
 }
 
 fn channel_profile(identifier: &str) -> ChannelProfile {
-    if identifier == BETA_IDENTIFIER {
+    if identifier == DEV_IDENTIFIER {
+        ChannelProfile {
+            data_folder: "LearningOS-Dev-Data",
+            data_port: 5201,
+            gateway_port: 5200,
+            config_folder: "LearningOS-Dev",
+            accounts_folder: Some("LearningOS-Dev"),
+        }
+    } else if identifier == BETA_IDENTIFIER {
         ChannelProfile {
             data_folder: "LearningOS-Beta-Data",
             data_port: BETA_DATA_PORT,
@@ -1215,6 +1224,11 @@ fn channel_profile(identifier: &str) -> ChannelProfile {
 fn resolve_data_settings(app: &AppHandle) -> (PathBuf, u16, u16, Option<PathBuf>) {
     let profile = channel_profile(&app.config().identifier);
     let mut data_dir = default_data_dir(profile.data_folder);
+    // Dev must never inherit a production port or a custom data directory.
+    if app.config().identifier == DEV_IDENTIFIER {
+        let accounts = data_dir.join("dev-accounts");
+        return (data_dir, profile.data_port, profile.gateway_port, Some(accounts));
+    }
     let mut data_port = profile.data_port;
     let gateway_port = std::env::var("LO_GATEWAY_PORT")
         .ok()
@@ -1539,8 +1553,9 @@ pub fn run() {
             };
 
             let shortcut = companion_shortcut(app.handle());
-            let shortcut_registered = app.global_shortcut().register(shortcut).is_ok();
-            if !shortcut_registered {
+            let is_dev = app.config().identifier == DEV_IDENTIFIER;
+            let shortcut_registered = !is_dev && app.global_shortcut().register(shortcut).is_ok();
+            if !is_dev && !shortcut_registered {
                 eprintln!("全局快捷键注册失败，可能已被其他程序占用");
             }
 
