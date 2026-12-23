@@ -75,10 +75,18 @@
 - 正式 `tauri build` 产物生成并手动签名成功；`release-desktop.mjs` 密钥扫描通过。
 - ECS 临时发布目录 `/tmp/lo-release-319-new` 与 `/tmp/lo-site.tgz` 已清理。
 
+## 本机正式版更新
+
+- 更新前：本机正式版位于 `E:\Learning OS`，`learning-os.exe` 为 55,341,056 字节、2026-12-23 04:07:24 的旧 319.0.7；进程 `learning-os.exe`（PID 6680）、`LearningOS.exe`（PID 19768）、`node.exe`（PID 26900），监听 5180 / 5181；用户数据目录 `C:\Users\21715\Documents\LearningOS-Data`。
+- 只停止 `E:\Learning OS` 进程树；未触碰 Beta。
+- 静默覆盖安装：`LearningOS-319.0.7-x64-setup.exe /S /D=E:\Learning OS`，退出码 0。
+- 更新后：`E:\Learning OS\learning-os.exe` 为 55,371,776 字节、2026-12-23 15:22:50，FileVersion / ProductVersion `319.0.7`，ProductName `Learning OS`；卸载注册表 `DisplayVersion=319.0.7`、`InstallLocation="E:\Learning OS"`。
+- 启动验证：`learning-os.exe`（PID 24904）、`LearningOS.exe`（PID 27788）、`node.exe`（PID 28288）运行中；监听 5180 / 5181；窗口标题 `Learning OS`、Responding=True；`GET http://127.0.0.1:5181/api/v1/health` 返回 `{"ok":true,"version":"1.0.0","schema":1,"dataDir":null}`；正式版数据目录未改动。
+
 ## 未做 / 注意
 
 - 版本号沿用 `319.0.7`，线上同名安装包、`.sig`、`latest.json` 与 GitHub/CNB/R2 三处附件均已覆盖为新构建；已安装同一版本号 319.0.7 的桌面端可能不会因相同版本号触发自动更新，需要重新下载安装包或等待后续版本号更新。
-- 未更新本机已安装的 Beta（仍为 15:56 前的 319.0.7 Beta 安装）与正式版安装目录；未操作正式版数据。
+- 未更新本机已安装的 Beta（仍为此前安装的 319.0.7 Beta），未改动 Beta 数据；正式版数据目录保持原位置未迁移。
 - CNB 仓库 README 仍旧未同步（沿用此前已知限制）；CNB 发布仓库只承载 Release 附件。
 - 安装包仍未做 Windows Authenticode 代码签名；本次签名是 Tauri 更新签名。
 - 私钥始终只保存在仓库外，未读取、输出或提交其内容；未发布到官网之外的其它渠道。
