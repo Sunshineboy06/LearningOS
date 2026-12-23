@@ -2901,14 +2901,22 @@ export interface IceCapability {
   name: string; title: string; description: string; inputSchema: Record<string, unknown>;
   readOnly: boolean; group: IceCapabilityGroup; effects: IceUiEffect['type'][]; returns: string;
 }
+export interface IcePageControl {
+  target: string; label: string; role: string;
+  state?: string; hint?: string; disabled?: boolean; options?: string[];
+}
 export interface IcePageContext {
   route: string; title: string;
   page: 'today' | 'courses' | 'space' | 'lesson' | 'reader' | 'reading' | 'exam' | 'review' | 'words' | 'footprints' | 'library' | 'settings' | 'search' | 'import' | 'ice' | 'english' | 'coach';
   tab?: string; spaceId?: string; lessonId?: string; articleId?: string; examPlanId?: string;
   wordbookId?: string; selection?: string; visibleItems?: string[]; pending?: string; availablePageActions?: string[];
+  /** Current reading state on the reader page. */
+  articleTitle?: string; pageNumber?: number; pageCount?: number;
+  /** Every visible interactive control on the current page, addressable through ui.click / ui.fill. */
+  controls?: IcePageControl[];
 }
 export interface IceUiEffect {
-  type: 'navigate' | 'focus' | 'highlight' | 'scroll' | 'open_panel' | 'toast' | 'request_authorization';
+  type: 'navigate' | 'focus' | 'highlight' | 'scroll' | 'open_panel' | 'fill' | 'toast' | 'request_authorization';
   target?: string; params?: Record<string, unknown>; stepLabel?: string; waitFor?: 'route_ready' | 'target_visible' | 'none';
 }
 export interface IceUiReceipt {
@@ -3036,6 +3044,12 @@ export interface IceDeskSnapshot {
   usage?: IceConversationUsage;
   /** One-line notice only; full answer bodies are never pushed to the pet window. */
   notice?: 'done' | 'approval' | 'error';
+  /** Current main-window page summary so the quick panel can show what Ice sees. */
+  contextLabel?: string;
+  /** Recent top-level conversations for the quick panel history list. */
+  history?: Array<{ id: string; title: string; updatedAt: number }>;
+  /** Earlier messages of the selected conversation, before any active turn. */
+  messages?: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: number }>;
 }
 export type IceDeskPatch =
   | { epoch: number; seq: number; kind: 'snapshot'; snapshot: IceDeskSnapshot }

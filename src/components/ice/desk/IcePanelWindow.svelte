@@ -8,6 +8,7 @@
   import IceSessionUsage from '../chat/IceSessionUsage.svelte';
   import { summarizeIceConversation } from '../chat/iceUsage';
   import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
+  import SafeMarkdown from '../../SafeMarkdown.svelte';
   import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
   import {
     deleteIceWorkspaceFile,
@@ -69,6 +70,7 @@
   let workspaceFiles = $state<IceWorkspaceFile[]>([]);
   let workspaceBusy = $state(false);
   let workspaceNotice = $state('');
+  let historyOpen = $state(false);
 
   let turn = $derived(snapshot?.activeTurn);
   let panelUsage = $derived(
@@ -82,7 +84,7 @@
   let title = $derived(snapshot?.sessionTitle?.trim() || 'Ice 快捷对话');
   let subtitle = $derived.by(() => {
     if (approval) return '等待你的确认';
-    if (!turn) return '有什么想快速问的？';
+    if (!turn) return snapshot?.messages?.length ? '继续这段对话' : (snapshot?.contextLabel || '有什么想快速问的？');
     if (turn.phase === 'waiting') return turn.statusText || '正在思考…';
     if (turn.phase === 'streaming') return turn.statusText || '正在回复…';
     if (turn.phase === 'stopped') return turn.statusText || '已停止';
@@ -113,6 +115,7 @@
 
   async function newSession() {
     if (busy || approval) return;
+    historyOpen = false;
     input = '';
     attachments = [];
     uploadError = '';
@@ -124,6 +127,22 @@
       // Ignore IPC failures.
     }
     await focusInput();
+  }
+
+  async function selectHistorySession(sessionId: string) {
+    if (busy || approval) return;
+    historyOpen = false;
+    try {
+      await sendDeskIntent({ type: 'select_session', sessionId });
+    } catch {
+      // Ignore IPC failures.
+    }
+    await focusInput();
+  }
+
+  function historyStamp(ts: number): string {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
   function formatFileSize(size: number | undefined): string {
@@ -355,6 +374,8 @@
     void turn?.assistantText;
     void turn?.phase;
     void approval?.approvalId;
+    void snapshot?.sessionId;
+    void snapshot?.messages?.length;
     if (!stickToBottom) return;
     void tick().then(() => {
       const el = logEl;
@@ -443,7 +464,19 @@
         <strong class="panel-title">{title}</strong>
         <span class="panel-subtitle" class:is-error={turn?.phase === 'error'}>{subtitle}</span>
       </span>
-      <span class="panel-history-tag" title="会话由主窗口统一保存">{turn ? '当前对话' : '新对话'}</span>
+      <button
+        type="button"
+        class="panel-history-btn"
+        class:is-open={historyOpen}
+        aria-label="历史对话"
+        aria-expanded={historyOpen}
+        aria-controls="ice-panel-history"
+        title="查看历史对话"
+        onclick={() => (historyOpen = !historyOpen)}
+      >
+        <Icon name="timeline" size={13} />
+        <span>历史</span>
+      </button>
       <button
         type="button"
         class="panel-icon-btn"
@@ -465,9 +498,46 @@
       </button>
     </div>
 
+    {#if snapshot?.contextLabel}
+      <div class="panel-context" title={snapshot.contextLabel} data-ice-desk-context>
+        <Icon name="note" size={12} />
+        <span>{snapshot.contextLabel}</span>
+      </div>
+    {/if}
+
     <div class="panel-log-wrap">
+      {#if historyOpen}
+        <div id="ice-panel-history" class="panel-history" role="region" aria-label="历史对话">
+          <div class="panel-history-head">
+            <strong>历史对话</strong>
+            <button type="button" class="panel-history-close" aria-label="关闭历史对话" onclick={() => (historyOpen = false)}>
+              <Icon name="close" size={12} />
+            </button>
+          </div>
+          {#if !snapshot?.history?.length}
+            <p class="panel-history-empty">还没有历史对话</p>
+          {:else}
+            <ul class="panel-history-list">
+              {#each snapshot.history as item (item.id)}
+                <li>
+                  <button
+                    type="button"
+                    class="panel-history-item"
+                    class:is-current={snapshot.sessionId === item.id}
+                    disabled={busy || Boolean(approval)}
+                    onclick={() => void selectHistorySession(item.id)}
+                  >
+                    <span class="panel-history-title">{item.title || '未命名对话'}</span>
+                    <span class="panel-history-meta">{historyStamp(item.updatedAt)}{snapshot.sessionId === item.id ? ' · 当前' : ''}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
       <div class="panel-log" bind:this={logEl} onscroll={onLogScroll}>
-        {#if !turn}
+        {#if !turn && !(snapshot?.messages?.length)}
           <div class="panel-welcome">
             <div class="welcome-mark" aria-hidden="true">
               <IceAvatar state="idle" size={52} name="Ice" decorative />
@@ -483,6 +553,23 @@
             </div>
           </div>
         {:else}
+          {#each snapshot?.messages ?? [] as msg (msg.id)}
+            <div class="turn-row" class:user-row={msg.role === 'user'} class:assistant-row={msg.role === 'assistant'}>
+              {#if msg.role === 'user'}
+                <div class="bubble user-bubble">{msg.content}</div>
+              {:else}
+                <div class="assistant-avatar" aria-hidden="true">
+                  <IceAvatar state="idle" size={26} name="Ice" decorative />
+                </div>
+                <div class="assistant-body">
+                  <div class="assistant-content">
+                    <SafeMarkdown source={msg.content} compact={true} diagrams={true} />
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/each}
+          {#if turn}
           <div class="turn-row user-row">
             <div class="bubble user-bubble">{turn.userText}</div>
           </div>
@@ -562,6 +649,7 @@
               {/if}
             </div>
           </div>
+          {/if}
         {/if}
       </div>
 
@@ -794,15 +882,153 @@
     color: var(--danger, #b42318);
   }
 
-  .panel-history-tag {
+  .panel-history-btn {
     flex: none;
-    padding: 2px 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
     border-radius: 999px;
-    border: 1px solid var(--rule, rgba(0, 0, 0, 0.09));
+    border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
     background: color-mix(in srgb, var(--card, #fff) 70%, transparent);
-    color: var(--ink-3, #667085);
+    color: var(--ink-2, #475467);
     font-size: 10.5px;
     font-weight: 650;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .panel-history-btn:hover,
+  .panel-history-btn.is-open {
+    background: var(--green-wash, #e9f5ef);
+    border-color: color-mix(in srgb, var(--green-700, #1d6b4f) 28%, var(--rule));
+    color: var(--green-800, #14523d);
+  }
+
+  .panel-history-btn:focus-visible {
+    outline: 2px solid var(--accent, #2f6fed);
+    outline-offset: 2px;
+  }
+
+  .panel-context {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 14px;
+    border-bottom: 1px solid var(--rule, rgba(0, 0, 0, 0.07));
+    background: color-mix(in srgb, var(--green-wash, #e9f5ef) 42%, var(--card, #fff));
+    color: var(--ink-2, #475467);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .panel-context span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .panel-history {
+    position: absolute;
+    z-index: 8;
+    top: 0;
+    left: 8px;
+    right: 8px;
+    max-height: min(330px, 62%);
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 14px;
+    border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
+    background: var(--card, #fff);
+    box-shadow: 0 18px 38px -18px rgba(16, 32, 54, 0.45);
+  }
+
+  .panel-history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px 5px;
+  }
+
+  .panel-history-head strong {
+    font-size: 12px;
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-history-close {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-3, #667085);
+    cursor: pointer;
+  }
+
+  .panel-history-close:hover {
+    background: var(--green-wash, #e9f5ef);
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-history-empty {
+    margin: 4px 2px 2px;
+    font-size: 11.5px;
+    color: var(--ink-3, #667085);
+  }
+
+  .panel-history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .panel-history-item {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .panel-history-item:hover:not(:disabled),
+  .panel-history-item.is-current {
+    background: var(--paper-2, #f7f8fa);
+    border-color: var(--rule, rgba(0, 0, 0, 0.08));
+  }
+
+  .panel-history-item:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .panel-history-title {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink, #1c2430);
+  }
+
+  .panel-history-meta {
+    font-size: 10.5px;
+    color: var(--ink-3, #667085);
   }
 
   .panel-icon-btn {

@@ -55,6 +55,15 @@ const api = vi.hoisted(() => {
     removeRecallItem: vi.fn(async () => {}),
     saveRecallItem: vi.fn(async () => ({ id: 'item-1', clue: '线索', question: '问题' })),
     updateRecallItem: vi.fn(async () => undefined),
+    createChatSession: vi.fn(async () => ({
+      id: 's-new',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      title: '《高等数学》伴读',
+      sourceMode: 'material_assisted',
+      createdAt: 2,
+      updatedAt: 2
+    })),
     createChatSubSession: vi.fn(async (_input: {
       parentSessionId: string;
       parentMessageId: string;
@@ -90,6 +99,15 @@ const api = vi.hoisted(() => {
         : undefined
     ),
     getMonthlyAiUsage: vi.fn(async () => ({ blocked: false, dailyRatio: 0, config: {} })),
+    getIcePageContext: vi.fn(() => ({
+      page: 'reader',
+      route: '#/read/a1?tab=chat',
+      title: '沉浸阅读',
+      articleId: 'a1',
+      articleTitle: '高等数学',
+      pageNumber: 3
+    })),
+    listChatSessions: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
     getOrCreateArticleChatSession: vi.fn(async () => ({
       id: 's1',
       articleId: 'a1',
@@ -785,6 +803,114 @@ describe('ReaderChatPanel recall and quiz integration (R1/R3/M4)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     flushSync();
     expect(document.querySelector('.recall-hint-bar')).toBeNull();
+  });
+});
+
+describe('ReaderChatPanel Ice integration', () => {
+  it('sends the current reading context to Ice and shows tool steps', async () => {
+    api.sendChatMessageStream.mockImplementation(async (rawParams) => {
+      const params = rawParams as unknown as {
+        ice?: { onEvent?: (event: Record<string, unknown>) => void };
+        onDelta?: (delta: string, full: string) => void;
+        onContextInfo?: (info: { promptTokens: number; contextWindow: number; model?: string }) => void;
+      };
+      params.onContextInfo?.({ promptTokens: 1200, contextWindow: 128000, model: 'fake' });
+      params.ice?.onEvent?.({
+        type: 'step',
+        step: { id: 's1', name: 'notes.search', title: '搜索笔记', status: 'running' }
+      });
+      params.ice?.onEvent?.({
+        type: 'step',
+        step: {
+          id: 's1',
+          name: 'notes.search',
+          title: '搜索笔记',
+          status: 'done',
+          result: { ok: true, data: { summary: '找到 2 条笔记' } }
+        }
+      });
+      params.onDelta?.('这是 Ice 的回答', '这是 Ice 的回答');
+      params.ice?.onEvent?.({
+        type: 'done',
+        result: { ok: true, content: '这是 Ice 的回答', steps: [], metrics: { durationMs: 10, requests: 1, toolCalls: 1 } }
+      });
+    });
+    mountPanel(5);
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    setter.call(textarea, '这段怎么理解');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0] as {
+      ice?: { context?: Record<string, unknown> };
+    };
+    expect(sent.ice?.context).toMatchObject({
+      page: 'reader',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      articleTitle: '高等数学',
+      pageNumber: 5
+    });
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-step-trail]')).not.toBeNull());
+    expect(document.body.textContent).toContain('搜索笔记');
+    expect(document.body.textContent).toContain('找到 2 条笔记');
+  });
+
+  it('opens the article history list and switches to a stored conversation', async () => {
+    api.listChatSessions.mockResolvedValueOnce([
+      {
+        id: 's2',
+        articleId: 'a1',
+        spaceId: 'sp1',
+        title: '昨天的阅读对话',
+        sourceMode: 'material_assisted',
+        createdAt: 1,
+        updatedAt: 10
+      },
+      {
+        id: 'other',
+        articleId: 'a2',
+        spaceId: 'sp1',
+        title: '别的文章对话',
+        sourceMode: 'material_assisted',
+        createdAt: 1,
+        updatedAt: 11
+      }
+    ]);
+    api.getChatSession.mockResolvedValueOnce({
+      id: 's2',
+      articleId: 'a1',
+      spaceId: 'sp1',
+      title: '昨天的阅读对话',
+      sourceMode: 'material_assisted',
+      createdAt: 1,
+      updatedAt: 10
+    } as unknown as Awaited<ReturnType<typeof api.getChatSession>>);
+    rows = [
+      { id: 'm2', sessionId: 's2', role: 'user', content: '历史消息内容', createdAt: 2 }
+    ];
+    mountPanel(3);
+    await vi.waitFor(() => {
+      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+        (item) => item.textContent?.replace(/\s+/g, ' ').trim() === '历史'
+      );
+      expect(button).toBeTruthy();
+    });
+    const historyButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (item) => item.textContent?.replace(/\s+/g, ' ').trim() === '历史'
+    )!;
+    historyButton.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('昨天的阅读对话'));
+    expect(document.body.textContent).not.toContain('别的文章对话');
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>('.history-item')).find(
+      (button) => button.textContent?.includes('昨天的阅读对话')
+    )!;
+    item.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('历史消息内容'));
+    expect(api.getChatSession).toHaveBeenCalledWith('s2');
   });
 });
 

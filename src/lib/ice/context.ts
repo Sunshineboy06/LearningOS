@@ -12,7 +12,31 @@ export function snapshot(value: IcePageContext): IcePageContext {
     if (typeof value[key] === 'string') ctx[key] = value[key].slice(0, key === 'selection' ? 4000 : 256);
   }
   for (const key of ['visibleItems', 'availablePageActions'] as const) {
-    if (Array.isArray(value[key])) ctx[key] = value[key].filter(v => typeof v === 'string').slice(0, 80).map(v => v.slice(0, 200));
+    if (Array.isArray(value[key])) ctx[key] = value[key].filter(v => typeof v === 'string').slice(0, key === 'availablePageActions' ? 280 : 80).map(v => v.slice(0, 200));
+  }
+  if (Array.isArray(value.controls)) {
+    ctx.controls = value.controls.flatMap(raw => {
+      if (!raw || typeof raw !== 'object') return [];
+      const target = typeof raw.target === 'string' ? raw.target.slice(0, 160) : '';
+      const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 120) : '';
+      const role = typeof raw.role === 'string' ? raw.role.trim().slice(0, 24) : 'control';
+      if (!/^[\p{L}\p{N}_.-]{1,160}$/u.test(target) || !label) return [];
+      const control: NonNullable<IcePageContext['controls']>[number] = { target, label, role: role || 'control' };
+      if (typeof raw.state === 'string' && raw.state.trim()) control.state = raw.state.trim().slice(0, 160);
+      if (typeof raw.hint === 'string' && raw.hint.trim()) control.hint = raw.hint.trim().slice(0, 120);
+      if (raw.disabled === true) control.disabled = true;
+      if (Array.isArray(raw.options)) {
+        const options = raw.options.filter(v => typeof v === 'string' && v.trim()).slice(0, 24).map(v => v.trim().slice(0, 60));
+        if (options.length) control.options = options;
+      }
+      return [control];
+    }).slice(0, 200);
+    if (!ctx.controls.length) delete ctx.controls;
+  }
+  if (typeof value.articleTitle === 'string' && value.articleTitle.trim()) ctx.articleTitle = value.articleTitle.trim().slice(0, 200);
+  for (const key of ['pageNumber', 'pageCount'] as const) {
+    const n = value[key];
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) ctx[key] = Math.floor(n);
   }
   return ctx;
 }
@@ -22,4 +46,5 @@ export function setIceUiHandler(next: IceUiHandler) {
   handler = next;
   return () => { if (handler === next) handler = undefined; };
 }
+export function getIceUiHandler() { return handler; }
 export function getHandler() { return handler; }

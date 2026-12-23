@@ -42,6 +42,52 @@ describe('performElementEffect focus verification', () => {
       message: '目标不可见'
     });
   });
+
+  it('fills inputs, textareas, selects and checkboxes with real DOM events', () => {
+    document.body.innerHTML = `
+      <input id="title" aria-label="标题" />
+      <textarea id="body" aria-label="正文"></textarea>
+      <select id="sort" aria-label="排序">
+        <option value="new">最新</option>
+        <option value="old">最早</option>
+      </select>
+      <input id="fav" type="checkbox" aria-label="收藏" />
+      <input id="locked" aria-label="只读" readonly />
+      <button id="disabled" type="button" disabled>提交</button>
+    `;
+    const input = document.querySelector<HTMLInputElement>('#title')!;
+    const textarea = document.querySelector<HTMLTextAreaElement>('#body')!;
+    const select = document.querySelector<HTMLSelectElement>('#sort')!;
+    const fav = document.querySelector<HTMLInputElement>('#fav')!;
+    const events: string[] = [];
+    input.addEventListener('input', () => events.push('input'));
+    textarea.addEventListener('input', () => events.push('textarea'));
+    select.addEventListener('change', () => events.push('change'));
+    fav.addEventListener('change', () => events.push('checkbox'));
+
+    expect(performElementEffect('fill', input, document, { text: '极限' })).toMatchObject({ ok: true });
+    expect(input.value).toBe('极限');
+    expect(document.activeElement).toBe(input);
+    expect(performElementEffect('fill', textarea, document, { text: '第一段' })).toMatchObject({ ok: true });
+    expect(textarea.value).toBe('第一段');
+    expect(performElementEffect('fill', select, document, { text: '最早' })).toMatchObject({ ok: true });
+    expect(select.value).toBe('old');
+    expect(performElementEffect('fill', fav, document, { text: 'true' })).toMatchObject({ ok: true });
+    expect(fav.checked).toBe(true);
+    expect(events).toEqual(['input', 'textarea', 'change', 'checkbox']);
+    expect(performElementEffect('fill', select, document, { text: '不存在' })).toMatchObject({
+      ok: false,
+      message: '没有这个选项'
+    });
+    expect(performElementEffect('fill', document.querySelector('#locked')!, document, { text: 'x' })).toMatchObject({
+      ok: false,
+      message: '输入框已锁定'
+    });
+    expect(performElementEffect('fill', document.querySelector('#disabled')!, document, { text: 'x' })).toMatchObject({
+      ok: false,
+      message: '目标已禁用'
+    });
+  });
 });
 
 describe('readingHomeActions DOM receipts', () => {

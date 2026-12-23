@@ -4,7 +4,7 @@
 // those names. The host resolves each name through this registry — never a raw URL or CSS
 // selector from the model. Only real UI interactions live here.
 
-import { isElementVisible } from './pageContext';
+import { isElementRendered, isElementVisible } from './pageContext';
 import type { IceActionOutcome, IceDomEffectType, IcePageAction } from './types';
 
 function reducedMotionIn(doc: Document | undefined): boolean {
@@ -36,13 +36,128 @@ function isActuallyFocused(el: Element, doc: Document | undefined): boolean {
   return active === el || el.contains(active);
 }
 
-/** Default focus / scroll / highlight / open-panel behaviour on a resolved element. */
+function dispatchInput(el: Element, type: string, doc: Document | undefined) {
+  const view = doc?.defaultView ?? (typeof window !== 'undefined' ? window : undefined);
+  const EventCtor = view?.Event ?? Event;
+  el.dispatchEvent(new EventCtor(type, { bubbles: true, cancelable: true }));
+}
+
+function setFormValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
+  const proto =
+    el.tagName === 'TEXTAREA'
+      ? HTMLTextAreaElement.prototype
+      : el.tagName === 'SELECT'
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(el, value);
+  else el.value = value;
+}
+
+function textOfOption(option: HTMLOptionElement): string {
+  return (option.label || option.textContent || option.value || '').replace(/\s+/g, ' ').trim();
+}
+
+function fillElementEffect(
+  el: Element,
+  params: Record<string, unknown> | undefined,
+  doc: Document | undefined
+): IceActionOutcome {
+  const text = typeof params?.text === 'string' ? params.text : '';
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') {
+    return { ok: false, visible: true, message: '目标已禁用' };
+  }
+  if (!isElementVisible(el)) {
+    try {
+      (el as HTMLElement).scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    } catch {
+      // Best-effort scroll before editing an offscreen field.
+    }
+  }
+  const tag = el.tagName;
+  if (tag === 'SELECT') {
+    const select = el as HTMLSelectElement;
+    const options = select.options ? Array.from(select.options) : Array.from(el.querySelectorAll('option'));
+    const wanted = text.trim();
+    if (!wanted) return { ok: false, visible: true, message: '请提供要选择的选项' };
+    const exact = options.find(
+      (option) => option.value === wanted || textOfOption(option as HTMLOptionElement) === wanted
+    );
+    const loose = exact ?? options.find(
+      (option) =>
+        option.value.trim().toLowerCase() === wanted.toLowerCase() ||
+        textOfOption(option as HTMLOptionElement).toLowerCase() === wanted.toLowerCase()
+    );
+    if (!loose) return { ok: false, visible: true, message: '没有这个选项' };
+    const value = loose.value;
+    setFormValue(select, value);
+    if (loose.selected === false) {
+      for (const option of options) (option as HTMLOptionElement).selected = option === loose;
+    }
+    select.focus?.();
+    dispatchInput(select, 'input', doc);
+    dispatchInput(select, 'change', doc);
+    return { ok: true, visible: isElementVisible(el) };
+  }
+  if (tag === 'INPUT') {
+    const input = el as HTMLInputElement;
+    const type = (input.type || el.getAttribute('type') || 'text').toLowerCase();
+    if (type === 'checkbox' || type === 'radio') {
+      const checked = /^(true|1|yes|on|勾选|选中|是)$/i.test(text.trim());
+      if (input.checked !== checked) {
+        if (typeof input.click === 'function') {
+          input.click();
+        } else {
+          input.checked = checked;
+          dispatchInput(input, 'input', doc);
+          dispatchInput(input, 'change', doc);
+        }
+      }
+      return { ok: true, visible: isElementVisible(el) };
+    }
+    if (type === 'file' || type === 'submit' || type === 'button' || type === 'reset' || type === 'image' || type === 'hidden') {
+      return { ok: false, visible: true, message: '这个控件不能填写' };
+    }
+    if (input.readOnly) return { ok: false, visible: true, message: '输入框已锁定' };
+    setFormValue(input, text);
+    input.focus?.();
+    dispatchInput(input, 'input', doc);
+    dispatchInput(input, 'change', doc);
+    return { ok: true, visible: isElementVisible(el) };
+  }
+  if (tag === 'TEXTAREA') {
+    const textarea = el as HTMLTextAreaElement;
+    if (textarea.readOnly) return { ok: false, visible: true, message: '输入框已锁定' };
+    setFormValue(textarea, text);
+    textarea.focus?.();
+    dispatchInput(textarea, 'input', doc);
+    dispatchInput(textarea, 'change', doc);
+    return { ok: true, visible: isElementVisible(el) };
+  }
+  const editable = el.getAttribute('contenteditable');
+  if (editable !== null && editable.trim().toLowerCase() !== 'false') {
+    el.textContent = text;
+    dispatchInput(el, 'input', doc);
+    return { ok: true, visible: isElementVisible(el) };
+  }
+  return { ok: false, visible: true, message: '目标不支持填写' };
+}
+
+/** Default focus / scroll / highlight / open-panel / fill behaviour on a resolved element. */
 export function performElementEffect(
   type: IceDomEffectType,
   el: Element,
-  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+  params?: Record<string, unknown>
 ): IceActionOutcome {
-  if (!isElementVisible(el)) return { ok: false, visible: false, message: '目标不可见' };
+  if (!isElementRendered(el)) return { ok: false, visible: false, message: '目标不可见' };
+  if (type !== 'scroll' && !isElementVisible(el)) {
+    try {
+      (el as HTMLElement).scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    } catch {
+      // Scrolling an offscreen target is best-effort; the action can still run when layout is absent.
+    }
+  }
   if (type === 'focus') {
     const target = el as HTMLElement;
     if (typeof target.focus !== 'function') {
@@ -63,7 +178,7 @@ export function performElementEffect(
         block: 'center'
       });
     }
-    return { ok: true, visible: isElementVisible(el) };
+    return { ok: true, visible: true };
   }
   if (type === 'highlight') {
     el.classList.add('ice-effect-highlight');
@@ -77,6 +192,7 @@ export function performElementEffect(
     );
     return { ok: true, visible: isElementVisible(el) };
   }
+  if (type === 'fill') return fillElementEffect(el, params, doc);
   // open_panel: a declared element action is activated by clicking it.
   const clickable = el as HTMLElement;
   if (typeof clickable.click === 'function') {

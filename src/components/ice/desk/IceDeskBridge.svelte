@@ -6,12 +6,16 @@
     AiError,
     createChatSession,
     getChatSession,
+    getIcePageContext,
+    getIceUiHandler,
     listChatMessages,
+    listChatSessions,
     listIceCapabilities,
     sendChatMessageStream,
     type ChatAttachment,
     type ChatContextSnapshot,
     type ChatSession,
+    type IcePageContext,
     type IceConversationUsage,
     type IceDeskApproval,
     type IceDeskApprovalDecision,
@@ -43,10 +47,55 @@
     contextSnapshot?: ChatContextSnapshot;
   };
 
-  const DESK_CONTEXT: ChatContextSnapshot = {
-    route: '#/ice',
-    title: 'Ice 快捷对话'
-  };
+  type DeskMessageView = NonNullable<IceDeskSnapshot['messages']>[number];
+  type DeskHistoryItem = NonNullable<IceDeskSnapshot['history']>[number];
+
+  function currentIceContext(): IcePageContext {
+    try {
+      return getIcePageContext();
+    } catch {
+      return { page: 'ice', route: '#/ice', title: 'Ice' };
+    }
+  }
+
+  function chatSnapshotFrom(context: IcePageContext): ChatContextSnapshot {
+    return {
+      route: context.route,
+      title: context.articleTitle ? `《${context.articleTitle}》` : context.title,
+      ...(context.spaceId ? { spaceId: context.spaceId } : {}),
+      ...(context.lessonId ? { lessonId: context.lessonId } : {}),
+      ...(context.examPlanId ? { examPlanId: context.examPlanId } : {}),
+      ...(context.articleId ? { articleId: context.articleId } : {}),
+      ...(context.pageNumber ? { page: context.pageNumber } : {}),
+      ...(context.selection ? { selection: context.selection } : {})
+    };
+  }
+
+  function contextLabelFor(context: IcePageContext): string {
+    if (context.page === 'reader') {
+      if (context.articleTitle) {
+        return context.pageNumber
+          ? `正在阅读《${context.articleTitle}》· 第 ${context.pageNumber}${context.pageCount ? ` / ${context.pageCount}` : ''} 页`
+          : `正在阅读《${context.articleTitle}》`;
+      }
+      return '正在沉浸阅读';
+    }
+    const label = context.articleTitle ? `《${context.articleTitle}》` : context.title;
+    if (!label || (context.page === 'ice' && context.route === '#/ice')) return '';
+    return context.selection ? `${label} · 已选中文字` : label;
+  }
+
+  function toMessageViews(rows: Awaited<ReturnType<typeof listChatMessages>>): DeskMessageView[] {
+    return rows
+      .filter((row) => row.role === 'user' || row.role === 'assistant')
+      .slice(-40)
+      .map((row) => ({
+        id: row.id,
+        role: row.role === 'assistant' ? 'assistant' : 'user',
+        content: row.content.slice(0, 4000),
+        createdAt: row.createdAt
+      }));
+  }
 
   let epoch = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   let seq = 0;
@@ -57,6 +106,9 @@
   let sessionId: string | undefined;
   let sessionTitle: string | undefined;
   let activeTurn: IceDeskTurnView | undefined;
+  let messages: DeskMessageView[] = [];
+  let history: DeskHistoryItem[] = [];
+  let contextLabel = '';
   let pendingApproval: IceDeskApproval | undefined;
   let usageSummary: IceConversationUsage | undefined;
   let lastAttachments: ChatAttachment[] = [];
@@ -91,8 +143,28 @@
       ...(activeTurn ? { activeTurn: { ...activeTurn } } : {}),
       ...(pendingApproval ? { pendingApproval: { ...pendingApproval } } : {}),
       ...(usageSummary ? { usage: { ...usageSummary } } : {}),
-      ...(notice ? { notice } : {})
+      ...(notice ? { notice } : {}),
+      ...(contextLabel ? { contextLabel } : {}),
+      ...(history.length ? { history: history.map((item) => ({ ...item })) } : {}),
+      ...(messages.length ? { messages: messages.map((item) => ({ ...item })) } : {})
     };
+  }
+
+  async function refreshHistory(): Promise<void> {
+    try {
+      const rows = await listChatSessions({});
+      history = rows
+        .filter((row) => !row.parentSessionId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 30)
+        .map((row) => ({
+          id: row.id,
+          title: row.title || '未命名对话',
+          updatedAt: row.updatedAt
+        }));
+    } catch {
+      // History is best-effort; the current conversation still works.
+    }
   }
 
   async function refreshUsageSummary(sid: string): Promise<void> {
@@ -134,6 +206,7 @@
   }
 
   function publishFull(): Promise<void> {
+    contextLabel = contextLabelFor(currentIceContext());
     const atSeq = nextSeq();
     const patch: IceDeskPatch = {
       epoch,
@@ -262,9 +335,24 @@
   ): IceUiHandler {
     return async (effect: IceUiEffect): Promise<IceUiReceipt> => {
       if (disposed) return { ok: false, message: '窗口已关闭' };
+      if (effect.type === 'request_authorization') {
+        return waitForApproval(effect, signal, turn);
+      }
+      // Main-window IceHost owns navigation, page actions and the reader chat controls.
+      const mainHandler = getIceUiHandler();
+      if (mainHandler) {
+        try {
+          return await mainHandler(effect, signal);
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error && error.message.trim()
+              ? error.message
+              : '主窗口界面操作未完成'
+          };
+        }
+      }
       switch (effect.type) {
-        case 'request_authorization':
-          return waitForApproval(effect, signal, turn);
         case 'toast':
           return { ok: true };
         case 'open_panel':
@@ -284,11 +372,11 @@
     };
   }
 
-  async function createDeskSession(): Promise<ChatSession> {
+  async function createDeskSession(context: IcePageContext): Promise<ChatSession> {
     const input: DeskSessionInput = {
       title: '新对话',
       origin: 'ice',
-      originContext: DESK_CONTEXT
+      originContext: chatSnapshotFrom(context)
     };
     return createChatSession(input);
   }
@@ -297,7 +385,8 @@
     text: string,
     requestedSessionId: string | undefined,
     turnId: string,
-    attachments: ChatAttachment[] = []
+    attachments: ChatAttachment[] = [],
+    priorMessages?: DeskMessageView[]
   ): Promise<void> {
     if (sending) return;
     sending = true;
@@ -309,11 +398,21 @@
     pendingApproval = undefined;
     approvalIdentity = null;
     approvalResolver = null;
+    const pageContext = currentIceContext();
+    const contextSnapshot = chatSnapshotFrom(pageContext);
 
     try {
-      const sid = requestedSessionId || (await createDeskSession()).id;
+      const sid = requestedSessionId || (await createDeskSession(pageContext)).id;
       sessionId = sid;
       if (!sessionTitle) sessionTitle = '新对话';
+      if (priorMessages) {
+        messages = priorMessages.map((item) => ({ ...item }));
+      } else if (requestedSessionId) {
+        const prior = await listChatMessages(sid).catch(() => []);
+        messages = toMessageViews(prior);
+      } else {
+        messages = [];
+      }
       activeTurn = {
         sessionId: sid,
         turnId,
@@ -334,10 +433,10 @@
         sourceMode: 'chat',
         signal: controller.signal,
         turnId,
-        contextSnapshot: DESK_CONTEXT,
+        contextSnapshot,
         ...(attachments.length ? { attachments } : {}),
         ice: {
-          context: { page: 'ice', route: '#/ice', title: 'Ice' },
+          context: pageContext,
           ui: makeUiHandler(turnRef, controller.signal),
           onEvent: (event) => {
             if (disposed || controller.signal.aborted) return;
@@ -435,6 +534,7 @@
       const stored = await getChatSession(sid).catch(() => undefined);
       if (stored?.title) sessionTitle = stored.title;
       await refreshUsageSummary(sid);
+      await refreshHistory();
       if (!disposed) await publishFull();
     } catch (error) {
       if (disposed) return;
@@ -513,6 +613,7 @@
         panelOpen = true;
         surface = 'float';
         notice = undefined;
+        await refreshHistory();
         await publishFull();
         break;
       case 'close_panel':
@@ -526,6 +627,7 @@
         sessionId = undefined;
         sessionTitle = undefined;
         activeTurn = undefined;
+        messages = [];
         pendingApproval = undefined;
         approvalIdentity = null;
         notice = undefined;
@@ -546,6 +648,9 @@
         approvalIdentity = null;
         notice = undefined;
         lastAttachments = [];
+        const rows = await listChatMessages(stored.id).catch(() => []);
+        if (disposed) return;
+        messages = toMessageViews(rows);
         await refreshUsageSummary(stored.id);
         motion = 'idle';
         await publishFull();
@@ -584,7 +689,7 @@
         if (!isCurrentTurn(intent.sessionId, intent.turnId) || !activeTurn) return;
         if (activeTurn.phase !== 'stopped' && activeTurn.phase !== 'error') return;
         const text = activeTurn.userText;
-        void runTurn(text, intent.sessionId, intent.turnId, lastAttachments.slice());
+        void runTurn(text, intent.sessionId, intent.turnId, lastAttachments.slice(), messages);
         break;
       }
       case 'resolve_approval': {
@@ -617,6 +722,15 @@
     void publishFull();
   }
 
+  let contextPublishTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleContextPublish() {
+    if (disposed || contextPublishTimer) return;
+    contextPublishTimer = setTimeout(() => {
+      contextPublishTimer = null;
+      if (!disposed) void publishFull();
+    }, 120);
+  }
+
   onMount(() => {
     let active = true;
     const cleanups: Array<() => void> = [];
@@ -630,7 +744,10 @@
           return;
         }
         cleanups.push(off);
-        await publishFull();
+        window.addEventListener('ice-page-context-changed', scheduleContextPublish);
+        cleanups.push(() => window.removeEventListener('ice-page-context-changed', scheduleContextPublish));
+        await refreshHistory();
+        if (active) await publishFull();
       })().catch((error) => {
         if (active) console.warn('[ice-desk] 初始化失败', error);
       });
@@ -640,6 +757,8 @@
       disposed = true;
       if (textPatchTimer) clearTimeout(textPatchTimer);
       textPatchTimer = null;
+      if (contextPublishTimer) clearTimeout(contextPublishTimer);
+      contextPublishTimer = null;
       if (approvalResolver) {
         const finish = approvalResolver;
         approvalResolver = null;

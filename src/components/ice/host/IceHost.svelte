@@ -23,6 +23,7 @@
     setIcePageContext,
     setIceUiHandler,
     type IcePageContext,
+    type IcePageControl,
     type IceUiEffect,
     type IceUiReceipt
   } from '../../../lib';
@@ -40,9 +41,13 @@
   import {
     buildIcePageContext,
     clonePageContext,
+    collectInteractiveControls,
     collectVisibleItemsFromDocument,
+    isElementRendered,
     isElementVisible,
-    readSelectionText
+    readReaderStateFromDocument,
+    readSelectionText,
+    type CollectedControl
   } from './pageContext';
   import { isEnglishCoachRoute, type AppRoute } from './routes';
   import type {
@@ -132,6 +137,13 @@
   // ---- context state -------------------------------------------------------------------------
   let selectionText = $state<string | undefined>(undefined);
   let visibleItems = $state<string[]>([]);
+  let readerArticleTitle = $state<string | undefined>(undefined);
+  let readerPageNumber = $state<number | undefined>(undefined);
+  let readerPageCount = $state<number | undefined>(undefined);
+  let pageControls = $state<IcePageControl[]>([]);
+  const controlIds = new WeakMap<Element, string>();
+  let controlSeq = 0;
+  let controlEntries = new Map<string, CollectedControl>();
   let contextTick = $state(0);
 
   // ---- authorization state -------------------------------------------------------------------
@@ -186,6 +198,40 @@
     if (route.name === 'reading' || route.name === 'library') {
       Object.assign(map, readingHomeActions());
     }
+    if (route.name === 'read') {
+      const runReaderChat = async (action: 'open' | 'focus'): Promise<IceActionOutcome> => {
+        if (typeof window === 'undefined') return { ok: false, visible: false, message: '当前环境不支持' };
+        window.dispatchEvent(new CustomEvent('ice-reader-chat-command', { detail: { action } }));
+        if (action === 'open') {
+          const ready = await waitForDomCondition(
+            () => Boolean(document.querySelector('#reader-chat-input') || document.querySelector('.chat-panel')),
+            1500
+          );
+          return ready
+            ? { ok: true, visible: true }
+            : { ok: false, visible: false, message: '边读边问未打开' };
+        }
+        const ready = await waitForDomCondition(() => {
+          const input = document.querySelector<HTMLTextAreaElement>('#reader-chat-input');
+          return Boolean(input && isElementVisible(input));
+        }, 1800);
+        const input = document.querySelector<HTMLTextAreaElement>('#reader-chat-input');
+        if (!ready || !input) return { ok: false, visible: false, message: '边读边问输入框不可见' };
+        input.focus();
+        return { ok: true, visible: isElementVisible(input) };
+      };
+      map.open_reader_chat = {
+        label: '展开边读边问',
+        run: () => runReaderChat('open'),
+        resolve: () => document.querySelector('.chat-panel')
+      };
+      map.focus_reader_chat = {
+        label: '在边读边问输入框提问',
+        run: () => runReaderChat('focus'),
+        focus: () => runReaderChat('focus'),
+        resolve: () => document.querySelector('#reader-chat-input')
+      };
+    }
     if (actions) Object.assign(map, actions);
     if (hasCompanionToggle() && !map.open_companion) {
       map.open_companion = {
@@ -204,7 +250,108 @@
         run: (_params, signal) => openPanelForAction(signal)
       };
     }
+    for (const [target, item] of controlEntries) {
+      map[target] = {
+        label: item.label,
+        resolve: () => (item.element.isConnected ? item.element : null),
+        run: () => runControlClick(item)
+      };
+    }
     return map;
+  }
+
+  function routeKey(value: AppRoute): string {
+    return JSON.stringify(value);
+  }
+
+  function settleAfterClick(el: Element, beforeHash: string, beforeRouteKey: string): Promise<void> {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const check = () => {
+        const elapsed = Date.now() - started;
+        const routeChanged = routeKey(route) !== beforeRouteKey;
+        if (routeChanged && elapsed >= 120) {
+          resolve();
+          return;
+        }
+        const hashChanged = typeof window !== 'undefined' && window.location.hash !== beforeHash;
+        if (!el.isConnected) {
+          resolve();
+          return;
+        }
+        if (hashChanged) {
+          // Wait for the lazy route commit so the receipt reflects the new page's controls.
+          if (elapsed >= 4500) {
+            resolve();
+            return;
+          }
+          setTimeout(check, 16);
+          return;
+        }
+        if (elapsed >= 60) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 16);
+      };
+      setTimeout(check, 0);
+    });
+  }
+
+  async function runControlClick(item: CollectedControl): Promise<IceActionOutcome> {
+    const el = item.element;
+    if (!isElementRendered(el)) {
+      return { ok: false, visible: false, message: '目标不可见' };
+    }
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') {
+      return { ok: false, visible: true, message: '目标已禁用' };
+    }
+    const clickable = el as HTMLElement;
+    if (typeof clickable.click !== 'function') {
+      return { ok: false, visible: false, message: '目标不支持点击' };
+    }
+    if (!isElementVisible(el)) {
+      try {
+        clickable.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+      } catch {
+        // Best-effort scroll for offscreen controls.
+      }
+    }
+    const beforeHash = typeof window !== 'undefined' ? window.location.hash : '';
+    const beforeRouteKey = routeKey(route);
+    clickable.click();
+    await settleAfterClick(el, beforeHash, beforeRouteKey);
+    return { ok: true, visible: true };
+  }
+
+  function refreshControls(doc: Document | undefined) {
+    if (!doc) {
+      controlEntries = new Map();
+      pageControls = [];
+      return;
+    }
+    const raw = collectInteractiveControls(doc);
+    const nextEntries = new Map<string, CollectedControl>();
+    const nextControls: IcePageControl[] = [];
+    for (const item of raw) {
+      let target = controlIds.get(item.element);
+      if (!target) {
+        target = `ctl${++controlSeq}`;
+        controlIds.set(item.element, target);
+      }
+      nextEntries.set(target, item);
+      nextControls.push({
+        target,
+        label: item.label,
+        role: item.role,
+        ...(item.state ? { state: item.state } : {}),
+        ...(item.hint ? { hint: item.hint } : {}),
+        ...(item.disabled ? { disabled: true } : {}),
+        ...(item.options?.length ? { options: [...item.options] } : {})
+      });
+    }
+    controlEntries = nextEntries;
+    pageControls = nextControls;
   }
 
   function sampleDom() {
@@ -214,6 +361,11 @@
         const doc = typeof document !== 'undefined' ? document : undefined;
         selectionText = readSelectionText(doc);
         visibleItems = collectVisibleItemsFromDocument(doc);
+        const readerState = readReaderStateFromDocument(doc);
+        readerArticleTitle = readerState.articleTitle;
+        readerPageNumber = readerState.pageNumber;
+        readerPageCount = readerState.pageCount;
+        refreshControls(doc);
       } catch {
         // DOM sampling is best-effort; keep the previous snapshot.
       }
@@ -228,7 +380,11 @@
         selection: selectionText,
         visibleItems,
         pending: authRequest ? `等待确认：${authRequest.title}` : pending,
-        availablePageActions: Object.keys(currentActions())
+        availablePageActions: Object.keys(currentActions()),
+        articleTitle: readerArticleTitle,
+        pageNumber: readerPageNumber,
+        pageCount: readerPageCount,
+        controls: pageControls
       })
     );
   }
@@ -253,6 +409,8 @@
         return '等待确认';
       case 'open_panel':
         return '打开面板';
+      case 'fill':
+        return '填写内容';
       case 'focus':
         return '定位目标';
       case 'highlight':
@@ -497,7 +655,7 @@
       if (typeof fn === 'function') return await fn(params, signal);
       const el = action.resolve?.() ?? null;
       if (!el) return { ok: false, visible: false, message: '未找到目标' };
-      return performElementEffect(type, el, typeof document !== 'undefined' ? document : undefined);
+      return performElementEffect(type, el, typeof document !== 'undefined' ? document : undefined, params);
     },
     toast(message: string) {
       const id = ++toastSeq;
@@ -570,7 +728,15 @@
     void authRequest;
     void selectionText;
     void visibleItems;
-    setIcePageContext(buildContext());
+    void readerArticleTitle;
+    void readerPageNumber;
+    void readerPageCount;
+    void pageControls;
+    const context = buildContext();
+    setIcePageContext(context);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ice-page-context-changed', { detail: context }));
+    }
   });
 
   $effect(() => {
@@ -596,6 +762,7 @@
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
     let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+    let domTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleSelection = () => {
       if (selectionTimer) return;
       selectionTimer = setTimeout(() => {
@@ -610,20 +777,56 @@
         sampleDom();
       }, 180);
     };
+    const scheduleDom = () => {
+      if (domTimer) return;
+      domTimer = setTimeout(() => {
+        domTimer = null;
+        sampleDom();
+      }, 160);
+    };
+    const onReaderContext = () => sampleDom();
     const onResize = () => {
       const nextTop = clampIceOrbTop(orbPos.top, window.innerHeight, ICE_ORB_SIZE);
       if (nextTop !== orbPos.top) orbPos = { ...orbPos, top: nextTop };
       scheduleScroll();
     };
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      observer = new MutationObserver(scheduleDom);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [
+          'class',
+          'style',
+          'hidden',
+          'disabled',
+          'aria-label',
+          'aria-selected',
+          'aria-expanded',
+          'aria-pressed',
+          'aria-checked',
+          'aria-disabled',
+          'aria-hidden',
+          'title',
+          'placeholder'
+        ]
+      });
+    }
     document.addEventListener('selectionchange', scheduleSelection);
     window.addEventListener('scroll', scheduleScroll, true);
     window.addEventListener('resize', onResize);
+    window.addEventListener('ice-reader-context', onReaderContext);
     return () => {
+      observer?.disconnect();
       document.removeEventListener('selectionchange', scheduleSelection);
       window.removeEventListener('scroll', scheduleScroll, true);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('ice-reader-context', onReaderContext);
       if (selectionTimer) clearTimeout(selectionTimer);
       if (scrollTimer) clearTimeout(scrollTimer);
+      if (domTimer) clearTimeout(domTimer);
     };
   });
 
@@ -694,6 +897,7 @@
           lessonId={panelContext.lessonId}
           examPlanId={panelContext.examPlanId}
           articleId={panelContext.articleId}
+          page={panelContext.pageNumber}
           selection={panelContext.selection}
           {avatarVisual}
           allowImages={true}

@@ -1315,6 +1315,42 @@
     })
   );
 
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onChatCommand = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action !== 'open' && action !== 'focus') return;
+      if (isNarrow) mobileDrawer = 'chat';
+      else setRightOpen(true);
+      void loadChatPanel();
+      if (action === 'focus') {
+        const started = Date.now();
+        const tryFocus = () => {
+          const input = document.querySelector<HTMLTextAreaElement>('#reader-chat-input');
+          if (input) {
+            input.focus();
+            return;
+          }
+          if (Date.now() - started < 1600) setTimeout(tryFocus, 30);
+        };
+        setTimeout(tryFocus, 30);
+      }
+    };
+    window.addEventListener('ice-reader-chat-command', onChatCommand);
+    return () => window.removeEventListener('ice-reader-chat-command', onChatCommand);
+  });
+
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const title = article?.title ?? '';
+    const page = currentPage;
+    const count = pageCount;
+    void title;
+    void page;
+    void count;
+    window.dispatchEvent(new Event('ice-reader-context'));
+  });
+
   function toggleNav() {
     if (isNarrow) {
       mobileDrawer = mobileDrawer === 'nav' ? 'none' : 'nav';
@@ -4133,6 +4169,9 @@
   class:immersive={focusMode}
   class:folded={floatingFolded}
   class:chrome-dormant={chromeDormant && !focusMode}
+  data-ice-article-title={article?.title ?? undefined}
+  data-ice-page={article ? currentPage : undefined}
+  data-ice-page-count={article ? pageCount : undefined}
   style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}
   onwheel={handleReaderWheel}
   ontouchstart={handleTextTouchStart}
@@ -4175,7 +4214,7 @@
       {/if}
     </div>
     {#if isNarrow ? mobileDrawer === 'none' : !rightOpen}
-      <button class="chat-edge" class:hint={edgeHint} aria-label="展开边读边问" onclick={toggleChat}>
+      <button class="chat-edge" class:hint={edgeHint} data-ice-reader-chat-toggle aria-label="展开边读边问" onclick={toggleChat}>
         <span class="edge-slide"><span class="edge-glass" use:liquid={EDGE_GLASS}>问</span></span>
       </button>
       {#if edgeHint}
@@ -4282,6 +4321,7 @@
           aria-pressed={isNarrow ? mobileDrawer === 'chat' : rightOpen}
           aria-label="边读边问 AI"
           title="边读边问 AI（Ctrl + J）"
+          data-ice-reader-chat-toggle
           onclick={toggleChat}
         >
           <Icon name="panel-right" size={16} />

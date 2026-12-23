@@ -1,7 +1,7 @@
 // Shared types for the root-level Ice host (Z2). No Svelte or core imports here so the effect
 // executor and action registry stay directly unit-testable.
 
-export type IceDomEffectType = 'focus' | 'highlight' | 'scroll' | 'open_panel';
+export type IceDomEffectType = 'focus' | 'highlight' | 'scroll' | 'open_panel' | 'fill';
 
 export interface IceActionOutcome {
   ok: boolean;
@@ -28,6 +28,10 @@ export interface IcePageAction {
     signal?: AbortSignal
   ) => IceActionOutcome | Promise<IceActionOutcome>;
   highlight?: (
+    params?: Record<string, unknown>,
+    signal?: AbortSignal
+  ) => IceActionOutcome | Promise<IceActionOutcome>;
+  fill?: (
     params?: Record<string, unknown>,
     signal?: AbortSignal
   ) => IceActionOutcome | Promise<IceActionOutcome>;

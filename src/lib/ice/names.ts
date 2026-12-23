@@ -111,6 +111,8 @@ export const ICE_CAPABILITY_NAMES = [
   'ui.highlight',
   'ui.scroll',
   'ui.open_panel',
+  'ui.click',
+  'ui.fill',
   'nav.open_reading',
   'ice.current_input',
   'ui.toast',

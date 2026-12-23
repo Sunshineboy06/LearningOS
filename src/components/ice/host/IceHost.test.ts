@@ -105,6 +105,113 @@ afterEach(() => {
 });
 
 describe('root Ice host', () => {
+  it('publishes the reader title and page so Ice knows the reading state', async () => {
+    mountHost({ initialRoute: { name: 'read', id: 'a1', tab: 'chat' } });
+    await settle();
+    expect(getIcePageContext()).toMatchObject({
+      page: 'reader',
+      route: '#/read/a1',
+      articleId: 'a1',
+      articleTitle: '高等数学',
+      pageNumber: 3,
+      pageCount: 12
+    });
+    expect(getIcePageContext().availablePageActions).toEqual(
+      expect.arrayContaining(['open_reader_chat', 'focus_reader_chat'])
+    );
+  });
+
+  it('focuses the reader chat composer through a declared reader action', async () => {
+    const host = mountHost({ initialRoute: { name: 'read', id: 'a1' } });
+    await settle();
+    const onCommand = (event: Event) => {
+      if ((event as CustomEvent<{ action?: string }>).detail?.action !== 'focus') return;
+      const input = document.createElement('textarea');
+      input.id = 'reader-chat-input';
+      document.body.appendChild(input);
+    };
+    window.addEventListener('ice-reader-chat-command', onCommand);
+    try {
+      const receipt = await host.getHandler()({
+        type: 'focus',
+        target: 'focus_reader_chat',
+        stepLabel: '聚焦边读边问'
+      });
+      expect(receipt).toMatchObject({ ok: true, visible: true });
+      expect(document.activeElement?.id).toBe('reader-chat-input');
+    } finally {
+      window.removeEventListener('ice-reader-chat-command', onCommand);
+    }
+  });
+
+  it('lets Ice discover and operate every visible page control, including new dialogs', async () => {
+    const host = mountHost({ initialRoute: { name: 'today' } });
+    await settle();
+    const main = document.querySelector('.main-area')!;
+    const openButton = document.createElement('button');
+    openButton.type = 'button';
+    openButton.textContent = '打开导入';
+    let clicks = 0;
+    openButton.addEventListener('click', () => {
+      clicks += 1;
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.textContent = '确认导入';
+      confirm.addEventListener('click', () => confirm.setAttribute('data-clicked', '1'));
+      dialog.appendChild(confirm);
+      document.body.appendChild(dialog);
+    });
+    main.appendChild(openButton);
+    const search = document.createElement('input');
+    search.setAttribute('aria-label', '搜索资料');
+    main.appendChild(search);
+
+    await vi.waitFor(
+      () => {
+        flushSync();
+        expect(getIcePageContext().controls?.some((control) => control.label === '打开导入')).toBe(true);
+      },
+      { timeout: 1500 }
+    );
+    const context = getIcePageContext();
+    const openControl = context.controls!.find((control) => control.label === '打开导入')!;
+    const searchControl = context.controls!.find((control) => control.label === '搜索资料')!;
+    expect(context.availablePageActions).toEqual(
+      expect.arrayContaining([openControl.target, searchControl.target])
+    );
+    expect(searchControl).toMatchObject({ role: 'input', label: '搜索资料' });
+
+    const opened = await host.getHandler()({
+      type: 'open_panel',
+      target: openControl.target,
+      stepLabel: '打开导入'
+    });
+    expect(opened.ok).toBe(true);
+    expect(clicks).toBe(1);
+    const confirmControl = opened.context?.controls?.find((control) => control.label === '确认导入');
+    expect(confirmControl).toBeTruthy();
+    expect(opened.context?.availablePageActions).toContain(confirmControl!.target);
+
+    const confirmed = await host.getHandler()({
+      type: 'open_panel',
+      target: confirmControl!.target,
+      stepLabel: '确认导入'
+    });
+    expect(confirmed.ok).toBe(true);
+    expect(document.querySelector('[data-clicked="1"]')).toBeTruthy();
+
+    const filled = await host.getHandler()({
+      type: 'fill',
+      target: searchControl.target,
+      params: { target: searchControl.target, text: '高等数学' },
+      stepLabel: '搜索资料'
+    });
+    expect(filled.ok).toBe(true);
+    expect(search.value).toBe('高等数学');
+  });
+
   it('mounts a liquid-glass orb and publishes the reading page context', async () => {
     const host = mountHost({ initialRoute: { name: 'reading', tab: 'shelf' } });
     await settle();

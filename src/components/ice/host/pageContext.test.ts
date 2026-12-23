@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildIcePageContext,
   clonePageContext,
+  collectInteractiveControls,
   collectVisibleItems,
+  isElementRendered,
   isElementVisible,
   MAX_SELECTION_LENGTH,
   normalizeSelection,
+  readReaderStateFromDocument,
   readSelectionText,
   sanitizePageActions,
   sanitizeVisibleItems
@@ -117,16 +120,65 @@ describe('buildIcePageContext', () => {
 
   it('clonePageContext returns a plain snapshot', () => {
     const context = buildIcePageContext({
-      route: { name: 'lesson', id: 'l1' },
+      route: { name: 'read', id: 'a1', tab: 'chat' },
+      articleTitle: '高等数学',
+      pageNumber: 3,
+      pageCount: 12,
       visibleItems: ['A'],
       availablePageActions: ['open_companion']
     });
     const clone = clonePageContext(context);
     expect(clone).toEqual(context);
+    expect(clone).toMatchObject({ articleTitle: '高等数学', pageNumber: 3, pageCount: 12 });
     clone.visibleItems?.push('B');
     clone.availablePageActions?.push('x');
     expect(context.visibleItems).toEqual(['A']);
     expect(context.availablePageActions).toEqual(['open_companion']);
+  });
+
+  it('only carries reading state on the reader route and omits empty values', () => {
+    expect(
+      buildIcePageContext({
+        route: { name: 'reading', tab: 'shelf' },
+        articleTitle: '高等数学',
+        pageNumber: 3
+      })
+    ).not.toHaveProperty('articleTitle');
+    expect(
+      buildIcePageContext({ route: { name: 'read', id: 'a1' }, articleTitle: '   ', pageNumber: 0 })
+    ).not.toHaveProperty('articleTitle');
+  });
+
+  it('reads the visible reader title and page from DOM attributes', () => {
+    document.body.innerHTML = `
+      <div class="reader-page" data-ice-article-title="《人民日报》每日电子报" data-ice-page="4" data-ice-page-count="20">
+        <h1>人民日报</h1>
+      </div>
+    `;
+    expect(readReaderStateFromDocument()).toEqual({
+      articleTitle: '《人民日报》每日电子报',
+      pageNumber: 4,
+      pageCount: 20
+    });
+    document.body.innerHTML = '';
+    expect(readReaderStateFromDocument()).toEqual({});
+  });
+
+  it('keeps generic controls in snapshots and clones them deeply', () => {
+    const context = buildIcePageContext({
+      route: { name: 'today' },
+      controls: [
+        { target: 'ctl1', label: '新建笔记', role: 'button' },
+        { target: 'ctl2', label: '排序', role: 'select', state: '当前：最新', options: ['最新', '最早'] }
+      ]
+    });
+    expect(context.controls).toEqual([
+      { target: 'ctl1', label: '新建笔记', role: 'button' },
+      { target: 'ctl2', label: '排序', role: 'select', state: '当前：最新', options: ['最新', '最早'] }
+    ]);
+    const clone = clonePageContext(context);
+    clone.controls![1].options!.push('最热');
+    expect(context.controls![1].options).toEqual(['最新', '最早']);
   });
 });
 
@@ -153,6 +205,51 @@ describe('DOM context helpers', () => {
     expect(isElementVisible(root.querySelector('p'))).toBe(false);
     expect(isElementVisible(document.createElement('div'))).toBe(false);
     expect(isElementVisible(null)).toBe(false);
+    expect(isElementRendered(root.querySelector('h2'))).toBe(false);
+    expect(isElementRendered(h1)).toBe(true);
+  });
+
+  it('discovers every visible interactive control with labels and states', () => {
+    document.body.innerHTML = `
+      <div class="main-area">
+        <button type="button">新建笔记</button>
+        <button type="button" aria-pressed="true" title="切换专注">专注</button>
+        <button type="button" role="tab" aria-selected="false">书架</button>
+        <label for="q">搜索课程</label><input id="q" placeholder="输入关键词" />
+        <select aria-label="排序"><option value="new" selected>最新</option><option value="old">最早</option></select>
+        <input type="checkbox" aria-label="仅看收藏" checked />
+        <button type="button" disabled>删除</button>
+        <div style="display: none"><button type="button">隐藏按钮</button></div>
+      </div>
+      <div data-ice-host><button type="button">Ice 内部</button></div>
+      <section class="companion"><button type="button">伴学内部</button></section>
+      <dialog open><button type="button">确认导入</button></dialog>
+    `;
+    const controls = collectInteractiveControls(document);
+    const byLabel = new Map(controls.map((control) => [control.label, control]));
+    expect([...byLabel.keys()]).toEqual(expect.arrayContaining([
+      '新建笔记',
+      '切换专注',
+      '书架',
+      '搜索课程',
+      '排序',
+      '仅看收藏',
+      '删除',
+      '确认导入'
+    ]));
+    expect(byLabel.get('切换专注')).toMatchObject({ role: 'button', state: '已按下' });
+    expect(byLabel.get('书架')).toMatchObject({ role: 'tab', state: '未选中' });
+    expect(byLabel.get('搜索课程')).toMatchObject({ role: 'input', hint: '输入关键词' });
+    expect(byLabel.get('排序')).toMatchObject({
+      role: 'select',
+      state: '当前：最新',
+      options: ['最新', '最早']
+    });
+    expect(byLabel.get('仅看收藏')).toMatchObject({ role: 'checkbox', state: '已勾选' });
+    expect(byLabel.get('删除')).toMatchObject({ role: 'button', state: '已禁用', disabled: true });
+    expect(byLabel.has('隐藏按钮')).toBe(false);
+    expect(byLabel.has('Ice 内部')).toBe(false);
+    expect(byLabel.has('伴学内部')).toBe(false);
   });
 
   it('reads a real DOM selection and ignores empty selections', () => {

@@ -79,6 +79,20 @@ it('rejects URLs, unknown fields, unavailable operations and wrong route receipt
   expect(ui).not.toHaveBeenCalled();
   expect(await lib.executeIceTool({ name: 'nav.open_review', args: {} }, { ui })).toMatchObject({ code: 'effect_failed' });
 });
+it('routes ui.click and ui.fill to declared page controls', async () => {
+  const pageContext: lib.IcePageContext = {
+    page: 'today',
+    title: '今天',
+    route: '#/',
+    availablePageActions: ['ctl1', 'ctl2']
+  };
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, visible: true, context: pageContext }));
+  expect((await lib.executeIceTool({ name: 'ui.click', args: { target: 'ctl1' } }, { context: pageContext, ui })).ok).toBe(true);
+  expect(ui.mock.calls[0][0]).toMatchObject({ type: 'open_panel', target: 'ctl1' });
+  expect((await lib.executeIceTool({ name: 'ui.fill', args: { target: 'ctl2', text: '高数' } }, { context: pageContext, ui })).ok).toBe(true);
+  expect(ui.mock.calls[1][0]).toMatchObject({ type: 'fill', target: 'ctl2', params: { target: 'ctl2', text: '高数' } });
+  expect(await lib.executeIceTool({ name: 'ui.click', args: { target: 'missing' } }, { context: pageContext, ui })).toMatchObject({ code: 'not_found' });
+});
 it('aborts before the first request and does not replay a repeated write', async () => {
   const stop = new AbortController();
   stop.abort();

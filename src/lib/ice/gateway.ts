@@ -68,8 +68,27 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (name === 'ice.list_capabilities') return success(listIceCapabilities());
   if (name === 'ice.search_capabilities') return success(listIceCapabilities().filter(c => (c.name + c.description).toLowerCase().includes(a.query.toLowerCase())));
   if (name.startsWith('ui.')) {
-    if (name !== 'ui.toast' && (!identifier(a.target) || !page.availablePageActions?.includes(a.target))) return missing();
-    return effectResult({ type: name.slice(3) as IceUiEffect['type'], target: a.target, params: args, stepLabel: label, waitFor: a.target ? 'target_visible' : 'none' }, opts);
+    if (name === 'ui.toast') {
+      return effectResult({ type: 'toast', params: args, stepLabel: label, waitFor: 'none' }, opts);
+    }
+    const effectTypes: Record<string, IceUiEffect['type']> = {
+      'ui.focus': 'focus',
+      'ui.highlight': 'highlight',
+      'ui.scroll': 'scroll',
+      'ui.open_panel': 'open_panel',
+      'ui.click': 'open_panel',
+      'ui.fill': 'fill'
+    };
+    const effectType = effectTypes[name];
+    if (!effectType) return fail('not_supported', '当前没有这个界面动作');
+    if (!identifier(a.target) || !page.availablePageActions?.includes(a.target)) return missing();
+    return effectResult({
+      type: effectType,
+      target: a.target,
+      params: args,
+      stepLabel: label,
+      waitFor: 'target_visible'
+    }, opts);
   }
   if (name === 'notes.save_web_excerpt') {
     const excerpt = opts.webExcerpt && { ...opts.webExcerpt };

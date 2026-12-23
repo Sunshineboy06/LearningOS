@@ -117,4 +117,52 @@ describe('IcePanelWindow', () => {
     });
     expect(document.querySelector('.panel-file-chip')).toBeNull();
   });
+
+  it('shows the current reading context, opens history and loads a stored conversation', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      contextLabel: '正在阅读《高等数学》· 第 3 / 12 页',
+      history: [
+        { id: 's1', title: '当前阅读对话', updatedAt: 1000 },
+        { id: 's2', title: '上一次复习', updatedAt: 2000 }
+      ]
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    expect(document.querySelector('[data-ice-desk-context]')?.textContent).toContain('正在阅读《高等数学》· 第 3 / 12 页');
+
+    const historyButton = document.querySelector<HTMLButtonElement>('button[aria-label="历史对话"]')!;
+    expect(historyButton).toBeTruthy();
+    historyButton.click();
+    await settle();
+    expect(document.querySelector('#ice-panel-history')).toBeTruthy();
+    expect(document.body.textContent).toContain('上一次复习');
+
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>('.panel-history-item')).find(
+      (button) => button.textContent?.includes('上一次复习')
+    )!;
+    item.click();
+    await settle();
+    expect(mocks.sent.find((intent) => intent.type === 'select_session')).toEqual({
+      type: 'select_session',
+      sessionId: 's2'
+    });
+  });
+
+  it('renders stored messages when a history conversation is loaded', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      sessionTitle: '上一次复习',
+      activeTurn: undefined,
+      messages: [
+        { id: 'm1', role: 'user', content: '之前的问题', createdAt: 1 },
+        { id: 'm2', role: 'assistant', content: '之前的回答', createdAt: 2 }
+      ]
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    expect(document.body.textContent).toContain('之前的问题');
+    expect(document.body.textContent).toContain('之前的回答');
+    expect(document.querySelector('.panel-welcome')).toBeNull();
+  });
 });

@@ -591,6 +591,7 @@ export async function executeIceEffect(
       case 'highlight':
       case 'scroll':
       case 'open_panel':
+      case 'fill':
         return await runDomEffect(effect, adapter, signal);
       case 'toast':
         return runToast(effect, adapter);

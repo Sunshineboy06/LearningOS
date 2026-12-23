@@ -1,11 +1,12 @@
 // IcePageContext collector helpers. Pure functions (plus DOM readers that degrade gracefully
 // when there is no layout engine) so context collection is deterministic and testable.
 
-import type { IcePageContext } from '../../../lib';
+import type { IcePageContext, IcePageControl } from '../../../lib';
 import { appRouteToHash, icePageForRoute, titleForAppRoute, type AppRoute } from './routes';
 
 export const MAX_SELECTION_LENGTH = 400;
 export const MAX_VISIBLE_ITEMS = 12;
+export const MAX_PAGE_CONTROLS = 200;
 
 function compact(value: string, max: number): string {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -51,6 +52,104 @@ export interface BuildPageContextInput {
   visibleItems?: string[];
   pending?: string;
   availablePageActions?: string[];
+  articleTitle?: string;
+  pageNumber?: number;
+  pageCount?: number;
+  controls?: IcePageControl[];
+}
+
+const CONTROL_SELECTOR = [
+  'button',
+  'a[href]',
+  'summary',
+  'input:not([type="hidden"])',
+  'textarea',
+  'select',
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="link"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="switch"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '[contenteditable="plaintext-only"]',
+  '[data-ice-control]'
+].join(', ');
+
+export interface CollectedControl {
+  element: Element;
+  label: string;
+  role: string;
+  state?: string;
+  hint?: string;
+  disabled?: boolean;
+  options?: string[];
+}
+
+function sanitizePageControls(controls: IcePageControl[] | undefined): IcePageControl[] {
+  if (!Array.isArray(controls)) return [];
+  const out: IcePageControl[] = [];
+  for (const raw of controls) {
+    if (!raw || typeof raw !== 'object') continue;
+    const target = typeof raw.target === 'string' ? raw.target.trim().slice(0, 160) : '';
+    const label = typeof raw.label === 'string' ? compact(raw.label, 120) : '';
+    const role = typeof raw.role === 'string' ? compact(raw.role, 24) || 'control' : 'control';
+    if (!target || !label) continue;
+    const control: IcePageControl = { target, label, role };
+    if (typeof raw.state === 'string' && raw.state.trim()) control.state = compact(raw.state, 160);
+    if (typeof raw.hint === 'string' && raw.hint.trim()) control.hint = compact(raw.hint, 120);
+    if (raw.disabled === true) control.disabled = true;
+    if (Array.isArray(raw.options)) {
+      const options = raw.options
+        .filter((v): v is string => typeof v === 'string' && Boolean(v.trim()))
+        .slice(0, 24)
+        .map((v) => compact(v, 60));
+      if (options.length) control.options = options;
+    }
+    out.push(control);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+export interface ReaderStateSnapshot {
+  articleTitle?: string;
+  pageNumber?: number;
+  pageCount?: number;
+}
+
+function positiveInt(raw: string | null | undefined): number | undefined {
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
+}
+
+/** Read the reader's visible article and page state from the page DOM. */
+export function readReaderStateFromDocument(
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined
+): ReaderStateSnapshot {
+  if (!doc) return {};
+  try {
+    const root = doc.querySelector('.reader-page');
+    if (!root) return {};
+    const title = compact(root.getAttribute('data-ice-article-title') ?? '', 160);
+    const pageNumber = positiveInt(root.getAttribute('data-ice-page'));
+    const pageCount = positiveInt(root.getAttribute('data-ice-page-count'));
+    return {
+      ...(title ? { articleTitle: title } : {}),
+      ...(pageNumber ? { pageNumber } : {}),
+      ...(pageCount ? { pageCount } : {})
+    };
+  } catch {
+    return {};
+  }
+}
+
+function sanitizeArticleTitle(value: string | undefined): string {
+  return typeof value === 'string' ? compact(value, 160) : '';
 }
 
 /** Build the structured IcePageContext for the current app route and UI state. */
@@ -115,6 +214,20 @@ export function buildIcePageContext(input: BuildPageContextInput): IcePageContex
   const actions = sanitizePageActions(input.availablePageActions);
   if (actions.length > 0) context.availablePageActions = actions;
 
+  const controls = sanitizePageControls(input.controls);
+  if (controls.length > 0) context.controls = controls;
+
+  if (route.name === 'read') {
+    const articleTitle = sanitizeArticleTitle(input.articleTitle);
+    if (articleTitle) context.articleTitle = articleTitle;
+    if (typeof input.pageNumber === 'number' && Number.isFinite(input.pageNumber) && input.pageNumber > 0) {
+      context.pageNumber = Math.floor(input.pageNumber);
+    }
+    if (typeof input.pageCount === 'number' && Number.isFinite(input.pageCount) && input.pageCount > 0) {
+      context.pageCount = Math.floor(input.pageCount);
+    }
+  }
+
   return context;
 }
 
@@ -140,8 +253,8 @@ function inlineStyleHidden(el: Element): boolean {
   return false;
 }
 
-/** True when the element is attached, not explicitly hidden and inside the viewport (when layout exists). */
-export function isElementVisible(el: Element | null | undefined): boolean {
+/** True when the element is attached and not hidden by ancestors or its own styles. */
+export function isElementRendered(el: Element | null | undefined): boolean {
   if (!el || !(el instanceof Element) || !el.isConnected) return false;
   let node: Element | null = el;
   for (let depth = 0; depth < 32 && node; depth++, node = node.parentElement) {
@@ -158,14 +271,20 @@ export function isElementVisible(el: Element | null | undefined): boolean {
   const own = safeStyleOf(el);
   if (own?.opacity === '0') return false;
   if (/opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)/i.test(el.getAttribute('style') ?? '')) return false;
+  return true;
+}
+
+/** True when the element is attached, not explicitly hidden and inside the viewport (when layout exists). */
+export function isElementVisible(el: Element | null | undefined): boolean {
+  if (!isElementRendered(el)) return false;
   let rect: DOMRect | null = null;
   try {
-    rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    rect = typeof el!.getBoundingClientRect === 'function' ? el!.getBoundingClientRect() : null;
   } catch {
     rect = null;
   }
   if (rect && (rect.width > 0 || rect.height > 0)) {
-    const view = el.ownerDocument?.defaultView;
+    const view = el!.ownerDocument?.defaultView;
     const vw = view?.innerWidth ?? 0;
     const vh = view?.innerHeight ?? 0;
     if (vw > 0 && vh > 0) {
@@ -281,6 +400,213 @@ export function collectVisibleItemsFromDocument(
   }
 }
 
+function controlLabel(el: Element, role: string): string {
+  const direct = (name: string, max = 80) => {
+    const value = el.getAttribute(name);
+    return value ? compact(value, max) : '';
+  };
+  const labelled = direct('data-ice-label');
+  if (labelled) return labelled;
+  const labelledBy = el.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    const text = labelledBy
+      .split(/\s+/)
+      .map((id) => el.ownerDocument?.getElementById(id)?.textContent ?? '')
+      .map((part) => compact(part, 80))
+      .filter(Boolean)
+      .join(' ');
+    if (text) return text;
+  }
+  const aria = direct('aria-label');
+  if (aria) return aria;
+
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    const labels = (el as HTMLInputElement & { labels?: ArrayLike<HTMLLabelElement> }).labels;
+    if (labels && labels.length) {
+      for (const label of Array.from(labels)) {
+        const text = compact(label.textContent ?? '', 80);
+        if (text) return text;
+      }
+    }
+    const closestLabel = el.closest('label');
+    const closestText = closestLabel ? compact(closestLabel.textContent ?? '', 80) : '';
+    if (closestText) return closestText;
+    const id = el.getAttribute('id');
+    if (id && el.ownerDocument) {
+      const linked = Array.from(el.ownerDocument.querySelectorAll('label[for]')).find(
+        (label) => label.getAttribute('for') === id
+      );
+      const text = linked ? compact(linked.textContent ?? '', 80) : '';
+      if (text) return text;
+    }
+    const placeholder = direct('placeholder');
+    if (placeholder) return placeholder;
+    if (tag === 'INPUT') {
+      const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+      if (type === 'submit' || type === 'button' || type === 'reset') {
+        const value = direct('value');
+        if (value) return value;
+      }
+    }
+    const name = direct('name');
+    if (name) return name;
+  }
+
+  const title = direct('title');
+  if (title) return title;
+  const submitValue = tag === 'INPUT' ? direct('value') : '';
+  if (submitValue && ['button', 'submit', 'reset'].includes((el.getAttribute('type') ?? '').toLowerCase())) {
+    return submitValue;
+  }
+  const text = compact(el.textContent ?? '', 80);
+  if (text) return text;
+  const imgAlt = el.querySelector('img[alt]')?.getAttribute('alt');
+  if (imgAlt) return compact(imgAlt, 80);
+  const svgTitle = el.querySelector('svg title')?.textContent;
+  if (svgTitle) return compact(svgTitle, 80);
+  const tooltip = direct('data-tooltip') || direct('data-tip');
+  if (tooltip) return tooltip;
+  if (role === 'link') return '链接';
+  if (role === 'button') return '按钮';
+  if (role === 'input' || role === 'textarea' || role === 'searchbox') return '输入框';
+  if (role === 'select') return '下拉选择';
+  return '控件';
+}
+
+function controlRole(el: Element): string {
+  const explicit = compact(el.getAttribute('role') ?? '', 24).toLowerCase();
+  if (explicit) return explicit;
+  const tag = el.tagName;
+  if (tag === 'INPUT') {
+    const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+    if (type === 'checkbox') return 'checkbox';
+    if (type === 'radio') return 'radio';
+    if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button';
+    if (type === 'file') return 'file';
+    if (type === 'search') return 'searchbox';
+    return 'input';
+  }
+  if (tag === 'TEXTAREA') return 'textarea';
+  if (tag === 'SELECT') return 'select';
+  if (tag === 'BUTTON') return 'button';
+  if (tag === 'A') return 'link';
+  if (tag === 'SUMMARY') return 'summary';
+  if (el.getAttribute('contenteditable') !== null) return 'input';
+  return 'control';
+}
+
+function isDisabledControl(el: Element): boolean {
+  return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+}
+
+function ariaBool(el: Element, name: string): string | undefined {
+  const value = el.getAttribute(name);
+  return value === null ? undefined : value;
+}
+
+function controlState(el: Element, role: string): Pick<CollectedControl, 'state' | 'disabled' | 'options'> {
+  const tag = el.tagName;
+  const disabled = isDisabledControl(el);
+  const states: string[] = [];
+  if (disabled) states.push('已禁用');
+
+  if (role === 'checkbox' || role === 'switch') {
+    const checked = (el as HTMLInputElement).checked === true || el.getAttribute('aria-checked') === 'true' || el.hasAttribute('checked');
+    states.push(checked ? '已勾选' : '未勾选');
+  } else if (role === 'radio') {
+    const checked = (el as HTMLInputElement).checked === true || el.getAttribute('aria-checked') === 'true' || el.hasAttribute('checked');
+    states.push(checked ? '已选中' : '未选中');
+  } else if (el.getAttribute('aria-checked') !== null) {
+    const value = el.getAttribute('aria-checked');
+    states.push(value === 'mixed' ? '部分选中' : value === 'true' ? '已勾选' : '未勾选');
+  }
+
+  const pressed = ariaBool(el, 'aria-pressed');
+  if (pressed === 'true') states.push('已按下');
+  if (pressed === 'false') states.push('未按下');
+  const selected = ariaBool(el, 'aria-selected');
+  if (selected === 'true') states.push('已选中');
+  if (selected === 'false') states.push('未选中');
+  const expanded = ariaBool(el, 'aria-expanded');
+  if (expanded === 'true') states.push('已展开');
+  if (expanded === 'false') states.push('已收起');
+
+  let options: string[] | undefined;
+  if (tag === 'SELECT') {
+    const select = el as HTMLSelectElement;
+    const rawOptions = select.options ? Array.from(select.options) : Array.from(el.querySelectorAll('option'));
+    options = rawOptions
+      .map((option) => compact(option.label || option.textContent || option.value || '', 60))
+      .filter(Boolean)
+      .slice(0, 24);
+    const selectedOption = rawOptions.find((option) => option.selected) as HTMLOptionElement | undefined;
+    if (selectedOption) {
+      const current = compact(selectedOption.label || selectedOption.textContent || selectedOption.value || '', 60);
+      if (current) states.push(`当前：${current}`);
+    }
+  }
+
+  return {
+    ...(states.length ? { state: states.join('，') } : {}),
+    ...(disabled ? { disabled: true } : {}),
+    ...(options?.length ? { options } : {})
+  };
+}
+
+/**
+ * Every visible button, link, tab, input, select and clickable control in the page, including
+ * dialogs outside `.main-area`. Ice's own floating UI and embedded companion panels are skipped.
+ */
+export function collectInteractiveControls(
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+  max = MAX_PAGE_CONTROLS
+): CollectedControl[] {
+  if (!doc?.body || max <= 0) return [];
+  let nodes: Element[];
+  try {
+    nodes = Array.from(doc.body.querySelectorAll(CONTROL_SELECTOR));
+  } catch {
+    return [];
+  }
+  const out: CollectedControl[] = [];
+  const seen = new Set<Element>();
+  for (const el of nodes) {
+    if (out.length >= max) break;
+    if (seen.has(el)) continue;
+    seen.add(el);
+    try {
+      if (el.closest('[data-ice-host], [data-ice-panel], [data-ice-pet], .companion, [data-ice-ignore]')) continue;
+      const ancestor = el.parentElement?.closest(CONTROL_SELECTOR);
+      if (ancestor && ancestor !== el) continue;
+      if (!isElementRendered(el)) continue;
+      const role = controlRole(el);
+      const label = controlLabel(el, role);
+      const { state, disabled, options } = controlState(el, role);
+      const placeholder = el.getAttribute('placeholder');
+      const title = el.getAttribute('title');
+      const tip = el.getAttribute('data-tooltip') || el.getAttribute('data-tip');
+      const hint = [placeholder, tip, title]
+        .map((value) => (value ? compact(value, 80) : ''))
+        .find((value) => value && value !== label);
+      const offscreen = !isElementVisible(el);
+      const fullState = [state, offscreen ? '在屏幕外，操作时会自动滚动' : ''].filter(Boolean).join('，');
+      out.push({
+        element: el,
+        label,
+        role,
+        ...(fullState ? { state: fullState } : {}),
+        ...(hint ? { hint } : {}),
+        ...(disabled ? { disabled: true } : {}),
+        ...(options?.length ? { options } : {})
+      });
+    } catch {
+      // A DOM shim rejecting a style/attribute query must never break control collection.
+    }
+  }
+  return out;
+}
+
 /** Plain JSON-safe copy for context snapshots handed to core. */
 export function clonePageContext(context: IcePageContext): IcePageContext {
   return {
@@ -298,6 +624,17 @@ export function clonePageContext(context: IcePageContext): IcePageContext {
     ...(context.pending ? { pending: context.pending } : {}),
     ...(context.availablePageActions?.length
       ? { availablePageActions: [...context.availablePageActions] }
+      : {}),
+    ...(context.articleTitle ? { articleTitle: context.articleTitle } : {}),
+    ...(context.pageNumber ? { pageNumber: context.pageNumber } : {}),
+    ...(context.pageCount ? { pageCount: context.pageCount } : {}),
+    ...(context.controls?.length
+      ? {
+          controls: context.controls.map((control) => ({
+            ...control,
+            ...(control.options ? { options: [...control.options] } : {})
+          }))
+        }
       : {})
   };
 }

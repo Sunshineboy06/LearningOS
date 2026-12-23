@@ -167,7 +167,7 @@ fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
             .shadow(false)
             .always_on_top(true)
             .skip_taskbar(true)
-            .resizable(true)
+            .resizable(false)
             .maximizable(false)
             .minimizable(false)
             .visible(false)
@@ -231,6 +231,8 @@ fn pet_safe_snapshot(snapshot: &Value) -> Value {
     let mut safe = snapshot.clone();
     if let Some(snap) = safe.as_object_mut() {
         snap.remove("pendingApproval");
+        snap.remove("messages");
+        snap.remove("history");
         if let Some(turn) = snap.get_mut("activeTurn").and_then(Value::as_object_mut) {
             turn.insert("assistantText".into(), Value::String(String::new()));
         }

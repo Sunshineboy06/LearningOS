@@ -132,6 +132,16 @@
     <div data-ice-item>极限的定义</div>
   {:else if route.name === 'space-detail'}
     <h1>高等数学</h1>
+  {:else if route.name === 'read'}
+    <div
+      class="reader-page"
+      data-ice-article-title="高等数学"
+      data-ice-page="3"
+      data-ice-page-count="12"
+    >
+      <h1 class="article-title">高等数学</h1>
+      <p>极限的定义</p>
+    </div>
   {:else}
     <h1>页面</h1>
   {/if}

@@ -52,6 +52,8 @@ for (const [name, target] of [['review.open_review', 'review'], ['library.open_a
 for (const type of ['focus', 'highlight', 'scroll', 'open_panel', 'toast'] as const) {
   register('ui.' + type as Name, ({ focus: '聚焦', highlight: '高亮', scroll: '滚动到', open_panel: '打开面板', toast: '提示' })[type], type === 'toast' ? 'message' : 'target', false, [type]);
 }
+register('ui.click', '点击当前页面上的按钮、链接、标签、开关或菜单项', 'target', false, ['open_panel']);
+register('ui.fill', '填写当前页面输入框、文本域，或选择下拉选项', 'target text?', false, ['fill']);
 register('courses.list', '列出课程');
 register('courses.create', '创建课程', 'name category? description?', true);
 register('courses.update', '修改课程名称、分类、简介或收藏', 'spaceId name? category? description? isFavorite?', true);

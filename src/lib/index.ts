@@ -1140,7 +1140,7 @@ export type {
 } from './recall';
 
 export { ICE_CAPABILITY_NAMES } from './ice/names';
-export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler } from './ice/context';
+export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler, getIceUiHandler } from './ice/context';
 export { IceRuntime } from './ice/runtime';
 export { listIceCapabilities, getIceToolSchemas } from './ice/manifest';
 export { executeIceTool } from './ice/gateway';

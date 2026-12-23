@@ -5,16 +5,19 @@
     aiConfigured,
     answerFlags,
     chatMessageToFlashcard,
+    createChatSession,
     createChatSubSession,
     findRecallSuggestion,
     getArticle,
     getChatSession,
     getMonthlyAiUsage,
+    getIcePageContext,
     getOrCreateArticleChatSession,
     isMemoryEnabled,
     isProviderUsable,
     listAiProviders,
     listChatMessages,
+    listChatSessions,
     listInquiries,
     listMemories,
     onChatChanged,
@@ -34,6 +37,9 @@
     type ChatQuote,
     type ChatSession,
     type ChatSourceMode,
+    type IceStreamEvent,
+    type IcePageContext,
+    type IceToolStep,
     type LongTermMemory,
     type RecallItem,
     type RecallSessionCandidate,
@@ -53,6 +59,14 @@
   import { triggerVoiceShortcut } from '../voiceShortcut';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import StreamingMarkdown from '../chat/StreamingMarkdown.svelte';
+  import IceAvatar from '../ice/avatar/IceAvatar.svelte';
+  import { nextIceAvatarState, type IceAvatarState } from '../ice/avatar/iceAvatarMachine';
+  import IceStepTrail from '../ice/chat/IceStepTrail.svelte';
+  import IceCopyButton from '../ice/chat/IceCopyButton.svelte';
+  import IceUsageLine from '../ice/chat/IceUsageLine.svelte';
+  import IceSessionUsage from '../ice/chat/IceSessionUsage.svelte';
+  import { summarizeIceConversation } from '../ice/chat/iceUsage';
+  import { mergeIceStep, settleIceSteps } from '../ice/chat/iceSteps';
   import RecallPanel from '../RecallPanel.svelte';
   import {
     dismissCompanionHint,
@@ -137,7 +151,22 @@
   let sessionNotice = $state('');
   let ignoreInitialSession = $state(false);
   let lastSessionProp = untrack(() => initialSessionId) ?? '';
+  let lastArticleProp = untrack(() => articleId);
+  let selectedSessionId = $state('');
   let sessionReload = $state(0);
+  let historyOpen = $state(false);
+  let historySessions = $state<ChatSession[]>([]);
+  let historyLoading = $state(false);
+  let historyError = $state('');
+  let iceSteps = $state<IceToolStep[]>([]);
+  let iceNotice = $state('');
+  let avatarState = $state<IceAvatarState>('idle');
+  let taskStatus = $state('');
+  let liveContext = $state<{ promptTokens?: number; contextWindow?: number } | null>(null);
+  let liveStartedAt = $state<number | undefined>(undefined);
+  let sessionUsage = $derived(
+    summarizeIceConversation(messages.filter((m) => m.role === 'assistant').map((m) => m.turnMetrics))
+  );
   let loadingSession = $state(true);
   let panelEl = $state<HTMLElement | null>(null);
   let selectedExcerpt = $state<SelectedExcerpt | null>(null);
@@ -232,7 +261,7 @@
 
   // Re-run only when the actual target changes; parent re-renders with the same ids must not reset the chat.
   let sessionKey = $derived(
-    `${articleId}\u0000${spaceId ?? ''}\u0000${initialSessionId ?? ''}\u0000${sessionReload}`
+    `${articleId}\u0000${spaceId ?? ''}\u0000${selectedSessionId}\u0000${initialSessionId ?? ''}\u0000${sessionReload}`
   );
   let welcomeArticleKey = $derived(articleId);
 
@@ -484,12 +513,19 @@
     const targetArticleId = untrack(() => articleId);
     const targetSpaceId = untrack(() => spaceId);
     const sessionId = untrack(() => initialSessionId);
+    if (targetArticleId !== lastArticleProp) {
+      lastArticleProp = targetArticleId;
+      selectedSessionId = '';
+      ignoreInitialSession = false;
+      historyOpen = false;
+    }
     if ((initialSessionId ?? '') !== lastSessionProp) {
       lastSessionProp = initialSessionId ?? '';
       ignoreInitialSession = false;
     }
     const useInitial = untrack(() => ignoreInitialSession);
-    const targetSessionId = useInitial ? undefined : sessionId;
+    const explicitSessionId = untrack(() => selectedSessionId) || sessionId;
+    const targetSessionId = useInitial ? undefined : explicitSessionId;
     const seq = ++sessionLoadSeq;
 
     untrack(() => {
@@ -515,6 +551,12 @@
       proactiveHint = null;
       recurrence = null;
       recurrenceKey = '';
+      iceSteps = [];
+      iceNotice = '';
+      avatarState = 'idle';
+      taskStatus = '';
+      liveContext = null;
+      liveStartedAt = undefined;
       if (hintTimer) {
         clearTimeout(hintTimer);
         hintTimer = null;
@@ -533,7 +575,8 @@
           if (seq !== sessionLoadSeq) return;
           if (
             !candidate ||
-            (candidate.articleId && candidate.articleId !== targetArticleId)
+            (candidate.articleId && candidate.articleId !== targetArticleId) ||
+            candidate.parentSessionId
           ) {
             session = null;
             messages = [];
@@ -576,6 +619,59 @@
       stopStreaming();
     };
   });
+
+  function historyStamp(ts: number): string {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  async function toggleHistory() {
+    if (historyOpen) {
+      historyOpen = false;
+      return;
+    }
+    historyOpen = true;
+    historyLoading = true;
+    historyError = '';
+    try {
+      const list = await listChatSessions(spaceId ? { spaceId } : {});
+      historySessions = list
+        .filter((item) => !item.parentSessionId && item.articleId === articleId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 20);
+    } catch (err) {
+      historyError = err instanceof Error && err.message.trim() ? err.message : '读取历史对话失败，请稍后重试。';
+      historySessions = [];
+    } finally {
+      historyLoading = false;
+    }
+  }
+
+  function selectHistorySession(item: ChatSession) {
+    if (sending || withdrawing) return;
+    historyOpen = false;
+    selectedSessionId = item.id;
+    ignoreInitialSession = false;
+    sessionReload += 1;
+  }
+
+  async function startNewArticleChat() {
+    if (sending || withdrawing) return;
+    historyOpen = false;
+    try {
+      const created = await createChatSession({
+        articleId,
+        ...(spaceId ? { spaceId } : {}),
+        sourceMode: 'material_assisted',
+        origin: 'reader'
+      });
+      selectedSessionId = created.id;
+      ignoreInitialSession = false;
+      sessionReload += 1;
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : '新建对话失败';
+    }
+  }
 
   // Auto-follow streaming output when user hasn't scrolled up
   $effect(() => {
@@ -1199,6 +1295,66 @@
     });
   });
 
+  function readerIceContext(): IcePageContext {
+    const raw = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
+    const currentBase = raw && raw.page === 'reader' && raw.articleId === articleId ? raw : undefined;
+    const route = `#/read/${encodeURIComponent(articleId)}?tab=chat`;
+    return {
+      ...(currentBase ?? {
+        page: 'reader' as const,
+        route,
+        title: '沉浸阅读',
+        ...(raw?.availablePageActions?.length
+          ? { availablePageActions: [...raw.availablePageActions] }
+          : {})
+      }),
+      page: 'reader',
+      route,
+      title: currentBase?.title || '沉浸阅读',
+      articleId,
+      ...(spaceId ? { spaceId } : {}),
+      ...(sourceMode === 'material_assisted' ? { tab: 'chat' } : {}),
+      ...(welcomeArticle?.title
+        ? { articleTitle: welcomeArticle.title }
+        : currentBase?.articleTitle
+          ? { articleTitle: currentBase.articleTitle }
+          : {}),
+      ...(currentPage !== undefined ? { pageNumber: currentPage } : {}),
+      ...(selection?.trim() ? { selection: selection.trim() } : {})
+    };
+  }
+
+  function handleIceEvent(event: IceStreamEvent) {
+    if (event.type === 'step') {
+      iceSteps = mergeIceStep(iceSteps, event.step);
+      avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+      return;
+    }
+    if (event.type === 'delta') {
+      avatarState = nextIceAvatarState(avatarState, { type: 'speaking' });
+      return;
+    }
+    if (event.type === 'done') {
+      for (const step of event.result?.steps ?? []) iceSteps = mergeIceStep(iceSteps, step);
+      if (!event.result?.ok) {
+        iceNotice = event.result?.error?.message?.trim() || '本轮执行未完成，请稍后重试。';
+        avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
+      } else {
+        avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+      }
+      return;
+    }
+    if (event.type === 'error') {
+      iceNotice = event.error?.message?.trim() || '生成失败，请稍后重试。';
+      avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
+      return;
+    }
+    if (event.type === 'cancelled') {
+      iceNotice = event.error?.message?.trim() || '已停止，保留已生成的部分。';
+      avatarState = nextIceAvatarState(avatarState, { type: 'stop' });
+    }
+  }
+
   async function handleSend(customPrompt?: string, options?: SendOptions) {
     const text = (customPrompt ?? inputText).trim();
     if (!text || sending) return;
@@ -1256,9 +1412,16 @@
     pendingUserText = text;
     streamingText = '';
     autoFollow = true;
+    iceSteps = [];
+    iceNotice = '';
+    taskStatus = '';
+    liveContext = null;
+    liveStartedAt = Date.now();
+    avatarState = 'thinking';
     const startedAt = Date.now();
     await tick();
     scrollToBottom(true);
+    const iceContext = readerIceContext();
 
     try {
       await sendChatMessageStream({
@@ -1271,10 +1434,27 @@
         providerId: selectedProviderId || undefined,
         thinkingMode: sendThinkingMode,
         context: { articleId, spaceId, page: currentPage, ...(selection?.trim() ? { selection: selection.trim() } : {}) },
+        ice: {
+          context: iceContext,
+          onEvent: handleIceEvent
+        },
+        onContextInfo: (info) => {
+          liveContext = { promptTokens: info.promptTokens, contextWindow: info.contextWindow };
+        },
+        onTaskProgress: (status) => {
+          taskStatus = status;
+          if (status) {
+            avatarState = nextIceAvatarState(avatarState, {
+              type: 'step',
+              step: { name: 'study', status: 'running' }
+            });
+          }
+        },
         ...(quote ? { quote } : {}),
         signal: controller.signal,
         onDelta: (_delta, full) => {
           streamingText = full;
+          avatarState = nextIceAvatarState(avatarState, { type: 'speaking' });
         }
       });
       completed = true;
@@ -1283,16 +1463,20 @@
       failed = true;
       if (err instanceof AiError && err.code === 'aborted') {
         aborted = true;
+        avatarState = nextIceAvatarState(avatarState, { type: 'stop' });
       } else if (err instanceof AiError && err.code === 'no-key') {
         errorBanner = err.message;
         errorNeedsSettings = true;
+        avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
       } else if (isBudgetError(err)) {
         errorBanner = err instanceof Error ? err.message : 'AI 预算已达上限';
         errorNeedsSettings = true;
+        avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
         await refreshBudget();
       } else {
         errorBanner = err instanceof Error ? err.message : '发送失败，请稍后重试';
         errorNeedsSettings = err instanceof AiError && err.status === 401;
+        avatarState = nextIceAvatarState(avatarState, { type: 'failure' });
       }
     } finally {
       if (activeAbort === controller) {
@@ -1302,6 +1486,16 @@
       pendingUserText = '';
       pendingQuote = null;
       streamingText = '';
+      taskStatus = '';
+      liveContext = null;
+      liveStartedAt = undefined;
+      if (!completed && !aborted) {
+        iceSteps = settleIceSteps(iceSteps, 'error', iceNotice || '本轮没有完成。');
+      } else if (aborted) {
+        iceSteps = settleIceSteps(iceSteps, 'cancelled', iceNotice || '已停止，保留已生成的部分。');
+      } else if (!iceNotice) {
+        avatarState = nextIceAvatarState(avatarState, { type: 'success' });
+      }
       const rows = await reloadMessages(activeSession.id);
       if (sessionLoadSeq === sendSeq) {
         if (failed && !completed && !aborted) {
@@ -1572,9 +1766,15 @@
   <header class="chat-head">
     <div class="chat-title-wrap">
       <span class="chat-title-icon" aria-hidden="true">
-        <Icon name="sparkles" size={15} />
+        <IceAvatar state={avatarState} size={26} name="Ice" decorative />
       </span>
       <h2 class="chat-title">边读边问</h2>
+      <span class="chat-ice-tag">Ice 陪读</span>
+      {#if welcomeArticle?.title && currentPage !== undefined}
+        <span class="reading-pill" title={`${welcomeArticle.title} · 第 ${currentPage} 页`}>
+          《{welcomeArticle.title}》· 第 {currentPage} 页
+        </span>
+      {/if}
       {#if spaceId}
         <a
           class="memory-pill"
@@ -1600,6 +1800,25 @@
           <Icon name="brain" size={12} /><span>三分钟回忆</span>
         </button>
       {/if}
+      <button
+        type="button"
+        class="recall-entry"
+        aria-expanded={historyOpen}
+        aria-controls="reader-chat-history"
+        title="查看这篇文章的历史对话"
+        onclick={() => void toggleHistory()}
+      >
+        <Icon name="timeline" size={12} /><span>历史</span>
+      </button>
+      <button
+        type="button"
+        class="recall-entry"
+        title="新建这篇文章的对话"
+        disabled={sending || withdrawing}
+        onclick={startNewArticleChat}
+      >
+        <Icon name="plus" size={12} /><span>新对话</span>
+      </button>
     </div>
     {#if onClose}
       <button
@@ -1613,6 +1832,41 @@
       </button>
     {/if}
   </header>
+
+  {#if historyOpen}
+    <div id="reader-chat-history" class="reader-history" role="region" aria-label="边读边问历史对话">
+      <div class="reader-history-head">
+        <strong>历史对话</strong>
+        <button type="button" class="icon-btn" aria-label="关闭历史对话" onclick={() => (historyOpen = false)}>
+          <Icon name="close" size={12} />
+        </button>
+      </div>
+      {#if historyLoading}
+        <p class="history-empty" role="status">正在读取历史对话…</p>
+      {:else if historyError}
+        <p class="history-empty is-error" role="alert">{historyError}</p>
+      {:else if historySessions.length === 0}
+        <p class="history-empty">这篇文章还没有历史对话</p>
+      {:else}
+        <ul class="history-list">
+          {#each historySessions as item (item.id)}
+            <li>
+              <button
+                type="button"
+                class="history-item"
+                class:is-current={session?.id === item.id}
+                disabled={sending || withdrawing}
+                onclick={() => selectHistorySession(item)}
+              >
+                <span class="history-title">{item.title || '未命名对话'}</span>
+                <span class="history-meta">{historyStamp(item.updatedAt)}{session?.id === item.id ? ' · 当前' : ''}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {/if}
 
   {#if !hasUsableAi && !errorBanner}
     <div class="notice-bar is-warn" role="status">
@@ -1660,6 +1914,7 @@
           class="notice-action"
           onclick={() => {
             ignoreInitialSession = true;
+            selectedSessionId = '';
             sessionNotice = '';
             sessionReload += 1;
           }}
@@ -1739,7 +1994,7 @@
         {#if welcomeSpec}
           <ChatWelcome
             spec={welcomeSpec}
-            speaker="伴读助手"
+            speaker="Ice"
             disabled={!hasUsableAi || budgetBlocked || sending}
             onAsk={(question) => void handleSend(question)}
           />
@@ -1747,7 +2002,10 @@
         {#each messages as msg (msg.id)}
           <article class="msg-item" class:is-user={msg.role === 'user'} class:is-assistant={msg.role === 'assistant'}>
             <div class="msg-meta">
-              <span class="msg-role">{msg.role === 'user' ? '你' : '伴读助手'}</span>
+              {#if msg.role === 'assistant'}
+                <IceAvatar state={msg.turnMetrics ? 'done' : 'idle'} size={20} name="Ice" decorative />
+              {/if}
+              <span class="msg-role">{msg.role === 'user' ? '你' : 'Ice'}</span>
               {#if msg.role === 'assistant' && msg.model}
                 <span class="msg-model">{msg.model}</span>
               {/if}
@@ -1842,7 +2100,14 @@
                   </details>
                 {/if}
 
+                {#if msg.turnMetrics}
+                  <div class="msg-usage">
+                    <IceUsageLine metrics={msg.turnMetrics} timingOnly />
+                  </div>
+                {/if}
+
                 <div class="answer-quote-actions">
+                  <IceCopyButton text={msg.content} label="复制回答" class="quote-act" />
                   <button
                     type="button"
                     class="quote-act"
@@ -1957,21 +2222,36 @@
         {#if sending}
           <article class="msg-item is-assistant is-streaming">
             <div class="msg-meta">
-              <span class="msg-role">伴读助手</span>
-              <span class="stream-badge">生成中…</span>
+              <IceAvatar state={avatarState} size={20} name="Ice" decorative />
+              <span class="msg-role">Ice</span>
+              <span class="stream-badge">{taskStatus || '生成中…'}</span>
             </div>
             <div class="msg-bubble assistant-bubble">
+              {#if iceSteps.length > 0}
+                <IceStepTrail steps={iceSteps} running={true} />
+              {/if}
               {#if streamingText}
                 <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
                 <span class="stream-caret" aria-hidden="true"></span>
               {:else}
                 <div class="thinking-row">
                   <span class="thinking-dot"></span>
-                  <span>{sourceMode === 'material_assisted' ? '正在检索原文并组织回答…' : '正在思考…'}</span>
+                  <span>{taskStatus || (sourceMode === 'material_assisted' ? '正在检索原文并组织回答…' : '正在思考…')}</span>
                 </div>
               {/if}
             </div>
           </article>
+        {/if}
+        {#if !sending && iceSteps.length > 0}
+          <div class="msg-ice-steps" role="group" aria-label="Ice 执行步骤">
+            <IceStepTrail steps={iceSteps} running={false} />
+          </div>
+        {/if}
+        {#if !sending && iceNotice}
+          <div class="msg-ice-notice" role="status">
+            <Icon name="sparkles" size={12} />
+            <span>{iceNotice}</span>
+          </div>
         {/if}
       {/if}
     </div>
@@ -2145,6 +2425,14 @@
       {/if}
     </div>
     </div>
+    <div class="reader-session-usage" data-reader-session-usage>
+      <IceSessionUsage
+        usage={sessionUsage}
+        liveContext={liveContext}
+        live={sending}
+        startedAt={sending ? liveStartedAt : undefined}
+      />
+    </div>
   </footer>
   {/if}
   </div>
@@ -2236,6 +2524,141 @@
   .chat-title-icon {
     display: inline-flex;
     color: var(--green-700);
+  }
+
+  .chat-ice-tag {
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-size: 10.5px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .reading-pill {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 10.5px;
+  }
+
+  .reader-history {
+    flex: none;
+    margin: 8px 10px 0;
+    padding: 7px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 11px;
+    background: var(--paper-2);
+    max-height: 190px;
+    overflow-y: auto;
+  }
+
+  .reader-history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px 4px;
+  }
+
+  .reader-history-head strong {
+    font-size: 12px;
+    color: var(--ink);
+  }
+
+  .history-empty {
+    margin: 4px 2px 2px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .history-empty.is-error {
+    color: var(--danger, #b42318);
+  }
+
+  .history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .history-item {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .history-item:hover:not(:disabled),
+  .history-item.is-current {
+    background: var(--card);
+    border-color: var(--rule);
+  }
+
+  .history-item:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .history-title {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .history-meta {
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .msg-usage {
+    margin-top: 5px;
+  }
+
+  .msg-ice-steps {
+    padding: 0 2px;
+  }
+
+  .msg-ice-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 6px 9px;
+    border-radius: 9px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .reader-session-usage {
+    margin-top: 6px;
+    padding: 0 2px;
+    min-width: 0;
   }
 
   .chat-title {
