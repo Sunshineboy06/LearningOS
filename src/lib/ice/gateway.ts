@@ -131,7 +131,6 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (articleId && !article) return missing();
   if (article?.spaceId && !scoped(article.spaceId)) return denied();
   if (target) {
-    if (a.articleId && !await lib.getArticle(a.articleId)) return missing();
     if (a.sessionId && !await lib.getEnglishCoachSession(a.sessionId)) return missing();
     if (Object.values(a).some(v => !identifier(v)) && !(target === 'search' && !/[/:?#\\]/.test(a.query))) return invalid('target');
     return navigate(target, args);
@@ -657,7 +656,6 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       return { ok: true, data: resultData, summary: `已保存《${article.title}》到资料库` };
     }
     case 'library.read_article': {
-      const article = await lib.getArticle(a.articleId);
       if (!article) return missing();
       if (article.spaceId && !scoped(article.spaceId)) return denied();
       const full = (article.rawMarkdown ?? '').trim()
@@ -781,7 +779,6 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     }
     case 'bookshelf.discover': return success((await lib.getBookshelfSettings()).sources);
     case 'bookshelf.remove': {
-      const article = await lib.getArticle(a.articleId);
       if (!article?.dailyPush || article.spaceId || article.readingNamespace !== 'reading') return denied();
       opts.signal?.throwIfAborted();
       await lib.deleteArticle(article.id);

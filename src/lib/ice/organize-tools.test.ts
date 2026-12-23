@@ -23,6 +23,17 @@ describe('Ice organize tools (library / notes / wrongs / files)', () => {
     expect(article?.spaceId).toBe(space.id);
     expect(ui).not.toHaveBeenCalled();
 
+    const readPage = await lib.executeIceTool({
+      name: 'library.read_article',
+      args: { articleId: mdData.id, offset: 0, limit: 500 }
+    }, { sessionId: 's-org', ui });
+    expect(readPage.ok).toBe(true);
+    if (readPage.ok) {
+      expect(readPage.data).toMatchObject({ id: mdData.id, title: '第四次测试讲义', offset: 0 });
+      expect((readPage.data as { content: string }).content).toContain('# 极限');
+    }
+    expect(ui).not.toHaveBeenCalled();
+
     const html = await lib.executeIceTool({
       name: 'library.save_markdown',
       args: { title: '网页合集', html: '<article><h1>合集</h1><script>alert(1)</script><table><tr><th>A</th></tr><tr><td>1</td></tr></table></article>' }

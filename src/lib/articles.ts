@@ -73,11 +73,12 @@ export async function getArticleReadability(id: string): Promise<import('./types
 }
 
 export async function getArticle(id: string): Promise<Article | undefined> {
-  return db.transaction('r', db.articles, db.articleSummaries, async () => {
-    const [content, summary] = await Promise.all([db.articles.get(id), db.articleSummaries.get(id)]);
-    if (!content || !summary || summary.deletedAt !== undefined) return undefined;
-    return { ...summary, blocks: content.blocks };
-  });
+  // Sequential reads avoid keeping overlapping Dexie read transactions open during parallel tool calls.
+  const content = await db.articles.get(id);
+  if (!content) return undefined;
+  const summary = await db.articleSummaries.get(id);
+  if (!summary || summary.deletedAt !== undefined) return undefined;
+  return { ...summary, blocks: content.blocks };
 }
 
 export async function getArticleBlob(id: string): Promise<MaterialBlob | undefined> {

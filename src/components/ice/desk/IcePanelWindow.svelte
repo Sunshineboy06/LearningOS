@@ -314,11 +314,20 @@
     return '';
   }
 
+  async function syncDeskTurn() {
+    try {
+      replaceSnapshot(await fetchDeskSnapshot());
+    } catch {
+      // A later push or the next idle check can recover a missed update.
+    }
+  }
+
   async function stop() {
     if (!turn || !turnBusy || stopRequested) return;
     stopRequested = true;
     try {
       await sendDeskIntent({ type: 'stop', sessionId: turn.sessionId, turnId: turn.turnId });
+      await syncDeskTurn();
     } catch {
       stopRequested = false;
     }
@@ -434,7 +443,25 @@
   });
 
   $effect(() => {
-    if (!turnBusy) stopRequested = false;
+    if (!turnBusy) {
+      stopRequested = false;
+      return;
+    }
+    if (!stopRequested) return;
+    // Sending the intent only acknowledges transport, not cancellation.
+    const retry = setTimeout(() => {
+      stopRequested = false;
+      void syncDeskTurn();
+    }, 2500);
+    return () => clearTimeout(retry);
+  });
+
+  $effect(() => {
+    if (!turnBusy || !isDeskTauriWindow()) return;
+    // Restart on each patch. Text can still stream after a full snapshot was lost.
+    void snapshot?.seq;
+    const poll = setInterval(() => void syncDeskTurn(), 5000);
+    return () => clearInterval(poll);
   });
 
   $effect(() => {

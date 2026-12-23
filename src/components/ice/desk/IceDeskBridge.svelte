@@ -495,7 +495,8 @@
           context: pageContext,
           ui: makeUiHandler(turnRef, controller.signal),
           onEvent: (event) => {
-            if (disposed || controller.signal.aborted) return;
+            if (disposed) return;
+            if (controller.signal.aborted && !(event.type === 'step' && event.step.status === 'cancelled')) return;
             if (event.type === 'reasoning') {
               if (!activeTurn || !event.delta) return;
               const reasoning = ((activeTurn.reasoning ?? '') + event.delta).slice(-48000);
@@ -757,7 +758,11 @@
           pendingApproval = undefined;
           finish({ approved: false, message: '已停止' });
         }
-        if (abortController) {
+        if (!abortController || activeTurn?.phase === 'done' ||
+            activeTurn?.phase === 'error' || activeTurn?.phase === 'stopped') {
+          // The panel may still be showing an earlier streaming snapshot.
+          await publishFull();
+        } else {
           abortsTurn(intent.sessionId, intent.turnId);
           abortController.abort();
         }

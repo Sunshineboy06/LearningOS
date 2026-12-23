@@ -166,3 +166,50 @@ describe('IcePanelWindow', () => {
     expect(document.querySelector('.panel-welcome')).toBeNull();
   });
 });
+
+describe('浮窗状态恢复', () => {
+  it('停止无回执时可重试，静默期间自动恢复已完成状态', async () => {
+    const old = mocks.snapshot!;
+    mocks.snapshot = { ...old, activeTurn: { ...old.activeTurn!, phase: 'streaming' } };
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePanelWindow, { target: document.body });
+      await vi.advanceTimersByTimeAsync(40);
+      flushSync();
+      const stop = document.querySelector<HTMLButtonElement>('.composer-send.is-stop')!;
+      stop.click();
+      flushSync();
+      expect(stop.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(2700);
+      flushSync();
+      expect(stop.disabled).toBe(false);
+      mocks.snapshot = { ...old, seq: 2 };
+      await vi.advanceTimersByTimeAsync(5100);
+      flushSync();
+      expect(document.querySelector('.composer-send.is-stop')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('完成通知丢失后重新获取状态并允许发送草稿', async () => {
+    const old = mocks.snapshot!;
+    mocks.snapshot = { ...old, activeTurn: { ...old.activeTurn!, phase: 'streaming' } };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const textarea = document.querySelector('textarea')!;
+    textarea.value = '继续';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    mocks.snapshot = { ...old, seq: 2 };
+    document.querySelector<HTMLButtonElement>('.is-stop')!.click();
+    await settle(50);
+    expect(mocks.sent.at(-1)?.type).toBe('stop');
+    expect(document.querySelector('.composer-send.is-stop')).toBeNull();
+    const send = document.querySelector<HTMLButtonElement>('.composer-send')!;
+    expect(send.disabled).toBe(false);
+    send.click();
+    await settle();
+    expect(mocks.sent.at(-1)).toMatchObject({ type: 'send', text: '继续' });
+  });
+});

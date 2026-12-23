@@ -43,7 +43,7 @@ export class IceRuntime {
     };
     try {
       this.options.signal?.throwIfAborted();
-      result = validate(call.name, call.args, this.mode) ?? await execute(call);
+      result = validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute);
     } catch {
       result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');
     } finally {
@@ -55,6 +55,31 @@ export class IceRuntime {
     this.steps.push(step);
     this.options.onEvent?.({ type: 'step', step });
     return result;
+  }
+
+  private executeWithAbort(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
+    const signal = this.options.signal;
+    if (!signal) return execute(call);
+    if (signal.aborted) return Promise.resolve(fail('cancelled', '操作已停止'));
+    return new Promise<IceToolResult>((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        resolve(fail('cancelled', '操作已停止'));
+      };
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        fn();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      execute(call).then(
+        (value) => finish(() => resolve(value)),
+        (error) => finish(() => reject(error))
+      );
+    });
   }
 
   async batch(calls: IceToolCall[], execute: Execute, after?: (result: IceToolResult, call: IceToolCall) => void) {

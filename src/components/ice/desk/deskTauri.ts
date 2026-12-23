@@ -30,7 +30,7 @@ export async function fetchDeskSnapshot(): Promise<IceDeskSnapshot | null> {
 }
 
 export async function publishDeskPatch(patch: IceDeskPatch): Promise<void> {
-  await invokeDeskTauri<void>('ice_desk_publish', { patch });
+  await invokeDeskTauri<void>('ice_desk_publish', { patch: prepareDeskPatch(patch) });
 }
 
 export async function sendDeskIntent(intent: IceDeskIntent): Promise<void> {
@@ -88,4 +88,118 @@ export async function startDeskWindowResize(
 export async function onDeskWindowFocus(cb: (focused: boolean) => void): Promise<() => void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   return getCurrentWindow().onFocusChanged((event) => cb(event.payload));
+}
+
+const DESK_SNAPSHOT_LIMIT_BYTES = 2 * 1024 * 1024 - 4096;
+const SURROGATE_ESCAPE = /\\u[dD][89a-fA-F][0-9a-fA-F]{2}/;
+
+function jsonBytes(value: unknown): number {
+  const json = JSON.stringify(value);
+  return json.length > 600_000 ? new TextEncoder().encode(json).length : json.length;
+}
+
+function normalizeSurrogates<T>(value: T): T {
+  const json = JSON.stringify(value);
+  if (!SURROGATE_ESCAPE.test(json)) return value;
+  // UTF-16 clipping can leave half an emoji, which serde_json cannot parse.
+  return JSON.parse(json, (_, item) =>
+    typeof item === 'string' ? item.replace(/[\uD800-\uDFFF]/gu, '\uFFFD') : item) as T;
+}
+
+// Rust rejects snapshots above 2 MiB. Nested tool results and long conversation
+// payloads can exceed that limit even though the panel only needs the current turn.
+export function prepareDeskPatch(patch: IceDeskPatch): IceDeskPatch {
+  const next = normalizeSurrogates(patch);
+  if (next.kind !== 'snapshot') return next;
+  if (jsonBytes(next) <= DESK_SNAPSHOT_LIMIT_BYTES) return next;
+
+  let snapshot = next.snapshot;
+  const fits = () => jsonBytes({ ...next, snapshot }) <= DESK_SNAPSHOT_LIMIT_BYTES;
+  const done = () => normalizeSurrogates({ ...next, snapshot });
+
+  if (snapshot.activeTurn) {
+    snapshot = {
+      ...snapshot,
+      activeTurn: {
+        ...snapshot.activeTurn,
+        steps: snapshot.activeTurn.steps?.map(({ id, name, title, status, durationMs }) =>
+          ({ id, name, title, status, durationMs }))
+      }
+    };
+    if (fits()) return done();
+  }
+  if (snapshot.messages?.length) {
+    snapshot = {
+      ...snapshot,
+      messages: snapshot.messages.slice(-40).map((message) => message.content.length > 4000
+        ? { ...message, content: `${message.content.slice(0, 4000)}…` }
+        : message)
+    };
+    if (fits()) return done();
+  }
+  if (snapshot.activeTurn?.reasoning && snapshot.activeTurn.reasoning.length > 4000) {
+    snapshot = {
+      ...snapshot,
+      activeTurn: {
+        ...snapshot.activeTurn,
+        reasoning: `${snapshot.activeTurn.reasoning.slice(0, 4000)}…`
+      }
+    };
+    if (fits()) return done();
+  }
+  if (snapshot.history?.length) {
+    snapshot = {
+      ...snapshot,
+      history: snapshot.history.slice(-30).map((item) => ({
+        ...item,
+        title: item.title.length > 120 ? `${item.title.slice(0, 120)}…` : item.title
+      }))
+    };
+    if (fits()) return done();
+  }
+  if (snapshot.activeTurn && snapshot.activeTurn.assistantText.length > 120_000) {
+    snapshot = {
+      ...snapshot,
+      activeTurn: {
+        ...snapshot.activeTurn,
+        assistantText: `${snapshot.activeTurn.assistantText.slice(0, 120_000)}…`
+      }
+    };
+    if (fits()) return done();
+  }
+  if (snapshot.messages?.length) {
+    snapshot = {
+      ...snapshot,
+      messages: snapshot.messages.slice(-8).map((message) => ({
+        ...message,
+        content: `${message.content.slice(0, 1000)}…`
+      }))
+    };
+    if (fits()) return done();
+  }
+  if (!fits()) {
+    snapshot = {
+      ...snapshot,
+      messages: undefined,
+      history: undefined,
+      ...(snapshot.activeTurn
+        ? {
+            activeTurn: {
+              sessionId: snapshot.activeTurn.sessionId,
+              turnId: snapshot.activeTurn.turnId,
+              userText: snapshot.activeTurn.userText.slice(0, 12_000),
+              assistantText: snapshot.activeTurn.assistantText.slice(0, 120_000),
+              phase: snapshot.activeTurn.phase,
+              ...(snapshot.activeTurn.statusText !== undefined
+                ? { statusText: snapshot.activeTurn.statusText.slice(0, 200) }
+                : {}),
+              ...(snapshot.activeTurn.startedAt !== undefined
+                ? { startedAt: snapshot.activeTurn.startedAt }
+                : {})
+            }
+          }
+        : {})
+    };
+  }
+  return done();
 }

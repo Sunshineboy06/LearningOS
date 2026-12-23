@@ -142,6 +142,19 @@ it('aborts before the first request and does not replay a repeated write', async
   expect(await lib.listFlashcards({ spaceId: course.id })).toHaveLength(1);
 });
 
+it('settles a hung read tool batch as cancelled as soon as the turn is aborted', async () => {
+  const controller = new AbortController();
+  const runtime = new lib.IceRuntime({ signal: controller.signal });
+  const pending = runtime.batch([
+    { id: 'r1', name: 'library.read_article', args: { articleId: 'a' } },
+    { id: 'r2', name: 'library.read_article', args: { articleId: 'b' } }
+  ], () => new Promise<never>(() => {}));
+  controller.abort();
+  const results = await pending;
+  expect(results.every((result) => !result.ok && result.code === 'cancelled')).toBe(true);
+  expect(runtime.steps.map((step) => step.status)).toEqual(['cancelled', 'cancelled']);
+});
+
 it('EnglishView entry dispatches the Coach registry through IceRuntime and respects played blocks', async () => {
   const spy = vi.spyOn(lib.IceRuntime.prototype, 'dispatch');
   const session = await lib.createEnglishCoachSession({

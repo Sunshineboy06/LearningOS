@@ -7,7 +7,7 @@ const getCurrentWindow = vi.fn(() => ({ label: 'ice-panel' }));
 vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow }));
 
-import { listenDeskIntent, listenDeskPatch, listenDeskState } from './deskTauri';
+import { prepareDeskPatch, listenDeskIntent, listenDeskPatch, listenDeskState } from './deskTauri';
 
 describe('deskTauri event subscriptions', () => {
   beforeEach(() => {
@@ -56,4 +56,65 @@ describe('deskTauri event subscriptions', () => {
     stateHandler({ payload: { hidden: false, petScale: 1.25, panelOpen: false } });
     expect(onState).toHaveBeenCalledWith({ hidden: false, petScale: 1.25, panelOpen: false });
   });
+});
+
+it('keeps the final answer and status when tool details exceed the native byte limit', () => {
+  const patch: IceDeskPatch = {
+    kind: 'snapshot', epoch: 1, seq: 4,
+    snapshot: {
+      epoch: 1, seq: 4, panelOpen: true, surface: 'float', motion: 'done',
+      activeTurn: {
+        sessionId: 's', turnId: 't', userText: '读资料', assistantText: '完成📚', phase: 'done',
+        reasoning: '📚'.slice(1),
+        steps: [{ id: '1', name: 'library.read_article', title: '读取', status: 'done',
+          args: { nested: Array(500).fill('测'.repeat(1500)) } }]
+      }
+    }
+  };
+  const safe = prepareDeskPatch(patch);
+  expect(new TextEncoder().encode(JSON.stringify(safe)).length).toBeLessThan(2 * 1024 * 1024);
+  expect(safe).toMatchObject({ snapshot: { activeTurn: {
+    assistantText: '完成📚', phase: 'done', reasoning: '�', steps: [{ id: '1', status: 'done' }]
+  } } });
+  expect(patch.snapshot.activeTurn?.steps?.[0].args).toBeDefined();
+});
+
+it('fits oversized messages and reasoning while keeping the final answer', () => {
+  const patch: IceDeskPatch = {
+    kind: 'snapshot', epoch: 1, seq: 5,
+    snapshot: {
+      epoch: 1, seq: 5, panelOpen: true, surface: 'float', motion: 'done',
+      activeTurn: {
+        sessionId: 's', turnId: 't', userText: '总结', assistantText: '最终回答', phase: 'done',
+        reasoning: '思考'.repeat(500_000)
+      },
+      messages: Array.from({ length: 20 }, (_, i) => ({
+        id: String(i), role: 'assistant' as const, content: '旧内容'.repeat(100_000), createdAt: i
+      }))
+    }
+  };
+  const safe = prepareDeskPatch(patch);
+  expect(new TextEncoder().encode(JSON.stringify(safe)).length).toBeLessThan(2 * 1024 * 1024);
+  expect(safe).toMatchObject({ snapshot: {
+    activeTurn: { phase: 'done', assistantText: '最终回答' }
+  } });
+  if (safe.kind === 'snapshot') {
+    expect(safe.snapshot.activeTurn?.reasoning?.length).toBeLessThan(5000);
+    expect(safe.snapshot.messages?.length).toBeLessThanOrEqual(40);
+  }
+});
+
+it('trims oversized prior messages even when there is no active turn', () => {
+  const patch: IceDeskPatch = {
+    kind: 'snapshot', epoch: 1, seq: 6,
+    snapshot: {
+      epoch: 1, seq: 6, panelOpen: true, surface: 'float', motion: 'idle',
+      messages: Array.from({ length: 12 }, (_, i) => ({
+        id: String(i), role: 'assistant' as const, content: '历史回答'.repeat(200_000), createdAt: i
+      }))
+    }
+  };
+  const safe = prepareDeskPatch(patch);
+  expect(new TextEncoder().encode(JSON.stringify(safe)).length).toBeLessThan(2 * 1024 * 1024);
+  if (safe.kind === 'snapshot') expect(safe.snapshot.messages?.length).toBeGreaterThan(0);
 });
