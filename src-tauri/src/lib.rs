@@ -9,8 +9,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, DragDropEvent, Emitter, EventTarget, LogicalPosition, Manager, RunEvent, WebviewUrl,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, RunEvent,
+    WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -50,6 +50,9 @@ const PET_WINDOW: &str = "ice-pet";
 const PANEL_WINDOW: &str = "ice-panel";
 const PET_WIDTH: f64 = 164.0;
 const PET_HEIGHT: f64 = 224.0;
+const PET_SCALE_MIN: f64 = 0.75;
+const PET_SCALE_MAX: f64 = 1.5;
+const PET_SCALE_DEFAULT: f64 = 1.0;
 const PANEL_WIDTH: f64 = 420.0;
 const PANEL_HEIGHT: f64 = 660.0;
 
@@ -59,6 +62,7 @@ struct IceDeskPrefs {
     hidden: bool,
     pet_x: Option<f64>,
     pet_y: Option<f64>,
+    pet_scale: Option<f64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -67,7 +71,35 @@ struct IceDeskStateView {
     hidden: bool,
     pet_x: Option<f64>,
     pet_y: Option<f64>,
+    pet_scale: f64,
     panel_open: bool,
+}
+
+fn normalized_pet_scale(prefs: &IceDeskPrefs) -> f64 {
+    prefs
+        .pet_scale
+        .filter(|scale| scale.is_finite())
+        .map(|scale| scale.clamp(PET_SCALE_MIN, PET_SCALE_MAX))
+        .unwrap_or(PET_SCALE_DEFAULT)
+}
+
+fn pet_logical_size(prefs: &IceDeskPrefs) -> (f64, f64) {
+    let scale = normalized_pet_scale(prefs);
+    (PET_WIDTH * scale, PET_HEIGHT * scale)
+}
+
+fn desk_state_view(app: &AppHandle, prefs: &IceDeskPrefs) -> IceDeskStateView {
+    let panel_open = app
+        .get_webview_window(PANEL_WINDOW)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    IceDeskStateView {
+        hidden: prefs.hidden,
+        pet_x: prefs.pet_x,
+        pet_y: prefs.pet_y,
+        pet_scale: normalized_pet_scale(prefs),
+        panel_open,
+    }
 }
 
 struct IceDeskState {
@@ -113,9 +145,10 @@ fn detached_position_for_pet(app: &AppHandle, prefs: &IceDeskPrefs) -> LogicalPo
         let scale = monitor.scale_factor().max(0.5);
         let width = monitor.size().width as f64 / scale;
         let height = monitor.size().height as f64 / scale;
+        let (pet_w, pet_h) = pet_logical_size(prefs);
         return LogicalPosition::new(
-            (width - PET_WIDTH - 24.0).max(12.0),
-            (height * 0.68).clamp(12.0, (height - PET_HEIGHT - 12.0).max(12.0)),
+            (width - pet_w - 24.0).max(12.0),
+            (height * 0.68).clamp(12.0, (height - pet_h - 12.0).max(12.0)),
         );
     }
     LogicalPosition::new(1120.0, 560.0)
@@ -134,9 +167,10 @@ fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
     let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
     if app.get_webview_window(PET_WINDOW).is_none() {
         let position = detached_position_for_pet(app, &prefs);
+        let (pet_w, pet_h) = pet_logical_size(&prefs);
         let pet = WebviewWindowBuilder::new(app, PET_WINDOW, WebviewUrl::App("pet.html".into()))
             .title("Ice")
-            .inner_size(PET_WIDTH, PET_HEIGHT)
+            .inner_size(pet_w, pet_h)
             .position(position.x, position.y)
             .transparent(true)
             .decorations(false)
@@ -198,21 +232,26 @@ fn position_panel_near_pet(app: &AppHandle) {
     };
     let pet_x = pet_pos.x as f64 / scale;
     let pet_y = pet_pos.y as f64 / scale;
+    let (pet_w, pet_h) = pet
+        .outer_size()
+        .ok()
+        .map(|size| (size.width as f64 / scale, size.height as f64 / scale))
+        .unwrap_or((PET_WIDTH, PET_HEIGHT));
     let mut target_x = pet_x - PANEL_WIDTH - 10.0;
-    let mut target_y = pet_y + PET_HEIGHT - PANEL_HEIGHT;
+    let mut target_y = pet_y + pet_h - PANEL_HEIGHT;
     if let Ok(Some(monitor)) = pet.current_monitor() {
         let m_scale = monitor.scale_factor().max(0.5);
         let left = monitor.position().x as f64 / m_scale + 8.0;
         let top = monitor.position().y as f64 / m_scale + 8.0;
         let width = monitor.size().width as f64 / m_scale;
         let height = monitor.size().height as f64 / m_scale;
-        let right_panel = pet_x + PET_WIDTH + 10.0;
+        let right_panel = pet_x + pet_w + 10.0;
         let fits_left = pet_x - PANEL_WIDTH - 10.0 >= left;
         let fits_right = right_panel + PANEL_WIDTH <= left + width - 8.0;
         if !fits_left && fits_right {
             target_x = right_panel;
         } else if !fits_left && !fits_right {
-            target_x = (pet_x + PET_WIDTH / 2.0 - PANEL_WIDTH / 2.0)
+            target_x = (pet_x + pet_w / 2.0 - PANEL_WIDTH / 2.0)
                 .clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
         }
         target_x = target_x.clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
@@ -328,21 +367,8 @@ fn set_ice_desk_hidden(app: &AppHandle, state: &IceDeskState, hidden: bool) -> I
         }
     }
     let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
-    let panel_open = app
-        .get_webview_window(PANEL_WINDOW)
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    let view = IceDeskStateView {
-        hidden: prefs.hidden,
-        pet_x: prefs.pet_x,
-        pet_y: prefs.pet_y,
-        panel_open,
-    };
-    let _ = app.emit_to(
-        EventTarget::webview_window("main"),
-        "ice-desk:state",
-        &view,
-    );
+    let view = desk_state_view(app, &prefs);
+    let _ = app.emit("ice-desk:state", &view);
     view
 }
 
@@ -411,16 +437,7 @@ fn ice_desk_get_state(
         return Err("当前窗口不能读取 Ice 桌面状态".into());
     }
     let prefs = state.prefs.lock().map(|p| p.clone()).map_err(|_| "状态不可用")?;
-    let panel_open = app
-        .get_webview_window(PANEL_WINDOW)
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    Ok(IceDeskStateView {
-        hidden: prefs.hidden,
-        pet_x: prefs.pet_x,
-        pet_y: prefs.pet_y,
-        panel_open,
-    })
+    Ok(desk_state_view(&app, &prefs))
 }
 
 #[tauri::command]
@@ -584,6 +601,62 @@ fn ice_desk_set_hidden(
         return Err("当前窗口不能切换 Ice 桌宠显示".into());
     }
     Ok(set_ice_desk_hidden(&app, &state, hidden))
+}
+
+#[tauri::command]
+fn ice_desk_set_pet_scale(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: tauri::State<IceDeskState>,
+    scale: f64,
+) -> Result<IceDeskStateView, String> {
+    if !matches!(webview.label(), "main" | PET_WINDOW | PANEL_WINDOW) {
+        return Err("当前窗口不能调整 Ice 桌宠大小".into());
+    }
+    if !scale.is_finite() {
+        return Err("Ice 桌宠大小无效".into());
+    }
+    let next = scale.clamp(PET_SCALE_MIN, PET_SCALE_MAX);
+    if let Ok(mut prefs) = state.prefs.lock() {
+        prefs.pet_scale = Some(next);
+    }
+    if let Some(pet) = app.get_webview_window(PET_WINDOW) {
+        let scale_factor = pet.scale_factor().unwrap_or(1.0).max(0.5);
+        let old_pos = pet.outer_position().ok();
+        let old_size = pet.outer_size().ok();
+        let new_w = PET_WIDTH * next;
+        let new_h = PET_HEIGHT * next;
+        let _ = pet.set_size(LogicalSize::new(new_w, new_h));
+        if let (Some(old_pos), Some(old_size)) = (old_pos, old_size) {
+            let old_x = old_pos.x as f64 / scale_factor;
+            let old_y = old_pos.y as f64 / scale_factor;
+            let old_w = old_size.width as f64 / scale_factor;
+            let old_h = old_size.height as f64 / scale_factor;
+            let mut target_x = old_x + old_w - new_w;
+            let mut target_y = old_y + old_h - new_h;
+            if let Ok(Some(monitor)) = pet.current_monitor() {
+                let m_scale = monitor.scale_factor().max(0.5);
+                let left = monitor.position().x as f64 / m_scale + 8.0;
+                let top = monitor.position().y as f64 / m_scale + 8.0;
+                let width = monitor.size().width as f64 / m_scale;
+                let height = monitor.size().height as f64 / m_scale;
+                target_x = target_x.clamp(left, (left + width - new_w - 8.0).max(left));
+                target_y = target_y.clamp(top, (top + height - new_h - 8.0).max(top));
+            }
+            let _ = pet.set_position(LogicalPosition::new(target_x, target_y));
+            if let Ok(mut prefs) = state.prefs.lock() {
+                prefs.pet_x = Some(target_x);
+                prefs.pet_y = Some(target_y);
+            }
+        }
+    }
+    persist_ice_prefs(&state);
+    let view = {
+        let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
+        desk_state_view(&app, &prefs)
+    };
+    let _ = app.emit("ice-desk:state", &view);
+    Ok(view)
 }
 
 #[cfg(windows)]
@@ -919,6 +992,21 @@ fn desk_intent_validation_is_strict() {
     ] {
         assert!(!valid_desk_intent(&bad), "should reject {bad}");
     }
+}
+
+#[test]
+fn pet_scale_defaults_to_one_and_clamps_to_supported_range() {
+    let mut prefs = IceDeskPrefs::default();
+    assert_eq!(normalized_pet_scale(&prefs), 1.0);
+    prefs.pet_scale = Some(9.0);
+    assert_eq!(normalized_pet_scale(&prefs), PET_SCALE_MAX);
+    prefs.pet_scale = Some(0.1);
+    assert_eq!(normalized_pet_scale(&prefs), PET_SCALE_MIN);
+    prefs.pet_scale = Some(f64::NAN);
+    assert_eq!(normalized_pet_scale(&prefs), 1.0);
+    prefs.pet_scale = Some(1.25);
+    assert_eq!(normalized_pet_scale(&prefs), 1.25);
+    assert_eq!(pet_logical_size(&prefs), (PET_WIDTH * 1.25, PET_HEIGHT * 1.25));
 }
 
 #[test]
@@ -1540,7 +1628,8 @@ pub fn run() {
             ice_desk_snapshot,
             ice_desk_publish,
             ice_desk_intent,
-            ice_desk_set_hidden
+            ice_desk_set_hidden,
+            ice_desk_set_pet_scale
         ]);
 
     let app = builder

@@ -179,8 +179,6 @@
         items={words}
         key={(item) => keyOf(item)}
         label="待复习单词"
-        stagger={28}
-        duration={180}
       >
         {#snippet children(item, index)}
           {@const key = keyOf(item)}

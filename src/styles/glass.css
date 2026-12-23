@@ -1,10 +1,11 @@
-/* ---------- Liquid glass material ----------
- * Applied by the `use:liquid` action (src/components/glass/liquid.ts), which sets --lg-filter
- * to an SVG filter that refracts the backdrop along the rounded rim. Until that filter exists,
- * and in browsers that cannot render it (.lg-fallback), the element is plain frosted glass.
- * Colours derive from the theme's glass tokens, so the night themes need no extra values. */
+/* ---------- Frosted glass material ----------
+ * Applied by the `use:liquid` action (src/components/glass/liquid.ts). We use lightweight CSS
+ * frosted glass instead of an SVG backdrop filter: the refraction re-filtered the backdrop for
+ * every control and made the desktop app noticeably slower. Colours derive from the theme's
+ * glass tokens, so the night themes need no extra values. */
 
-.lg {
+.lg,
+.lg-fallback {
   --lg-tint: color-mix(in srgb, var(--glass-fill) 28%, transparent);
   --lg-hi: color-mix(in srgb, #ffffff 78%, var(--glass-edge));
   --lg-lo: color-mix(in srgb, #ffffff 26%, transparent);
@@ -12,8 +13,8 @@
   position: relative;
   isolation: isolate;
   background: var(--lg-tint);
-  backdrop-filter: var(--lg-filter, blur(var(--glass-blur)) saturate(1.5));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
   box-shadow:
     inset 1.2px 1.2px 0 -0.2px var(--lg-hi),
     inset -1px -1px 0 -0.2px var(--lg-lo),
@@ -57,7 +58,6 @@
 
 .lg-fallback {
   --lg-tint: var(--glass-fill);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
 }
 
 .lg-fallback.lg-tinted {

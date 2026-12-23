@@ -47,7 +47,6 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(180deg, #6baef2 0%, #c6e2fb 52%, #eef4f9 100%);
-    transition: background 680ms ease;
   }
 
   .solar-backdrop[data-phase='dawn'] .sky-fallback {
@@ -65,32 +64,35 @@
     background-position: center center;
     background-repeat: no-repeat;
     opacity: 0;
-    transform: scale(1.022);
-    transition:
-      opacity 760ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 960ms cubic-bezier(0.22, 1, 0.36, 1),
-      filter 520ms ease;
-    will-change: opacity, transform;
+    transition: opacity 300ms ease;
   }
 
   .sky-photo.is-active {
     opacity: 1;
-    transform: scale(1);
   }
 
   .sky-photo.is-dawn {
-    background-image: url('/images/air-sky-sunrise.jpg');
     background-position: center 62%;
   }
 
   .sky-photo.is-noon {
-    background-image: url('/images/air-sky-noon.jpg');
     background-position: center top;
   }
 
   .sky-photo.is-sunset {
-    background-image: url('/images/air-sky-sunset.jpg');
     background-position: center 62%;
+  }
+
+  .sky-photo.is-dawn.is-active {
+    background-image: url('/images/air-sky-sunrise.jpg');
+  }
+
+  .sky-photo.is-noon.is-active {
+    background-image: url('/images/air-sky-noon.jpg');
+  }
+
+  .sky-photo.is-sunset.is-active {
+    background-image: url('/images/air-sky-sunset.jpg');
   }
 
   /* Gentle light-mode air veil: preserves vivid 2K clouds & solar glow while ensuring
@@ -105,7 +107,6 @@
       rgba(246, 251, 255, 0.14) 44%,
       rgba(242, 248, 255, 0.24) 100%
     );
-    transition: background 680ms ease;
   }
 
   .solar-backdrop[data-phase='dawn'] .sky-veil {
@@ -141,10 +142,6 @@
     background: linear-gradient(180deg, #0f1419 0%, #161b22 55%, #0f1419 100%);
   }
 
-  :global([data-theme='dark']) .sky-photo {
-    filter: brightness(0.58) saturate(0.9) contrast(1.05);
-  }
-
   :global([data-theme='dark']) .sky-veil {
     background: linear-gradient(
       180deg,
@@ -168,10 +165,6 @@
       background: linear-gradient(180deg, #0f1419 0%, #161b22 55%, #0f1419 100%);
     }
 
-    :global(:root:not([data-theme='light']):not([data-theme='dark'])) .sky-photo {
-      filter: brightness(0.58) saturate(0.9) contrast(1.05);
-    }
-
     :global(:root:not([data-theme='light']):not([data-theme='dark'])) .sky-veil {
       background: linear-gradient(
         180deg,
@@ -193,12 +186,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .sky-photo {
-      transform: none;
-      transition: opacity 240ms ease;
-    }
-
-    .sky-photo.is-active {
-      transform: none;
+      transition: none;
     }
   }
 </style>

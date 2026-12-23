@@ -11,8 +11,8 @@
 
   let { mood, introActive, playKey, onIntroComplete, onSkipIntro }: Props = $props();
 
-  const INTRO_EXIT_AT_MS = 1400;
-  const INTRO_DONE_AT_MS = 1900;
+  const INTRO_EXIT_AT_MS = 900;
+  const INTRO_DONE_AT_MS = 1300;
 
   let exiting = $state(false);
 
@@ -127,7 +127,6 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(180deg, #0b5ed7 0%, #1c82f2 44%, #52b8f7 82%, #7fd1fb 100%);
-    transition: background 500ms ease;
   }
 
   .air-stage[data-mood='dawn'] .sky-base {
@@ -148,23 +147,31 @@
     background-size: cover;
     background-position: center top;
     opacity: 0;
-    transition:
-      opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
-      filter 500ms ease;
+    transition: opacity 280ms ease;
   }
 
   .sky-clouds-photo.is-day {
-    background-image: url('/images/air-sky-day.jpg');
+    background-position: center top;
   }
 
   .sky-clouds-photo.is-dawn {
-    background-image: url('/images/air-sky-sunrise.jpg');
     background-position: center 62%;
   }
 
   .sky-clouds-photo.is-sunset {
-    background-image: url('/images/air-sky-sunset.jpg');
     background-position: center 62%;
+  }
+
+  .sky-clouds-photo.is-day.is-visible {
+    background-image: url('/images/air-sky-day.jpg');
+  }
+
+  .sky-clouds-photo.is-dawn.is-visible {
+    background-image: url('/images/air-sky-sunrise.jpg');
+  }
+
+  .sky-clouds-photo.is-sunset.is-visible {
+    background-image: url('/images/air-sky-sunset.jpg');
   }
 
   .sky-clouds-photo.is-visible {
@@ -181,7 +188,6 @@
     inset: 0;
     pointer-events: none;
     background: transparent;
-    transition: background 500ms ease;
   }
 
   .air-stage[data-mood='dawn'] .sky-mood-tint {
@@ -213,16 +219,11 @@
     justify-content: center;
     cursor: pointer;
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    transition:
-      opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform, opacity;
+    transition: opacity 360ms ease;
   }
 
   .intro-overlay.is-exiting {
     opacity: 0;
-    transform: translate3d(0, -20px, 0) scale(0.97);
     pointer-events: none;
   }
 
@@ -241,8 +242,6 @@
     gap: 12px;
     color: #ffffff;
     text-shadow: 0 4px 26px rgba(8, 34, 78, 0.32);
-    animation: wordmark-reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
-    will-change: transform, opacity;
   }
 
   .wm-learning {
@@ -272,8 +271,6 @@
     height: 3px;
     border-radius: 3px;
     background: linear-gradient(90deg, #a6e7ff 0%, #ffffff 100%);
-    transform-origin: left center;
-    animation: underline-draw 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
   }
 
   .wordmark-sub {
@@ -284,8 +281,6 @@
     letter-spacing: 0.12em;
     color: rgba(255, 255, 255, 0.86);
     text-shadow: 0 2px 12px rgba(8, 34, 78, 0.25);
-    animation: sub-reveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
-    will-change: transform, opacity;
   }
 
   .skip-intro-btn {
@@ -312,44 +307,9 @@
     border-color: #ffffff;
   }
 
-  @keyframes wordmark-reveal {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 14px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
-
-  @keyframes underline-draw {
-    from {
-      opacity: 0;
-      transform: scaleX(0);
-    }
-    to {
-      opacity: 1;
-      transform: scaleX(1);
-    }
-  }
-
-  @keyframes sub-reveal {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 10px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .wordmark-title,
-    .wm-os::after,
-    .wordmark-sub {
-      animation: none !important;
+    .intro-overlay {
+      transition: none;
     }
   }
 </style>

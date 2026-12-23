@@ -2656,8 +2656,6 @@
       height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
       padding-bottom: env(safe-area-inset-bottom);
       background: var(--paper-2);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid var(--rule);
       display: grid;
       grid-template-columns: repeat(7, 1fr);

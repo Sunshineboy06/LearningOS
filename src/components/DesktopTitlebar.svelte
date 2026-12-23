@@ -163,9 +163,7 @@
     user-select: none;
   }
   .titlebar.is-focus {
-    background: color-mix(in srgb, var(--card) 84%, transparent);
-    backdrop-filter: blur(14px) saturate(1.15);
-    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    background: color-mix(in srgb, var(--card) 92%, transparent);
     border-bottom-color: color-mix(in srgb, var(--rule) 70%, transparent);
     box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--ink) 35%, transparent);
     transition:

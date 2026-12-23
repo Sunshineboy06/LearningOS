@@ -192,8 +192,6 @@
     border-radius: var(--radius-control, 8px);
     border: 1px solid var(--glass-edge);
     background: var(--glass-fill);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
     color: var(--ink-2);
     cursor: pointer;
   }
@@ -298,8 +296,6 @@
     border-radius: var(--radius-card, 11px);
     border: 1px solid var(--glass-edge);
     background: var(--glass-fill);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
     color: inherit;
     text-decoration: none;
     transition: transform 0.24s var(--ease-out-spring);

@@ -373,8 +373,6 @@
       items={filteredWords}
       key={(item) => item.word}
       label="生词列表"
-      stagger={36}
-      duration={200}
     >
       {#snippet children(item)}
         {@const isExpanded = expandedWords.has(item.word)}

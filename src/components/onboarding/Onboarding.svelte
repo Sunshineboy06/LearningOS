@@ -259,11 +259,9 @@
     gap: 18px;
     padding: 32px;
     border-radius: var(--radius-card, 20px);
-    background: var(--mat-fill, var(--paper-2));
     border: 1px solid var(--mat-edge, var(--rule));
     box-shadow: var(--mat-lift, var(--shadow-float));
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
   }
 
   @supports (corner-shape: squircle) {

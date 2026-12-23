@@ -4,7 +4,7 @@
 
 export { default as TextShimmer } from './TextShimmer.svelte';
 export { default as ShinyText } from './ShinyText.svelte';
-export { default as BlurText, splitBlurWords } from './BlurText.svelte';
+export { default as BlurText } from './BlurText.svelte';
 export { default as CountUp } from './CountUp.svelte';
 export { default as SlidingNumber } from './SlidingNumber.svelte';
 export { default as SpotlightCard } from './SpotlightCard.svelte';

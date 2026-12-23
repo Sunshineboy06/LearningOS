@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { IceDeskMotion } from '../../../lib';
 
   type SpriteName = 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye';
@@ -20,65 +20,79 @@
   const FRAME_HEIGHT = 288;
   const FRAME_COLUMNS = 12;
   const FRAME_COUNT = 72;
-  const FRAME_MS = 50;
+  // Idle stays deliberately slow so the always-on desktop pet does not repaint 10 times a second.
+  const IDLE_FRAME_MS = 260;
+  const ACTIVE_FRAME_MS = 60;
 
   interface Props {
     motion: IceDeskMotion;
     width?: number;
     height?: number;
     class?: string;
+    active?: boolean;
   }
 
-  let { motion, width = 72, height = 144, class: className = '' }: Props = $props();
+  let { motion, width = 72, height = 144, class: className = '', active = true }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let spriteName = $derived<SpriteName>(SPRITE_FOR_MOTION[motion] ?? 'idle');
-  let controller: { activate: (name: SpriteName) => void } | null = null;
+  let controller: { activate: (name: SpriteName) => void; setActive: (on: boolean) => void } | null = null;
   let activeName: SpriteName | null = null;
+  let activeFlag = untrack(() => active);
 
   $effect(() => {
     const name = spriteName;
-    if (controller && name !== activeName) {
+    const on = active;
+    activeFlag = on;
+    if (!controller) return;
+    if (name !== activeName) {
       activeName = name;
       controller.activate(name);
     }
+    controller.setActive(on);
   });
 
   onMount(() => {
-    let active = true;
+    let mounted = true;
+    let isActive = active;
     let image: HTMLImageElement | undefined;
     let sequence = 0;
-    let startedAt = 0;
+    let frameIndex = 0;
+    let currentName: SpriteName = spriteName;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const cache = new Map<SpriteName, HTMLImageElement>();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-    function paint() {
+    function stopTimer() {
       if (timer) {
         clearTimeout(timer);
         timer = null;
       }
-      if (!active || !canvas || !image || document.hidden) return;
+    }
+
+    function paint() {
+      stopTimer();
+      if (!mounted || !isActive || !canvas || !image || document.hidden) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const frame = reduced?.matches
-        ? 28
-        : Math.floor((performance.now() - startedAt) / FRAME_MS) % FRAME_COUNT;
+      const frame = reduced?.matches ? 28 : frameIndex % FRAME_COUNT;
       const sx = (frame % FRAME_COLUMNS) * FRAME_WIDTH;
       const sy = Math.floor(frame / FRAME_COLUMNS) * FRAME_HEIGHT;
       ctx.clearRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT);
       ctx.drawImage(image, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
       if (!reduced?.matches) {
-        timer = setTimeout(paint, spriteName === 'idle' ? 94 : 49);
+        frameIndex = (frameIndex + 1) % FRAME_COUNT;
+        timer = setTimeout(paint, currentName === 'idle' ? IDLE_FRAME_MS : ACTIVE_FRAME_MS);
       }
     }
 
     function activate(name: SpriteName) {
       const id = ++sequence;
+      currentName = name;
+      frameIndex = 0;
       const cached = cache.get(name);
       if (cached) {
         image = cached;
-        startedAt = performance.now();
         paint();
         return;
       }
@@ -88,7 +102,7 @@
       const ready = typeof img.decode === 'function' ? img.decode() : undefined;
       void Promise.resolve(ready)
         .then(() => {
-          if (!active || id !== sequence) return;
+          if (!mounted || id !== sequence) return;
           cache.set(name, img);
           while (cache.size > 2) {
             const oldest = cache.keys().next().value as SpriteName | undefined;
@@ -96,7 +110,7 @@
             cache.delete(oldest);
           }
           image = img;
-          startedAt = performance.now();
+          frameIndex = 0;
           paint();
         })
         .catch(() => {
@@ -104,26 +118,35 @@
         });
     }
 
+    function setActive(on: boolean) {
+      if (isActive === on) return;
+      isActive = on;
+      if (!on) {
+        stopTimer();
+      } else if (mounted) {
+        paint();
+      }
+    }
+
     function onVisibility() {
       if (!document.hidden) {
-        startedAt = performance.now();
         paint();
-      } else if (timer) {
-        clearTimeout(timer);
-        timer = null;
+      } else {
+        stopTimer();
       }
     }
 
     document.addEventListener('visibilitychange', onVisibility);
     reduced?.addEventListener?.('change', paint);
-    controller = { activate };
+    controller = { activate, setActive };
     activeName = spriteName;
+    isActive = activeFlag;
     activate(spriteName);
 
     return () => {
-      active = false;
+      mounted = false;
       controller = null;
-      if (timer) clearTimeout(timer);
+      stopTimer();
       document.removeEventListener('visibilitychange', onVisibility);
       reduced?.removeEventListener?.('change', paint);
       cache.clear();

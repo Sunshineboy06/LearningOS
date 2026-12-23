@@ -49,7 +49,7 @@
   --glass-fill-hover: rgba(255, 255, 255, 0.85);
   --glass-edge: rgba(255, 255, 255, 0.88);
   --glass-edge-hover: color-mix(in srgb, var(--color-cyan) 38%, #ffffff);
-  --glass-blur: 18px;
+  --glass-blur: 12px;
   /* Day cycle washes (sunrise / sunset / night). Noon reuses the default sky tint. */
   --phase-dawn-a: rgba(241, 204, 184, 0.42);
   --phase-dawn-b: rgba(181, 167, 200, 0.26);
@@ -188,7 +188,7 @@
     --glass-fill-hover: rgba(24, 41, 68, 0.78);
     --glass-edge: rgba(143, 179, 227, 0.28);
     --glass-edge-hover: rgba(143, 179, 227, 0.5);
-    --glass-blur: 16px;
+    --glass-blur: 12px;
     --phase-dawn-a: rgba(241, 204, 184, 0.2);
     --phase-dawn-b: rgba(181, 167, 200, 0.16);
     --phase-dawn-c: rgba(91, 120, 181, 0.12);
@@ -291,7 +291,7 @@
   --glass-fill-hover: rgba(31, 41, 55, 0.88);
   --glass-edge: rgba(148, 163, 184, 0.18);
   --glass-edge-hover: rgba(125, 211, 252, 0.42);
-  --glass-blur: 16px;
+  --glass-blur: 12px;
   --phase-dawn-a: rgba(196, 181, 253, 0.14);
   --phase-dawn-b: rgba(125, 211, 252, 0.1);
   --phase-dawn-c: rgba(59, 68, 80, 0.12);

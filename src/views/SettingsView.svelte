@@ -62,7 +62,8 @@
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
   import {
     getIceDeskState,
-    setIceDeskHidden
+    setIceDeskHidden,
+    setIceDeskPetScale
   } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
 
@@ -167,7 +168,15 @@
   // App auto-update (desktop only).
   const UPDATE_CHECK_KEY = 'lo.updateCheck';
   let desktopApp = $state(isDesktopShell());
+  const PET_SCALE_OPTIONS = [
+    { value: 0.75, label: '小' },
+    { value: 1, label: '标准' },
+    { value: 1.25, label: '大' },
+    { value: 1.5, label: '特大' }
+  ] as const;
+
   let petVisible = $state(true);
+  let petScale = $state(1);
   let petBusy = $state(false);
   let petStateLoaded = false;
   $effect(() => {
@@ -176,6 +185,9 @@
     void getIceDeskState()
       .then((state) => {
         petVisible = !state.hidden;
+        if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+          petScale = state.petScale;
+        }
       })
       .catch(() => {});
   });
@@ -185,8 +197,26 @@
     try {
       const state = await setIceDeskHidden(!visible);
       petVisible = !state.hidden;
+      if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+        petScale = state.petScale;
+      }
     } catch {
       petVisible = !visible;
+    } finally {
+      petBusy = false;
+    }
+  }
+
+  async function changePetScale(scale: number) {
+    if (petBusy) return;
+    const previous = petScale;
+    petScale = scale;
+    petBusy = true;
+    try {
+      const state = await setIceDeskPetScale(scale);
+      petScale = typeof state.petScale === 'number' && Number.isFinite(state.petScale) ? state.petScale : scale;
+    } catch {
+      petScale = previous;
     } finally {
       petBusy = false;
     }
@@ -1080,6 +1110,25 @@
           >显示桌面 Ice 宠物</GlassSwitch>
         </div>
         <p class="muted-note">Ice 会常驻在桌面上，点击它可从身边唤起快捷对话窗口，也能在浮窗里确认需要授权的步骤。隐藏状态会被记住，可用全局快捷键或这个开关重新显示。</p>
+        <div class="pet-size-row">
+          <span class="pet-size-label">Ice 桌宠大小</span>
+          <div class="pet-size-options" role="group" aria-label="Ice 桌宠大小">
+            {#each PET_SCALE_OPTIONS as option (option.value)}
+              <button
+                type="button"
+                class="btn btn-sm"
+                class:is-active={Math.abs(petScale - option.value) < 0.01}
+                aria-pressed={Math.abs(petScale - option.value) < 0.01}
+                title={`${option.label}（${Math.round(option.value * 100)}%）`}
+                disabled={petBusy}
+                onclick={() => void changePetScale(option.value)}
+              >
+                {option.label}
+              </button>
+            {/each}
+          </div>
+        </div>
+        <p class="muted-note">大小只影响桌面 Ice 宠物；空闲时精灵会自动降频，尽量不占用电脑资源。</p>
       {/if}
     </section>
   </div>
@@ -2918,4 +2967,8 @@
   .skipped-originals li { display:flex; justify-content:space-between; gap:12px; }
   .skipped-originals li span:first-child { min-width:0; overflow-wrap:anywhere; }
   .skipped-originals li span:last-child { white-space:nowrap; opacity:.8; }
+  .pet-size-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; }
+  .pet-size-label { font-size:13px; font-weight:600; color:var(--ink-2); }
+  .pet-size-options { display:flex; flex-wrap:wrap; gap:6px; }
+  .pet-size-options .btn.is-active { background:var(--btn-bg); border-color:transparent; color:var(--btn-fg); }
 </style>

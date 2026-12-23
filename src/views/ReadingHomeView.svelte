@@ -395,8 +395,6 @@
     color: var(--green-700);
     background: var(--glass-fill);
     border-color: var(--glass-edge);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
     box-shadow: inset 0 -2px 0 var(--green-700);
   }
 

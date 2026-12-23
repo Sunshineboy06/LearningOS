@@ -6,14 +6,20 @@
   import { applyIceDeskPatch } from './iceDeskState';
   import {
     fetchDeskSnapshot,
+    getIceDeskState,
     isDeskTauriWindow,
     listenDeskPatch,
+    listenDeskState,
     sendDeskIntent,
     setIceDeskHidden,
-    startDeskWindowDrag
+    startDeskWindowDrag,
+    type IceDeskStateView
   } from './deskTauri';
 
   let snapshot = $state<IceDeskSnapshot | null>(null);
+  let petScale = $state(1);
+  let petVisible = $state(true);
+  let docHidden = $state(typeof document !== 'undefined' ? document.hidden : false);
   let dragPointer: number | null = null;
   let startX = 0;
   let startY = 0;
@@ -50,6 +56,17 @@
     parts.push(snapshot?.panelOpen ? '点击唤起对话窗口' : '点击打开快捷对话');
     return parts.join('，');
   });
+  let scale = $derived(
+    Number.isFinite(petScale) ? Math.min(1.5, Math.max(0.75, petScale)) : 1
+  );
+  let spriteActive = $derived(petVisible && !docHidden);
+
+  function applyState(state: IceDeskStateView) {
+    petVisible = !state.hidden;
+    if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+      petScale = state.petScale;
+    }
+  }
 
   function noticeTone(
     notice: IceDeskSnapshot['notice'],
@@ -120,7 +137,8 @@
     event.preventDefault();
     event.stopPropagation();
     try {
-      await setIceDeskHidden(true);
+      const state = await setIceDeskHidden(true);
+      applyState(state);
     } catch {
       // Hiding is best-effort; the user can retry.
     }
@@ -129,20 +147,38 @@
   onMount(() => {
     let active = true;
     const cleanups: Array<() => void> = [];
+    const onVisibility = () => {
+      docHidden = document.hidden;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
     if (isDeskTauriWindow()) {
       void (async () => {
-        const off = await listenDeskPatch((patch: IceDeskPatch) => {
+        const offPatch = await listenDeskPatch((patch: IceDeskPatch) => {
           if (!active) return;
           const next = applyIceDeskPatch(snapshot, patch);
           if (next) snapshot = next;
         });
         if (!active) {
-          off();
+          offPatch();
           return;
         }
-        cleanups.push(off);
+        cleanups.push(offPatch);
+
+        const offState = await listenDeskState((state) => {
+          if (active) applyState(state);
+        });
+        if (!active) {
+          offState();
+          return;
+        }
+        cleanups.push(offState);
+
         const current = await fetchDeskSnapshot();
         if (active) acceptSnapshot(current);
+        const state = await getIceDeskState();
+        if (active) applyState(state);
       })().catch(() => {});
     }
     return () => {
@@ -156,64 +192,79 @@
   class="pet-window is-{motion}"
   class:is-busy={busy}
   class:is-open={snapshot?.panelOpen}
+  style={`--pet-scale: ${scale}`}
   data-ice-pet-window
 >
-  {#if bubble}
-    <div class="pet-bubble is-{bubbleTone}" role="status" aria-live="polite">
-      {#if bubbleTone === 'warn'}
-        <span class="bubble-dot" aria-hidden="true"></span>
-      {/if}
-      {bubble}
-    </div>
-  {/if}
+  <div class="pet-canvas">
+    {#if bubble}
+      <div class="pet-bubble is-{bubbleTone}" role="status" aria-live="polite">
+        {#if bubbleTone === 'warn'}
+          <span class="bubble-dot" aria-hidden="true"></span>
+        {/if}
+        {bubble}
+      </div>
+    {/if}
 
-  <div class="pet-stage">
-    <button
-      type="button"
-      class="pet-button"
-      aria-label={petLabel}
-      title={petLabel}
-      onpointerdown={onPointerDown}
-      onpointermove={onPointerMove}
-      onpointerup={onPointerUp}
-      onpointercancel={onPointerUp}
-      onclick={openPanel}
-    >
-      <span class="pet-aura" aria-hidden="true"></span>
-      <IceSprite motion={motion} width={76} height={152} class="pet-sprite" />
-      {#if snapshot?.notice === 'approval' || motion === 'question'}
-        <span class="pet-approval-dot" aria-hidden="true">!</span>
-      {:else if snapshot?.notice === 'done'}
-        <span class="pet-done-dot" aria-hidden="true">✓</span>
-      {:else if snapshot?.notice === 'error'}
-        <span class="pet-error-dot" aria-hidden="true">!</span>
-      {/if}
-    </button>
-    <button
-      type="button"
-      class="pet-hide"
-      aria-label="隐藏 Ice 桌宠"
-      title="隐藏 Ice 桌宠（全局快捷键或设置中可恢复）"
-      onclick={hidePet}
-    >
-      <Icon name="close" size={11} />
-    </button>
+    <div class="pet-stage">
+      <button
+        type="button"
+        class="pet-button"
+        aria-label={petLabel}
+        title={petLabel}
+        onpointerdown={onPointerDown}
+        onpointermove={onPointerMove}
+        onpointerup={onPointerUp}
+        onpointercancel={onPointerUp}
+        onclick={openPanel}
+      >
+        <span class="pet-aura" aria-hidden="true"></span>
+        <IceSprite motion={motion} width={76} height={152} class="pet-sprite" active={spriteActive} />
+        {#if snapshot?.notice === 'approval' || motion === 'question'}
+          <span class="pet-approval-dot" aria-hidden="true">!</span>
+        {:else if snapshot?.notice === 'done'}
+          <span class="pet-done-dot" aria-hidden="true">✓</span>
+        {:else if snapshot?.notice === 'error'}
+          <span class="pet-error-dot" aria-hidden="true">!</span>
+        {/if}
+      </button>
+      <button
+        type="button"
+        class="pet-hide"
+        aria-label="隐藏 Ice 桌宠"
+        title="隐藏 Ice 桌宠（全局快捷键或设置中可恢复）"
+        onclick={hidePet}
+      >
+        <Icon name="close" size={11} />
+      </button>
+    </div>
   </div>
 </div>
 
 <style>
   .pet-window {
+    position: relative;
     width: 100%;
     height: 100%;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: var(--sans);
+  }
+
+  .pet-canvas {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 164px;
+    height: 224px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
     gap: 5px;
     padding: 6px 8px 10px;
-    user-select: none;
-    -webkit-user-select: none;
-    font-family: var(--sans);
+    transform-origin: bottom center;
+    transform: translateX(-50%) scale(var(--pet-scale, 1));
   }
 
   .pet-bubble {
@@ -221,17 +272,14 @@
     padding: 5px 10px;
     border-radius: 12px;
     border: 1px solid var(--glass-edge, var(--rule, rgba(0, 0, 0, 0.12)));
-    background: color-mix(in srgb, var(--card, #fff) 90%, transparent);
+    background: color-mix(in srgb, var(--card, #fff) 95%, transparent);
     color: var(--ink, #1c2430);
     box-shadow: 0 10px 24px -14px rgba(16, 32, 54, 0.45), 0 2px 6px rgba(16, 32, 54, 0.08);
-    backdrop-filter: blur(14px) saturate(1.25);
-    -webkit-backdrop-filter: blur(14px) saturate(1.25);
     font-size: 12px;
     font-weight: 650;
     line-height: 1.35;
     text-align: center;
     white-space: nowrap;
-    animation: pet-bubble-in 160ms ease-out;
   }
 
   .pet-bubble.is-warn {
@@ -240,13 +288,13 @@
     gap: 5px;
     border-color: color-mix(in srgb, var(--brass, #c98a2e) 48%, transparent);
     color: var(--brass-ink, #7a4e08);
-    background: color-mix(in srgb, var(--brass-wash, #fff3dc) 88%, transparent);
+    background: color-mix(in srgb, var(--brass-wash, #fff3dc) 94%, transparent);
   }
 
   .pet-bubble.is-done {
     border-color: color-mix(in srgb, var(--green-700, #1d6b4f) 34%, transparent);
     color: var(--green-800, #14523d);
-    background: color-mix(in srgb, var(--green-wash, #e8f7ef) 88%, transparent);
+    background: color-mix(in srgb, var(--green-wash, #e8f7ef) 94%, transparent);
   }
 
   .pet-bubble.is-error {
@@ -284,7 +332,7 @@
     cursor: grab;
     touch-action: none;
     outline: none;
-    transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1), filter 180ms ease;
+    transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 
   .pet-button:active {
@@ -312,14 +360,12 @@
     );
     box-shadow: 0 10px 22px -14px rgba(16, 32, 54, 0.45);
     pointer-events: none;
-    transition: box-shadow 180ms ease, background-color 180ms ease;
   }
 
   .pet-button :global(.pet-sprite) {
     position: relative;
     z-index: 1;
-    filter: drop-shadow(0 8px 8px rgba(29, 55, 70, 0.2));
-    transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1), filter 180ms ease;
+    transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 
   .pet-button:hover .pet-aura {
@@ -364,7 +410,7 @@
 
   .pet-approval-dot {
     background: var(--brass, #c98a2e);
-    animation: pet-ping 1.4s ease-out infinite;
+    animation: pet-dot-pulse 1.4s ease-in-out infinite;
   }
 
   .pet-done-dot {
@@ -387,7 +433,7 @@
     display: grid;
     place-items: center;
     border: 1px solid var(--rule, rgba(0, 0, 0, 0.14));
-    background: color-mix(in srgb, var(--card, #fff) 86%, transparent);
+    background: color-mix(in srgb, var(--card, #fff) 92%, transparent);
     color: var(--ink-2, #475467);
     box-shadow: 0 4px 10px -6px rgba(16, 32, 54, 0.45);
     opacity: 0;
@@ -409,17 +455,6 @@
   .pet-hide:focus-visible {
     outline: 2px solid var(--accent, #2f6fed);
     outline-offset: 1px;
-  }
-
-  @keyframes pet-bubble-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px) scale(0.96);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
   }
 
   @keyframes pet-dot-pulse {
@@ -444,20 +479,7 @@
     }
   }
 
-  @keyframes pet-ping {
-    0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--brass, #c98a2e) 55%, transparent);
-    }
-    70% {
-      box-shadow: 0 0 0 7px transparent;
-    }
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .pet-bubble,
     .pet-aura,
     .pet-button,
     .pet-button :global(.pet-sprite),

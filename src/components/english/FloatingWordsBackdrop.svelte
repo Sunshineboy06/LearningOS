@@ -28,12 +28,6 @@
   );
   let pool = $state<string[]>([...FALLBACK_WORDS]);
 
-  // Parallax & spotlight coordinates
-  let mx = $state(0);
-  let my = $state(0);
-  let px = $state('50%');
-  let py = $state('30%');
-
   async function loadPool() {
     try {
       const saved = await listSavedWords();
@@ -76,43 +70,7 @@
     };
   });
 
-  // Pointer parallax & spotlight (rAF smoothed, only on fine pointer devices)
-  $effect(() => {
-    if (reducedMotion) return;
-    const finePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!finePointer) return;
-
-    let tx = 0.5;
-    let ty = 0.3;
-    let cx = 0.5;
-    let cy = 0.3;
-    let raf = 0;
-
-    function step() {
-      cx += (tx - cx) * 0.12;
-      cy += (ty - cy) * 0.12;
-      mx = Number((cx - 0.5).toFixed(3));
-      my = Number((cy - 0.5).toFixed(3));
-      px = `${(cx * 100).toFixed(1)}%`;
-      py = `${(cy * 100).toFixed(1)}%`;
-      raf = Math.abs(tx - cx) + Math.abs(ty - cy) > 0.001 ? requestAnimationFrame(step) : 0;
-    }
-
-    function onPointerMove(e: PointerEvent) {
-      if (document.hidden) return;
-      tx = e.clientX / Math.max(1, window.innerWidth);
-      ty = e.clientY / Math.max(1, window.innerHeight);
-      if (!raf) raf = requestAnimationFrame(step);
-    }
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  });
-
-  // Floating words spawner: a quiet, always-on backdrop (paused when the tab is hidden,
+  // Floating words spawner: a quiet, sparse backdrop (paused when the tab is hidden,
   // static with reduced motion). Words come from the user's saved words first.
   $effect(() => {
     if (reducedMotion || tabHidden) return;
@@ -121,7 +79,7 @@
     const words = pool.length > 0 ? pool : FALLBACK_WORDS;
 
     function spawnWord() {
-      if (!layer || document.hidden || reducedMotion || layer.childElementCount >= 14) return;
+      if (!layer || document.hidden || reducedMotion || layer.childElementCount >= 6) return;
       const span = document.createElement('span');
       const size = 14 + Math.random() * 22;
       const dur = 18 + Math.random() * 14;
@@ -136,7 +94,7 @@
       layer.appendChild(span);
     }
 
-    const timer = setInterval(spawnWord, 1600);
+    const timer = setInterval(spawnWord, 2800);
     return () => {
       clearInterval(timer);
     };
@@ -165,7 +123,6 @@
   class="ambient"
   class:is-paused={tabHidden}
   class:is-static={reducedMotion}
-  style="--mx: {mx}; --my: {my}; --px: {px}; --py: {py};"
   aria-hidden="true"
 >
   <div class="spot"></div>
@@ -193,10 +150,9 @@
     position: absolute;
     inset: 0;
     display: none;
-    /* A soft light under the pointer (same formula as the shelf). In the dark theme --paper is
-       dark, so use a faint ink glow there to avoid a dark blot on the dark canvas. */
+    /* A static soft light keeps the ambient glow without repainting on every pointer move. */
     background: radial-gradient(
-      420px circle at var(--px, 50%) var(--py, 30%),
+      420px circle at 50% 30%,
       color-mix(in srgb, var(--paper) 70%, transparent),
       transparent 62%
     );
@@ -204,7 +160,7 @@
 
   :global(:root[data-theme='dark']) .spot {
     background: radial-gradient(
-      420px circle at var(--px, 50%) var(--py, 30%),
+      420px circle at 50% 30%,
       color-mix(in srgb, var(--ink) 8%, transparent),
       transparent 62%
     );
@@ -213,7 +169,7 @@
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light'])) .spot {
       background: radial-gradient(
-        420px circle at var(--px, 50%) var(--py, 30%),
+        420px circle at 50% 30%,
         color-mix(in srgb, var(--ink) 8%, transparent),
         transparent 62%
       );

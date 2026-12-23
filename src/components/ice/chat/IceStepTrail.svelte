@@ -73,8 +73,6 @@
       items={steps}
       key={(step) => step.id || step.name}
       class="ice-step-list"
-      stagger={36}
-      duration={200}
       label="执行步骤"
     >
       {#snippet children(step, _index)}

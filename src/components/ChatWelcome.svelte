@@ -195,15 +195,14 @@
   let variant = $derived(variantFor(spec, seed));
   let text = $derived(buildWelcomeText(spec, readNickname(), variant));
   let questions = $derived(questionsFor(spec));
-  let chars = $derived(Array.from(text));
 </script>
 
 <section class="welcome" aria-label="开场白">
   {#if speaker}
-    <div class="welcome-role"><BlurText text={speaker} delay={20} duration={220} /></div>
+    <div class="welcome-role"><BlurText text={speaker} /></div>
   {/if}
   <div class="welcome-bubble" role="note" aria-label={text}>
-    <span class="welcome-text" aria-hidden="true">{#each chars as ch, i (i)}<span class="tw-char" style={`animation-delay: ${Math.min(i * 14, 600)}ms`}>{ch}</span>{/each}</span>
+    <span class="welcome-text" aria-hidden="true">{text}</span>
   </div>
   {#if questions.length > 0}
     <div class="welcome-chips" role="group" aria-label="快捷提问">
@@ -248,17 +247,6 @@
     white-space: pre-wrap;
   }
 
-  .tw-char {
-    animation: welcome-char 0.18s ease forwards;
-    opacity: 0;
-  }
-
-  @keyframes welcome-char {
-    to {
-      opacity: 1;
-    }
-  }
-
   .welcome-chips {
     display: flex;
     flex-wrap: wrap;
@@ -300,12 +288,5 @@
   .welcome-chip:disabled {
     opacity: 0.55;
     cursor: default;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .tw-char {
-      animation: none;
-      opacity: 1;
-    }
   }
 </style>

@@ -72,7 +72,7 @@
   <header class="home-head">
     <div class="home-brand">
       <p class="home-eyebrow"><IceAvatar state="idle" size={18} name="Coach" decorative={true} />英语练 · Coach</p>
-      <h1 class="home-title"><BlurText text="今天，想怎么练英语？" delay={24} duration={260} /></h1>
+      <h1 class="home-title"><BlurText text="今天，想怎么练英语？" /></h1>
       <p class="home-sub">
         直接告诉 Coach 你想做什么：读一段、听一段、译一句、写一段或复习表达。它会结合当前材料和草稿，把工具带到你身边。
       </p>

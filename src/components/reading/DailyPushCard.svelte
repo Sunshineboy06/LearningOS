@@ -109,8 +109,6 @@
     border-radius: var(--radius-card, 12px);
     border: 1px solid var(--glass-edge);
     background: var(--glass-fill);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
     color: var(--ink);
   }
 

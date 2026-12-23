@@ -4,6 +4,7 @@ export interface IceDeskStateView {
   hidden: boolean;
   petX?: number;
   petY?: number;
+  petScale?: number;
   panelOpen: boolean;
 }
 
@@ -42,6 +43,18 @@ export async function getIceDeskState(): Promise<IceDeskStateView> {
 
 export async function setIceDeskHidden(hidden: boolean): Promise<IceDeskStateView> {
   return invokeDeskTauri<IceDeskStateView>('ice_desk_set_hidden', { hidden });
+}
+
+export async function setIceDeskPetScale(scale: number): Promise<IceDeskStateView> {
+  return invokeDeskTauri<IceDeskStateView>('ice_desk_set_pet_scale', { scale });
+}
+
+export async function listenDeskState(
+  handler: (state: IceDeskStateView) => void
+): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const target = await currentDeskTarget();
+  return listen<IceDeskStateView>('ice-desk:state', (event) => handler(event.payload), { target });
 }
 
 export async function listenDeskPatch(

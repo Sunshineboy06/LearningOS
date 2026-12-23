@@ -355,7 +355,7 @@
       <p><Icon name="calendar" size={16} />{dateLabel}</p>
       <h1>{period}{name ? '，' + name : ''}</h1>
       {#if !airIntroActive}
-        {#key greeting}<p class="greeting font-talk"><BlurText text={greeting} label={greeting} delay={18} duration={240} /></p>{/key}
+        <p class="greeting font-talk"><BlurText text={greeting} label={greeting} /></p>
       {/if}
     </div>
     <aside class="air-sky-rail" aria-label="主页天空时辰切换">
@@ -494,10 +494,6 @@
   }
   .heading { position: relative; z-index: 2; max-width: min(45rem, 64%); overflow-wrap: anywhere; }
   .greeting { margin-top: 8px; color: #ffffffeb; line-height: 1.55; }
-  @media (prefers-reduced-motion: no-preference) {
-    .greeting { animation: greet-in .35s ease-out; }
-    @keyframes greet-in { from { opacity: 0; } to { opacity: 1; } }
-  }
   .heading p { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
   h1 { font-size: clamp(30px, 3vw, 42px); margin-top: 6px; line-height: 1.3; letter-spacing: -1px; }
   .air-sky-rail {
@@ -507,10 +503,9 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    background: #132f577a;
+    background: #132f57bf;
     border-radius: 20px;
     padding: 4px;
-    backdrop-filter: blur(12px);
     z-index: 2;
   }
   .air-sky-btn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; }

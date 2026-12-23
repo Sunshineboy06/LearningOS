@@ -7,7 +7,7 @@ const getCurrentWindow = vi.fn(() => ({ label: 'ice-panel' }));
 vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow }));
 
-import { listenDeskIntent, listenDeskPatch } from './deskTauri';
+import { listenDeskIntent, listenDeskPatch, listenDeskState } from './deskTauri';
 
 describe('deskTauri event subscriptions', () => {
   beforeEach(() => {
@@ -44,5 +44,16 @@ describe('deskTauri event subscriptions', () => {
     const intentHandler = listen.mock.calls[1]?.[1] as (event: { payload: unknown }) => void;
     intentHandler({ payload: { type: 'open_panel' } });
     expect(onIntent).toHaveBeenCalledWith({ type: 'open_panel' });
+
+    const onState = vi.fn();
+    await listenDeskState(onState);
+    expect(listen).toHaveBeenLastCalledWith(
+      'ice-desk:state',
+      expect.any(Function),
+      { target: { kind: 'WebviewWindow', label: 'ice-panel' } }
+    );
+    const stateHandler = listen.mock.calls[2]?.[1] as (event: { payload: unknown }) => void;
+    stateHandler({ payload: { hidden: false, petScale: 1.25, panelOpen: false } });
+    expect(onState).toHaveBeenCalledWith({ hidden: false, petScale: 1.25, panelOpen: false });
   });
 });

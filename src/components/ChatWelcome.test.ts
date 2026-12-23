@@ -120,7 +120,7 @@ describe('ChatWelcome component', () => {
     const text = bubble?.getAttribute('aria-label') ?? '';
     expect(text.startsWith('小田，在看《高数讲义》第 5 页呀。')).toBe(true);
     expect(bubble?.textContent).toBe(text);
-    expect(document.querySelectorAll('.tw-char').length).toBe(Array.from(text).length);
+    expect(document.querySelectorAll('.tw-char').length).toBe(0);
 
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.welcome-chip'));
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['这页讲了什么', '帮我出两道题']);
@@ -157,42 +157,22 @@ describe('ChatWelcome component', () => {
     expect(reader.startsWith('在看《高数讲义》第 2 页呀。')).toBe(true);
   });
 
-  it('renders the default Ice speaker with a BlurText entrance and honours reduced motion', () => {
-    const original = window.matchMedia;
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query.includes('prefers-reduced-motion'),
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false
-      })
+  it('renders the default Ice speaker statically and keeps the welcome text in one node', () => {
+    app = mount(ChatWelcome, {
+      target: document.body,
+      props: { spec: { kind: 'free' }, onAsk: vi.fn() }
     });
-    try {
-      app = mount(ChatWelcome, {
-        target: document.body,
-        props: { spec: { kind: 'free' }, onAsk: vi.fn() }
-      });
-      flushSync();
-      const role = document.querySelector('.welcome-role')!;
-      expect(role.textContent?.trim()).toBe('Ice');
-      const blur = role.querySelector('[data-motion="blur-text"]')!;
-      expect(blur).not.toBeNull();
-      expect(blur.getAttribute('data-reduced')).toBe('true');
-      expect(blur.getAttribute('data-animate')).toBe('false');
-      expect(document.querySelector('.welcome-bubble')?.textContent).toContain('Ice');
-    } finally {
-      Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
-    }
+    flushSync();
+    const role = document.querySelector('.welcome-role')!;
+    expect(role.textContent?.trim()).toBe('Ice');
+    expect(role.querySelector('[data-motion="blur-text"]')).not.toBeNull();
+    expect(document.querySelector('.welcome-bubble')?.textContent).toContain('Ice');
+    expect(document.querySelectorAll('.welcome-bubble .tw-char').length).toBe(0);
   });
 
-  it('disables per-character welcome animation under prefers-reduced-motion', () => {
+  it('keeps the welcome bubble free of per-character animation CSS', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/ChatWelcome.svelte'), 'utf8');
-    expect(source).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
-    expect(source).toMatch(/\.tw-char\s*\{[^}]*animation:\s*none/);
+    expect(source).not.toContain('tw-char');
+    expect(source).not.toContain('welcome-char');
   });
 });
