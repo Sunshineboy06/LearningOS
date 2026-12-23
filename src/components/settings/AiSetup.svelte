@@ -7,8 +7,16 @@
   let model = $state(AI_PRESETS[0].model);
   let apiKey = $state('');
   let message = $state('');
+  let activePreset = $derived(
+    AI_PRESETS.find((preset) => preset.baseUrl === baseUrl.trim() && preset.model === model.trim())?.id ?? ''
+  );
   // B5/C2 mockups: the account services stay folded behind one button until the user asks.
   let accountsOpen = $state(false);
+  function applyPreset(preset: (typeof AI_PRESETS)[number]) {
+    baseUrl = preset.baseUrl;
+    model = preset.model;
+    message = '';
+  }
   function save(e:SubmitEvent) {
     e.preventDefault();
     const url = baseUrl.trim(), name = model.trim();
@@ -40,6 +48,27 @@
   <details>
     <summary>自己填 API Key</summary>
     <form onsubmit={save}>
+      <div class="preset-picks" role="group" aria-label="常用平台">
+        <span class="preset-label">常用平台</span>
+        <div class="preset-chips">
+          {#each AI_PRESETS as preset (preset.id)}
+            <button
+              type="button"
+              class="preset-chip"
+              class:is-active={activePreset === preset.id}
+              onclick={() => applyPreset(preset)}
+            >
+              {preset.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+      {#if activePreset === 'hfut-ai4s'}
+        <p class="preset-hint">
+          合肥工业大学 AI4S 科研平台：在平台「算力服务 → API 密钥」创建密钥；统一 OpenAI 兼容地址为
+          <code>http://172.31.243.207/v1</code>，可填平台整页链接会自动纠正；模型 ID 可在「模型服务」查看。
+        </p>
+      {/if}
       <label>接口地址<input class="field-input" type="url" required bind:value={baseUrl} /></label>
       <label>API Key<input class="field-input" type="password" autocomplete="off" bind:value={apiKey} /></label>
       <label>模型名称<input class="field-input" required bind:value={model} /></label>
@@ -59,4 +88,21 @@
   summary { cursor:pointer; font-weight:600; }
   details { border-top:1px solid var(--rule); padding-top:16px; }
   form { margin-top:16px; }
+  .preset-picks { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .preset-label { font-size:12px; color:var(--ink-3); }
+  .preset-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .preset-chip {
+    padding:4px 10px; border-radius:999px; border:1px solid var(--rule);
+    background:var(--paper); color:var(--ink-2); font-size:12px; font-weight:600; cursor:pointer;
+  }
+  .preset-chip:hover { border-color:color-mix(in srgb,var(--green-700) 32%,var(--rule)); color:var(--ink); }
+  .preset-chip.is-active {
+    border-color:color-mix(in srgb,var(--green-700) 38%,var(--rule));
+    background:var(--green-wash,#e9f5ef); color:var(--green-800,#14523d);
+  }
+  .preset-hint {
+    margin:0; padding:8px 10px; border-radius:10px; border:1px solid var(--rule);
+    background:var(--paper-2); color:var(--ink-2); font-size:12px; line-height:1.6;
+  }
+  .preset-hint code { font-size:11.5px; color:var(--ink); }
 </style>

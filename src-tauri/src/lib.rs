@@ -1502,6 +1502,11 @@ fn start_sidecars(
         .arg("--port")
         .arg(data_port.to_string())
         .env("LO_GATEWAY_PORT", gateway_port.to_string());
+    // Dev desktop serves the WebView from Vite (5373), not tauri.localhost; let its local
+    // service accept that exact origin so AI requests can use the same /ai-forward proxy.
+    if app.config().identifier == DEV_IDENTIFIER {
+        data_cmd.env("LO_DEV_ORIGIN", "http://127.0.0.1:5373");
+    }
     let mut data_child = match data_cmd.spawn() {
         Ok(child) => child,
         Err(e) => {

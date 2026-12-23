@@ -1,8 +1,7 @@
 import {
-  desktopServiceOrigin,
+  desktopAiForwardOrigin,
   getDesktopConfig,
-  isDesktopShell,
-  isTauriOrigin
+  isDesktopShell
 } from './desktop-env';
 import { isProviderUsable, gatewayProviders, forgetGateway } from './gateway';
 import { resolveTierProvider } from './model-tiers';
@@ -87,7 +86,13 @@ export interface StreamCompleteOptions {
 }
 
 export const AI_PRESETS: AiPreset[] = [
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  {
+    id: 'hfut-ai4s',
+    label: '合肥工业大学 AI4S 平台',
+    baseUrl: 'http://172.31.243.207/v1',
+    model: 'DeepSeek-V4.1-Flash'
+  }
 ];
 // Any other OpenAI-compatible service (relays, gateways, other vendors) is entered by hand
 // under 「第三方」 in Settings.
@@ -222,7 +227,7 @@ async function buildDesktopAiFetchRequest(
   extraHeaders?: Record<string, string>
 ): Promise<{ url: string; init: Omit<RequestInit, 'body' | 'signal'> }> {
   const cfg = await getDesktopConfig();
-  const origin = desktopServiceOrigin(cfg);
+  const origin = desktopAiForwardOrigin(baseUrl, cfg);
   if (origin) {
     const clean = baseUrl.trim().replace(/\/+$/, '');
     if (isGateway) {
@@ -665,7 +670,7 @@ async function runComplete(
     proxySession = hosted ? await accountProxySession() : undefined;
     checkAborted();
     try {
-      const req = isDesktopShell() && isTauriOrigin()
+      const req = isDesktopShell()
         ? await buildDesktopAiFetchRequest(baseUrl, apiKey, Boolean(settings.gateway), hosted, proxySession)
         : buildBrowserAiFetchRequest(baseUrl, apiKey, Boolean(settings.gateway), hosted, proxySession);
       response = await fetch(req.url, {
@@ -992,7 +997,7 @@ export async function streamCompleteWithFinish(
     checkAborted();
 
     try {
-      const req = isDesktopShell() && isTauriOrigin()
+      const req = isDesktopShell()
         ? await buildDesktopAiFetchRequest(
             baseUrl,
             apiKey,

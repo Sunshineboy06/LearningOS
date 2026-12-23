@@ -404,3 +404,47 @@ it('allows Tauri desktop origin CORS and forwards authenticated AI requests',asy
     await new Promise(resolve => upstream.close(resolve));
   }
 });
+
+it('trusts the explicitly configured Dev desktop origin only while LO_DEV_ORIGIN is set', async () => {
+  const devOrigin = 'http://127.0.0.1:5373';
+  const previous = process.env.LO_DEV_ORIGIN;
+  process.env.LO_DEV_ORIGIN = devOrigin;
+  try {
+    const preflight = await fetch(base+'/api/v1/counts',{method:'OPTIONS',headers:{origin:devOrigin}});
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(devOrigin);
+    const counts = await api('/counts','GET',undefined,{origin:devOrigin});
+    expect(counts.status).toBe(200);
+    const other = await api('/counts','GET',undefined,{origin:'http://127.0.0.1:5999'});
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
+
+    const upstream = http.createServer((req,res) => {
+      expect(req.headers.authorization).toBe('Bearer user-key');
+      res.setHeader('Content-Type','application/json');
+      res.end(JSON.stringify({ choices:[{ message:{ content:'DEV-OK' } }] }));
+    });
+    await new Promise(resolve => upstream.listen(0,'127.0.0.1',resolve));
+    try {
+      const uPort = upstream.address().port;
+      const ok = await api('/ai-forward','POST',{ model:'m',messages:[] },{
+        origin:devOrigin,
+        'x-ai-target':`http://127.0.0.1:${uPort}/v1/chat/completions`,
+        'x-ai-authorization':'Bearer user-key'
+      });
+      expect(ok.status).toBe(200);
+      expect((await ok.json()).choices[0].message.content).toBe('DEV-OK');
+    } finally {
+      await new Promise(resolve => upstream.close(resolve));
+    }
+  } finally {
+    if (previous === undefined) delete process.env.LO_DEV_ORIGIN;
+    else process.env.LO_DEV_ORIGIN = previous;
+  }
+  process.env.LO_DEV_ORIGIN = 'https://evil.example';
+  try {
+    expect((await fetch(base+'/api/v1/counts',{method:'OPTIONS',headers:{origin:'https://evil.example'}})).status).toBe(403);
+  } finally {
+    if (previous === undefined) delete process.env.LO_DEV_ORIGIN;
+    else process.env.LO_DEV_ORIGIN = previous;
+  }
+});

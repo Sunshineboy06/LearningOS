@@ -87,6 +87,7 @@ function writeStorage(key: string, value: string | null): void {
 
 function inferProviderLabel(baseUrl: string, model: string): string {
   const lower = baseUrl.toLowerCase();
+  if (lower.includes('172.31.243.207')) return '合肥工业大学 AI4S 平台';
   if (lower.includes('deepseek')) return 'DeepSeek';
   if (lower.includes('openai.com')) return 'OpenAI';
   if (lower.includes('intern-ai.org.cn')) return '书生·端砚';
@@ -255,6 +256,18 @@ function manualProviders(): AiProviderConfig[] {
   ];
 }
 
+// The HFUT AI4S platform exposes a unified OpenAI-compatible endpoint at /v1; accept a pasted
+// platform/help URL and normalize it to the API base.
+function normalizeProviderBaseUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    if (url.hostname === '172.31.243.207') return `${url.origin}/v1`;
+  } catch {
+    // Keep non-URL input so validation reports it as before.
+  }
+  return raw;
+}
+
 export function saveAiProvider(input: SaveAiProviderInput): AiProviderConfig {
   const current = manualProviders();
   const now = Date.now();
@@ -262,7 +275,7 @@ export function saveAiProvider(input: SaveAiProviderInput): AiProviderConfig {
   const existingIndex = current.findIndex((p) => p.id === id);
   const existing = existingIndex >= 0 ? current[existingIndex] : undefined;
 
-  const baseUrl = input.baseUrl.trim();
+  const baseUrl = normalizeProviderBaseUrl(input.baseUrl.trim());
   const model = input.model.trim();
   const apiKey = input.apiKey !== undefined ? input.apiKey : (existing?.apiKey ?? '');
   const label = input.label?.trim() || existing?.label || inferProviderLabel(baseUrl, model);

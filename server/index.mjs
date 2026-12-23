@@ -62,6 +62,13 @@ function staticApp(app,token) {
 }
 
 const TAURI_ORIGINS = new Set(['http://tauri.localhost', 'https://tauri.localhost']);
+// Dev desktop shell (Vite on 127.0.0.1:5373) is only trusted when the Dev app passes it explicitly.
+function trustedAppOrigins() {
+  const origins = new Set(TAURI_ORIGINS);
+  const dev = process.env.LO_DEV_ORIGIN;
+  if (typeof dev === 'string' && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(dev)) origins.add(dev);
+  return origins;
+}
 const AI_RESPONSE_HEADERS = ['content-type', 'content-encoding', 'retry-after'];
 
 // User-requested webpage / file-link import (desktop / local service): fetch one public URL so the
@@ -473,7 +480,7 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       requireValid(host === '127.0.0.1:' + port || host === 'localhost:' + port,'主机地址无效',403,'HOST');
       const origin = req.headers.origin;
       const sameOrigin = 'http://' + host;
-      const tauriOrigin = typeof origin === 'string' && TAURI_ORIGINS.has(origin) ? origin : null;
+      const tauriOrigin = typeof origin === 'string' && trustedAppOrigins().has(origin) ? origin : null;
       const allowedOrigin = origin === sameOrigin || !!tauriOrigin;
       if (tauriOrigin) {
         res.setHeader('Access-Control-Allow-Origin', tauriOrigin);

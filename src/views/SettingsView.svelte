@@ -1230,6 +1230,31 @@
             </button>
           </div>
 
+          <div class="field-group">
+            <span class="field-label">常用平台（快捷填入）</span>
+            <div class="mini-chips">
+              {#each AI_PRESETS as preset (preset.id)}
+                <button
+                  type="button"
+                  class="mini-chip"
+                  class:is-active={pfBaseUrl.trim() === preset.baseUrl && pfModel.trim() === preset.model}
+                  onclick={() => {
+                    pfLabel = preset.label;
+                    pfBaseUrl = preset.baseUrl;
+                    pfModel = preset.model;
+                  }}
+                >
+                  {preset.label}
+                </button>
+              {/each}
+            </div>
+            {#if pfBaseUrl.includes('172.31.243.207')}
+              <p class="muted-note">
+                合肥工业大学 AI4S 平台统一使用 OpenAI 兼容地址 http://172.31.243.207/v1，模型 ID 可在平台「模型服务」查看；粘贴平台页面链接保存时会自动纠正为该地址。
+              </p>
+            {/if}
+          </div>
+
           <div class="two-field-row">
             <div class="field-group">
               <label class="field-label" for="pf-label">服务商名称</label>

@@ -62,3 +62,29 @@ Dev 版 Ice 在「数学分析III 第四次测试 → 生成讲义/模拟题」�
 - `node scripts/dev.mjs test src/lib/ice/runtime.test.ts src/components/ice/chat/iceChat.test.ts`：47 项通过；`npm run check` 0 错误 0 警告；`cargo check` 通过；完整测试 2125 项中仅 TodayView 一项并发超时，单独重跑通过。
 
 未验证：真实拖动鼠标拖拽手柄（通过权限探测、窗口样式/尺寸约束与窗口尺寸变更事件验证了同一链路）；真实模型触发思考耗尽重试仅由单测覆盖。
+
+## Dev 通道第三方 AI 转发与合肥工业大学 AI4S 平台适配（2026-12-24）
+
+用户 Dev 设置里第二个服务商（`http://172.31.243.207/v1`）连接失败，报「浏览器无法访问 AI 服务…CORS」。排查：
+
+- 该地址是合肥工业大学 AI4S 科研平台（gpustack 后端），提供标准 OpenAI 兼容接口（`/v1/models`、流式 SSE、`reasoning_content`、原生工具调用），但 nginx 不返回 CORS 头；平台当前可用模型为 `DeepSeek-V4.1-Flash`，`deepseek-chat` 会报模型不存在。
+- 正式桌面版走 `tauri.localhost` 源，会经本地数据服务 `/api/v1/ai-forward` 转发；Dev 页面源是 `http://127.0.0.1:5373`，不在转发/信任白名单里。
+
+改动：
+
+- `src/lib/desktop-env.ts` / `src/lib/ai.ts`：新增 `isDesktopDevOrigin()` 与 `desktopAiForwardOrigin()`；桌面壳内 Dev 页面（5373）访问非同源 AI 地址时改走本地数据服务转发（Dev 内置 `/__dev/deepseek/v1` 同源代理保持直连）。
+- `src-tauri/src/lib.rs`：Dev 标识启动 sidecar 时传入 `LO_DEV_ORIGIN=http://127.0.0.1:5373`；`server/index.mjs` 的 `trustedAppOrigins()` 在 `LO_DEV_ORIGIN` 合法时纳入信任源（仅回环 http）。
+- `src/lib/ai.ts`：`AI_PRESETS` 增加「合肥工业大学 AI4S 平台」（`http://172.31.243.207/v1`，`DeepSeek-V4.1-Flash`）。
+- `src/lib/ai-providers.ts`：`inferProviderLabel` 识别 `172.31.243.207` 显示为平台名；保存时把该主机的任意页面链接（如帮助页 `/#/research/help?...`）自动规范为 `http://172.31.243.207/v1`。
+- `AiSetup.svelte`：常用平台快捷按钮（点击填入地址与模型）及平台说明；`SettingsView.svelte` 服务商编辑表单同样加入快捷填入与提示。
+- 测试：`ai-providers.test.ts` 增加预设/链接规范化用例；`desktop.test.ts` 增加 Dev 转发源判断用例；`server/service.test.mjs` 增加 `LO_DEV_ORIGIN` 信任来源用例。
+
+验证：
+
+- 已把用户 Dev 里第二个服务商的模型名改为 `DeepSeek-V4.1-Flash`（密钥未读出或打印），测试连接成功，真实流式对话成功。
+- `npm run check`：0 errors / 0 warnings。
+- `node scripts/dev.mjs test src/lib/ai-providers.test.ts src/lib/ai.test.ts src/lib/contract.test.ts`：3 个文件、554 项通过。
+- `node scripts/dev.mjs test scripts/data-service.test.mjs`：通过（含新增 `LO_DEV_ORIGIN` 用例）。
+- 浏览器打开 Dev 设置（Playwright 独立临时配置）：点「合肥工业大学 AI4S 平台」按钮后，接口地址填入 `http://172.31.243.207/v1`、模型填入 `DeepSeek-V4.1-Flash`，并显示平台说明。
+
+未做：未重新打包/发布；以上改动（Dev 转发修复 + 平台适配）尚未提交。用户 Dev 已有服务商的名称仍是旧名称，可在设置里编辑或重新保存自动识别。

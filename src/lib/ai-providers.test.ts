@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
 import {
+  AI_PRESETS,
   aiConfigured,
   complete,
   getAiSettings,
@@ -130,6 +131,28 @@ describe('multi-AI providers and legacy sync', () => {
       apiKey: 'sk-multi-only',
       model: 'model-a'
     });
+  });
+
+  it('offers the HFUT AI4S platform preset and normalizes pasted platform links', () => {
+    const preset = AI_PRESETS.find((item) => item.id === 'hfut-ai4s');
+    expect(preset).toMatchObject({
+      label: '合肥工业大学 AI4S 平台',
+      baseUrl: 'http://172.31.243.207/v1',
+      model: 'DeepSeek-V4.1-Flash'
+    });
+    const saved = saveAiProvider({
+      baseUrl: 'http://172.31.243.207/#/research/help?doc=user-models-playground',
+      apiKey: 'sk-hfut',
+      model: 'DeepSeek-V4.1-Flash'
+    });
+    expect(saved.baseUrl).toBe('http://172.31.243.207/v1');
+    expect(saved.label).toBe('合肥工业大学 AI4S 平台');
+    const bare = saveAiProvider({
+      baseUrl: 'http://172.31.243.207',
+      apiKey: 'sk-hfut',
+      model: 'DeepSeek-V4.1-Flash'
+    });
+    expect(bare.baseUrl).toBe('http://172.31.243.207/v1');
   });
 });
 

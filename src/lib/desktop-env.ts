@@ -17,6 +17,42 @@ export function isTauriOrigin(): boolean {
   return typeof location !== 'undefined' && location.hostname === 'tauri.localhost';
 }
 
+/** Vite-served Dev desktop shell (Tauri window pointing at http://127.0.0.1:5373). */
+export function isDesktopDevOrigin(): boolean {
+  return (
+    isDesktopShell() &&
+    typeof location !== 'undefined' &&
+    location.protocol === 'http:' &&
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+    location.port === '5373'
+  );
+}
+
+function sameOriginUrl(url: string): boolean {
+  try {
+    return new URL(url).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Local data-service origin used to forward AI requests. Production uses the Tauri origin;
+ * Dev uses the same forwarder for cross-origin providers (so local/LAN model servers without
+ * CORS headers work), while same-origin Dev paths like /__dev/deepseek stay direct.
+ */
+export function desktopAiForwardOrigin(
+  baseUrl: string,
+  config: DesktopConfig | null = cachedConfig
+): string {
+  if (!isDesktopShell()) return '';
+  if (!isTauriOrigin()) {
+    if (!isDesktopDevOrigin() || sameOriginUrl(baseUrl)) return '';
+    if (!config) return '';
+  }
+  return `http://127.0.0.1:${config?.dataPort ?? 5181}`;
+}
+
 export function getCachedDesktopConfig(): DesktopConfig | null {
   return cachedConfig;
 }
