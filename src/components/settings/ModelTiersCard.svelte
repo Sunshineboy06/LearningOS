@@ -1,9 +1,13 @@
 <script lang="ts">
   import {
+    autoModelContextWindow,
+    getModelContextWindowOverrides,
     getModelTiers,
     listAiProviders,
+    onModelContextWindowChanged,
     onModelTiersChanged,
     onProvidersChanged,
+    setModelContextWindowOverride,
     setModelTiers,
     type AiProviderConfig,
     type ModelTier,
@@ -13,19 +17,59 @@
 
   let tiers = $state<ModelTierConfig>(getModelTiers());
   let providers = $state<AiProviderConfig[]>(listAiProviders().filter((p) => p.enabled));
+  let overrides = $state<Record<string, number>>(getModelContextWindowOverrides());
+  let contextMessage = $state('');
   let saved = $state(false);
 
   $effect(() => {
     const offTiers = onModelTiersChanged(() => {
       tiers = getModelTiers();
     });
+    const offContext = onModelContextWindowChanged(() => {
+      overrides = getModelContextWindowOverrides();
+    });
     // Adding, enabling or removing a provider elsewhere on this page must show up here at once.
     const offProviders = onProvidersChanged(refreshProviders);
     return () => {
       offTiers();
+      offContext();
       offProviders();
     };
   });
+
+  const contextModels = $derived.by(() => {
+    const names = new Set<string>();
+    for (const p of providers) {
+      if (p.model) names.add(p.model);
+      for (const m of p.models ?? []) if (m) names.add(m);
+    }
+    for (const m of [tiers.lightModel, tiers.strongModel]) if (m) names.add(m);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  });
+
+  function overrideFor(model: string): string {
+    const value = overrides[model.trim().toLowerCase()];
+    return value === undefined ? '' : String(value);
+  }
+
+  function saveContextWindow(model: string, input: HTMLInputElement) {
+    const text = input.value.trim();
+    try {
+      if (!text) {
+        overrides = setModelContextWindowOverride(model, null);
+        contextMessage = `${model} 已恢复自动估算`;
+      } else {
+        const value = Number(text);
+        if (!Number.isFinite(value) || !Number.isInteger(value) || value <= 0) throw new Error('请输入正整数 tokens');
+        overrides = setModelContextWindowOverride(model, value);
+        contextMessage = `${model} 已保存为 ${value} tokens`;
+      }
+    } catch (err) {
+      contextMessage = err instanceof Error ? err.message : '保存失败';
+    } finally {
+      input.value = overrideFor(model);
+    }
+  }
 
   const ROWS: { id: ModelTier; label: string; hint: string }[] = [
     { id: 'light', label: '轻量模型', hint: '查词、翻译、整理草稿、分类问题。要快、要便宜。' },
@@ -105,6 +149,34 @@
         </div>
       {/each}
     </div>
+    <div class="context-block">
+      <div class="row-head">
+        <strong>上下文窗口</strong>
+        <span>按模型填写真实上限（tokens），留空使用内置估算；聊天在窗口一半时压缩较早对话，Ice 在长任务中途折叠较早的工具结果。</span>
+      </div>
+      {#if contextModels.length > 0}
+        <div class="context-list">
+          {#each contextModels as model (model)}
+            <label class="context-row">
+              <span class="context-model" title={model}>{model}</span>
+              <input
+                class="field-input context-input"
+                type="number"
+                min="1024"
+                max="10000000"
+                step="1024"
+                aria-label={`${model} 的上下文窗口（tokens）`}
+                value={overrideFor(model)}
+                placeholder={`自动 ${autoModelContextWindow(model)}`}
+                onchange={(event) => saveContextWindow(model, event.currentTarget)}
+              />
+              <span class="context-unit">tokens</span>
+            </label>
+          {/each}
+        </div>
+        {#if contextMessage}<p class="context-msg" role="status">{contextMessage}</p>{/if}
+      {/if}
+    </div>
   {/if}
 </section>
 
@@ -115,5 +187,12 @@
   .row-head strong { font-size: 14px; color: var(--ink); }
   .row-head span { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
   .ok { margin-left: 8px; color: var(--success, #1d6b48); font-weight: 600; }
-  @media (max-width: 720px) { .row { grid-template-columns: minmax(0, 1fr); } }
+  .context-block { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  .context-list { display: flex; flex-direction: column; gap: 10px; }
+  .context-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .context-model { font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .context-input { width: 100%; min-width: 0; }
+  .context-unit { font-size: 12.5px; color: var(--ink-3); }
+  .context-msg { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+  @media (max-width: 720px) { .row, .context-row { grid-template-columns: minmax(0, 1fr); } }
 </style>

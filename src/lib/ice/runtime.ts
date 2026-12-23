@@ -62,7 +62,7 @@ export class IceRuntime {
   }
 
   // Both skins use this iterator. A skin may finish early after a terminal card.
-  async *rounds(provider: AiSettings, messages: AiMessage[], limit: number, options: StreamCompleteOptions = {}): AsyncGenerator<Frame> {
+  async *rounds(provider: AiSettings, messages: AiMessage[], limit: number, options: StreamCompleteOptions = {}, finalInstruction?: string): AsyncGenerator<Frame> {
     const schemas = getIceToolSchemas(this.mode);
     const switchToCompatibility = () => {
       this.native = false;
@@ -82,15 +82,19 @@ export class IceRuntime {
     };
     try {
       for (let step = 0; step < limit; step++) {
+        const finalStep = Boolean(finalInstruction) && step === limit - 1;
         this.options.onEvent?.({ type: 'thinking' });
         const parts = new Map<number, Native>();
         let text = '';
         let receivedText = false;
         const request = async () => {
           this.metrics.requests++;
-          return streamComplete(provider, messages, {
+          const requestMessages = finalStep
+            ? [...messages, { role: 'user' as const, content: finalInstruction! }]
+            : messages;
+          return streamComplete(provider, requestMessages, {
             ...options, signal: this.options.signal,
-            ...(this.native ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
+            ...(this.native && !finalStep ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
             temperature: step ? 0.2 : options.temperature ?? 0.3,
             onCompleteMeta: ({ usage, finishReason, firstTokenMs, latencyMs }) => {
               if (this.metrics.firstOutputMs === undefined && firstTokenMs !== undefined) {

@@ -522,3 +522,69 @@ it('revises an existing outline when the native or legacy tool asks to repair ga
   expect(afterLegacy).toHaveLength(beforeLegacy + 1);
   expect(afterLegacy.some(s => s.markdown.includes('再修版'))).toBe(true);
 });
+
+it('keeps running past 8 tool rounds and finishes with the model summary', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.tools && requests.length <= 10) return message('', [native('ice__current_context', {})]);
+    return message('已查完，开始总结。');
+  }));
+  const out = await lib.runIceTurn({ content: '多查几轮', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('已查完，开始总结。');
+  expect(requests).toHaveLength(11);
+  expect(out.metrics.requests).toBe(11);
+});
+
+it('forces a text-only wrap-up summary when the tool round limit is reached', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.tools) return message('', [native('ice__current_context', {})]);
+    return message('总结：已完成若干查询，未生成文件。');
+  }));
+  const out = await lib.runIceTurn({ content: '一直查', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('总结：已完成若干查询，未生成文件。');
+  expect(requests).toHaveLength(32);
+  expect(requests.at(-1)?.tools).toBeUndefined();
+  expect(JSON.stringify(requests.at(-1)?.messages)).toContain('不要再调用任何工具');
+});
+
+it('surfaces the real Ice cutoff error in chat instead of the generic fallback sentence', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.tools) return message('', [native('ice__current_context', {})]);
+    return message('');
+  }));
+  const session = await lib.createChatSession({ sourceMode: 'chat' });
+  const reply = await lib.sendChatMessageStream({ sessionId: session.id, sourceMode: 'chat', content: '帮我做讲义', ice: { context } });
+  expect(reply.content).not.toBe('请核对已完成的操作，后续步骤未完成。');
+  expect(reply.content.length).toBeGreaterThan(0);
+});
+
+it('compacts older Ice tool results mid-turn to stay inside the configured model window', async () => {
+  const space = await lib.createSpace({ name: '大笔记', category: 'math' });
+  const big = '甲'.repeat(12_000) + '结尾标记';
+  const created = await lib.executeIceTool({ name: 'notes.create', args: { spaceId: space.id, title: '大笔记', markdown: big } });
+  expect(created.ok).toBe(true);
+  const noteId = (created as { data: { id: string } }).data.id;
+  lib.setModelContextWindowOverride('mock', 8192);
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.tools && requests.length <= 5) return message('', [native('notes__get', { spaceId: space.id, noteId })]);
+    return message('已经读完并总结。');
+  }));
+  const out = await lib.runIceTurn({ content: '读几遍大笔记然后总结', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('已经读完并总结。');
+  expect(requests.length).toBe(6);
+  const toolMessages = ((requests.at(-1)?.messages ?? []) as { role: string }[]).filter((m) => m.role === 'tool');
+  expect(toolMessages.length).toBeGreaterThan(0);
+  const serialized = JSON.stringify(toolMessages);
+  expect(serialized).toContain('较早工具结果已压缩');
+  expect(serialized).not.toContain('结尾标记');
+});

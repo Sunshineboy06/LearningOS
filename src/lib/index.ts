@@ -903,6 +903,17 @@ export {
 } from './model-tiers';
 export type { ModelTierPatch } from './model-tiers';
 
+// Per-model context window overrides (settings › 高级 › 模型分工).
+export {
+  autoModelContextWindow,
+  contextCompressThreshold,
+  getModelContextWindowOverrides,
+  modelContextWindow,
+  onModelContextWindowChanged,
+  setModelContextWindowOverride
+} from './model-context';
+export type { ModelContextWindowOverrides } from './model-context';
+
 // Lessons ("课堂"): in-class marks, after-class assets, organise → confirm notes.
 export {
   listLessons, // (spaceId?) => Promise<Lesson[]>          newest first

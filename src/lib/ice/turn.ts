@@ -3,6 +3,8 @@ import { streamComplete, type AiMessage } from '../ai';
 import { AI_REVIEW_PROMPT, reviewGeneratedText } from '../ai-review';
 import { resolveTierProvider } from '../model-tiers';
 import { parseControlMessage, LEGACY_OUTLINE_PREFIX } from '../agent/protocol';
+import { estimateTokensFromText } from '../ai-providers';
+import { modelContextWindow } from '../model-context';
 import { adapt, scopeOptions, success } from './gateway';
 import { capability, fail, listIceCapabilities } from './manifest';
 import { IceRuntime } from './runtime';
@@ -23,6 +25,66 @@ function compatibility(text: string): { reply: string; calls: IceToolCall[]; } {
       name: String(c.name ?? c.tool ?? '').replace('__', '.'), args: (c.args ?? c.arguments ?? {}) as Record<string, unknown>
     }))
   };
+}
+
+const ICE_MAX_ROUNDS = 32;
+const ICE_FINAL_INSTRUCTION = '本轮工具调用次数已到上限。请不要再调用任何工具，直接用自然语言向学生完整总结：本轮已完成的操作、查到的结果、尚未完成的部分，以及接下来可以怎么做。';
+const ICE_KEEP_FULL_ROUNDS = 2;
+const ICE_COMPACT_TOOL_CHARS = 500;
+const ICE_COMPACT_SUFFIX = '…（较早工具结果已压缩）';
+
+type IceTranscriptMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: unknown[]; tool_call_id?: string };
+interface IceToolRound { start: number; end: number; }
+
+function transcriptTokens(messages: IceTranscriptMessage[]): number {
+  let total = 0;
+  for (const m of messages) {
+    total += estimateTokensFromText(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)) + 4;
+    if (m.tool_calls) total += estimateTokensFromText(JSON.stringify(m.tool_calls));
+  }
+  return total;
+}
+
+function toolRounds(messages: IceTranscriptMessage[]): IceToolRound[] {
+  const rounds: IceToolRound[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    if (!Array.isArray(messages[i].tool_calls) || !messages[i].tool_calls!.length) continue;
+    let end = i + 1;
+    while (end < messages.length && messages[end].role === 'tool') end++;
+    rounds.push({ start: i, end });
+    i = end - 1;
+  }
+  return rounds;
+}
+
+function compactToolRound(messages: IceTranscriptMessage[], round: IceToolRound, limit = ICE_COMPACT_TOOL_CHARS): void {
+  for (let i = round.start + 1; i < round.end; i++) {
+    const msg = messages[i];
+    if (typeof msg.content !== 'string' || msg.content.length <= limit || msg.content.endsWith(ICE_COMPACT_SUFFIX)) continue;
+    msg.content = msg.content.slice(0, limit) + ICE_COMPACT_SUFFIX;
+  }
+}
+
+/** Fold older tool results in a long Ice turn so the transcript stays within half of the model window. */
+export function compactIceTranscript(messages: AiMessage[], contextWindow: number): void {
+  const budget = Math.max(2000, Math.floor(contextWindow * 0.5));
+  const transcript = messages as unknown as IceTranscriptMessage[];
+  if (transcriptTokens(transcript) <= budget) return;
+  let rounds = toolRounds(transcript);
+  for (let i = 0; i < rounds.length - ICE_KEEP_FULL_ROUNDS; i++) compactToolRound(transcript, rounds[i]);
+  if (transcriptTokens(transcript) > budget) {
+    for (let i = Math.max(0, rounds.length - ICE_KEEP_FULL_ROUNDS); i < rounds.length && transcriptTokens(transcript) > budget; i++) {
+      compactToolRound(transcript, rounds[i]);
+    }
+  }
+  while (transcriptTokens(transcript) > budget && rounds.length > 1) {
+    const oldest = rounds[0];
+    transcript.splice(oldest.start, oldest.end - oldest.start);
+    rounds = toolRounds(transcript);
+  }
+  if (transcriptTokens(transcript) > budget) {
+    for (const round of rounds) compactToolRound(transcript, round, 160);
+  }
 }
 
 export function runIceTurn(input: IceTurnInput): Promise<IceTurnResult> {
@@ -157,6 +219,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       messages.splice(1, messages.length - 1, ...bound.messages.slice(1, -1),
         { role: 'user', content: JSON.stringify({ page: opts.context }) }, bound.messages[bound.messages.length - 1]);
     }
+    compactIceTranscript(messages, modelContextWindow(provider.model));
     const writes = new Set<string>();
     const refused = new Set<string>();
     let performedWrite = false;
@@ -166,13 +229,17 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
     const claimsUnperformedWrite = (text: string) => writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
     let roundStream = newRoundStream();
-    for await (const frame of runtime.rounds(provider, messages, 8, {
+    for await (const frame of runtime.rounds(provider, messages, ICE_MAX_ROUNDS, {
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
       feature: bound ? 'chat' : 'other',
+      maxTokens: 8192,
       onDelta: (delta, full) => roundStream.onDelta(delta, full)
-    })) {
+    }, ICE_FINAL_INSTRUCTION)) {
       if (frame.error) throw frame.error;
       const { calls, reply } = frame.calls.length ? { calls: frame.calls, reply: frame.text } : compatibility(frame.text);
+      if (frame.step === ICE_MAX_ROUNDS - 1 && calls.length) {
+        return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
+      }
       if (!calls.length) {
         const last = runtime.steps.at(-1)?.result;
         if (last && !last.ok) {
@@ -262,6 +329,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         if (result.ok && capability(normalized[index]?.name)?.readOnly === false) performedWrite = true;
       });
       runtime.feedback(messages, results, { toolResults: results, page: opts.context });
+      compactIceTranscript(messages, modelContextWindow(provider.model));
       roundStream = newRoundStream();
     }
     return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));

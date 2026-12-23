@@ -7,6 +7,7 @@ import {
   sendChatMessageStream
 } from './chat-store';
 import { db } from './db';
+import { setModelContextWindowOverride } from './model-context';
 
 function makeSseResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -66,6 +67,16 @@ describe('chat context auto compression', () => {
     expect(modelContextWindow('unknown-model')).toBe(128_000);
     expect(contextCompressThreshold('gpt-3.5-turbo')).toBe(8_192);
     expect(contextCompressThreshold('deepseek-chat')).toBe(64_000);
+  });
+
+  it('lets a per-model override replace the built-in context window estimate', () => {
+    expect(setModelContextWindowOverride('deepseek-flash', 256_000)).toMatchObject({ 'deepseek-flash': 256_000 });
+    expect(modelContextWindow('deepseek-flash')).toBe(256_000);
+    expect(modelContextWindow('DEEPSEEK-FLASH')).toBe(256_000);
+    expect(contextCompressThreshold('deepseek-flash')).toBe(128_000);
+    expect(() => setModelContextWindowOverride('deepseek-flash', 100)).toThrow();
+    setModelContextWindowOverride('deepseek-flash', null);
+    expect(modelContextWindow('deepseek-flash')).toBe(128_000);
   });
 
   it('keeps all earlier messages below the threshold instead of dropping after 10 messages', async () => {

@@ -55,6 +55,7 @@ const FUNCTIONS = [
   'markArticleRead', 'articleDifficulty', 'getTodayPlan', 'onVocabChanged',
   // V1
   'getModelTiers', 'setModelTiers',
+  'getModelContextWindowOverrides', 'setModelContextWindowOverride', 'onModelContextWindowChanged',
   'listLessons', 'getLesson', 'createLesson', 'updateLesson', 'deleteLesson', 'getCurrentLesson',
   'addLessonAssets', 'listLessonAssets', 'getLessonAssetBlob', 'updateLessonAsset', 'deleteLessonAsset',
   'processLessonAsset', 'organizeLesson', 'confirmLessonNotes',

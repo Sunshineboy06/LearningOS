@@ -1,4 +1,6 @@
 import { resolveTierProvider } from './model-tiers';
+import { contextCompressThreshold, modelContextWindow } from './model-context';
+export { contextCompressThreshold, modelContextWindow } from './model-context';
 import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage } from './ai';
 import { AI_REVIEW_PROMPT, reviewGeneratedText } from './ai-review';
 import { isProviderUsable } from './gateway';
@@ -109,8 +111,6 @@ export interface ChatMessageToFlashcardOptions {
 }
 
 const DEFAULT_SESSION_TITLE = '新对话';
-const AUTO_COMPRESS_RATIO = 0.5;
-const DEFAULT_CONTEXT_WINDOW = 128_000;
 const SUMMARY_MAX_OUTPUT_TOKENS = 1024;
 const SUMMARY_MAX_CHARS = 3000;
 
@@ -923,26 +923,6 @@ async function uploadedFilePrompt(attachments?: ChatAttachment[]): Promise<strin
   return parts.length ? '\n\n' + parts.join('\n\n') : '';
 }
 
-/** Estimated context window (tokens) of a chat model. Unknown models use a conservative 128K. */
-export function modelContextWindow(model: string | undefined): number {
-  const m = (model ?? '').toLowerCase();
-  if (!m) return DEFAULT_CONTEXT_WINDOW;
-  if (/gemini/.test(m)) return 1_048_576;
-  if (/claude/.test(m)) return 200_000;
-  if (/gpt-4\.1|gpt-5/.test(m)) return 1_047_576;
-  if (/gpt-3\.5/.test(m)) return 16_385;
-  if (/gpt-4o|gpt-4-turbo|o1|o3|o4/.test(m)) return 128_000;
-  if (/qwen/.test(m)) return 131_072;
-  if (/kimi|moonshot/.test(m)) return 131_072;
-  if (/deepseek|glm|doubao|hunyuan/.test(m)) return 128_000;
-  return DEFAULT_CONTEXT_WINDOW;
-}
-
-/** Context length at which older turns are compressed: half of the model's supported window. */
-export function contextCompressThreshold(model: string | undefined): number {
-  return Math.max(1000, Math.floor(modelContextWindow(model) * AUTO_COMPRESS_RATIO));
-}
-
 function historyMessageTokens(message: ChatMessage): number {
   return estimateTokensFromText(messagePromptContent(message)) + 4;
 }
@@ -1511,7 +1491,7 @@ export async function sendChatMessageStream(
     const completed = out.steps.filter(step => step.result?.ok);
     iceActions = completed.map(step => step.name);
     if (!out.ok && !completed.length && !out.content) throw new Error(out.error?.message ?? 'Ice 未完成本轮请求');
-    reply = out.content || '请核对已完成的操作，后续步骤未完成。';
+    reply = out.content || out.error?.message || '请核对已完成的操作，后续步骤未完成。';
     for (const step of completed) {
       if (!step.result?.ok) continue;
       const data = step.result.data as {id?:string; title?:string; front?:string; spaceId?:string; dueDate?:string};
