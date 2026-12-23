@@ -362,6 +362,9 @@
   }
 
   // ==================== 1. Multi-AI Providers ====================
+  const HFUT_HELP_URL = 'http://172.31.243.207/#/research/help?doc=user-models-playground';
+  const HFUT_KEYS_URL = 'http://172.31.243.207/#/research/compute?tab=keys';
+  const HFUT_MODELS_URL = 'http://172.31.243.207/#/research/models';
   let providers = $state<AiProviderConfig[]>(listAiProviders().filter(p => !p.gateway));
   let providerFormOpen = $state(false);
   let editingProviderId = $state<string | null>(null);
@@ -1249,9 +1252,16 @@
               {/each}
             </div>
             {#if pfBaseUrl.includes('172.31.243.207')}
-              <p class="muted-note">
-                合肥工业大学 AI4S 平台统一使用 OpenAI 兼容地址 http://172.31.243.207/v1，模型 ID 可在平台「模型服务」查看；粘贴平台页面链接保存时会自动纠正为该地址。
-              </p>
+              <div class="muted-note hfut-note">
+                <p>合肥工业大学 AI4S 平台外网可直接访问（网页端用校园卡 CAS 登录），统一使用 OpenAI 兼容地址 http://172.31.243.207/v1，模型 ID 可在「模型服务」查看；粘贴平台页面链接保存时会自动纠正为该地址。</p>
+                <div class="hfut-jumps">
+                  <a class="hfut-jump is-primary" href={HFUT_KEYS_URL} target="_blank" rel="noopener noreferrer">
+                    前往平台获取 API Key ↗
+                  </a>
+                  <a class="hfut-jump" href={HFUT_MODELS_URL} target="_blank" rel="noopener noreferrer">查看模型列表</a>
+                  <a class="hfut-jump" href={HFUT_HELP_URL} target="_blank" rel="noopener noreferrer">接入说明</a>
+                </div>
+              </div>
             {/if}
           </div>
 
@@ -2883,6 +2893,28 @@
     font-size: 13px;
     color: var(--ink-2);
     line-height: 1.55;
+  }
+
+  .hfut-note { display: grid; gap: 8px; }
+  .hfut-note p { margin: 0; }
+  .hfut-jumps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .hfut-jump {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .hfut-jump:hover { border-color: color-mix(in srgb, var(--green-700) 32%, var(--rule)); color: var(--ink); }
+  .hfut-jump.is-primary {
+    border-color: color-mix(in srgb, var(--green-700) 38%, var(--rule));
+    background: var(--green-wash, #e9f5ef);
+    color: var(--green-800, #14523d);
   }
 
   .bookmarklet-card {

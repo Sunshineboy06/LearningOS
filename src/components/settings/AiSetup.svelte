@@ -12,6 +12,9 @@
   );
   // B5/C2 mockups: the account services stay folded behind one button until the user asks.
   let accountsOpen = $state(false);
+  const HFUT_HELP_URL = 'http://172.31.243.207/#/research/help?doc=user-models-playground';
+  const HFUT_KEYS_URL = 'http://172.31.243.207/#/research/compute?tab=keys';
+  const HFUT_MODELS_URL = 'http://172.31.243.207/#/research/models';
   function applyPreset(preset: (typeof AI_PRESETS)[number]) {
     baseUrl = preset.baseUrl;
     model = preset.model;
@@ -64,10 +67,19 @@
         </div>
       </div>
       {#if activePreset === 'hfut-ai4s'}
-        <p class="preset-hint">
-          合肥工业大学 AI4S 科研平台：在平台「算力服务 → API 密钥」创建密钥；统一 OpenAI 兼容地址为
-          <code>http://172.31.243.207/v1</code>，可填平台整页链接会自动纠正；模型 ID 可在「模型服务」查看。
-        </p>
+        <div class="preset-hint">
+          <p>
+            合肥工业大学 AI4S 科研平台（外网可直接访问，网页端用校园卡 CAS 登录）：在平台「算力服务 → API 密钥」创建密钥；统一 OpenAI 兼容地址为
+            <code>http://172.31.243.207/v1</code>，可填平台整页链接会自动纠正；模型 ID 可在「模型服务」查看。
+          </p>
+          <div class="preset-jumps">
+            <a class="preset-jump is-primary" href={HFUT_KEYS_URL} target="_blank" rel="noopener noreferrer">
+              前往平台获取 API Key ↗
+            </a>
+            <a class="preset-jump" href={HFUT_MODELS_URL} target="_blank" rel="noopener noreferrer">查看模型列表</a>
+            <a class="preset-jump" href={HFUT_HELP_URL} target="_blank" rel="noopener noreferrer">接入说明</a>
+          </div>
+        </div>
       {/if}
       <label>接口地址<input class="field-input" type="url" required bind:value={baseUrl} /></label>
       <label>API Key<input class="field-input" type="password" autocomplete="off" bind:value={apiKey} /></label>
@@ -103,6 +115,19 @@
   .preset-hint {
     margin:0; padding:8px 10px; border-radius:10px; border:1px solid var(--rule);
     background:var(--paper-2); color:var(--ink-2); font-size:12px; line-height:1.6;
+    display:grid; gap:8px;
   }
+  .preset-hint p { margin:0; }
   .preset-hint code { font-size:11.5px; color:var(--ink); }
+  .preset-jumps { display:flex; flex-wrap:wrap; gap:6px; }
+  .preset-jump {
+    display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px;
+    border:1px solid var(--rule); background:var(--paper); color:var(--ink-2);
+    font-size:12px; font-weight:600; text-decoration:none;
+  }
+  .preset-jump:hover { border-color:color-mix(in srgb,var(--green-700) 32%,var(--rule)); color:var(--ink); }
+  .preset-jump.is-primary {
+    border-color:color-mix(in srgb,var(--green-700) 38%,var(--rule));
+    background:var(--green-wash,#e9f5ef); color:var(--green-800,#14523d);
+  }
 </style>
