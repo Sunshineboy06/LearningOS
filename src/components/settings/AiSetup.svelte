@@ -69,7 +69,7 @@
       {#if activePreset === 'hfut-ai4s'}
         <div class="preset-hint">
           <p>
-            合肥工业大学 AI4S 科研平台（外网可直接访问，网页端用校园卡 CAS 登录）：在平台「算力服务 → API 密钥」创建密钥；统一 OpenAI 兼容地址为
+            合肥工业大学 AI4S 科研平台需连接校园网（或学校 VPN）才能访问，手机流量/校外网络下页面和 API 都不可用；网页端用校园卡 CAS 登录，在「算力服务 → API 密钥」创建密钥；统一 OpenAI 兼容地址为
             <code>http://172.31.243.207/v1</code>，可填平台整页链接会自动纠正；模型 ID 可在「模型服务」查看。
           </p>
           <div class="preset-jumps">

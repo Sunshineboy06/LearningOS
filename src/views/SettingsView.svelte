@@ -1253,7 +1253,7 @@
             </div>
             {#if pfBaseUrl.includes('172.31.243.207')}
               <div class="muted-note hfut-note">
-                <p>合肥工业大学 AI4S 平台外网可直接访问（网页端用校园卡 CAS 登录），统一使用 OpenAI 兼容地址 http://172.31.243.207/v1，模型 ID 可在「模型服务」查看；粘贴平台页面链接保存时会自动纠正为该地址。</p>
+                <p>合肥工业大学 AI4S 平台需连接校园网（或学校 VPN）才能访问，手机流量/校外网络下页面和 API 都不可用；网页端用校园卡 CAS 登录，统一使用 OpenAI 兼容地址 http://172.31.243.207/v1，模型 ID 可在「模型服务」查看；粘贴平台页面链接保存时会自动纠正为该地址。</p>
                 <div class="hfut-jumps">
                   <a class="hfut-jump is-primary" href={HFUT_KEYS_URL} target="_blank" rel="noopener noreferrer">
                     前往平台获取 API Key ↗
