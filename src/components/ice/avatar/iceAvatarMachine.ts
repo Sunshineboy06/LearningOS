@@ -123,6 +123,7 @@ export function applyIceStreamEventToAvatar(
     case 'thinking':
       return nextIceAvatarState(current, { type: 'thinking' });
     case 'delta':
+    case 'replace':
       return nextIceAvatarState(current, { type: 'speaking' });
     case 'step':
       return nextIceAvatarState(current, { type: 'step', step: event.step });

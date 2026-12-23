@@ -329,19 +329,28 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   expect(parsed[0]).toMatchObject({ title: '双编码摘要', summary: '真正的摘要内容' });
 });
 
-it('parses the latest People\'s Daily e-paper layout and resolves its PDF edition', () => {
+it('parses only the selected People\'s Daily e-paper sections from the latest layout', () => {
   const base = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
   const editions = parsePeopleEpaperLayout(
     '<a href="202612/21/node_01.html"><img><br>第01版 要闻</a>' +
-    '<a href="202612/22/node_02.html"><img><br>第02版 要闻</a>' +
     '<a href="202612/22/node_01.html"><img><br>第01版 要闻</a>' +
+    '<a href="202612/22/node_05.html"><img><br>第05版 评论</a>' +
+    '<a href="202612/22/node_06.html"><img><br>第06版 国际</a>' +
+    '<a href="202612/22/node_07.html"><img><br>第07版 文化</a>' +
+    '<a href="202612/22/node_08.html"><img><br>第08版 广告</a>' +
+    '<a href="202612/22/node_09.html"><img><br>第09版 人文</a>' +
+    '<a href="202612/22/node_10.html"><img><br>第10版 综合</a>' +
     '<a href="http://paper.people.com.cn/rmrbhwb/paperindex.htm">人民日报海外版</a>',
     base
   );
-  expect(editions.map((e) => [e.page, e.title])).toEqual([
-    [1, '人民日报 2026年12月22日 第01版 要闻'],
-    [2, '人民日报 2026年12月22日 第02版 要闻']
+  expect(editions.map((e) => [e.page, e.label])).toEqual([
+    [1, '第01版 要闻'],
+    [6, '第06版 国际'],
+    [7, '第07版 文化'],
+    [9, '第09版 人文'],
+    [10, '第10版 综合']
   ]);
+  expect(editions.map((e) => e.title)).toContain('人民日报 2026年12月22日 第01版 要闻');
   const nodeUrl = 'https://paper.people.com.cn/rmrb/pc/layout/202612/22/node_01.html';
   const pdf = extractPeopleEpaperPdfUrl(
     '<a href="../../../attachement/202612/22/e17c971d.pdf" download="rmrb2026122201.pdf">PDF下载</a>',
@@ -366,7 +375,8 @@ it('imports the whole People\'s Daily e-paper issue as one merged PDF article', 
     if (url === layout) {
       return new Response(
         '<a href="202612/22/node_01.html">第01版 要闻</a>' +
-        '<a href="202612/22/node_02.html">第02版 要闻</a>',
+        '<a href="202612/22/node_02.html">第02版 要闻</a>' +
+        '<a href="202612/22/node_03.html">第03版 评论</a>',
         { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
       );
     }
@@ -407,7 +417,7 @@ it('imports the whole People\'s Daily e-paper issue as one merged PDF article', 
     expect(daily.items).toHaveLength(1);
     expect(daily.items[0]).toMatchObject({
       title: '人民日报 2026年12月22日（2版）',
-      summary: '人民日报电子版 PDF · 共 2 版',
+      summary: '人民日报电子版 PDF · 精选要闻/人文/文化/国际/综合 · 共 2 版',
       source: '人民日报电子版',
       url: node1
     });

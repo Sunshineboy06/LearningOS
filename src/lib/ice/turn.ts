@@ -82,7 +82,56 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       maxTokens: 4096,
       temperature: 0.1
     });
-    const emitReviewed = async (text: string): Promise<string> => {
+    interface RoundStream {
+      readonly streamed: boolean;
+      readonly raw: string;
+      readonly base: string;
+      onDelta: (delta: string, full: string) => void;
+    }
+    const output = {
+      text: '',
+      delta(delta: string) {
+        if (!delta) return;
+        output.text += delta;
+        input.onEvent?.({ type: 'delta', delta });
+      },
+      replace(text: string) {
+        if (output.text === text) return;
+        output.text = text;
+        input.onEvent?.({ type: 'replace', text });
+      }
+    };
+    const looksLikeToolPayload = (text: string) => {
+      const trimmed = text.trimStart();
+      return trimmed.startsWith('{') || trimmed.startsWith('[[') || /^```(?:json)?\s*\{/i.test(trimmed);
+    };
+    const newRoundStream = (): RoundStream => {
+      let mode: 'undecided' | 'streaming' | 'suppressed' = 'undecided';
+      let raw = '';
+      let base = '';
+      return {
+        get streamed() { return mode === 'streaming'; },
+        get raw() { return raw; },
+        get base() { return base; },
+        onDelta(delta, full) {
+          raw = full;
+          if (mode === 'suppressed') return;
+          if (mode === 'undecided') {
+            if (!full.trim()) return;
+            if (looksLikeToolPayload(full)) {
+              mode = 'suppressed';
+              return;
+            }
+            mode = 'streaming';
+            base = output.text;
+            output.delta(full);
+            return;
+          }
+          output.delta(delta);
+        }
+      };
+    };
+    const emitReviewed = async (text: string, round?: RoundStream): Promise<string> => {
       if (!text.trim()) return text;
       const reviewed = await reviewGeneratedText(text, { signal: input.signal, repair: repairReply });
       let final = reviewed.text;
@@ -90,7 +139,11 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         final = final.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
       }
       if (input.signal?.aborted) return '';
-      if (final.trim()) input.onEvent?.({ type: 'delta', delta: final });
+      if (round?.streamed) {
+        if (final !== round.raw) output.replace(round.base + final);
+      } else if (final.trim()) {
+        output.delta(final);
+      }
       return final;
     };
     if (opts.context.spaceId && opts.allowedSpaceIds && !opts.allowedSpaceIds.includes(opts.context.spaceId)) return finish('', fail('denied', '页面不在当前授权范围'));
@@ -112,33 +165,42 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const writeIntent = /(?:修|改|删|添加|创建|生成|保存|更新|重排|排版|乱码|导入|移动|归类|关闭|开启|设置|整理|替换|覆盖|写入|写进|另存|同步|优化|处理)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
     const claimsUnperformedWrite = (text: string) => writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
-    for await (const frame of runtime.rounds(provider, messages, 8, { providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined), feature: bound ? 'chat' : 'other' })) {
+    let roundStream = newRoundStream();
+    for await (const frame of runtime.rounds(provider, messages, 8, {
+      providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
+      feature: bound ? 'chat' : 'other',
+      onDelta: (delta, full) => roundStream.onDelta(delta, full)
+    })) {
       if (frame.error) throw frame.error;
       const { calls, reply } = frame.calls.length ? { calls: frame.calls, reply: frame.text } : compatibility(frame.text);
       if (!calls.length) {
         const last = runtime.steps.at(-1)?.result;
         if (last && !last.ok) {
-          if (reply.trim()) await emitReviewed(reply);
+          if (reply.trim()) await emitReviewed(reply, roundStream);
           return finish(last.message, last);
         }
         if (!reply.trim()) return finish('', fail('model_error', '没有可显示的回答'));
         if (claimsUnperformedWrite(reply) && !performedWrite) {
           if (corrections < 2) {
             corrections++;
+            if (roundStream.streamed) output.replace(roundStream.base);
             messages.push(
               { role: 'assistant', content: reply },
               { role: 'user', content: '你刚才的回复声称已经完成修改，但本轮没有成功调用任何写入工具，实际数据没有改变。请立即调用合适的工具完成用户请求；如果缺少必要参数或无法完成，请如实说明，不要声称已经完成。' }
             );
+            roundStream = newRoundStream();
             continue;
           }
           return finish('', fail('execution_failed', '本轮没有实际调用写入工具，内容尚未修改，请重试。'));
         }
-        const reviewed = await emitReviewed(reply);
+        const reviewed = await emitReviewed(reply, roundStream);
         if (!reviewed.trim()) return finish('', fail('model_error', '审核后的回答为空，请重试'));
         return finish(reviewed);
       }
-      // Intermediate natural-language notes are reviewed too before they can reach the UI.
-      if (reply.trim() && !/^[\s]*[{`\[]/.test(reply)) await emitReviewed(reply);
+      // Intermediate natural-language notes are streamed live and reviewed before tools run.
+      if (reply.trim() && (roundStream.streamed || !/^[\s]*[{`\[]/.test(reply))) {
+        await emitReviewed(reply, roundStream);
+      }
       // The legacy protocol never chooses the plan. Bind it before normal gateway validation.
       const legacy = new Map<IceToolCall, IceToolCall>();
       const normalized = calls.map(call => {
@@ -200,6 +262,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         if (result.ok && capability(normalized[index]?.name)?.readOnly === false) performedWrite = true;
       });
       runtime.feedback(messages, results, { toolResults: results, page: opts.context });
+      roundStream = newRoundStream();
     }
     return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
   } catch {

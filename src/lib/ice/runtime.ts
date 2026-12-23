@@ -105,9 +105,10 @@ export class IceRuntime {
               }
               if (parts.size && finishReason === 'length') throw new Error('工具输出被截断');
             },
-            // Final text is buffered for review; it must not be emitted before proofreading.
-            onDelta: (_delta, full) => {
+            // Forward generated text as it arrives; the turn layer decides whether it is displayable.
+            onDelta: (delta, full) => {
               if (full.trim()) receivedText = true;
+              options.onDelta?.(delta, full);
             }
           });
         };

@@ -2931,7 +2931,7 @@ export interface IceToolStep {
 }
 export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; firstOutputMs?: number; generationMs?: number; inputTokens?: number; outputTokens?: number; }
 export interface IceTurnResult { ok: boolean; content: string; steps: IceToolStep[]; metrics: IceTurnMetrics; error?: IceToolError; }
-export type IceStreamEvent = { type: 'thinking'; } | { type: 'delta'; delta: string; } | { type: 'step'; step: IceToolStep; }
+export type IceStreamEvent = { type: 'thinking'; } | { type: 'delta'; delta: string; } | { type: 'replace'; text: string; } | { type: 'step'; step: IceToolStep; }
   | { type: 'done'; result: IceTurnResult; } | { type: 'error' | 'cancelled'; error: IceToolError; };
 export type IceConversationEvent = IceStreamEvent;
 export interface IceExecutionOptions {

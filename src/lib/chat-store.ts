@@ -1490,6 +1490,9 @@ export async function sendChatMessageStream(
         if (event.type === 'delta') {
           streamed += event.delta;
           trackDelta(event.delta, streamed);
+        } else if (event.type === 'replace') {
+          streamed = event.text;
+          trackDelta('', streamed);
         }
         params.ice?.onEvent?.(event);
       }

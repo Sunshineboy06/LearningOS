@@ -6,7 +6,7 @@ import { isDesktopShell } from '../desktop-env';
 import { request, token } from '../storage/api';
 
 const settingsKey = 'ice.bookshelf.settings.v1';
-const statusKey = 'ice.bookshelf.status.v2';
+const statusKey = 'ice.bookshelf.status.v3';
 const cleanupSnoozeKey = 'lo.reading.push.cleanupSnooze.v1';
 const READ_RETENTION_DAYS = 7;
 const today = () => formatLocalDate(new Date());
@@ -14,6 +14,9 @@ const today = () => formatLocalDate(new Date());
 // Default daily reading: People's Daily e-paper (imported as its original PDF pages, not HTML
 // current-affairs scraping) plus an English science feed. Fetched only when the daily push checks.
 export const PEOPLE_DAILY_EPAPER_SOURCE = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
+/** Only these People's Daily sections are fetched and merged for the daily push. */
+export const PEOPLE_DAILY_EPAPER_SECTIONS = ['要闻', '人文', '文化', '国际', '综合'] as const;
+const PEOPLE_DAILY_EPAPER_SUMMARY_MARK = '精选要闻/人文/文化/国际/综合';
 export const DEFAULT_BOOKSHELF_SOURCES = [
   PEOPLE_DAILY_EPAPER_SOURCE,
   'https://www.quantamagazine.org/feed/'
@@ -174,6 +177,14 @@ function isFullEpaperItem(push: PushedItemFields): boolean {
   return push.source === '人民日报电子版' && /^人民日报 .*（\d+版）$/.test(push.title);
 }
 
+function isSelectedEpaperItem(push: PushedItemFields): boolean {
+  return isFullEpaperItem(push) && push.summary.includes(PEOPLE_DAILY_EPAPER_SUMMARY_MARK);
+}
+
+function isLegacyFullEpaperItem(push: PushedItemFields): boolean {
+  return isFullEpaperItem(push) && !isSelectedEpaperItem(push);
+}
+
 function isSingleEpaperItem(push: PushedItemFields): boolean {
   return push.source === '人民日报电子版' && /^人民日报 .*第\d+版/.test(push.title);
 }
@@ -310,6 +321,8 @@ export async function getBookshelfDaily(): Promise<BookshelfDaily> {
       if (!push || push.date !== date || dismissed.has(push.contentHash) ||
         legacyHomepageUrls.has(push.url) || isRetiredDefaultPush(push.url, activeHosts)) return [];
       if (isSingleEpaperItem(push) && fullIssueKeys.has(epaperIssueKey(push))) return [];
+      // Older builds merged every edition; hide those so only the selected sections remain.
+      if (isLegacyFullEpaperItem(push)) return [];
       return [{ ...push, articleId: a.id, saved: saved.has(push.contentHash) }];
     })
   };
@@ -394,6 +407,12 @@ export interface EpaperEdition {
   label: string;
 }
 
+/** True when an edition's label names one of the selected sections (要闻/人文/文化/国际/综合). */
+export function isSelectedPeopleEpaperSection(label: string): boolean {
+  const section = cleanText(label).replace(/^第\s*\d+\s*版[\s:：·\-—]*/, '');
+  return PEOPLE_DAILY_EPAPER_SECTIONS.some((name) => section.startsWith(name));
+}
+
 /** Latest date's page (edition) links from the People's Daily e-paper layout index. */
 export function parsePeopleEpaperLayout(html: string, pageUrl: string): EpaperEdition[] {
   const byDate = new Map<string, Map<number, EpaperEdition>>();
@@ -423,7 +442,9 @@ export function parsePeopleEpaperLayout(html: string, pageUrl: string): EpaperEd
   }
   const latest = [...byDate.keys()].sort().at(-1);
   if (!latest) return [];
-  return [...byDate.get(latest)!.values()].sort((a, b) => a.page - b.page);
+  const all = [...byDate.get(latest)!.values()].sort((a, b) => a.page - b.page);
+  const selected = all.filter((edition) => isSelectedPeopleEpaperSection(edition.label));
+  return selected.length ? selected : all;
 }
 
 /** Resolve the PDF download link on a People's Daily e-paper page. */
@@ -742,7 +763,7 @@ async function loadSourceCandidates(source: string, signal?: AbortSignal): Promi
     return [{
       url: first.url,
       title: `人民日报 ${issueDateLabel(first.issueDate.replace(/-/g, ''))}（${editions.length}版）`,
-      summary: `人民日报电子版 PDF · 共 ${editions.length} 版`,
+      summary: `人民日报电子版 PDF · ${PEOPLE_DAILY_EPAPER_SUMMARY_MARK} · 共 ${editions.length} 版`,
       publishedAt: first.issueDate,
       epaper: true,
       epaperIssue: editions
@@ -792,13 +813,15 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
   const urls = new Set<string>(), hashes = new Set<string>();
   let count = 0;
   for (const row of await listArticles()) {
-    if (row.dailyPush?.date === current.date && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
+    const legacyFull = row.dailyPush ? isLegacyFullEpaperItem(row.dailyPush) : false;
+    if (row.dailyPush?.date === current.date && !legacyFull && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
       !isRetiredDefaultPush(row.dailyPush.url, activeHosts) &&
       !isSingleEpaperItem(row.dailyPush)) count++;
-    if (row.source) {
+    if (!legacyFull && row.source) {
       const sourceUrl = normalizeArticleUrl(row.source);
       if (sourceUrl) urls.add(sourceUrl);
     }
+    if (legacyFull) continue;
     if (row.dailyPush) hashes.add(row.dailyPush.contentHash);
     else if (!row.spaceId && row.kind === 'web') {
       const full = await getArticle(row.id);

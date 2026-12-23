@@ -104,3 +104,39 @@ it('reminds read pushes daily after snooze and force-deletes them once 7 days ol
   expect(await db.articleSummaries.get(read.id)).toBeUndefined();
   expect(await db.materialBlobs.get(read.id)).toBeUndefined();
 });
+
+it('hides legacy all-edition People\'s Daily pushes and keeps selected-section issues', async () => {
+  const push = (title: string, summary: string, hash: string) => ({
+    namespace: 'reading' as const,
+    date: '2026-12-23',
+    url: 'https://paper.people.com.cn/rmrb/pc/layout/202612/23/node_01.html',
+    contentHash: hash,
+    title,
+    source: '人民日报电子版',
+    summary,
+    minutes: 1,
+    publishedAt: '2026-12-23'
+  });
+  const legacy = await lib.createArticle({
+    title: '人民日报 2026年12月23日（20版）',
+    kind: 'pdf',
+    blocks: [{ type: 'p', text: '旧的全部版面' }],
+    readingNamespace: 'reading',
+    dailyPush: push('人民日报 2026年12月23日（20版）', '人民日报电子版 PDF · 共 20 版', 'legacy-20')
+  });
+  const selected = await lib.createArticle({
+    title: '人民日报 2026年12月23日（8版）',
+    kind: 'pdf',
+    blocks: [{ type: 'p', text: '精选板块' }],
+    readingNamespace: 'reading',
+    dailyPush: push(
+      '人民日报 2026年12月23日（8版）',
+      '人民日报电子版 PDF · 精选要闻/人文/文化/国际/综合 · 共 8 版',
+      'selected-8'
+    )
+  });
+  const daily = await lib.getBookshelfDaily();
+  expect(daily.items.map((item) => item.articleId)).toEqual([selected.id]);
+  expect(daily.items[0]?.summary).toContain('精选要闻/人文/文化/国际/综合');
+  expect(daily.items.some((item) => item.articleId === legacy.id)).toBe(false);
+});

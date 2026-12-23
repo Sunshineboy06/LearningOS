@@ -37,7 +37,41 @@ it('streams native function fragments and returns a correlated receipt with usag
   expect(events.map(e => e.type)).toEqual(['thinking', 'step', 'step', 'thinking', 'delta', 'done']);
 });
 
-it('reviews final reply math and garble before emitting delta or done', async () => {
+it('streams final answer deltas as they arrive before the turn finishes', async () => {
+  const chunks = ['第一段', '继续', '结束。'];
+  const sse = chunks
+    .map((delta) => 'data: ' + JSON.stringify({ choices: [{ delta: { content: delta } }] }) + '\n\n')
+    .join('') + 'data: [DONE]\n\n';
+  model(new Response(sse, { headers: { 'content-type': 'text/event-stream' } }));
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '写一段', context, onEvent: (event) => events.push(event) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('第一段继续结束。');
+  const deltas = events.filter((event) => event.type === 'delta');
+  expect(deltas.map((event) => (event.type === 'delta' ? event.delta : ''))).toEqual(chunks);
+  expect(events.at(-1)?.type).toBe('done');
+});
+
+it('forwards live Ice deltas through the chat streaming pipeline', async () => {
+  const chunks = ['你', '好', '！'];
+  const sse = chunks
+    .map((delta) => 'data: ' + JSON.stringify({ choices: [{ delta: { content: delta } }] }) + '\n\n')
+    .join('') + 'data: [DONE]\n\n';
+  model(new Response(sse, { headers: { 'content-type': 'text/event-stream' } }));
+  const session = await lib.createChatSession({ sourceMode: 'chat' });
+  const snapshots: string[] = [];
+  const reply = await lib.sendChatMessageStream({
+    sessionId: session.id,
+    sourceMode: 'chat',
+    content: '打个招呼',
+    ice: { context },
+    onDelta: (_delta, full) => snapshots.push(full)
+  });
+  expect(reply.content).toBe('你好！');
+  expect(snapshots).toEqual(['你', '你好', '你好！']);
+});
+
+it('streams the raw answer live, then replaces it if review repairs math or garble', async () => {
   model(
     message('结论：公式写成了 \\frac{1}{2}，还有 \uFFFD 乱码。'),
     message('结论：公式 $\\frac{1}{2}$，还有正常文字。')
@@ -46,9 +80,11 @@ it('reviews final reply math and garble before emitting delta or done', async ()
   const out = await lib.runIceTurn({ content: '讲讲公式', context, onEvent: e => events.push(e) });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('结论：公式 $\\frac{1}{2}$，还有正常文字。');
-  expect(events.map(e => e.type)).toEqual(['thinking', 'delta', 'done']);
+  expect(events.map(e => e.type)).toEqual(['thinking', 'delta', 'replace', 'done']);
   const delta = events.find(e => e.type === 'delta');
-  expect(delta && delta.type === 'delta' ? delta.delta : '').toBe(out.content);
+  expect(delta && delta.type === 'delta' ? delta.delta : '').toBe('结论：公式写成了 \\frac{1}{2}，还有 \uFFFD 乱码。');
+  const replaced = events.find(e => e.type === 'replace');
+  expect(replaced && replaced.type === 'replace' ? replaced.text : '').toBe(out.content);
   expect(out.content).not.toContain('\uFFFD');
   expect(requests).toHaveLength(2);
   expect(requests[1].messages[0].content).toContain('审核');
