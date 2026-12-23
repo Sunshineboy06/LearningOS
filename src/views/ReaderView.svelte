@@ -7147,6 +7147,11 @@
     color: var(--ink);
   }
 
+  .markdown-body :global(.safe-md > *) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 1.8em;
+  }
+
   .topbar-tools {
     margin-left: auto;
     display: inline-flex;
@@ -7980,6 +7985,12 @@
   .reader-article.is-kb-focused:focus {
     outline: 2px solid var(--green-700);
     outline-offset: 10px;
+  }
+
+  .reader-block,
+  .inline-translation {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 1.8em;
   }
 
   .reader-block {

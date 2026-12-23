@@ -185,7 +185,7 @@
       viewportScrollTop,
       containerHeight || 600,
       layoutPadding.top,
-      1
+      0
     )
   );
 

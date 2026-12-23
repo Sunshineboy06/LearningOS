@@ -140,3 +140,50 @@ it('hides legacy all-edition People\'s Daily pushes and keeps selected-section i
   expect(daily.items[0]?.summary).toContain('精选要闻/人文/文化/国际/综合');
   expect(daily.items.some((item) => item.articleId === legacy.id)).toBe(false);
 });
+
+it('hides the old Quanta default push after switching the English daily source to Sixth Tone', async () => {
+  const push = (url: string, source: string, hash: string, title: string) => ({
+    namespace: 'reading' as const,
+    date: '2026-12-23',
+    url,
+    contentHash: hash,
+    title,
+    source,
+    summary: title,
+    minutes: 2
+  });
+  const quanta = await lib.createArticle({
+    title: 'Old Quanta story',
+    kind: 'web',
+    blocks: [{ type: 'p', text: 'Old Quanta story body' }],
+    readingNamespace: 'reading',
+    dailyPush: push(
+      'https://www.quantamagazine.org/old-story-20261223/',
+      'quantamagazine.org',
+      'old-quanta',
+      'Old Quanta story'
+    )
+  });
+  const sixthTone = await lib.createArticle({
+    title: 'How China Finds a Local Language',
+    kind: 'web',
+    blocks: [{ type: 'p', text: 'Sixth Tone story body' }],
+    readingNamespace: 'reading',
+    dailyPush: push(
+      'https://www.sixthtone.com/news/1019421',
+      'www.sixthtone.com',
+      'sixth-tone',
+      'How China Finds a Local Language'
+    )
+  });
+  const daily = await lib.getBookshelfDaily();
+  expect(daily.items.map((item) => item.articleId)).toEqual([sixthTone.id]);
+  expect(daily.items.some((item) => item.articleId === quanta.id)).toBe(false);
+
+  await lib.setBookshelfSettings({
+    enabled: true,
+    dailyLimit: 3,
+    sources: ['https://www.quantamagazine.org/feed/']
+  });
+  expect((await lib.getBookshelfDaily()).items.map((item) => item.articleId)).toContain(quanta.id);
+});

@@ -174,6 +174,48 @@ it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures,
   expect((await lib.listReadingArticles()).length).toBe(3);
   expect(await lib.getArticle(articleId)).toBeTruthy();
 });
+
+it('imports Sixth Tone RSS articles through their canonical short URL', async () => {
+  await lib.setBookshelfSettings({
+    enabled: true,
+    dailyLimit: 1,
+    sources: ['https://api.sixthtone.com/cont/output/rssApi']
+  });
+  const stub = vi.fn(async (url: string) => {
+    if (url === 'https://api.sixthtone.com/cont/output/rssApi') {
+      return new Response(
+        '<rss version="2.0"><channel><item>' +
+        '<title><![CDATA[How China Finds a Local Language]]></title>' +
+        '<link><![CDATA[https://www.sixthtone.com/news/1019421/How China Finds a Local Language]]></link>' +
+        '<pubDate>Dec 22, 2026</pubDate>' +
+        '<description><![CDATA[Chinese scientists explain El Niño.]]></description>' +
+        '</item></channel></rss>',
+        { headers: { 'Content-Type': 'application/xml; charset=utf-8' } }
+      );
+    }
+    if (url === 'https://www.sixthtone.com/news/1019421') {
+      return new Response(
+        '<html><head><title>How China Finds a Local Language</title></head><body><article>' +
+        '<p>' + 'Chinese scientists and journalists explain El Niño through local memory and science. '.repeat(25) + '</p>' +
+        '</article></body></html>',
+        { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+      );
+    }
+    throw new Error('unexpected request ' + url);
+  });
+  vi.stubGlobal('fetch', stub);
+  const result = await lib.refreshBookshelf({ force: true });
+  expect(result.errors).toEqual([]);
+  expect(result.items).toHaveLength(1);
+  expect(result.items[0]).toMatchObject({
+    title: 'How China Finds a Local Language',
+    url: 'https://www.sixthtone.com/news/1019421'
+  });
+  expect(stub.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.sixthtone.com/cont/output/rssApi',
+    'https://www.sixthtone.com/news/1019421'
+  ]);
+});
 it('memory filters sensitive fields and disabled capture, deduplicates, locks conflicts and supports cleanup', async () => {
   const event = { kind: 'conversation', sourceId: 'turn1', text: '喜欢分步讲解', category: 'preference' } as const;
   lib.setMemoryEnabled(false);
@@ -211,7 +253,7 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   expect((await lib.getBookshelfSettings()).enabled).toBe(true);
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://www.quantamagazine.org/feed/'
+    'https://api.sixthtone.com/cont/output/rssApi'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -231,7 +273,7 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   expect(migrated.enabled).toBe(false);
   expect(migrated.sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://www.quantamagazine.org/feed/'
+    'https://api.sixthtone.com/cont/output/rssApi'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -249,7 +291,7 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://www.quantamagazine.org/feed/'
+    'https://api.sixthtone.com/cont/output/rssApi'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -265,8 +307,35 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://www.quantamagazine.org/feed/'
+    'https://api.sixthtone.com/cont/output/rssApi'
   ]);
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: true,
+      dailyLimit: 3,
+      sources: [
+        'https://paper.people.com.cn/rmrb/pc/layout/index.html',
+        'https://www.quantamagazine.org/feed/'
+      ]
+    })
+  });
+  expect((await lib.getBookshelfSettings()).sources).toEqual([
+    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
+    'https://api.sixthtone.com/cont/output/rssApi'
+  ]);
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: true,
+      dailyLimit: 3,
+      sources: [
+        'https://en.people.cn/',
+        'https://feeds.example.test/keep.xml'
+      ]
+    })
+  });
+  expect((await lib.getBookshelfSettings()).sources).toEqual(['https://feeds.example.test/keep.xml']);
 
   const listing = extractHtmlCandidates(
     '<a href="/102775/">频道首页</a><a href="/index.html">首页</a>' +
@@ -327,6 +396,21 @@ it('enables daily push by default and parses Atom/RSS feeds plus same-site listi
     'https://feeds.example.test/atom.xml'
   );
   expect(parsed[0]).toMatchObject({ title: '双编码摘要', summary: '真正的摘要内容' });
+
+  const sixthTone = parseFeedCandidates(
+    '<rss version="2.0"><channel><item>' +
+    '<title><![CDATA[How China Finds a Local Language]]></title>' +
+    '<link><![CDATA[https://www.sixthtone.com/news/1019421/How China Finds a Local Language]]></link>' +
+    '<pubDate>Dec 22, 2026</pubDate>' +
+    '<description><![CDATA[<a href="https://www.sixthtone.com/news/1019421"><img src="x.jpg"></a></br>Chinese scientists explain El Niño.]]></description>' +
+    '</item></channel></rss>',
+    'https://api.sixthtone.com/cont/output/rssApi'
+  );
+  expect(sixthTone[0]).toMatchObject({
+    url: 'https://www.sixthtone.com/news/1019421',
+    title: 'How China Finds a Local Language',
+    summary: 'Chinese scientists explain El Niño.'
+  });
 });
 
 it('parses only the selected People\'s Daily e-paper sections from the latest layout', () => {

@@ -141,33 +141,23 @@
         const pdfPage = await currentDoc.getPage(currentPage);
         if (cancelled || seq !== renderSeq) return;
         const viewport = pdfPage.getViewport({ scale: currentScale, rotation: currentRotation });
-        // Supersample on 1x displays so vector text and scanned pages stay crisp.
-        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5);
+        // Match physical pixels without oversampling: large scanned pages stay smooth and bounded.
+        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
         const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
         const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
 
-        // Render onto an offscreen canvas first to eliminate flicker on zoom/page turn.
-        const offscreen = document.createElement('canvas');
-        offscreen.width = pixelWidth;
-        offscreen.height = pixelHeight;
+        targetCanvas.width = pixelWidth;
+        targetCanvas.height = pixelHeight;
+        targetCanvas.style.width = `${cssWidth}px`;
+        targetCanvas.style.height = `${cssHeight}px`;
         const renderTask = pdfPage.render({
-          canvas: offscreen,
+          canvas: targetCanvas,
           viewport,
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined
         });
         activeRenderTask = renderTask;
         await renderTask.promise;
         if (cancelled || seq !== renderSeq) return;
-
-        targetCanvas.width = pixelWidth;
-        targetCanvas.height = pixelHeight;
-        targetCanvas.style.width = `${cssWidth}px`;
-        targetCanvas.style.height = `${cssHeight}px`;
-        const visibleCtx = targetCanvas.getContext('2d');
-        if (visibleCtx) {
-          visibleCtx.clearRect(0, 0, pixelWidth, pixelHeight);
-          visibleCtx.drawImage(offscreen, 0, 0);
-        }
 
         targetTextLayer.replaceChildren();
         targetTextLayer.style.setProperty('--scale-factor', String(currentScale));

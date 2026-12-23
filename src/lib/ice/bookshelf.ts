@@ -6,25 +6,31 @@ import { isDesktopShell } from '../desktop-env';
 import { request, token } from '../storage/api';
 
 const settingsKey = 'ice.bookshelf.settings.v1';
-const statusKey = 'ice.bookshelf.status.v3';
+const statusKey = 'ice.bookshelf.status.v4';
 const cleanupSnoozeKey = 'lo.reading.push.cleanupSnooze.v1';
 const READ_RETENTION_DAYS = 7;
 const today = () => formatLocalDate(new Date());
 
 // Default daily reading: People's Daily e-paper (imported as its original PDF pages, not HTML
-// current-affairs scraping) plus an English science feed. Fetched only when the daily push checks.
+// current-affairs scraping) plus Sixth Tone's English feed. Fetched only when the daily push checks.
 export const PEOPLE_DAILY_EPAPER_SOURCE = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
 /** Only these People's Daily sections are fetched and merged for the daily push. */
 export const PEOPLE_DAILY_EPAPER_SECTIONS = ['要闻', '人文', '文化', '国际', '综合'] as const;
 const PEOPLE_DAILY_EPAPER_SUMMARY_MARK = '精选要闻/人文/文化/国际/综合';
+export const SIXTH_TONE_RSS_SOURCE = 'https://api.sixthtone.com/cont/output/rssApi';
 export const DEFAULT_BOOKSHELF_SOURCES = [
   PEOPLE_DAILY_EPAPER_SOURCE,
-  'https://www.quantamagazine.org/feed/'
+  SIXTH_TONE_RSS_SOURCE
 ];
 
 const PREVIOUS_DEFAULT_BOOKSHELF_SOURCES = [
   'https://www.people.com.cn/',
   'https://en.people.cn/',
+  'https://www.quantamagazine.org/feed/'
+];
+
+const PREVIOUS_QUANTA_DEFAULT_SOURCES = [
+  PEOPLE_DAILY_EPAPER_SOURCE,
   'https://www.quantamagazine.org/feed/'
 ];
 
@@ -37,7 +43,7 @@ const LEGACY_DEFAULT_BOOKSHELF_SOURCES = [
 ];
 
 const RETIRED_DEFAULT_HOSTS = [
-  'people.com.cn', 'ruanyifeng.com', 'chinadaily.com.cn', 'theconversation.com', 'sspai.com', 'solidot.org', '21voa.com'
+  'people.com.cn', 'ruanyifeng.com', 'chinadaily.com.cn', 'theconversation.com', 'sspai.com', 'solidot.org', '21voa.com', 'quantamagazine.org'
 ];
 
 const OLD_FEED_DEFAULTS = [
@@ -98,6 +104,11 @@ function normalizeArticleUrl(value: string): string | null {
     const url = new URL(value.trim());
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
     if (!publicHostname(url.hostname) || url.href.length > 2048) return null;
+    const host = url.hostname.toLowerCase();
+    const sixthToneId = /^\/news\/(\d+)(?:\/|$)/.exec(url.pathname)?.[1];
+    if (sixthToneId && (host === 'sixthtone.com' || host === 'www.sixthtone.com')) {
+      return `https://www.sixthtone.com/news/${sixthToneId}`;
+    }
     url.hash = '';
     return url.href;
   } catch {
@@ -123,15 +134,20 @@ export async function getBookshelfSettings(): Promise<BookshelfSettings> {
   try {
     const stored = JSON.parse(row.value) as Partial<BookshelfSettings>;
     const sources = Array.isArray(stored.sources) ? stored.sources.filter((s): s is string => typeof s === 'string') : [];
+    const cleanedSources = sources.filter((source) => {
+      const host = hostKey(source);
+      return host !== 'en.people.cn' && !host.endsWith('.en.people.cn');
+    });
     const outdatedDefaults = sameSourceSet(sources, LEGACY_DEFAULT_BOOKSHELF_SOURCES) ||
       sameSourceSet(sources, OLD_FEED_DEFAULTS) ||
-      sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES);
+      sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES) ||
+      sameSourceSet(sources, PREVIOUS_QUANTA_DEFAULT_SOURCES);
     const next: BookshelfSettings = {
       enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
       dailyLimit: Number.isInteger(stored.dailyLimit) ? Number(stored.dailyLimit) : 3,
-      sources: outdatedDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (sources.length ? sources : [...DEFAULT_BOOKSHELF_SOURCES])
+      sources: outdatedDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (cleanedSources.length ? cleanedSources : [...DEFAULT_BOOKSHELF_SOURCES])
     };
-    if (outdatedDefaults) {
+    if (outdatedDefaults || cleanedSources.length !== sources.length) {
       await db.metadata.put({ key: settingsKey, value: JSON.stringify(next) });
       await db.metadata.delete(statusKey);
     }
@@ -604,7 +620,8 @@ function feedLink(block: string): string {
       if (rel === 'alternate' && !preferred) preferred = value;
       else if (rel !== 'self' && rel !== 'enclosure' && rel !== 'replies' && !fallback) fallback = value;
     } else if (match[2] && !fallback) {
-      fallback = cleanText(match[2]);
+      const value = decodeEntities(cdataText(match[2])).trim();
+      if (value) fallback = value;
     }
   }
   if (!preferred && !fallback) {

@@ -122,10 +122,30 @@ describe('PdfCanvasReader continuous lazy reading', () => {
     const restoredPage = callbacks.onPageChange.mock.calls.at(-1)?.[0] as number;
     expect(restoredPage).toBeGreaterThan(10);
 
-    // Pages keep the continuous flow and the supersampled canvas ratio (>= 1.5x).
+    // Pages keep the continuous flow; the canvas matches device pixels without excessive oversampling.
     const canvas = document.querySelector<HTMLCanvasElement>('.pdf-canvas');
     expect(canvas).not.toBeNull();
-    expect(canvas!.width).toBeGreaterThanOrEqual(Math.floor(parseFloat(canvas!.style.width || '0') * 1.5));
+    const renderedRatio = canvas!.width / parseFloat(canvas!.style.width || '1');
+    expect(renderedRatio).toBeGreaterThanOrEqual(1);
+    expect(renderedRatio).toBeLessThanOrEqual(2);
+  });
+
+  it('caps high-DPI canvas pixels at 2x to keep large PDFs responsive', async () => {
+    const original = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+    try {
+      mountPdf({ page: 1, initialProgress: 0 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+        timeout: 4000
+      });
+      const canvas = document.querySelector<HTMLCanvasElement>('.pdf-canvas');
+      expect(canvas).not.toBeNull();
+      const renderedRatio = canvas!.width / parseFloat(canvas!.style.width || '1');
+      expect(renderedRatio).toBeGreaterThan(1);
+      expect(renderedRatio).toBeLessThanOrEqual(2);
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: original });
+    }
   });
 
   it('syncs page and progress from vertical scrolling and switches pages on horizontal gestures only', async () => {
