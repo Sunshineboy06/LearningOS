@@ -565,6 +565,21 @@ it('surfaces the real Ice cutoff error in chat instead of the generic fallback s
   expect(reply.content.length).toBeGreaterThan(0);
 });
 
+it('recovers from a truncated tool call by asking the model to split its output and finish', async () => {
+  const chunks = [
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 't1', function: { name: 'notes__create', arguments: '{"spaceId":"demo-space-analysis","title":"长讲义","markdown":"' } }] }, finish_reason: null }] },
+    { choices: [{ delta: {}, finish_reason: 'length' }] }
+  ];
+  const sse = chunks.map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(new Response(sse, { headers: { 'content-type': 'text/event-stream' } }), message('已拆分完成：讲义已分成三份笔记。'));
+  const out = await lib.runIceTurn({ content: '写一份很长的讲义', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('已拆分完成：讲义已分成三份笔记。');
+  expect(out.metrics.toolCalls).toBe(0);
+  expect(requests).toHaveLength(2);
+  expect(JSON.stringify(requests[1].messages)).toContain('被截断');
+});
+
 it('compacts older Ice tool results mid-turn to stay inside the configured model window', async () => {
   const space = await lib.createSpace({ name: '大笔记', category: 'math' });
   const big = '甲'.repeat(12_000) + '结尾标记';

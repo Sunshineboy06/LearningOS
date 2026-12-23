@@ -224,6 +224,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const refused = new Set<string>();
     let performedWrite = false;
     let corrections = 0;
+    let truncations = 0;
     const writeClaim = /(?:已经?|帮你|为你|成功|都)(?:重新|覆盖)?(?:修改|更新|保存|创建|删除|移除|生成|写入|导入|修复|重排|重写|替换|清空|开启|关闭|移动|归类|同步|另存|添加|改掉|写好|写进|覆盖|改好|修好)|(?:改好|修好|写好|生成好|重排好|改完|修完|完成修改|完成修复|完成重排)了?|(?:保存|修改|更新|创建|删除|生成|导入|修复|重排|写入|替换)成功/;
     const writeIntent = /(?:修|改|删|添加|创建|生成|保存|更新|重排|排版|乱码|导入|移动|归类|关闭|开启|设置|整理|替换|覆盖|写入|写进|另存|同步|优化|处理)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
@@ -235,7 +236,21 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       maxTokens: 8192,
       onDelta: (delta, full) => roundStream.onDelta(delta, full)
     }, ICE_FINAL_INSTRUCTION)) {
-      if (frame.error) throw frame.error;
+      if (frame.error) {
+        const reason = frame.error instanceof Error ? frame.error.message : '';
+        if (reason === '工具输出被截断' && frame.step < ICE_MAX_ROUNDS - 1) {
+          truncations++;
+          if (truncations > 2) return finish('', fail('execution_failed', '单次输出连续过长被截断，已停止。请把内容拆小后重试。'));
+          messages.push({
+            role: 'user',
+            content: '[宿主系统提示] 上一次工具调用因为单次输出过长被截断，工具没有执行。请把内容拆小后重试：单次工具调用里的文字控制在约 3000 字以内；长讲义分成多份笔记或分批创建/更新，模拟题单独生成，避免一次输出整篇长文档。'
+          });
+          compactIceTranscript(messages, modelContextWindow(provider.model));
+          roundStream = newRoundStream();
+          continue;
+        }
+        throw frame.error;
+      }
       const { calls, reply } = frame.calls.length ? { calls: frame.calls, reply: frame.text } : compatibility(frame.text);
       if (frame.step === ICE_MAX_ROUNDS - 1 && calls.length) {
         return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
@@ -333,7 +348,11 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       roundStream = newRoundStream();
     }
     return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
-  } catch {
-    return finish('', input.signal?.aborted ? fail('cancelled', '已停止') : fail('model_error', '模型请求或响应异常，请重试'));
+  } catch (err) {
+    if (input.signal?.aborted) return finish('', fail('cancelled', '已停止'));
+    const reason = err instanceof Error ? err.message : '';
+    const known = ['工具输出被截断', '工具数量超限', '工具参数过长', '调用格式不正确'].find((key) => reason.includes(key));
+    const safeReason = reason && reason.length <= 180 && !/sk-|bearer|api[_-]?key|authorization/i.test(reason) ? reason : '';
+    return finish('', fail('model_error', known ? `模型请求失败：${known}，请重试` : safeReason ? `模型请求失败：${safeReason}` : '模型请求或响应异常，请重试'));
   }
 }

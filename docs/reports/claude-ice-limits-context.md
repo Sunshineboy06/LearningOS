@@ -13,8 +13,8 @@ Dev 版 Ice 在「数学分析III 第四次测试 → 生成讲义/模拟题」�
 
 ## 做了什么
 
-- `src/lib/ice/runtime.ts`：`rounds()` 增加可选 `finalInstruction`；最后一轮不传工具并追加收尾指令。
-- `src/lib/ice/turn.ts`：轮次上限 8 → 32；第 32 轮强制文本总结（模型仍要调工具则返回 `step_limit`）；每次请求 `maxTokens: 8192`；新增 `compactIceTranscript()`，回合内按模型窗口的一半压缩较早工具结果（先截断旧结果，仍超则丢弃最早工具轮，最后保留至少一轮）。
+- `src/lib/ice/runtime.ts`：`rounds()` 增加可选 `finalInstruction`；最后一轮不传工具并追加收尾指令；工具输出被 `finish_reason=length` 截断时不再终止整个回合（交给 turn 层恢复）。
+- `src/lib/ice/turn.ts`：轮次上限 8 → 32；第 32 轮强制文本总结（模型仍要调工具则返回 `step_limit`）；每次请求 `maxTokens: 8192`；新增 `compactIceTranscript()`，回合内按模型窗口的一半压缩较早工具结果（先截断旧结果，仍超则丢弃最早工具轮，最后保留至少一轮）；工具调用被截断时提示模型拆分内容后继续（同一回合最多恢复 2 次）；未知异常会展示安全的真实原因，不再一律吞成通用提示。
 - `src/lib/chat-store.ts`：无内容时优先显示真实错误信息，不再一律兜底。
 - `src/lib/model-context.ts`（新增）：按模型覆盖上下文窗口（localStorage `lo.modelContextWindows`，校验 1024–10,000,000），内置估算保留为默认值；`modelContextWindow` / `contextCompressThreshold` 优先读覆盖值。
 - `src/lib/index.ts` / `src/lib/contract.test.ts`：导出并登记 `getModelContextWindowOverrides`、`setModelContextWindowOverride`、`onModelContextWindowChanged`（以及 `autoModelContextWindow`、`modelContextWindow`、`contextCompressThreshold`）。
@@ -27,9 +27,19 @@ Dev 版 Ice 在「数学分析III 第四次测试 → 生成讲义/模拟题」�
 - `npm run check`：**0 errors / 0 warnings**。
 - 浏览器打开 `http://127.0.0.1:5373/#/settings`：高级 › 模型分工出现「上下文窗口」，填入 `256000` 后保存成功，`modelContextWindow('demo-model')=256000`，压缩阈值 128000。（使用独立 Playwright 临时配置，未改动 Dev 窗口数据。）
 
+## Dev 真实模型复测（2026-12-23）
+
+在 Dev 前端（`http://127.0.0.1:5373`）的独立临时浏览器数据里，配置 Dev 的 `dev-deepseek-local`（`deepseek-flash`，走 `/__dev/deepseek/v1` 真实代理），用模拟数据「数学分析 期中考试（模拟）」复现「看资料 → 生成考前讲义 + 3 道带答案模拟题」：
+
+- 第一次尝试：11 次模型请求、24 次工具调用，第 11 次输出 8192 tokens 撞上单次输出上限，`工具输出被截断` 被外层吞成通用错误。据此补了截断恢复（提示拆分后继续）与真实错误展示，并新增单测。
+- 最终复测（同一提示）：用时约 78 秒，**12 次模型请求、22 次工具调用全部成功**（旧上限 8 轮会在此前被截断），最终给出完整回复（约 4349 字）并保存笔记《数学分析 期中考试 · 考前讲义（含 3 道模拟题与答案）》；回复明确说明当前没有直接导出 PDF 的能力，把讲义与模拟题完整写入笔记。`studyResults` 返回该笔记，说明写入工具真实执行成功。
+
+注：模拟数据里没有用户 Dev 窗口导入的那份《数学分析III课程测试》，所以复测用的是内置模拟期中考试；测试在独立 Playwright 配置中进行，没有改动用户正在运行的 Dev 窗口数据。
+
 ## 未做 / 风险
 
-- 未在 Dev 里用真实 DeepSeek 重新跑那条数学分析对话，需用户在热更新后的 Dev 窗口复测。
+- 未在用户正在运行的 Dev 窗口里用真实导入的《数学分析III课程测试》复跑，需用户自行再试。
 - 未运行 `npm run build`（日常开发不打包）。
 - Ice 中途压缩目前是截断/丢弃旧工具结果，不是模型摘要；如果某一轮单个工具结果本身极大，仍可能被压缩到只剩前 500 字。
-- 修改未提交。
+- 截断恢复在同回合最多 2 次；连续 3 次单次输出超长会停止并提示拆分任务。截断恢复目前由单测覆盖（真实模型复测未触发）。
+- 基础修复已提交 `3ffae6b`；截断恢复与真实错误展示为 Dev 复测后补充的修复。

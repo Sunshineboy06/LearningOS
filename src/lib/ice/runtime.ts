@@ -136,6 +136,7 @@ export class IceRuntime {
           yield { step, text, calls };
         } catch (error) {
           yield { step, text: '', calls: [], error };
+          if (error instanceof Error && error.message === '工具输出被截断') continue;
           return;
         }
       }
