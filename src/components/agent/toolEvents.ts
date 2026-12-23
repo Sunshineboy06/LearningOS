@@ -64,6 +64,9 @@ export function resultText(result: StudyResult): string {
   if (result.kind === 'web_excerpt') {
     return shortText(result.label, 80) || `网页摘录 · ${shortText(result.domain, 40)}`;
   }
+  if (result.kind === 'article' || result.kind === 'wrong') {
+    return shortText(result.label, 80) || (result.kind === 'article' ? '已保存的资料' : '错题本');
+  }
   const fallback = result.kind === 'note' ? '已保存的笔记' : result.kind === 'card' ? '已制作的闪卡' : '新版考点梳理';
   return shortText(result.label, 80) || fallback;
 }
@@ -75,7 +78,7 @@ export function resultText(result: StudyResult): string {
 export function isDisplayableResult(result: unknown): result is StudyResult {
   if (!result || typeof result !== 'object') return false;
   const r = result as Record<string, unknown>;
-  if (r.kind === 'note' || r.kind === 'card' || r.kind === 'outline') {
+  if (r.kind === 'note' || r.kind === 'card' || r.kind === 'outline' || r.kind === 'article' || r.kind === 'wrong') {
     return typeof r.id === 'string' && r.id.trim().length > 0;
   }
   if (r.kind === 'practice') {

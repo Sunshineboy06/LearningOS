@@ -7,13 +7,18 @@ const catalog = new Map<string, IceCapability>();
 type Field = { type: string; items?: Field; enum?: string[]; };
 const fields: Record<string, Field> = {
   spaceIds: { type: 'array', items: { type: 'string' } }, speakers: { type: 'array', items: { type: 'string' } },
-  sources: { type: 'array', items: { type: 'string' } }, scope: { type: 'string', enum: ['once', 'session'] },
+  sources: { type: 'array', items: { type: 'string' } }, paths: { type: 'array', items: { type: 'string' } },
+  options: { type: 'array', items: { type: 'string' } },
+  edits: { type: 'array', items: { type: 'object' } },
+  scope: { type: 'string', enum: ['once', 'session'] },
   category: { type: 'string', enum: ['preference', 'habit', 'goal', 'terminology', 'confusion'] },
   manager: { type: 'string', enum: ['npm', 'pip'] },
-  resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] }
+  resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] },
+  sort: { type: 'string', enum: ['name', 'mtime', 'size'] },
+  order: { type: 'string', enum: ['asc', 'desc'] }
 };
-for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit']) fields[k] = { type: 'integer' };
-for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite']) fields[k] = { type: 'boolean' };
+for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty']) fields[k] = { type: 'integer' };
+for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
   const properties: Record<string, Field> = {};
@@ -24,6 +29,11 @@ function register(name: Name, title: string, signature = '', write = false, effe
     properties[key] = fields[key] ?? { type: 'string' };
     if (key === 'kind' && name.startsWith('exam.')) properties[key] = { type: 'string', enum: ['quiz', 'midterm', 'final', 'other'] };
     if (key === 'operation' && name.startsWith('files.')) properties[key] = { type: 'string', enum: ['create', 'edit'] };
+    if (key === 'mode' && name === 'files.write') properties[key] = { type: 'string', enum: ['create', 'overwrite', 'append'] };
+    if (key === 'format' && (name === 'library.save_markdown' || name === 'library.update_article' || name === 'study.save')) properties[key] = { type: 'string', enum: ['markdown', 'html', 'auto'] };
+    if (key === 'target' && name === 'study.save') properties[key] = { type: 'string', enum: ['auto', 'library', 'notes', 'wrongs', 'exam'] };
+    if (key === 'status' && name.startsWith('wrongs.')) properties[key] = { type: 'string', enum: ['open', 'reviewing', 'mastered'] };
+    if (key === 'type' && (name === 'wrongs.add' || name === 'study.save')) properties[key] = { type: 'string', enum: ['choice', 'true_false', 'fill_blank', 'short_answer'] };
     if (key === 'category' && name.startsWith('courses.')) properties[key] = { type: 'string', enum: ['general', 'math', 'science', 'language', 'programming', 'custom'] };
     if (key === 'status' && name.startsWith('plan.')) properties[key] = { type: 'string', enum: ['todo', 'doing', 'done', 'skipped'] };
     if (key === 'status' && name.startsWith('lessons.')) properties[key] = { type: 'string', enum: ['live', 'pending', 'organized'] };
@@ -61,7 +71,8 @@ register('courses.delete', '删除课程（移入回收站）', 'spaceId', true)
 register('courses.restore', '恢复回收站中的课程', 'spaceId', true);
 register('courses.get_overview', '课程概览', 'spaceId');
 register('courses.list_lessons', '课程课堂列表', 'spaceId');
-register('courses.list_materials', '课程资料列表', 'spaceId');
+register('courses.list_materials', '列出课程资料（含标题、类型、页数、是否可读）', 'spaceId');
+register('courses.resolve', '按课程名称查找课程 id，用于把资料/笔记/错题放进指定课程', 'name');
 register('lessons.create', '创建课堂', 'spaceId title? date?', true);
 register('lessons.update', '修改课堂标题、日期、状态、笔记或草稿', 'lessonId title? date? status? notesMarkdown? draftMarkdown?', true);
 register('lessons.confirm_notes', '确认并保存课堂笔记', 'lessonId markdown', true);
@@ -69,15 +80,25 @@ register('lessons.delete', '删除课堂', 'lessonId', true);
 register('lessons.get', '课堂详情', 'lessonId');
 register('lessons.list_marks', '课堂标记', 'lessonId');
 register('lessons.get_notes', '课堂确认笔记', 'lessonId');
-register('notes.search', '搜索课程笔记', 'spaceId query');
-register('notes.get', '读取课程笔记', 'spaceId noteId');
-register('notes.create', '创建课程笔记', 'spaceId title markdown lessonId?', true);
+register('notes.search', '搜索应用内全部知识库笔记（可按课程筛选）', 'query spaceId?');
+register('notes.get', '读取应用内知识库笔记', 'noteId spaceId?');
+register('notes.create', '把整理好的内容直接保存到应用知识库/笔记（当前课程或通用知识库，不需要用户手动复制）', 'title markdown spaceId? courseName? lessonId?', true);
+register('study.save', '统一保存入口：用户说“保存到这里/资料库/知识库/笔记/错题本/考点”时按内容与当前页面写入对应位置；target 可选 auto/library/notes/wrongs/exam，返回真实 id 与页面入口', 'target? title? markdown? html? workspacePath? format? spaceId? courseName? lessonId? noteId? examPlanId? prompt? answer? questionId? type? options? explanation? wrongAnswer? errorReason? note? knowledgePointId? articleId? difficulty? source? open? overwrite?', true);
+register('study.undo', '撤销最近一次覆盖保存（使用覆盖时返回的 undoToken 恢复旧版本）', 'undoToken', true);
+register('notes.append', '向已有知识库笔记追加内容（长资料分章追加）', 'noteId markdown', true);
 register('notes.save_web_excerpt', '确认保存用户在受控浏览器选中的摘录', '', true, ['request_authorization']);
 register('notes.save_from_answer', '保存当前课程会话中的回答', 'spaceId messageId', true);
-register('exam.generate_outline', '生成或修改考试考点梳理；传 instruction 可按要求修复乱码、重排版式、增删或改写内容并另存新版', 'examPlanId instruction? outlineId? courseName?', true);
+register('exam.generate_outline', '生成或修改考试考点梳理；传 instruction 可按要求修复乱码、重排版式、增删或改写内容并另存新版；传 markdown 可直接保存 Ice 写好的考点', 'examPlanId instruction? outlineId? courseName? markdown?', true);
+register('exam.save_outline', '把 Ice 整理好的考点 Markdown 直接保存为考试新版考点并同步课程资料', 'examPlanId markdown courseName?', true);
 register('exam.create_questions', '生成考试题目', 'examPlanId count?', true);
-register('notes.update', '更新课程笔记', 'spaceId noteId markdown title?', true);
-register('notes.delete', '删除课程笔记', 'spaceId noteId', true);
+register('wrongs.add', '把整理好的错题直接写入应用错题本（自动建题并进入课程错题本，之后可练习/标记掌握）', 'prompt answer spaceId? courseName? questionId? type? options? explanation? wrongAnswer? errorReason? note? knowledgePointId? articleId? difficulty?', true);
+register('wrongs.list', '列出当前课程或全部课程错题本', 'spaceId? courseName? status?');
+register('wrongs.resolve', '把错题标记为已掌握', 'wrongId', true);
+register('wrongs.delete', '把错题移入回收站', 'wrongId', true);
+register('knowledge.create_point', '在课程知识图谱中新建知识点', 'spaceId? courseName? name description?', true);
+register('knowledge.update_point', '修改课程知识点的名称或说明', 'pointId name? description? spaceId? courseName?', true);
+register('notes.update', '更新知识库笔记内容（未传 spaceId 时直接按 noteId 更新；覆盖已有正文需 overwrite: true，旧版本会保留供撤销）', 'noteId markdown spaceId? title? overwrite?', true);
+register('notes.delete', '删除知识库笔记（移入回收站）', 'noteId spaceId?', true);
 register('review.get_due', '到期闪卡', 'spaceId');
 register('review.list_flashcards', '课程闪卡', 'spaceId');
 register('review.create_flashcard', '创建闪卡', 'spaceId front back', true);
@@ -97,9 +118,12 @@ register('plan.update_task', '修改学习任务标题、截止日期或状态',
 register('plan.cancel_task', '取消学习任务', 'spaceId taskId', true);
 register('english.handoff_to_coach', '创建英语精读会话并打开', 'title text', true, ['navigate']);
 register('english.list_coach_sessions', '英语会话目录');
-register('library.import', '导入纯文本到通用阅读', 'title text', true);
+register('library.import', '把正文保存到应用资料库/课程资料；Markdown 自动按渲染资料保存', 'title text spaceId? courseName?', true);
+register('library.save_markdown', '把整理好的 Markdown 或 HTML 直接保存到资料库/课程资料（可按课程名归入课程，打开即渲染排版，不需要手动复制）', 'title? markdown? html? workspacePath? format? spaceId? courseName? source? open?', true);
+register('library.read_article', '分页读取应用内资料或课程资料正文（供读取后生成总结/讲义/模拟题）', 'articleId offset? limit?');
+register('library.search_articles', '在应用资料库/课程资料中搜索关键词', 'query spaceId? limit?');
 register('library.import_url', '从网页链接导入文章到阅读空间', 'url title?', true);
-register('library.update_article', '修改阅读资料标题或移动到课程', 'articleId title? spaceId?', true);
+register('library.update_article', '修改资料标题、移动课程或更新 Markdown/HTML 正文（覆盖已有正文需 overwrite: true，旧版本会保留供撤销）', 'articleId title? spaceId? markdown? html? workspacePath? format? overwrite?', true);
 register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开受控浏览器面板', '', false, ['open_panel']);
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
@@ -111,11 +135,19 @@ register('footprints.search', '查找课程提问', 'spaceId query');
 register('dictionary.lookup', '查单词', 'word');
 register('dictionary.list_wordbooks', '词书目录');
 register('settings.get_status', '读取记忆开关和版本状态');
-register('files.list', '列出 Ice 工作区（或已授权文件夹）中的文件');
-register('files.read', '读取 Ice 工作区中的文本文件', 'path');
+register('files.list', '列出 Ice 工作区文件（可递归、按目录/扩展名过滤，支持 name/mtime/size 排序）', 'path? recursive? ext? sort? order?');
+register('files.read', '分块读取工作区文本文件（支持 offset/limit 或 startLine/endLine，自动分页）', 'path offset? limit? startLine? endLine?');
+register('files.read_many', '一次读取多个工作区文件或片段', 'paths offset? limit?');
+register('files.stat', '读取工作区文件大小、行数、更新时间', 'path');
+register('files.search', '在工作区文件中搜索关键词或正则（返回文件名、行号、上下文，支持 offset/limit 分页）', 'query path? regex? offset? limit?');
+register('files.write', '创建/覆盖/追加工作区文本文件（支持子目录，长内容可用 append 分章写入，无需重复发全文）', 'path content mode? overwrite?', true);
+register('files.patch', '局部修改工作区文本文件（可用 oldText/newText、edits 批量替换，或 startLine/endLine 原子替换行范围，避免整篇重发）', 'path oldText? newText? replaceAll? edits? startLine? endLine?', true);
+register('files.move', '移动或重命名工作区文件', 'path destination', true);
+register('files.delete', '删除工作区文件（可撤销）', 'path', true);
+register('files.export_pdf', '把 Markdown/HTML/工作区文件排成真实 PDF（保存到工作区或资料库）', 'sourcePath? markdown? html? title? outputPath? saveToLibrary? spaceId?', true);
 register('files.request_permission', '请求生成或修改文件授权，编辑须提供差异', 'operation path purpose preview scope content diff?', true, ['request_authorization']);
 for (const action of ['create', 'edit'] as const) register(`files.${action}`, action === 'create' ? '生成已授权文件' : '保存已授权文件修改', 'grantId path content', true);
-register('files.undo', '撤销文件操作', 'undoToken', true, ['request_authorization']);
+register('files.undo', '撤销文件操作（传 undoToken 撤销指定批次；省略 undoToken 时撤销本会话最近一次操作）', 'undoToken?', true, ['request_authorization']);
 register('files.list_operations', '本会话文件操作');
 register('deps.install', '经用户确认后，在 Ice 独立依赖目录安装 npm 或 pip 包（仅桌面本地服务）', 'manager package purpose', true, ['request_authorization']);
 register('bookshelf.get_daily', '今日阅读推送');
@@ -165,9 +197,14 @@ export function validate(name: string, args: Record<string, unknown>, mode: IceM
   for (const [k, v] of Object.entries(args)) {
     if (!Object.hasOwn(properties, k)) return fail('invalid_input', '存在未声明的参数', [k]);
     const f = properties[k];
-    const valid = f.type === 'array' ? Array.isArray(v) && v.length <= 100 && v.every(x => typeof x === 'string' && x.trim()) :
-      f.type === 'integer' ? Number.isSafeInteger(v) : typeof v === f.type;
-    if (!valid || (typeof v === 'string' && (v.length > 64000 || (!v.trim() && (required.includes(k) || k.endsWith('Id') || k === 'title')))) ||
+    const valid = f.type === 'array'
+      ? Array.isArray(v) && v.length <= (f.items?.type === 'object' ? 50 : 100) && v.every(x =>
+          f.items?.type === 'object'
+            ? Boolean(x) && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype
+            : typeof x === 'string' && x.trim())
+      : f.type === 'integer' ? Number.isSafeInteger(v) : typeof v === f.type;
+    const longField = ['content', 'markdown', 'html', 'text', 'newText', 'oldText'].includes(k);
+    if (!valid || (typeof v === 'string' && (v.length > (longField ? 400000 : 64000) || (!v.trim() && (required.includes(k) || k.endsWith('Id') || k === 'title')))) ||
       (f.enum && !f.enum.includes(String(v)))) return fail('invalid_input', '请检查参数 ' + k, [k]);
   }
 }

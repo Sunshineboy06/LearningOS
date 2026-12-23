@@ -585,6 +585,84 @@
           );
         }
         if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0 + ch / 2) - 5, text(el.label), { anchor: 'start', color });
+      } else if (el.kind === 'vector') {
+        const fx = ev(el.from[0]);
+        const fy = ev(el.from[1]);
+        const tx = ev(el.to[0]);
+        const ty = ev(el.to[1]);
+        if (!finitePoint(fx, fy) || !finitePoint(tx, ty)) continue;
+        const a: [number, number] = [mapper.sx(fx), mapper.sy(fy)];
+        const b: [number, number] = [mapper.sx(tx), mapper.sy(ty)];
+        if (el.showComponents) {
+          const compColor = 'var(--ink-3, #667085)';
+          const corner: [number, number] = [b[0], a[1]];
+          shapes.push({ key: `${key}-cx`, kind: 'line', x1: a[0], y1: a[1], x2: corner[0], y2: corner[1], stroke: compColor, strokeWidth: 1, dashed: true, opacity: 0.7 });
+          shapes.push({ key: `${key}-cy`, kind: 'line', x1: corner[0], y1: corner[1], x2: b[0], y2: b[1], stroke: compColor, strokeWidth: 1, dashed: true, opacity: 0.7 });
+        }
+        shapes.push({ key, kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, strokeWidth: el.width ?? 2, dashed: el.dashed, opacity: el.opacity });
+        addArrowHead(shapes, key, a, b, color);
+        if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'start', color, weight: 600 });
+      } else if (el.kind === 'bar') {
+        const x = ev(el.x);
+        const y = ev(el.y);
+        const w = ev(el.width);
+        const h = ev(el.height);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w === 0) continue;
+        const p1 = [mapper.sx(x), mapper.sy(y)] as [number, number];
+        const p2 = [mapper.sx(x + w), mapper.sy(y + h)] as [number, number];
+        if (!finitePoint(p1[0], p1[1]) || !finitePoint(p2[0], p2[1])) continue;
+        const left = Math.min(p1[0], p2[0]);
+        const top = Math.min(p1[1], p2[1]);
+        const width = Math.max(1, Math.abs(p2[0] - p1[0]));
+        const height = Math.max(1, Math.abs(p2[1] - p1[1]));
+        shapes.push({ key, kind: 'rect', x: left, y: top, width, height, fill: COLOR[el.color ?? 'accent'], stroke: color, strokeWidth: 1, opacity: el.opacity ?? 0.72 });
+        if (el.label) addLabel(`label-${key}`, left + width / 2, top - 4, text(el.label), { anchor: 'middle', color, weight: 600 });
+      } else if (el.kind === 'matrix') {
+        const rows = el.rows;
+        const cols = Math.max(...rows.map((row) => row.length));
+        const cw = el.cellWidth === undefined ? 0.72 : ev(el.cellWidth);
+        const ch = el.cellHeight === undefined ? 0.58 : ev(el.cellHeight);
+        const x0 = el.x === undefined ? (view.xMin + view.xMax) / 2 - (cols * cw) / 2 : ev(el.x);
+        const y0 = el.y === undefined ? (view.yMin + view.yMax) / 2 + (rows.length * ch) / 2 : ev(el.y);
+        if (!Number.isFinite(cw) || cw <= 0 || !Number.isFinite(ch) || ch <= 0 || !Number.isFinite(x0) || !Number.isFinite(y0)) continue;
+        rows.forEach((row, r) => row.forEach((cell, c) => {
+          const xa = mapper.sx(x0 + c * cw);
+          const xb = mapper.sx(x0 + (c + 1) * cw);
+          const ya = mapper.sy(y0 - r * ch);
+          const yb = mapper.sy(y0 - (r + 1) * ch);
+          if (![xa, xb, ya, yb].every(Number.isFinite)) return;
+          const left = Math.min(xa, xb);
+          const top = Math.min(ya, yb);
+          const width = Math.max(1, Math.abs(xb - xa));
+          const height = Math.max(1, Math.abs(yb - ya));
+          shapes.push({ key: `${key}-${r}-${c}`, kind: 'rect', x: left + 0.8, y: top + 0.8, width: width - 1.6, height: height - 1.6, fill: 'var(--surface, #fff)', stroke: color, strokeWidth: 1, opacity: 0.96 });
+          addLabel(`${key}-v-${r}-${c}`, left + width / 2, top + height / 2 + 3.5, typeof cell === 'number' ? formatDiagramNumber(cell) : text(cell), { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 500 });
+        }));
+        if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0) - 5, text(el.label), { anchor: 'start', color });
+      } else if (el.kind === 'trace') {
+        const at = ev(el.at);
+        if (!Number.isFinite(at)) continue;
+        const y = ev(el.expr, { x: at });
+        if (!finitePoint(at, y)) continue;
+        const px = mapper.sx(at);
+        const py = mapper.sy(y);
+        const span = (el.to !== undefined ? ev(el.to) : view.xMax) - (el.from !== undefined ? ev(el.from) : view.xMin);
+        if (el.tangent) {
+          const h = Math.max(1e-5, Math.abs(span) / 5000);
+          const slope = (ev(el.expr, { x: at + h }) - y) / h;
+          if (Number.isFinite(slope)) {
+            const dx = Math.abs(span) * 0.18;
+            const a: [number, number] = [mapper.sx(at - dx), mapper.sy(y - slope * dx)];
+            const b: [number, number] = [mapper.sx(at + dx), mapper.sy(y + slope * dx)];
+            if (finitePoint(a[0], a[1]) && finitePoint(b[0], b[1])) {
+              shapes.push({ key: `${key}-tangent`, kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: COLOR.orange, strokeWidth: 1.4, dashed: true });
+              addArrowHead(shapes, `${key}-dir`, [px, py], [(px + b[0]) / 2, (py + b[1]) / 2], COLOR.orange);
+              addLabel(`${key}-tangent-label`, b[0] + 3, b[1] - 4, `斜率 ${formatDiagramNumber(slope)}`, { anchor: 'start', color: COLOR.orange, size: 9.5 });
+            }
+          }
+        }
+        shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 5, fill: color, stroke: 'var(--surface, #fff)', strokeWidth: 1.6 });
+        if (el.label) addLabel(`label-${key}`, px + 8, py - 7, text(el.label), { anchor: 'start', color, weight: 600 });
       } else if (el.kind === 'node') {
         const pos = nodePositions.get(el.id);
         if (!pos) continue;
@@ -716,17 +794,49 @@
     revealedLabels = new Set();
   }
 
-  function goStep(next: number) {
+  let tweenRaf = 0;
+
+  function stopTween() {
+    if (tweenRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(tweenRaf);
+    tweenRaf = 0;
+  }
+
+  function applyStep(next: number, animate = false) {
     const clamped = Math.max(0, Math.min(spec.steps.length - 1, next));
     stepIndex = clamped;
-    paramValues = paramsForStep(clamped);
     labelsHidden = labelHiddenForStep(clamped);
     revealedLabels = new Set();
+    const target = paramsForStep(clamped);
+    stopTween();
+    if (!animate || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      paramValues = target;
+      return;
+    }
+    const from = { ...paramValues };
+    const keys = Object.keys(target).filter((key) => typeof from[key] === 'number' && Math.abs(from[key] - target[key]) > 1e-9);
+    if (!keys.length) { paramValues = target; return; }
+    const duration = Math.max(120, Math.min(1500, spec.steps[clamped]?.duration ?? 480));
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = t * t * (3 - 2 * t);
+      const nextValues = { ...paramValues };
+      for (const key of keys) nextValues[key] = from[key] + (target[key] - from[key]) * eased;
+      paramValues = nextValues;
+      if (t < 1) tweenRaf = requestAnimationFrame(tick);
+      else { paramValues = target; tweenRaf = 0; }
+    };
+    tweenRaf = requestAnimationFrame(tick);
+  }
+
+  function goStep(next: number) {
+    applyStep(next, false);
   }
 
   function setParam(id: string, raw: string) {
     const value = Number(raw);
     if (!Number.isFinite(value)) return;
+    stopTween();
     paramValues = { ...paramValues, [id]: value };
   }
 
@@ -750,6 +860,7 @@
       if (stepIndex < spec.steps.length - 1) goStep(stepIndex + 1);
       return;
     }
+    if (stepIndex >= spec.steps.length - 1) applyStep(0, false);
     playing = true;
   }
 
@@ -779,17 +890,28 @@
   }
 
   $effect(() => {
-    if (!playing) return;
-    if (!hasSteps) return;
-    const timer = setInterval(() => {
-      if (stepIndex >= spec.steps.length - 1) {
-        playing = false;
-        return;
-      }
-      goStep(stepIndex + 1);
-    }, 1700);
-    return () => clearInterval(timer);
+    if (!playing || !hasSteps) return;
+    const current = stepIndex;
+    if (current >= spec.steps.length - 1) {
+      playing = false;
+      return;
+    }
+    const wait = Math.max(300, Math.min(12000, spec.steps[current]?.duration ?? 1700));
+    const timer = setTimeout(() => {
+      if (!playing) return;
+      applyStep(current + 1, true);
+    }, wait);
+    return () => clearTimeout(timer);
   });
+
+  let autoplayStarted = false;
+  $effect(() => {
+    if (autoplayStarted || !hasSteps) return;
+    autoplayStarted = true;
+    if (spec.steps.some((step) => step.autoplay) && !reducedMotion()) playing = true;
+  });
+
+  $effect(() => () => stopTween());
 
   $effect(() => {
     if (!zoomed) return;

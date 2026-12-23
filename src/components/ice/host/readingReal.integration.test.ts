@@ -87,7 +87,7 @@ describe('real ReadingHomeView + IceHost integration', () => {
     const handler = holder.handler!;
 
     expect(
-      document.querySelector('[role="tab"][data-tab="daily"]')!.getAttribute('aria-selected')
+      document.querySelector('[role="tab"][data-tab="shelf"]')!.getAttribute('aria-selected')
     ).toBe('true');
 
     const receipt = await handler({
@@ -98,11 +98,6 @@ describe('real ReadingHomeView + IceHost integration', () => {
       waitFor: 'target_visible'
     });
     expect(receipt).toMatchObject({ ok: true, visible: true });
-    await waitFor(() =>
-      document.querySelector('[role="tab"][data-tab="shelf"]')?.getAttribute('aria-selected') === 'true'
-        ? true
-        : null
-    );
     expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
     expect(document.querySelector('[data-panel="daily"]')).toBeFalsy();
   });
@@ -158,10 +153,10 @@ describe('real ReadingHomeView + IceHost integration', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     flushSync();
     await waitFor(() =>
-      document.querySelector('[role="tab"][data-tab="daily"]')?.getAttribute('aria-selected') === 'true'
+      document.querySelector('[role="tab"][data-tab="shelf"]')?.getAttribute('aria-selected') === 'true'
         ? true
         : null
     );
-    expect(document.querySelector('[data-panel="daily"]')).toBeTruthy();
+    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
   });
 });

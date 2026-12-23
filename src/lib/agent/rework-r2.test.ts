@@ -201,6 +201,10 @@ describe('Personal Agent R2 rework regression suite (B1/B2/B4/F3/F4/B5)', () => 
     const plan = await lib.createExamPlan({ title: '双科联考', date: '2026-12-30', spaceIds: [calc.id, analysis.id] });
     const session = await lib.createChatSession({ examPlanId: plan.id, sourceMode: 'chat' });
     const tomorrow = lib.addDaysToDateStr(lib.formatLocalDate(new Date()), 1);
+    const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const targetWeekday = weekdayNames[(tomorrowDate.getDay() + 2) % 7];
 
     const makeFollowCtx = (tool: lib.AgentStudyTool, raw: string): StudyToolHostContext => ({
       session,
@@ -241,7 +245,7 @@ describe('Personal Agent R2 rework regression suite (B1/B2/B4/F3/F4/B5)', () => 
     // 2. update_study_plan follow-up without courseName
     const updateOut = await executeValidatedTool(makeFollowCtx('update_study_plan', '数学分析'), {
       tool: 'update_study_plan',
-      args: { titleQuery: '数分极限', currentDate: tomorrow, relativeDay: 'friday' }
+      args: { titleQuery: '数分极限', currentDate: tomorrow, relativeDay: targetWeekday }
     });
     expect(updateOut.persisted).toBe(true);
     const updatedTasks = await lib.listStudyTasks(analysis.id);
@@ -428,6 +432,12 @@ describe('Personal Agent R2 rework regression suite (B1/B2/B4/F3/F4/B5)', () => 
 
     // Single-task selector-less update/cancel MUST fail with clarify rather than guessing the only task
     const tomorrow = lib.addDaysToDateStr(lib.formatLocalDate(new Date()), 1);
+    const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+    const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const targetWeekday = weekdayNames[(tomorrowDate.getDay() + 2) % 7];
+    const targetLabel = weekdayLabels[(tomorrowDate.getDay() + 2) % 7];
     const soleTask = await lib.createStudyTask({ spaceId: calc.id, title: '复习极限定义', dueDate: tomorrow });
     const lesson = await lib.createLesson({ spaceId: calc.id, title: '第1讲' });
     await lib.confirmLessonNotes(lesson.id, '极限内容。'.repeat(10));
@@ -466,9 +476,9 @@ describe('Personal Agent R2 rework regression suite (B1/B2/B4/F3/F4/B5)', () => 
     expect(await lib.listStudyTasks(calc.id)).toHaveLength(1);
 
     // Relative currentDate='明天' + titleQuery locates & updates without taskId
-    const updOut = await executeValidatedTool(ctxFor('明天那个复习任务改到周五'), {
+    const updOut = await executeValidatedTool(ctxFor(`明天那个复习任务改到${targetLabel}`), {
       tool: 'update_study_plan',
-      args: { titleQuery: '极限', currentDate: '明天', relativeDay: 'friday' }
+      args: { titleQuery: '极限', currentDate: '明天', relativeDay: targetWeekday }
     });
     expect(updOut.persisted).toBe(true);
     const afterUpdate = (await lib.listStudyTasks(calc.id))[0];
@@ -481,15 +491,15 @@ describe('Personal Agent R2 rework regression suite (B1/B2/B4/F3/F4/B5)', () => 
     vi.stubGlobal('fetch', vi.fn(async () => {
       step++;
       if (step === 1) {
-        return jsonReply(`[[学习工具:${JSON.stringify({ tool: 'cancel_study_plan', args: { titleQuery: '极限', targetDate: '周五' } })}]]`);
+        return jsonReply(`[[学习工具:${JSON.stringify({ tool: 'cancel_study_plan', args: { titleQuery: '极限', targetDate: targetLabel } })}]]`);
       }
-      return jsonReply('已取消周五的复习任务。');
+      return jsonReply(`已取消${targetLabel}的复习任务。`);
     }));
     await lib.sendChatMessageStream({
       sessionId: session.id,
       spaceId: calc.id,
       lessonId: lesson.id,
-      content: '周五那个任务取消掉',
+      content: `${targetLabel}那个任务取消掉`,
       sourceMode: 'chat'
     });
     expect(await lib.listStudyTasks(calc.id)).toHaveLength(0);

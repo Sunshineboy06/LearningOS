@@ -19,9 +19,14 @@
   const PARAM_LABELS: Record<string, string> = {
     operation: '操作',
     path: '路径',
+    destination: '目标路径',
+    sourcePath: '源文件',
+    outputPath: '输出路径',
     purpose: '用途',
     scope: '授权范围',
     preview: '内容预览',
+    chars: '字数',
+    summary: '改动摘要',
     content: '文件内容',
     diff: '改动说明',
     title: '名称',
@@ -75,6 +80,10 @@
       if (key === 'operation') {
         if (value === 'create') return '创建';
         if (value === 'edit') return '编辑';
+        if (value === 'overwrite') return '覆盖';
+        if (value === 'append') return '追加';
+        if (value === 'move') return '移动 / 重命名';
+        if (value === 'delete') return '删除';
         if (value === 'undo') return '撤销';
       }
       if (key === 'scope') {

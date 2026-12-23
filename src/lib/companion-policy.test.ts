@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import './study-fixture';
-import { TEACHING_POLICY, environment, teachingGuidance } from './companion';
+import { ARTIFACT_POLICY, TEACHING_POLICY, environment, teachingGuidance } from './companion';
 
 describe('shared teaching policy (M2/M3)', () => {
   it('answers the current question first, stays concise and keeps all five thinking modes', async () => {
@@ -31,5 +31,15 @@ describe('shared teaching policy (M2/M3)', () => {
     expect(stuck).toContain('前置概念');
     expect(teachingGuidance('太抽象了，打个比方', 1)).toContain('生活类比');
     expect(teachingGuidance('下一题：这个条件的作用是什么', 2)).toContain('只解释那一步');
+  });
+
+  it('switches artifact requests to the coverage checklist policy and passes prior diagram history', async () => {
+    const artifact = await environment('direct', {}, '读取第四次测试并生成完整讲义和模拟题');
+    expect(artifact).toContain(ARTIFACT_POLICY);
+    expect(artifact).toContain('覆盖清单');
+    expect(artifact).not.toContain(TEACHING_POLICY);
+    expect(artifact).toContain('缺项继续调用写入/追加工具补齐');
+    const followUp = await environment('direct', {}, '还是看不懂', 1, { previousHadDiagram: true });
+    expect(followUp).toContain('换一个角度');
   });
 });

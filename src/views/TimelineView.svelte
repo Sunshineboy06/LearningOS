@@ -223,6 +223,7 @@
     note_confirmed: { label: '沉淀知识', shortLabel: '知识', tone: 'accent' },
     exam_plan_created: { label: '新建考试', shortLabel: '备考', tone: 'primary' },
     writing_graded: { label: '写译批改', shortLabel: '写译', tone: 'accent' },
+    wrong_question_added: { label: '整理错题', shortLabel: '错题', tone: 'accent' },
     custom: { label: '学习动态', shortLabel: '动态', tone: 'neutral' }
   };
 

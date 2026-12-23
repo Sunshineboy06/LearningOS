@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -403,6 +404,235 @@ it('allows Tauri desktop origin CORS and forwards authenticated AI requests',asy
   } finally {
     await new Promise(resolve => upstream.close(resolve));
   }
+});
+
+it('provides isolated workspace file tools with validation, text search and undoable trash', async () => {
+  const call = async (op, payload, opts = {}) => {
+    const response = await api('/file-tools/' + op, 'POST', payload, opts);
+    return { status: response.status, body: await response.json() };
+  };
+  const info = await json('/file-tools');
+  expect(info.version).toBe(2);
+  expect(info.capabilities).toEqual(expect.arrayContaining(['pdf', 'list', 'stat', 'hash', 'read', 'search', 'write', 'copy', 'move', 'delete', 'extract']));
+  expect((await call('list', {}, { authorization: '' })).status).toBe(401);
+  expect((await call('list', {}, { origin: 'http://other.test' })).status).toBe(403);
+
+  const created = await call('write', { path: 'notes/讲义.md', content: '# 第一章\n\n极限定义\n矩阵与行列式' });
+  expect(created.status, JSON.stringify(created.body)).toBe(200);
+  expect(created.body).toMatchObject({ path: 'notes/讲义.md', mode: 'create', created: true });
+  expect((await call('write', { path: 'notes/讲义.md', content: '重复' })).status).toBe(409);
+  const appended = await call('write', { path: 'notes/讲义.md', mode: 'append', content: '\n\n## 第二章\n\n连续' });
+  expect(appended.body.mode).toBe('append');
+  const overwritten = await call('write', { path: 'notes/讲义.md', overwrite: true, content: '# 新讲义\n\n极限定义\n矩阵与行列式\n连续' });
+  expect(overwritten.body.mode).toBe('overwrite');
+  expect(overwritten.body.created).toBe(false);
+
+  const byLine = await call('read', { path: 'notes/讲义.md', startLine: 3, endLine: 3 });
+  expect(byLine.body).toMatchObject({ startLine: 3, endLine: 3, content: '极限定义', totalLines: 5 });
+  const ranged = await call('read', { path: 'notes/讲义.md', offset: 2, limit: 3 });
+  expect(ranged.body.content).toBe('新讲义');
+  expect(ranged.body.hasMore).toBe(true);
+
+  const stat = await call('stat', { path: 'notes/讲义.md' });
+  expect(stat.body).toMatchObject({ type: 'file', ext: 'md', lines: 5 });
+  expect(stat.body.sha256).toMatch(/^[a-f0-9]{64}$/);
+  const digest = await call('hash', { path: 'notes/讲义.md' });
+  expect(digest.body.sha256).toBe(stat.body.sha256);
+  expect(digest.body.bytes).toBe(Buffer.byteLength('# 新讲义\n\n极限定义\n矩阵与行列式\n连续', 'utf8'));
+
+  const listed = await call('list', { recursive: true, ext: 'md' });
+  expect(listed.body.entries.map((entry) => entry.path)).toEqual(['notes/讲义.md']);
+  const found = await call('search', { query: '行列式' });
+  expect(found.body.hits).toEqual([expect.objectContaining({ path: 'notes/讲义.md', line: 4, text: '矩阵与行列式' })]);
+  const regex = await call('search', { query: '极限(定义|概念)', regex: true });
+  expect(regex.body.hits[0].line).toBe(3);
+
+  expect((await call('copy', { path: 'notes/讲义.md', destination: '归档/讲义副本.md' })).body).toMatchObject({ copied: true });
+  expect((await call('copy', { path: 'notes/讲义.md', destination: '归档/讲义副本.md' })).status).toBe(409);
+  expect((await call('move', { path: '归档/讲义副本.md', destination: '归档/最终版.md' })).body).toMatchObject({ moved: true });
+  expect((await call('read', { path: 'notes/讲义.md', limit: 4 })).body.content).toContain('# 新');
+  expect((await call('delete', { path: '归档/最终版.md' })).body).toMatchObject({ deleted: true, path: '归档/最终版.md' });
+  expect((await call('stat', { path: '归档/最终版.md' })).status).toBe(404);
+
+  for (const bad of ['../.token', '/etc/passwd', 'C:/Windows/win.ini', '.trash/x', 'a/../b']) {
+    expect((await call('read', { path: bad })).status).toBe(400);
+    expect((await call('write', { path: bad, content: 'x' })).status).toBe(400);
+  }
+  expect(readdirSync(path.join(data, 'files')).some((name) => name === '.token')).toBe(false);
+
+  const parallel = await Promise.all(Array.from({ length: 8 }, () => call('read', { path: 'notes/讲义.md', limit: 10 })));
+  expect(parallel.every((item) => item.status === 200)).toBe(true);
+});
+
+it('supports binary base64 reads/writes and source metadata in the workspace file tools', async () => {
+  const call = async (op, payload) => {
+    const response = await api('/file-tools/' + op, 'POST', payload);
+    return { status: response.status, body: await response.json() };
+  };
+  const info = await json('/file-tools');
+  expect(info.capabilities).toEqual(expect.arrayContaining(['binary', 'metadata']));
+  expect(info.encodings).toEqual(['utf8', 'base64']);
+  expect(info.metadata).toEqual(['source', 'mime', 'kind', 'updatedAt']);
+
+  const pdf = Buffer.from(
+    '%PDF-1.4\n1 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 72 720 Td (Binary) Tj ET\nendstream\nendobj\n%%EOF',
+    'latin1'
+  );
+  const written = await call('write', {
+    path: '资料/试卷.pdf', content: pdf.toString('base64'), encoding: 'base64',
+    source: 'upload', mime: 'application/pdf'
+  });
+  expect(written.status, JSON.stringify(written.body)).toBe(200);
+  expect(written.body).toMatchObject({
+    path: '资料/试卷.pdf', bytes: pdf.length, encoding: 'base64', mode: 'create',
+    created: true, kind: 'binary', mime: 'application/pdf', source: 'upload'
+  });
+  expect(written.body.updatedAt).toBeGreaterThan(0);
+  expect((await call('write', { path: '资料/试卷.pdf', content: 'x', source: 'bad' })).status).toBe(400);
+
+  const readPdf = await call('read', { path: '资料/试卷.pdf', encoding: 'base64' });
+  expect(readPdf.status).toBe(200);
+  expect(readPdf.body).toMatchObject({
+    encoding: 'base64', bytes: pdf.length, kind: 'binary', mime: 'application/pdf', source: 'upload'
+  });
+  expect(Buffer.from(readPdf.body.base64, 'base64').equals(pdf)).toBe(true);
+  expect((await call('read', { path: '资料/试卷.pdf' })).status).toBe(400);
+
+  const notes = await call('write', { path: '资料/笔记.md', content: '# 笔记', source: 'upload' });
+  expect(notes.body).toMatchObject({ kind: 'text', source: 'upload' });
+  const generated = await call('write', { path: '资料/总结.md', content: '总结' });
+  expect(generated.body).toMatchObject({ kind: 'text', source: 'generated' });
+
+  const listed = await call('list', { recursive: true });
+  expect(listed.body.entries).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      path: '资料/试卷.pdf', type: 'file', size: pdf.length, kind: 'binary', mime: 'application/pdf', source: 'upload'
+    }),
+    expect.objectContaining({ path: '资料/笔记.md', type: 'file', kind: 'text', source: 'upload' }),
+    expect.objectContaining({ path: '资料/总结.md', type: 'file', kind: 'text', source: 'generated' })
+  ]));
+  for (const entry of listed.body.entries.filter((item) => item.type === 'file')) {
+    expect(entry.updatedAt).toBeGreaterThan(0);
+  }
+  const stat = await call('stat', { path: '资料/试卷.pdf' });
+  expect(stat.body).toMatchObject({
+    kind: 'binary', mime: 'application/pdf', source: 'upload', updatedAt: expect.any(Number)
+  });
+
+  expect((await call('read', { path: '资料/不存在.md', optional: true })).body).toBeNull();
+  expect(await call('delete', { path: '资料/不存在.md', optional: true }))
+    .toMatchObject({ status: 200, body: { deleted: false } });
+  expect((await call('read', { path: '资料/不存在.md' })).status).toBe(404);
+  expect((await call('delete', { path: '资料/不存在.md' })).status).toBe(404);
+
+  expect((await call('copy', { path: '资料/试卷.pdf', destination: '资料/副本.pdf' })).body.copied).toBe(true);
+  const copied = await call('list', { recursive: true });
+  expect(copied.body.entries.find((entry) => entry.path === '资料/副本.pdf'))
+    .toMatchObject({ source: 'upload', mime: 'application/pdf' });
+  expect((await call('move', { path: '资料/副本.pdf', destination: '资料/移后.pdf' })).body.moved).toBe(true);
+  const moved = await call('list', { recursive: true });
+  expect(moved.body.entries.find((entry) => entry.path === '资料/移后.pdf'))
+    .toMatchObject({ source: 'upload', mime: 'application/pdf' });
+  expect((await call('delete', { path: '资料/移后.pdf' })).body.deleted).toBe(true);
+
+  expect(readdirSync(path.join(data, 'files'))).not.toContain('file-tools-meta');
+  expect(readdirSync(path.join(data, 'file-tools-meta')).length).toBeGreaterThan(0);
+});
+
+function zipFixture(entries) {
+  const locals = [];
+  const central = [];
+  let offset = 0;
+  for (const { name, content, deflate = false } of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const raw = Buffer.from(content, 'utf8');
+    const data = deflate ? zlib.deflateRawSync(raw) : raw;
+    const method = deflate ? 8 : 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    locals.push(local, nameBuf, data);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(method, 10);
+    cd.writeUInt32LE(data.length, 20);
+    cd.writeUInt32LE(raw.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    central.push(cd, nameBuf);
+    offset += local.length + nameBuf.length + data.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cdBuf, eocd]);
+}
+
+it('extracts basic text from PDF, DOCX, PPTX, XLSX, CSV and HTML through the local service', async () => {
+  const call = async (op, payload) => {
+    const response = await api('/file-tools/' + op, 'POST', payload);
+    return { status: response.status, body: await response.json() };
+  };
+  const binary = (body) => Buffer.from(body, 'latin1');
+  const pdf = binary(
+    '%PDF-1.4\n1 0 obj\n<< /Length 46 >>\nstream\nBT /F1 12 Tf 72 720 Td (Hello PDF) Tj ET\nendstream\nendobj\n%%EOF'
+  );
+  const docx = zipFixture([{
+    name: 'word/document.xml',
+    deflate: true,
+    content: '<w:document><w:body><w:p><w:r><w:t>第一章</w:t></w:r><w:r><w:t>极限</w:t></w:r></w:p><w:p><w:r><w:t>矩阵 &amp; 行列式</w:t></w:r></w:p></w:body></w:document>'
+  }]);
+  const pptx = zipFixture([
+    { name: 'ppt/slides/slide2.xml', content: '<p:sld><a:p><a:r><a:t>第二页</a:t></a:r></a:p></p:sld>' },
+    { name: 'ppt/slides/slide1.xml', deflate: true, content: '<p:sld><a:p><a:r><a:t>第一页</a:t></a:r></a:p></p:sld>' }
+  ]);
+  const xlsx = zipFixture([
+    { name: 'xl/workbook.xml', content: '<workbook><sheets><sheet name="成绩" sheetId="1"/></sheets></workbook>' },
+    { name: 'xl/sharedStrings.xml', deflate: true, content: '<sst><si><t>姓名</t></si><si><t>分数</t></si></sst>' },
+    { name: 'xl/worksheets/sheet1.xml', content: '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c><v>90</v></c></row></sheetData></worksheet>' }
+  ]);
+  const files = [
+    ['讲义.pdf', pdf],
+    ['讲义.docx', docx],
+    ['课件.pptx', pptx],
+    ['成绩.xlsx', xlsx],
+    ['数据.csv', Buffer.from('姓名,分数\n张三,90\n', 'utf8')],
+    ['网页.html', Buffer.from('<h1>标题</h1><script>alert(1)</script><p>正文内容</p>', 'utf8')]
+  ];
+  for (const [name, data] of files) {
+    const written = await fetch(base + '/api/v1/file-tools/write', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, origin: base, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: name, content: data.toString('base64'), encoding: 'base64' })
+    }).then((response) => response.json());
+    expect(written.error, JSON.stringify(written)).toBeUndefined();
+  }
+  // Binary fixtures are uploaded through a dedicated base64 write mode below.
+  const extract = async (name) => {
+    const result = await call('extract', { path: name });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    return result.body;
+  };
+  expect((await extract('讲义.pdf')).text).toContain('Hello PDF');
+  expect((await extract('讲义.docx')).text).toContain('第一章极限');
+  expect((await extract('讲义.docx')).text).toContain('矩阵 & 行列式');
+  expect((await extract('课件.pptx')).text).toMatch(/幻灯片 1[\s\S]*第一页[\s\S]*幻灯片 2[\s\S]*第二页/);
+  expect((await extract('成绩.xlsx')).text).toContain('姓名\t分数');
+  expect((await extract('成绩.xlsx')).text).toContain('90');
+  expect((await extract('数据.csv')).text).toContain('张三,90');
+  expect((await extract('网页.html')).text).toBe('标题\n正文内容');
+  const missing = await call('extract', { path: 'nope.pdf' });
+  expect(missing.status).toBe(404);
 });
 
 it('trusts the explicitly configured Dev desktop origin only while LO_DEV_ORIGIN is set', async () => {

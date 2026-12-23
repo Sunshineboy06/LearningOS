@@ -5,8 +5,11 @@
   import {
     formatIceDuration,
     iceDetailText,
+    iceStepAction,
     iceStepArgsText,
     iceStepCounts,
+    iceStepDoneLabel,
+    iceStepProgressText,
     iceStepResultText,
     iceStepStatusLabel,
     iceStepSummary
@@ -20,9 +23,10 @@
     running?: boolean;
     defaultOpen?: boolean;
     class?: string;
+    onPreviewFile?: (path: string) => void;
   }
 
-  let { steps, reasoning = '', running = false, defaultOpen = false, class: className = '' }: Props = $props();
+  let { steps, reasoning = '', running = false, defaultOpen = false, class: className = '', onPreviewFile }: Props = $props();
 
   let userOpen = $state<boolean | null>(null);
   let counts = $derived(iceStepCounts(steps));
@@ -34,6 +38,11 @@
     return raw.trim() ? iceDetailText(raw, 24000) : '';
   });
   let hasContent = $derived(steps.length > 0 || reasoningText.length > 0);
+  let currentStep = $derived(steps.find((s) => s.status === 'running') ?? [...steps].reverse().find((s) => s.status === 'running' || s.status === 'error'));
+  let reasoningEl = $state<HTMLElement | null>(null);
+  let now = $state(Date.now());
+  let startedAt = $state(0);
+  let elapsedMs = $derived(running ? Math.max(0, now - (startedAt || now)) : steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0));
 
   // Reset manual overrides whenever the automatic (running/problem) state changes, so a turn
   // that opened the trail while running also collapses again once it finishes.
@@ -42,10 +51,53 @@
     userOpen = null;
   });
 
+  $effect(() => {
+    if (!running) { startedAt = 0; return; }
+    if (!startedAt) startedAt = Date.now();
+    now = Date.now();
+    const timer = setInterval(() => { now = Date.now(); }, 250);
+    return () => clearInterval(timer);
+  });
+
+  $effect(() => {
+    if (running && reasoningEl) reasoningEl.scrollTop = reasoningEl.scrollHeight;
+  });
+
   function onToggle(event: Event) {
     const target = event.currentTarget as HTMLDetailsElement;
     userOpen = target.open;
   }
+
+  function filePathOf(step: IceToolStep): string {
+    const result = step.result;
+    const data = result && result.ok ? result.data as Record<string, unknown> | undefined : undefined;
+    const fromData = typeof data?.path === 'string' ? data.path : '';
+    const args = (step.args ?? {}) as Record<string, unknown>;
+    const fromArgs = typeof args.path === 'string' ? args.path : '';
+    if (!step.name.startsWith('files.')) return '';
+    if (step.name === 'files.write' || step.name === 'files.patch' || step.name === 'files.export_pdf' || step.name === 'files.move' || step.name === 'files.create' || step.name === 'files.edit') {
+      return fromData || (step.status === 'done' ? fromArgs : '');
+    }
+    return '';
+  }
+
+  let summaryLine = $derived.by(() => {
+    if (running) {
+      if (currentStep?.status === 'running') {
+        const progress = iceStepProgressText(currentStep);
+        const action = iceStepAction(currentStep);
+        return `正在调用能力 · 已完成 ${counts.done}/${counts.total} 步${action ? ' · ' + action : ''}${progress ? ' · ' + progress : ''}`;
+      }
+      return reasoningText ? '正在思考…' : '正在思考…';
+    }
+    if (counts.total > 0) {
+      if (hasProblem) {
+        return `执行步骤 · ${counts.done}/${counts.total} 完成${counts.error > 0 ? ` · ${counts.error} 步未完成` : ''}${counts.cancelled > 0 ? ` · ${counts.cancelled} 步已取消` : ''}`;
+      }
+      return `已完成 ${counts.done} 步${elapsedMs > 0 ? ' · ' + formatIceDuration(elapsedMs) : ''}`;
+    }
+    return reasoningText ? '思考过程' : '正在思考…';
+  });
 </script>
 
 {#if hasContent}
@@ -66,36 +118,39 @@
           <Icon name="check" size={12} />
         {/if}
       </span>
-      <span class="step-summary-text">
-        {#if counts.total > 0}
-          {#if counts.running > 0}
-            正在调用能力 · 已完成 {counts.done}/{counts.total} 步
-          {:else if hasProblem}
-            执行步骤 · {counts.done}/{counts.total} 完成{#if counts.error > 0} · {counts.error} 步未完成{/if}{#if counts.cancelled > 0} · {counts.cancelled} 步已取消{/if}
-          {:else}
-            已完成 {counts.done} 步
-          {/if}
-        {:else}
-          {running ? '正在思考…' : '思考过程'}
-        {/if}
-      </span>
+      <span class="step-summary-text">{summaryLine}</span>
+      {#if running}
+        <span class="step-elapsed" aria-label="已用时">{Math.floor(elapsedMs / 1000)}s</span>
+      {/if}
       <span class="step-summary-action">{open ? '收起详情' : '查看思考与工具详情'}</span>
       <span class="step-summary-toggle" aria-hidden="true">
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} />
       </span>
     </summary>
 
+    {#if running}
+      <div class="process-track" aria-hidden="true"><span></span></div>
+    {/if}
+
     <div class="ice-process-body">
+      {#if running && currentStep?.status === 'running'}
+        <div class="process-now" role="status" aria-live="polite">
+          <span class="process-now-dot" aria-hidden="true"></span>
+          <span class="process-now-text">{iceStepAction(currentStep)}{iceStepProgressText(currentStep) ? ' · ' + iceStepProgressText(currentStep) : ''}</span>
+          <span class="process-now-time">{formatIceDuration(elapsedMs)}</span>
+        </div>
+      {/if}
+
       {#if reasoningText}
         <section class="ice-process-section" data-process-section="reasoning" aria-label="思考过程">
-          <h4 class="process-heading">思考过程</h4>
-          <pre class="process-reasoning">{reasoningText}</pre>
+          <h4 class="process-heading">{running && !steps.length ? '正在思考' : '思考过程'}</h4>
+          <pre class="process-reasoning" bind:this={reasoningEl}>{reasoningText}</pre>
         </section>
       {/if}
 
       {#if steps.length > 0}
         <section class="ice-process-section" data-process-section="tools" aria-label="工具调用过程">
-          <h4 class="process-heading">工具调用过程 · {steps.length} 次</h4>
+          <h4 class="process-heading">工具与操作 · {steps.length} 次</h4>
           <AnimatedList
             items={steps}
             key={(step) => step.id || step.name}
@@ -103,6 +158,8 @@
             label="执行步骤"
           >
             {#snippet children(step, _index)}
+              {@const progressText = iceStepProgressText(step)}
+              {@const filePath = filePathOf(step)}
               <div class="ice-step-row is-{step.status}" data-step-status={step.status}>
                 <div class="ice-step-head">
                   <span class="step-icon" aria-hidden="true">
@@ -116,29 +173,60 @@
                       <Icon name="close" size={12} />
                     {/if}
                   </span>
-                  <span class="step-title">{step.title || step.name || 'Ice 步骤'}</span>
-                  {#if step.name}<span class="step-name">{step.name}</span>{/if}
-                  {#if step.durationMs !== undefined}
-                    <span class="step-duration">{formatIceDuration(step.durationMs)}</span>
+                  <span class="step-title">{step.status === 'running' ? iceStepAction(step) : step.status === 'done' ? iceStepDoneLabel(step) : step.title || step.name || 'Ice 步骤'}</span>
+                  {#if step.title && step.title !== (step.status === 'running' ? iceStepAction(step) : step.status === 'done' ? iceStepDoneLabel(step) : step.title)}
+                    <span class="step-name">{step.title}</span>
                   {/if}
                   {#if step.status === 'error' || step.status === 'cancelled'}
                     <span class="step-status">{iceStepStatusLabel(step.status)}</span>
                   {/if}
+                  {#if step.durationMs !== undefined}
+                    <span class="step-duration">{formatIceDuration(step.durationMs)}</span>
+                  {/if}
+                  {#if filePath && onPreviewFile && step.status === 'done'}
+                    <button type="button" class="step-preview-btn" onclick={() => onPreviewFile(filePath)}>
+                      <Icon name="eye" size={11} />预览文件
+                    </button>
+                  {/if}
                 </div>
-                {#if iceStepSummary(step)}
+                {#if progressText && step.status === 'running'}
+                  <div class="step-progress">
+                    {#if step.progress?.current !== undefined && step.progress?.total}
+                      <div class="step-progress-bar" aria-hidden="true"><span style={`width:${Math.max(4, Math.min(100, Math.round((step.progress.current / Math.max(1, step.progress.total)) * 100)))}%`}></span></div>
+                    {/if}
+                    <span class="step-progress-text">{progressText}</span>
+                  </div>
+                {/if}
+                {#if iceStepSummary(step) && step.status !== 'running'}
                   <span class="step-detail">{iceStepSummary(step)}</span>
                 {/if}
-                {#if iceStepArgsText(step)}
-                  <div class="step-block">
-                    <span class="step-block-label">调用参数</span>
-                    <pre class="step-pre">{iceStepArgsText(step)}</pre>
-                  </div>
-                {/if}
-                {#if iceStepResultText(step)}
-                  <div class="step-block">
-                    <span class="step-block-label">返回结果</span>
-                    <pre class="step-pre">{iceStepResultText(step)}</pre>
-                  </div>
+                {#if step.status === 'running' || step.status === 'error'}
+                  {#if iceStepArgsText(step) || iceStepResultText(step)}
+                    <div class="step-block">
+                      {#if iceStepArgsText(step)}
+                        <span class="step-block-label">调用参数</span>
+                        <pre class="step-pre">{iceStepArgsText(step)}</pre>
+                      {/if}
+                      {#if iceStepResultText(step)}
+                        <span class="step-block-label">返回结果</span>
+                        <pre class="step-pre">{iceStepResultText(step)}</pre>
+                      {/if}
+                    </div>
+                  {/if}
+                {:else if iceStepArgsText(step) || iceStepResultText(step)}
+                  <details class="step-raw">
+                    <summary>查看调用详情</summary>
+                    <div class="step-block">
+                    {#if iceStepArgsText(step)}
+                      <span class="step-block-label">调用参数</span>
+                      <pre class="step-pre">{iceStepArgsText(step)}</pre>
+                    {/if}
+                    {#if iceStepResultText(step)}
+                      <span class="step-block-label">返回结果</span>
+                      <pre class="step-pre">{iceStepResultText(step)}</pre>
+                    {/if}
+                    </div>
+                  </details>
                 {/if}
               </div>
             {/snippet}
@@ -155,13 +243,14 @@
     border-radius: 10px;
     background: var(--paper-2);
     min-width: 0;
+    overflow: hidden;
   }
 
   .ice-step-summary {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 9px;
+    padding: 7px 9px;
     cursor: pointer;
     list-style: none;
     font-size: 11.5px;
@@ -170,229 +259,128 @@
     user-select: none;
   }
 
-  .ice-step-summary::-webkit-details-marker {
-    display: none;
-  }
+  .ice-step-summary::-webkit-details-marker { display: none; }
+  .ice-step-summary:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; border-radius: 8px; }
 
-  .ice-step-summary:focus-visible {
-    outline: 2px solid var(--green-700);
-    outline-offset: 1px;
-    border-radius: 8px;
-  }
-
-  .step-summary-icon {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    color: var(--green-700);
-  }
-
-  .step-summary-text {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
+  .step-summary-icon { flex: none; display: inline-grid; place-items: center; color: var(--green-700); }
+  .step-summary-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .step-elapsed { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 10.5px; }
   .step-summary-action {
-    flex: none;
-    padding: 1px 7px;
-    border-radius: 99px;
+    flex: none; padding: 1px 7px; border-radius: 99px;
     border: 1px solid color-mix(in srgb, var(--green-700) 26%, var(--rule));
     background: color-mix(in srgb, var(--green-700) 7%, var(--paper));
-    color: var(--green-800, var(--green-700));
-    font-size: 10.5px;
-    font-weight: 650;
-    line-height: 1.55;
-    white-space: nowrap;
+    color: var(--green-800, var(--green-700)); font-size: 10.5px; font-weight: 650; line-height: 1.55; white-space: nowrap;
   }
+  .step-summary-toggle { flex: none; display: inline-grid; place-items: center; color: var(--ink-3); }
 
-  .step-summary-toggle {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    color: var(--ink-3);
+  .process-track {
+    height: 2px; margin: 0 9px 5px; border-radius: 99px; overflow: hidden;
+    background: color-mix(in srgb, var(--green-700) 12%, var(--rule));
+  }
+  .process-track span {
+    display: block; width: 42%; height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, transparent, var(--green-700), transparent);
+    animation: process-track-sweep 1.6s ease-in-out infinite;
+  }
+  @keyframes process-track-sweep {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(260%); }
   }
 
   .ice-process-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: flex; flex-direction: column; gap: 8px;
     padding: 0 9px 9px;
-    max-height: min(440px, 55vh);
+    max-height: min(460px, 58vh);
     overflow-y: auto;
   }
 
-  .ice-process-section {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 0;
+  .process-now {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; border-radius: 8px;
+    background: color-mix(in srgb, var(--green-700) 7%, var(--paper));
+    border: 1px solid color-mix(in srgb, var(--green-700) 18%, var(--rule));
+    font-size: 11.5px; line-height: 1.5; color: var(--ink);
+    animation: process-fade-in 180ms ease-out;
   }
+  .process-now-dot {
+    flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green-700);
+    animation: process-breathe 1.3s ease-in-out infinite;
+  }
+  .process-now-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .process-now-time { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 10.5px; }
+  @keyframes process-breathe { 50% { opacity: 0.4; transform: scale(0.86); } }
 
+  .ice-process-section { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .process-heading {
-    margin: 0;
-    padding-top: 6px;
-    border-top: 1px dashed var(--rule);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: var(--ink-3);
+    margin: 0; padding-top: 6px; border-top: 1px dashed var(--rule);
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink-3);
   }
-
   .process-reasoning {
-    margin: 0;
-    padding: 7px 9px;
-    max-height: 220px;
-    overflow: auto;
-    border-radius: 8px;
-    border: 1px solid var(--rule);
-    background: var(--paper);
-    color: var(--ink-2);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    margin: 0; padding: 7px 9px; max-height: 220px; overflow: auto;
+    border-radius: 8px; border: 1px solid var(--rule); background: var(--paper);
+    color: var(--ink-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
   }
 
-  .ice-step-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .ice-step-list :global(.motion-list-item) {
-    min-width: 0;
-  }
+  .ice-step-list { display: flex; flex-direction: column; gap: 6px; }
+  .ice-step-list :global(.motion-list-item) { min-width: 0; }
 
   .ice-step-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-    padding: 6px 8px;
-    border-radius: 8px;
-    border: 1px solid var(--rule);
-    background: var(--paper);
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--ink-2);
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rule);
+    background: var(--paper); font-size: 11.5px; line-height: 1.5; color: var(--ink-2);
+    animation: process-fade-in 180ms ease-out;
+  }
+  .ice-step-row.is-running { border-color: color-mix(in srgb, var(--green-700) 26%, var(--rule)); }
+  @keyframes process-fade-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 
-  .ice-step-head {
-    display: flex;
-    align-items: center;
-    gap: 5px 6px;
-    flex-wrap: wrap;
-    min-width: 0;
+  .ice-step-head { display: flex; align-items: center; gap: 5px 6px; flex-wrap: wrap; min-width: 0; }
+  .step-icon { flex: none; width: 15px; height: 15px; display: inline-grid; place-items: center; color: var(--green-700); }
+  .ice-step-row.is-error .step-icon, .ice-step-row.is-cancelled .step-icon { color: var(--ink-3); }
+  .step-title { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .step-duration { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .step-status { flex: none; font-size: 10.5px; font-weight: 600; color: var(--danger, #b42318); }
+  .ice-step-row.is-cancelled .step-status { color: var(--ink-3); }
+  .step-preview-btn {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+    padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));
+    border-radius: 99px; background: color-mix(in srgb, var(--green-700) 8%, var(--paper));
+    color: var(--green-700); font-size: 10.5px; font-weight: 650; cursor: pointer;
   }
 
-  .step-icon {
-    flex: none;
-    width: 15px;
-    height: 15px;
-    display: inline-grid;
-    place-items: center;
-    color: var(--green-700);
-  }
+  .step-progress { display: flex; flex-direction: column; gap: 3px; }
+  .step-progress-bar { height: 3px; border-radius: 99px; background: var(--rule); overflow: hidden; }
+  .step-progress-bar span { display: block; height: 100%; border-radius: 99px; background: var(--green-700); transition: width 220ms ease-out; }
+  .step-progress-text { font-size: 10.5px; color: var(--ink-3); }
 
-  .ice-step-row.is-error .step-icon,
-  .ice-step-row.is-cancelled .step-icon {
-    color: var(--ink-3);
-  }
-
-  .step-title {
-    font-weight: 600;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .step-name {
-    flex: none;
-    padding: 0 5px;
-    border-radius: 99px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-    color: var(--ink-3);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 10px;
-    line-height: 1.6;
-  }
-
-  .step-duration {
-    flex: none;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .step-status {
-    flex: none;
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--danger, #b42318);
-  }
-
-  .ice-step-row.is-cancelled .step-status {
-    color: var(--ink-3);
-  }
-
-  .step-detail {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--ink-2);
-  }
-
-  .ice-step-row.is-error .step-detail {
-    color: var(--ink-2);
-  }
-
-  .step-block {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .step-block-label {
-    font-size: 10px;
-    font-weight: 650;
-    color: var(--ink-3);
-  }
-
+  .step-detail { min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); }
+  .step-block { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .step-block-label { font-size: 10px; font-weight: 650; color: var(--ink-3); }
   .step-pre {
-    margin: 0;
-    padding: 5px 7px;
-    max-height: 170px;
-    overflow: auto;
-    border-radius: 6px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-    color: var(--ink-2);
+    margin: 0; padding: 5px 7px; max-height: 170px; overflow: auto; border-radius: 6px;
+    border: 1px solid var(--rule); background: var(--paper-2); color: var(--ink-2);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 10.5px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    font-size: 10.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  .step-raw { min-width: 0; }
+  .step-raw summary { cursor: pointer; font-size: 10.5px; color: var(--ink-3); padding: 1px 0; }
+  .step-raw[open] summary { margin-bottom: 4px; }
 
   .step-spin {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+    width: 10px; height: 10px; border-radius: 50%;
     border: 1.6px solid color-mix(in srgb, var(--green-700) 24%, transparent);
     border-top-color: var(--green-700);
     animation: ice-step-spin 0.9s linear infinite;
   }
-
-  @keyframes ice-step-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
+  @keyframes ice-step-spin { to { transform: rotate(360deg); } }
 
   @media (prefers-reduced-motion: reduce) {
-    .step-spin {
-      animation: none;
-    }
+    .step-spin, .process-now-dot, .process-track span { animation: none; }
+    .ice-step-row, .process-now { animation: none; }
+    .step-progress-bar span { transition: none; }
+    .process-track span { width: 100%; opacity: 0.5; transform: none; }
   }
 </style>

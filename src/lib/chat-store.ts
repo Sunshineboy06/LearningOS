@@ -1286,11 +1286,16 @@ export async function sendChatMessageStream(
   const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
     ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
     : '';
+  const lastPriorAssistant = [...priorMessages].reverse().find((m) => m.role === 'assistant');
+  const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
+  const previousHadDiagram = Boolean(lastPriorAssistant && /```\s*(?:lo-)?diagram|\[\[diagram/i.test(lastPriorAssistant.content));
+  const previousConfused = Boolean(lastPriorUser && /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/.test(lastPriorUser.content));
   const contextPrompt = deepDiveFocus + '\n' + await environment(
     thinkingMode,
     { ...ctx, page, lessonId, examPlanId },
     content,
-    priorMessages.filter((m) => m.role === 'user').length
+    priorMessages.filter((m) => m.role === 'user').length,
+    { previousHadDiagram, previousConfused }
   );
   const makePrompt = (instruction = '') => (companion
     ? buildCompanionPrompt(citations, memories)
@@ -1496,11 +1501,33 @@ export async function sendChatMessageStream(
       if (!step.result?.ok) continue;
       const data = step.result.data as {id?:string; title?:string; front?:string; spaceId?:string; dueDate?:string};
       if (!data?.id) continue;
-      if (step.name === 'notes.create' || step.name === 'notes.save_from_answer' || step.name === 'notes.save_web_excerpt') {
+      if (step.name === 'notes.create' || step.name === 'notes.save_from_answer' || step.name === 'notes.save_web_excerpt' || step.name === 'notes.update' || step.name === 'notes.append') {
         studyResults.push({kind:'note', id:data.id, label:data.title || '学习笔记'});
+      } else if (step.name === 'study.save') {
+        const saved = data as { savedTo?: string; url?: string; spaceId?: string; document?: { id?: string; title?: string; url?: string; spaceId?: string } };
+        if (saved.savedTo === 'library' || (saved.savedTo === 'wrongs' && saved.document)) {
+          const doc: { id?: string; title?: string; url?: string; spaceId?: string } = saved.savedTo === 'library' ? data : saved.document!;
+          const url = doc.url;
+          const id = url?.includes('/read/') ? decodeURIComponent(url.split('/read/')[1].split(/[?#]/)[0]) : doc.id;
+          if (id) studyResults.push({kind:'article', id, label:doc.title || '资料', ...(doc.spaceId ? {spaceId:doc.spaceId} : {})});
+        }
+        if (saved.savedTo === 'wrongs') {
+          studyResults.push({kind:'wrong', id:data.id, label:data.title || '错题', ...(saved.spaceId ? {spaceId:saved.spaceId} : {})});
+        } else if (saved.savedTo === 'notes') {
+          studyResults.push({kind:'note', id:data.id, label:data.title || '学习笔记'});
+        } else if (saved.savedTo === 'exam') {
+          examSheetId = data.id;
+          studyResults.push({kind:'outline', id:data.id, label:(data as {label?:string}).label || '考点梳理'});
+        }
+      } else if (step.name === 'library.save_markdown' || step.name === 'library.import') {
+        const url = (data as {url?: string}).url;
+        const id = step.name === 'library.save_markdown' && url?.includes('/read/') ? decodeURIComponent(url.split('/read/')[1].split(/[?#]/)[0]) : data.id;
+        studyResults.push({kind:'article', id, label:data.title || '资料', ...(data.spaceId ? {spaceId:data.spaceId} : {})});
+      } else if (step.name === 'wrongs.add') {
+        studyResults.push({kind:'wrong', id:data.id, label:data.title || '错题', ...(data.spaceId ? {spaceId:data.spaceId} : {})});
       } else if (step.name === 'review.create_flashcard') {
         studyResults.push({kind:'card', id:data.id, label:data.front || '闪卡'});
-      } else if (step.name === 'exam.generate_outline') {
+      } else if (step.name === 'exam.generate_outline' || step.name === 'exam.save_outline') {
         examSheetId = data.id;
         studyResults.push({kind:'outline', id:data.id, label: (data as {label?: string}).label || '考点梳理'});
       } else if (step.name.startsWith('plan.') && data.spaceId) {

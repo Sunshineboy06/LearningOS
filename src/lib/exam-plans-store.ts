@@ -564,6 +564,47 @@ async function generateSheet(
   return sheet;
 }
 
+/** Saves an outline Markdown already written by Ice without a second model call. */
+export async function saveOutlineMarkdown(
+  planId: string,
+  markdown: string,
+  opts: { targetSpaceId?: string; title?: string } = {}
+): Promise<ExamSheet> {
+  const plan = await getExamPlan(planId);
+  if (!plan) throw new Error('找不到这场考试');
+  const cleaned = cleanOutlineOutput(markdown ?? '');
+  if (!cleaned.trim()) throw new Error('考点梳理内容为空');
+  const scopeKey = examScopeKey(plan);
+  const versions = (await listExamSheets(planId))
+    .filter((sheet) => sheet.kind === 'outline')
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const previousOutline = versions[0];
+  const targetSpaceId = await resolveOutlineSyncSpace(plan, opts.targetSpaceId);
+  const { markdownToBlocks } = await import('./markdown');
+  const sheet: ExamSheet = {
+    id: crypto.randomUUID(),
+    scopeKey,
+    planId,
+    kind: 'outline',
+    title: EXAM_SHEET_TITLES.outline,
+    markdown: cleaned,
+    sources: [],
+    origin: 'ai',
+    createdAt: Math.max(Date.now(), (previousOutline?.createdAt ?? 0) + 1)
+  };
+  await db.transaction('rw', [db.examPlans, db.examSheets, db.metadata, db.articles,
+    db.articleSummaries, db.spaces, db.timelineEvents], async () => {
+    const current = await getExamPlan(planId);
+    if (!current || current.updatedAt !== plan.updatedAt || examScopeKey(current) !== scopeKey) {
+      throw new Error('生成期间考试已更新，未保存本次改稿。');
+    }
+    await syncOutlineMaterial(current, targetSpaceId, cleaned, previousOutline, markdownToBlocks);
+    await db.examSheets.add(sheet);
+  });
+  changed.emit();
+  return sheet;
+}
+
 export async function listExamSheets(planId: string): Promise<ExamSheet[]> {
   if (!await getExamPlan(planId)) return [];
   return db.examSheets.where('planId').equals(planId).and(active).reverse().sortBy('createdAt');

@@ -15,7 +15,7 @@ function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
     call.id += c.id ?? '';
     call.function.name += c.function?.name ?? '';
     call.function.arguments += c.function?.arguments ?? '';
-    if (call.function.arguments.length > 128000) throw new Error('工具参数过长');
+    if (call.function.arguments.length > 1_000_000) throw new Error('工具参数过长');
     parts.set(key, call);
   });
 }
@@ -36,11 +36,18 @@ export class IceRuntime {
     this.options.onEvent?.({ type: 'step', step: { ...step } });
     this.metrics.toolCalls++;
     let result: IceToolResult;
+    const previousProgress = this.options.onProgress;
+    this.options.onProgress = (progress) => {
+      step.progress = { ...step.progress, ...progress };
+      this.options.onEvent?.({ type: 'step_progress', id: step.id, progress: step.progress });
+    };
     try {
       this.options.signal?.throwIfAborted();
       result = validate(call.name, call.args, this.mode) ?? await execute(call);
     } catch {
       result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');
+    } finally {
+      this.options.onProgress = previousProgress;
     }
     step.durationMs = Date.now() - start;
     step.result = result;
@@ -51,6 +58,15 @@ export class IceRuntime {
   }
 
   async batch(calls: IceToolCall[], execute: Execute, after?: (result: IceToolResult, call: IceToolCall) => void) {
+    const parallel = calls.length > 1 && calls.every((call) => {
+      const cap = capability(call.name);
+      return cap?.readOnly === true && cap.effects.length === 0;
+    });
+    if (parallel) {
+      const results = await Promise.all(calls.map((call) => this.dispatch(call, execute)));
+      results.forEach((result, i) => after?.(result, calls[i]));
+      return results;
+    }
     const results: IceToolResult[] = [];
     for (const call of calls) {
       const result = await this.dispatch(call, execute);

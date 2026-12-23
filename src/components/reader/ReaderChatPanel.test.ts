@@ -142,6 +142,7 @@ const api = vi.hoisted(() => {
     sendChatMessageStream: vi.fn(
       async (_params: { content: string; sessionId?: string; [key: string]: unknown }): Promise<void> => {}
     ),
+    shouldOfferDiagramInteraction: vi.fn(() => false),
     getArticle: vi.fn(async (_id: string): Promise<Record<string, unknown>> => ({
       id: 'a1',
       title: '高等数学',

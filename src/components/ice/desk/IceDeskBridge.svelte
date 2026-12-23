@@ -149,6 +149,7 @@
       status: step.status
     };
     if (step.durationMs !== undefined) view.durationMs = step.durationMs;
+    if (step.progress) view.progress = { ...step.progress };
     if (step.args && Object.keys(step.args).length) view.args = trimForDesk(step.args) as Record<string, unknown>;
     if (step.result) view.result = trimForDesk(step.result) as IceToolStep['result'];
     return view;
@@ -500,6 +501,13 @@
               const reasoning = ((activeTurn.reasoning ?? '') + event.delta).slice(-48000);
               activeTurn = { ...activeTurn, reasoning };
               publishReasoning(reasoning);
+            } else if (event.type === 'step_progress') {
+              if (!activeTurn) return;
+              const steps = (activeTurn.steps ?? []).map((step) => step.id === event.id
+                ? { ...step, progress: { ...step.progress, ...event.progress } }
+                : step);
+              activeTurn = { ...activeTurn, statusText: event.progress.label || activeTurn.statusText, steps };
+              void publishFull();
             } else if (event.type === 'step') {
               if (!activeTurn) return;
               const steps = mergeIceStep(activeTurn.steps ?? [], deskStepView(event.step));

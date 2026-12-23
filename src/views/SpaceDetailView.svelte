@@ -191,7 +191,7 @@
       }
       return;
     }
-    const nextTab = normalizeRoute(raw) as DetailTab;
+    const nextTab = normalizeRoute((raw === '' && spaceId ? readCourseReturn(spaceId)?.tab : '') || raw) as DetailTab;
     plannerOpen = false;
     selectedTab = nextTab;
     const subKey = returnKeyForRoute(raw, wrongId);

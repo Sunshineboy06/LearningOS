@@ -42,6 +42,29 @@ export async function openReadingBrowser(url: string, title = ''): Promise<void>
   await invoke('open_reading_browser', { url: target.href, title: cleanTitle });
 }
 
+/** Open a sanitized external link in the system browser (or a new tab outside the desktop shell). */
+export async function openExternalLink(url: string): Promise<void> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new Error('链接无效。');
+  }
+  if (!['http:', 'https:', 'mailto:'].includes(target.protocol) || target.href.length > 2048) {
+    throw new Error('仅支持打开 http、https 或 mailto 链接。');
+  }
+  if (target.protocol !== 'mailto:' && (target.username || target.password)) {
+    throw new Error('链接无效。');
+  }
+  if (!isDesktopShell()) {
+    if (target.protocol === 'mailto:') window.location.href = target.href;
+    else window.open(target.href, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const { open } = await import('@tauri-apps/plugin-shell');
+  await open(target.href);
+}
+
 const load = () => import('./desktop');
 
 export async function minimizeWindow(): Promise<void> {

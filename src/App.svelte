@@ -115,6 +115,14 @@
     type EnglishCoachHandoff
   } from './components/english/coach/handoff';
   import { waitForEnglishCoachWorkspace } from './components/ice/host/coachHandoff';
+  import {
+    closeReaderTab,
+    loadReaderTabs,
+    openReaderTab,
+    saveReaderTabs,
+    updateReaderTab,
+    type ReaderTab
+  } from './components/reader/readerTabs';
   import Icon, { type IconName } from './components/Icon.svelte';
   import AnimatedBackground from './components/motion/AnimatedBackground.svelte';
   import type { LiquidOptions } from './components/glass/liquid';
@@ -149,6 +157,23 @@
       : { label: '阅读', hash: '/reading' }
   );
   let directReader = $state(initialRoute.name === 'read' && !initialNavEntry.from);
+  const initialReaderOrigin = initialRoute.name === 'read' && initialNavEntry.from
+    ? readerSource(parseAppHash(initialNavEntry.from))
+    : { label: '阅读', hash: '/reading' };
+  const initialReaderTabs = (() => {
+    const stored = loadReaderTabs();
+    if (initialRoute.name !== 'read') return stored;
+    return openReaderTab(stored, {
+      id: initialRoute.id,
+      ...(initialRoute.page ? { page: initialRoute.page } : {}),
+      origin: initialReaderOrigin,
+      direct: !initialNavEntry.from
+    });
+  })();
+  let readerTabs = $state<ReaderTab[]>(initialReaderTabs);
+  let activeReaderTabId = $state(initialRoute.name === 'read' ? initialRoute.id : '');
+  let readerTabSwitchingId = '';
+  if (initialRoute.name === 'read') saveReaderTabs(initialReaderTabs);
   let aiSetupOpen = $state(false);
   let privacyBackHash = $state('/settings');
   let wordsDueTotal = $state(0);
@@ -727,13 +752,27 @@
     aiSetupOpen = false;
     navFromHash = currentSourceHash();
     if (next.name === 'read') {
-      const source = navFromHash;
-      if (source) {
-        readerOrigin = readerSource(parseAppHash(source));
-        directReader = false;
+      if (readerTabSwitchingId === next.id) {
+        readerTabSwitchingId = '';
+        activeReaderTabId = next.id;
       } else {
-        readerOrigin = { label: '阅读', hash: '/reading' };
-        directReader = true;
+        readerTabSwitchingId = '';
+        const source = navFromHash;
+        if (source) {
+          readerOrigin = readerSource(parseAppHash(source));
+          directReader = false;
+        } else {
+          readerOrigin = { label: '阅读', hash: '/reading' };
+          directReader = true;
+        }
+        readerTabs = openReaderTab(readerTabs, {
+          id: next.id,
+          ...(next.page ? { page: next.page } : {}),
+          origin: { ...readerOrigin },
+          direct: directReader
+        });
+        saveReaderTabs(readerTabs);
+        activeReaderTabId = next.id;
       }
     }
     if (route.name !== 'privacy' && next.name === 'privacy') {
@@ -947,7 +986,8 @@
 
   function handleReaderBack() {
     if (route.name !== 'read') return;
-    returnToSource(readerOrigin.hash || '/reading');
+    const origin = readerOrigin.hash || '/reading';
+    returnToSource(origin, (hash) => hash === origin);
   }
 
   function handleDirectReaderBack(spaceId: string) {
@@ -1025,6 +1065,40 @@
   function openArticle(id: string, page?: number) {
     const base = `/read/${encodeURIComponent(id)}`;
     navigate(page && page > 1 ? `${base}?page=${page}` : base);
+  }
+
+  function selectReaderTab(id: string) {
+    if (id === activeReaderTabId && route.name === 'read' && route.id === id) return;
+    const tab = readerTabs.find((item) => item.id === id);
+    if (!tab) return;
+    readerTabSwitchingId = id;
+    activeReaderTabId = id;
+    readerOrigin = { ...tab.origin };
+    directReader = tab.direct;
+    const base = `/read/${encodeURIComponent(id)}`;
+    const normalized = normalizeHashTarget(tab.page && tab.page > 1 ? `${base}?page=${tab.page}` : base);
+    replaceCurrentHash(normalized);
+    void applyRoute(parseAppHash(normalized));
+  }
+
+  function handleReaderArticleInfo(info: { id: string; title: string }) {
+    const next = updateReaderTab(readerTabs, info.id, { title: info.title });
+    if (next === readerTabs) return;
+    readerTabs = next;
+    saveReaderTabs(next);
+  }
+
+  function handleCloseReaderTab(id: string) {
+    const closed = closeReaderTab(readerTabs, id, activeReaderTabId);
+    readerTabs = closed.tabs;
+    saveReaderTabs(closed.tabs);
+    if (id !== activeReaderTabId) return;
+    if (closed.activeId) {
+      selectReaderTab(closed.activeId);
+      return;
+    }
+    activeReaderTabId = '';
+    handleReaderBack();
   }
 
   function openEnglishPractice(payload: EnglishCoachHandoff) {
@@ -1647,6 +1721,11 @@
         onOpenSpace={openSpace}
         onFocusModeChange={(on: boolean) => (readerFocusMode = on)}
         onOpenEnglishPractice={openEnglishPractice}
+        readerTabs={readerTabs}
+        activeReaderTabId={activeReaderTabId}
+        onSelectReaderTab={selectReaderTab}
+        onCloseReaderTab={handleCloseReaderTab}
+        onArticleInfo={handleReaderArticleInfo}
       />
     {:else if route.name === 'spaces' && LoadedSpaces}
       <LoadedSpaces

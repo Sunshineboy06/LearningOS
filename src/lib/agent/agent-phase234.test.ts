@@ -668,6 +668,12 @@ describe('Personal Agent stages 2–4 core (P01–P08)', () => {
 
     // F4: update & cancel tasks in current course; block foreign taskId and generic cancel
     const tomorrow = lib.addDaysToDateStr(lib.formatLocalDate(new Date()), 1);
+    const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const targetWeekday = weekdayNames[(tomorrowDate.getDay() + 2) % 7];
+    const targetLabel = weekdayLabels[(tomorrowDate.getDay() + 2) % 7];
     const created = await lib.createStudyTask({ spaceId: calc.id, title: '复习极限定义', dueDate: tomorrow });
     const foreign = await lib.createStudyTask({ spaceId: other.id, title: '线代特征值', dueDate: tomorrow });
     const chatSession = await lib.createChatSession({ spaceId: calc.id, lessonId: lesson.id, sourceMode: 'chat' });
@@ -677,15 +683,15 @@ describe('Personal Agent stages 2–4 core (P01–P08)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => {
       uStep++;
       if (uStep === 1) {
-        return jsonReply(`[[学习工具:${JSON.stringify({ tool: 'update_study_plan', args: { taskId: created.id, relativeDay: 'friday' } })}]]`);
+        return jsonReply(`[[学习工具:${JSON.stringify({ tool: 'update_study_plan', args: { taskId: created.id, relativeDay: targetWeekday } })}]]`);
       }
-      return jsonReply('已将该任务改到周五。');
+      return jsonReply(`已将该任务改到${targetLabel}。`);
     }));
     await lib.sendChatMessageStream({
       sessionId: chatSession.id,
       spaceId: calc.id,
       lessonId: lesson.id,
-      content: '把明天的复习任务改到周五。',
+      content: `把明天的复习任务改到${targetLabel}。`,
       sourceMode: 'chat',
       onToolEvent: (ev) => events.push(ev)
     });

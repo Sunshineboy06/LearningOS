@@ -13,6 +13,15 @@ import { Store } from './store.mjs';
 import { listFiles, scanNotes } from './knowledge.mjs';
 import { setup, inside, requireValid, putObject, collectObjects, backup, hash } from './files.mjs';
 import { installDependency } from './deps.mjs';
+import {
+  renderPdf, fileToolsInfo,
+  listWorkspace, statWorkspace, hashWorkspace, readWorkspace, searchWorkspace,
+  writeWorkspace, copyWorkspace, moveWorkspace, deleteWorkspace, extractWorkspace
+} from './file-tools.mjs';
+const workspaceOps = {
+  list: listWorkspace, stat: statWorkspace, hash: hashWorkspace, read: readWorkspace, search: searchWorkspace,
+  write: writeWorkspace, copy: copyWorkspace, move: moveWorkspace, delete: deleteWorkspace, extract: extractWorkspace
+};
 
 const maxBody = 64 * 1024 * 1024;
 function integer(value, fallback, max = Number.MAX_SAFE_INTEGER) {
@@ -536,6 +545,24 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
             requireValid(false, error.message?.startsWith('依赖') || error.message?.includes('未找到') ? error.message : '依赖安装失败', error.status ?? 500, error.apiCode ?? 'DEPENDENCY');
           }
         }
+        if (req.method === 'POST' && endpoint === '/file-tools/pdf') {
+          requireValid(Number(req.headers['content-length'] ?? 0) <= 16 * 1024 * 1024, '打印内容过大', 413, 'TOO_LARGE');
+          const payload = await body(req);
+          const result = await renderPdf({ root, html: payload?.html, title: payload?.title });
+          res.setHeader('Content-Type', 'application/pdf');
+          res.setHeader('Content-Length', result.bytes.length);
+          res.setHeader('X-LO-PDF-Engine', result.engine);
+          return res.end(result.bytes);
+        }
+        if (req.method === 'POST' && endpoint.startsWith('/file-tools/')) {
+          const op = endpoint.slice('/file-tools/'.length);
+          const handler = workspaceOps[op];
+          if (handler) {
+            requireValid(Number(req.headers['content-length'] ?? 0) <= 36 * 1024 * 1024, '文件请求体过大', 413, 'TOO_LARGE');
+            const payload = await body(req);
+            return json(await handler({ ...(payload && typeof payload === 'object' ? payload : {}), root }));
+          }
+        }
         if (req.method === 'POST' && endpoint === '/web-import') {
           const payload = await body(req);
           const result = await fetchWebResource(payload?.url, { strict: payload?.strict === true });
@@ -580,6 +607,7 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       }
       if (get && endpoint === '/search') return json(store.search(params.get('q') ?? '',params.get('tbl'),limit()));
       if (get && endpoint === '/knowledge/files') return json(listFiles(root));
+      if (get && endpoint === '/file-tools') return json(fileToolsInfo);
       if (req.method === 'POST' && endpoint === '/backup') return json(backup(store,new Date(),true));
       if (req.method === 'POST' && endpoint === '/migration') {
         store.setMeta('migratedAt',Date.now());

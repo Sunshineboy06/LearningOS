@@ -52,7 +52,7 @@ it('files require exact approvals, prevent replay, preserve edits and support un
   const grant2 = await tool('request_permission', create);
   if (!grant2.ok) throw new Error(grant2.message);
   const cmd = { ...args, path: create.path, grantId: (grant2.data as lib.IceFileGrant).grantId };
-  vi.advanceTimersByTime(61000);
+  vi.advanceTimersByTime(16 * 60000);
   expect(await tool('create', cmd)).toMatchObject({ code: 'expired' });
   const grant3 = await tool('request_permission', create);
   if (!grant3.ok) throw new Error(grant3.message);

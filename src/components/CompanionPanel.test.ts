@@ -108,7 +108,8 @@ const api = vi.hoisted(() => {
         onToolEvent?: (event: unknown) => void;
         [key: string]: unknown;
       }): Promise<void> => {}
-    )
+    ),
+    shouldOfferDiagramInteraction: vi.fn(() => false)
   };
 });
 

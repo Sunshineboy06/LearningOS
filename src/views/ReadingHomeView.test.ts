@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe('ReadingHomeView', () => {
-  it('switches between 今日推送 / 书架 / 发现 / 导入 tabs with roving keyboard focus and navigation callbacks', async () => {
+  it('switches between 书架 / 今日推送 / 发现 / 导入 tabs with roving keyboard focus and navigation callbacks', async () => {
     const onOpenArticle = vi.fn();
     const onTabChange = vi.fn();
     const onNavigate = vi.fn();
@@ -193,15 +193,16 @@ describe('ReadingHomeView', () => {
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
   });
 
-  it('follows reading hash changes and history navigation, resetting to daily for #/reading', async () => {
+  it('defaults to the bookshelf on a bare reading route and follows hash/history tab changes', async () => {
     const onTabChange = vi.fn();
     app = mount(ReadingHomeView, {
       target: document.body,
-      props: { initialTab: 'daily', onOpenArticle: vi.fn(), onTabChange }
+      props: { onOpenArticle: vi.fn(), onTabChange }
     });
     flushSync();
-    expect(tabButton('daily').getAttribute('aria-selected')).toBe('true');
-    expect(document.querySelector('[data-panel="daily"]')).toBeTruthy();
+    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
+    expect(document.querySelector('[data-panel="daily"]')).toBeNull();
 
     const go = (hash: string, eventName: 'hashchange' | 'popstate' = 'hashchange') => {
       window.history.replaceState(null, '', hash);
@@ -209,18 +210,21 @@ describe('ReadingHomeView', () => {
       flushSync();
     };
 
-    go('#/reading?tab=shelf');
-    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('true');
-    expect(tabButton('daily').getAttribute('aria-selected')).toBe('false');
-    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
-    expect(document.querySelector('[data-panel="daily"]')).toBeNull();
-    expect(onTabChange).not.toHaveBeenCalled();
-
-    // Browser back to bare #/reading resets to 今日推送.
-    go('#/reading', 'popstate');
+    go('#/reading?tab=daily');
     expect(tabButton('daily').getAttribute('aria-selected')).toBe('true');
+    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('false');
     expect(document.querySelector('[data-panel="daily"]')).toBeTruthy();
     expect(document.querySelector('[data-panel="shelf"]')).toBeNull();
+    expect(onTabChange).not.toHaveBeenCalled();
+
+    go('#/reading?tab=shelf');
+    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('true');
+
+    // Browser back to bare #/reading resets to 书架.
+    go('#/reading', 'popstate');
+    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
+    expect(document.querySelector('[data-panel="daily"]')).toBeNull();
     expect(onTabChange).not.toHaveBeenCalled();
 
     // Legacy /library deep links still resolve.
@@ -234,10 +238,10 @@ describe('ReadingHomeView', () => {
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
     expect(onTabChange).not.toHaveBeenCalled();
 
-    // Unknown tab values fall back to daily only on reading routes.
+    // Unknown tab values fall back to 书架 only on reading routes.
     go('#/reading?tab=nope');
-    expect(tabButton('daily').getAttribute('aria-selected')).toBe('true');
-    expect(document.querySelector('[data-panel="daily"]')).toBeTruthy();
+    expect(tabButton('shelf').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
     expect(onTabChange).not.toHaveBeenCalled();
 
     // Clicking a tab afterwards still reports exactly once.

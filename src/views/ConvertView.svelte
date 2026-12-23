@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
     convertFile,
+    exportPdfBytes,
     importConvertedToLibrary,
+    renderPrintableHtml,
     listSpaces,
     onSpacesChanged,
     type Article,
@@ -217,6 +219,9 @@
     }
   }
 
+  let exportingPdfJobId = $state('');
+  let exportNotice = $state('');
+
   function printJobAsPdf(job: ConvertJob) {
     if (!job.doc) return;
     activePrintJobId = job.id;
@@ -224,6 +229,43 @@
     requestAnimationFrame(() => {
       window.print();
     });
+  }
+
+  async function exportJobPdf(job: ConvertJob) {
+    if (!job.doc || exportingPdfJobId) return;
+    exportingPdfJobId = job.id;
+    exportNotice = '';
+    try {
+      const printable = job.doc.printable;
+      const markdown = printable?.markdown ?? job.doc.markdown ?? job.doc.text ?? '';
+      const title = printable?.title || job.doc.title || job.fileName.replace(/\.[^.]+$/, '');
+      const html = await renderPrintableHtml(markdown, '', title);
+      let result: Awaited<ReturnType<typeof exportPdfBytes>> = null;
+      try {
+        result = await exportPdfBytes(html, { title, timeoutMs: 90000 });
+      } catch (err) {
+        throw new Error(err instanceof Error ? err.message : 'PDF 生成失败');
+      }
+      if (!result) {
+        exportNotice = '当前环境没有本地 PDF 服务，已改用打印预览，请在打印中选择「另存为 PDF」。';
+        printJobAsPdf(job);
+        return;
+      }
+      const blob = new Blob([result.bytes.slice().buffer], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || '文档'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      exportNotice = `已生成 PDF 文件，可在下载文件夹查看。`;
+    } catch (err) {
+      exportNotice = err instanceof Error && err.message ? err.message : 'PDF 生成失败，请改用打印预览。';
+    } finally {
+      exportingPdfJobId = '';
+    }
   }
 
   function removeJob(id: string) {
@@ -263,6 +305,10 @@
       </button>
     {/if}
   </header>
+
+  {#if exportNotice}
+    <p class="alert alert-info no-print" role="status" style="margin-bottom:12px">{exportNotice}</p>
+  {/if}
 
   <!-- Converter configuration & dropzone -->
   <section class="tile-card drop-section no-print" aria-label="选择文件与转换格式">
@@ -436,6 +482,14 @@
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
+                  disabled={exportingPdfJobId === job.id}
+                  onclick={() => void exportJobPdf(job)}
+                ><Icon name="convert" size={16} />
+                  <span>{exportingPdfJobId === job.id ? '正在生成 PDF…' : '生成 PDF 文件'}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
                   onclick={() => printJobAsPdf(job)}
                 ><Icon name="external" size={16} />
                   <span>打印 / 另存为 PDF</span>

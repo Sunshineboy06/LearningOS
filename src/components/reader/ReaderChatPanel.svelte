@@ -29,6 +29,7 @@
     saveAnswerToNotes,
     sendChatMessageStream,
     setAnswerNotUnderstood,
+    shouldOfferDiagramInteraction,
     withdrawChatMessage,
     type AiProviderConfig,
     type ChatCitation,
@@ -62,6 +63,7 @@
   import IceAvatar from '../ice/avatar/IceAvatar.svelte';
   import { nextIceAvatarState, type IceAvatarState } from '../ice/avatar/iceAvatarMachine';
   import IceStepTrail from '../ice/chat/IceStepTrail.svelte';
+  import GeneratedFilePreview from '../chat/GeneratedFilePreview.svelte';
   import IceCopyButton from '../ice/chat/IceCopyButton.svelte';
   import IceUsageLine from '../ice/chat/IceUsageLine.svelte';
   import IceSessionUsage from '../ice/chat/IceSessionUsage.svelte';
@@ -160,6 +162,7 @@
   let historyError = $state('');
   let iceSteps = $state<IceToolStep[]>([]);
   let iceReasoning = $state('');
+  let previewPath = $state('');
   let iceNotice = $state('');
   let avatarState = $state<IceAvatarState>('idle');
   let taskStatus = $state('');
@@ -1327,6 +1330,12 @@
   }
 
   function handleIceEvent(event: IceStreamEvent) {
+    if (event.type === 'step_progress') {
+      iceSteps = iceSteps.map((step) => step.id === event.id
+        ? { ...step, progress: { ...step.progress, ...event.progress } }
+        : step);
+      return;
+    }
     if (event.type === 'step') {
       iceSteps = mergeIceStep(iceSteps, event.step);
       avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
@@ -2006,7 +2015,7 @@
             onAsk={(question) => void handleSend(question)}
           />
         {/if}
-        {#each messages as msg (msg.id)}
+        {#each messages as msg, idx (msg.id)}
           <article class="msg-item" class:is-user={msg.role === 'user'} class:is-assistant={msg.role === 'assistant'}>
             <div class="msg-meta">
               {#if msg.role === 'assistant'}
@@ -2064,6 +2073,8 @@
                     <button type="button" class="btn btn-sm" onclick={closeRecall}>先不考了，显示答案</button>
                   </div>
                 {:else}
+                {@const priorUser = idx > 0 ? [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user') : undefined}
+                {@const offerDiagram = idx === messages.length - 1 && !sending && Boolean(priorUser) && shouldOfferDiagramInteraction(priorUser?.content ?? '', msg.content)}
                 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
                 <div class="assistant-content" data-message-id={msg.id} onclick={handleAssistantContentClick}>
                   <SafeMarkdown source={msg.content} compact={true} diagrams={true} />
@@ -2114,6 +2125,18 @@
                 {/if}
 
                 <div class="answer-quote-actions">
+                  {#if offerDiagram}
+                    <button
+                      type="button"
+                      class="quote-act"
+                      onmousedown={(e) => e.preventDefault()}
+                      onclick={() => void handleSend('请用一张可交互的 lo-diagram 图把刚才的关键关系画出来，并说明看图要点。')}
+                      title="让 Ice 用可交互动图重新解释刚才的问题"
+                    >
+                      <Icon name="sparkles" size={12} />
+                      <span>让 Ice 画一张可交互动图</span>
+                    </button>
+                  {/if}
                   <IceCopyButton text={msg.content} label="复制回答" class="quote-act" />
                   <button
                     type="button"
@@ -2235,7 +2258,7 @@
             </div>
             <div class="msg-bubble assistant-bubble">
               {#if iceSteps.length > 0 || iceReasoning.trim()}
-                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={true} />
+                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={true} onPreviewFile={(filePath) => (previewPath = filePath)} />
               {/if}
               {#if streamingText}
                 <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
@@ -2251,7 +2274,7 @@
         {/if}
         {#if !sending && (iceSteps.length > 0 || iceReasoning.trim())}
           <div class="msg-ice-steps" role="group" aria-label="Ice 执行步骤">
-            <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} />
+            <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} onPreviewFile={(filePath) => (previewPath = filePath)} />
           </div>
         {/if}
         {#if !sending && iceNotice}
@@ -2462,6 +2485,15 @@
     </div>
   {/if}
 </section>
+
+{#if previewPath}
+  <GeneratedFilePreview
+    path={previewPath}
+    spaceId={spaceId}
+    live={sending}
+    onClose={() => (previewPath = '')}
+  />
+{/if}
 
 <style>
   .chat-panel {

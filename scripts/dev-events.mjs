@@ -8,6 +8,21 @@ if (import.meta.hot) {
     badge.style.cssText = 'position:fixed;bottom:5px;left:5px;z-index:2147483647;pointer-events:none;font:700 10px/16px system-ui;color:white;background:#06795e;padding:0 5px;border-radius:4px;letter-spacing:1px';
     document.body.append(badge);
     send('ready');
+    if (location.origin === 'http://127.0.0.1:5373' && '__TAURI_INTERNALS__' in window) {
+      void import('/src/lib/ai-providers.ts').then(({ listAiProviders, saveAiProvider, hasUserConfiguredAi }) => {
+        const id = 'dev-deepseek-local';
+        const marker = 'lo.dev.deepseek.initialized';
+        if (!localStorage.getItem(marker) && !listAiProviders().some(p => p.id === id)) {
+          saveAiProvider({
+            id, label: 'DeepSeek (Dev)', model: 'deepseek-flash', models: ['deepseek-flash', 'deepseek-v4-pro'],
+            apiKey: 'dev-beta-local', baseUrl: location.origin + '/__dev/deepseek/v1',
+            isDefault: !hasUserConfiguredAi()
+          });
+          localStorage.setItem(marker, '1');
+        }
+        if (listAiProviders().some(p => p.id === id && p.enabled)) send('dev-provider');
+      });
+    }
   }, { once: true });
   window.addEventListener('error', event => {
     const file = event.filename?.match(/\/src\/(?:[\w.-]+\/)*([\w.-]+)(?:\?|$)/)?.[1];

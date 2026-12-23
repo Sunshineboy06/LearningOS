@@ -378,6 +378,19 @@ it('keeps failed writes authoritative after a successful read and streams the fo
   expect(await lib.listNotes({ spaceId: space.id })).toHaveLength(0);
 });
 
+it('keeps the final reply when a successful turn repeats a write or deletes an absent file', async () => {
+  const write = { title: '讲义', markdown: '正文' };
+  model(
+    message('', [native('notes__create', write), native('files__delete', { path: '旧文件.pdf' })]),
+    message('', [native('notes__create', write)]),
+    message('已生成讲义。')
+  );
+  const result = await lib.runIceTurn({ context, content: '写讲义并清理旧文件', sessionId: 'benign-reply' });
+  expect(result).toMatchObject({ ok: true, content: '已生成讲义。' });
+  expect(result.error).toBeUndefined();
+  expect(result.steps.map(s => s.status)).toEqual(['done', 'error', 'error']);
+});
+
 it('streams explanations immediately after a rejected write', async () => {
   model(message('', [native('exam__create_plan', { title: '期末' })]), message('请提供考试日期和课程。'));
   const deltas: string[] = [];
@@ -451,7 +464,7 @@ it('exposes full sandbox CRUD for courses, lessons, notes, flashcards, exams, re
 
   const note = await call('notes.create', { spaceId, title: '欧拉公式', markdown: 'V-E+F=2' });
   const noteId = (note as { data: { id: string } }).data.id;
-  expect(await call('notes.update', { spaceId, noteId, markdown: 'V - E + F = 2', title: '欧拉公式（修）' }))
+  expect(await call('notes.update', { spaceId, noteId, markdown: 'V - E + F = 2', title: '欧拉公式（修）', overwrite: true }))
     .toMatchObject({ ok: true, data: { title: '欧拉公式（修）' } });
   expect(await call('notes.delete', { spaceId, noteId })).toMatchObject({ ok: true });
   expect((await lib.listNotes({ spaceId })).some(item => item.id === noteId)).toBe(false);

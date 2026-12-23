@@ -72,6 +72,14 @@ export async function generateExamSheet(
   return (await import('./exam-plans-store')).generateExamSheet(planId, kind, opts);
 }
 
+export async function saveOutlineMarkdown(
+  planId: string,
+  markdown: string,
+  opts: { targetSpaceId?: string } = {}
+): Promise<ExamSheet> {
+  return (await import('./exam-plans-store')).saveOutlineMarkdown(planId, markdown, opts);
+}
+
 export async function listExamSheets(planId: string): Promise<ExamSheet[]> {
   return (await import('./exam-plans-store')).listExamSheets(planId);
 }

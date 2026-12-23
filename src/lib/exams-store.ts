@@ -782,14 +782,130 @@ export async function generateSpaceQuestions(
   };
 }
 
+export interface AddWrongQuestionInput {
+  spaceId: string;
+  questionId?: string;
+  articleId?: string;
+  knowledgePointId?: string;
+  type?: BankQuestionType;
+  prompt: string;
+  options?: string[];
+  answer: string;
+  explanation?: string;
+  difficulty?: 1 | 2 | 3 | 4 | 5;
+  tags?: string[];
+  wrongAnswer?: string;
+  errorReason?: string;
+  note?: string;
+}
+
+/** Directly saves an organized mistake into the course wrong book (creating its bank question if needed). */
+export async function addWrongQuestion(input: AddWrongQuestionInput): Promise<{ question: BankQuestion; wrong: WrongQuestion; created: boolean }> {
+  const spaceId = input.spaceId.trim();
+  if (!spaceId) throw new Error('需要指定课程');
+  const prompt = input.prompt.trim();
+  if (!prompt) throw new Error('错题题干不能为空');
+  const now = Date.now();
+  let question = input.questionId ? await db.questionBank.get(input.questionId) : undefined;
+  if (input.questionId && (!question || question.deletedAt !== undefined)) throw new Error('找不到这道题');
+  if (question && question.spaceId !== spaceId) throw new Error('题目不属于该课程');
+  if (!question) {
+    const answer = (input.answer ?? '').trim();
+    if (!answer) throw new Error('错题答案不能为空');
+    const type = input.type ?? 'short_answer';
+    if (!VALID_QUESTION_TYPES.has(type)) throw new Error(`不支持的题型：${String(type)}`);
+    const options = type === 'choice' ? (input.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined;
+    if (type === 'choice' && (!options || options.length < 2)) throw new Error('单选题至少需要 2 个选项');
+    question = {
+      id: crypto.randomUUID(),
+      spaceId,
+      ...(input.articleId ? { articleId: input.articleId } : {}),
+      ...(input.knowledgePointId ? { knowledgePointId: input.knowledgePointId } : {}),
+      type,
+      prompt,
+      ...(options ? { options } : {}),
+      answer,
+      ...(input.explanation?.trim() ? { explanation: input.explanation.trim() } : {}),
+      difficulty: clampDifficulty(input.difficulty),
+      ...(input.tags?.length ? { tags: input.tags.map((t) => t.trim()).filter(Boolean) } : {}),
+      sourceType: 'manual',
+      createdAt: now,
+      updatedAt: now
+    };
+  }
+  const existing = (await db.wrongQuestions.where('questionId').equals(question.id).toArray())
+    .find((w) => w.deletedAt === undefined);
+  const wrong: WrongQuestion = existing
+    ? {
+        ...existing,
+        questionSnapshot: question,
+        lastWrongAnswer: input.wrongAnswer ?? existing.lastWrongAnswer ?? '',
+        correctAnswer: question.answer,
+        ...(input.errorReason !== undefined ? { errorReason: input.errorReason } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        wrongCount: Math.max(1, existing.wrongCount),
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        nextReviewAt: now + DAY_MS,
+        updatedAt: now
+      }
+    : {
+        id: crypto.randomUUID(),
+        spaceId,
+        questionId: question.id,
+        ...(question.knowledgePointId ? { knowledgePointId: question.knowledgePointId } : {}),
+        questionSnapshot: question,
+        lastWrongAnswer: input.wrongAnswer ?? '',
+        correctAnswer: question.answer,
+        ...(input.errorReason ? { errorReason: input.errorReason } : {}),
+        ...(input.note ? { note: input.note } : {}),
+        wrongCount: 1,
+        consecutiveCorrect: 0,
+        status: 'open',
+        lastAttemptAt: now,
+        nextReviewAt: now + DAY_MS,
+        createdAt: now,
+        updatedAt: now
+      };
+  await db.transaction('rw', [db.questionBank, db.wrongQuestions, db.timelineEvents], async () => {
+    if (!await db.questionBank.get(question!.id)) await db.questionBank.add(question!);
+    await db.wrongQuestions.put(wrong);
+    await db.timelineEvents.add({
+      id: crypto.randomUUID(), type: 'wrong_question_added', spaceId,
+      title: `错题：${prompt.slice(0, 60)}`, entityId: wrong.id, createdAt: now
+    }).catch(() => {});
+  });
+  examsChanged.emit();
+  return { question, wrong, created: !existing };
+}
+
 export async function listWrongQuestions(
-  spaceId: string,
+  spaceId?: string,
   status?: WrongQuestionStatus
 ): Promise<WrongQuestion[]> {
-  const rows = await db.wrongQuestions.where('spaceId').equals(spaceId).toArray();
+  const rows = spaceId
+    ? await db.wrongQuestions.where('spaceId').equals(spaceId).toArray()
+    : await db.wrongQuestions.toArray();
   return rows
-    .filter((w) => w.deletedAt === undefined && (!status || w.status === status))
+    .filter((w) => w.deletedAt === undefined && (!spaceId || w.spaceId === spaceId) && (!status || w.status === status))
     .sort((a, b) => b.lastAttemptAt - a.lastAttemptAt);
+}
+
+export async function deleteWrongQuestion(id: string): Promise<boolean> {
+  const existing = await db.wrongQuestions.get(id);
+  if (!existing || existing.deletedAt !== undefined) return false;
+  const now = Date.now();
+  await db.transaction('rw', [db.wrongQuestions, db.trashItems], async () => {
+    await db.wrongQuestions.put({ ...existing, deletedAt: now, updatedAt: now });
+    await db.trashItems.put({
+      id: `wrong:${existing.id}`, entityType: 'wrong_question', entityId: existing.id,
+      title: existing.questionSnapshot?.prompt?.slice(0, 60) ?? '错题', spaceId: existing.spaceId,
+      snapshot: existing, deletedAt: now, expiresAt: now + TRASH_TTL_MS
+    });
+  });
+  examsChanged.emit();
+  return true;
 }
 
 export async function resolveWrongQuestion(id: string): Promise<WrongQuestion | undefined> {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { ensureSampleArticle, listArticles, createSpace, importFile, importText } from '../lib';
+import { ensureSampleArticle, listArticles, createSpace, importFile, importReadableHtml, importText } from '../lib';
 import { getReadRatioV2 } from '../components/reader/materialText';
 import ReaderView from './ReaderView.svelte';
 
@@ -95,6 +95,43 @@ describe('ReaderView new-user reading flow', () => {
     expect(localStorage.getItem('lo.reader.sampleHintDismissed')).toBe('1');
   });
 
+  it('shows reader tabs, switches and closes them, and reports loaded article info', async () => {
+    await ensureSampleArticle();
+    const list = await listArticles();
+    const sample = list.find((item) => item.kind === 'sample')!;
+    const onSelectReaderTab = vi.fn();
+    const onCloseReaderTab = vi.fn();
+    const onArticleInfo = vi.fn();
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: sample.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn(),
+        readerTabs: [
+          { id: sample.id, title: '示例文章', origin: { label: '阅读', hash: '/reading' }, direct: false, updatedAt: 1 },
+          { id: 'other-article', title: '另一篇资料', origin: { label: '阅读', hash: '/reading' }, direct: false, updatedAt: 2 }
+        ],
+        activeReaderTabId: sample.id,
+        onSelectReaderTab,
+        onCloseReaderTab,
+        onArticleInfo
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.reader-tabbar')).not.toBeNull(), { timeout: 8000 });
+    await vi.waitFor(() => expect(onArticleInfo).toHaveBeenCalledWith({ id: sample.id, title: sample.title }), { timeout: 8000 });
+    expect(document.querySelector('.reader-tab.is-active')?.textContent).toContain('示例文章');
+    const other = Array.from(document.querySelectorAll<HTMLButtonElement>('.reader-tab-main'))
+      .find((button) => button.textContent?.includes('另一篇资料'))!;
+    other.click();
+    flushSync();
+    expect(onSelectReaderTab).toHaveBeenCalledWith('other-article');
+    document.querySelectorAll<HTMLButtonElement>('.reader-tab-close')[1].click();
+    flushSync();
+    expect(onCloseReaderTab).toHaveBeenCalledWith('other-article');
+  });
+
   it('does not count the first screen as read before scrolling, then records progress after a scroll', async () => {
     Object.defineProperty(document.documentElement, 'scrollHeight', {
       configurable: true,
@@ -144,14 +181,12 @@ describe('ReaderView new-user reading flow', () => {
       name: `公式课程${Math.random().toString(36).slice(2, 6)}`,
       category: 'math'
     });
-    const md = [
-      '# 公式讲义',
-      '',
+    const text = [
       '牛顿-莱布尼茨公式：$\\int_a^b f(x)dx = F(b)-F(a)$。',
       '',
       '$$P(B\\mid A)=\\frac{P(AB)}{P(A)}$$'
     ].join('\n');
-    const article = await importFile(new File([md], '公式讲义.md', { type: 'text/markdown' }), {
+    const article = await importText(text, '公式讲义', {
       spaceId: space.id,
       sourceType: 'notes'
     });
@@ -197,5 +232,45 @@ describe('ReaderView new-user reading flow', () => {
     expect(document.querySelector('button[aria-label="一键开启译文"]')).not.toBeNull();
     expect(document.querySelector('.pane-bilingual')).toBeNull();
     expect(document.querySelector('.block-p.is-dropcap')).not.toBeNull();
+  });
+
+  it('renders HTML articles with block indices matching the stored blocks and keeps them after source toggling', async () => {
+    const article = await importReadableHtml(
+      '<article><h1>网页标题</h1><p>First <strong>bold</strong> words.</p><ul><li>One</li><li>Two</li></ul></article>',
+      '网页文章'
+    );
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.html-body')).not.toBeNull(), { timeout: 8000 });
+    const blockNodes = () => Array.from(document.querySelectorAll<HTMLElement>('.html-body [data-block-index]'));
+    expect(blockNodes().map((node) => Number(node.dataset.blockIndex))).toEqual(
+      article.blocks.map((_, index) => index)
+    );
+    expect(blockNodes().map((node) => node.textContent?.replace(/\s+/g, ' ').trim())).toEqual(
+      article.blocks.map((block) => block.text.replace(/\s+/g, ' ').trim())
+    );
+    expect(document.querySelector('.html-body')?.tagName).toBe('ARTICLE');
+
+    const sourceButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('查看网页源码')
+    )!;
+    sourceButton.click();
+    flushSync();
+    expect(document.querySelector('.doc-source')).not.toBeNull();
+    expect(document.querySelector('.html-body')).toBeNull();
+    const backButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('返回网页阅读')
+    )!;
+    backButton.click();
+    flushSync();
+    expect(document.querySelector('.doc-source')).toBeNull();
+    expect(blockNodes()).toHaveLength(article.blocks.length);
   });
 });

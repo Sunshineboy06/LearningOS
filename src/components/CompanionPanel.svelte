@@ -29,6 +29,7 @@
     saveAnswerToNotes,
     sendChatMessageStream,
     setAnswerNotUnderstood,
+    shouldOfferDiagramInteraction,
     withdrawChatMessage,
     type AiContextHint,
     type ChatAttachment,
@@ -67,6 +68,8 @@
   import IceGenerationProgress from './ice/progress/IceGenerationProgress.svelte';
   import { liveGenerationPhase } from './ice/progress/iceProgress';
   import IceStepTrail from './ice/chat/IceStepTrail.svelte';
+  import GeneratedFilePreview from './chat/GeneratedFilePreview.svelte';
+  import ArtifactReview from './chat/ArtifactReview.svelte';
   import IceToolSteps from './ice/chat/IceToolSteps.svelte';
   import IceCopyButton from './ice/chat/IceCopyButton.svelte';
   import IceUsageLine from './ice/chat/IceUsageLine.svelte';
@@ -254,6 +257,7 @@
     )
   );
   let workspaceFiles = $state<IceWorkspaceFile[]>([]);
+  let previewPath = $state('');
   let workspaceOpen = $state(false);
   let workspaceNotice = $state('');
   let workspaceBusy = $state(false);
@@ -293,6 +297,12 @@
     recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
   );
   let liveDoneResults = $derived(doneResults(toolEvents));
+  let lastAssistantIndex = $derived.by(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === 'assistant') return i;
+    }
+    return -1;
+  });
   let liveHasRunningStep = $derived(
     iceSteps.some((step) => step.status === 'running') ||
       toolEvents.some((event) => isToolEvent(event) && event.state === 'running')
@@ -1183,8 +1193,15 @@
     };
     const handleIceEvent = (event: IceStreamEvent) => {
       if (!isCurrent()) return;
+      if (event.type === 'step_progress') {
+        iceSteps = iceSteps.map((step) => step.id === event.id
+          ? { ...step, progress: { ...step.progress, ...event.progress } }
+          : step);
+        return;
+      }
       if (event.type === 'step') {
         iceSteps = mergeIceStep(iceSteps, event.step);
+        if (event.step.status !== 'running' && workspaceOpen) void refreshWorkspaceFiles();
         scheduleScrollDown();
         if (!terminalLocked()) {
           avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
@@ -1821,7 +1838,7 @@
         onAsk={(question) => void send(question)}
       />
     {/if}
-    {#each messages as msg (msg.id)}
+    {#each messages as msg, idx (msg.id)}
       {#if msg.role === 'user'}
         <div class="msg-wrap is-user">
           <div class="msg is-user">
@@ -1836,8 +1853,8 @@
                     <button
                       type="button"
                       class="v-chip file-chip"
-                      title={`下载 ${file.name ?? file.workspacePath}`}
-                      onclick={() => void downloadWorkspaceFile(file.workspacePath!)}
+                      title={`预览 ${file.name ?? file.workspacePath}`}
+                      onclick={() => (previewPath = file.workspacePath!)}
                     ><Icon name="folder" size={11} />{file.name ?? file.workspacePath}</button>
                   {:else}
                     <span class="v-chip file-chip"><Icon name="folder" size={11} />{file.name ?? '文件'}</span>
@@ -1867,7 +1884,29 @@
             </div>
           {:else}
           {@const result = splitSuggestions(msg.content)}
+          {@const priorUser = idx > 0 ? [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user') : undefined}
+          {@const offerDiagram = idx === messages.length - 1 && !sending && Boolean(priorUser) && shouldOfferDiagramInteraction(priorUser?.content ?? '', msg.content)}
           <div class="assistant-content" data-message-id={msg.id}><div class="font-talk"><SafeMarkdown source={result.body} compact={true} diagrams={true} /></div></div>
+          <ArtifactReview
+            request={priorUser?.content ?? ''}
+            reply={msg.content}
+            steps={idx === lastAssistantIndex && messages[messages.length - 1]?.role === 'assistant' ? iceSteps : []}
+            model={msg.model ?? ''}
+            busy={sending || withdrawing}
+            onOpenFile={(path) => (previewPath = path)}
+            onContinue={(prompt) => void send(prompt)}
+          />
+          {#if offerDiagram}
+            <div class="suggestions">
+              <button
+                type="button"
+                class="btn btn-sm diagram-offer"
+                onclick={() => void send('请用一张可交互的 lo-diagram 图把刚才的关键关系画出来，并说明看图要点。')}
+              >
+                <Icon name="sparkles" size={13} />让 Ice 画一张可交互动图
+              </button>
+            </div>
+          {/if}
           {#if msg.examSheetId || studyResultsOf(msg).length}
             <StudyResultCards
               results={studyResultsOf(msg)}
@@ -1973,7 +2012,7 @@
           >
             {#snippet children()}
               {#if iceSteps.length > 0 || iceReasoning.trim()}
-                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={sending} />
+                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={sending} onPreviewFile={(filePath) => (previewPath = filePath)} />
               {/if}
               {#if toolEvents.length > 0}
                 <IceToolSteps events={toolEvents} running={sending} />
@@ -1985,7 +2024,7 @@
     {/if}
     {#if !sending && (iceSteps.length > 0 || iceReasoning.trim())}
       <div class="msg" role="group" aria-label="Ice 执行步骤">
-        <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} />
+        <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} onPreviewFile={(filePath) => (previewPath = filePath)} />
       </div>
     {/if}
     {#if !sending && toolEvents.length > 0}
@@ -2083,8 +2122,9 @@
         <ul class="workspace-list">
           {#each workspaceFiles as file (file.path)}
             <li class="workspace-item">
-              <span class="workspace-name" title={file.path}>{file.path}</span>
+              <button type="button" class="workspace-name is-link" title={`预览 ${file.path}`} onclick={() => (previewPath = file.path)}>{file.path}</button>
               <span class="workspace-size">{formatFileSize(file.size)}</span>
+              <button type="button" class="workspace-btn is-primary" onclick={() => (previewPath = file.path)}>打开</button>
               <button type="button" class="workspace-btn" onclick={() => void downloadWorkspaceFile(file.path)}>下载</button>
               <button type="button" class="workspace-btn is-danger" disabled={workspaceBusy} onclick={() => void removeWorkspaceFile(file.path)}>删除</button>
             </li>
@@ -2096,6 +2136,17 @@
 
   {#if contextLabel}
     <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} /><span class="ctx-text">AI 会参考：{contextLabel}</span></p>
+  {/if}
+
+  {#if previewPath}
+    <GeneratedFilePreview
+      path={previewPath}
+      spaceId={spaceId}
+      live={sending}
+      onClose={() => (previewPath = '')}
+      onSaved={() => { if (workspaceOpen) void refreshWorkspaceFiles(); }}
+      onWorkspaceChange={() => void refreshWorkspaceFiles()}
+    />
   {/if}
 
   {#if draftStash}

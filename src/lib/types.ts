@@ -21,7 +21,8 @@ export type ArticleKind =
   | 'pptx'
   | 'xlsx'
   | 'csv'
-  | 'markdown';
+  | 'markdown'
+  | 'html';
 
 export type MaterialSourceType = 'textbook' | 'slides' | 'notes' | 'exercise' | 'article' | 'other';
 
@@ -65,6 +66,10 @@ export interface Article {
   builtIn?: boolean;
   /** Preserved Markdown source for markdown/converted documents. */
   rawMarkdown?: string;
+  /** Sanitized HTML source for web/html documents rendered by the native HTML reader. */
+  rawHtml?: string;
+  /** Last time the article was opened in the reader (epoch ms). */
+  lastOpenedAt?: number;
   /** Soft-delete timestamp (epoch ms) when moved to the trash bin. */
   deletedAt?: number;
   /** Source article id when this material is a page-aligned translated copy (zero-copy blob fallback). */
@@ -92,6 +97,8 @@ export type NewArticle = Pick<Article, 'title' | 'kind' | 'blocks'> & Partial<Pi
       | 'hasBlob'
       | 'builtIn'
       | 'rawMarkdown'
+      | 'rawHtml'
+      | 'lastOpenedAt'
       | 'deletedAt'
       | 'sourceArticleId'
       | 'translationDirection'
@@ -794,6 +801,7 @@ export interface StudyEvidenceRef {
 
 export type StudyResult =
   | { kind: 'note' | 'card' | 'outline'; id: string; label: string }
+  | { kind: 'article' | 'wrong'; id: string; label: string; spaceId?: string }
   | { kind: 'practice'; planId: string; questionIds: string[]; label: string }
   | { kind: 'evidence'; count: number; label: string; refs?: StudyEvidenceRef[] }
   | {
@@ -1264,6 +1272,7 @@ export type TimelineEventType =
   | 'document_converted'
   | 'lesson_created'
   | 'lesson_organized'
+  | 'wrong_question_added'
   | 'inquiry_resolved'
   | 'note_confirmed'
   | 'exam_plan_created'
@@ -2926,17 +2935,20 @@ export type IceUiHandler = (effect: IceUiEffect, signal?: AbortSignal) => Promis
 export interface IceToolError { ok: false; code: string; message: string; recoverable: boolean; suggestions: string[]; }
 export type IceToolResult<T = unknown> = IceToolError | { ok: true; data: T; summary?: string; effects?: IceUiEffect[]; undoToken?: string; };
 export interface IceToolCall { id?: string; name: string; args: Record<string, unknown>; }
+export interface IceToolProgress { label?: string; current?: number; total?: number; }
 export interface IceToolStep {
-  id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number; args?: Record<string, unknown>;
+  id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number; args?: Record<string, unknown>; progress?: IceToolProgress;
 }
 export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; firstOutputMs?: number; generationMs?: number; inputTokens?: number; outputTokens?: number; }
 export interface IceTurnResult { ok: boolean; content: string; steps: IceToolStep[]; metrics: IceTurnMetrics; error?: IceToolError; }
-export type IceStreamEvent = { type: 'thinking'; } | { type: 'reasoning'; delta: string; } | { type: 'delta'; delta: string; } | { type: 'replace'; text: string; } | { type: 'step'; step: IceToolStep; }
+export type IceStreamEvent = { type: 'thinking'; } | { type: 'reasoning'; delta: string; } | { type: 'delta'; delta: string; } | { type: 'replace'; text: string; } | { type: 'step'; step: IceToolStep; } | { type: 'step_progress'; id: string; progress: IceToolProgress; }
   | { type: 'done'; result: IceTurnResult; } | { type: 'error' | 'cancelled'; error: IceToolError; };
 export type IceConversationEvent = IceStreamEvent;
 export interface IceExecutionOptions {
   context?: IcePageContext; mode?: IceMode; sessionId?: string; signal?: AbortSignal; onEvent?: (event: IceStreamEvent) => void;
   ui?: IceUiHandler; allowedSpaceIds?: string[];
+  /** Internal: current tool step progress callback, set by IceRuntime.dispatch. */
+  onProgress?: (progress: IceToolProgress) => void;
   /** Snapshot from an explicit user selection in the controlled browser, never from model arguments. */
   webExcerpt?: { sessionId: string; spaceId: string; title: string; text: string; source: string; };
 }

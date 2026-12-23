@@ -1,6 +1,7 @@
 import { examsChanged } from './events';
 
 export type {
+  AddWrongQuestionInput,
   CreateQuestionInput,
   GenerateSpaceQuestionsOptions,
   GenerateSpaceQuestionsResult,
@@ -32,8 +33,14 @@ export const deleteQuestion: Store['deleteQuestion'] = async (...args) =>
 export const generateSpaceQuestions: Store['generateSpaceQuestions'] = async (...args) =>
   (await load()).generateSpaceQuestions(...args);
 
+export const addWrongQuestion: Store['addWrongQuestion'] = async (...args) =>
+  (await load()).addWrongQuestion(...args);
+
 export const listWrongQuestions: Store['listWrongQuestions'] = async (...args) =>
   (await load()).listWrongQuestions(...args);
+
+export const deleteWrongQuestion: Store['deleteWrongQuestion'] = async (...args) =>
+  (await load()).deleteWrongQuestion(...args);
 
 export const resolveWrongQuestion: Store['resolveWrongQuestion'] = async (...args) =>
   (await load()).resolveWrongQuestion(...args);

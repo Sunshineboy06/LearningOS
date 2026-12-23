@@ -66,6 +66,7 @@
 
   const KIND_LABELS: Record<ArticleKind, string> = {
     web: '网页',
+    html: '网页',
     pdf: 'PDF',
     text: '文本',
     sample: '示例',

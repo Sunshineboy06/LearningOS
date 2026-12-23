@@ -39,6 +39,10 @@
     type CustomShelfFolder,
     type ShelfFolderState
   } from './shelfFolders';
+  import {
+    orderReadingHomeItems,
+    type ReadingHomeFolderItem
+  } from './readingHomeOrder';
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
@@ -67,6 +71,7 @@
 
   const KIND_LABELS: Record<ArticleKind, string> = {
     web: '网页',
+    html: '网页',
     pdf: 'PDF',
     text: '文本',
     sample: '示例',
@@ -187,9 +192,52 @@
     return map;
   });
 
-  let unfiledArticles = $derived(
-    otherArticles.filter((article) => customFolderForArticle(article, folderState) === null)
+  let rootItems = $derived(orderReadingHomeItems(articles, spaces, folderState));
+  let rootFolders = $derived.by((): ReadingHomeFolderItem[] => {
+    const folders = rootItems.filter(
+      (item): item is ReadingHomeFolderItem => item.kind === 'folder'
+    );
+    const seen = new Set(folders.map((folder) => folder.id));
+    if (!seen.has(ENGLISH_FOLDER_ID)) {
+      folders.push({
+        kind: 'folder',
+        id: ENGLISH_FOLDER_ID,
+        folderKind: 'english',
+        title: '英语资料',
+        count: 0,
+        updatedAt: 0,
+        articles: []
+      });
+      seen.add(ENGLISH_FOLDER_ID);
+    }
+    for (const folder of folderState.folders) {
+      if (seen.has(folder.id)) continue;
+      folders.push({
+        kind: 'folder',
+        id: folder.id,
+        folderKind: 'custom',
+        title: folder.name,
+        count: 0,
+        updatedAt: folder.createdAt,
+        articles: []
+      });
+    }
+    const rank: Record<ReadingHomeFolderItem['folderKind'], number> = {
+      course: 0,
+      english: 1,
+      custom: 2
+    };
+    return folders.sort(
+      (a, b) =>
+        rank[a.folderKind] - rank[b.folderKind] ||
+        b.updatedAt - a.updatedAt ||
+        a.title.localeCompare(b.title, 'zh-Hans-CN')
+    );
+  });
+  let rootLooseArticles = $derived(
+    rootItems.flatMap((item) => (item.kind === 'article' ? [item.article] : []))
   );
+  let unfiledArticles = $derived(rootLooseArticles);
 
   let activeCustomFolder = $derived<ShelfFolderState['folders'][number] | null>(
     folderState.folders.find((folder) => folder.id === activeFolder) ?? null
@@ -245,10 +293,6 @@
     const pool = folderViewOpen ? currentArticles : articles;
     return pool.filter(matchesQuery);
   });
-  let displayedArticles = $derived(
-    searching ? searchResults : folderViewOpen ? currentArticles : unfiledArticles
-  );
-
   let continueCount = $derived(
     continueArticle
       ? displayCountFromBlocks(continueArticle.wordCount, continueArticle.blocks)
@@ -270,11 +314,16 @@
     return customFolderForArticle(article, folderState)?.name ?? '未分类';
   }
 
-  function folderCount(folderId: string): number {
-    const course = courseFolders.find((folder) => folder.id === folderId);
-    if (course) return course.count;
-    if (folderId === ENGLISH_FOLDER_ID) return englishArticles.length;
-    return customArticlesByFolder.get(folderId)?.length ?? 0;
+  function folderKindLabel(kind: ReadingHomeFolderItem['folderKind']): string {
+    if (kind === 'course') return '课程资料';
+    if (kind === 'english') return '英语精读';
+    return '自定义文件夹';
+  }
+
+  function folderIcon(kind: ReadingHomeFolderItem['folderKind']): 'spaces' | 'english' | 'folder' {
+    if (kind === 'course') return 'spaces';
+    if (kind === 'english') return 'english';
+    return 'folder';
   }
 
   function excerptOf(article: Article): string {
@@ -633,7 +682,7 @@
     <div class="shelf-title-wrap">
       <h2>我的书架</h2>
       <p class="shelf-sub">
-        每门课程的课程资料会自动归入各自课程的文件夹；英语资料集中在一个文件夹；其他资料先直接展示，分到自定义文件夹后也会收进文件夹。
+        课程资料、英语资料和自定义文件夹都在这里；课程与非空文件夹优先，其余资料按最近打开排序，搜索会覆盖整个书架。
       </p>
     </div>
     <div class="shelf-tools">
@@ -643,7 +692,7 @@
           id="reading-shelf-search"
           class="field-input shelf-search"
           type="search"
-          placeholder="搜索标题或来源"
+          placeholder="搜索全部书架资料"
           bind:value={query}
         />
         <button type="button" class="btn btn-sm" onclick={startCreateFolder}>
@@ -761,49 +810,6 @@
           </div>
         </div>
       {/if}
-    {:else if !searching}
-      <div class="folder-grid" aria-label="书架文件夹">
-        {#each courseFolders as folder (folder.id)}
-          <button
-            type="button"
-            class="folder-card"
-            data-folder={folder.id}
-            onclick={() => openFolder(folder.id)}
-          >
-            <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
-            <span class="folder-copy">
-              <strong>{folder.name}</strong>
-              <small>{folder.count} 份 · 课程资料</small>
-            </span>
-          </button>
-        {/each}
-        <button
-          type="button"
-          class="folder-card"
-          data-folder={ENGLISH_FOLDER_ID}
-          onclick={() => openFolder(ENGLISH_FOLDER_ID)}
-        >
-          <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
-          <span class="folder-copy">
-            <strong>英语资料</strong>
-            <small>{englishArticles.length} 份 · 英语精读与学习材料</small>
-          </span>
-        </button>
-        {#each folderState.folders as folder (folder.id)}
-          <button
-            type="button"
-            class="folder-card"
-            data-folder={folder.id}
-            onclick={() => openFolder(folder.id)}
-          >
-            <span class="folder-icon" aria-hidden="true"><Icon name="folder" size={22} /></span>
-            <span class="folder-copy">
-              <strong>{folder.name}</strong>
-              <small>{folderCount(folder.id)} 份 · 自定义文件夹</small>
-            </span>
-          </button>
-        {/each}
-      </div>
     {/if}
 
     {#if continueArticle && !searching}
@@ -846,18 +852,20 @@
 
     <div class="list-head">
       {#if searching}
-        <h3>搜索结果 · {displayedArticles.length} 份</h3>
+        <h3>搜索结果 · {searchResults.length} 份</h3>
         <button type="button" class="sub-link" onclick={() => (query = '')}>清除搜索</button>
       {:else if folderViewOpen}
-        <h3>{activeFolderName} · {displayedArticles.length} 份</h3>
+        <h3>{activeFolderName} · {currentArticles.length} 份</h3>
       {:else}
-        <h3>未分类资料 · {unfiledArticles.length} 份</h3>
-        <span class="list-note">已分类的资料会收进上方文件夹</span>
+        <h3>书架总览 · {articles.length} 份</h3>
+        <span class="list-note">
+          {rootFolders.length} 个文件夹 · {rootLooseArticles.length} 份未分类
+        </span>
       {/if}
     </div>
 
-    {#if displayedArticles.length === 0}
-      {#if searching}
+    {#if searching}
+      {#if searchResults.length === 0}
         <div class="empty-state tile-card">
           <p class="empty-title">没有找到匹配的资料</p>
           <p class="empty-desc">试试更换关键词，或清除搜索查看全部资料。</p>
@@ -865,7 +873,15 @@
             <button type="button" class="btn" onclick={() => (query = '')}>清除搜索</button>
           </div>
         </div>
-      {:else if folderViewOpen}
+      {:else}
+        <div class="shelf">
+          {#each searchResults as article (article.id)}
+            {@render articleCard(article)}
+          {/each}
+        </div>
+      {/if}
+    {:else if folderViewOpen}
+      {#if currentArticles.length === 0}
         <div class="empty-state tile-card">
           <p class="empty-title">
             {#if activeCourseFolder}
@@ -894,16 +910,34 @@
           </div>
         </div>
       {:else}
-        <div class="empty-state tile-card">
-          <p class="empty-title">未分类资料为空</p>
-          <p class="empty-desc">
-            其他资料都已经收进文件夹了；以后导入的新资料会先出现在这里，再按需归入自定义文件夹。
-          </p>
+        <div class="shelf">
+          {#each currentArticles as article (article.id)}
+            {@render articleCard(article)}
+          {/each}
         </div>
       {/if}
     {:else}
-      <div class="shelf">
-        {#each displayedArticles as article (article.id)}
+      <div class="shelf shelf-root">
+        {#each rootFolders as folder (folder.id)}
+          <button
+            type="button"
+            class="folder-card"
+            data-folder={folder.id}
+            title={`${folder.title} · ${folder.count} 份资料`}
+            onclick={() => openFolder(folder.id)}
+          >
+            <span class="folder-art" aria-hidden="true">
+              <span class="folder-icon"><Icon name={folderIcon(folder.folderKind)} size={22} /></span>
+              <span class="folder-sheet back"></span>
+              <span class="folder-sheet front"></span>
+            </span>
+            <span class="folder-copy">
+              <strong>{folder.title}</strong>
+              <small>{folder.count} 份 · {folderKindLabel(folder.folderKind)}</small>
+            </span>
+          </button>
+        {/each}
+        {#each rootLooseArticles as article (article.id)}
           {@render articleCard(article)}
         {/each}
       </div>
@@ -962,14 +996,16 @@
 
   .shelf-tools {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     min-width: 0;
   }
 
   .shelf-search {
-    width: min(220px, 100%);
+    width: min(168px, 100%);
   }
 
   .folder-form {
@@ -993,63 +1029,100 @@
     color: var(--ink-3);
   }
 
-  .folder-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
-    gap: 12px;
+  .folder-art {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: var(--radius-card, 11px);
+    background:
+      linear-gradient(160deg, color-mix(in srgb, var(--green-700) 14%, var(--paper-2)), var(--paper-2));
+    border: 1px solid color-mix(in srgb, var(--green-700) 20%, var(--rule));
+    box-shadow: var(--shadow-soft);
+    transition: transform 0.24s var(--ease-out-spring), box-shadow 0.24s var(--ease-out-spring);
+  }
+
+  .folder-card:hover .folder-art {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-float);
   }
 
   .folder-card {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     min-width: 0;
-    padding: 12px 14px;
-    border: 1px solid var(--rule);
-    border-radius: 12px;
-    background: var(--card);
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--ink);
     text-align: left;
     cursor: pointer;
-    box-shadow: var(--shadow-soft);
-    transition:
-      border-color var(--duration-fast) ease,
-      transform var(--duration-fast) ease,
-      box-shadow var(--duration-fast) ease;
-  }
-
-  .folder-card:hover {
-    border-color: var(--green-700);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-float);
   }
 
   .folder-card:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 3px;
+    border-radius: var(--radius-card, 11px);
   }
 
   .folder-icon {
-    width: 40px;
-    height: 40px;
-    flex: none;
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    width: 42px;
+    height: 42px;
     display: grid;
     place-items: center;
-    border-radius: 10px;
-    background: var(--green-wash);
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--green-700) 14%, var(--paper));
     color: var(--green-700);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  }
+
+  .folder-sheet {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 22px;
+    height: 52px;
+    border-radius: 8px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.07);
+  }
+
+  .folder-sheet.back {
+    transform: translateY(-8px) rotate(-2.2deg);
+    opacity: 0.55;
+  }
+
+  .folder-sheet.front {
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 12px,
+        color-mix(in srgb, var(--green-700) 16%, transparent) 12px,
+        color-mix(in srgb, var(--green-700) 16%, transparent) 13px
+      ),
+      var(--paper);
   }
 
   .folder-copy {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
+    padding: 8px 2px 0;
   }
 
   .folder-copy strong {
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1226,8 +1299,9 @@
 
   .shelf {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
+    gap: 18px 12px;
+    align-items: start;
   }
 
   .book {
@@ -1487,13 +1561,19 @@
       font-size: 19px;
     }
 
-    .folder-grid {
-      grid-template-columns: 1fr;
+    .shelf-tools {
+      flex: 1 1 100%;
+      justify-content: flex-start;
+    }
+
+    .shelf-search {
+      flex: 1 1 160px;
+      width: auto;
     }
 
     .shelf {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
+      gap: 14px 12px;
     }
 
     .book-del {
@@ -1512,8 +1592,8 @@
   @media (prefers-reduced-motion: reduce) {
     .cover,
     .book:hover .cover,
-    .folder-card,
-    .folder-card:hover {
+    .folder-art,
+    .folder-card:hover .folder-art {
       transition: none;
       transform: none;
     }

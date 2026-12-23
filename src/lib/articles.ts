@@ -47,6 +47,8 @@ export type ArticleMetaPatch = Partial<
     | 'translationDirection'
     | 'alignedPages'
     | 'rawMarkdown'
+    | 'rawHtml'
+    | 'lastOpenedAt'
   >
 > & {
   blocks?: Block[];
@@ -208,6 +210,8 @@ export async function updateArticleMeta(
         ? { alignedPages: patch.alignedPages.map((record) => ({ ...record })) }
         : {}),
       ...(patch.rawMarkdown !== undefined ? { rawMarkdown: patch.rawMarkdown } : {}),
+      ...(patch.rawHtml !== undefined ? { rawHtml: patch.rawHtml } : {}),
+      ...(patch.lastOpenedAt !== undefined ? { lastOpenedAt: patch.lastOpenedAt } : {}),
       updatedAt: now
     };
     await db.articleSummaries.put(next);

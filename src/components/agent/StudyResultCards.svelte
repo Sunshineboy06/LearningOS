@@ -47,7 +47,7 @@
     onAskExcerpt
   }: Props = $props();
 
-  type CardKind = 'note' | 'card' | 'outline' | 'practice' | 'coach_handoff' | 'study_task' | 'web_excerpt';
+  type CardKind = 'note' | 'card' | 'outline' | 'article' | 'wrong' | 'practice' | 'coach_handoff' | 'study_task' | 'web_excerpt';
 
   interface ResultCard {
     key: string;
@@ -68,6 +68,8 @@
     note: '笔记',
     card: '闪卡',
     outline: '考点梳理',
+    article: '资料',
+    wrong: '错题',
     practice: '题组',
     coach_handoff: '英语精读',
     study_task: '学习任务',
@@ -78,6 +80,8 @@
     note: '打开笔记',
     card: '打开闪卡',
     outline: '查看这版考点梳理',
+    article: '打开资料',
+    wrong: '打开错题本',
     practice: '开始练习',
     coach_handoff: '进入 Coach 任务',
     study_task: '查看计划',
@@ -88,6 +92,8 @@
     note: 'note',
     card: 'bookmark',
     outline: 'brain',
+    article: 'note',
+    wrong: 'review',
     practice: 'review',
     coach_handoff: 'english',
     study_task: 'calendar',
@@ -224,6 +230,25 @@
           return;
         }
         location.hash = `#/footprints?tab=notes&note=${encodeURIComponent(item.id)}`;
+        return;
+      }
+      if (item.kind === 'article') {
+        const article = await getArticle(item.id).catch(() => undefined);
+        if (!article || article.deletedAt !== undefined) {
+          setError(item.key, '这份资料已被删除或不存在，无法打开。');
+          return;
+        }
+        location.hash = `#/read/${encodeURIComponent(item.id)}`;
+        return;
+      }
+      if (item.kind === 'wrong') {
+        const wrong = item.result?.kind === 'wrong' ? item.result : undefined;
+        const sid = wrong?.spaceId || spaceId;
+        if (!sid) {
+          setError(item.key, '无法确定这道错题所属课程，请到课程页查看。');
+          return;
+        }
+        location.hash = `#/spaces/${encodeURIComponent(sid)}?tab=wrongs&wrong=${encodeURIComponent(item.id)}`;
         return;
       }
       if (item.kind === 'card') {

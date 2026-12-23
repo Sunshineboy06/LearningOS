@@ -1,3 +1,4 @@
+import { getArticle } from '../articles';
 import { db } from '../db';
 import { listExamSheets } from '../exam-plans-store';
 import { getFlashcard } from '../flashcards';
@@ -112,6 +113,14 @@ async function isResultAlive(result: StudyResult, examPlanId?: string): Promise<
       if (!plan || plan.deletedAt !== undefined) return false;
       const rows = await db.questionBank.bulkGet(result.questionIds);
       return rows.every((q) => Boolean(q && q.deletedAt === undefined));
+    }
+    case 'article': {
+      const article = await getArticle(result.id);
+      return Boolean(article && article.deletedAt === undefined);
+    }
+    case 'wrong': {
+      const wrong = await db.wrongQuestions.get(result.id);
+      return Boolean(wrong && wrong.deletedAt === undefined);
     }
     case 'evidence':
     case 'web_excerpt':

@@ -44,8 +44,8 @@
   }: Props = $props();
 
   const TABS: { id: ReadingHomeTab; label: string; icon: IconName }[] = [
-    { id: 'daily', label: '今日推送', icon: 'sparkles' },
     { id: 'shelf', label: '书架', icon: 'library' },
+    { id: 'daily', label: '今日推送', icon: 'sparkles' },
     { id: 'discover', label: '发现', icon: 'compass' },
     { id: 'import', label: '导入', icon: 'upload' }
   ];
@@ -98,7 +98,7 @@
   }
 
   let tab = $state<ReadingHomeTab>(
-    untrack(() => normalizeTab(initialTab)) ?? tabFromHash() ?? 'daily'
+    untrack(() => normalizeTab(initialTab)) ?? tabFromHash() ?? 'shelf'
   );
   let folder = $state<string | null>(
     untrack(() => normalizeFolder(initialFolder)) ?? folderFromHash()
@@ -151,7 +151,7 @@
     const parsed = readLocation();
     if (!parsed.isReadingRoute) return;
     const nextFolder = parsed.folder;
-    const nextTab = parsed.tab ?? 'daily';
+    const nextTab = parsed.tab ?? 'shelf';
     if (nextTab !== tab) tab = nextTab;
     if (nextFolder !== folder) folder = nextFolder;
   }
@@ -201,7 +201,7 @@
       <p class="rh-kicker">READING · 独立阅读空间</p>
       <h1 class="page-title">阅读</h1>
       <p class="rh-sub">
-        书籍、PDF、文章、发现与今日推送都在这里；课程资料会按课程归入各自文件夹，英语资料单独归类，其他资料按需整理。
+        书架集中管理你的书籍、PDF、文章、课程资料和 Ice 生成的资料；课程资料按课程归入文件夹，英语资料单独归类，其余资料按最近打开排序。
       </p>
     </div>
     <div class="rh-head-actions">
@@ -244,17 +244,7 @@
     </div>
   </div>
 
-  {#if tab === 'daily'}
-    <div
-      class="rh-panel"
-      role="tabpanel"
-      id="rh-panel-daily"
-      aria-labelledby="rh-tab-daily"
-      data-panel="daily"
-    >
-      <DailyPushPanel onOpenArticle={onOpenArticle} client={bookshelfClient} />
-    </div>
-  {:else if tab === 'shelf'}
+  {#if tab === 'shelf'}
     <div
       class="rh-panel"
       role="tabpanel"
@@ -270,6 +260,16 @@
         initialFolder={folder}
         onFolderChange={setFolder}
       />
+    </div>
+  {:else if tab === 'daily'}
+    <div
+      class="rh-panel"
+      role="tabpanel"
+      id="rh-panel-daily"
+      aria-labelledby="rh-tab-daily"
+      data-panel="daily"
+    >
+      <DailyPushPanel onOpenArticle={onOpenArticle} client={bookshelfClient} />
     </div>
   {:else if tab === 'discover'}
     <div

@@ -55,6 +55,8 @@
   import Icon from '../components/Icon.svelte';
   import StateButton from '../components/StateButton.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
+  import HtmlReader from '../components/reader/HtmlReader.svelte';
+  import type { ReaderTab } from '../components/reader/readerTabs';
   import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
   import ReaderRichText from '../components/reader/ReaderRichText.svelte';
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
@@ -112,9 +114,19 @@
       blockIndex?: number;
       page?: number;
     }) => void;
+    readerTabs?: ReaderTab[];
+    activeReaderTabId?: string;
+    onSelectReaderTab?: (id: string) => void;
+    onCloseReaderTab?: (id: string) => void;
+    onArticleInfo?: (info: { id: string; title: string }) => void;
   }
 
-  let { articleId, initialPage, initialTab, chatSessionId, backLabel = '书架', direct = false, onBack, onDirectBack, onGoSettings, onOpenSpace, onFocusModeChange, onOpenEnglishPractice }: Props = $props();
+  let {
+    articleId, initialPage, initialTab, chatSessionId, backLabel = '书架', direct = false,
+    onBack, onDirectBack, onGoSettings, onOpenSpace, onFocusModeChange, onOpenEnglishPractice,
+    readerTabs, activeReaderTabId, onSelectReaderTab, onCloseReaderTab, onArticleInfo
+  }: Props = $props();
+  let currentReaderTabId = $derived(activeReaderTabId ?? articleId);
 
   interface PdfRectBox {
     left: number;
@@ -541,6 +553,11 @@
   $effect(() => {
     const on = focusMode;
     untrack(() => onFocusModeChange?.(on));
+  });
+  $effect(() => {
+    if (!article?.id) return;
+    const info = { id: article.id, title: article.title };
+    untrack(() => onArticleInfo?.(info));
   });
   onDestroy(() => {
     onFocusModeChange?.(false);
@@ -971,7 +988,7 @@
   const BILINGUAL_COLLAPSE_AT = 0.8;
   const NARROW_BREAKPOINT = 1080;
 
-  type ViewMode = 'aligned' | 'pdf' | 'text' | 'markdown';
+  type ViewMode = 'aligned' | 'pdf' | 'text' | 'markdown' | 'html';
 
   function loadNumber(key: string, fallback: number, min: number, max: number): number {
     try {
@@ -1252,7 +1269,7 @@
     // Dragging a preview/translation pane past ~80% of the workspace collapses it and hands the
     // space back to the main reading column.
     if (backup.target === 'bilingual' && bilingualRatio >= BILINGUAL_COLLAPSE_AT) {
-      if (viewMode !== 'aligned' && viewMode !== 'markdown') {
+      if (viewMode !== 'aligned' && viewMode !== 'markdown' && viewMode !== 'html') {
         bilingualOn = false;
         bilingualRatio = BILINGUAL_WIDTH_DEFAULT;
         persistPanel('bilingualRatio', bilingualRatio);
@@ -1372,10 +1389,34 @@
   let pdfRestored = false;
 
   let hasPdfView = $derived(pdfData !== null);
-  let hasMarkdownView = $derived(Boolean(article?.rawMarkdown));
+  function articleMarkdownSource(a: Article | undefined): string | undefined {
+    if (!a) return undefined;
+    if (a.rawMarkdown?.trim()) return a.rawMarkdown;
+    const joined = a.blocks.map((b) => {
+      if (b.type === 'h1') return `# ${b.text}`;
+      if (b.type === 'h2') return `## ${b.text}`;
+      if (b.type === 'h3') return `### ${b.text}`;
+      if (b.type === 'li') return `- ${b.text}`;
+      if (b.type === 'quote') return `> ${b.text}`;
+      if (b.type === 'pre') return '```\n' + b.text + '\n```';
+      return b.text;
+    }).join('\n\n');
+    if (a.kind === 'markdown') return joined;
+    const rawText = a.blocks.map((b) => b.text).join('\n');
+    if (/(?:^|\n)\s*#{1,6}\s+\S|\*\*[^*\n]+\*\*|`[^`\n]+`|(?:^|\n)\s*[-*]\s+\S|```[\s\S]*?```|(?:^|\n)\s*\|.+\|/.test(rawText)) return joined;
+    return undefined;
+  }
+  let markdownSource = $derived(articleMarkdownSource(article));
+  let hasMarkdownView = $derived(Boolean(markdownSource));
+  let hasHtmlView = $derived(Boolean(article?.rawHtml));
+  let showTextReading = $derived(!hasMarkdownView && !hasHtmlView);
+  /** Markdown/网页资料以渲染阅读或源码为主，不显示逐页译文工具。 */
+  let showTranslationTools = $derived(viewMode !== 'markdown' && viewMode !== 'html');
 
   // ---- 逐页对齐译文状态（原地开关，不跳转副本）----
   let toolsOpen = $state(false);
+  let docSourceOpen = $state(false);
+  let sourceCopied = $state(false);
   let alignedModalOpen = $state(false);
   let alignedAbsorbedOpen = $state(false);
   let alignedCarriedOpen = $state(false);
@@ -1645,7 +1686,9 @@
             ? 'text'
             : lastNonAlignedView === 'markdown' && !hasMarkdownView
               ? 'text'
-              : lastNonAlignedView;
+              : lastNonAlignedView === 'html' && !hasHtmlView
+                ? 'text'
+                : lastNonAlignedView;
         switchView(targetView);
         currentPage = Math.min(Math.max(1, lastNonAlignedPage), Math.max(pageCount, 1));
         return;
@@ -1657,7 +1700,7 @@
       }
 
       const targetId = article.id;
-      if (viewMode === 'markdown') {
+      if (viewMode === 'markdown' || viewMode === 'html') {
         switchView('text');
       }
       if (!article.alignedPages?.length) {
@@ -1700,7 +1743,7 @@
     }
 
     const targetId = article.id;
-    lastNonAlignedView = viewMode === 'pdf' || viewMode === 'markdown' ? viewMode : 'text';
+    lastNonAlignedView = viewMode === 'pdf' || viewMode === 'markdown' || viewMode === 'html' ? viewMode : 'text';
     lastNonAlignedPage = currentPage;
 
     if (!article.alignedPages?.length) {
@@ -2306,7 +2349,14 @@
       const target = currentPage + direction;
       return target >= 1 && target <= effectivePageCount;
     }
-    if ((viewMode !== 'text' && viewMode !== 'markdown') || !article) return false;
+    if ((viewMode !== 'text' && viewMode !== 'markdown' && viewMode !== 'html') || !article) return false;
+    if (viewMode === 'html') {
+      const headings = articleEl ? Array.from(articleEl.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')) : [];
+      if (!headings.length) return true;
+      const center = window.innerHeight / 2;
+      const current = headings.findIndex((el) => el.getBoundingClientRect().top >= center);
+      return direction > 0 ? current !== -1 && current < headings.length : current !== 0;
+    }
     const headingItems = headingItemsForNavigation();
     if (headingItems.length > 0 && articleEl) {
       const currentBlock = visibleTextBlockIndex() ?? blockIndexNearestCenter() ?? 0;
@@ -2325,7 +2375,18 @@
       if (target >= 1 && target <= effectivePageCount) goToPage(target);
       return;
     }
-    if ((viewMode !== 'text' && viewMode !== 'markdown') || !article) return;
+    if ((viewMode !== 'text' && viewMode !== 'markdown' && viewMode !== 'html') || !article) return;
+    if (viewMode === 'html') {
+      const headings = articleEl ? Array.from(articleEl.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')) : [];
+      if (!headings.length) return;
+      const center = window.innerHeight / 2;
+      const index = headings.findIndex((el) => el.getBoundingClientRect().top >= center);
+      const target = direction > 0
+        ? (index === -1 ? undefined : headings[index])
+        : headings[Math.max(0, (index === -1 ? headings.length : index) - 1)];
+      if (target) target.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+      return;
+    }
     const headingItems = headingItemsForNavigation();
     if (headingItems.length > 0 && articleEl) {
       const currentBlock = visibleTextBlockIndex() ?? blockIndexNearestCenter() ?? 0;
@@ -2491,6 +2552,7 @@
       mobileDrawer = openChatFromRoute && isNarrow ? 'chat' : 'none';
       article = loaded;
       loading = false;
+      void updateArticleMeta(id, { lastOpenedAt: Date.now() }).catch(() => {});
       if (needsLinkedLookup) {
         // Adopt an existing aligned copy's pages onto the original so the inline
         // translation toggle works without opening the copy.
@@ -2527,7 +2589,12 @@
         dedicatedCopy ? alignedCount : 0
       );
       lastNonAlignedView = isPdfBlob ? 'pdf' : 'text';
-      viewMode = courseMode && isPdfBlob ? 'pdf' : dedicatedCopy ? 'aligned' : isPdfBlob ? 'pdf' : 'text';
+      docSourceOpen = false;
+      sourceCopied = false;
+      const loadedMarkdown = articleMarkdownSource(loaded);
+      const loadedHtml = Boolean(loaded.rawHtml);
+      viewMode = isPdfBlob ? 'pdf' : dedicatedCopy ? 'aligned' : loadedHtml ? 'html' : loadedMarkdown ? 'markdown' : 'text';
+      if (viewMode === 'html' || viewMode === 'markdown') lastNonAlignedView = viewMode;
       if (loaded.translationDirection) {
         bilingualDirection = loaded.translationDirection;
       }
@@ -2593,6 +2660,17 @@
       void syncActiveSavedState();
     });
     return unsub;
+  });
+
+  // Recompute saved underlines when the rendered HTML article root mounts or changes.
+  $effect(() => {
+    const root = articleEl;
+    const current = article;
+    const mode = viewMode;
+    if (!root || !current || courseMode || mode !== 'html') return;
+    void tick().then(() => {
+      if (articleEl === root) void refreshSavedHighlights();
+    });
   });
 
   // Top reading progress bar for text/markdown/aligned: rAF-throttled window scroll ratio.
@@ -3308,12 +3386,153 @@
     };
   });
 
-  function findBlockTextNode(blockIndex: number): Text | null {
-    if (!articleEl) return null;
+  const BLOCK_LAYOUT_BLOCK_TAGS = new Set([
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'blockquote', 'pre', 'tr', 'div', 'section',
+    'article', 'figure', 'figcaption', 'details', 'summary', 'dt', 'dd', 'hr', 'table', 'ul', 'ol', 'br'
+  ]);
+
+  interface BlockTextLayout {
+    text: string;
+    positions: Array<{ node: Text; offset: number }>;
+  }
+
+  const blockLayoutCache = new WeakMap<HTMLElement, BlockTextLayout>();
+
+  function buildBlockTextLayout(root: HTMLElement): BlockTextLayout {
+    const positions: Array<{ node: Text; offset: number }> = [];
+    let text = '';
+    let started = false;
+    let pendingSpace = false;
+    let pendingPos: { node: Text; offset: number } | null = null;
+    let lastPos: { node: Text; offset: number } | null = null;
+    const requestSpace = (pos: { node: Text; offset: number } | null) => {
+      if (!started || pendingSpace) return;
+      pendingSpace = true;
+      pendingPos = pos ?? lastPos;
+    };
+    const pushChar = (ch: string, node: Text, offset: number) => {
+      if (pendingSpace) {
+        text += ' ';
+        positions.push(pendingPos ?? { node, offset });
+        pendingSpace = false;
+        pendingPos = null;
+      }
+      text += ch;
+      const pos = { node, offset };
+      positions.push(pos);
+      lastPos = pos;
+      started = true;
+    };
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const textNode = node as Text;
+        for (let i = 0; i < textNode.data.length; i++) {
+          const ch = textNode.data[i];
+          if (/\s/.test(ch)) requestSpace({ node: textNode, offset: i });
+          else pushChar(ch, textNode, i);
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const el = node as Element;
+      const tag = el.localName.toLowerCase();
+      if (tag === 'br' || tag === 'hr') {
+        requestSpace(null);
+        return;
+      }
+      const boundary = BLOCK_LAYOUT_BLOCK_TAGS.has(tag) || tag === 'td' || tag === 'th';
+      if (boundary) requestSpace(null);
+      for (const child of Array.from(el.childNodes)) walk(child);
+      if (boundary) requestSpace(null);
+    };
+    for (const child of Array.from(root.childNodes)) walk(child);
+    return { text, positions };
+  }
+
+  function blockTextLayout(blockIndex: number): BlockTextLayout | null {
+    if (!articleEl || !article) return null;
     const blockEl = articleEl.querySelector<HTMLElement>(`[data-block-index="${blockIndex}"]`);
-    if (!blockEl) return null;
+    const expected = article.blocks[blockIndex];
+    if (!blockEl || !expected || expected.type === 'pre') return null;
+    let layout = blockLayoutCache.get(blockEl);
+    if (!layout) {
+      layout = buildBlockTextLayout(blockEl);
+      blockLayoutCache.set(blockEl, layout);
+    }
+    return layout.text === expected.text ? layout : null;
+  }
+
+  function rangesFromLayout(layout: BlockTextLayout, start: number, end: number): Range[] {
+    const from = Math.max(0, Math.min(start, layout.positions.length));
+    const to = Math.max(from, Math.min(end, layout.positions.length));
+    if (to <= from) return [];
+    const ranges: Range[] = [];
+    let i = from;
+    while (i < to) {
+      const first = layout.positions[i];
+      let j = i + 1;
+      while (j < to && layout.positions[j].node === first.node) j++;
+      const last = layout.positions[j - 1];
+      if (last.offset >= first.offset) {
+        const range = document.createRange();
+        range.setStart(first.node, first.offset);
+        range.setEnd(last.node, last.offset + 1);
+        ranges.push(range);
+      }
+      i = j;
+    }
+    return ranges;
+  }
+
+  function findBlockTextNodes(blockIndex: number): Text[] {
+    if (!articleEl) return [];
+    const blockEl = articleEl.querySelector<HTMLElement>(`[data-block-index="${blockIndex}"]`);
+    if (!blockEl) return [];
     const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
-    return walker.nextNode() as Text | null;
+    const nodes: Text[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const node = n as Text;
+      if (node.data.trim()) nodes.push(node);
+    }
+    return nodes;
+  }
+
+  function findBlockTextNode(blockIndex: number): Text | null {
+    return findBlockTextNodes(blockIndex)[0] ?? null;
+  }
+
+  function blockRangesForOffsets(blockIndex: number, start: number, end: number): Range[] {
+    const layout = blockTextLayout(blockIndex);
+    if (layout) return rangesFromLayout(layout, start, end);
+    const node = findBlockTextNode(blockIndex);
+    if (!node) return [];
+    const safeStart = Math.max(0, Math.min(start, node.data.length));
+    const safeEnd = Math.max(safeStart, Math.min(end, node.data.length));
+    if (safeEnd <= safeStart) return [];
+    const range = document.createRange();
+    range.setStart(node, safeStart);
+    range.setEnd(node, safeEnd);
+    return [range];
+  }
+
+  function blockTokenSpan(blockIndex: number, start: number, end: number): { node: Text; start: number; end: number } | null {
+    const layout = blockTextLayout(blockIndex);
+    if (layout) {
+      const from = Math.max(0, Math.min(start, layout.positions.length - 1));
+      const to = Math.max(from + 1, Math.min(end, layout.positions.length));
+      const first = layout.positions[from];
+      const last = layout.positions[to - 1];
+      if (first && last) {
+        if (first.node === last.node) return { node: first.node, start: first.offset, end: last.offset + 1 };
+        return { node: first.node, start: first.offset, end: first.node.data.length };
+      }
+    }
+    const node = findBlockTextNode(blockIndex);
+    if (!node) return null;
+    const safeStart = Math.max(0, Math.min(start, node.data.length));
+    const safeEnd = Math.max(safeStart, Math.min(end, node.data.length));
+    if (safeEnd <= safeStart) return null;
+    return { node, start: safeStart, end: safeEnd };
   }
 
   function startReadAloud(startIndex: number) {
@@ -3332,12 +3551,15 @@
       {
         onBlock(index) {
           readingBlockIndex = index;
-          const node = findBlockTextNode(index);
-          if (node) {
-            const range = document.createRange();
-            range.setStart(node, 0);
-            range.setEnd(node, node.data.length);
-            setHighlight('lo-reading', [range]);
+          const nodes = findBlockTextNodes(index);
+          if (nodes.length > 0) {
+            const ranges = nodes.map((node) => {
+              const range = document.createRange();
+              range.setStart(node, 0);
+              range.setEnd(node, node.data.length);
+              return range;
+            });
+            setHighlight('lo-reading', ranges);
           } else {
             setHighlight('lo-reading', []);
           }
@@ -3351,15 +3573,7 @@
           }
         },
         onWord(blockIndex, start, end) {
-          const node = findBlockTextNode(blockIndex);
-          if (!node) return;
-          const safeStart = Math.max(0, Math.min(start, node.data.length));
-          const safeEnd = Math.max(safeStart, Math.min(end, node.data.length));
-          if (safeEnd <= safeStart) return;
-          const range = document.createRange();
-          range.setStart(node, safeStart);
-          range.setEnd(node, safeEnd);
-          setHighlight('lo-reading-word', [range]);
+          setHighlight('lo-reading-word', blockRangesForOffsets(blockIndex, start, end));
         },
         onEnd() {
           ttsState = 'idle';
@@ -3431,10 +3645,11 @@
   }
 
   function blockWords(blockIndex: number): WordToken[] {
-    const node = findBlockTextNode(blockIndex);
-    if (!node) return [];
+    const layout = blockTextLayout(blockIndex);
+    const text = layout ? layout.text : findBlockTextNode(blockIndex)?.data ?? '';
+    if (!text) return [];
     const tokens: WordToken[] = [];
-    for (const m of node.data.matchAll(WORD_PATTERN)) {
+    for (const m of text.matchAll(WORD_PATTERN)) {
       tokens.push({
         start: m.index,
         end: m.index + m[0].length,
@@ -3452,18 +3667,12 @@
       kbAnnouncement = '';
       return;
     }
-    const node = findBlockTextNode(cursor.blockIndex);
-    if (!node) return;
-    const safeStart = Math.max(0, Math.min(cursor.token.start, node.data.length));
-    const safeEnd = Math.max(safeStart, Math.min(cursor.token.end, node.data.length));
-    if (safeEnd <= safeStart) return;
-    const range = document.createRange();
-    range.setStart(node, safeStart);
-    range.setEnd(node, safeEnd);
-    setHighlight('lo-kb-word', [range]);
+    const ranges = blockRangesForOffsets(cursor.blockIndex, cursor.token.start, cursor.token.end);
+    if (ranges.length === 0) return;
+    setHighlight('lo-kb-word', ranges);
     kbAnnouncement = `${cursor.token.word}，第 ${cursor.blockIndex + 1} 段第 ${cursor.wordIndex + 1} 词`;
-    if (ensureVisible && typeof range.getBoundingClientRect === 'function') {
-      const rect = range.getBoundingClientRect();
+    if (ensureVisible && typeof ranges[0].getBoundingClientRect === 'function') {
+      const rect = ranges[0].getBoundingClientRect();
       if (rect.height > 0) {
         if (rect.top < 76) {
           window.scrollBy({ top: rect.top - 96, behavior: 'instant' });
@@ -3682,9 +3891,9 @@
       const cursor = kbCursor ?? findFirstVisibleWord();
       if (!cursor) return;
       applyKbHighlight(cursor, true);
-      const node = findBlockTextNode(cursor.blockIndex);
-      if (node) {
-        void openWordLookup(node, cursor.token.start, cursor.token.end, cursor.token.word, true);
+      const span = blockTokenSpan(cursor.blockIndex, cursor.token.start, cursor.token.end);
+      if (span) {
+        void openWordLookup(span.node, span.start, span.end, cursor.token.word, true);
       }
     }
   }
@@ -4073,6 +4282,9 @@
     if (next === 'aligned' && alignedPages.length === 0) return;
     if (next === 'pdf' && !hasPdfView) return;
     if (next === 'markdown' && !hasMarkdownView) return;
+    if (next === 'html' && !hasHtmlView) return;
+    docSourceOpen = false;
+    sourceCopied = false;
     flushPdfProgress();
     closeCard(false);
     closeToolbar();
@@ -4081,13 +4293,24 @@
     if (next !== 'text') {
       inlineTranslationOn = false;
     }
+    const normal = (mode: ViewMode): Exclude<ViewMode, 'aligned'> => mode === 'pdf' || mode === 'markdown' || mode === 'html' ? mode : 'text';
     if (next === 'aligned' && viewMode !== 'aligned') {
-      lastNonAlignedView = viewMode === 'pdf' || viewMode === 'markdown' ? viewMode : 'text';
+      lastNonAlignedView = normal(viewMode);
       lastNonAlignedPage = currentPage;
     } else if (next !== 'aligned') {
-      lastNonAlignedView = next === 'pdf' || next === 'markdown' ? next : 'text';
+      lastNonAlignedView = normal(next);
     }
     viewMode = next;
+  }
+
+  async function copyDocSource(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      sourceCopied = true;
+      setTimeout(() => { sourceCopied = false; }, 1600);
+    } catch {
+      sourceCopied = false;
+    }
   }
 
   function handlePdfPages(n: number) {
@@ -4137,7 +4360,8 @@
     aligned: '逐页对齐对照',
     pdf: '原版 PDF',
     text: '精读文本',
-    markdown: 'Markdown 公式'
+    markdown: 'Markdown 渲染',
+    html: '网页阅读'
   };
 
   const STUDY_LABELS: Record<MaterialStudyStatus, string> = {
@@ -4268,6 +4492,38 @@
       </div>
     {/if}
 
+    {#if readerTabs && readerTabs.length > 1}
+      <nav class="reader-tabbar" aria-label="已打开的阅读标签" use:liquid={TOP_GLASS}>
+        {#each readerTabs as tab (tab.id)}
+          <div class="reader-tab" class:is-active={tab.id === currentReaderTabId}>
+            <button
+              type="button"
+              class="reader-tab-main"
+              title={tab.title ?? '打开的文章'}
+              aria-current={tab.id === currentReaderTabId ? 'page' : undefined}
+              onclick={() => {
+                if (tab.id !== currentReaderTabId) onSelectReaderTab?.(tab.id);
+              }}
+            >
+              <span class="reader-tab-title">{tab.title ?? '打开的文章'}</span>
+            </button>
+            <button
+              type="button"
+              class="reader-tab-close"
+              aria-label={`关闭 ${tab.title ?? '文章'}`}
+              title="关闭标签"
+              onclick={(event) => {
+                event.stopPropagation();
+                onCloseReaderTab?.(tab.id);
+              }}
+            >
+              <Icon name="close" size={11} />
+            </button>
+          </div>
+        {/each}
+      </nav>
+    {/if}
+
     {#if article && floatingFolded}
       <button
         type="button"
@@ -4334,8 +4590,8 @@
           badge={!courseMode && isAlignedCopy ? `${alignedDoneCount}/${alignedPages.length} 页` : studyStatus ? STUDY_LABELS[studyStatus] : ''}
         >
           <div class="tools-group" role="group" aria-label="视图切换">
-            {#each ['aligned', 'pdf', 'text', 'markdown'] as const as mode}
-              {#if mode === 'aligned' ? isAlignedCopy && !courseMode : mode === 'pdf' ? hasPdfView : mode === 'markdown' ? hasMarkdownView : true}
+            {#each ['aligned', 'pdf', 'text', 'markdown', 'html'] as const as mode}
+              {#if mode === 'aligned' ? isAlignedCopy && !courseMode : mode === 'pdf' ? hasPdfView : mode === 'markdown' ? hasMarkdownView : mode === 'html' ? hasHtmlView : mode === 'text' ? showTextReading : true}
                 <button
                   type="button"
                   class="tools-chip"
@@ -4350,7 +4606,7 @@
                 </button>
               {/if}
             {/each}
-            {#if !courseMode}
+            {#if !courseMode && showTranslationTools}
             <button
               type="button"
               class="tools-chip"
@@ -4366,7 +4622,7 @@
             {/if}
           </div>
 
-          {#if !courseMode}
+          {#if !courseMode && showTranslationTools}
           <div class="tools-section">
             <span class="tools-section-label">对齐译文</span>
             <button
@@ -4604,7 +4860,7 @@
           class:is-sans={fontFamily === 'sans'}
           class:is-aligned-view={viewMode === 'aligned'}
           class:is-pdf-view={viewMode === 'pdf' && !!pdfData}
-          class:is-split={!focusMode && bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned'}
+          class:is-split={!focusMode && bilingualOn && bilingualMounted && viewMode !== 'markdown' && viewMode !== 'aligned' && viewMode !== 'html'}
           style="--reader-font-size: {fontSize}px; --reader-line-height: {lineHeight}; --bilingual-ratio: {bilingualRatio};"
         >
         <div class="reader-main">
@@ -5252,7 +5508,90 @@
                 jumpToken={pdfJumpToken}
               />
             </div>
-          {:else if viewMode === 'markdown' && article.rawMarkdown}
+          {:else if viewMode === 'html'}
+            <div class="reader-paper page html-paper">
+              <div class="article-header" bind:this={articleHeaderEl}>
+                <h1 class="article-title">{article.title}</h1>
+                {#if originSource || article.byline}
+                  <div class="article-meta-bar">
+                    {#if originSource}
+                      <span class="article-origin">{originSource}</span>
+                    {/if}
+                    {#if article.byline}
+                      <span class="article-byline">{article.byline}</span>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+              {#if article.rawHtml}
+                {#if ttsState === 'playing'}
+                  <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+                {/if}
+                <div class="doc-source-bar">
+                  <button
+                    type="button"
+                    class="tools-chip"
+                    aria-pressed={docSourceOpen}
+                    onclick={() => {
+                      docSourceOpen = !docSourceOpen;
+                      sourceCopied = false;
+                    }}
+                  >
+                    {docSourceOpen ? '返回网页阅读' : '查看网页源码'}
+                  </button>
+                  {#if docSourceOpen}
+                    <button
+                      type="button"
+                      class="tools-chip"
+                      onclick={() => void copyDocSource(article?.rawHtml ?? '')}
+                    >
+                      {sourceCopied ? '已复制' : '复制源码'}
+                    </button>
+                    <span class="doc-source-hint">只读查看清洗后的网页 HTML</span>
+                  {/if}
+                </div>
+                {#if docSourceOpen}
+                  <pre class="doc-source">{article.rawHtml}</pre>
+                {:else}
+                  <!-- Keep native <article> landmark semantics while supporting click-to-lookup, selection and TTS -->
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+                  <article
+                    bind:this={articleEl}
+                    class="markdown-body html-body"
+                    class:is-focusing={readingFocus !== null}
+                    class:is-soft-focus={readingFocus?.soft}
+                    class:is-kb-focused={kbFocused}
+                    tabindex="0"
+                    aria-label={article.title ? `正文：${article.title}` : '文章正文'}
+                    onpointerdown={(e) => {
+                      if ((e.target as HTMLElement | null)?.closest('[data-aligned-trans]')) return;
+                      pointerPressedArticle = true;
+                      pointerSelecting = true;
+                      kbFocused = false;
+                      kbCursor = null;
+                      setHighlight('lo-kb-word', []);
+                    }}
+                    onpointerover={handleBlockPointerOver}
+                    onpointerleave={() => (hoverBlockIndex = null)}
+                    onfocus={handleArticleFocus}
+                    onblur={handleArticleBlur}
+                    onkeydown={handleArticleKeyDown}
+                    onclick={handleArticleClick}
+                  >
+                    <HtmlReader
+                      source={article.rawHtml}
+                      title={article.title}
+                      blocks={article.blocks}
+                      readingBlockIndex={readingBlockIndex}
+                      focusBlocks={readingFocus?.blocks ?? null}
+                    />
+                  </article>
+                {/if}
+              {:else}
+                <p class="html-paper-empty" role="note">这份网页资料没有可渲染的网页正文，请回到书架重新导入。</p>
+              {/if}
+            </div>
+          {:else if viewMode === 'markdown' && markdownSource}
             <div class="reader-paper page markdown-paper">
               <div class="article-header" bind:this={articleHeaderEl}>
                 <h1 class="article-title">{article.title}</h1>
@@ -5267,9 +5606,36 @@
                   </div>
                 {/if}
               </div>
-              <div class="markdown-body">
-                <SafeMarkdown source={article.rawMarkdown} strict={true} />
+              <div class="doc-source-bar">
+                <button
+                  type="button"
+                  class="tools-chip"
+                  aria-pressed={docSourceOpen}
+                  onclick={() => {
+                    docSourceOpen = !docSourceOpen;
+                    sourceCopied = false;
+                  }}
+                >
+                  {docSourceOpen ? '返回渲染' : '查看 Markdown 源码'}
+                </button>
+                {#if docSourceOpen}
+                  <button
+                    type="button"
+                    class="tools-chip"
+                    onclick={() => void copyDocSource(markdownSource ?? '')}
+                  >
+                    {sourceCopied ? '已复制' : '复制源码'}
+                  </button>
+                  <span class="doc-source-hint">只读查看原始 Markdown</span>
+                {/if}
               </div>
+              {#if docSourceOpen}
+                <pre class="doc-source">{markdownSource ?? ''}</pre>
+              {:else}
+                <div class="markdown-body">
+                  <SafeMarkdown source={markdownSource ?? ''} strict={true} />
+                </div>
+              {/if}
             </div>
           {:else}
             <div class="reader-paper page">
@@ -5451,7 +5817,7 @@
           {/if}
         </div>
 
-        {#if !focusMode && bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned'}
+        {#if !focusMode && bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned' && viewMode !== 'html'}
           <ResizeHandle
             orientation="vertical"
             label="调整双语栏宽度"
@@ -7152,6 +7518,35 @@
     contain-intrinsic-block-size: auto 1.8em;
   }
 
+  .doc-source-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .doc-source-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .doc-source {
+    margin: 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 70vh;
+    overflow: auto;
+  }
+
   .topbar-tools {
     margin-left: auto;
     display: inline-flex;
@@ -7375,6 +7770,97 @@
   .top-right {
     margin-left: auto;
     flex-shrink: 0;
+  }
+
+  .reader-tabbar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    max-width: min(36vw, 460px);
+    padding: 4px;
+    border-radius: 99px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 50%, transparent);
+  }
+
+  .reader-tabbar::-webkit-scrollbar { display: none; }
+
+  .reader-tab {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 190px;
+    height: 32px;
+    border-radius: 99px;
+    color: var(--ink-2);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .reader-tab:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  .reader-tab.is-active {
+    background: color-mix(in srgb, var(--ink) 11%, transparent);
+    color: var(--ink);
+    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  .reader-tab-main {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+    padding: 0 6px 0 11px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .reader-tab.is-active .reader-tab-main { font-weight: 600; }
+
+  .reader-tab-title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .reader-tab-close {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-right: 3px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+
+  .reader-tab-close:hover {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    color: var(--ink);
+  }
+
+  @media (max-width: 719px) {
+    .reader-tabbar {
+      position: fixed;
+      top: calc(var(--titlebar-h, 0px) + 56px);
+      left: 10px;
+      right: 10px;
+      max-width: none;
+      z-index: 21;
+    }
   }
 
   .top-ball {
@@ -7723,6 +8209,27 @@
 
   .reader-article.is-focusing .reader-block.is-focus {
     opacity: 1;
+  }
+
+  .html-body :global([data-block-index]) {
+    transition: opacity 320ms ease;
+  }
+
+  .html-body.is-focusing :global([data-block-index]) {
+    opacity: 0.46;
+  }
+
+  .html-body.is-focusing.is-soft-focus :global([data-block-index]) {
+    opacity: 0.68;
+  }
+
+  .html-body.is-focusing :global([data-block-index].is-focus) {
+    opacity: 1;
+  }
+
+  .html-body :global([data-block-index].is-reading) {
+    background-color: var(--reading-wash);
+    border-radius: 4px;
   }
 
   .edge-fade {

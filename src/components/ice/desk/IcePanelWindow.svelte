@@ -13,10 +13,14 @@
   import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
   import {
     deleteIceWorkspaceFile,
+    getAiSettings,
+    getModelTiers,
     importIceWorkspaceFile,
     listIceWorkspaceFiles,
-    readIceWorkspaceFile
+    readIceWorkspaceFile,
+    resolveAiProvider
   } from '../../../lib';
+  import ArtifactReview from '../../chat/ArtifactReview.svelte';
   import type {
     ChatAttachment,
     IceDeskApprovalDecision,
@@ -247,21 +251,24 @@
     }
   }
 
-  async function send() {
-    const rawText = input.trim();
-    const hasAttachments = attachments.length > 0;
+  async function send(override?: string) {
+    const usingOverride = typeof override === 'string';
+    const rawText = (override ?? input).trim();
+    const hasAttachments = usingOverride ? false : attachments.length > 0;
     if ((!rawText && !hasAttachments) || busy || approval) return;
     const text = rawText || '请阅读并处理我上传的文件';
-    const sentAttachments = attachments.slice();
+    const sentAttachments = usingOverride ? [] : attachments.slice();
     const clientRequestId = crypto.randomUUID();
     lastSubmittedText = text;
     submitting = true;
     stopRequested = false;
     copied = false;
     stickToBottom = true;
-    input = '';
-    attachments = [];
-    uploadError = '';
+    if (!usingOverride) {
+      input = '';
+      attachments = [];
+      uploadError = '';
+    }
     try {
       await sendDeskIntent({
         type: 'send',
@@ -272,13 +279,39 @@
       });
     } catch {
       submitting = false;
-      input = rawText;
-      attachments = sentAttachments;
+      if (!usingOverride) {
+        input = rawText;
+        attachments = sentAttachments;
+      }
       return;
     }
     setTimeout(() => {
       if (snapshot?.activeTurn?.userText.trim() !== text) submitting = false;
     }, 1800);
+  }
+
+  function currentModelName(): string {
+    try {
+      const tiers = getModelTiers();
+      const strongModel = tiers.strongModel?.trim();
+      if (strongModel) return strongModel;
+      const provider = resolveAiProvider(tiers.strong || undefined, tiers.strong ? undefined : 'chat');
+      if (provider?.model?.trim()) return provider.model.trim();
+      return getAiSettings()?.model?.trim() ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  function priorUserText(
+    list: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }> | undefined,
+    index: number
+  ): string {
+    if (!list) return '';
+    for (let i = index - 1; i >= 0; i -= 1) {
+      if (list[i]?.role === 'user') return list[i].content;
+    }
+    return '';
   }
 
   async function stop() {
@@ -562,7 +595,7 @@
             </div>
           </div>
         {:else}
-          {#each snapshot?.messages ?? [] as msg (msg.id)}
+          {#each snapshot?.messages ?? [] as msg, msgIndex (msg.id)}
             <div class="turn-row" class:user-row={msg.role === 'user'} class:assistant-row={msg.role === 'assistant'}>
               {#if msg.role === 'user'}
                 <div class="bubble user-bubble">{msg.content}</div>
@@ -574,6 +607,12 @@
                   <div class="assistant-content">
                     <SafeMarkdown source={msg.content} compact={true} diagrams={true} />
                   </div>
+                  <ArtifactReview
+                    request={priorUserText(snapshot?.messages, msgIndex)}
+                    reply={msg.content}
+                    busy={busy}
+                    onContinue={(prompt) => void send(prompt)}
+                  />
                 </div>
               {/if}
             </div>
@@ -608,6 +647,17 @@
 
               {#if turn.phase === 'streaming' && turn.statusText}
                 <div class="step-line" role="status">{turn.statusText}</div>
+              {/if}
+
+              {#if turn.assistantText.trim()}
+                <ArtifactReview
+                  request={turn.userText}
+                  reply={turn.assistantText}
+                  steps={turn.steps ?? []}
+                  model={currentModelName()}
+                  busy={busy}
+                  onContinue={(prompt) => void send(prompt)}
+                />
               {/if}
 
               {#if turnBusy || turn.turnMetrics || turn.contextTokens !== undefined}

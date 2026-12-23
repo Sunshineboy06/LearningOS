@@ -331,6 +331,8 @@ export type {
 // Importing.
 export {
   importText, // (text, title?, opts?) => Promise<Article>
+  importMarkdown, // (markdown, title?, opts?) => Promise<Article>
+  importReadableHtml, // (html, title?, opts?) => Promise<Article>
   importHtml, // (html, url?, opts?) => Promise<Article>   Readability extraction
   importFile, // (file: File, opts?) => Promise<Article>   .pdf .docx .pptx .xlsx .csv .txt .md .html .htm
   importFromUrl, // (url: string) => Promise<Article>   desktop/local-service webpage import
@@ -384,6 +386,25 @@ export type {
   DiagramSpec,
   DiagramParseResult
 } from './diagram';
+export { decideVisualPolicy, shouldOfferDiagramInteraction } from './visual-policy';
+export type { VisualDecision, VisualLevel, VisualCategory, VisualPolicyInput } from './visual-policy';
+export {
+  ARTIFACT_CONTINUE_PROMPT,
+  analyzeArtifactOutput,
+  artifactContinuePrompt,
+  artifactWorkspacePaths,
+  collectWrittenFileTexts,
+  isArtifactRequest,
+  isFlashModel
+} from './artifact-review';
+export type {
+  ArtifactFileKind,
+  ArtifactFileRef,
+  ArtifactMissing,
+  ArtifactReview,
+  ArtifactReviewInput,
+  ArtifactTargets
+} from './artifact-review';
 
 // Document conversion (G2): lazy-loaded so converter & office/PDF parsers stay out of the entry chunk.
 export type { PrintablePdfPayload, ConvertedDocument, ImportConvertedOptions } from './convert';
@@ -731,6 +752,8 @@ export {
   deleteQuestion,
   generateSpaceQuestions,
   listWrongQuestions,
+  addWrongQuestion,
+  deleteWrongQuestion,
   resolveWrongQuestion,
   submitQuestionAttempt,
   listExams,
@@ -746,6 +769,7 @@ export {
   onExamsChanged
 } from './exams';
 export type {
+  AddWrongQuestionInput,
   CreateQuestionInput,
   GenerateSpaceQuestionsOptions,
   GenerateSpaceQuestionsResult,
@@ -1001,6 +1025,7 @@ export {
   deleteExamPlan,
   collectExamScope, // (planId) => Promise<ExamScope>
   generateExamSheet, // (planId, kind, opts?) => Promise<ExamSheet>   local or AI
+  saveOutlineMarkdown,
   listExamSheets,
   getExamOutlineMaterial, // (planId) => Promise<ArticleSummary | undefined>  auto-saved course material
   deleteExamSheet,
@@ -1061,6 +1086,7 @@ export {
   isDesktopShell, // () => boolean
   openBookBrowser,
   openReadingBrowser,
+  openExternalLink,
   minimizeWindow, // () => Promise<void>
   toggleMaximizeWindow, // () => Promise<void>
   isWindowMaximized, // () => Promise<boolean>
@@ -1160,11 +1186,16 @@ export { setIceFileBackend, revokeIceFileSession } from './ice/files';
 export {
   listIceWorkspaceFiles,
   readIceWorkspaceFile,
+  readIceWorkspaceBinary,
   writeIceWorkspaceFile,
+  writeIceWorkspaceBinary,
+  isIceWorkspaceBinaryPath,
   saveIceWorkspaceText,
   deleteIceWorkspaceFile,
   importIceWorkspaceFile
 } from './ice/workspace';
+export { renderPrintableHtml, exportPdfBytes } from './print-html';
+export type { PdfExportResult } from './print-html';
 export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';
 export { validDependencyPackage } from './ice/deps';
 export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles, confirmDeleteExpiredDailyPushes, snoozeExpiredDailyPushes } from './ice/bookshelf';

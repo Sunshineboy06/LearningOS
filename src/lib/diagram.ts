@@ -146,6 +146,45 @@ export interface DiagramEdgeElement extends ElementBase {
   dashed?: boolean;
 }
 
+export interface DiagramVectorElement extends ElementBase {
+  kind: 'vector';
+  from: PointExpr;
+  to: PointExpr;
+  showComponents?: boolean;
+  dashed?: boolean;
+  width?: number;
+  opacity?: number;
+}
+
+export interface DiagramBarElement extends ElementBase {
+  kind: 'bar';
+  x: NumExpr;
+  y: NumExpr;
+  width: NumExpr;
+  height: NumExpr;
+  opacity?: number;
+}
+
+export interface DiagramMatrixElement extends ElementBase {
+  kind: 'matrix';
+  rows: Array<Array<number | string>>;
+  x?: NumExpr;
+  y?: NumExpr;
+  cellWidth?: NumExpr;
+  cellHeight?: NumExpr;
+}
+
+export interface DiagramTraceElement extends ElementBase {
+  kind: 'trace';
+  expr: string;
+  at: NumExpr;
+  from?: NumExpr;
+  to?: NumExpr;
+  tangent?: boolean;
+  dashed?: boolean;
+  width?: number;
+}
+
 export type DiagramElement =
   | DiagramPointElement
   | DiagramLineElement
@@ -156,7 +195,11 @@ export type DiagramElement =
   | DiagramLabelElement
   | DiagramSeqElement
   | DiagramNodeElement
-  | DiagramEdgeElement;
+  | DiagramEdgeElement
+  | DiagramVectorElement
+  | DiagramBarElement
+  | DiagramMatrixElement
+  | DiagramTraceElement;
 
 export interface DiagramStep {
   label: string;
@@ -165,6 +208,10 @@ export interface DiagramStep {
   hide?: string[];
   params?: Record<string, number>;
   hideLabels?: boolean;
+  /** Transition/step duration in ms used by playback. */
+  duration?: number;
+  /** Start playing automatically when the diagram appears. */
+  autoplay?: boolean;
 }
 
 export interface DiagramSpec {
@@ -838,6 +885,72 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     }
     return seq;
   }
+  if (kind === 'vector') {
+    const baseProps = base(['from', 'to', 'showComponents', 'dashed', 'width', 'opacity']);
+    const vector: DiagramVectorElement = {
+      kind: 'vector',
+      from: readPoint(raw.from, vars, `${where}.from`),
+      to: readPoint(raw.to, vars, `${where}.to`),
+      ...baseProps
+    };
+    if (raw.showComponents !== undefined) vector.showComponents = readBool(raw.showComponents, `${where}.showComponents`);
+    if (raw.dashed !== undefined) vector.dashed = readBool(raw.dashed, `${where}.dashed`);
+    const width = readWidth(raw.width, `${where}.width`);
+    if (width !== undefined) vector.width = width;
+    const opacity = readOpacity(raw.opacity, `${where}.opacity`);
+    if (opacity !== undefined) vector.opacity = opacity;
+    return vector;
+  }
+  if (kind === 'bar') {
+    const baseProps = base(['x', 'y', 'width', 'height', 'opacity']);
+    const bar: DiagramBarElement = {
+      kind: 'bar',
+      x: readExpr(raw.x, vars, `${where}.x`),
+      y: readExpr(raw.y, vars, `${where}.y`),
+      width: readExpr(raw.width, vars, `${where}.width`),
+      height: readExpr(raw.height, vars, `${where}.height`),
+      ...baseProps
+    };
+    const opacity = readOpacity(raw.opacity, `${where}.opacity`);
+    if (opacity !== undefined) bar.opacity = opacity;
+    return bar;
+  }
+  if (kind === 'matrix') {
+    const baseProps = base(['rows', 'x', 'y', 'cellWidth', 'cellHeight']);
+    if (!Array.isArray(raw.rows) || raw.rows.length < 1 || raw.rows.length > 12) fail(`${where}.rows 数量无效`);
+    const rows = raw.rows.map((row, r) => {
+      if (!Array.isArray(row) || row.length < 1 || row.length > 12) fail(`${where}.rows[${r}] 数量无效`);
+      return row.map((cell, c) => {
+        if (typeof cell === 'number') return readNum(cell, `${where}.rows[${r}][${c}]`);
+        if (typeof cell === 'string') return readTextTemplate(cell, vars, `${where}.rows[${r}][${c}]`, true) as string;
+        fail(`${where}.rows[${r}][${c}] 必须是数字或文字`);
+      });
+    });
+    const matrix: DiagramMatrixElement = { kind: 'matrix', rows, ...baseProps };
+    for (const key of ['x', 'y', 'cellWidth', 'cellHeight'] as const) {
+      if (raw[key] !== undefined) matrix[key] = readExpr(raw[key], vars, `${where}.${key}`);
+    }
+    return matrix;
+  }
+  if (kind === 'trace') {
+    const baseProps = base(['expr', 'at', 'from', 'to', 'tangent', 'dashed', 'width']);
+    if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) fail(`${where}.expr 无效`);
+    const traceVars = new Set([...vars, 'x']);
+    validateExpressionSyntax(raw.expr, traceVars, `${where}.expr`);
+    const trace: DiagramTraceElement = {
+      kind: 'trace',
+      expr: raw.expr.trim(),
+      at: readExpr(raw.at, vars, `${where}.at`),
+      ...baseProps
+    };
+    if (raw.from !== undefined) trace.from = readExpr(raw.from, vars, `${where}.from`);
+    if (raw.to !== undefined) trace.to = readExpr(raw.to, vars, `${where}.to`);
+    if (raw.tangent !== undefined) trace.tangent = readBool(raw.tangent, `${where}.tangent`);
+    if (raw.dashed !== undefined) trace.dashed = readBool(raw.dashed, `${where}.dashed`);
+    const width = readWidth(raw.width, `${where}.width`);
+    if (width !== undefined) trace.width = width;
+    return trace;
+  }
   fail(`${where}.kind 不是支持的图元`);
 }
 
@@ -848,7 +961,7 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
   return raw.map((item, index) => {
     const where = `steps[${index}]`;
     if (!isPlainObject(item)) fail(`${where} 必须是对象`);
-    checkKeys(item, ['label', 'detail', 'show', 'hide', 'params', 'hideLabels'], where);
+    checkKeys(item, ['label', 'detail', 'show', 'hide', 'params', 'hideLabels', 'duration', 'autoplay'], where);
     const step: DiagramStep = {
       label: readStr(item.label, `${where}.label`, 160, true) as string
     };
@@ -879,6 +992,12 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
       step.params = values;
     }
     if (item.hideLabels !== undefined) step.hideLabels = readBool(item.hideLabels, `${where}.hideLabels`);
+    if (item.duration !== undefined) {
+      const duration = readNum(item.duration, `${where}.duration`);
+      if (duration < 100 || duration > 12000) fail(`${where}.duration 需在 100–12000 毫秒之间`);
+      step.duration = duration;
+    }
+    if (item.autoplay !== undefined) step.autoplay = readBool(item.autoplay, `${where}.autoplay`);
     return step;
   });
 }
@@ -983,12 +1102,13 @@ const DIAGRAM_EXAMPLE_RAW = {
 export const DIAGRAM_FORMAT_EXAMPLE = JSON.stringify(DIAGRAM_EXAMPLE_RAW);
 
 export const DIAGRAM_PROMPT_GUIDE = `涉及几何图形、坐标/极坐标与面积微元、积分区域与换序、函数图像、算法步骤或节点关系时，优先配一幅图（用户说“画出来”“还是很难理解”“太抽象”时一定要配图）；用图前后简短的正文解释关键关系，不必每次配图。
-配图时只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系（半径、角度、区间端点等）请放进 params 做成滑块，并在 label 中用 {表达式} 实时显示数值；区域换序或算法过程用 steps 分步展示，可用 hideLabels 先隐藏标注再揭晓。
+配图时只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系（半径、角度、区间端点等）请放进 params 做成滑块，并在 label 中用 {表达式} 实时显示数值；区域换序或算法过程用 steps 分步展示，可用 hideLabels 先隐藏标注再揭晓。steps 每步可加 duration（100–12000 毫秒，控制播放节奏）与 autoplay:true（出现时自动播放）；做动画时让参数随步骤连续变化，而不是跳变。
 结构示例（可直接仿照改写）：
 \`\`\`${DIAGRAM_FENCE}
 ${DIAGRAM_FORMAT_EXAMPLE}
 \`\`\`
-可用字段：version(固定 1)、type("plot" 或 "graph")、title、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?}]、predict?、hideLabels?。
+可用字段：version(固定 1)、type("plot" 或 "graph")、title、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、predict?、hideLabels?。
+图元 kind 可选：point、line、arrow、curve、region、sector、arc、label、seq；关系图用 node/edge。常用新图元：vector{from,to,showComponents?,label?} 画向量与分量虚线；trace{expr,at,tangent?} 在曲线 y=expr(x) 的 x=at 处画运动点与切线（配合参数滑块演示导数/切线）；bar{x,y,width,height} 画柱/面积；matrix{rows,x?,y?,cellWidth?,cellHeight?} 画矩阵或变换表格。
 plot 图元：point{x,y,label?}；line/arrow{from:[x,y],to:[x,y],label?,dashed?,arrow?}；curve{expr:"f(x)",from?,to?}；region{between:{top,bottom,from,to}} 或 betweenY{left,right,from,to} 或 points:[[x,y],…]；sector{cx,cy,r,innerR?,startAngle,endAngle}；arc{cx,cy,r,startAngle,endAngle}；label{x,y,text,align?}；seq{items:[…],x?,y?,cellWidth?,cellHeight?,lo?,hi?,mid?}。
 graph 图元：node{id,x,y,label,shape?} 与 edge{from,to,label?,directed?}，坐标默认 0..100。
 数值和坐标可写算术表达式（参数 id 或 x/y，支持 + - * / ^、pi、sqrt、abs、min、max、sin/cos/tan 及 sind/cosd/tand 度制函数）；文字里用 {表达式} 插值，例如 "r = {r}"。滑块对应 params（interactive:false 可做只随 steps 变化的变量）；每个图元可加 id，再用 steps 的 show/hide 控制显隐（按步骤累积），步骤可改 params 与 hideLabels。需要先预测再揭晓时设置 predict 与 hideLabels:true。图前后仍用正文解释，不必每次配图。图保持精简（图元一般不超过 20 个）。数组/算法过程可用 seq，例如 {"kind":"seq","items":[1,3,5,7,9],"cellWidth":1,"cellHeight":0.8,"lo":"lo","hi":"hi","mid":"mid"} 配合 interactive:false 的参数与 steps 改值。`;

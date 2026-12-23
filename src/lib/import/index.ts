@@ -94,6 +94,55 @@ export async function importText(
   return article;
 }
 
+export async function importMarkdown(
+  markdown: string,
+  title?: string,
+  opts?: ImportOptions & { source?: string }
+): Promise<Article> {
+  const text = markdown.replace(/\r\n?/g, '\n');
+  if (!text.trim()) throw new ImportError('empty', '没有可导入的文字');
+  const { markdownToBlocks } = await import('../markdown');
+  const blocks = normalizeMarkdownBlocks(markdownToBlocks(text));
+  if (blocks.length === 0) throw new ImportError('empty', '没有可导入的文字');
+  const article = await createArticle({
+    title: cleanImportedTitle([title, blocks[0]?.text.slice(0, 60)], '未命名资料'),
+    kind: 'markdown',
+    source: opts?.source ?? 'Ice 生成',
+    blocks,
+    rawMarkdown: text,
+    studyStatus: 'not_started',
+    ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
+    ...(opts?.sourceType ? { sourceType: opts.sourceType } : {}),
+    ...(opts?.readingNamespace ? { readingNamespace: opts.readingNamespace } : {})
+  });
+  await recordImportTimeline(article);
+  return article;
+}
+
+export async function importReadableHtml(
+  html: string,
+  title?: string,
+  opts?: ImportOptions & { source?: string }
+): Promise<Article> {
+  const { sanitizeReadableHtml, htmlToPlainBlocks } = await import('../html-reader');
+  const clean = sanitizeReadableHtml(html, title);
+  if (!clean.html || !clean.text.trim()) throw new ImportError('empty', '网页没有可导入的正文');
+  const blocks = htmlToPlainBlocks(clean.html);
+  const article = await createArticle({
+    title: cleanImportedTitle([title, clean.title, clean.text.slice(0, 60)], '未命名网页'),
+    kind: 'html',
+    source: opts?.source ?? '网页',
+    blocks: blocks.length ? blocks : textToBlocks(clean.text),
+    rawHtml: clean.html,
+    studyStatus: 'not_started',
+    ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
+    ...(opts?.sourceType ? { sourceType: opts.sourceType } : {}),
+    ...(opts?.readingNamespace ? { readingNamespace: opts.readingNamespace } : {})
+  });
+  await recordImportTimeline(article);
+  return article;
+}
+
 export async function importHtml(
   html: string,
   url?: string,
@@ -360,11 +409,15 @@ export async function parseFile(file: File, opts?: ImportOptions) {
     return prepared(textArticle(text, baseTitle, cleanedFileName, opts));
   }
 
-  const { extractHtml } = await import('./html');
-  const extracted = await extractHtml(text, undefined, baseTitle);
+  const { sanitizeReadableHtml, htmlToPlainBlocks } = await import('../html-reader');
+  const clean = sanitizeReadableHtml(text, baseTitle);
+  const blocks = htmlToPlainBlocks(clean.html);
   return prepared({
-    ...extracted,
+    title: cleanImportedTitle([clean.title, baseTitle, clean.text.slice(0, 60)], '未命名网页'),
+    kind: 'html',
     source: cleanedFileName,
+    blocks: blocks.length ? blocks : textToBlocks(clean.text),
+    ...(clean.html ? { rawHtml: clean.html } : {}),
     ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
     ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
   });

@@ -151,7 +151,14 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (a.taskId && !(await lib.listStudyTasks(sid)).some(t => t.id === a.taskId)) return missing();
   const note = a.noteId ? await lib.getNote(a.noteId) : undefined;
   if (a.noteId && !note) return missing();
-  if (note && note.spaceId !== sid) return denied();
+  if (note && sid && note.spaceId !== sid) return denied();
+  const resolveSpaceByName = async (rawName?: string): Promise<{ id: string; name: string } | undefined> => {
+    const clean = rawName?.trim();
+    if (!clean) return undefined;
+    const spaces = await lib.listSpaces();
+    return spaces.find((s) => s.name === clean)
+      ?? spaces.find((s) => s.name.includes(clean) || clean.includes(s.name));
+  };
   if (capability(name)?.effects.includes('request_authorization')) {
     const receipt = await effectResult({ type: 'request_authorization', target: name, stepLabel: label, params: args }, opts);
     if (!receipt.ok) return receipt;
@@ -189,7 +196,15 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     }
     case 'courses.get_overview': return success(await lib.getSpaceStats(sid));
     case 'courses.list_lessons': return success((await lib.listLessons(sid)).map(({ id, index, title }) => ({ id, index, title })));
-    case 'courses.list_materials': return success((await lib.listArticles({ spaceId: sid })).map(({ id, title }) => ({ id, title })));
+    case 'courses.list_materials': return success((await lib.listArticles({ spaceId: sid })).map(({ id, title, kind, pageCount, studyStatus, sourceType, rawMarkdown, rawHtml }) => ({
+      id, title, kind, ...(pageCount !== undefined ? { pageCount } : {}), studyStatus, sourceType,
+      readable: true, format: rawMarkdown ? 'markdown' : rawHtml ? 'html' : kind
+    })));
+    case 'courses.resolve': {
+      const found = await resolveSpaceByName(a.name);
+      const matches = found && scoped(found.id) ? [found] : (await lib.listSpaces()).filter((s) => scoped(s.id) && (s.name.includes(a.name.trim()) || a.name.trim().includes(s.name))).slice(0, 8);
+      return success({ matches });
+    }
     case 'lessons.create': {
       const created = await lib.createLesson({ spaceId: sid, title: a.title, ...(a.date ? { date: a.date } : {}) });
       return success({ id: created.id, spaceId: created.spaceId, title: created.title, date: created.date });
@@ -218,9 +233,129 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'lessons.get': return success(lesson);
     case 'lessons.get_notes': return success(lesson?.notesMarkdown);
     case 'lessons.list_marks': return success(await lib.listLessonMarks({ lessonId: a.lessonId }));
-    case 'notes.search': return success((await lib.listNotes({ spaceId: sid, query: a.query })).slice(0, 20).map(({ id, title }) => ({ id, title })));
+    case 'notes.search': return success((await lib.listNotes({ ...(sid ? { spaceId: sid } : {}), query: a.query })).slice(0, 20).map(({ id, title, spaceId, updatedAt, markdown }) => ({
+      id, title, ...(spaceId ? { spaceId } : {}), updatedAt, excerpt: markdown.slice(0, 120)
+    })));
     case 'notes.get': return success(note);
-    case 'notes.create': return success(await lib.createNote({ spaceId: sid, layer: 'knowledge', title: a.title, markdown: a.markdown, lessonId: lesson?.id }));
+    case 'study.save': {
+      const pick = (keys: string[]) => {
+        const out: Record<string, unknown> = {};
+        for (const key of keys) if (args[key] !== undefined) out[key] = args[key];
+        return out;
+      };
+      const annotate = (result: IceToolResult, savedTo: string, summary: string, extra?: IceToolResult): IceToolResult => {
+        if (!result.ok) return result;
+        const base = result.data && typeof result.data === 'object' && !Array.isArray(result.data)
+          ? { ...(result.data as Record<string, unknown>) }
+          : { value: result.data };
+        const effects = [...(result.effects ?? []), ...(extra?.ok ? extra.effects ?? [] : [])];
+        return {
+          ...result,
+          data: {
+            ...base, savedTo,
+            ...(extra?.ok ? { document: extra.data && typeof extra.data === 'object' ? { savedTo: 'library', ...(extra.data as Record<string, unknown>) } : extra.data } : {})
+          },
+          ...(result.summary ? {} : { summary }),
+          ...(effects.length ? { effects } : {})
+        };
+      };
+      const requested = typeof a.target === 'string' ? a.target.trim().toLowerCase() : 'auto';
+      let chosen: 'library' | 'notes' | 'wrongs' | 'exam';
+      if (['library', '资料库', '课程资料'].includes(requested)) chosen = 'library';
+      else if (['notes', 'note', 'knowledge', '知识库', '笔记'].includes(requested)) chosen = 'notes';
+      else if (['wrongs', 'wrong', '错题', '错题本'].includes(requested)) chosen = 'wrongs';
+      else if (['exam', 'outline', '考点', '考试'].includes(requested)) chosen = 'exam';
+      else if (requested === 'auto' || !requested) {
+        if (a.prompt !== undefined || a.wrongAnswer !== undefined || a.errorReason !== undefined) chosen = 'wrongs';
+        else if (page.page === 'footprints' && (page.tab === 'notes' || page.tab === 'knowledge')) chosen = 'notes';
+        else chosen = 'library';
+      } else {
+        return fail('invalid_input', 'target 只能是 auto、library、notes、wrongs 或 exam', ['target']);
+      }
+      if (chosen === 'wrongs') {
+        let documentResult: IceToolResult | undefined;
+        if (a.markdown !== undefined || a.html !== undefined || a.workspacePath !== undefined) {
+          documentResult = await adapt({
+            name: 'library.save_markdown',
+            args: pick(['title', 'markdown', 'html', 'workspacePath', 'format', 'spaceId', 'courseName', 'source', 'open'])
+          }, opts);
+          if (!documentResult.ok) return documentResult;
+        }
+        const saved = await adapt({
+          name: 'wrongs.add',
+          args: pick(['spaceId', 'courseName', 'prompt', 'answer', 'questionId', 'type', 'options', 'explanation',
+            'wrongAnswer', 'errorReason', 'note', 'knowledgePointId', 'articleId', 'difficulty'])
+        }, opts);
+        if (!saved.ok) return saved;
+        return annotate(saved, 'wrongs', documentResult?.ok ? '已保存到错题本，整理文档已保存到资料库' : '已保存到错题本', documentResult);
+      }
+      if (chosen === 'notes') {
+        if (a.noteId) {
+          if (!a.markdown?.trim()) return invalid('markdown');
+          const updated = await adapt({
+            name: 'notes.update',
+            args: pick(['noteId', 'markdown', 'spaceId', 'title', 'overwrite'])
+          }, opts);
+          return annotate(updated, 'notes', '已更新知识库笔记');
+        }
+        if (!a.title?.trim() || !a.markdown?.trim()) {
+          return fail('invalid_input', '保存到知识库需要 title 和 markdown', [!a.title?.trim() ? 'title' : 'markdown']);
+        }
+        const created = await adapt({
+          name: 'notes.create',
+          args: pick(['title', 'markdown', 'spaceId', 'courseName', 'lessonId'])
+        }, opts);
+        return annotate(created, 'notes', '已保存到知识库');
+      }
+      if (chosen === 'exam') {
+        const examPlanId = String(a.examPlanId ?? page.examPlanId ?? '').trim();
+        if (!examPlanId) return fail('invalid_input', '保存考点需要 examPlanId', ['examPlanId']);
+        if (!a.markdown?.trim()) return invalid('markdown');
+        const saved = await adapt({
+          name: 'exam.save_outline',
+          args: { examPlanId, markdown: a.markdown, ...(a.courseName ? { courseName: a.courseName } : {}) }
+        }, opts);
+        return annotate(saved, 'exam', '已保存考点梳理');
+      }
+      if (!a.markdown && !a.html && !a.workspacePath) {
+        return fail('invalid_input', '保存资料需要 markdown、html 或 workspacePath', ['markdown']);
+      }
+      const saved = await adapt({
+        name: 'library.save_markdown',
+        args: pick(['title', 'markdown', 'html', 'workspacePath', 'format', 'spaceId', 'courseName', 'source', 'open'])
+      }, opts);
+      return annotate(saved, 'library', '已保存到资料库');
+    }
+    case 'study.undo': {
+      const restored = await (await import('./snapshots')).undoSnapshot(a.undoToken);
+      if (!restored) return fail('not_found', '撤销凭证无效或已使用');
+      return success({
+        ...restored, restored: true,
+        url: restored.target === 'note'
+          ? `#/footprints/notes/${encodeURIComponent(restored.id)}`
+          : `#/read/${encodeURIComponent(restored.id)}`
+      });
+    }
+    case 'notes.create': {
+      let targetSpace = sid;
+      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      const created = await lib.createNote({
+        layer: 'knowledge', title: a.title, markdown: a.markdown,
+        ...(targetSpace ? { spaceId: targetSpace } : {}),
+        ...(lesson?.id ? { lessonId: lesson.id } : {})
+      });
+      return success({ id: created.id, title: created.title, ...(created.spaceId ? { spaceId: created.spaceId } : {}), url: `#/footprints/notes/${encodeURIComponent(created.id)}` });
+    }
+    case 'notes.append': {
+      const updated = await lib.saveNote(a.noteId, { markdown: `${note!.markdown.trimEnd()}\n\n${a.markdown}` });
+      return success({ id: updated!.id, title: updated!.title, chars: updated!.markdown.length, url: `#/footprints/notes/${encodeURIComponent(updated!.id)}` });
+    }
     case 'notes.delete': {
       await lib.deleteNote(a.noteId);
       return success({ id: a.noteId, deleted: true });
@@ -235,7 +370,23 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       const { note } = await lib.saveAnswerToNotes(message.id);
       return success(note);
     }
-    case 'notes.update': return success(await lib.saveNote(a.noteId, { markdown: a.markdown, title: a.title ?? note!.title }));
+    case 'notes.update': {
+      const before = note!;
+      const contentChanged = a.markdown !== before.markdown;
+      if (contentChanged && before.markdown.trim() && args.overwrite !== true) {
+        return fail('conflict', '将覆盖已有笔记正文，请传 overwrite: true 确认；旧版本会保留供撤销', ['overwrite']);
+      }
+      const undoToken = contentChanged ? await (await import('./snapshots')).saveNoteSnapshot(before) : undefined;
+      const updated = await lib.saveNote(a.noteId, { markdown: a.markdown, title: a.title ?? note!.title });
+      return {
+        ok: true,
+        data: {
+          id: updated!.id, title: updated!.title, chars: updated!.markdown.length, url: `#/footprints/notes/${encodeURIComponent(updated!.id)}`,
+          ...(undoToken ? { undoToken } : {})
+        },
+        ...(undoToken ? { undoToken } : {})
+      };
+    }
     case 'review.get_due': return success(await lib.dueFlashcards(Date.now(), { spaceId: sid }));
     case 'review.list_flashcards': return success(await lib.listFlashcards({ spaceId: sid }));
     case 'review.create_flashcard': return success(await lib.createFlashcard({ spaceId: sid, front: a.front, back: a.back }));
@@ -257,6 +408,18 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'exam.get_plan': return success(exam);
     case 'exam.get_overview': return success(await lib.getExamPracticeOverview(a.examPlanId));
     case 'exam.generate_outline': {
+      if (typeof a.markdown === 'string' && a.markdown.trim()) {
+        if (!exam) return missing();
+        let targetSpaceId: string | undefined;
+        if (a.courseName) {
+          const found = await resolveSpaceByName(a.courseName);
+          if (!found) return missing();
+          if (!scoped(found.id)) return denied();
+          targetSpaceId = found.id;
+        }
+        const sheet = await lib.saveOutlineMarkdown(exam.id, a.markdown, { ...(targetSpaceId ? { targetSpaceId } : {}) });
+        return success({ id: sheet.id, title: sheet.title, label: '考点梳理', origin: sheet.origin, synced: Boolean(targetSpaceId ?? (exam.spaceIds.length === 1 ? exam.spaceIds[0] : '')) });
+      }
       if (legacyOutline && exam) return legacyOutline(exam);
       if (!exam) return missing();
       const instruction = typeof a.instruction === 'string' ? a.instruction.trim() : '';
@@ -280,6 +443,119 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       }
       const sheet = await lib.generateExamSheet(exam.id, 'outline', { signal: opts.signal });
       return success({ id: sheet.id, title: sheet.title, label: '考点梳理', origin: sheet.origin });
+    }
+    case 'exam.save_outline': {
+      if (!exam) return missing();
+      let targetSpaceId: string | undefined;
+      if (a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpaceId = found.id;
+      }
+      const sheet = await lib.saveOutlineMarkdown(exam.id, a.markdown, { ...(targetSpaceId ? { targetSpaceId } : {}) });
+      return success({ id: sheet.id, title: sheet.title, label: '考点梳理', origin: sheet.origin, url: `#/exam/${encodeURIComponent(exam.id)}` });
+    }
+    case 'wrongs.add': {
+      let targetSpace: string | undefined = sid;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      if (!targetSpace && page.spaceId) targetSpace = page.spaceId;
+      if (!targetSpace) return fail('invalid_input', '请指定错题所属课程（spaceId 或 courseName）', ['spaceId', 'courseName']);
+      if (!scoped(targetSpace)) return denied();
+      if (!await lib.getSpace(targetSpace)) return missing();
+      const wrongSpace = targetSpace;
+      try {
+        const saved = await lib.addWrongQuestion({
+          spaceId: wrongSpace,
+          prompt: a.prompt,
+          answer: a.answer ?? '',
+          ...(a.questionId ? { questionId: a.questionId } : {}),
+          ...(a.type ? { type: a.type as import('../types').BankQuestionType } : {}),
+          ...(Array.isArray(args.options) ? { options: args.options as string[] } : {}),
+          ...(a.explanation ? { explanation: a.explanation } : {}),
+          ...(a.wrongAnswer ? { wrongAnswer: a.wrongAnswer } : {}),
+          ...(a.errorReason ? { errorReason: a.errorReason } : {}),
+          ...(a.note ? { note: a.note } : {}),
+          ...(a.knowledgePointId ? { knowledgePointId: a.knowledgePointId } : {}),
+          ...(a.articleId ? { articleId: a.articleId } : {}),
+          ...(args.difficulty !== undefined ? { difficulty: args.difficulty as 1 | 2 | 3 | 4 | 5 } : {})
+        });
+        return success({ id: saved.wrong.id, questionId: saved.question.id, created: saved.created, spaceId: wrongSpace, title: a.prompt.slice(0, 60) });
+      } catch (err) {
+        return fail('invalid_input', err instanceof Error ? err.message : '错题保存失败');
+      }
+    }
+    case 'wrongs.list': {
+      let targetSpace = sid;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      const rows = await lib.listWrongQuestions(targetSpace, a.status as import('../types').WrongQuestionStatus | undefined);
+      return success(rows.filter((w) => scoped(w.spaceId)).slice(0, 100).map((w) => ({
+        id: w.id, spaceId: w.spaceId, status: w.status, prompt: w.questionSnapshot?.prompt ?? '', answer: w.correctAnswer ?? w.questionSnapshot?.answer ?? '',
+        wrongAnswer: w.lastWrongAnswer, errorReason: w.errorReason, note: w.note, wrongCount: w.wrongCount, updatedAt: w.updatedAt
+      })));
+    }
+    case 'wrongs.resolve': {
+      const updated = await lib.resolveWrongQuestion(a.wrongId);
+      return updated ? success({ id: updated.id, status: updated.status }) : missing();
+    }
+    case 'wrongs.delete': {
+      const removed = await lib.deleteWrongQuestion(a.wrongId);
+      return removed ? success({ id: a.wrongId, deleted: true }) : missing();
+    }
+    case 'knowledge.create_point': {
+      let targetSpace: string | undefined = sid;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      if (!targetSpace && page.spaceId) targetSpace = page.spaceId;
+      if (!targetSpace) return fail('invalid_input', '请指定课程（spaceId 或 courseName）', ['spaceId', 'courseName']);
+      if (!scoped(targetSpace)) return denied();
+      const point = await lib.createKnowledgePoint({ spaceId: targetSpace, name: a.name, description: a.description });
+      return success({ id: point.id, name: point.name, spaceId: point.spaceId });
+    }
+    case 'knowledge.update_point': {
+      if (a.name === undefined && a.description === undefined) return invalid('name/description');
+      if (a.name !== undefined && !a.name.trim()) return invalid('name');
+      let targetSpace: string | undefined = sid;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      let existing = targetSpace
+        ? (await lib.listKnowledgePoints(targetSpace)).find((point) => point.id === a.pointId)
+        : undefined;
+      if (!existing) {
+        for (const space of await lib.listSpaces()) {
+          if (!scoped(space.id)) continue;
+          existing = (await lib.listKnowledgePoints(space.id)).find((point) => point.id === a.pointId);
+          if (existing) break;
+        }
+      }
+      if (!existing) return missing();
+      if (!scoped(existing.spaceId)) return denied();
+      const updated = await lib.updateKnowledgePoint(existing.id, {
+        ...(a.name !== undefined ? { name: a.name } : {}),
+        ...(a.description !== undefined ? { description: a.description } : {})
+      });
+      return updated
+        ? success({ id: updated.id, name: updated.name, description: updated.description, spaceId: updated.spaceId })
+        : missing();
     }
     case 'exam.create_questions': {
       const count = args.count as number | undefined;
@@ -322,8 +598,107 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       return openCreated({ id: detail.session.id }, 'english_coach', { sessionId: detail.session.id });
     }
     case 'library.import': {
-      const article = await lib.importText(a.text, a.title, { readingNamespace: 'reading' });
-      return success({ id: article.id, title: article.title });
+      let targetSpace = sid;
+      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      const text = a.text ?? '';
+      const looksMarkdown = /(?:^|\n)\s*(?:#{1,6}\s|[-*]\s|\d+\.\s|\*\*[^*]+\*\*|```|\|[^\n|]+\|)/.test(text);
+      const article = looksMarkdown
+        ? await lib.importMarkdown(text, a.title, { ...(targetSpace ? { spaceId: targetSpace } : {}), readingNamespace: 'reading' })
+        : await lib.importText(text, a.title, { readingNamespace: 'reading', ...(targetSpace ? { spaceId: targetSpace } : {}) });
+      if (a.open) {
+        const effect = await navigate('article', { articleId: article.id }).catch(() => fail('effect_failed', '已保存，页面未打开'));
+        return { ok: true, data: { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, opened: effect.ok, ...(targetSpace ? { spaceId: targetSpace } : {}) }, summary: `已保存《${article.title}》` };
+      }
+      return success({ id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}) });
+    }
+    case 'library.save_markdown': {
+      let targetSpace = sid;
+      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      if (!targetSpace && a.courseName) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        targetSpace = found.id;
+      }
+      let raw = a.markdown ?? a.html ?? '';
+      let source = a.source || '';
+      if (!raw && a.workspacePath) {
+        const { readIceWorkspaceFile } = await import('./workspace');
+        const fileText = await readIceWorkspaceFile(a.workspacePath);
+        if (fileText === null) return fail('not_found', '工作区中没有这个文件');
+        raw = fileText;
+        source = source || a.workspacePath;
+      }
+      source = source || 'Ice 生成';
+      if (!raw.trim()) return fail('invalid_input', '请提供 markdown、html 或 workspacePath', ['markdown']);
+      const format = a.format === 'html' || a.format === 'markdown'
+        ? a.format
+        : (a.html !== undefined || /\.html?$/i.test(a.workspacePath ?? '') || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(raw)) ? 'html' : 'markdown';
+      const title = (a.title || '').trim() || undefined;
+      let article;
+      try {
+        article = format === 'html'
+          ? await lib.importReadableHtml(raw, title, { ...(targetSpace ? { spaceId: targetSpace } : {}), source, sourceType: 'notes' })
+          : await lib.importMarkdown(raw, title, { ...(targetSpace ? { spaceId: targetSpace } : {}), source, sourceType: 'notes' });
+      } catch (err) {
+        return fail('invalid_input', err instanceof Error ? err.message : '资料保存失败');
+      }
+      const resultData = { id: article.id, title: article.title, format, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}), source };
+      if (a.open) {
+        const effect = await navigate('article', { articleId: article.id }).catch(() => fail('effect_failed', '已保存，页面未打开'));
+        return { ok: true, data: { ...resultData, opened: effect.ok }, summary: `已保存《${article.title}》到资料库`, ...(effect.ok ? { effects: effect.effects } : {}) };
+      }
+      return { ok: true, data: resultData, summary: `已保存《${article.title}》到资料库` };
+    }
+    case 'library.read_article': {
+      const article = await lib.getArticle(a.articleId);
+      if (!article) return missing();
+      if (article.spaceId && !scoped(article.spaceId)) return denied();
+      const full = (article.rawMarkdown ?? '').trim()
+        ? article.rawMarkdown!
+        : article.blocks.map((b) => b.text).join('\n\n');
+      const offset = Math.max(0, Number.isInteger(args.offset) ? args.offset as number : 0);
+      const limit = Math.min(40_000, Math.max(500, Number.isInteger(args.limit) ? args.limit as number : 20_000));
+      const content = full.slice(offset, offset + limit);
+      return success({
+        id: article.id, title: article.title, kind: article.kind, ...(article.spaceId ? { spaceId: article.spaceId } : {}),
+        format: article.rawMarkdown ? 'markdown' : article.rawHtml ? 'html' : 'text',
+        totalChars: full.length, offset, content, nextOffset: offset + content.length, hasMore: offset + content.length < full.length
+      });
+    }
+    case 'library.search_articles': {
+      const query = a.query.trim().toLowerCase();
+      if (!query) return invalid('query');
+      const limit = Math.min(50, Math.max(1, Number.isInteger(args.limit) ? args.limit as number : 10));
+      const summaries = (await lib.listArticles(sid ? { spaceId: sid } : {})).filter((s) => scoped(s.spaceId ?? '') || !s.spaceId || scoped(s.spaceId));
+      const hits: Array<{ id: string; title: string; spaceId?: string; kind: string; snippet: string; offset: number }> = [];
+      for (const summary of summaries) {
+        if (hits.length >= limit) break;
+        if (summary.title.toLowerCase().includes(query)) {
+          const article = await lib.getArticle(summary.id);
+          const text = article ? (article.rawMarkdown ?? article.blocks.map((b) => b.text).join('\n\n')) : '';
+          hits.push({ id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind, snippet: text.slice(0, 120), offset: 0 });
+          continue;
+        }
+        const article = await lib.getArticle(summary.id);
+        if (!article) continue;
+        const text = article.rawMarkdown ?? article.blocks.map((b) => b.text).join('\n\n');
+        const index = text.toLowerCase().indexOf(query);
+        if (index >= 0) {
+          const start = Math.max(0, index - 60);
+          hits.push({
+            id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind,
+            snippet: text.slice(start, start + 220), offset: index
+          });
+        }
+      }
+      return success({ hits, total: hits.length });
     }
     case 'library.import_url': {
       try {
@@ -336,13 +711,60 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       }
     }
     case 'library.update_article': {
-      if (a.title === undefined && a.spaceId === undefined) return invalid('title/spaceId');
+      const hasContent = a.markdown !== undefined || a.html !== undefined || a.workspacePath !== undefined;
+      if (a.title === undefined && a.spaceId === undefined && !hasContent) return invalid('title/spaceId/markdown');
       if (a.title !== undefined && !a.title.trim()) return invalid('title');
+      let targetSpaceId = a.spaceId;
+      if (targetSpaceId && !await lib.getSpace(targetSpaceId)) return missing();
+      if (targetSpaceId && !scoped(targetSpaceId)) return denied();
+      let nextMarkdown: string | undefined;
+      let nextHtml: string | undefined;
+      let nextBlocks: import('../types').Block[] | undefined;
+      if (hasContent) {
+        let raw = a.markdown ?? a.html ?? '';
+        if (!raw && a.workspacePath) {
+          const { readIceWorkspaceFile } = await import('./workspace');
+          const fileText = await readIceWorkspaceFile(a.workspacePath);
+          if (fileText === null) return fail('not_found', '工作区中没有这个文件');
+          raw = fileText;
+        }
+        if (!raw.trim()) return fail('invalid_input', '正文不能为空', ['markdown']);
+        const htmlFormat = a.format === 'html' || a.html !== undefined || /\.html?$/i.test(a.workspacePath ?? '') || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(raw);
+        if (htmlFormat) {
+          const { sanitizeReadableHtml, htmlToPlainBlocks } = await import('../html-reader');
+          const clean = sanitizeReadableHtml(raw, a.title);
+          if (!clean.html) return fail('invalid_input', 'HTML 内容为空');
+          nextHtml = clean.html;
+          nextBlocks = htmlToPlainBlocks(clean.html);
+        } else {
+          nextMarkdown = raw.replace(/\r\n?/g, '\n');
+          nextBlocks = lib.markdownToBlocks(nextMarkdown).map((b) => ({ type: b.type, text: b.type === 'pre' ? b.text : b.text.replace(/\s+/g, ' ').trim() })).filter((b) => b.text.length > 0);
+        }
+      }
+      const existingContent = article
+        ? (article.rawMarkdown ?? article.rawHtml ?? article.blocks.map((b) => b.text).join('\n\n'))
+        : '';
+      const nextText = nextMarkdown ?? nextHtml ?? '';
+      const contentChanged = hasContent && nextText.replace(/\r\n?/g, '\n').trim() !== existingContent.replace(/\r\n?/g, '\n').trim();
+      if (contentChanged && existingContent.trim() && args.overwrite !== true) {
+        return fail('conflict', '将覆盖已有资料正文，请传 overwrite: true 确认；旧版本会保留供撤销', ['overwrite']);
+      }
+      const undoToken = contentChanged && article ? await (await import('./snapshots')).saveArticleSnapshot(article) : undefined;
       const updated = await lib.updateArticleMeta(a.articleId, {
         ...(a.title !== undefined ? { title: a.title } : {}),
-        ...(a.spaceId !== undefined ? { spaceId: a.spaceId } : {})
+        ...(targetSpaceId !== undefined ? { spaceId: targetSpaceId } : {}),
+        ...(nextMarkdown !== undefined ? { rawMarkdown: nextMarkdown } : {}),
+        ...(nextHtml !== undefined ? { rawHtml: nextHtml } : {}),
+        ...(nextBlocks !== undefined ? { blocks: nextBlocks } : {})
       });
-      return updated ? success({ id: updated.id, title: updated.title, spaceId: updated.spaceId }) : missing();
+      return updated ? {
+        ok: true,
+        data: {
+          id: updated.id, title: updated.title, spaceId: updated.spaceId, url: `#/read/${encodeURIComponent(updated.id)}`,
+          ...(undoToken ? { undoToken } : {})
+        },
+        ...(undoToken ? { undoToken } : {})
+      } : missing();
     }
     case 'library.delete_article': {
       await lib.deleteArticle(a.articleId);

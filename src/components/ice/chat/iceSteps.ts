@@ -103,7 +103,8 @@ export function mergeIceStep(steps: readonly IceToolStep[], next: IceToolStep, l
     ...(next.result ? { result: next.result } : {}),
     ...(typeof next.durationMs === 'number' && Number.isFinite(next.durationMs)
       ? { durationMs: next.durationMs }
-      : {})
+      : {}),
+    ...(next.progress && typeof next.progress === 'object' ? { progress: { ...next.progress } } : {})
   };
   const index = steps.findIndex((item) => item.id === normalized.id);
   if (index >= 0) {
@@ -154,4 +155,80 @@ export function formatIceDuration(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return '';
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Friendly running label, e.g. "正在读取《讲义》" instead of a raw tool name. */
+export function iceStepAction(step: Pick<IceToolStep, 'name' | 'title' | 'args' | 'progress'>): string {
+  const name = step.name || '';
+  if (step.progress?.label) return step.progress.label;
+  const args = (step.args ?? {}) as Record<string, unknown>;
+  const target = typeof args.path === 'string' ? args.path
+    : typeof args.workspacePath === 'string' ? args.workspacePath
+    : typeof args.title === 'string' ? args.title
+    : typeof args.query === 'string' ? `「${args.query}」`
+    : typeof args.name === 'string' ? args.name
+    : typeof args.courseName === 'string' ? args.courseName
+    : '';
+  const short = target.length > 42 ? target.slice(0, 41) + '…' : target;
+  const quoted = short ? `《${short.replace(/^《|》$/g, '')}》` : '';
+  if (name === 'files.read' || name === 'files.read_many') return `正在读取${quoted || '文件'}`;
+  if (name === 'files.write') return `${args.mode === 'append' ? '正在追加写入' : '正在写入'}${quoted || '文件'}`;
+  if (name === 'files.patch') return `正在修改${quoted || '文件'}`;
+  if (name === 'files.search' || name === 'library.search_articles' || name === 'notes.search') return `正在搜索${quoted || '内容'}`;
+  if (name === 'files.list') return '正在查看工作区文件';
+  if (name === 'files.move') return '正在移动文件';
+  if (name === 'files.delete') return `正在删除${quoted || '文件'}`;
+  if (name === 'files.export_pdf') return `正在生成 PDF${quoted ? ' ' + quoted : ''}`;
+  if (name === 'library.save_markdown' || name === 'library.import') return `正在保存${quoted || '资料'}到资料库`;
+  if (name === 'study.save') return `正在保存${quoted || '内容'}到学习空间`;
+  if (name === 'study.undo') return '正在撤销上次覆盖保存';
+  if (name === 'library.read_article') return `正在读取${quoted || '资料'}`;
+  if (name === 'notes.create') return `正在保存${quoted || '笔记'}到知识库`;
+  if (name === 'notes.append' || name === 'notes.update') return '正在更新知识库笔记';
+  if (name === 'wrongs.add') return '正在保存到错题本';
+  if (name === 'wrongs.list') return '正在整理错题本';
+  if (name === 'exam.generate_outline' || name === 'exam.save_outline') return '正在整理考点';
+  if (name === 'courses.list_materials' || name === 'courses.resolve' || name === 'courses.list') return '正在查看课程资料';
+  if (name === 'review.create_flashcard') return '正在制作闪卡';
+  if (name === 'plan.create_task' || name === 'plan.update_task') return '正在安排学习任务';
+  if (name.startsWith('nav.') || name === 'library.open_article') return step.title || '正在打开页面';
+  if (name.startsWith('ui.')) return step.title || '正在操作界面';
+  return step.title || '正在处理';
+}
+
+/** Label after a step has finished, used in the compact timeline row. */
+export function iceStepDoneLabel(step: IceToolStep): string {
+  const args = (step.args ?? {}) as Record<string, unknown>;
+  const target = typeof args.path === 'string' ? args.path
+    : typeof args.workspacePath === 'string' ? args.workspacePath
+    : typeof args.title === 'string' ? args.title
+    : typeof args.query === 'string' ? `「${args.query}」`
+    : '';
+  const short = target.length > 46 ? target.slice(0, 45) + '…' : target;
+  if (!step.name) return step.title || '步骤';
+  if (step.name === 'files.read' || step.name === 'files.read_many') return `读取 ${short || '文件'}`;
+  if (step.name === 'files.write') return `${args.mode === 'append' ? '追加' : '写入'} ${short || '文件'}`;
+  if (step.name === 'files.patch') return `修改 ${short || '文件'}`;
+  if (step.name === 'files.search' || step.name === 'library.search_articles' || step.name === 'notes.search') return `搜索 ${short || '内容'}`;
+  if (step.name === 'files.export_pdf') return `生成 PDF${short ? ' ' + short : ''}`;
+  if (step.name === 'library.save_markdown' || step.name === 'library.import') return `保存到资料库${short ? ' ' + short : ''}`;
+  if (step.name === 'study.save') return `保存${short ? ' ' + short : ''}`;
+  if (step.name === 'study.undo') return '撤销覆盖保存';
+  if (step.name === 'notes.create') return `写入知识库${short ? ' ' + short : ''}`;
+  if (step.name === 'wrongs.add') return '保存错题';
+  if (step.name === 'exam.generate_outline' || step.name === 'exam.save_outline') return '整理考点';
+  if (step.name === 'files.list' || step.name === 'files.stat') return '查看文件';
+  const handled = ['files.', 'library.', 'notes.', 'wrongs.', 'exam.', 'courses.', 'review.', 'plan.', 'study.'].some((prefix) => step.name.startsWith(prefix));
+  return handled ? iceStepAction(step).replace(/^正在/, '') : (step.title || step.name);
+}
+
+export function iceStepProgressText(step: Pick<IceToolStep, 'progress'>): string {
+  const progress = step.progress;
+  if (!progress) return '';
+  const parts: string[] = [];
+  if (progress.label) parts.push(progress.label);
+  if (typeof progress.current === 'number' && typeof progress.total === 'number' && progress.total > 0) {
+    parts.push(`${Math.min(progress.current, progress.total)}/${progress.total}`);
+  }
+  return parts.join(' · ');
 }

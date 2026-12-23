@@ -182,6 +182,12 @@ export async function extractHtml(html: string, url?: string, fallbackTitle?: st
     const result = new Readability(doc, { serializer: (node) => node }).parse();
     const blocks = result?.content ? restoreLead(lead, htmlBlocks(result.content)) : lead;
     if (blocks.length === 0) throw new ImportError('empty', '网页没有可导入的正文');
+    const contentNode = result?.content as Element | string | undefined;
+    const rawMarkup = contentNode && typeof contentNode === 'object'
+      ? contentNode.outerHTML
+      : typeof contentNode === 'string' ? contentNode : '';
+    const { sanitizeReadableHtml } = await import('../html-reader');
+    const sanitized = rawMarkup ? sanitizeReadableHtml(rawMarkup) : undefined;
 
     return {
       title: cleanImportedTitle(
@@ -192,6 +198,7 @@ export async function extractHtml(html: string, url?: string, fallbackTitle?: st
       source: url,
       siteName: result?.siteName?.trim() || undefined,
       byline: byline || result?.byline?.trim() || undefined,
+      ...(sanitized?.html ? { rawHtml: sanitized.html } : {}),
       blocks
     };
   } catch (error) {
