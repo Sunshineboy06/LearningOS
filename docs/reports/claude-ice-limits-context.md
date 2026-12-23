@@ -43,3 +43,22 @@ Dev 版 Ice 在「数学分析III 第四次测试 → 生成讲义/模拟题」�
 - Ice 中途压缩目前是截断/丢弃旧工具结果，不是模型摘要；如果某一轮单个工具结果本身极大，仍可能被压缩到只剩前 500 字。
 - 截断恢复在同回合最多 2 次；连续 3 次单次输出超长会停止并提示拆分任务。截断恢复目前由单测覆盖（真实模型复测未触发）。
 - 基础修复已提交 `3ffae6b`；截断恢复与真实错误展示为 Dev 复测后补充的修复。
+
+## 后续修复与真实 Dev 验证（2026-12-23 晚）
+
+用户 Dev 窗口复跑时在第 18 次模型请求失败：思考模型把 `max_tokens: 8192` 全部消耗在思考上，返回 `finish_reason=length` 且没有正文，被显示为「AI 模型输出被长度限制截断…」。本次改动：
+
+- `src/lib/ice/turn.ts` / `runtime.ts`：输出上限默认 32768，思考耗尽且无正文时自动翻倍重试（最高 131072，最多 3 次）；长回答中途被截断时自动续写（最多 3 次）；工具轮上限 120。
+- `src/lib/ai.ts`：新增 `onReasoningDelta` 并累计 `reasoning`，思考内容与正文分离；`IceStreamEvent` 新增 `reasoning` 事件；`IceToolStep` 新增 `args`。
+- `IceStepTrail.svelte` / `iceSteps.ts`：新增「查看思考与工具详情 / 收起详情」按钮，展开后显示完整思考过程、每次工具调用的参数与返回结果（纯文本、限高滚动）；CompanionPanel、ReaderChatPanel、快捷窗口均接入。
+- `IceDeskTurnView` 新增 `reasoning` / `steps`，新增 `turn_reasoning` 补丁；桌宠快照会剥离这些字段。
+- `src-tauri/src/lib.rs`：`ice-panel` 可缩放，范围 320–720 × 420–1080，尺寸写入 `ice-desk.json`，定位按实际窗口大小贴靠桌宠；`capabilities/ice-desk.json` 增加 `core:window:allow-start-resize-dragging`；快捷窗口右下角新增拖拽手柄。
+
+实际验证（重启 Dev 通道后，用 CDP + Win32 检查真实 Tauri 窗口）：
+
+- 快捷窗口还原为 420×660 逻辑尺寸；`WM_GETMINMAXINFO` 报告 `minTrack=400×525`、`maxTrack=900×1350` 物理像素（DPR 1.25，即 320×420 至 720×1080 逻辑尺寸），`WS_THICKFRAME` 已设置且无最大化/最小化按钮。
+- 调整窗口到 700×1000 逻辑尺寸后，`ice-desk.json` 写入 `panelWidth: 700, panelHeight: 1000`；关闭再从桌宠打开后尺寸保持 700×1000，并按桌宠位置贴靠（x = 桌宠 x − 700 − 10，y 越界时夹到显示器顶部 8px）。
+- 在快捷窗口向真实 Dev 模型发送「查看当前页面 → 查询课程 → 总结」：2 次工具调用全部完成；点击「查看思考与工具详情」后展开，显示思考过程（205 字英文推理）、工具调用过程 2 次（`ice.current_context`、`courses.list`）及各自的返回结果 JSON。
+- `node scripts/dev.mjs test src/lib/ice/runtime.test.ts src/components/ice/chat/iceChat.test.ts`：47 项通过；`npm run check` 0 错误 0 警告；`cargo check` 通过；完整测试 2125 项中仅 TodayView 一项并发超时，单独重跑通过。
+
+未验证：真实拖动鼠标拖拽手柄（通过权限探测、窗口样式/尺寸约束与窗口尺寸变更事件验证了同一链路）；真实模型触发思考耗尽重试仅由单测覆盖。

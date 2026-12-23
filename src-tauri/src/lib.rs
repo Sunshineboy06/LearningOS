@@ -56,6 +56,10 @@ const PET_SCALE_MAX: f64 = 1.5;
 const PET_SCALE_DEFAULT: f64 = 1.0;
 const PANEL_WIDTH: f64 = 420.0;
 const PANEL_HEIGHT: f64 = 660.0;
+const PANEL_MIN_WIDTH: f64 = 320.0;
+const PANEL_MIN_HEIGHT: f64 = 420.0;
+const PANEL_MAX_WIDTH: f64 = 720.0;
+const PANEL_MAX_HEIGHT: f64 = 1080.0;
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -64,6 +68,8 @@ struct IceDeskPrefs {
     pet_x: Option<f64>,
     pet_y: Option<f64>,
     pet_scale: Option<f64>,
+    panel_width: Option<f64>,
+    panel_height: Option<f64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -89,6 +95,20 @@ fn pet_logical_size(prefs: &IceDeskPrefs) -> (f64, f64) {
     (PET_WIDTH * scale, PET_HEIGHT * scale)
 }
 
+fn panel_logical_size(prefs: &IceDeskPrefs) -> (f64, f64) {
+    let width = prefs
+        .panel_width
+        .filter(|v| v.is_finite())
+        .map(|v| v.clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH))
+        .unwrap_or(PANEL_WIDTH);
+    let height = prefs
+        .panel_height
+        .filter(|v| v.is_finite())
+        .map(|v| v.clamp(PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT))
+        .unwrap_or(PANEL_HEIGHT);
+    (width, height)
+}
+
 fn desk_state_view(app: &AppHandle, prefs: &IceDeskPrefs) -> IceDeskStateView {
     let panel_open = app
         .get_webview_window(PANEL_WINDOW)
@@ -108,6 +128,7 @@ struct IceDeskState {
     snapshot: Mutex<Option<Value>>,
     path: PathBuf,
     last_position_save: Mutex<Instant>,
+    last_panel_size_save: Mutex<Instant>,
 }
 
 fn load_ice_prefs(path: &Path) -> IceDeskPrefs {
@@ -193,16 +214,19 @@ fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
     }
     if app.get_webview_window(PANEL_WINDOW).is_none() {
         let panel_position = detached_position_for_pet(app, &prefs);
+        let (panel_w, panel_h) = panel_logical_size(&prefs);
         let panel = WebviewWindowBuilder::new(app, PANEL_WINDOW, WebviewUrl::App("panel.html".into()))
             .title("Ice 快捷对话")
-            .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
-            .position(panel_position.x - PANEL_WIDTH - 12.0, panel_position.y)
+            .inner_size(panel_w, panel_h)
+            .min_inner_size(PANEL_MIN_WIDTH, PANEL_MIN_HEIGHT)
+            .max_inner_size(PANEL_MAX_WIDTH, PANEL_MAX_HEIGHT)
+            .position((panel_position.x - panel_w - 12.0).max(8.0), panel_position.y)
             .transparent(true)
             .decorations(false)
             .shadow(false)
             .always_on_top(true)
             .skip_taskbar(true)
-            .resizable(false)
+            .resizable(true)
             .maximizable(false)
             .minimizable(false)
             .visible(false)
@@ -238,8 +262,19 @@ fn position_panel_near_pet(app: &AppHandle) {
         .ok()
         .map(|size| (size.width as f64 / scale, size.height as f64 / scale))
         .unwrap_or((PET_WIDTH, PET_HEIGHT));
-    let mut target_x = pet_x - PANEL_WIDTH - 10.0;
-    let mut target_y = pet_y + pet_h - PANEL_HEIGHT;
+    let (panel_w, panel_h) = panel
+        .outer_size()
+        .ok()
+        .map(|size| {
+            let panel_scale = panel.scale_factor().unwrap_or(1.0).max(0.5);
+            (
+                (size.width as f64 / panel_scale).clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH),
+                (size.height as f64 / panel_scale).clamp(PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT),
+            )
+        })
+        .unwrap_or((PANEL_WIDTH, PANEL_HEIGHT));
+    let mut target_x = pet_x - panel_w - 10.0;
+    let mut target_y = pet_y + pet_h - panel_h;
     if let Ok(Some(monitor)) = pet.current_monitor() {
         let m_scale = monitor.scale_factor().max(0.5);
         let left = monitor.position().x as f64 / m_scale + 8.0;
@@ -247,18 +282,58 @@ fn position_panel_near_pet(app: &AppHandle) {
         let width = monitor.size().width as f64 / m_scale;
         let height = monitor.size().height as f64 / m_scale;
         let right_panel = pet_x + pet_w + 10.0;
-        let fits_left = pet_x - PANEL_WIDTH - 10.0 >= left;
-        let fits_right = right_panel + PANEL_WIDTH <= left + width - 8.0;
+        let fits_left = pet_x - panel_w - 10.0 >= left;
+        let fits_right = right_panel + panel_w <= left + width - 8.0;
         if !fits_left && fits_right {
             target_x = right_panel;
         } else if !fits_left && !fits_right {
-            target_x = (pet_x + pet_w / 2.0 - PANEL_WIDTH / 2.0)
-                .clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
+            target_x = (pet_x + pet_w / 2.0 - panel_w / 2.0)
+                .clamp(left, (left + width - panel_w - 8.0).max(left));
         }
-        target_x = target_x.clamp(left, (left + width - PANEL_WIDTH - 8.0).max(left));
-        target_y = target_y.clamp(top, (top + height - PANEL_HEIGHT - 8.0).max(top));
+        target_x = target_x.clamp(left, (left + width - panel_w - 8.0).max(left));
+        target_y = target_y.clamp(top, (top + height - panel_h - 8.0).max(top));
     }
     let _ = panel.set_position(LogicalPosition::new(target_x, target_y));
+}
+
+fn update_panel_size_prefs(state: &IceDeskState, logical_w: f64, logical_h: f64) -> bool {
+    if !logical_w.is_finite() || !logical_h.is_finite() {
+        return false;
+    }
+    let w = logical_w.clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH);
+    let h = logical_h.clamp(PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT);
+    if let Ok(mut prefs) = state.prefs.lock() {
+        let changed = prefs
+            .panel_width
+            .map(|v| (v - w).abs() > 0.5)
+            .unwrap_or(true)
+            || prefs
+                .panel_height
+                .map(|v| (v - h).abs() > 0.5)
+                .unwrap_or(true);
+        if !changed {
+            return false;
+        }
+        prefs.panel_width = Some(w);
+        prefs.panel_height = Some(h);
+        return true;
+    }
+    false
+}
+
+fn persist_panel_size_now(app: &AppHandle) {
+    let (Some(state), Some(panel)) = (
+        app.try_state::<IceDeskState>(),
+        app.get_webview_window(PANEL_WINDOW),
+    ) else {
+        return;
+    };
+    let Ok(size) = panel.outer_size() else {
+        return;
+    };
+    let scale = panel.scale_factor().unwrap_or(1.0).max(0.5);
+    update_panel_size_prefs(&state, size.width as f64 / scale, size.height as f64 / scale);
+    persist_ice_prefs(&state);
 }
 
 fn snapshot_as_patch(snapshot: &Value) -> Value {
@@ -275,6 +350,8 @@ fn pet_safe_snapshot(snapshot: &Value) -> Value {
         snap.remove("history");
         if let Some(turn) = snap.get_mut("activeTurn").and_then(Value::as_object_mut) {
             turn.insert("assistantText".into(), Value::String(String::new()));
+            turn.remove("reasoning");
+            turn.remove("steps");
         }
     }
     safe
@@ -298,6 +375,7 @@ fn show_panel(app: &AppHandle, focus: bool) {
 }
 
 fn hide_panel(app: &AppHandle) {
+    persist_panel_size_now(app);
     if let Some(panel) = app.get_webview_window(PANEL_WINDOW) {
         let _ = panel.hide();
     }
@@ -454,7 +532,7 @@ fn ice_desk_snapshot(
 
 fn pet_safe_patch(patch: &Value) -> Option<Value> {
     let kind = patch.get("kind").and_then(Value::as_str).unwrap_or("");
-    if kind == "turn_text" {
+    if kind == "turn_text" || kind == "turn_reasoning" {
         return None;
     }
     let mut safe = patch.clone();
@@ -482,7 +560,7 @@ fn ice_desk_publish(
     let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
     if !matches!(
         kind,
-        "snapshot" | "turn_text" | "turn_phase" | "approval" | "panel" | "motion"
+        "snapshot" | "turn_text" | "turn_reasoning" | "turn_phase" | "approval" | "panel" | "motion"
     ) {
         return Err("Ice 状态类型无效".into());
     }
@@ -1582,6 +1660,7 @@ pub fn run() {
                 snapshot: Mutex::new(None),
                 path: desk_path,
                 last_position_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
+                last_panel_size_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
             });
             let desk_state = app.state::<IceDeskState>();
             ensure_ice_windows(app.handle(), &desk_state);
@@ -1615,6 +1694,33 @@ pub fn run() {
                 }
                 WindowEvent::Moved(position) if label == PET_WINDOW => {
                     save_pet_position_from_window(window, position);
+                }
+                WindowEvent::Resized(size) if label == PANEL_WINDOW => {
+                    let app = window.app_handle();
+                    if let Some(state) = app.try_state::<IceDeskState>() {
+                        let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+                        if update_panel_size_prefs(
+                            &state,
+                            size.width as f64 / scale,
+                            size.height as f64 / scale,
+                        ) {
+                            let should_write = state
+                                .last_panel_size_save
+                                .lock()
+                                .map(|mut last| {
+                                    if last.elapsed() >= Duration::from_millis(250) {
+                                        *last = Instant::now();
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                })
+                                .unwrap_or(false);
+                            if should_write {
+                                persist_ice_prefs(&state);
+                            }
+                        }
+                    }
                 }
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) if label == "main" => {
                     let state = window.state::<DesktopState>();
@@ -1653,6 +1759,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
+            persist_panel_size_now(app_handle);
             let state = app_handle.state::<DesktopState>();
             if let Some(pet) = app_handle.get_webview_window(PET_WINDOW) {
                 if let Ok(position) = pet.outer_position() {

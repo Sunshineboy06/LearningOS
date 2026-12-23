@@ -2927,11 +2927,11 @@ export interface IceToolError { ok: false; code: string; message: string; recove
 export type IceToolResult<T = unknown> = IceToolError | { ok: true; data: T; summary?: string; effects?: IceUiEffect[]; undoToken?: string; };
 export interface IceToolCall { id?: string; name: string; args: Record<string, unknown>; }
 export interface IceToolStep {
-  id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number;
+  id: string; name: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; result?: IceToolResult; durationMs?: number; args?: Record<string, unknown>;
 }
 export interface IceTurnMetrics { durationMs: number; requests: number; toolCalls: number; firstOutputMs?: number; generationMs?: number; inputTokens?: number; outputTokens?: number; }
 export interface IceTurnResult { ok: boolean; content: string; steps: IceToolStep[]; metrics: IceTurnMetrics; error?: IceToolError; }
-export type IceStreamEvent = { type: 'thinking'; } | { type: 'delta'; delta: string; } | { type: 'replace'; text: string; } | { type: 'step'; step: IceToolStep; }
+export type IceStreamEvent = { type: 'thinking'; } | { type: 'reasoning'; delta: string; } | { type: 'delta'; delta: string; } | { type: 'replace'; text: string; } | { type: 'step'; step: IceToolStep; }
   | { type: 'done'; result: IceTurnResult; } | { type: 'error' | 'cancelled'; error: IceToolError; };
 export type IceConversationEvent = IceStreamEvent;
 export interface IceExecutionOptions {
@@ -3020,6 +3020,10 @@ export interface IceDeskTurnView {
   contextTokens?: number;
   contextWindow?: number;
   turnMetrics?: AgentTurnMetricsSummary;
+  /** Accumulated thinking/reasoning text for the live turn (display only, never persisted). */
+  reasoning?: string;
+  /** Tool calls executed in the live turn, with arguments and results for the process view. */
+  steps?: IceToolStep[];
 }
 export interface IceConversationUsage {
   contextTokens?: number;
@@ -3054,6 +3058,7 @@ export interface IceDeskSnapshot {
 export type IceDeskPatch =
   | { epoch: number; seq: number; kind: 'snapshot'; snapshot: IceDeskSnapshot }
   | { epoch: number; seq: number; kind: 'turn_text'; sessionId: string; turnId: string; text: string }
+  | { epoch: number; seq: number; kind: 'turn_reasoning'; sessionId: string; turnId: string; text: string }
   | { epoch: number; seq: number; kind: 'turn_phase'; sessionId: string; turnId: string; phase: IceDeskTurnPhase; statusText?: string }
   | { epoch: number; seq: number; kind: 'approval'; approval?: IceDeskApproval }
   | { epoch: number; seq: number; kind: 'panel'; panelOpen: boolean; surface: IceDeskSurface }

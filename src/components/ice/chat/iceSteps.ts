@@ -52,6 +52,45 @@ export function iceStepSummary(step: IceToolStep): string {
   return '';
 }
 
+/** Multi-line plain text for the process viewer; strips control chars except newlines/tabs. */
+export function iceDetailText(raw: unknown, max = 4000): string {
+  let text: string;
+  if (typeof raw === 'string') {
+    text = raw;
+  } else {
+    try {
+      text = JSON.stringify(raw, null, 2) ?? '';
+    } catch {
+      text = String(raw);
+    }
+  }
+  const clean = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max)}\n…（已截断，共 ${clean.length} 字符）`;
+}
+
+export function iceStepArgsText(step: IceToolStep, max = 2400): string {
+  if (!step.args || typeof step.args !== 'object') return '';
+  if (Object.keys(step.args).length === 0) return '';
+  return iceDetailText(step.args, max);
+}
+
+export function iceStepResultText(step: IceToolStep, max = 3600): string {
+  const result = step.result;
+  if (!result) return '';
+  if (!result.ok) {
+    const record: Record<string, unknown> = { code: result.code, message: result.message };
+    if (result.suggestions?.length) record.suggestions = result.suggestions;
+    return iceDetailText(record, max);
+  }
+  const record: Record<string, unknown> = {};
+  if (result.summary) record.summary = result.summary;
+  if (result.data !== undefined) record.data = result.data;
+  return Object.keys(record).length ? iceDetailText(record, max) : '';
+}
+
 /** Inserts or replaces a step by id while preserving first-seen order. */
 export function mergeIceStep(steps: readonly IceToolStep[], next: IceToolStep, limit = 60): IceToolStep[] {
   if (!next || typeof next !== 'object') return [...steps];
@@ -60,6 +99,7 @@ export function mergeIceStep(steps: readonly IceToolStep[], next: IceToolStep, l
     name: String(next.name || ''),
     title: String(next.title || next.name || 'Ice 步骤'),
     status: next.status,
+    ...(next.args && typeof next.args === 'object' ? { args: next.args } : {}),
     ...(next.result ? { result: next.result } : {}),
     ...(typeof next.durationMs === 'number' && Number.isFinite(next.durationMs)
       ? { durationMs: next.durationMs }

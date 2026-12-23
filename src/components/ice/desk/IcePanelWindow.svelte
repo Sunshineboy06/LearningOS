@@ -6,6 +6,7 @@
   import IceAuthorizationCard from '../host/IceAuthorizationCard.svelte';
   import IceUsageLine from '../chat/IceUsageLine.svelte';
   import IceSessionUsage from '../chat/IceSessionUsage.svelte';
+  import IceStepTrail from '../chat/IceStepTrail.svelte';
   import { summarizeIceConversation } from '../chat/iceUsage';
   import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
   import SafeMarkdown from '../../SafeMarkdown.svelte';
@@ -32,7 +33,8 @@
     listenDeskPatch,
     onDeskWindowFocus,
     sendDeskIntent,
-    startDeskWindowDrag
+    startDeskWindowDrag,
+    startDeskWindowResize
   } from './deskTauri';
 
   const AVATAR_STATE: Record<IceDeskMotion, IceAvatarState> = {
@@ -350,6 +352,13 @@
     void startDeskWindowDrag().catch(() => {});
   }
 
+  function onResizePointerDown(event: PointerEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void startDeskWindowResize('SouthEast').catch(() => {});
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       if (document.querySelector('dialog[open]')) return;
@@ -589,6 +598,14 @@
                 </div>
               {/if}
 
+              {#if (turn.steps?.length ?? 0) > 0 || turn.reasoning?.trim()}
+                <IceStepTrail
+                  steps={turn.steps ?? []}
+                  reasoning={turn.reasoning ?? ''}
+                  running={turnBusy}
+                />
+              {/if}
+
               {#if turn.phase === 'streaming' && turn.statusText}
                 <div class="step-line" role="status">{turn.statusText}</div>
               {/if}
@@ -800,6 +817,15 @@
         />
       </div>
     </footer>
+    <button
+      type="button"
+      class="panel-resize"
+      aria-label="拖动调整快捷窗口大小"
+      title="拖动调整窗口大小（范围有限）"
+      onpointerdown={onResizePointerDown}
+    >
+      <span aria-hidden="true"></span>
+    </button>
   </section>
 </div>
 
@@ -812,6 +838,7 @@
   }
 
   .panel-shell {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -1603,6 +1630,41 @@
     background: color-mix(in srgb, var(--danger, #b42318) 12%, var(--card, #fff));
     border-color: color-mix(in srgb, var(--danger, #b42318) 30%, transparent);
     color: var(--danger, #b42318);
+  }
+
+  .panel-resize {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-3, #667085);
+    cursor: nwse-resize;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .panel-resize span {
+    width: 8px;
+    height: 8px;
+    border-right: 1.6px solid currentColor;
+    border-bottom: 1.6px solid currentColor;
+    border-radius: 0 0 2px 0;
+    opacity: 0.7;
+  }
+
+  .panel-resize:hover span {
+    opacity: 1;
+  }
+
+  .panel-resize:focus-visible {
+    outline: 2px solid var(--accent, #2f6fed);
+    outline-offset: 1px;
   }
 
   @keyframes panel-dot {

@@ -1,5 +1,5 @@
 import type { AiSettings, IceToolCall, IceTurnInput, IceTurnResult, IceToolError } from '../types';
-import { streamComplete, type AiMessage } from '../ai';
+import { streamComplete, type AiMessage, type StreamCompleteOptions } from '../ai';
 import { AI_REVIEW_PROMPT, reviewGeneratedText } from '../ai-review';
 import { resolveTierProvider } from '../model-tiers';
 import { parseControlMessage, LEGACY_OUTLINE_PREFIX } from '../agent/protocol';
@@ -27,8 +27,14 @@ function compatibility(text: string): { reply: string; calls: IceToolCall[]; } {
   };
 }
 
-const ICE_MAX_ROUNDS = 32;
+const ICE_MAX_ROUNDS = 120;
+const ICE_MAX_TOKENS = 32768;
+const ICE_MAX_TOKENS_CAP = 131072;
+const ICE_MAX_LENGTH_RETRIES = 3;
+const ICE_MAX_CONTINUATIONS = 3;
 const ICE_FINAL_INSTRUCTION = '本轮工具调用次数已到上限。请不要再调用任何工具，直接用自然语言向学生完整总结：本轮已完成的操作、查到的结果、尚未完成的部分，以及接下来可以怎么做。';
+const ICE_LENGTH_HINT = '[宿主系统提示] 上一次模型输出因长度上限被截断，没有生成可见正文（思考过程消耗了全部输出额度）。请精简思考并立即继续：需要调用工具就直接调用；需要回答就直接输出正文；内容较长时请分段完成，避免一次性输出整篇长文。';
+const ICE_CONTINUE_HINT = '[宿主系统提示] 上一次回答因长度上限在中途被截断。请紧接着上文继续输出剩余内容，不要重复已经输出的部分。';
 const ICE_KEEP_FULL_ROUNDS = 2;
 const ICE_COMPACT_TOOL_CHARS = 500;
 const ICE_COMPACT_SUFFIX = '…（较早工具结果已压缩）';
@@ -225,19 +231,35 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     let performedWrite = false;
     let corrections = 0;
     let truncations = 0;
+    let lengthRetries = 0;
+    let continuations = 0;
+    let continuationPrefix = '';
     const writeClaim = /(?:已经?|帮你|为你|成功|都)(?:重新|覆盖)?(?:修改|更新|保存|创建|删除|移除|生成|写入|导入|修复|重排|重写|替换|清空|开启|关闭|移动|归类|同步|另存|添加|改掉|写好|写进|覆盖|改好|修好)|(?:改好|修好|写好|生成好|重排好|改完|修完|完成修改|完成修复|完成重排)了?|(?:保存|修改|更新|创建|删除|生成|导入|修复|重排|写入|替换)成功/;
     const writeIntent = /(?:修|改|删|添加|创建|生成|保存|更新|重排|排版|乱码|导入|移动|归类|关闭|开启|设置|整理|替换|覆盖|写入|写进|另存|同步|优化|处理)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
     const claimsUnperformedWrite = (text: string) => writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
     let roundStream = newRoundStream();
-    for await (const frame of runtime.rounds(provider, messages, ICE_MAX_ROUNDS, {
+    const streamOptions: StreamCompleteOptions & { maxTokens: number } = {
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
       feature: bound ? 'chat' : 'other',
-      maxTokens: 8192,
-      onDelta: (delta, full) => roundStream.onDelta(delta, full)
-    }, ICE_FINAL_INSTRUCTION)) {
+      maxTokens: ICE_MAX_TOKENS,
+      onDelta: (delta: string, full: string) => roundStream.onDelta(delta, full)
+    };
+    for await (const frame of runtime.rounds(provider, messages, ICE_MAX_ROUNDS, streamOptions, ICE_FINAL_INSTRUCTION)) {
       if (frame.error) {
         const reason = frame.error instanceof Error ? frame.error.message : '';
+        if (reason.includes('AI 模型输出被长度限制截断') && frame.step < ICE_MAX_ROUNDS - 1) {
+          lengthRetries++;
+          if (lengthRetries > ICE_MAX_LENGTH_RETRIES) {
+            return finish('', fail('execution_failed', '模型连续耗尽输出额度仍未生成正文，请把任务拆小后重试。'));
+          }
+          // The runtime reads maxTokens again for the next model request, so bumping it here takes effect on retry.
+          streamOptions.maxTokens = Math.min(ICE_MAX_TOKENS_CAP, streamOptions.maxTokens * 2);
+          messages.push({ role: 'user', content: ICE_LENGTH_HINT });
+          compactIceTranscript(messages, modelContextWindow(provider.model));
+          roundStream = newRoundStream();
+          continue;
+        }
         if (reason === '工具输出被截断' && frame.step < ICE_MAX_ROUNDS - 1) {
           truncations++;
           if (truncations > 2) return finish('', fail('execution_failed', '单次输出连续过长被截断，已停止。请把内容拆小后重试。'));
@@ -256,6 +278,15 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
       }
       if (!calls.length) {
+        if (frame.finishReason === 'length' && reply.trim() && continuations < ICE_MAX_CONTINUATIONS) {
+          continuations++;
+          if (!roundStream.streamed) output.delta(reply);
+          continuationPrefix = output.text;
+          messages.push({ role: 'assistant', content: reply }, { role: 'user', content: ICE_CONTINUE_HINT });
+          compactIceTranscript(messages, modelContextWindow(provider.model));
+          roundStream = newRoundStream();
+          continue;
+        }
         const last = runtime.steps.at(-1)?.result;
         if (last && !last.ok) {
           if (reply.trim()) await emitReviewed(reply, roundStream);
@@ -277,7 +308,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         }
         const reviewed = await emitReviewed(reply, roundStream);
         if (!reviewed.trim()) return finish('', fail('model_error', '审核后的回答为空，请重试'));
-        return finish(reviewed);
+        return finish(continuationPrefix + reviewed);
       }
       // Intermediate natural-language notes are streamed live and reviewed before tools run.
       if (reply.trim() && (roundStream.streamed || !/^[\s]*[{`\[]/.test(reply))) {

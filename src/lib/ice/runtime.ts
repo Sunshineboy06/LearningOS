@@ -1,9 +1,9 @@
-import { streamComplete, type AiMessage, type StreamCompleteOptions } from '../ai';
+import { streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from '../ai';
 import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
 import { capability, fail, getIceToolSchemas, validate } from './manifest';
 
 type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
-type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; };
+type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; finishReason?: string; };
 type Execute = (call: IceToolCall) => Promise<IceToolResult>;
 
 function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
@@ -32,7 +32,7 @@ export class IceRuntime {
 
   async dispatch(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
     const start = Date.now();
-    const step: IceToolStep = { id: call.id || crypto.randomUUID(), name: call.name, title: capability(call.name)?.title ?? '未知能力', status: 'running' };
+    const step: IceToolStep = { id: call.id || crypto.randomUUID(), name: call.name, title: capability(call.name)?.title ?? '未知能力', status: 'running', ...(call.args ? { args: call.args } : {}) };
     this.options.onEvent?.({ type: 'step', step: { ...step } });
     this.metrics.toolCalls++;
     let result: IceToolResult;
@@ -92,10 +92,13 @@ export class IceRuntime {
           const requestMessages = finalStep
             ? [...messages, { role: 'user' as const, content: finalInstruction! }]
             : messages;
-          return streamComplete(provider, requestMessages, {
+          return streamCompleteWithFinish(provider, requestMessages, {
             ...options, signal: this.options.signal,
             ...(this.native && !finalStep ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
             temperature: step ? 0.2 : options.temperature ?? 0.3,
+            onReasoningDelta: (delta) => {
+              if (delta) this.options.onEvent?.({ type: 'reasoning', delta });
+            },
             onCompleteMeta: ({ usage, finishReason, firstTokenMs, latencyMs }) => {
               if (this.metrics.firstOutputMs === undefined && firstTokenMs !== undefined) {
                 this.metrics.firstOutputMs = firstTokenMs;
@@ -117,15 +120,17 @@ export class IceRuntime {
           });
         };
         try {
-          try { text = await request(); }
+          let result;
+          try { result = await request(); }
           catch (e) {
             const status = (e as { status?: number; })?.status;
             if (parts.size || receivedText || this.options.signal?.aborted) throw e;
             if (this.native && [400, 404, 415, 422, 501].includes(status ?? 0)) switchToCompatibility();
             else if (this.mode === 'coach' || ![502, 503, 504].includes(status ?? 0)) throw e;
             // Only retry the failed model request. Never repeat an executed tool batch.
-            text = await request();
+            result = await request();
           }
+          text = result.text;
           this.options.signal?.throwIfAborted();
           this.pending = [...parts.values()];
           this.lastText = text;
@@ -133,10 +138,15 @@ export class IceRuntime {
             c.id ||= 'call_' + step + '_' + i;
             return { id: c.id, name: c.function.name.replace('__', '.'), args: JSON.parse(c.function.arguments || '{}') };
           });
-          yield { step, text, calls };
+          yield { step, text, calls, ...(result.finishReason ? { finishReason: result.finishReason } : {}) };
         } catch (error) {
           yield { step, text: '', calls: [], error };
-          if (error instanceof Error && error.message === '工具输出被截断') continue;
+          if (
+            error instanceof Error &&
+            (error.message === '工具输出被截断' || error.message.includes('AI 模型输出被长度限制截断'))
+          ) {
+            continue;
+          }
           return;
         }
       }

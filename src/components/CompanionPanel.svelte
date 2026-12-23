@@ -242,6 +242,8 @@
   let abort: AbortController | null = null;
   /** Ice runtime steps (step events from the optional persisted ice entry). */
   let iceSteps = $state<IceToolStep[]>([]);
+  /** Thinking/reasoning text streamed by reasoning models during the live turn. */
+  let iceReasoning = $state('');
   let avatarState = $state<IceAvatarState>('idle');
   let liveTurnId = $state('');
   let liveContext = $state<IceUsageContext | null>(null);
@@ -382,6 +384,7 @@
     iceNotice = null;
     toolEvents = [];
     iceSteps = [];
+    iceReasoning = '';
     avatarState = 'idle';
     liveContext = null;
     liveStartedAt = undefined;
@@ -419,6 +422,7 @@
     iceNotice = null;
     toolEvents = [];
     iceSteps = [];
+    iceReasoning = '';
     avatarState = 'idle';
     targetSessionNotice = '';
     let found: ChatSession | null = null;
@@ -1109,6 +1113,7 @@
     iceNotice = null;
     toolEvents = [];
     iceSteps = [];
+    iceReasoning = '';
     avatarState = nextIceAvatarState(avatarState, { type: 'send' });
     liveTurnIncomplete = false;
     liveContext = null;
@@ -1183,6 +1188,13 @@
         scheduleScrollDown();
         if (!terminalLocked()) {
           avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
+        }
+        return;
+      }
+      if (event.type === 'reasoning') {
+        if (event.delta) {
+          iceReasoning += event.delta;
+          scheduleScrollDown();
         }
         return;
       }
@@ -1447,6 +1459,7 @@
     iceNotice = null;
     toolEvents = [];
     iceSteps = [];
+    iceReasoning = '';
     avatarState = 'idle';
     proactiveHint = null;
     recurrence = null;
@@ -1959,8 +1972,8 @@
             skeleton={!(livePhase === 'tool' && (iceSteps.length > 0 || toolEvents.length > 0))}
           >
             {#snippet children()}
-              {#if iceSteps.length > 0}
-                <IceStepTrail steps={iceSteps} running={sending} />
+              {#if iceSteps.length > 0 || iceReasoning.trim()}
+                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={sending} />
               {/if}
               {#if toolEvents.length > 0}
                 <IceToolSteps events={toolEvents} running={sending} />
@@ -1970,9 +1983,9 @@
         </div>
       </div>
     {/if}
-    {#if !sending && iceSteps.length > 0}
+    {#if !sending && (iceSteps.length > 0 || iceReasoning.trim())}
       <div class="msg" role="group" aria-label="Ice 执行步骤">
-        <IceStepTrail steps={iceSteps} running={false} />
+        <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} />
       </div>
     {/if}
     {#if !sending && toolEvents.length > 0}

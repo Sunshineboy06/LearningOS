@@ -6,8 +6,11 @@ import IceToolSteps from './IceToolSteps.svelte';
 import IceCopyButton from './IceCopyButton.svelte';
 import {
   formatIceDuration,
+  iceDetailText,
   iceShortText,
+  iceStepArgsText,
   iceStepCounts,
+  iceStepResultText,
   iceStepStatusLabel,
   iceStepSummary,
   mergeIceStep,
@@ -131,6 +134,36 @@ describe('IceStepTrail', () => {
     expect(details.textContent).toContain('1 步未完成');
     expect(details.querySelector('.ice-step-row.is-error .step-status')?.textContent).toBe('未完成');
     expect(details.querySelector('.ice-step-row.is-error .step-detail')?.textContent).toContain('卡片正面不能为空');
+  });
+
+  it('expands thinking and detailed tool arguments/results from the process button', () => {
+    const detailed = step({
+      id: 'n1',
+      name: 'notes.create',
+      title: '创建学习笔记',
+      status: 'done',
+      args: { spaceId: 'math-3', title: '第四次测试讲义', markdown: '正文' },
+      result: { ok: true, data: { id: 'note-1', title: '第四次测试讲义' }, summary: '已保存笔记' }
+    });
+    expect(iceStepArgsText(detailed)).toContain('第四次测试讲义');
+    expect(iceStepResultText(detailed)).toContain('note-1');
+    expect(iceDetailText('第一行\n第二行')).toBe('第一行\n第二行');
+    expect(iceStepArgsText(step({ args: {} }))).toBe('');
+
+    mountInto(IceStepTrail, { steps: [detailed], reasoning: '先读第四次测试，再整理讲义。', running: false });
+    const details = document.querySelector<HTMLDetailsElement>('[data-ice-step-trail]')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('.step-summary-action')?.textContent).toBe('查看思考与工具详情');
+    expect(details.querySelector('[data-motion="animated-list"]')).not.toBeNull();
+
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    flushSync();
+    expect(details.querySelector('.step-summary-action')?.textContent).toBe('收起详情');
+    expect(details.querySelector('[data-process-section="reasoning"]')?.textContent).toContain('先读第四次测试');
+    expect(details.querySelector('.step-block')?.textContent).toContain('调用参数');
+    expect(details.textContent).toContain('note-1');
+    expect(details.querySelector('.process-reasoning')?.textContent).toContain('先读第四次测试');
   });
 });
 

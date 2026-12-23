@@ -159,6 +159,7 @@
   let historyLoading = $state(false);
   let historyError = $state('');
   let iceSteps = $state<IceToolStep[]>([]);
+  let iceReasoning = $state('');
   let iceNotice = $state('');
   let avatarState = $state<IceAvatarState>('idle');
   let taskStatus = $state('');
@@ -552,6 +553,7 @@
       recurrence = null;
       recurrenceKey = '';
       iceSteps = [];
+      iceReasoning = '';
       iceNotice = '';
       avatarState = 'idle';
       taskStatus = '';
@@ -1330,6 +1332,10 @@
       avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
       return;
     }
+    if (event.type === 'reasoning') {
+      if (event.delta) iceReasoning += event.delta;
+      return;
+    }
     if (event.type === 'delta') {
       avatarState = nextIceAvatarState(avatarState, { type: 'speaking' });
       return;
@@ -1413,6 +1419,7 @@
     streamingText = '';
     autoFollow = true;
     iceSteps = [];
+    iceReasoning = '';
     iceNotice = '';
     taskStatus = '';
     liveContext = null;
@@ -2227,8 +2234,8 @@
               <span class="stream-badge">{taskStatus || '生成中…'}</span>
             </div>
             <div class="msg-bubble assistant-bubble">
-              {#if iceSteps.length > 0}
-                <IceStepTrail steps={iceSteps} running={true} />
+              {#if iceSteps.length > 0 || iceReasoning.trim()}
+                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={true} />
               {/if}
               {#if streamingText}
                 <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
@@ -2242,9 +2249,9 @@
             </div>
           </article>
         {/if}
-        {#if !sending && iceSteps.length > 0}
+        {#if !sending && (iceSteps.length > 0 || iceReasoning.trim())}
           <div class="msg-ice-steps" role="group" aria-label="Ice 执行步骤">
-            <IceStepTrail steps={iceSteps} running={false} />
+            <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} />
           </div>
         {/if}
         {#if !sending && iceNotice}

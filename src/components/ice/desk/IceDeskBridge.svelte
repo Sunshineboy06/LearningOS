@@ -26,12 +26,14 @@
     type IceDeskSurface,
     type IceDeskTurnPhase,
     type IceDeskTurnView,
+    type IceToolStep,
     type IceUiEffect,
     type IceUiHandler,
     type IceUiReceipt,
     type SendChatMessageStreamParams
   } from '../../../lib';
   import { summarizeIceConversation } from '../chat/iceUsage';
+  import { mergeIceStep } from '../chat/iceSteps';
   import {
     isDeskTauriWindow,
     listenDeskIntent,
@@ -122,6 +124,35 @@
   let textPatchTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingText = '';
   let lastTextPatchAt = 0;
+  let reasoningPatchTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingReasoning = '';
+  let lastReasoningPatchAt = 0;
+
+  // Quick-panel IPC keeps snapshots under the size limit: long strings are clipped in the copy only.
+  function trimForDesk(value: unknown, depth = 0): unknown {
+    if (typeof value === 'string') return value.length > 1500 ? `${value.slice(0, 1500)}…` : value;
+    if (value === null || typeof value !== 'object') return value;
+    if (depth >= 4) return '[内容已折叠]';
+    if (Array.isArray(value)) return value.slice(0, 40).map((item) => trimForDesk(item, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 60)) {
+      out[key] = trimForDesk(item, depth + 1);
+    }
+    return out;
+  }
+
+  function deskStepView(step: IceToolStep): IceToolStep {
+    const view: IceToolStep = {
+      id: step.id,
+      name: step.name,
+      title: step.title,
+      status: step.status
+    };
+    if (step.durationMs !== undefined) view.durationMs = step.durationMs;
+    if (step.args && Object.keys(step.args).length) view.args = trimForDesk(step.args) as Record<string, unknown>;
+    if (step.result) view.result = trimForDesk(step.result) as IceToolStep['result'];
+    return view;
+  }
   const seenRequests = new Set<string>();
   const requestOrder: string[] = [];
   const capabilityTitles = new Map<string, string>();
@@ -234,6 +265,28 @@
         sessionId: turn.sessionId,
         turnId: turn.turnId,
         text: pendingText
+      };
+      void publishDeskPatch(patch).catch(reportPublishError);
+    }, delay);
+  }
+
+  function publishReasoning(text: string): void {
+    if (!panelOpen || !activeTurn || disposed) return;
+    pendingReasoning = text;
+    if (reasoningPatchTimer) return;
+    const delay = Math.max(0, 100 - (Date.now() - lastReasoningPatchAt));
+    reasoningPatchTimer = setTimeout(() => {
+      reasoningPatchTimer = null;
+      if (!panelOpen || !activeTurn || disposed) return;
+      lastReasoningPatchAt = Date.now();
+      const turn = activeTurn;
+      const patch: IceDeskPatch = {
+        epoch,
+        seq: nextSeq(),
+        kind: 'turn_reasoning',
+        sessionId: turn.sessionId,
+        turnId: turn.turnId,
+        text: pendingReasoning
       };
       void publishDeskPatch(patch).catch(reportPublishError);
     }, delay);
@@ -419,7 +472,9 @@
         userText: text,
         assistantText: '',
         phase: 'waiting',
-        startedAt: Date.now()
+        startedAt: Date.now(),
+        reasoning: '',
+        steps: []
       };
       motion = 'think';
       if (disposed) return;
@@ -440,9 +495,15 @@
           ui: makeUiHandler(turnRef, controller.signal),
           onEvent: (event) => {
             if (disposed || controller.signal.aborted) return;
-            if (event.type === 'step') {
+            if (event.type === 'reasoning') {
+              if (!activeTurn || !event.delta) return;
+              const reasoning = ((activeTurn.reasoning ?? '') + event.delta).slice(-48000);
+              activeTurn = { ...activeTurn, reasoning };
+              publishReasoning(reasoning);
+            } else if (event.type === 'step') {
               if (!activeTurn) return;
-              activeTurn = { ...activeTurn, statusText: event.step.title };
+              const steps = mergeIceStep(activeTurn.steps ?? [], deskStepView(event.step));
+              activeTurn = { ...activeTurn, statusText: event.step.title, steps };
               if (event.step.status === 'running') motion = 'tool';
               void publishFull();
             } else if (event.type === 'thinking' && activeTurn && !activeTurn.assistantText) {
@@ -513,6 +574,10 @@
         clearTimeout(textPatchTimer);
         textPatchTimer = null;
       }
+      if (reasoningPatchTimer) {
+        clearTimeout(reasoningPatchTimer);
+        reasoningPatchTimer = null;
+      }
       const finalText = result?.content?.trim() ? result.content : streamed || activeTurn?.assistantText || '';
       activeTurn = {
         sessionId: sid,
@@ -521,6 +586,8 @@
         assistantText: finalText,
         phase: 'done',
         ...(activeTurn?.startedAt ? { startedAt: activeTurn.startedAt } : {}),
+        ...(activeTurn?.reasoning ? { reasoning: activeTurn.reasoning } : {}),
+        ...(activeTurn?.steps?.length ? { steps: activeTurn.steps } : {}),
         ...(activeTurn?.contextTokens !== undefined ? { contextTokens: activeTurn.contextTokens } : {}),
         ...(activeTurn?.contextWindow !== undefined ? { contextWindow: activeTurn.contextWindow } : {}),
         ...(result?.turnMetrics
@@ -541,6 +608,10 @@
       if (textPatchTimer) {
         clearTimeout(textPatchTimer);
         textPatchTimer = null;
+      }
+      if (reasoningPatchTimer) {
+        clearTimeout(reasoningPatchTimer);
+        reasoningPatchTimer = null;
       }
       const aborted =
         controller.signal.aborted ||

@@ -76,6 +76,8 @@ export interface StreamCompleteOptions {
   /** V1: which model tier to use when providerId is not given. */
   tier?: ModelTier;
   onDelta?: (delta: string, full: string) => void;
+  /** Reasoning/thinking deltas from reasoning models, kept separate from visible text. */
+  onReasoningDelta?: (delta: string, full: string) => void;
   onCompleteMeta?: (meta: {
     usage?: ParsedUsage;
     firstTokenMs?: number;
@@ -897,6 +899,8 @@ export interface StreamCompleteWithFinishResult {
   firstTokenMs?: number;
   /** Total elapsed ms for this completion call. */
   latencyMs: number;
+  /** Accumulated reasoning/thinking text when the provider returned it. */
+  reasoning?: string;
 }
 
 /** Internal: like streamComplete, but also reports finish_reason so long-form callers can continue. */
@@ -949,6 +953,7 @@ export async function streamCompleteWithFinish(
   let response: Response;
   let proxySession: AbortSignal | undefined;
   let full = '';
+  let reasoning = '';
   let capturedUsage: ParsedUsage | undefined;
   let lastFinishReason: string | undefined;
   let sawChoice = false;
@@ -958,6 +963,11 @@ export async function streamCompleteWithFinish(
       firstTokenMs = Date.now() - startedAt;
     }
     opts.onDelta?.(delta, total);
+  };
+  const markReasoning = (delta: string) => {
+    if (!delta) return;
+    reasoning += delta;
+    opts.onReasoningDelta?.(delta, reasoning);
   };
 
   const logFailure = async (errorCode: string) => {
@@ -1079,6 +1089,7 @@ export async function streamCompleteWithFinish(
         const extracted = extractCompletionFromJson(parsedJson);
         if (extracted.hasChoice) sawChoice = true;
         if (extracted.finishReason) lastFinishReason = extracted.finishReason;
+        if (extracted.reasoning) markReasoning(extracted.reasoning);
         if (extracted.content.trim()) {
           full = extracted.content;
           markDelta(extracted.content, full);
@@ -1097,6 +1108,7 @@ export async function streamCompleteWithFinish(
           if (res.usage) capturedUsage = res.usage;
           if (res.hasChoice) sawChoice = true;
           if (res.finishReason) lastFinishReason = res.finishReason;
+          if (res.reasoningDelta) markReasoning(res.reasoningDelta);
           if (res.delta) {
             full += res.delta;
             markDelta(res.delta, full);
@@ -1127,6 +1139,7 @@ export async function streamCompleteWithFinish(
         if (res.usage) capturedUsage = res.usage;
         if (res.hasChoice) sawChoice = true;
         if (res.finishReason) lastFinishReason = res.finishReason;
+        if (res.reasoningDelta) markReasoning(res.reasoningDelta);
         if (res.delta) {
           full += res.delta;
           markDelta(res.delta, full);
@@ -1212,6 +1225,7 @@ export async function streamCompleteWithFinish(
           const extracted = extractCompletionFromJson(parsedJson);
           if (extracted.hasChoice) sawChoice = true;
           if (extracted.finishReason) lastFinishReason = extracted.finishReason;
+          if (extracted.reasoning) markReasoning(extracted.reasoning);
           if (extracted.content.trim()) {
             full = extracted.content;
             markDelta(extracted.content, full);
@@ -1259,6 +1273,7 @@ export async function streamCompleteWithFinish(
     finishReason: lastFinishReason,
     ...(capturedUsage ? { usage: capturedUsage } : {}),
     ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+    ...(reasoning ? { reasoning } : {}),
     latencyMs
   };
 }

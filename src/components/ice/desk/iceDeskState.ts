@@ -34,6 +34,11 @@ export function applyIceDeskPatch(
       if (!turn || turn.sessionId !== patch.sessionId || turn.turnId !== patch.turnId) return null;
       return { ...current, seq: patch.seq, activeTurn: { ...turn, assistantText: patch.text } };
     }
+    case 'turn_reasoning': {
+      const turn = current.activeTurn;
+      if (!turn || turn.sessionId !== patch.sessionId || turn.turnId !== patch.turnId) return null;
+      return { ...current, seq: patch.seq, activeTurn: { ...turn, reasoning: patch.text } };
+    }
     case 'turn_phase': {
       const turn = current.activeTurn;
       if (!turn || turn.sessionId !== patch.sessionId || turn.turnId !== patch.turnId) return null;

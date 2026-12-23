@@ -547,7 +547,7 @@ it('forces a text-only wrap-up summary when the tool round limit is reached', as
   const out = await lib.runIceTurn({ content: '一直查', context });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('总结：已完成若干查询，未生成文件。');
-  expect(requests).toHaveLength(32);
+  expect(requests).toHaveLength(120);
   expect(requests.at(-1)?.tools).toBeUndefined();
   expect(JSON.stringify(requests.at(-1)?.messages)).toContain('不要再调用任何工具');
 });
@@ -602,4 +602,68 @@ it('compacts older Ice tool results mid-turn to stay inside the configured model
   const serialized = JSON.stringify(toolMessages);
   expect(serialized).toContain('较早工具结果已压缩');
   expect(serialized).not.toContain('结尾标记');
+});
+
+it('streams reasoning separately from the answer and keeps tool arguments for the process view', async () => {
+  const sse = [
+    { choices: [{ delta: { reasoning_content: '先查页面。' } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'r1', function: { name: 'ice__current_context', arguments: '{}' } }] } }] },
+    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  const answer = [
+    { choices: [{ delta: { reasoning_content: '已经知道页面。' } }] },
+    { choices: [{ delta: { content: '当前在「今天」。' } }] },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(
+    new Response(sse, { headers: { 'content-type': 'text/event-stream' } }),
+    new Response(answer, { headers: { 'content-type': 'text/event-stream' } })
+  );
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '现在在哪', context, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('当前在「今天」。');
+  const reasoning = events.filter(e => e.type === 'reasoning').map(e => (e.type === 'reasoning' ? e.delta : ''));
+  expect(reasoning.join('')).toBe('先查页面。已经知道页面。');
+  expect(out.steps[0].args).toEqual({});
+  expect(out.steps[0].title).toBe('读取当前页面与选区');
+});
+
+it('retries with a larger output budget when reasoning consumes all tokens without visible text', async () => {
+  const truncated = [
+    { choices: [{ delta: { reasoning_content: '想了很久' } }] },
+    { choices: [{ delta: {}, finish_reason: 'length' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(
+    new Response(truncated, { headers: { 'content-type': 'text/event-stream' } }),
+    message('讲义与模拟题已整理完成。')
+  );
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '生成讲义', context, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('讲义与模拟题已整理完成。');
+  expect(requests).toHaveLength(2);
+  expect(requests[1].max_tokens).toBeGreaterThan(requests[0].max_tokens);
+  expect(JSON.stringify(requests[1].messages)).toContain('输出因长度上限被截断');
+  expect(events.some(e => e.type === 'reasoning')).toBe(true);
+});
+
+it('continues a long final answer that hit the output limit instead of cutting it off', async () => {
+  const first = [
+    { choices: [{ delta: { content: '第一段内容。' } }] },
+    { choices: [{ delta: {}, finish_reason: 'length' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  const second = [
+    { choices: [{ delta: { content: '第二段内容。' } }] },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(
+    new Response(first, { headers: { 'content-type': 'text/event-stream' } }),
+    new Response(second, { headers: { 'content-type': 'text/event-stream' } })
+  );
+  const out = await lib.runIceTurn({ content: '写长回答', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('第一段内容。第二段内容。');
+  expect(requests).toHaveLength(2);
+  expect(JSON.stringify(requests[1].messages)).toContain('紧接着上文继续输出');
 });
