@@ -698,14 +698,29 @@
     });
   }
 
-  interface ViewTransitionHandle {
-    ready?: Promise<void>;
-    updateCallbackDone?: Promise<void>;
-    finished?: Promise<void>;
-    skipTransition?: () => void;
+  function pageEnter(node: HTMLElement, key: number) {
+    let anim: Animation | null = null;
+    const play = () => {
+      if (key <= 0 || typeof node.animate !== 'function') return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      anim?.cancel();
+      anim = node.animate([{ opacity: 0.72 }, { opacity: 1 }], {
+        duration: 180,
+        easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)'
+      });
+      anim.finished?.catch(() => {});
+    };
+    play();
+    return {
+      update(next: number) {
+        key = next;
+        play();
+      },
+      destroy() {
+        anim?.cancel();
+      }
+    };
   }
-
-  let activeTransition: ViewTransitionHandle | null = null;
 
   function commitRoute(next: AppRoute) {
     moreDialog?.close();
@@ -728,49 +743,13 @@
       settingsFocus = next.focus ?? null;
     }
 
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => ViewTransitionHandle;
-    };
-    const applyUpdate = () => {
-      flushSync(() => {
-        // ReadingHomeView receives the new initialTab prop (and listens to hashchange/popstate),
-        // so every route commit must propagate the parsed tab as well as the route itself.
-        route = next;
-        routeCommitSeq += 1;
-      });
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    };
-    if (!reduced && typeof doc.startViewTransition === 'function') {
-      if (activeTransition) {
-        try {
-          activeTransition.skipTransition?.();
-        } catch {
-          // ignore
-        }
-        activeTransition = null;
-      }
-      try {
-        const vt = doc.startViewTransition(applyUpdate);
-        activeTransition = vt;
-        vt.updateCallbackDone?.catch(() => {});
-        vt.ready?.catch(() => {});
-        vt.finished
-          ?.catch(() => {})
-          .finally(() => {
-            if (activeTransition === vt) {
-              activeTransition = null;
-            }
-          });
-      } catch {
-        activeTransition = null;
-        applyUpdate();
-      }
-    } else {
-      applyUpdate();
-    }
+    flushSync(() => {
+      // ReadingHomeView receives the new initialTab prop (and listens to hashchange/popstate),
+      // so every route commit must propagate the parsed tab as well as the route itself.
+      route = next;
+      routeCommitSeq += 1;
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
 
     trackRouteVisit(next);
   }
@@ -1602,7 +1581,7 @@
     </header>
   {/if}
 
-  <main class="main-area">
+  <main class="main-area" use:pageEnter={routeCommitSeq}>
     {#if !isReader}<HydrationBanner />{/if}
     {#if showPageBand}
       <div class="page-band" class:has-tabs={subTabs !== null} class:is-english={currentSection === 'english'}>
