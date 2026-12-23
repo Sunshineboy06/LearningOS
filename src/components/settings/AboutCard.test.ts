@@ -38,7 +38,8 @@ describe('AboutCard', () => {
     expect(text).toContain('319.0.7');
     expect(text).toContain('Ice 成为真正的个人学习管家');
     expect(text).toContain('阅读空间与今日推送');
-    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(5);
+    expect(text).toContain('性能与桌面 Ice');
+    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(6);
     expect(text).not.toContain('319.0.6');
     expect(text).not.toContain('第一版正式版');
   });
