@@ -1,12 +1,12 @@
 {
   "version": "319.0.7",
-  "notes": "V319.0.7：Ice 个人管家升级为桌宠与独立快捷对话窗，可操作整个学习空间、上传/生成/修改文件并显示 Token 用量；今日推送默认人民日报每日完整电子报 PDF 与 Quanta 科普外刊，译文手动开启后随阅读位置自动续译并自动清理过期推送；背单词全屏沉浸学习，英语 Coach、词典、AI 输出与 LaTeX 排版增强。",
-  "pub_date": "2026-12-22T20:08:31.133Z",
-  "size": 67333671,
-  "sha256": "6099d79570e90e12c280385498bec39fa47137622c72f19a11f7e48ddb1169ff",
+  "notes": "V319.0.7：Ice 个人管家升级为桌宠与独立快捷对话窗，可操作整个学习空间、上传/生成/修改文件并显示 Token 用量；今日推送默认人民日报每日完整电子报 PDF 与 Quanta 科普外刊，译文手动开启后随阅读位置自动续译并自动清理过期推送；背单词全屏沉浸学习，英语 Coach、词典、AI 输出与 LaTeX 排版增强；本版进一步移除高开销的液态玻璃折射与大面积背景模糊、降低动画与桌面 Ice 空闲占用，并支持桌面 Ice 四档大小调节。",
+  "pub_date": "2026-12-23T07:23:59.760Z",
+  "size": 67354203,
+  "sha256": "b1be98da201939e8c3301d8b07b90d9ab8687dbbd86a197339db12a3b4cff5af",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOG9aUXVweDBsQjhiL3BscWJLL3o4QXZpbXR0eSs0WXYzYll6SCtyeGFJY2ZzZ2VPSS9JVko1WVUxVDhSdktGQ0hUVUdOUnlBcmtjSGl6S1BveGhCcUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTcwMTEwCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuNwo4bnZqWS9ZdkYyaHZ2OHdVTkFnZXc3S1FXUXBnQlBjWW1pckVtQ2kvSzN1bitNWUlaSmJ0OFI2TXl4c0JDRUFZdTdLY01IOWNLaERoTjVod044WFFEUT09Cg==",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOG1DQThoTmVubDJlWGlLeTJvS2J5ZGo5MW4zMncwTmYrWnFpNGM1ejZab0ZJelArL0VBMUlBRjU1S3RIZjh4Sk54TXJic1piTkhVVmxGVXdMcHNMMWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDEwNjMyCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuNwphZ09ENEF5MVFsZlJvWkdJMVhJd1VDdmQxNCt5V2FhQTlpd0djZUJLM3pZek1QQkxVTnkxcW1paS9nZTdnbCtVRFJ4aEI4T20xQnJrMi85Z09mNXdCQT09Cg==",
       "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.7/LearningOS-319.0.7-x64-setup.exe",
       "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.7-x64-setup.exe"
     }
