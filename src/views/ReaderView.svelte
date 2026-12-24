@@ -4624,7 +4624,10 @@
   <!-- No bar of its own: two floating glass capsules over the material column, like the left dock. -->
   <header
     class="reader-topbar"
-    style:--top-right={!isNarrow && rightOpen ? rightWidth + 9 + 'px' : '0px'}
+    style:--top-right={(!isNarrow && rightOpen ? rightWidth + 9 : 0) +
+      (!isNarrow && browserOpen && browserSide === 'right' ? browserWidth + 9 : 0) +
+      'px'}
+    style:--top-left={!isNarrow && browserOpen && browserSide === 'left' ? browserWidth + 9 + 'px' : '0px'}
     onpointerenter={() => {
       chromeHover = true;
       wakeChrome();
@@ -8158,7 +8161,7 @@
   .reader-topbar {
     position: fixed;
     top: calc(var(--titlebar-h, 0px) + 10px);
-    left: calc(var(--dock-left) + 12px);
+    left: calc(var(--top-left, 0px) + var(--dock-left) + 12px);
     right: calc(var(--top-right, 0px) + 12px);
     z-index: 20;
     display: flex;
