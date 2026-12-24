@@ -1,0 +1,74 @@
+[
+  {
+    "run": 1,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  },
+  {
+    "run": 2,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  },
+  {
+    "run": 3,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  },
+  {
+    "run": 4,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 900,
+    "secondActive": "global-search-input",
+    "pass": true
+  },
+  {
+    "run": 5,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 900,
+    "secondActive": "global-search-input",
+    "pass": true
+  },
+  {
+    "run": 6,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  },
+  {
+    "run": 7,
+    "y0": 900,
+    "firstReturnScrollY": 900,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  },
+  {
+    "run": 8,
+    "y0": 900,
+    "firstReturnScrollY": 0,
+    "firstActive": "global-search-input",
+    "secondReturnScrollY": 0,
+    "secondActive": "global-search-input",
+    "pass": false
+  }
+]

@@ -1,0 +1,282 @@
+{
+  "startedAt": "2026-12-20T17:26:56.387Z",
+  "checks": [
+    {
+      "label": "initial-return",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-1",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-2",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-3",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-4",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-5",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-6",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-7",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-8",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "refresh",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "BODY",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    }
+  ],
+  "cycles": [
+    {
+      "label": "cycle-1",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-2",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-3",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-4",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-5",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-6",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-7",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    },
+    {
+      "label": "cycle-8",
+      "ok": true,
+      "scrollY": 900,
+      "expectedScrollY": 900,
+      "registryScrollY": 900,
+      "active": "global-search-input",
+      "input": "导航检索",
+      "mode": "精确关键词",
+      "spaceMatches": true,
+      "types": [
+        "阅读资料"
+      ],
+      "hits": 27
+    }
+  ],
+  "initialScrollY": 900,
+  "screenshot": "N06-reacceptance.png",
+  "passCount": 10,
+  "total": 10,
+  "allPass": true
+}
