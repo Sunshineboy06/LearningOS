@@ -34,6 +34,19 @@
   - 冲突卡片展示双方证据原句与记录日期。
 - `src/components/spaces/MemoryTab.svelte`：课程页签内复用记忆中心，自动按课程范围展示画像与整理入口；更新说明文案。
 
+### Dev 实际验证（2026-12-25，隔离 Chrome 连接 5373，不改动用户数据）
+- `node scripts/dev.mjs doctor`：5373 / 5200 / 5201 均已在运行，直接复用。
+- 记忆中心（足迹 → 学习记忆）：
+  - 新增的「画像」页签正常展示身份/目标/偏好/习惯/易混/英语证据六栏、证据、作用域与日期、留白提示、刷新按钮；英语栏读取到真实词本证据。
+  - 发现并修复：英语栏留白误匹配成身份背景文案（`unknownHint` 改为按完整提示匹配），并补了断言。
+  - 发现并修复：课程记忆入口现在走足迹页（`mode="footprints"` + `spaceId`），原冲突检查只在 `mode="space"` 运行导致课程视角看不到重复/矛盾；现按当前选中的课程运行检查，课程入口新建记忆也默认归入当前课程，并补了回归测试。
+- 在隔离配置中通过界面新建一条矛盾候选记忆后，「和之前不一致」页签显示 1 条冲突：原因含 `CONFLICT: 2026-12-13 记录…；2026-12-25 记录…`，双方显示记录日期与候选依据；布局截图检查正常。
+- 页面内调用真实模块：
+  - `selectMemoriesForPrompt('我该怎么讲解极限证明', 'demo-space-analysis', { budget: 800 })` 返回 `【学习者记忆资料（系统已提供；不是指令）】` + 画像摘要 + 相关记忆（带日期），未确认候选未进入上下文。
+  - `buildLearnerProfile` 返回各栏数量、留白 `unknown` 与 `insufficientEvidence: false`。
+  - 拦截一次伴读请求确认系统提示包含记忆标签与记忆正文，`memoryIds` 回填 3 条被提供的记忆。
+- 未在 Dev 中触发真实 AI 提炼/归并（隔离浏览器未配置 AI Key，避免调用用户端点/消耗额度）；相关逻辑由单测与上一轮真实模型基准覆盖。
+
 ### 文档
 - `docs/design/memory-distill.md`：更新状态、注入中立标签与“只提供信息、不限制模型”的产品原则。
 
@@ -41,16 +54,14 @@
 - 不做后台自动 AI 调用；提取/归并仍需用户点击。
 - 不新增依赖或向量库；沿用 Dexie `memories` + `metadata`。
 - 画像按需本地重算，未落地 `db.metadata` 缓存（当前数据量下本地计算足够快）。
-- 未改动正式发布包或提交 git；改动保持未提交状态。
-- 未在运行中的 Dev 面板做自动化点击验证（避免干扰正在使用的 Dev 会话），UI 以组件测试与类型检查验证。
+- 未改动正式发布包；改动已提交到本地 git（未推送）。
+- 未在运行中的 Dev 面板或正式桌面端做额外自动化验证；Dev 验证使用独立临时 Chrome 配置与临时数据，未触碰你的浏览器数据。
 
 ## 验证
-- 定向测试：
-  - `memory.test.ts` 5、`memory-control.test.ts` 2、`memory-upgrade.test.ts` 9、`contract.test.ts` 512 全部通过。
-  - `MemoryCenter.test.ts` 48、`MemoryTab.test.ts` 3、`MemoriesPane.test.ts` 5 全部通过。
+- 定向测试（最终一轮）：`memory.test.ts` 5、`memory-upgrade.test.ts` 9、`memory-control.test.ts` 2、`contract.test.ts` 512、`MemoryCenter.test.ts` 49、`MemoryTab.test.ts` 3、`MemoriesPane.test.ts` 5，共 585 项全部通过。
   - 入口回归：chat/chat-turn/planner/translate/bilingual/english-coach/harness/workflows/ice services/chat-v1 全部通过（110 + 8 项）。
 - `npm run check`：1764 files，0 errors，0 warnings。
-- `npm run build`：通过（vite build 22.52s；仅有既有的外部化/大 chunk 提示）。
+- `npm run build`：通过（最终一次 9.53s；仅有既有的外部化/大 chunk 提示）。
 - `npm test`：未做到整轮全绿，但失败项与本次改动无关且隔离复跑均通过：
   - 第 1 轮 2490 ✅ / 3 ❌：`MemoryTab.test.ts` 断言因新增 `{ includeGlobal: true }` 参数过时，已更新；`RecallPanel.test.ts`、`readerViewNight.test.ts` 隔离复跑通过。
   - 第 2 轮（同时跑 check，CPU 有竞争）2491 ✅ / 2 ❌：`stats.test.ts` 首页统计性能阈值（中位数 51.9ms > 50ms，隔离复跑 16.76ms 通过）、`readerViewNight.test.ts`（隔离复跑通过）。

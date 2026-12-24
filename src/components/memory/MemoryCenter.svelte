@@ -130,7 +130,7 @@
       newScope = spaceId;
     } else {
       scope = spaceId || 'all';
-      newScope = '';
+      newScope = spaceId || '';
     }
   });
 
@@ -155,16 +155,6 @@
       spaces = nextSpaces;
       enabled = nextEnabled;
       loadError = '';
-      if (mode === 'space' && spaceId && currentApi.detectConflicts) {
-        try {
-          const detected = await currentApi.detectConflicts(spaceId);
-          if (seq === loadSeq) detectedConflicts = detected;
-        } catch {
-          if (seq === loadSeq) detectedConflicts = [];
-        }
-      } else if (seq === loadSeq) {
-        detectedConflicts = [];
-      }
     } catch (err) {
       if (seq === loadSeq) {
         loadError = err instanceof Error ? err.message : '读取记忆数据失败';
@@ -196,9 +186,35 @@
 
   let current = $derived(rawState ?? EMPTY_MEMORY_STATE);
   let effectiveScope = $derived(mode === 'space' && spaceId ? spaceId : scope);
+  let detectionScopeId = $derived.by(() => {
+    if (mode === 'space' && spaceId) return spaceId;
+    return scope && scope !== 'all' && scope !== 'global' ? scope : null;
+  });
   let extractSpaceId = $derived.by(() => {
     if (mode === 'space') return spaceId ?? null;
     return scope !== 'all' && scope !== 'global' ? scope : null;
+  });
+
+  $effect(() => {
+    const currentApi = api;
+    const target = detectionScopeId;
+    void rawState;
+    if (!currentApi?.detectConflicts || !target) {
+      detectedConflicts = [];
+      return;
+    }
+    let cancelled = false;
+    void currentApi
+      .detectConflicts(target)
+      .then((list) => {
+        if (!cancelled) detectedConflicts = list;
+      })
+      .catch(() => {
+        if (!cancelled) detectedConflicts = [];
+      });
+    return () => {
+      cancelled = true;
+    };
   });
 
   function profileScope(): string | null | undefined {
@@ -289,7 +305,7 @@
   }
 
   let activeDetectedConflicts = $derived.by(() => {
-    if (mode !== 'space' || !spaceId) return [];
+    if (!detectionScopeId) return [];
     const pairs = new Set(
       scopedConflicts.map((conflict) => `${conflict.existingContent}\u0000${conflict.candidateContent}`)
     );

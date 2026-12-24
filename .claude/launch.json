@@ -2,11 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "dev-attach",
-      "url": "http://127.0.0.1:5373",
-      "port": 5373
-    },
-    {
       "name": "dev",
       "runtimeExecutable": "npm.cmd",
       "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],

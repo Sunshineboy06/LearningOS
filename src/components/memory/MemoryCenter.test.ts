@@ -756,6 +756,32 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
       expect(document.body.textContent).toContain('已处理：保留了选定的记忆，另一条移入「不再使用」。')
     );
   });
+
+  it('runs duplicate/contradiction checks when a course-scoped memory center opens from footprints', async () => {
+    const m1 = makeMemory({ id: 'm1', content: '矩阵可以交换', category: 'confusion' });
+    const m2 = makeMemory({ id: 'm2', status: 'candidate', content: '矩阵一般不可以交换', category: 'confusion' });
+    const detected: MemoryConflictDetail = {
+      id: 'detected-footprints',
+      existingMemoryId: 'm1',
+      candidateMemoryId: 'm2',
+      existingContent: m1.content,
+      candidateContent: m2.content,
+      reason: '同类别记忆存在语义冲突',
+      detectedAt: Date.now(),
+      similarity: 0.8,
+      conflictKind: 'contradiction',
+      resolved: false
+    };
+    const handle = makeApi(
+      { state: makeState({ memories: [m1, m2] }), spaces: [makeSpace({ id: 'sp1', name: '线性代数' })] },
+      { detectConflicts: vi.fn(async () => [detected]) }
+    );
+    mountCenter({ api: handle.api, mode: 'footprints', spaceId: 'sp1' });
+    await vi.waitFor(() => expect(handle.api.detectConflicts).toHaveBeenCalledWith('sp1'));
+    await vi.waitFor(() => expect(tabByText('和之前不一致').textContent).toContain('1'));
+    openTab('和之前不一致');
+    expect(document.body.textContent).toContain('重复或矛盾检查');
+  });
 });
 
 describe('MemoryDataPanel inside MemoryCenter', () => {
