@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import HtmlReader from './HtmlReader.svelte';
 import { htmlToPlainBlocks } from '../../lib/html-reader';
+import { DIAGRAM_FORMAT_EXAMPLE, SCENE3D_FORMAT_EXAMPLE } from '../../lib';
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -167,5 +168,28 @@ describe('HtmlReader block indexing and safe rendering', () => {
     // Formulas are rendered, not echoed as raw TeX delimiters.
     expect(document.querySelector('.html-reader')?.textContent).not.toContain('$f(x)');
     expect(document.querySelector('.html-reader')?.textContent).not.toContain('$$');
+  });
+
+  it('renders controlled lo-figure static figures as local data-URI images without raw HTML injection', () => {
+    const attr = (json: string) => json.replace(/'/g, '&#39;');
+    render(`<article class="lo-doc">
+      <p>图前说明</p>
+      <figure class="lo-figure" data-lo-diagram='${attr(DIAGRAM_FORMAT_EXAMPLE)}'></figure>
+      <figure class="lo-figure" data-lo-scene3d='${attr(SCENE3D_FORMAT_EXAMPLE)}'></figure>
+      <figure class="lo-figure" data-lo-diagram='not-json'></figure>
+    </article>`);
+    const figures = Array.from(document.querySelectorAll('.lo-figure'));
+    expect(figures).toHaveLength(2);
+    expect(figures[0].getAttribute('data-lo-static-figure')).toBe('diagram');
+    expect(figures[1].getAttribute('data-lo-static-figure')).toBe('scene3d');
+    const images = Array.from(document.querySelectorAll<HTMLImageElement>('.lo-figure img'));
+    expect(images.length).toBeGreaterThanOrEqual(5);
+    expect(images.every((img) => img.getAttribute('src')?.startsWith('data:image/svg+xml;charset=utf-8,'))).toBe(true);
+    expect(document.body.textContent).toContain('图前说明');
+    expect(document.body.textContent).toContain('抛物面与平面围成的区域');
+    expect(document.body.textContent).toContain('极坐标面积元');
+    expect(document.querySelector('.lo-figure-error')?.textContent).toContain('图形数据无效');
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.querySelector('[onclick]')).toBeNull();
   });
 });

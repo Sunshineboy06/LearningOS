@@ -1,5 +1,8 @@
 import { latexToMathNodes, parseMarkdown, sanitizeUrl, splitMathSegments, type MathNode, type MdBlock, type MdInline } from './markdown';
 import { sanitizeReadableHtml, type HtmlNode } from './html-reader';
+import { DIAGRAM_FENCE, parseDiagramSpec } from './diagram';
+import { SCENE3D_FENCE, parseScene3DSpec } from './scene3d';
+import { renderDiagramStaticFigure, renderScene3DStaticFigure, renderStatementFigure } from './diagram-static';
 import { isDesktopShell } from './desktop-env';
 import { request, token } from './storage/api';
 
@@ -78,7 +81,17 @@ function blockHtml(block: MdBlock, headingIds?: Map<MdBlock, string>): string {
       }).join('');
       return `<${tag}${start}>${items}</${tag}>`;
     }
-    case 'code': return `<pre><code>${escapeHtml(block.code)}</code></pre>`;
+    case 'code': {
+      if (block.lang === DIAGRAM_FENCE) {
+        const parsed = parseDiagramSpec(block.code);
+        return parsed.ok ? renderDiagramStaticFigure(parsed.spec) : `<div class="lo-figure-error" role="note">图形数据无效：${escapeHtml(parsed.error)}</div>`;
+      }
+      if (block.lang === SCENE3D_FENCE) {
+        const parsed = parseScene3DSpec(block.code);
+        return parsed.ok ? renderScene3DStaticFigure(parsed.spec) : `<div class="lo-figure-error" role="note">三维图形数据无效：${escapeHtml(parsed.error)}</div>`;
+      }
+      return `<pre><code>${escapeHtml(block.code)}</code></pre>`;
+    }
     case 'table': {
       const headers = block.headers.map((cell, i) => `<th${block.alignments[i] ? ` style="text-align:${block.alignments[i]}"` : ''}>${inlineHtml(cell)}</th>`).join('');
       const rows = block.rows.map((row) => `<tr>${row.map((cell, i) => `<td${block.alignments[i] ? ` style="text-align:${block.alignments[i]}"` : ''}>${inlineHtml(cell)}</td>`).join('')}</tr>`).join('');
@@ -107,6 +120,16 @@ function htmlNodesHtml(nodes: HtmlNode[]): string {
           }
         }
         continue;
+      }
+      if (node.tag === 'figure') {
+        if (typeof node.attrs['data-lo-diagram'] === 'string') {
+          out.push(renderStatementFigure('diagram', node.attrs['data-lo-diagram']));
+          continue;
+        }
+        if (typeof node.attrs['data-lo-scene3d'] === 'string') {
+          out.push(renderStatementFigure('scene3d', node.attrs['data-lo-scene3d']));
+          continue;
+        }
       }
       const attrs = Object.entries(node.attrs)
         .filter(([key]) => key !== 'remoteBlocked')
@@ -179,6 +202,15 @@ const DOC_STYLES = `
   img { max-width: 100%; height: auto; }
   figure { margin: 1em 0; break-inside: avoid; page-break-inside: avoid; }
   figcaption { margin-top: 0.4em; font-size: 0.88em; color: #6a7a90; text-align: center; }
+  .lo-figure { margin: 0.9em 0; padding: 3mm; border: 1px solid #dce4ec; border-radius: 8px; background: #fff; }
+  .lo-figure-grid { display: grid; grid-template-columns: 1fr; gap: 3mm; align-items: start; }
+  .lo-figure-grid.is-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lo-figure-grid.is-scene3d .lo-figure-panel:first-child { grid-column: 1 / -1; }
+  .lo-figure-panel { min-width: 0; }
+  .lo-figure-panel svg { display: block; width: 100%; height: auto; max-width: 100%; }
+  .lo-figure-step { margin-top: 2mm; text-align: center; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 0.84em; color: #526075; }
+  .lo-figure figcaption { margin-top: 2.5mm; font-size: 0.88em; color: #526075; text-align: center; }
+  .lo-figure-error { margin: 0.7em 0; padding: 2.5mm 3.5mm; border: 1px dashed #c0392b; border-radius: 6px; font-size: 0.87em; color: #9f2a1f; background: #fff7f6; }
   math { font-family: "Cambria Math", "STIX Two Math", serif; font-size: 1.05em; }
   math[display="block"] { display: block; margin: 0.7em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
   a { color: #0969da; text-decoration: none; }

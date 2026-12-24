@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { DIAGRAM_FORMAT_EXAMPLE, DIAGRAM_MAX_CHARS, parseDiagramSpec } from '../lib';
+import { DIAGRAM_FORMAT_EXAMPLE, DIAGRAM_MAX_CHARS, SCENE3D_FORMAT_EXAMPLE, parseDiagramSpec } from '../lib';
 import SafeMarkdown from './SafeMarkdown.svelte';
 
 let app: ReturnType<typeof mount> | null = null;
@@ -36,6 +36,15 @@ const wait = async (check: () => void) => {
       flushSync();
     }
   }
+};
+
+const waitForElement = async <T extends Element>(selector: string): Promise<T> => {
+  let found: T | null = null;
+  await wait(() => {
+    found = document.querySelector<T>(selector);
+    expect(found).not.toBeNull();
+  });
+  return found!;
 };
 
 describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
@@ -135,9 +144,112 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
     expect(document.querySelector('.diagram-block')).toBeNull();
   });
 
+  it('defaults to clean labels, folds step details, exposes ticks on demand and avoids label overlap', async () => {
+    const spec = {
+      version: 1,
+      type: 'plot',
+      title: '清爽图',
+      caption: '看两条线的位置关系。',
+      density: 'clean',
+      view: { xMin: 0, xMax: 10, yMin: 0, yMax: 10, xLabel: 'x', yLabel: 'y' },
+      elements: [
+        { kind: 'label', x: 5, y: 5, text: '重叠甲' },
+        { kind: 'label', x: 5, y: 5, text: '重叠乙' },
+        { kind: 'point', x: 2, y: 8, label: '这是一条非常非常非常非常非常非常长的标注文字' },
+        { kind: 'point', x: 1, y: 1, label: 'p1' },
+        { kind: 'point', x: 3, y: 1, label: 'p2' },
+        { kind: 'point', x: 7, y: 1, label: 'p3' },
+        { kind: 'point', x: 9, y: 1, label: 'p4' },
+        { kind: 'point', x: 1, y: 9, label: 'p5' },
+        { kind: 'point', x: 9, y: 9, label: 'p6' }
+      ],
+      steps: [{ label: '第一步：观察交点', detail: '这是默认折叠的步骤说明。' }]
+    };
+    render('正文\n```lo-diagram\n' + JSON.stringify(spec) + '\n```');
+    await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+    expect(document.body.textContent).toContain('看两条线的位置关系');
+
+    const detail = document.querySelector<HTMLDetailsElement>('.diagram-step-detail');
+    expect(detail?.tagName).toBe('DETAILS');
+    expect(detail?.open).toBe(false);
+    expect(detail?.textContent).toContain('这是默认折叠的步骤说明');
+
+    const svg = document.querySelector('.diagram-svg')!;
+    expect(svg.textContent).not.toContain('7.5');
+    const tickButton = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '显示刻度');
+    expect(tickButton).toBeTruthy();
+    tickButton!.click();
+    flushSync();
+    expect(svg.textContent).toContain('7.5');
+    expect(document.body.textContent).toContain('隐藏刻度');
+
+    const longText = Array.from(svg.querySelectorAll('text')).find((node) => node.firstChild?.textContent?.endsWith('…'));
+    expect(longText).toBeTruthy();
+    expect(Array.from(longText!.firstChild?.textContent ?? '')).toHaveLength(18);
+    expect(longText!.querySelector('title')?.textContent).toContain('非常非常非常非常非常非常长');
+
+    const expand = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.includes('显示全部标注（+3）'));
+    expect(expand).toBeTruthy();
+    expect(svg.textContent).not.toContain('p4');
+    expand!.click();
+    flushSync();
+    expect(svg.textContent).toContain('p4');
+    expect(svg.textContent).toContain('p6');
+
+    const labelNode = (value: string) => Array.from(svg.querySelectorAll('text')).find((node) => node.firstChild?.textContent === value);
+    const a = labelNode('重叠甲');
+    const b = labelNode('重叠乙');
+    expect(a && b).toBeTruthy();
+    expect(`${a!.getAttribute('x')},${a!.getAttribute('y')}`).not.toBe(`${b!.getAttribute('x')},${b!.getAttribute('y')}`);
+  });
+
   it('rejects invalid diagram specs through the shared parser', () => {
     expect(parseDiagramSpec(DIAGRAM_FORMAT_EXAMPLE).ok).toBe(true);
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', elements: [{ kind: 'node', id: 'a', label: 'x' }] })).ok).toBe(false);
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'graph', elements: [{ kind: 'node', id: 'a' }] })).ok).toBe(true);
+  });
+
+  it('lazily renders a lo-scene3d block with views, steps and a safe static fallback', async () => {
+    render(`看图前。\n\n\`\`\`lo-scene3d\n${SCENE3D_FORMAT_EXAMPLE}\n\`\`\`\n\n看图后。`);
+    await wait(() => expect(document.querySelector('.scene-block')).not.toBeNull());
+    expect(document.body.textContent).toContain('看图前');
+    expect(document.body.textContent).toContain('看图后');
+    expect(document.body.textContent).toContain('抛物面与平面围成的区域');
+    expect(document.body.textContent).toContain('俯视投影');
+    expect(document.body.textContent).toContain('正面');
+    // happy-dom has no Canvas 2D context: the component falls back to a local data-URI SVG image.
+    const image = await waitForElement<HTMLImageElement>('.scene-fallback');
+    expect(image.src.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    expect(decodeURIComponent(image.src)).toContain('<svg');
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.querySelector('a[href]')).toBeNull();
+
+    const next = Array.from(document.querySelectorAll<HTMLButtonElement>('.scene-btn')).find((b) => b.textContent?.trim() === '下一步');
+    expect(next).toBeTruthy();
+    next!.click();
+    flushSync();
+    expect(document.body.textContent).toContain('第 2/2 步');
+
+    const hide = Array.from(document.querySelectorAll<HTMLButtonElement>('.scene-btn')).find((b) => b.textContent?.trim() === '隐藏标注');
+    expect(hide).toBeTruthy();
+    hide!.click();
+    flushSync();
+    expect(document.body.textContent).toContain('显示标注');
+  });
+
+  it('keeps streaming placeholders and safe fallback sources for lo-scene3d', async () => {
+    render('解释\n```lo-scene3d\n{"version":1,"elements":[', { streaming: true });
+    expect(document.body.textContent).toContain('正在准备三维场景…');
+    expect(document.querySelector('.md-diagram-source')).toBeNull();
+
+    render('正文\n```lo-scene3d\n{"version":1,"elements":[{"kind":"point","at":[0,0,0],"script":"x"}]}\n```');
+    expect(document.body.textContent).toContain('这个三维场景暂时无法显示');
+    expect(document.body.textContent).toContain('查看绘图源码');
+    expect(document.querySelector('.scene-block')).toBeNull();
+    expect(document.querySelector('script')).toBeNull();
+
+    render(`正文\n\`\`\`lo-scene3d\n${SCENE3D_FORMAT_EXAMPLE}\n\`\`\``, { diagrams: false });
+    expect(document.body.textContent).toContain('lo-scene3d');
+    expect(document.querySelector('.scene-block')).toBeNull();
   });
 });

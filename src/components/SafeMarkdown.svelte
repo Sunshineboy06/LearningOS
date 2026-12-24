@@ -1,9 +1,12 @@
 <script lang="ts">
   import DiagramBlock from './DiagramBlock.svelte';
+  import Scene3DLoader from './Scene3DLoader.svelte';
   import {
     DIAGRAM_FENCE,
+    SCENE3D_FENCE,
     parseDiagramSpec,
     parseMarkdown,
+    parseScene3DSpec,
     repairGarbledText,
     type MathNode,
     type MdBlock,
@@ -38,6 +41,7 @@
   let copiedIndex = $state<number | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   const diagramCache = new Map<string, ReturnType<typeof parseDiagramSpec>>();
+  const sceneCache = new Map<string, ReturnType<typeof parseScene3DSpec>>();
 
   function diagramResult(code: string) {
     let result = diagramCache.get(code);
@@ -45,6 +49,16 @@
       result = parseDiagramSpec(code);
       if (diagramCache.size > 60) diagramCache.clear();
       diagramCache.set(code, result);
+    }
+    return result;
+  }
+
+  function sceneResult(code: string) {
+    let result = sceneCache.get(code);
+    if (!result) {
+      result = parseScene3DSpec(code);
+      if (sceneCache.size > 40) sceneCache.clear();
+      sceneCache.set(code, result);
     }
     return result;
   }
@@ -278,9 +292,24 @@
         </ul>
       {/if}
     {:else if block.type === 'code'}
-      {#if diagrams && block.lang === DIAGRAM_FENCE}
+      {#if diagrams && (block.lang === DIAGRAM_FENCE || block.lang === SCENE3D_FENCE)}
         {#if block.unclosed && streaming}
-          <div class="md-diagram-placeholder" role="status">正在绘制图形…</div>
+          <div class="md-diagram-placeholder" role="status">{block.lang === SCENE3D_FENCE ? '正在准备三维场景…' : '正在绘制图形…'}</div>
+        {:else if block.lang === SCENE3D_FENCE}
+          {@const result = block.unclosed ? { ok: false as const, error: '图形内容没有写完' } : sceneResult(block.code)}
+          {#if result.ok}
+            {#key block.code}
+              <Scene3DLoader spec={result.spec} {compact} />
+            {/key}
+          {:else}
+            <div class="md-diagram-fallback" role="note">
+              <p class="md-diagram-fallback-title">这个三维场景暂时无法显示：{result.error}</p>
+              <details class="md-diagram-source">
+                <summary>查看绘图源码</summary>
+                <pre class="md-pre"><code>{block.code}</code></pre>
+              </details>
+            </div>
+          {/if}
         {:else}
           {@const result = block.unclosed ? { ok: false as const, error: '图形内容没有写完' } : diagramResult(block.code)}
           {#if result.ok}

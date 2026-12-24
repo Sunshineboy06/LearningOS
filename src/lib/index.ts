@@ -376,6 +376,9 @@ export {
   DIAGRAM_MAX_CHARS,
   DIAGRAM_PROMPT_GUIDE,
   DIAGRAM_FORMAT_EXAMPLE,
+  DIAGRAM_KIND_GUIDES,
+  cleanDiagramLabel,
+  diagramPromptGuide,
   parseDiagramSpec,
   compileDiagramExpression,
   evaluateDiagramExpression,
@@ -384,6 +387,8 @@ export {
 } from './diagram';
 export type {
   DiagramColor,
+  DiagramDensity,
+  DiagramKind,
   DiagramParam,
   DiagramView,
   DiagramElement,
@@ -393,6 +398,58 @@ export type {
 } from './diagram';
 export { decideVisualPolicy, shouldOfferDiagramInteraction } from './visual-policy';
 export type { VisualDecision, VisualLevel, VisualCategory, VisualPolicyInput } from './visual-policy';
+export {
+  SCENE3D_FENCE,
+  SCENE3D_VERSION,
+  SCENE3D_MAX_CHARS,
+  SCENE3D_MAX_ELEMENTS,
+  SCENE3D_MAX_PARAMS,
+  SCENE3D_MAX_STEPS,
+  SCENE3D_FORMAT_EXAMPLE,
+  SCENE3D_PROMPT_GUIDE,
+  DEFAULT_SCENE3D_CAMERA,
+  parseScene3DSpec,
+  scene3DParamsForStep,
+  scene3DVisibleIdsForStep,
+  scene3DCameraForStep,
+  projectScene3D,
+  renderScene3DSvgString
+} from './scene3d';
+export type {
+  NumExpr,
+  Vec3Expr,
+  Scene3DColor,
+  Scene3DCamera,
+  Scene3DViewPreset,
+  Scene3DStep,
+  Scene3DElement,
+  Scene3DSpec,
+  Scene3DParseResult,
+  Scene3DProjectionOptions,
+  Scene3DProjectedPolygon,
+  Scene3DProjectedLine,
+  Scene3DProjectedPoint,
+  Scene3DProjectedLabel,
+  Scene3DProjection
+} from './scene3d';
+export {
+  renderDiagramSvgString,
+  renderDiagramStaticFigure,
+  renderScene3DStaticFigure,
+  diagramStaticFigureData,
+  scene3DStaticFigureData,
+  renderStaticFigurePanels,
+  renderStaticFigureDataAttr,
+  renderStatementFigure
+} from './diagram-static';
+export type {
+  StaticDiagramSvgOptions,
+  StaticFigureKind,
+  StaticFigurePanel,
+  StaticFigureData,
+  StaticFigureRender,
+  StaticFigurePanelsResult
+} from './diagram-static';
 export {
   ARTIFACT_CONTINUE_PROMPT,
   analyzeArtifactOutput,

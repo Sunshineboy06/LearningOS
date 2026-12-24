@@ -27,13 +27,13 @@ export interface DocumentSkill {
 }
 
 export const DOC_CLASS_GUIDE =
-  'lo-doc、lo-cover、lo-cover-title、lo-cover-sub、lo-cover-meta、lo-toc、lo-toc-title、lo-section、lo-page-break、lo-grid、lo-card、lo-card-title、lo-callout（语义修饰：is-key 核心/重点、is-definition 定义、is-note 说明、is-tip 方法/提示、is-warn 警示/条件、is-mistake 易错/错因、is-extra 拓展/选学、is-example 例题、is-question 题目、is-answer 答案/解析、is-summary 小结）、lo-goals、lo-steps、lo-tag、lo-muted、lo-print-only、lo-screen-only';
+  'lo-doc、lo-cover、lo-cover-title、lo-cover-sub、lo-cover-meta、lo-toc、lo-toc-title、lo-section、lo-page-break、lo-grid、lo-card、lo-card-title、lo-callout（语义修饰：is-key 核心/重点、is-definition 定义、is-note 说明、is-tip 方法/提示、is-warn 警示/条件、is-mistake 易错/错因、is-extra 拓展/选学、is-example 例题、is-question 题目、is-answer 答案/解析、is-summary 小结）、lo-goals、lo-steps、lo-tag、lo-muted、lo-print-only、lo-screen-only、lo-figure（讲义静态图）';
 
 const HTML_RULES =
-  '输出完整 HTML 文档文件：外层 <article class="lo-doc">；首页可用 <header class="lo-cover"><h1 class="lo-cover-title">标题</h1><p class="lo-cover-sub">副标题</p><p class="lo-cover-meta">课程/日期/适用对象</p></header>；目录用 <nav class="lo-toc"><div class="lo-toc-title">目录</div><ol><li><a href="#sec-1">章节名</a></li></ol></nav>；正文按 <section class="lo-section" id="sec-1"> 分节，标题用 h2/h3；提示框用 <div class="lo-callout is-关键语义"><p>…</p></div>（is-key/is-definition/is-note/is-tip/is-warn/is-mistake/is-extra/is-example/is-question/is-answer/is-summary），按语义选用不要全用同一种；并排对比用 <div class="lo-grid"> 内放 <div class="lo-card"><div class="lo-card-title">…</div>…</div>；列表可用 <ul class="lo-goals"> 或 <ol class="lo-steps">；来源标签可用 <span class="lo-tag">AI 原创模拟题</span>；数学公式在正文中写 $...$ 或独立成行的 $$...$$（阅读器与 PDF 会自动渲染为 MathML），不要引入外部公式库。只允许内置 lo-* 类名，不写 <style>、<script>、<link>、外链图片或远程字体；分页用 <div class="lo-page-break"></div>。';
+  '输出完整 HTML 文档文件：外层 <article class="lo-doc">；首页可用 <header class="lo-cover"><h1 class="lo-cover-title">标题</h1><p class="lo-cover-sub">副标题</p><p class="lo-cover-meta">课程/日期/适用对象</p></header>；目录用 <nav class="lo-toc"><div class="lo-toc-title">目录</div><ol><li><a href="#sec-1">章节名</a></li></ol></nav>；正文按 <section class="lo-section" id="sec-1"> 分节，标题用 h2/h3；提示框用 <div class="lo-callout is-关键语义"><p>…</p></div>（is-key/is-definition/is-note/is-tip/is-warn/is-mistake/is-extra/is-example/is-question/is-answer/is-summary），按语义选用不要全用同一种；并排对比用 <div class="lo-grid"> 内放 <div class="lo-card"><div class="lo-card-title">…</div>…</div>；列表可用 <ul class="lo-goals"> 或 <ol class="lo-steps">；来源标签可用 <span class="lo-tag">AI 原创模拟题</span>；数学公式在正文中写 $...$ 或独立成行的 $$...$$（阅读器与 PDF 会自动渲染为 MathML），不要引入外部公式库。需要图形时用受控静态图：<figure class="lo-figure" data-lo-diagram=\'{JSON}\'></figure> 或 data-lo-scene3d=\'{JSON}\'（JSON 与对话里的 lo-diagram / lo-scene3d 同一 schema；属性用单引号包裹，内部只用双引号，标签文本避免英文撇号或写成 &#39;）；打印与 PDF 会自动转为清晰的静态 SVG / 多视角图，不要在讲义中手写 SVG 或外链图片。只允许内置 lo-* 类名，不写 <style>、<script>、<link>、外链图片或远程字体；分页用 <div class="lo-page-break"></div>。';
 
 const MD_RULES =
-  '输出完整 Markdown 文件：第一行用 # 写文档标题，章节用 ##、小节用 ###；提示框用 > [!NOTE]（说明/定义）、> [!TIP]（方法/提示）、> [!IMPORTANT]（核心结论/重点）、> [!WARNING]（易错/条件警示）、> [!CAUTION]（高风险提醒），下一行开始写内容；并排对比用表格，公式用 $...$ 或独立成行的 $$...$$，题目与答案分区，来源标签直接写在题目或段落前（如【AI 原创模拟题】），不写 HTML/CSS。';
+  '输出完整 Markdown 文件：第一行用 # 写文档标题，章节用 ##、小节用 ###；提示框用 > [!NOTE]（说明/定义）、> [!TIP]（方法/提示）、> [!IMPORTANT]（核心结论/重点）、> [!WARNING]（易错/条件警示）、> [!CAUTION]（高风险提醒），下一行开始写内容；并排对比用表格，公式用 $...$ 或独立成行的 $$...$$；需要图形时用 ```lo-diagram 或 ```lo-scene3d 代码块写 JSON（与对话图示同一 schema），打印/PDF 会自动转为清晰静态图；题目与答案分区，来源标签直接写在题目或段落前（如【AI 原创模拟题】），不写 HTML/CSS。';
 
 export const SOURCE_LABEL_GUIDE =
   '【来源标注规范】涉及已有试卷、原始资料或他人答案时，必须逐项区分并标注：【原题】= 用户提供或明确来源的原始题目，保留原貌不改题干、选项与分值；【原答案】= 原始答案，照录并保留【AI 勘误】说明（如原答案有误，不能直接覆盖）；【AI 推导】= AI 给出的思路、推导与解析；【AI 补充】= AI 为完整性补充的知识点、步骤或资料；【AI 原创模拟题】= AI 自己编写的练习题；【预测】= 基于考情或趋势的猜测，不得写成事实。无法获得原卷/原始资料时明确说明并要求用户提供，严禁编造原题、真题来源、作者、年份、DOI、数据或引文；不确定的内容写“待核实”。';
@@ -58,7 +58,7 @@ export const KNOWLEDGE_PRINCIPLES_COMPACT =
   '通用知识文档原则：目的优先（明确读者、使用场景与要解决的问题，用户未说明则合理默认并注明）；准确真实（不编造事实/数据/引文/题源，已有材料按【原题】【原答案】【AI 推导】【AI 补充】【AI 原创模拟题】【预测】标注，不确定标“待核实”）；完整不省略；认知顺序由浅入深（动机→直观→定义→条件→推导→例题→练习）；区分核心/理解/拓展层次；自洽且独立可读（统一符号与编号，不出现“你刚发的/上一条消息/如果需要我可以继续”等对话残留）；结构化（标题/目录/列表/表格/语义提示框）；推导透明（关键步骤给依据）；主动学习（可检验目标、例题/变式/自测/答案解析/错因）；高信息密度、无套话；视觉语义清晰；可维护（编号稳定、答案可核对、区分确定内容与预测）。';
 
 export const MATH_DOCUMENT_PRINCIPLES =
-  '【数学类文档额外原则】定义写清对象、范围与记号；定理写全条件与结论，证明前说明思路与关键依据；方法选择写明为什么用此方法、适用条件与限制；推导不跳步，必要时补充中间变形；几何/函数题用文字或表格说明图形与关键量（不引用外部图片）；符号与上下标统一；区分充分/必要条件，检查边界与退化情形；完成后用特例、边界、量纲、数值代入或逆运算独立检验，并在解析中体现检验步骤；行内公式用 $...$，独立公式用 $$...$$。';
+  '【数学类文档额外原则】定义写清对象、范围与记号；定理写全条件与结论，证明前说明思路与关键依据；方法选择写明为什么用此方法、适用条件与限制；推导不跳步，必要时补充中间变形；几何/函数题用受控图示（lo-diagram / lo-scene3d）或文字、表格说明图形与关键量（不引用外部图片）；符号与上下标统一；区分充分/必要条件，检查边界与退化情形；完成后用特例、边界、量纲、数值代入或逆运算独立检验，并在解析中体现检验步骤；行内公式用 $...$，独立公式用 $$...$$。';
 
 export const DOCUMENT_WORKFLOW_GUIDE =
   '【写作与交付流程】① 明确目的、读者、场景、范围与来源；② 列覆盖清单；③ 选文档类型 skill 与骨架；④ 分章写全正文（长文档分章节写入/追加，写完后可局部修补，不重写丢失已有内容）；⑤ 用 checklist 逐项自检：覆盖清单、来源标注、公式与答案可核对、无省略、无对话残留；⑥ 交付：默认受控 HTML（可导出 PDF），用户明确要 Markdown/可编辑时写完整 .md；⑦ 结尾报告字数、章节数、题数、是否含答案、来源标注情况与文件/PDF 入口。质量优先于速度，但不得用套话填充字数。';

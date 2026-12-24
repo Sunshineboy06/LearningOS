@@ -1,5 +1,6 @@
 import { db } from './db';
-import { DIAGRAM_PROMPT_GUIDE } from './diagram';
+import { diagramPromptGuide } from './diagram';
+import { SCENE3D_PROMPT_GUIDE } from './scene3d';
 import { decideVisualPolicy } from './visual-policy';
 import { addLessonAssets, getLessonAssetBlob, getLesson, listLessonMarks } from './lessons';
 import { scopeLessons } from './exam-scope';
@@ -112,7 +113,10 @@ export async function environment(
     }
   }
   const visual = decideVisualPolicy({ latest, mode, earlierUserTurns, ...history });
-  if (visual.level !== 'none') parts.push(DIAGRAM_PROMPT_GUIDE);
+  if (visual.level !== 'none') {
+    parts.push(diagramPromptGuide(visual.kind));
+    if (visual.is3D) parts.push(SCENE3D_PROMPT_GUIDE);
+  }
   parts.push(visual.directive);
   return parts.join('\n');
 }

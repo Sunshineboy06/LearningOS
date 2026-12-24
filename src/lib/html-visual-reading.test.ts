@@ -128,6 +128,12 @@ describe('visual policy', () => {
     expect(decideVisualPolicy({ latest: '还是看不懂，太抽象了' }).level).toBe('require');
     expect(decideVisualPolicy({ latest: '为什么导数的几何意义是切线斜率？' })).toMatchObject({ level: 'prefer', category: 'calculus' });
     expect(decideVisualPolicy({ latest: '矩阵的特征值怎么理解' }).category).toBe('linear-algebra');
+    expect(decideVisualPolicy({ latest: '为什么导数的几何意义是切线斜率？' })).toMatchObject({ kind: 'function' });
+    expect(decideVisualPolicy({ latest: '三重积分的积分区域投影怎么画？' })).toMatchObject({ kind: 'region', maxDiagrams: 2 });
+    expect(decideVisualPolicy({ latest: '第二型曲面积分怎么选方法，给我画个流程图' })).toMatchObject({ kind: 'flow' });
+    expect(decideVisualPolicy({ latest: '连续与一致连续的区别是什么' })).toMatchObject({ kind: 'compare' });
+    expect(decideVisualPolicy({ latest: '这个算法的执行过程' })).toMatchObject({ kind: 'flow' });
+    expect(decideVisualPolicy({ latest: '为什么导数的几何意义是切线斜率？' }).directive).toContain('图文邻近');
     expect(decideVisualPolicy({ latest: '还是看不懂', previousHadDiagram: true }).directive).toContain('换一个角度');
     expect(decideVisualPolicy({ latest: '矩阵的特征值怎么理解', previousHadDiagram: true, previousConfused: true, earlierUserTurns: 1 })).toMatchObject({ level: 'prefer', directive: expect.stringContaining('换一个角度') });
     expect(shouldOfferDiagramInteraction('给我画个图说明极坐标面积元', '只用文字解释。')).toBe(true);

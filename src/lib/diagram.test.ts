@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanDiagramLabel,
   compileDiagramExpression,
   DIAGRAM_FORMAT_EXAMPLE,
+  DIAGRAM_KIND_GUIDES,
   DIAGRAM_MAX_CHARS,
   DIAGRAM_PROMPT_GUIDE,
+  diagramPromptGuide,
   evaluateDiagramExpression,
   formatDiagramNumber,
   interpolateDiagramText,
@@ -42,11 +45,36 @@ describe('versioned diagram validation', () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.spec.title).toBe('极坐标面积元');
+    expect(parsed.spec.caption).toContain('蓝色扇环');
+    expect(parsed.spec.density).toBe('clean');
     expect(parsed.spec.params[0]).toMatchObject({ id: 'r', min: 1, max: 3 });
     expect(parsed.spec.elements.some((el) => el.kind === 'sector')).toBe(true);
     expect(parsed.spec.steps).toHaveLength(2);
     expect(DIAGRAM_PROMPT_GUIDE).toContain('```lo-diagram');
     expect(DIAGRAM_PROMPT_GUIDE).toContain(DIAGRAM_FORMAT_EXAMPLE);
+    expect(DIAGRAM_PROMPT_GUIDE).toContain('caption');
+    expect(DIAGRAM_PROMPT_GUIDE).toContain('图文邻近');
+    expect(DIAGRAM_PROMPT_GUIDE).toContain('核心标注 ≤ 6 个');
+    expect(diagramPromptGuide('region')).toContain(DIAGRAM_KIND_GUIDES.region);
+    expect(diagramPromptGuide('flow')).toContain('自动布局');
+  });
+
+  it('normalizes overlong labels locally and validates density/caption fields', () => {
+    expect(cleanDiagramLabel('  这是一段  非常长的标注文字用于测试截断  ', 12)).toBe('这是一段 非常长的标注…');
+    expect(cleanDiagramLabel('短标注', 12)).toBe('短标注');
+    const withCaption = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'plot',
+      title: '测试',
+      caption: '看 r = {r} 时的变化',
+      density: 'clean',
+      params: [{ id: 'r', min: 1, max: 2, value: 1.5 }],
+      elements: []
+    }));
+    expect(withCaption.ok).toBe(true);
+    if (withCaption.ok) expect(withCaption.spec.caption).toBe('看 r = {r} 时的变化');
+    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', density: 'dense', elements: [] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', caption: 'r = {missing}', elements: [] }))).toMatchObject({ ok: false });
   });
 
   it('supports plot, graph, seq, regions and step visibility', () => {

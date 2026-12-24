@@ -8,6 +8,7 @@
   } from '../../lib/html-reader';
   import { latexToMathNodes, openExternalLink, splitMathSegments } from '../../lib';
   import MathMl from '../MathMl.svelte';
+  import StaticFigure from './StaticFigure.svelte';
 
   interface Props {
     source: string;
@@ -153,6 +154,10 @@
         <span>{String(node.attrs.alt || '图片')}（离线阅读不加载外部图片或本地文件）</span>
       </span>
     {/if}
+  {:else if node.tag === 'figure' && typeof node.attrs['data-lo-diagram'] === 'string'}
+    <StaticFigure kind="diagram" raw={node.attrs['data-lo-diagram']} />
+  {:else if node.tag === 'figure' && typeof node.attrs['data-lo-scene3d'] === 'string'}
+    <StaticFigure kind="scene3d" raw={node.attrs['data-lo-scene3d']} />
   {:else if node.tag === 'br' || node.tag === 'hr'}
     <svelte:element this={node.tag} {...attrsFor(node)}></svelte:element>
   {:else}

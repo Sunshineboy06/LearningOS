@@ -23,6 +23,8 @@ export type NumExpr = number | string;
 export type PointExpr = [NumExpr, NumExpr];
 
 export type DiagramColor = 'accent' | 'blue' | 'green' | 'red' | 'orange' | 'purple' | 'gray';
+export type DiagramDensity = 'clean' | 'detailed';
+export type DiagramKind = 'function' | 'geometry' | 'region' | 'flow' | 'knowledge' | 'compare' | 'data' | 'vector';
 
 export interface DiagramParam {
   id: string;
@@ -218,6 +220,10 @@ export interface DiagramSpec {
   version: 1;
   type: 'plot' | 'graph';
   title?: string;
+  /** One or two sentences telling the reader what to notice in this figure. */
+  caption?: string;
+  /** "clean" hides tick numbers and nonessential labels until the reader asks for them. */
+  density?: DiagramDensity;
   view: DiagramView;
   params: DiagramParam[];
   elements: DiagramElement[];
@@ -1007,7 +1013,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
   try {
     const value = checkRawLimits(String(raw ?? '').trim());
     if (!isPlainObject(value)) fail('图形数据必须是对象');
-    checkKeys(value, ['version', 'type', 'title', 'view', 'params', 'elements', 'steps', 'predict', 'hideLabels'], '图形');
+    checkKeys(value, ['version', 'type', 'title', 'caption', 'density', 'view', 'params', 'elements', 'steps', 'predict', 'hideLabels'], '图形');
     if (value.version !== DIAGRAM_VERSION) fail('不支持的图形版本');
     if (value.type !== 'plot' && value.type !== 'graph') fail('图形类型无效');
     const diagramType: 'plot' | 'graph' = value.type;
@@ -1047,6 +1053,11 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
       steps
     };
     if (title !== undefined) spec.title = title;
+    if (value.caption !== undefined) spec.caption = readTextTemplate(value.caption, vars, 'caption');
+    if (value.density !== undefined) {
+      if (value.density !== 'clean' && value.density !== 'detailed') fail('density 只能是 clean 或 detailed');
+      spec.density = value.density;
+    }
     const predict = readStr(value.predict, 'predict', 160);
     if (predict !== undefined) spec.predict = predict;
     if (value.hideLabels !== undefined) spec.hideLabels = readBool(value.hideLabels, 'hideLabels');
@@ -1063,6 +1074,8 @@ const DIAGRAM_EXAMPLE_RAW = {
   version: 1,
   type: 'plot',
   title: '极坐标面积元',
+  caption: '蓝色扇环是面积微元，弧长约为 r·Δθ；观察半径变大时弧长和面积如何变化。',
+  density: 'clean',
   view: { xMin: -0.4, xMax: 3.4, yMin: -0.4, yMax: 2.4, equalAspect: true },
   params: [{ id: 'r', label: '半径 r', min: 1, max: 3, step: 0.1, value: 1.5 }],
   elements: [
@@ -1093,25 +1106,49 @@ const DIAGRAM_EXAMPLE_RAW = {
     }
   ],
   steps: [
-    { label: '拖动半径，观察弧长和面积微元的变化', params: { r: 1.5 } },
-    { label: '半径加倍：弧长和面积微元都加倍', params: { r: 3 } }
+    { label: '拖动半径，观察微元变化', params: { r: 1.5 } },
+    { label: '半径加倍：弧长和微元加倍', params: { r: 3 } }
   ],
   predict: '半径加倍时，弧长和面积微元会怎样变化？'
 };
 
 export const DIAGRAM_FORMAT_EXAMPLE = JSON.stringify(DIAGRAM_EXAMPLE_RAW);
 
-export const DIAGRAM_PROMPT_GUIDE = `涉及几何图形、坐标/极坐标与面积微元、积分区域与换序、函数图像、算法步骤或节点关系时，优先配一幅图（用户说“画出来”“还是很难理解”“太抽象”时一定要配图）；用图前后简短的正文解释关键关系，不必每次配图。
-配图时只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系（半径、角度、区间端点等）请放进 params 做成滑块，并在 label 中用 {表达式} 实时显示数值；区域换序或算法过程用 steps 分步展示，可用 hideLabels 先隐藏标注再揭晓。steps 每步可加 duration（100–12000 毫秒，控制播放节奏）与 autoplay:true（出现时自动播放）；做动画时让参数随步骤连续变化，而不是跳变。
-结构示例（可直接仿照改写）：
+export function cleanDiagramLabel(value: string, max = 18): string {
+  const clean = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const chars = Array.from(clean);
+  if (chars.length <= max) return clean;
+  return chars.slice(0, Math.max(1, max - 1)).join('').trimEnd() + '…';
+}
+
+export const DIAGRAM_KIND_GUIDES: Record<DiagramKind, string> = {
+  function: '函数/导数图：type:"plot"；用 curve 画主图像，trace 标动点与切线，参数放进 params；最多再加 2 条辅助曲线，标注不超过 4 个。',
+  geometry: '几何图：type:"plot"，view.equalAspect:true；用 point/line/arrow/arc/sector/region 画点、边、角与阴影；辅助线用 dashed，颜色不超过 4 种，标注只留关键点。',
+  region: '积分区域/换序：type:"plot"；用 region(between/betweenY/points) 画阴影，line/arrow 画边界与方向，steps≤4 分步展示；需要投影或截面时另起第二张图，不要塞进同一张。',
+  flow: '流程/算法：type:"graph"；node 写短动作，edge 用 directed:true，分支标签写关键词；省略 node 坐标让渲染器自动布局；节点不超过 10 个。',
+  knowledge: '知识关系/依赖：type:"graph"；节点用短名称（≤8 字），箭头含义写在 caption（前置/应用/联系），节点不超过 12 个。',
+  compare: '概念对照：用左右同尺度曲线/区域（不同颜色）或两组 graph 节点突出差异；把结论写进 caption，不在图内写长段解释。',
+  data: '数据/统计：type:"plot"；用 bar/curve/point/line 表达数据与趋势，标明单位与真实来源；不要虚构数据。',
+  vector: '向量/方向：type:"plot"；用 vector(from,to,showComponents) 或 line+arrow，方向与正负号必须和正文一致，只标关键向量。'
+};
+
+export const DIAGRAM_PROMPT_GUIDE = `涉及空间关系、几何与积分区域、函数/参数变化、方向与向量、流程/算法、知识体系或概念对照时，优先用图辅助理解（用户说“画出来”“还是很难理解”“太抽象”时一定要配图）；简单代数、事实查询、装饰或重复表达不配图。
+先做视觉规划：每张图只回答一个具体问题；把图放在对应讲解段落之后、解释之前，图文邻近，不要堆到文末。通常 1 张，复杂内容最多 2 张且每张承担不同任务（如区域图 + 投影图）。
+保持清爽：title ≤ 16 字；核心标注 ≤ 6 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句阅读指导，说明看哪里、得出什么）；不要用 label 写长句；默认不显示坐标刻度数字；步骤 ≤ 4 步、每步 label ≤ 18 字，detail 默认折叠。图前用一两句说明看什么，图后用文字接着推导。
+只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系请放进 params 做成滑块，并在 label 中用 {表达式} 插值；区域换序或算法过程用 steps 分步展示。density 默认 "clean"（隐藏刻度数字与多余标注），确有读数必要时才写 "detailed"。
+示例：
 \`\`\`${DIAGRAM_FENCE}
 ${DIAGRAM_FORMAT_EXAMPLE}
 \`\`\`
-可用字段：version(固定 1)、type("plot" 或 "graph")、title、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、predict?、hideLabels?。
-图元 kind 可选：point、line、arrow、curve、region、sector、arc、label、seq；关系图用 node/edge。常用新图元：vector{from,to,showComponents?,label?} 画向量与分量虚线；trace{expr,at,tangent?} 在曲线 y=expr(x) 的 x=at 处画运动点与切线（配合参数滑块演示导数/切线）；bar{x,y,width,height} 画柱/面积；matrix{rows,x?,y?,cellWidth?,cellHeight?} 画矩阵或变换表格。
-plot 图元：point{x,y,label?}；line/arrow{from:[x,y],to:[x,y],label?,dashed?,arrow?}；curve{expr:"f(x)",from?,to?}；region{between:{top,bottom,from,to}} 或 betweenY{left,right,from,to} 或 points:[[x,y],…]；sector{cx,cy,r,innerR?,startAngle,endAngle}；arc{cx,cy,r,startAngle,endAngle}；label{x,y,text,align?}；seq{items:[…],x?,y?,cellWidth?,cellHeight?,lo?,hi?,mid?}。
-graph 图元：node{id,x,y,label,shape?} 与 edge{from,to,label?,directed?}，坐标默认 0..100。
-数值和坐标可写算术表达式（参数 id 或 x/y，支持 + - * / ^、pi、sqrt、abs、min、max、sin/cos/tan 及 sind/cosd/tand 度制函数）；文字里用 {表达式} 插值，例如 "r = {r}"。滑块对应 params（interactive:false 可做只随 steps 变化的变量）；每个图元可加 id，再用 steps 的 show/hide 控制显隐（按步骤累积），步骤可改 params 与 hideLabels。需要先预测再揭晓时设置 predict 与 hideLabels:true。图前后仍用正文解释，不必每次配图。图保持精简（图元一般不超过 20 个）。数组/算法过程可用 seq，例如 {"kind":"seq","items":[1,3,5,7,9],"cellWidth":1,"cellHeight":0.8,"lo":"lo","hi":"hi","mid":"mid"} 配合 interactive:false 的参数与 steps 改值。`;
+字段：version(1)、type("plot"|"graph")、title?、caption?、density?("clean"|"detailed")、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、predict?、hideLabels?。
+plot 图元：point、line/arrow、curve、region(points|between|betweenY)、sector、arc、label、seq、vector、bar、matrix、trace。graph 图元：node{id,x?,y?,label,shape?}、edge{from,to,label?,directed?,dashed?}（省略坐标会自动布局）。
+坐标与文字可写算术表达式（参数 id 或 x/y；支持 + - * / ^、pi、sqrt、abs、min、max、sin/cos/tan 及 sind/cosd/tand）；文字用 {表达式} 插值。steps 的 show/hide 按 id 控制显隐；需要先预测再揭晓时设置 predict 与 hideLabels:true。`;
+
+export function diagramPromptGuide(kind?: DiagramKind): string {
+  if (!kind) return DIAGRAM_PROMPT_GUIDE;
+  return `${DIAGRAM_PROMPT_GUIDE}\n【本图类型】${DIAGRAM_KIND_GUIDES[kind]}`;
+}
 
 // Compile-time sanity check: the shared example must always remain a valid diagram.
 const exampleCheck = parseDiagramSpec(DIAGRAM_FORMAT_EXAMPLE);

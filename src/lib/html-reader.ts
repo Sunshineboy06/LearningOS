@@ -45,7 +45,8 @@ export const DOC_CLASS_NAMES = [
   'lo-doc', 'lo-cover', 'lo-cover-title', 'lo-cover-sub', 'lo-cover-meta',
   'lo-toc', 'lo-toc-title', 'lo-section', 'lo-page-break', 'lo-grid', 'lo-card', 'lo-card-title',
   'lo-callout', 'is-key', 'is-definition', 'is-note', 'is-tip', 'is-warn', 'is-mistake', 'is-extra', 'is-example', 'is-question', 'is-answer', 'is-summary',
-  'lo-goals', 'lo-steps', 'lo-tag', 'lo-muted', 'lo-print-only', 'lo-screen-only'
+  'lo-goals', 'lo-steps', 'lo-tag', 'lo-muted', 'lo-print-only', 'lo-screen-only',
+  'lo-figure', 'lo-figure-diagram', 'lo-figure-scene3d', 'lo-figure-grid', 'lo-figure-panel', 'lo-figure-step', 'is-multi', 'is-scene3d'
 ] as const;
 const DOC_CLASS_SET = new Set<string>(DOC_CLASS_NAMES);
 
@@ -68,6 +69,7 @@ const TAG_ATTRS: Record<string, Set<string>> = {
   colgroup: new Set(['span']),
   details: new Set(['open']),
   time: new Set(['datetime']),
+  figure: new Set(['data-lo-diagram', 'data-lo-scene3d']),
 };
 
 const STYLE_PROPS = new Set([
@@ -215,6 +217,11 @@ function sanitizeElement(el: Element, budget: { count: number }): HtmlNode[] {
     } else if (name === 'title' || name === 'alt' || name === 'lang' || name === 'dir' || name === 'scope' || name === 'type' || name === 'role') {
       const value = attr.value.trim().slice(0, 240);
       if (value) attrs[name] = value;
+    } else if (tag === 'figure' && (name === 'data-lo-diagram' || name === 'data-lo-scene3d')) {
+      const value = attr.value.trim();
+      if (value && value.length <= 24000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) {
+        attrs[name] = value;
+      }
     }
   }
   if (tag === 'img' && !attrs.src) {

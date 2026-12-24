@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import {
+    cleanDiagramLabel,
     compileDiagramExpression,
     formatDiagramNumber,
     interpolateDiagramText,
@@ -59,6 +60,8 @@
   let revealedLabels = $state<Set<string>>(new Set());
   let playing = $state(false);
   let zoomed = $state(false);
+  let showTicks = $state(untrack(() => spec.density === 'detailed'));
+  let showAllLabels = $state(untrack(() => spec.density === 'detailed'));
 
   const expressionCache = new Map<string, (scope: Record<string, number>) => number>();
   const mapper = $derived(buildMapper(spec));
@@ -176,10 +179,153 @@
     size?: number;
     weight?: number;
     masked?: boolean;
+    fixed?: boolean;
+    priority?: 'essential' | 'core' | 'aux';
+    fullText?: string;
   }
 
   function finitePoint(x: number, y: number): boolean {
     return Number.isFinite(x) && Number.isFinite(y);
+  }
+
+  function estimateTextWidth(value: string, size: number): number {
+    let width = 0;
+    for (const char of value) {
+      width += /[\u2e80-\u9fff\uff00-\uffef]/.test(char) ? size : size * 0.58;
+    }
+    return Math.max(size, width);
+  }
+
+  interface LabelBox {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  }
+
+  function labelBox(label: RenderLabel, dx = 0, dy = 0): LabelBox {
+    const size = label.size ?? 11;
+    const width = estimateTextWidth(label.text, size) + 4;
+    const height = size + 4;
+    const x = label.x + dx;
+    const baseY = label.y + dy;
+    const x1 = label.anchor === 'start' ? x - 2 : label.anchor === 'middle' ? x - width / 2 : x - width + 2;
+    return { x1, y1: baseY - height + 1, x2: x1 + width, y2: baseY + 1 };
+  }
+
+  function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+    return a.x1 < b.x2 + 2 && a.x2 + 2 > b.x1 && a.y1 < b.y2 + 2 && a.y2 + 2 > b.y1;
+  }
+
+  function avoidLabelOverlap(labels: RenderLabel[]): RenderLabel[] {
+    const offsets: Array<[number, number]> = [
+      [0, 0], [0, -14], [0, 14], [14, 0], [-14, 0],
+      [16, -12], [-16, -12], [16, 12], [-16, 12],
+      [0, -28], [0, 28], [28, 0], [-28, 0]
+    ];
+    const occupied: LabelBox[] = [];
+    const movable: RenderLabel[] = [];
+    for (const label of labels) {
+      if (label.fixed) occupied.push(labelBox(label));
+      else movable.push(label);
+    }
+    const placed = new Map<string, { x: number; y: number }>();
+    for (const label of movable) {
+      let best: { dx: number; dy: number; overlap: number } | null = null;
+      for (const [dx, dy] of offsets) {
+        const box = labelBox(label, dx, dy);
+        const outside = box.x1 < 2 || box.y1 < 2 || box.x2 > W - 2 || box.y2 > H - 2;
+        if (outside) continue;
+        const overlap = occupied.reduce((sum, item) => sum + (boxesOverlap(box, item) ? 1 : 0), 0);
+        if (overlap === 0) {
+          best = { dx, dy, overlap: 0 };
+          break;
+        }
+        if (!best || overlap < best.overlap) best = { dx, dy, overlap };
+      }
+      const dx = best?.dx ?? 0;
+      const dy = best?.dy ?? 0;
+      placed.set(label.key, { x: label.x + dx, y: label.y + dy });
+      occupied.push(labelBox(label, dx, dy));
+    }
+    return labels.map((label) => {
+      const moved = placed.get(label.key);
+      return moved ? { ...label, x: moved.x, y: moved.y } : label;
+    });
+  }
+
+  function autoLayoutGraphNodes(
+    nodes: Array<{ id: string }>,
+    edges: Array<{ from: string; to: string }>
+  ): Map<string, { x: number; y: number }> {
+    const positions = new Map<string, { x: number; y: number }>();
+    if (nodes.length === 0) return positions;
+    const ids = nodes.map((node) => node.id);
+    const known = new Set(ids);
+    const adjacency = new Map<string, string[]>();
+    const indegree = new Map<string, number>();
+    for (const id of ids) {
+      adjacency.set(id, []);
+      indegree.set(id, 0);
+    }
+    for (const edge of edges) {
+      if (!known.has(edge.from) || !known.has(edge.to)) continue;
+      adjacency.get(edge.from)!.push(edge.to);
+      indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
+    }
+    const depth = new Map<string, number>();
+    const queue: string[] = [];
+    for (const id of ids) {
+      if ((indegree.get(id) ?? 0) === 0) {
+        depth.set(id, 0);
+        queue.push(id);
+      }
+    }
+    if (queue.length === 0) {
+      depth.set(ids[0], 0);
+      queue.push(ids[0]);
+    }
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const currentDepth = depth.get(current) ?? 0;
+      for (const next of adjacency.get(current) ?? []) {
+        if (depth.has(next)) continue;
+        depth.set(next, Math.min(ids.length, currentDepth + 1));
+        queue.push(next);
+      }
+    }
+    for (const id of ids) {
+      if (!depth.has(id)) {
+        depth.set(id, 0);
+        queue.push(id);
+        while (queue.length > 0) {
+          const current = queue.shift()!;
+          const currentDepth = depth.get(current) ?? 0;
+          for (const next of adjacency.get(current) ?? []) {
+            if (depth.has(next)) continue;
+            depth.set(next, Math.min(ids.length, currentDepth + 1));
+            queue.push(next);
+          }
+        }
+      }
+    }
+    const layers = new Map<number, string[]>();
+    for (const id of ids) {
+      const level = depth.get(id) ?? 0;
+      if (!layers.has(level)) layers.set(level, []);
+      layers.get(level)!.push(id);
+    }
+    const orderedDepths = [...layers.keys()].sort((a, b) => a - b);
+    const maxDepth = Math.max(0, orderedDepths.length - 1);
+    orderedDepths.forEach((level, row) => {
+      const layer = layers.get(level) ?? [];
+      layer.forEach((id, col) => {
+        const x = ((col + 1) / (layer.length + 1)) * 76 + 12;
+        const y = maxDepth === 0 ? 50 : 86 - (row / maxDepth) * 72;
+        positions.set(id, { x, y });
+      });
+    });
+    return positions;
   }
 
   function pointsText(points: Array<[number, number]>): string {
@@ -276,20 +422,33 @@
       x: number,
       y: number,
       value: string,
-      opts: { anchor?: 'start' | 'middle' | 'end'; color?: string; size?: number; weight?: number; maskable?: boolean } = {}
+      opts: {
+        anchor?: 'start' | 'middle' | 'end';
+        color?: string;
+        size?: number;
+        weight?: number;
+        maskable?: boolean;
+        fixed?: boolean;
+        priority?: 'essential' | 'core' | 'aux';
+        maxChars?: number;
+      } = {}
     ) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       const masked = labelsHidden && (opts.maskable ?? true) && !revealedLabels.has(key);
+      const display = cleanDiagramLabel(value, opts.maxChars ?? 18);
       labels.push({
         key,
         x,
         y,
-        text: masked ? '？' : value,
+        text: masked ? '？' : display,
+        fullText: !masked && display !== value ? value : undefined,
         anchor: opts.anchor ?? 'start',
         color: opts.color,
         size: opts.size ?? 11,
         weight: opts.weight,
-        masked
+        masked,
+        fixed: opts.fixed,
+        priority: opts.priority ?? 'core'
       });
     };
 
@@ -324,21 +483,28 @@
         const py = mapper.top + mapper.height * (1 - t);
         shapes.push({ key: `tick-x-${i}`, kind: 'line', x1: px, y1: xAxisY - 3, x2: px, y2: xAxisY + 3, stroke: axisColor, strokeWidth: 1 });
         shapes.push({ key: `tick-y-${i}`, kind: 'line', x1: yAxisX - 3, y1: py, x2: yAxisX + 3, y2: py, stroke: axisColor, strokeWidth: 1 });
-        addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false });
-        addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false });
+        if (showTicks) {
+          addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
+          addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
+        }
       }
-      if (view.xLabel) addLabel('view-x-label', mapper.left + mapper.width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false });
-      if (view.yLabel) addLabel('view-y-label', yAxisX + 7, mapper.top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false });
+      if (view.xLabel) addLabel('view-x-label', mapper.left + mapper.width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
+      if (view.yLabel) addLabel('view-y-label', yAxisX + 7, mapper.top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
     }
 
     // Pre-compute graph node positions so edges can reference them.
     const nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string }>();
     if (!plot) {
       const nodes = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'node' }> => el.kind === 'node');
-      const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
+      const edges = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'edge' }> => el.kind === 'edge');
+      const auto = autoLayoutGraphNodes(nodes, edges);
       nodes.forEach((node, index) => {
-        const x = node.x === undefined ? (index % cols) * (100 / Math.max(1, cols)) + 100 / Math.max(1, cols) / 2 : ev(node.x);
-        const y = node.y === undefined ? 100 - (Math.floor(index / cols) * (100 / Math.max(1, Math.ceil(nodes.length / cols))) + 20) : ev(node.y);
+        const fallback = auto.get(node.id) ?? {
+          x: (index % Math.max(1, Math.ceil(Math.sqrt(nodes.length)))) * 30 + 20,
+          y: 80 - Math.floor(index / Math.max(1, Math.ceil(Math.sqrt(nodes.length)))) * 30
+        };
+        const x = node.x === undefined ? fallback.x : ev(node.x);
+        const y = node.y === undefined ? fallback.y : ev(node.y);
         nodePositions.set(node.id, {
           x,
           y,
@@ -581,7 +747,7 @@
             (Math.min(xa, xb) + Math.max(xa, xb)) / 2,
             (Math.min(ya, yb) + Math.max(ya, yb)) / 2 + 3,
             formatDiagramNumber(ev(el.items[i])),
-            { anchor: 'middle', color: active ? 'var(--ink, #1d2420)' : 'var(--ink-3, #667085)', size: 11, weight: i === mid ? 700 : 500 }
+            { anchor: 'middle', color: active ? 'var(--ink, #1d2420)' : 'var(--ink-3, #667085)', size: 11, weight: i === mid ? 700 : 500, fixed: true, priority: 'essential', maxChars: 8 }
           );
         }
         if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0 + ch / 2) - 5, text(el.label), { anchor: 'start', color });
@@ -636,7 +802,7 @@
           const width = Math.max(1, Math.abs(xb - xa));
           const height = Math.max(1, Math.abs(yb - ya));
           shapes.push({ key: `${key}-${r}-${c}`, kind: 'rect', x: left + 0.8, y: top + 0.8, width: width - 1.6, height: height - 1.6, fill: 'var(--surface, #fff)', stroke: color, strokeWidth: 1, opacity: 0.96 });
-          addLabel(`${key}-v-${r}-${c}`, left + width / 2, top + height / 2 + 3.5, typeof cell === 'number' ? formatDiagramNumber(cell) : text(cell), { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 500 });
+          addLabel(`${key}-v-${r}-${c}`, left + width / 2, top + height / 2 + 3.5, typeof cell === 'number' ? formatDiagramNumber(cell) : text(cell), { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 500, fixed: true, priority: 'essential', maxChars: 8 });
         }));
         if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0) - 5, text(el.label), { anchor: 'start', color });
       } else if (el.kind === 'trace') {
@@ -677,7 +843,7 @@
           const w = Math.max(34, Math.min(160, labelLen * 11 + 14));
           shapes.push({ key, kind: 'rect', x: px - w / 2, y: py - 14, width: w, height: 28, fill: 'var(--surface, #fff)', stroke: nodeColor, strokeWidth: 1.8, opacity: 1 });
         }
-        addLabel(`label-${key}`, px, py + 3.5, pos.label, { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 600 });
+        addLabel(`label-${key}`, px, py + 3.5, pos.label, { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 600, fixed: true, priority: 'essential', maxChars: 12 });
       } else if (el.kind === 'edge') {
         const a = nodePositions.get(el.from);
         const b = nodePositions.get(el.to);
@@ -693,7 +859,21 @@
       }
     }
 
-    return { shapes, labels };
+    const coreLabels = labels.filter((label) => label.priority === 'core');
+    const allowedCore = spec.density === 'detailed' || showAllLabels ? coreLabels : coreLabels.slice(0, 6);
+    const allowedCoreKeys = new Set(allowedCore.map((label) => label.key));
+    const keptLabels = labels.filter((label) => {
+      if (label.priority === 'essential') return true;
+      if (label.priority === 'aux') return true;
+      return allowedCoreKeys.has(label.key);
+    });
+    const hiddenLabelCount = coreLabels.length - allowedCore.length;
+    return {
+      shapes,
+      labels: avoidLabelOverlap(keptLabels),
+      totalCoreLabels: coreLabels.length,
+      hiddenLabelCount
+    };
   });
 
   // Draw the SVG imperatively from the validated model. Svelte's block updates inside inline SVG
@@ -776,6 +956,11 @@
       setAttr(el, 'font-weight', label.weight ?? 500);
       if (label.masked) el.setAttribute('class', 'masked');
       el.textContent = label.text;
+      if (label.fullText) {
+        const tooltip = svgNode('title');
+        tooltip.textContent = label.fullText;
+        el.appendChild(tooltip);
+      }
       node.appendChild(el);
     }
   }
@@ -957,6 +1142,9 @@
 
   <figure class="diagram-figure">
     {@render figure()}
+    {#if spec.caption}
+      <figcaption class="diagram-caption">{text(spec.caption)}</figcaption>
+    {/if}
   </figure>
 
   {#if needsControls}
@@ -992,7 +1180,10 @@
         </div>
         <p class="diagram-step-text" role="status">{spec.steps[stepIndex].label}</p>
         {#if spec.steps[stepIndex].detail}
-          <p class="diagram-step-detail">{spec.steps[stepIndex].detail}</p>
+          <details class="diagram-step-detail">
+            <summary>步骤说明</summary>
+            <p>{spec.steps[stepIndex].detail}</p>
+          </details>
         {/if}
       {/if}
 
@@ -1001,6 +1192,16 @@
           <button type="button" class="diagram-btn" aria-pressed={!labelsHidden} onclick={toggleLabels}>
             {labelsHidden ? '揭晓标注' : '隐藏标注'}
           </button>
+          {#if spec.type === 'plot'}
+            <button type="button" class="diagram-btn" aria-pressed={showTicks} onclick={() => (showTicks = !showTicks)}>
+              {showTicks ? '隐藏刻度' : '显示刻度'}
+            </button>
+          {/if}
+          {#if model.totalCoreLabels > 6}
+            <button type="button" class="diagram-btn" aria-pressed={showAllLabels} onclick={() => (showAllLabels = !showAllLabels)}>
+              {showAllLabels ? '简洁标注' : `显示全部标注（+${model.totalCoreLabels - 6}）`}
+            </button>
+          {/if}
           <span class="diagram-hint-small">隐藏后先自己回忆，再点揭晓核对</span>
         </div>
       {/if}
@@ -1154,6 +1355,13 @@
     overflow: hidden;
   }
 
+  .diagram-caption {
+    margin: 6px 4px 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
   .diagram-svg :global(text) {
     user-select: none;
   }
@@ -1230,6 +1438,16 @@
     font-size: 11.5px;
     line-height: 1.55;
     color: var(--ink-3);
+  }
+
+  .diagram-step-detail summary {
+    cursor: pointer;
+    color: var(--ink-2);
+    font-weight: 550;
+  }
+
+  .diagram-step-detail p {
+    margin: 4px 0 0;
   }
 
   .diagram-label-controls {
