@@ -183,3 +183,31 @@
 - 相关测试：5 文件 / 46 项通过。
 - `npm test`：全量通过 273 文件 / 2363 项（中途出现过无关 `TodayView`、`data-service` 并发/网络偶发失败，单跑及最终全量重跑均通过）。
 - `npm run build`：通过（仅既有 chunk 体积提示）。
+
+---
+
+## 后续优化：选区提问不再先触发 Ice 检索工具（2026-12-24）
+
+用户反馈选中文字后边读边问里的 Ice 仍会先“检索文字/读取资料”再回答。
+
+### 根因
+
+- 边读边问的所有消息都走 Ice agent 工具循环（`params.ice`），默认工具清单包含 `ice.current_context`、`library.read_article`、`library.search_articles`、`notes.search`、`files.read/search` 等检索/读取能力，且系统提示鼓励“优先使用原生工具”。即使选区原文、页码和少量上下文已经放进提示词和页面上下文，模型仍容易先调用工具重复查资料。
+
+### 修复
+
+- `src/lib/ice/turn.ts`：在绑定的阅读会话且 `context.selection` 存在时进入“选区直接回答”模式：
+  - Ice 系统提示追加明确指令：选中原文与附近上下文已完整提供，直接围绕选区作答，不要先检索文字、搜索资料、读取整篇资料或重复读取当前页面。
+  - 本轮屏蔽重复检索能力（`ice.current_context`、`ice.current_input`、`library.read_article/search_articles/list_articles`、`notes.search/get`、`memory.search`、`files.search/read/read_many`、`courses.list_materials/get_overview/list_lessons`）；保留保存、写入、导航、界面操作等主动能力。
+  - `ice.search_capabilities` 也不能再把被屏蔽能力重新加载回来。
+- `src/lib/ice/runtime.ts`：新增 `blockCapabilities`，从 native / 兼容调用工具列表中移除被屏蔽能力，并在 dispatch 层兜底拒绝；非选区普通 Ice 会话不受影响。
+
+### 回归测试与验证
+
+- `src/lib/chat-v1.test.ts`：新增选区 Ice 请求检查：不发 `ice.current_context`、`library.read_article`、`library.search_articles`、`notes.search` 等检索工具，保留 `notes.create`，系统提示包含“【选区直接回答】”和选中原文，直接保存回答。
+- `src/lib/ice/runtime.test.ts`：既有 44 项全部通过，普通 Ice 路径工具与行为未回归。
+- 浏览器预览实测：选中 Markdown 积分公式题后在输入框提问，拦截真实请求确认只发出 1 次模型请求、工具列表不含检索/读取能力、系统提示包含直接回答指令，界面直接显示回答。
+- `npm run check`：0 errors，0 warnings（1744 文件）。
+- 相关测试：6 文件 / 91 项通过。
+- `npm test`：272/273 文件、2363/2364 项通过；唯一失败为无关的 `today-first-run.test.ts` / `TodayView` 在满载并发下 1 秒等待偶发超时，单独运行通过，本机全量重跑多次该偶发超时在其他用例上出现，未涉及本次改动范围。
+- `npm run build`：通过（仅既有 chunk 体积提示）。

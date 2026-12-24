@@ -149,6 +149,52 @@ it('matches MathML italic selection text against plain DOM context', async () =>
   expect(system).toContain('NEAR_FORMULA_BEFORE');
   expect(system).toContain('NEAR_FORMULA_AFTER');
 });
+it('answers a pinned selection directly without exposing duplicate retrieval tools to Ice', async () => {
+  const calls = mockAI('直接基于选中原文作答。');
+  const article = await createArticle(
+    { title: '公式选区', kind: 'pdf', blocks: [], pageCount: 1, hasBlob: true },
+    { pages: [{ page: 1, text: 'NEAR 求曲线积分，其中 x+y 为被积式。后续。', blocks: [] }] }
+  );
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '这一步怎么算？',
+    sourceMode: 'material_assisted',
+    currentPage: 1,
+    context: {
+      articleId: article.id,
+      page: 1,
+      selection: 'x+y',
+      selectionContext: 'NEAR 求曲线积分，其中 x+y 为被积式。后续。'
+    },
+    ice: {
+      context: {
+        page: 'reader',
+        route: `#/read/${article.id}?tab=chat`,
+        title: '沉浸阅读',
+        tab: 'chat',
+        articleId: article.id,
+        articleTitle: '公式选区',
+        pageNumber: 1,
+        selection: 'x+y'
+      }
+    }
+  });
+  const firstRequest = calls[0] as unknown as { tools?: Array<{ function: { name: string } }> };
+  const toolNames = (firstRequest.tools ?? []).map((tool) => tool.function.name);
+  expect(toolNames).not.toContain('ice__current_context');
+  expect(toolNames).not.toContain('library__read_article');
+  expect(toolNames).not.toContain('library__search_articles');
+  expect(toolNames).not.toContain('notes__search');
+  expect(toolNames).toContain('notes__create');
+  const system = String(calls[0].messages[0].content);
+  expect(system).toContain('【选区直接回答】');
+  expect(system).toContain('不要先检索文字');
+  expect(system).toContain('【用户选中的原文（本次问题焦点）】');
+  const messages = await listChatMessages(session.id);
+  expect(messages.at(-1)?.content).toContain('直接基于选中原文作答');
+});
 it('uses cached per-page OCR text as the current page for later questions', async () => {
   const calls = mockAI('回答');
   const article = await createArticle(

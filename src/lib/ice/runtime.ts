@@ -54,9 +54,18 @@ export class IceRuntime {
   private pending: Native[] = [];
   private lastText = '';
   private enabled: Set<string>;
+  private blocked = new Set<string>();
   constructor(private options: IceExecutionOptions = {}) {
     this.mode = options.mode ?? 'ice';
     this.enabled = new Set(defaultIceCapabilityNames(this.mode));
+  }
+
+  /** Temporarily hides retrieval/read tools for turns whose evidence is already in context. */
+  blockCapabilities(names: Iterable<string>) {
+    for (const name of names) {
+      this.blocked.add(name);
+      this.enabled.delete(name);
+    }
   }
 
   private enableFromSearch(data: unknown[]) {
@@ -64,7 +73,7 @@ export class IceRuntime {
     for (const item of data) {
       if (this.enabled.size >= MAX_ENABLED_CAPABILITIES) break;
       const name = item && typeof item === 'object' ? (item as { name?: unknown; }).name : undefined;
-      if (typeof name !== 'string' || !name) continue;
+      if (typeof name !== 'string' || !name || this.blocked.has(name)) continue;
       const cap = capability(name);
       if (!cap || cap.group === 'coach') continue;
       this.enabled.add(name);
@@ -84,7 +93,9 @@ export class IceRuntime {
     };
     try {
       this.options.signal?.throwIfAborted();
-      result = validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute);
+      result = this.blocked.has(call.name)
+        ? fail('denied', '本轮选区原文已提供，无需重复检索资料，请直接基于选中原文回答。')
+        : validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute);
     } catch {
       result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');
     } finally {
@@ -145,7 +156,9 @@ export class IceRuntime {
 
   // Both skins use this iterator. A skin may finish early after a terminal card.
   async *rounds(provider: AiSettings, messages: AiMessage[], limit: number, options: StreamCompleteOptions = {}, finalInstruction?: string): AsyncGenerator<Frame> {
-    const schemas = getIceToolSchemas(this.mode);
+    const schemas = getIceToolSchemas(this.mode).filter(
+      (schema) => !this.blocked.has(schema.function.name.replace('__', '.'))
+    );
     const switchToCompatibility = () => {
       this.native = false;
       // A channel without function calling may also reject prior tool-role messages.
