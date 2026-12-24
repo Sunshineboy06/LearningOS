@@ -37,6 +37,26 @@
   let bootGuideSettled = $state(false);
   let pendingSubviews: Array<{ id: TourId; hash: string }> = [];
   let subviewTimer: ReturnType<typeof setTimeout> | undefined;
+  let autoSubviewsInVisit = 0;
+  let lastSubviewVisitKey = '';
+  // Micro-interactions (toolbars, cards, pickers, command palette) keep their tours for
+  // manual replay only; automatic nested tours are reserved for screens the user stays on.
+  const SILENT_SUBVIEW_TOURS = new Set<TourId>([
+    'commandPalette',
+    'readingBrowserDialog',
+    'readerToolsPanel',
+    'readerSelection',
+    'readerWordCard',
+    'readerSentenceCard',
+    'lessonSplit',
+    'lessonCompanion',
+    'englishHistory',
+    'englishMaterial',
+    'englishPreferences',
+    'examSheet',
+    'noteEditor',
+    'settingsBookmarklet'
+  ]);
   import { APP_VERSION, WHATS_NEW_KEY } from './components/settings/releaseNotes';
   import {
     autoPageTourForRoute,
@@ -65,11 +85,30 @@
   }
   function openTour(id: TourId, source: 'home' | 'page' | 'manual' | 'subview', auto = true) {
     if (autoTour) return;
+    if (source === 'page') {
+      const hash = currentHashKey();
+      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
+    }
     void ensureTourModule();
     autoTour = { id, source, auto };
   }
   function currentHashKey() {
     return typeof window !== 'undefined' ? window.location.hash || '#/' : '#/';
+  }
+  function currentVisitKey(): string {
+    const r = untrack(() => route);
+    if (r.name === 'space-detail' || r.name === 'read' || r.name === 'lesson') {
+      return `${r.name}:${r.id}`;
+    }
+    if (r.name === 'exam') return `${r.name}:${r.id ?? ''}`;
+    if (r.name === 'review') return `${r.name}:${r.spaceId ?? ''}`;
+    return r.name;
+  }
+  function syncSubviewVisit(): void {
+    const key = currentVisitKey();
+    if (key === lastSubviewVisitKey) return;
+    lastSubviewVisitKey = key;
+    autoSubviewsInVisit = 0;
   }
   function schedulePendingSubviews(delay = 1200) {
     if (typeof window === 'undefined') return;
@@ -83,9 +122,14 @@
       return;
     }
     if (autoTour) return;
+    syncSubviewVisit();
     const hash = currentHashKey();
     pendingSubviews = pendingSubviews.filter((item) => item.hash === hash && !isTourSeen(item.id));
     if (pendingSubviews.length === 0) return;
+    if (autoSubviewsInVisit > 0) {
+      pendingSubviews = [];
+      return;
+    }
     const activeRoute = untrack(() => route);
     if (activeRoute.name !== 'today') {
       const pageId = autoPageTourForRoute(activeRoute);
@@ -99,6 +143,9 @@
     openTour(next.id, 'subview', true);
   }
   function queueSubviewTour(id: TourId) {
+    if (SILENT_SUBVIEW_TOURS.has(id)) return;
+    syncSubviewVisit();
+    if (autoSubviewsInVisit > 0) return;
     const hash = currentHashKey();
     if (isTourSeen(id) || pendingSubviews.some((item) => item.id === id && item.hash === hash)) return;
     pendingSubviews.push({ id, hash });
@@ -106,9 +153,22 @@
   }
   function finishTour() {
     if (!autoTour) return;
-    if (autoTour.source === 'home') markHomeTourSeen(APP_VERSION);
-    else markTourSeen(autoTour.id);
+    const finished = autoTour;
+    if (finished.source === 'home') markHomeTourSeen(APP_VERSION);
+    else markTourSeen(finished.id);
     autoTour = null;
+    if (finished.source === 'page') {
+      const hash = currentHashKey();
+      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
+      return;
+    }
+    if (finished.source === 'subview') {
+      syncSubviewVisit();
+      autoSubviewsInVisit += 1;
+      const hash = currentHashKey();
+      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
+      return;
+    }
     if (pendingSubviews.length > 0) schedulePendingSubviews(420);
   }
   function startHomeTourWhenReady(alive = true) {
