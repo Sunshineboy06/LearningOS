@@ -35,6 +35,7 @@
   } from '../../lib';
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
+  import ImageTextImport from '../ImageTextImport.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import QuickExamForm from '../exam/QuickExamForm.svelte';
   import AdaptiveDiagnostic from './AdaptiveDiagnostic.svelte';
@@ -420,6 +421,20 @@
     } finally {
       generatingQuestions = false;
     }
+  }
+
+  async function submitRecognizedPractice(questionId: string, recognized: string): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      errorMsg = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    const question = questions.find((q) => q.id === questionId);
+    const answer = question?.type === 'fill_blank' ? next.replace(/\s+/g, ' ') : next;
+    practiceDrafts = { ...practiceDrafts, [questionId]: answer };
+    errorMsg = '';
+    await handlePracticeSubmit(questionId);
+    return !errorMsg;
   }
 
   async function handlePracticeSubmit(questionId: string) {
@@ -1206,6 +1221,21 @@
                   ></textarea>
                 {/if}
 
+                {#if q.type === 'fill_blank' || q.type === 'short_answer'}
+                  <div class="practice-ocr-row">
+                    <ImageTextImport
+                      label="传图判分"
+                      busyLabel="识别并判分中…"
+                      successLabel="已识别并判分"
+                      hint={q.type === 'fill_blank' ? '填空题答案' : '简答题作答'}
+                      title="上传手写作答照片，识别文字后直接提交判分"
+                      disabled={busy}
+                      onText={(text) => submitRecognizedPractice(q.id, text)}
+                    />
+                    <span class="v-hint">手写作答可以拍照上传，识别文字后直接判分。</span>
+                  </div>
+                {/if}
+
                 <div class="practice-actions">
                   <button
                     type="button"
@@ -1372,6 +1402,17 @@
                       value={retryDraft}
                       oninput={(e) => (practiceDrafts = { ...practiceDrafts, [w.questionId]: e.currentTarget.value })}
                     />
+                    <div class="practice-ocr-row">
+                      <ImageTextImport
+                        label="传图判分"
+                        busyLabel="识别并判分中…"
+                        successLabel="已识别并判分"
+                        hint="错题重做的作答"
+                        title="上传手写作答照片，识别文字后直接重新判分"
+                        disabled={retrying}
+                        onText={(text) => submitRecognizedPractice(w.questionId, text)}
+                      />
+                    </div>
                   {/if}
 
                   <div class="practice-actions">
@@ -1851,6 +1892,17 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .practice-ocr-row {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .practice-ocr-row .v-hint {
+    margin: 0;
   }
 
   .inline-options {

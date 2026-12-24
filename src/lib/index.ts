@@ -37,6 +37,8 @@ import type {
   EnglishCoachTaskConfigPatch,
   EnglishCoachTurnContext,
   EnglishCoachTurnResult,
+  ImageOcrOptions,
+  ImageOcrResult,
   NewEnglishCoachMaterialInput,
   PronunciationProgress,
   PronunciationResult,
@@ -537,6 +539,15 @@ export {
   translateText, // (text, context?, signal?) => Promise<TranslationResult>  AI key first, then browser translator; throws AiError('no-key') if neither
   translationEngines // () => Promise<TranslationEngines>                   which engines are usable right now
 } from './translate';
+
+// Image text recognition (OCR) via the user's vision-capable AI endpoint.
+// Kept behind a dynamic import so the reader/English entry chunks stay small.
+export async function recognizeImageText(
+  image: Blob,
+  options?: ImageOcrOptions
+): Promise<ImageOcrResult> {
+  return (await import('./image-ocr')).recognizeImageText(image, options);
+}
 
 // Home stats (M2): the reader reports words read; the home page shows goal, streak, week totals.
 export {

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getEnglishCoachDraft: vi.fn(),
   gradeEnglishCoachDraft: vi.fn(),
   readAloud: vi.fn(),
+  recognizeImageText: vi.fn(),
   saveEnglishCoachDraft: vi.fn(),
   stopSpeaking: vi.fn(),
   updateEnglishCoachTaskConfig: vi.fn()
@@ -172,6 +173,7 @@ beforeEach(() => {
     return next;
   });
   mocks.getEnglishCoachDraft.mockResolvedValue(null);
+  mocks.recognizeImageText.mockResolvedValue({ text: 'Recognized translation.' });
   mocks.readAloud.mockImplementation(() =>
     ({ stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: false }) as unknown as ReadAloudController
   );
@@ -264,6 +266,64 @@ describe('CoachDraftWorkbench', () => {
       )
     );
     expect(text()).toContain('已替换到草稿');
+  });
+
+  it('recognizes an uploaded photo, fills the draft and grades it directly', async () => {
+    mountView();
+    mocks.gradeEnglishCoachDraft.mockImplementationOnce(async () => ({
+      hintOnly: false,
+      summary: '已完成 CET4 汉译英批改：得分 12 / 15。',
+      attempt: makeAttempt(),
+      suggestions: ['「first」 → 「initial」'],
+      detail
+    }));
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[title="上传手写译文照片，识别文字后直接判分"]'
+    )!;
+    const input = trigger.closest('.image-ocr')!.querySelector<HTMLInputElement>('input[type=file]')!;
+    const file = new File(['fake-image'], 'translation.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() =>
+      expect(mocks.recognizeImageText).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.objectContaining({ hint: '学生手写的英语译文' })
+      )
+    );
+    await vi.waitFor(() =>
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith('session-1', { level: 'cet4', hintOnly: false })
+    );
+    expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')!.value).toBe(
+      'Recognized translation.'
+    );
+    expect(mocks.saveEnglishCoachDraft).toHaveBeenCalledWith(
+      'session-1',
+      'translation',
+      expect.objectContaining({ content: 'Recognized translation.' }),
+      expect.objectContaining({ materialId: 'material-1', level: 'cet4' })
+    );
+    await vi.waitFor(() => expect(text()).toContain('批改结果'));
+    expect(text()).toContain('11 / 15');
+  });
+
+  it('fills the draft from a photo only after confirming replacement', async () => {
+    mountView();
+    mocks.recognizeImageText.mockResolvedValueOnce({ text: 'New recognized draft.' });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[title="上传手写译文照片，识别文字后填入草稿"]'
+    )!;
+    const input = trigger.closest('.image-ocr')!.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['fake-image'], 'draft.png', { type: 'image/png' })],
+      configurable: true
+    });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalled());
+    expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')!.value).toBe('My first draft.');
+    confirmSpy.mockRestore();
   });
 
   it('keeps the draft and reports a failed save instead of switching silently', async () => {

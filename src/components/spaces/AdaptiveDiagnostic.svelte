@@ -16,6 +16,7 @@
   } from '../../lib';
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
+  import ImageTextImport from '../ImageTextImport.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
 
   interface Props {
@@ -57,6 +58,7 @@
   let targetCount = $state(8);
   let starting = $state(false);
   let submitting = $state(false);
+  let ocrBusy = $state(false);
   let errorMsg = $state('');
 
   // Active diagnostic state
@@ -229,6 +231,18 @@
     currentQuestion = q;
     userAnswer = '';
     questionShownAt = Date.now();
+  }
+
+  async function submitRecognizedAnswer(recognized: string): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      errorMsg = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    userAnswer = currentQuestion?.type === 'fill_blank' ? next.replace(/\s+/g, ' ') : next;
+    errorMsg = '';
+    await handleSubmitCurrent();
+    return !errorMsg;
   }
 
   async function handleSubmitCurrent() {
@@ -466,11 +480,27 @@
             ></textarea>
           {/if}
 
+          {#if currentQuestion.type === 'fill_blank' || currentQuestion.type === 'short_answer'}
+            <div class="diag-ocr-row">
+              <ImageTextImport
+                label="传图判分"
+                busyLabel="识别并判分中…"
+                successLabel="已识别并提交判分"
+                hint={currentQuestion.type === 'fill_blank' ? '填空题答案' : '简答题作答'}
+                title="上传手写作答照片，识别文字后直接提交本题判分"
+                disabled={submitting}
+                onBusyChange={(busy) => (ocrBusy = busy)}
+                onText={(text) => submitRecognizedAnswer(text)}
+              />
+              <span class="v-hint">手写作答可以拍照上传，识别文字后直接判分。</span>
+            </div>
+          {/if}
+
           <div class="stage-actions">
             <button
               type="button"
               class="btn btn-primary"
-              disabled={submitting || !userAnswer.trim()}
+              disabled={submitting || ocrBusy || !userAnswer.trim()}
               onclick={handleSubmitCurrent}
             ><Icon name="check" size={16} />
               {submitting ? '判分中…' : '提交本题答案'}
@@ -1001,6 +1031,17 @@
     border-color: var(--green-700);
     background: var(--green-wash);
     color: var(--green-800);
+  }
+
+  .diag-ocr-row {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .diag-ocr-row .v-hint {
+    margin: 0;
   }
 
   .stage-actions {

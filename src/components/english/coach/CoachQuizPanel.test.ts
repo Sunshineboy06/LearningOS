@@ -1,6 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { EnglishCoachMaterial, EnglishCoachQuizState } from '../../../lib';
+
+const ocrMocks = vi.hoisted(() => ({ recognizeImageText: vi.fn() }));
+
+vi.mock('../../../lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib')>();
+  return { ...actual, recognizeImageText: ocrMocks.recognizeImageText };
+});
+
 import CoachQuizHarness from './CoachQuizHarness.svelte';
 
 function makeQuiz(): EnglishCoachQuizState {
@@ -79,6 +87,10 @@ function button(label: string): HTMLButtonElement {
 function text(): string {
   return document.body.textContent ?? '';
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 afterEach(() => {
   if (app) unmount(app);
@@ -192,6 +204,34 @@ describe('CoachQuizPanel', () => {
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(text()).toContain('回答正确'));
     expect(text()).toContain('下一题');
+  });
+
+  it('recognizes a handwritten open answer and submits it for grading directly', async () => {
+    const quiz = makeQuiz();
+    quiz.currentIndex = 1;
+    ocrMocks.recognizeImageText.mockResolvedValueOnce({ text: '  Sleep helps memory.  ' });
+    let submitted = '';
+    const onSubmit = vi.fn(async (_questionId: string, answer: string) => {
+      submitted = answer;
+      return quiz;
+    });
+    mountQuiz({ initialQuiz: quiz, onSubmit });
+
+    const trigger = button('传图判题');
+    const input = trigger.closest('.image-ocr')!.querySelector<HTMLInputElement>('input[type=file]')!;
+    const file = new File(['fake-image'], 'answer.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('q-2', 'Sleep helps memory.'));
+    expect(submitted).toBe('Sleep helps memory.');
+    expect(ocrMocks.recognizeImageText).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ hint: '简答题的手写或打印答案' })
+    );
+    expect(document.querySelector<HTMLTextAreaElement>('.quiz-open-field textarea')!.value).toBe(
+      'Sleep helps memory.'
+    );
   });
 
   it('shows pending_grade as ungraded, excludes it from the score and retries with the saved answer', async () => {

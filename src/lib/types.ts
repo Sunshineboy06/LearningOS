@@ -328,6 +328,18 @@ export interface TranslationEngines {
   browser: boolean;
 }
 
+/** Image-to-text recognition for uploaded photos (OCR through the configured vision model). */
+export interface ImageOcrOptions {
+  signal?: AbortSignal;
+  /** Short scene description (e.g. "手写的英语译文") that helps the model read the image. */
+  hint?: string;
+}
+
+export interface ImageOcrResult {
+  /** Recognized plain text in its original language and paragraph order. */
+  text: string;
+}
+
 export type AiErrorCode ='no-key' | 'network' | 'cors' | 'http' | 'parse' | 'aborted';
 
 export class AiError extends Error {
@@ -1311,6 +1323,7 @@ export type AiFeatureKind =
   | 'exam_prep'
   | 'writing'
   | 'speaking'
+  | 'ocr'
   | 'other';
 
 export interface AiUsageLog {

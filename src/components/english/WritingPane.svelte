@@ -18,6 +18,7 @@
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import ImageTextImport from '../ImageTextImport.svelte';
   import VoiceInputButton from '../VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from '../voiceShortcut';
   import { insertDictatedText } from '../dictation';
@@ -40,6 +41,7 @@
   let source = $state('');
   let text = $state('');
   let grading = $state(false);
+  let ocrBusy = $state(false);
   let error = $state('');
   let result = $state<WritingAttempt | null>(null);
   let history = $state<WritingAttempt[]>([]);
@@ -230,6 +232,54 @@
     }
   }
 
+  async function fillPromptFromImage(recognized: string): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      error = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    if (prompt.trim() && prompt.trim() !== next && !confirm('用图片识别结果替换当前题目吗？')) {
+      return false;
+    }
+    prompt = next;
+    promptTitle = '';
+    error = '';
+    return true;
+  }
+
+  async function fillSourceFromImage(recognized: string): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      error = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    if (source.trim() && source.trim() !== next && !confirm('用图片识别结果替换当前中文原文吗？')) {
+      return false;
+    }
+    source = next;
+    error = '';
+    return true;
+  }
+
+  async function fillTextFromImage(recognized: string, autoGrade: boolean): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      error = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    if (!autoGrade && text.trim() && text.trim() !== next && !confirm('用图片识别结果替换当前作答吗？')) {
+      return false;
+    }
+    text = next;
+    error = '';
+    result = null;
+    if (autoGrade) {
+      await grade();
+      return !error;
+    }
+    return true;
+  }
+
   async function grade() {
     if (!text.trim()) return;
     if (!aiReady()) {
@@ -354,12 +404,22 @@
     <div class="v-field wide" data-voice-scope>
       <div class="field-head">
         <label for="writing-prompt">{kind === 'cet_writing' ? '作文题目' : '题目说明（可不填）'}</label>
-        <VoiceInputButton
-          language="zh"
-          disabled={generating}
-          title="语音输入题目"
-          onText={(t) => void insertDictatedText(promptEl, prompt, (v) => (prompt = v), t)}
-        />
+        <div class="field-tools">
+          <ImageTextImport
+            label="传图识字"
+            hint={kind === 'cet_writing' ? '英语作文题目' : '翻译题说明'}
+            title="上传题目照片，识别文字后填入题目"
+            disabled={generating || grading || ocrBusy}
+            onBusyChange={(busy) => (ocrBusy = busy)}
+            onText={(t) => fillPromptFromImage(t)}
+          />
+          <VoiceInputButton
+            language="zh"
+            disabled={generating}
+            title="语音输入题目"
+            onText={(t) => void insertDictatedText(promptEl, prompt, (v) => (prompt = v), t)}
+          />
+        </div>
       </div>
       {#if promptTitle}<strong>{promptTitle}</strong>{/if}
       <textarea id="writing-prompt" bind:this={promptEl} oninput={() => promptTitle = ''} onkeydown={(e) => triggerVoiceShortcut(e, promptEl)} rows={kind === 'cet_writing' ? 4 : 2} disabled={generating} bind:value={prompt} placeholder={kind === 'cet_writing' ? '粘贴真题或自拟题目' : '比如：2023 年 6 月六级翻译 · 中国茶文化'}></textarea>
@@ -375,12 +435,22 @@
     <div class="v-field" data-voice-scope>
       <div class="field-head">
         <label for="writing-source">中文原文</label>
-        <VoiceInputButton
-          language="zh"
-          disabled={generating}
-          title="语音输入中文原文"
-          onText={(t) => void insertDictatedText(sourceEl, source, (v) => (source = v), t)}
-        />
+        <div class="field-tools">
+          <ImageTextImport
+            label="传图识字"
+            hint="待翻译的中文原文"
+            title="上传中文原文照片，识别文字后填入原文"
+            disabled={generating || grading || ocrBusy}
+            onBusyChange={(busy) => (ocrBusy = busy)}
+            onText={(t) => fillSourceFromImage(t)}
+          />
+          <VoiceInputButton
+            language="zh"
+            disabled={generating}
+            title="语音输入中文原文"
+            onText={(t) => void insertDictatedText(sourceEl, source, (v) => (source = v), t)}
+          />
+        </div>
       </div>
       {#if promptSource === 'article'}<span class="src-tag">来自文章</span>{/if}
       <textarea id="writing-source" bind:this={sourceEl} onkeydown={(e) => triggerVoiceShortcut(e, sourceEl)} disabled={generating} bind:value={source} rows="5" placeholder="粘贴要翻译的中文段落"></textarea>
@@ -389,17 +459,38 @@
   <div class="v-field" data-voice-scope>
     <div class="field-head">
       <label for="writing-essay">{kind === 'cet_writing' ? '我的作文' : '我的译文'}</label>
-      <VoiceInputButton
-        language="en"
-        disabled={generating}
-        title={kind === 'cet_writing' ? '语音输入作文' : '语音输入译文'}
-        onText={(t) => void insertDictatedText(essayEl, text, (v) => (text = v), t)}
-      />
+      <div class="field-tools">
+        <ImageTextImport
+          label="传图填{kind === 'cet_writing' ? '作文' : '译文'}"
+          hint={kind === 'cet_writing' ? '学生手写的英语作文' : '学生手写的英语译文'}
+          title="上传手写作答照片，识别文字后填入作答"
+          disabled={generating || grading || ocrBusy}
+          onBusyChange={(busy) => (ocrBusy = busy)}
+          onText={(t) => fillTextFromImage(t, false)}
+        />
+        <ImageTextImport
+          label={kind === 'cet_writing' ? '传图批改' : '传图判分'}
+          busyLabel="识别并批改中…"
+          successLabel={kind === 'cet_writing' ? '已识别并批改' : '已识别并判分'}
+          hint={kind === 'cet_writing' ? '学生手写的英语作文' : '学生手写的英语译文'}
+          title="上传手写作答照片，识别文字后直接批改"
+          disabled={generating || grading || ocrBusy}
+          primary
+          onBusyChange={(busy) => (ocrBusy = busy)}
+          onText={(t) => fillTextFromImage(t, true)}
+        />
+        <VoiceInputButton
+          language="en"
+          disabled={generating}
+          title={kind === 'cet_writing' ? '语音输入作文' : '语音输入译文'}
+          onText={(t) => void insertDictatedText(essayEl, text, (v) => (text = v), t)}
+        />
+      </div>
     </div>
     <textarea id="writing-essay" bind:this={essayEl} onkeydown={(e) => triggerVoiceShortcut(e, essayEl)} disabled={generating} class="essay" bind:value={text} rows="10" placeholder="先自己写完，再交给 AI 看"></textarea>
   </div>
   <div class="v-actions">
-    <button type="button" class="btn btn-primary" disabled={generating || grading || !text.trim()} onclick={grade}>
+    <button type="button" class="btn btn-primary" disabled={generating || grading || ocrBusy || !text.trim()} onclick={grade}>
       <Icon name="pen" size={15} />{grading ? '批改中…' : '批改'}
     </button>
     {#if grading}<button type="button" class="btn btn-sm" onclick={() => abort?.abort()}>停止</button>{/if}
@@ -554,7 +645,8 @@
     font-size: 15px; line-height: 1.72; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere;
   }
 
-  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .field-head label { font: inherit; color: inherit; }
+  .field-tools { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
   @media (max-width: 640px) { .top { grid-template-columns: minmax(0, 1fr); } }
 </style>

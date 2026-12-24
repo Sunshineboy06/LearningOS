@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import ImageTextImport from '../components/ImageTextImport.svelte';
   import CoachComposer from '../components/english/coach/CoachComposer.svelte';
   import CoachDraftWorkbench from '../components/english/coach/CoachDraftWorkbench.svelte';
   import CoachHome from '../components/english/coach/CoachHome.svelte';
@@ -253,6 +254,7 @@
   let pasteText = $state('');
   let pasteError = $state('');
   let pasteBusy = $state(false);
+  let pasteOcrBusy = $state(false);
   let generateTopic = $state('');
   let generateKind = $state('短文');
   let generateLanguage = $state<'en' | 'zh' | 'bilingual'>('en');
@@ -1266,6 +1268,23 @@
     }
   }
 
+  async function applyPasteImage(text: string, info: { fileName: string }): Promise<boolean> {
+    const next = text.trim();
+    if (!next) {
+      pasteError = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    if (pasteText.trim() && pasteText.trim() !== next && !confirm('用图片识别结果替换当前正文吗？')) {
+      return false;
+    }
+    pasteText = next;
+    if (!pasteTitle.trim()) {
+      pasteTitle = info.fileName.replace(/\.[^.]+$/, '').slice(0, 40) || '图片识别文本';
+    }
+    pasteError = '';
+    return true;
+  }
+
   async function submitPaste() {
     if (pasteBusy) return;
     const text = pasteText.trim();
@@ -2039,6 +2058,9 @@
                 <button type="button" class="btn btn-sm" onclick={() => openMaterialDialog('paste')}>
                   <Icon name="note" size={14} />粘贴文本
                 </button>
+                <button type="button" class="btn btn-sm" onclick={() => openMaterialDialog('paste')}>
+                  <Icon name="image" size={14} />上传图片识字
+                </button>
                 <button type="button" class="btn btn-sm" onclick={() => openMaterialDialog('generate')}>
                   <Icon name="sparkles" size={14} />让 Coach 生成
                 </button>
@@ -2166,9 +2188,9 @@
 
 {#if materialOpen}
   <CoachModal
-    title={materialTab === 'paste' ? '粘贴一段文本' : materialTab === 'generate' ? '让 Coach 生成素材' : '选择素材'}
+    title={materialTab === 'paste' ? '粘贴文本或上传图片' : materialTab === 'generate' ? '让 Coach 生成素材' : '选择素材'}
     onClose={closeMaterialDialog}
-    busy={pickerBusyId !== null || pasteBusy || generateBusy}
+    busy={pickerBusyId !== null || pasteBusy || pasteOcrBusy || generateBusy}
     wide
   >
     <div class="material-tabs" role="tablist" aria-label="素材来源">
@@ -2304,7 +2326,11 @@
       >
         <label class="v-field">
           标题（可选）
-          <input bind:value={pasteTitle} placeholder="例如：学术写作常用句式" disabled={pasteBusy} />
+          <input
+            bind:value={pasteTitle}
+            placeholder="例如：学术写作常用句式"
+            disabled={pasteBusy || pasteOcrBusy}
+          />
         </label>
         <label class="v-field">
           正文
@@ -2312,9 +2338,22 @@
             rows="7"
             bind:value={pasteText}
             placeholder="粘贴一段英文或中文文本，可以保留换行…"
-            disabled={pasteBusy}
+            disabled={pasteBusy || pasteOcrBusy}
           ></textarea>
         </label>
+        <div class="paste-ocr-row">
+          <ImageTextImport
+            label="上传图片识字"
+            busyLabel="识别图片文字中…"
+            successLabel="已识别并填入正文"
+            hint="课文、题目或手写笔记"
+            title="上传课文、题目或笔记照片，识别成可编辑文字后用作练习素材"
+            disabled={pasteBusy}
+            onBusyChange={(busy) => (pasteOcrBusy = busy)}
+            onText={(text, info) => applyPasteImage(text, info)}
+          />
+          <span class="v-hint">配好支持视觉的模型后，拍照或选图识别成文字，可以直接修改再开始练习。</span>
+        </div>
         {#if pasteError}
           <p class="alert alert-error" role="alert">{pasteError}</p>
         {/if}
@@ -2328,7 +2367,7 @@
               pasteError = '';
             }}
           >返回选文章</button>
-          <button type="submit" class="btn btn-sm btn-primary" disabled={pasteBusy || !pasteText.trim()}>
+          <button type="submit" class="btn btn-sm btn-primary" disabled={pasteBusy || pasteOcrBusy || !pasteText.trim()}>
             {pasteBusy ? '正在创建…' : view === 'workspace' ? '使用这段文本' : '开始练习'}
           </button>
         </div>
@@ -3238,6 +3277,22 @@
     min-height: 150px;
     resize: vertical;
     line-height: 1.65;
+  }
+
+  .paste-ocr-row {
+    display: flex;
+    align-items: center;
+    gap: 8px 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border: 1px dashed var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2);
+  }
+
+  .paste-ocr-row .v-hint {
+    margin: 0;
+    flex: 1 1 220px;
   }
 
   .generate-grid {

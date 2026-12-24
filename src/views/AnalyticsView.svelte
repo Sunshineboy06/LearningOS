@@ -67,6 +67,7 @@
     exam_prep: '备考资料',
     writing: '写译批改',
     speaking: '口语复盘',
+    ocr: '图片识字',
     other: '其他任务'
   };
 

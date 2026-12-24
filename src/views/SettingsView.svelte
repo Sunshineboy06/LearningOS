@@ -120,7 +120,8 @@
     { value: 'diagnostic', label: '能力诊断' },
     { value: 'planner', label: '学习规划' },
     { value: 'memory', label: '长期记忆' },
-    { value: 'report', label: '学习周报' }
+    { value: 'report', label: '学习周报' },
+    { value: 'ocr', label: '图片识字' }
   ];
 
   const TRASH_TYPE_META: Array<{ type: TrashEntityType; label: string }> = [

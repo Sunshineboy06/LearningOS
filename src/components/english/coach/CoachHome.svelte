@@ -118,6 +118,9 @@
         <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenPaste}>
           <Icon name="note" size={15} />粘贴一段文本
         </button>
+        <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenPaste}>
+          <Icon name="image" size={15} />上传图片识字
+        </button>
         <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenArticles}>
           <Icon name="library" size={15} />从英语读选文
         </button>

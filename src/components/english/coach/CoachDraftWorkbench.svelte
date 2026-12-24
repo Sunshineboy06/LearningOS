@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../../Icon.svelte';
+  import ImageTextImport from '../../ImageTextImport.svelte';
   import WritingPane from '../WritingPane.svelte';
   import { aiReady } from '../../aiReady';
   import CoachTextDiff from './CoachTextDiff.svelte';
@@ -96,6 +97,7 @@
   let lastPlayedSentence = $state(-1);
 
   let grading = $state(false);
+  let ocrBusy = $state(false);
   let gradeResult = $state<EnglishCoachDraftGradeResult | null>(null);
   let hintResult = $state<EnglishCoachDraftGradeResult | null>(null);
   let gradeError = $state('');
@@ -511,6 +513,42 @@
     }
   }
 
+  async function fillDraftFromImage(recognized: string, autoGrade: boolean): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      gradeError = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    if (!autoGrade && content.trim() && content.trim() !== next && !confirm('用图片识别结果替换当前草稿吗？')) {
+      return false;
+    }
+    content = next;
+    cursor = next.length;
+    selectionEnd = cursor;
+    draftEdited = true;
+    saveState = 'idle';
+    gradeError = '';
+    appliedNotice = '';
+    gradeResult = null;
+    hintResult = null;
+    appliedIssues = new Set();
+    await tick();
+    const el = textareaEl;
+    if (el) {
+      try {
+        el.setSelectionRange(cursor, cursor);
+      } catch {
+        // ignore
+      }
+    }
+    await flushDraft();
+    if (autoGrade) {
+      await submitGrade(false);
+      return !gradeError;
+    }
+    return true;
+  }
+
   async function submitGrade(hintOnly = false) {
     if (grading) return;
     if (!content.trim()) {
@@ -713,13 +751,34 @@
     ></textarea>
     <div class="draft-foot">
       <span class="v-hint">
-        选中一段话再在左侧提问，Coach 会针对原句讨论；切换任务前会自动保存草稿。
+        选中一段话再在左侧提问，Coach 会针对原句讨论；切换任务前会自动保存草稿。也可以上传手写照片，识别文字后填入草稿或直接判分。
       </span>
       <div class="grade-actions">
+        <ImageTextImport
+          label="传图填草稿"
+          hint={mode === 'writing' ? '学生手写的英语作文' : '学生手写的英语译文'}
+          title={mode === 'writing' ? '上传手写作文照片，识别文字后填入草稿' : '上传手写译文照片，识别文字后填入草稿'}
+          disabled={grading || ocrBusy}
+          onBusyChange={(busy) => (ocrBusy = busy)}
+          onText={(text) => fillDraftFromImage(text, false)}
+        />
+        <ImageTextImport
+          label={mode === 'writing' ? '传图批改' : '传图判分'}
+          busyLabel="识别并批改中…"
+          successLabel={mode === 'writing' ? '已识别并批改' : '已识别并判分'}
+          hint={mode === 'writing' ? '学生手写的英语作文' : '学生手写的英语译文'}
+          title={mode === 'writing'
+            ? '上传手写作文照片，识别文字后直接批改'
+            : '上传手写译文照片，识别文字后直接判分'}
+          disabled={grading || ocrBusy}
+          primary
+          onBusyChange={(busy) => (ocrBusy = busy)}
+          onText={(text) => fillDraftFromImage(text, true)}
+        />
         <button
           type="button"
           class="btn btn-sm"
-          disabled={grading || !content.trim()}
+          disabled={grading || ocrBusy || !content.trim()}
           onclick={() => void submitGrade(true)}
         >
           <Icon name="sparkles" size={14} />{grading ? '处理中…' : '只给提示'}
@@ -727,7 +786,7 @@
         <button
           type="button"
           class="btn btn-sm btn-primary"
-          disabled={grading || !content.trim()}
+          disabled={grading || ocrBusy || !content.trim()}
           onclick={() => void submitGrade(false)}
         >
           <Icon name="sparkles" size={15} />{grading ? '批改中…' : '提交批改'}

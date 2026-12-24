@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../../Icon.svelte';
+  import ImageTextImport from '../../ImageTextImport.svelte';
   import type {
     EnglishCoachMaterial,
     EnglishCoachQuizQuestion,
@@ -34,6 +35,7 @@
   let selected = $state<Record<string, string>>({});
   let openAnswers = $state<Record<string, string>>({});
   let pending = $state<Record<string, 'hint' | 'submit' | null>>({});
+  let ocrBusy = $state<Record<string, boolean>>({});
   let localErrors = $state<Record<string, string>>({});
   let hintRequested = $state<Record<string, boolean>>({});
 
@@ -55,6 +57,7 @@
     selected = {};
     openAnswers = {};
     pending = {};
+    ocrBusy = {};
     localErrors = {};
     hintRequested = {};
   });
@@ -147,6 +150,27 @@
     }
   }
 
+  async function submitRecognizedAnswer(
+    question: EnglishCoachQuizQuestion,
+    recognized: string
+  ): Promise<boolean> {
+    const answer = recognized.trim();
+    if (!answer) {
+      localErrors = { ...localErrors, [question.id]: '没有从图片中识别到文字，请换一张更清晰的照片。' };
+      return false;
+    }
+    if (pending[question.id] || ocrBusy[question.id] || question.status === 'correct') return false;
+    ocrBusy = { ...ocrBusy, [question.id]: true };
+    openAnswers = { ...openAnswers, [question.id]: answer };
+    localErrors = { ...localErrors, [question.id]: '' };
+    try {
+      await submitAnswer(question);
+      return !localErrors[question.id];
+    } finally {
+      ocrBusy = { ...ocrBusy, [question.id]: false };
+    }
+  }
+
   async function submitAnswer(question: EnglishCoachQuizQuestion) {
     if (pending[question.id] || question.status === 'correct') return;
     const isPendingGrade = question.status === 'pending_grade';
@@ -196,7 +220,7 @@
 
 {#snippet questionBlock(question: EnglishCoachQuizQuestion)}
   {@const attempt = latestAttempt(question)}
-  {@const busyKind = pending[question.id] ?? null}
+  {@const busyKind = pending[question.id] ?? (ocrBusy[question.id] ? 'submit' : null)}
   {@const error = localErrors[question.id] ?? ''}
   {@const isCorrect = question.status === 'correct'}
   {@const shownHint = question.hint?.trim() ?? ''}
@@ -252,16 +276,29 @@
         {/each}
       </div>
     {:else}
-      <label class="quiz-open-field">
-        <span class="sr-only">第 {question.index} 题作答</span>
+      <div class="quiz-open-field">
+        <label class="sr-only" for={`quiz-answer-${question.id}`}>第 {question.index} 题作答</label>
         <textarea
+          id={`quiz-answer-${question.id}`}
           rows="3"
           placeholder="写下你的答案，可以引用原文关键词…"
           value={openAnswers[question.id] ?? (question.status === 'pending_grade' ? latestAttempt(question)?.answer ?? '' : '')}
           disabled={busyKind !== null || isCorrect}
           oninput={(event) => updateOpenAnswer(question, event.currentTarget.value)}
         ></textarea>
-      </label>
+        <div class="quiz-open-tools">
+          <ImageTextImport
+            label="传图判题"
+            busyLabel="识别并判题中…"
+            successLabel="已识别并提交判题"
+            hint="简答题的手写或打印答案"
+            title="上传手写答案照片，识别文字后直接提交判题"
+            disabled={busyKind !== null || isCorrect}
+            onText={(text) => submitRecognizedAnswer(question, text)}
+          />
+          <span class="v-hint">手写答案可以拍照上传，识别后直接判题。</span>
+        </div>
+      </div>
     {/if}
 
     {#if error}
@@ -626,7 +663,20 @@
   }
 
   .quiz-open-field {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .quiz-open-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .quiz-open-tools .v-hint {
+    margin: 0;
   }
 
   .quiz-open-field textarea {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BankQuestion, BankQuestionType } from '../../lib';
+  import ImageTextImport from '../ImageTextImport.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
 
   interface Props {
@@ -63,8 +64,38 @@
     </div>
   {:else if question.type === 'fill_blank'}
     <input class="q-input" bind:value {disabled} placeholder="填写答案" aria-label="答案" onkeydown={onKey} />
+    <div class="q-ocr-row">
+      <ImageTextImport
+        label="传图识字"
+        busyLabel="识别图片文字中…"
+        successLabel="已识别并填入"
+        hint="填空题答案"
+        title="上传手写作答照片，识别文字后填入答案"
+        {disabled}
+        onText={(text) => {
+          value = text.replace(/\s+/g, ' ').trim();
+          return true;
+        }}
+      />
+      <span class="q-ocr-hint">上传手写作答照片，识别文字后填入，再提交判分。</span>
+    </div>
   {:else}
     <textarea class="q-input" bind:value {disabled} rows="4" placeholder="写下你的解答要点" aria-label="答案"></textarea>
+    <div class="q-ocr-row">
+      <ImageTextImport
+        label="传图识字"
+        busyLabel="识别图片文字中…"
+        successLabel="已识别并填入"
+        hint="简答题的手写或打印答案"
+        title="上传手写作答照片，识别文字后填入答案"
+        {disabled}
+        onText={(text) => {
+          value = text.trim();
+          return true;
+        }}
+      />
+      <span class="q-ocr-hint">上传手写作答照片，识别文字后填入，再提交判分。</span>
+    </div>
   {/if}
 </div>
 
@@ -88,4 +119,6 @@
   .q-input { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rule);
     background: var(--paper); color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.6; resize: vertical; }
   .q-input:focus { outline: 2px solid var(--focus, #6b8cff); outline-offset: 1px; }
+  .q-ocr-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+  .q-ocr-hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 </style>

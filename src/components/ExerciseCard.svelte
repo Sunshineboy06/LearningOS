@@ -17,6 +17,7 @@
     type ReadAloudController
   } from '../lib';
   import Icon from './Icon.svelte';
+  import ImageTextImport from './ImageTextImport.svelte';
   import StateButton from './StateButton.svelte';
 
   interface Props {
@@ -72,6 +73,7 @@
   let textInput = $state('');
 
   let submitting = $state(false);
+  let ocrBusy = $state(false);
   let submitError = $state('');
   let submitErrorNeedsAi = $state(false);
   let submitAbort: AbortController | null = null;
@@ -259,7 +261,7 @@
   }
 
   let canSubmit = $derived.by(() => {
-    if (submitting) return false;
+    if (submitting || ocrBusy) return false;
     switch (exercise.kind) {
       case 'choice':
         return choiceSelected !== null;
@@ -297,6 +299,18 @@
       case 'vocab':
         return null;
     }
+  }
+
+  async function submitRecognizedText(recognized: string): Promise<boolean> {
+    const next = recognized.trim();
+    if (!next) {
+      submitError = '没有从图片中识别到文字，请换一张更清晰、光线均匀的照片。';
+      return false;
+    }
+    textInput = next;
+    submitError = '';
+    await handleSubmit();
+    return !submitError;
   }
 
   async function handleSubmit(e?: SubmitEvent) {
@@ -699,6 +713,19 @@
           placeholder="用英文写下你的想法（建议 2–3 句）…"
           bind:value={textInput}
         ></textarea>
+        <div class="ex-ocr-row">
+          <ImageTextImport
+            label="传图判分"
+            busyLabel="识别并提交中…"
+            successLabel="已识别并提交"
+            hint="讨论题的手写或打印英文答案"
+            title="上传手写讨论答案照片，识别文字后直接提交点评"
+            disabled={submitting}
+            onBusyChange={(busy) => (ocrBusy = busy)}
+            onText={(text) => submitRecognizedText(text)}
+          />
+          <span class="v-hint">也可以先手写，再拍照识别后直接提交。</span>
+        </div>
 
       {:else if exercise.kind === 'dictation'}
         <div class="dictation-controls">
@@ -743,6 +770,19 @@
           spellcheck="false"
           bind:value={textInput}
         ></textarea>
+        <div class="ex-ocr-row">
+          <ImageTextImport
+            label="传图判分"
+            busyLabel="识别并判分中…"
+            successLabel="已识别并提交判分"
+            hint="手写的听写答案"
+            title="上传手写听写照片，识别文字后直接提交判分"
+            disabled={submitting}
+            onBusyChange={(busy) => (ocrBusy = busy)}
+            onText={(text) => submitRecognizedText(text)}
+          />
+          <span class="v-hint">听写也可以先写在纸上，再传图识别后直接判分。</span>
+        </div>
       {/if}
 
       <div class="ex-actions">
@@ -1266,6 +1306,17 @@
   .ex-textarea {
     resize: vertical;
     min-height: 76px;
+  }
+
+  .ex-ocr-row {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .ex-ocr-row .v-hint {
+    margin: 0;
   }
 
   .dictation-input {
