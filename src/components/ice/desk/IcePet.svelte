@@ -53,7 +53,7 @@
   let petLabel = $derived.by(() => {
     const parts = ['Ice 桌宠'];
     if (bubble) parts.push(bubble);
-    parts.push(snapshot?.panelOpen ? '点击唤起对话窗口' : '点击打开快捷对话');
+    parts.push(snapshot?.panelOpen ? '点击收起对话窗口' : '点击打开快捷对话');
     return parts.join('，');
   });
   let scale = $derived(
@@ -127,7 +127,7 @@
       return;
     }
     try {
-      await sendDeskIntent({ type: 'open_panel' });
+      await sendDeskIntent({ type: snapshot?.panelOpen ? 'close_panel' : 'open_panel' });
     } catch {
       // Main runtime or IPC unavailable: keep the pet quiet.
     }
