@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>快捷窗与阶段显示</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<div class="demo-wrap" style="align-items:center;">
+  <section aria-label="桌面快捷窗请求框" style="width:360px;max-width:100%;">
+    <p class="demo-label">桌面快捷窗请求框</p>
+    <div class="quick">
+      <header class="quick-head">
+        <span class="avatar" style="width:24px;height:24px;" aria-hidden="true">
+          <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+        </span>
+        <strong>Ice 个人管家</strong>
+        <span class="chip" style="height:24px;font-size:11px;">深度理解</span>
+      </header>
+      <div class="quick-body">
+        <p class="msg">我先读一下这份笔记，再帮你总结重点。</p>
+      </div>
+      <div class="quick-composer">
+        <div class="quick-attach">
+          <span class="file-chip" title="高数笔记-极限.md">
+            <svg class="icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            高数笔记-极限.md
+            <span class="x" aria-hidden="true"><svg class="icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          </span>
+        </div>
+        <div class="quick-box">
+          <span class="quick-tool" title="上传文件"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></span>
+          <span class="quick-tool active" title="文件工作区"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+          <div class="quick-input">帮我总结这份笔记的重点</div>
+          <span class="quick-send" title="发送">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="工具执行时的阶段显示" style="width:min(470px,100%);">
+    <p class="demo-label">工具执行时的阶段显示 · 阶段反馈继续留在下方</p>
+    <div class="progress-card">
+      <div class="progress-head"><span class="pulse"></span>正在调用工具 / 查阅资料</div>
+      <p class="progress-hint">按步骤执行中…</p>
+      <div class="step-row">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>读取 高数笔记-极限.md</span>
+        <span style="margin-left:auto;color:var(--ink-3);">0.8 s</span>
+      </div>
+      <p class="talk-line">我先读一下高数笔记，再整理成复习提纲。</p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>权限请求框 · 创建文件</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body class="auth">
+<div class="auth-backdrop"></div>
+<section class="auth-card" aria-label="权限申请请求框">
+  <header class="auth-head">
+    <span class="auth-mark" aria-hidden="true">
+      <svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    </span>
+    <div class="auth-titles">
+      <h3>要创建文件：高数笔记-极限.md</h3>
+      <p>文件操作 · 存入 Ice 工作区</p>
+    </div>
+    <span class="badge is-info">创建文件</span>
+  </header>
+
+  <div class="summary">
+    <div class="cell"><span>操作</span><strong>创建新文件</strong></div>
+    <div class="cell"><span>位置</span><strong>高数笔记-极限.md</strong></div>
+    <div class="cell"><span>内容大小</span><strong>约 1,840 字</strong></div>
+  </div>
+
+  <section class="preview">
+    <div class="preview-head">
+      <span>内容预览</span>
+      <em>展开全部<svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></em>
+    </div>
+    <pre><b># 极限：从直观到 ε-δ</b>
+
+## 一、为什么要重新定义极限
+“无限靠近”是一个直觉说法，但它无法判断一个函数是否真的无限靠近某个值。
+
+## 二、ε-δ 定义
+对任意 ε &gt; 0，存在 δ &gt; 0，当 0 &lt; |x - x0| &lt; δ 时，有 |f(x) - A| &lt; ε。</pre>
+    <div class="preview-foot">仅预览前 4 行，共 1,840 字</div>
+  </section>
+
+  <p class="note">只有点击允许后才会写入完整内容；已有文件会保留旧版本，可随时撤销。</p>
+  <p class="scope-hint">「允许本次」只执行当前这一步；「允许本次会话」表示在本次对话中，同类文件操作不再逐次询问。</p>
+
+  <footer class="auth-actions">
+    <button type="button" class="btn ghost">
+      <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      拒绝<kbd>Esc</kbd>
+    </button>
+    <div class="right">
+      <button type="button" class="btn secondary">
+        <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        允许本次会话
+      </button>
+      <button type="button" class="btn primary">
+        <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+        允许本次
+      </button>
+    </div>
+  </footer>
+</section>
+</body>
+</html>
