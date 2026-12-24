@@ -37,9 +37,9 @@
   } as const;
 </script>
 
-<div class="v-page is-narrow footprints">
+<div class="v-page is-narrow footprints" data-tour="footprints-page">
   {#if !noteId}
-    <header class="v-head">
+    <header class="v-head" data-tour="footprints-head">
       <h1 class="v-title">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].title}</h1>
       <p class="v-sub">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].sub}</p>
     </header>
@@ -50,7 +50,7 @@
   {:else if tab === 'notes'}
     <NotesPane {noteId} {onNavigate} {returnTo} />
   {:else}
-    <nav class="growth" aria-label="成长记录">
+    <nav class="growth" aria-label="成长记录" data-tour="footprints-growth">
       <a class="btn btn-sm" href="#/footprints?tab=insights" aria-current={tab==='insights'?'page':undefined}><Icon name="analytics" size={16} />盲区洞察与学习过程</a>
       <a class="btn btn-sm" href="#/footprints?tab=memory" aria-current={tab==='memory'?'page':undefined}><Icon name="brain" size={16} />学习记忆</a>
       <a class="btn btn-sm" href="#/footprints?tab=timeline" aria-current={tab==='timeline'?'page':undefined}><Icon name="timeline" size={16} />时间线</a>

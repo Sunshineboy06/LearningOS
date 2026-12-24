@@ -399,7 +399,7 @@
     </div>
   {:else}
     <!-- 顶部课程概览（与其它页面同一套标题区，不再用卡片页头） -->
-    <header class="v-head space-header">
+    <header class="v-head space-header" data-tour="space-detail-head">
       <div class="v-head-row">
         <div class="space-title-row">
           <button type="button" class="back-link" onclick={onBack}>
@@ -444,7 +444,7 @@
       </div>
 
       {#if stats}
-        <details class="summary">
+        <details class="summary" data-tour="space-detail-stats">
           <summary>课程数据与工具</summary>
           <div class="kpi-strip">
             <span>资料 {materialsCompleted} / {materialsTotal}</span>
@@ -534,7 +534,7 @@
     />
 
     <!-- 三个分页导航：课堂 / 资料 / 知识与练习 -->
-    <div class="tab-nav" role="tablist" aria-label="课程模块导航">
+    <div class="tab-nav" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
       {#each TABS as tab (tab.id)}
         <button
           type="button"
@@ -558,9 +558,9 @@
     </div>
 
     <!-- 分页内容 / 学习规划编辑页 -->
-    <section class="tab-body" role="tabpanel">
+    <section class="tab-body" role="tabpanel" data-tour="space-detail-body">
       {#if plannerOpen}
-        <div class="planner-shell tile-card" aria-label="学习规划编辑页">
+        <div class="planner-shell tile-card" aria-label="学习规划编辑页" data-tour="space-detail-planner">
           <div class="planner-head">
             <div>
               <h2 class="planner-title">学习规划</h2>

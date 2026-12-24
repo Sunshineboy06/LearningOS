@@ -98,6 +98,7 @@
     onPreloadReader?: () => void;
     onPreloadReview?: () => void;
     onPreloadSpaces?: () => void;
+    onReplayTour?: () => void;
   }
 
   let {
@@ -107,7 +108,8 @@
     onGoReview,
     onPreloadReader,
     onPreloadReview,
-    onPreloadSpaces
+    onPreloadSpaces,
+    onReplayTour
   }: Props = $props();
 
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -342,7 +344,7 @@
 </script>
 
 <div class="today-page">
-  <header class="today-head">
+  <header class="today-head" data-tour="today-hero">
     <AirSkyStage
       mood={airSky}
       introActive={airIntroActive}
@@ -358,7 +360,7 @@
         <p class="greeting font-talk"><BlurText text={greeting} label={greeting} /></p>
       {/if}
     </div>
-    <aside class="air-sky-rail" aria-label="主页天空时辰切换">
+    <aside class="air-sky-rail" aria-label="主页天空时辰切换" data-tour="today-sky">
       {#each AIR_SKY_OPTIONS as opt (opt.id)}
         <button
           type="button"
@@ -409,6 +411,19 @@
       <button
         type="button"
         class="air-sky-btn"
+        title="重播功能动画导览"
+        aria-label="重播功能动画导览"
+        data-tour="today-tour-replay"
+        onclick={() => onReplayTour?.()}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M15.5 8.5 13.5 13l-4.5 2 2-4.5 4.5-2Z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="air-sky-btn"
         title="重播 Learning OS 开场动画"
         aria-label="重播 Learning OS 开场动画"
         onclick={replayAirIntro}
@@ -428,7 +443,7 @@
   {:else if loading || !data}
     <p aria-busy="true">正在加载今天的学习安排…</p>
   {:else}
-    <section class="next tile-card">
+    <section class="next tile-card" data-tour="today-next">
       <h2>{starting ? '从这里开始' : '接着来'}</h2>
       {#each actions as action, i}
         <div class="action" class:lead={i === 0}>
@@ -445,7 +460,9 @@
     {/if}
     </section>
   {/if}
-  <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} />
+  <div data-tour="today-reading">
+    <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} />
+  </div>
 </div>
 
 {#if repairId}

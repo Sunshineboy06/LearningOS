@@ -4624,6 +4624,7 @@
   <!-- No bar of its own: two floating glass capsules over the material column, like the left dock. -->
   <header
     class="reader-topbar"
+    data-tour="reader-toolbar"
     style:--top-right={(!isNarrow && rightOpen ? rightWidth + 9 : 0) +
       (!isNarrow && browserOpen && browserSide === 'right' ? browserWidth + 9 : 0) +
       'px'}
@@ -4655,6 +4656,7 @@
         <button
           type="button"
           class="topbar-btn back-btn"
+          data-tour="reader-back"
           aria-label="返回{directCourse ? '课程' : backLabel}"
           onclick={() =>
             directCourse
@@ -4671,7 +4673,7 @@
     {/if}
 
     {#if readerTabs && readerTabs.length > 1}
-      <nav class="reader-tabbar" aria-label="已打开的阅读标签" use:liquid={TOP_GLASS}>
+      <nav class="reader-tabbar" aria-label="已打开的阅读标签" data-tour="reader-tabs" use:liquid={TOP_GLASS}>
         {#each readerTabs as tab (tab.id)}
           <div class="reader-tab" class:is-active={tab.id === currentReaderTabId}>
             <button
@@ -4723,6 +4725,7 @@
         <button
           type="button"
           class="topbar-btn"
+          data-tour="reader-toc"
           class:is-on={isNarrow ? mobileDrawer === 'nav' : leftOpen}
           aria-pressed={isNarrow ? mobileDrawer === 'nav' : leftOpen}
           aria-label="目录与页码导航"
@@ -4737,6 +4740,7 @@
         <button
           type="button"
           class="topbar-btn"
+          data-tour="reader-translation"
           class:is-on={viewMode === 'aligned' || inlineTranslationOn}
           aria-pressed={viewMode === 'aligned' || inlineTranslationOn}
           aria-label={viewMode === 'aligned' || inlineTranslationOn ? '关闭译文，返回原文' : '一键开启译文'}
@@ -4751,6 +4755,7 @@
         <button
           type="button"
           class="topbar-btn"
+          data-tour="reader-chat"
           class:is-on={isNarrow ? mobileDrawer === 'chat' : rightOpen}
           aria-pressed={isNarrow ? mobileDrawer === 'chat' : rightOpen}
           aria-label="边读边问 AI"
@@ -4765,6 +4770,7 @@
         <button
           type="button"
           class="topbar-btn"
+          data-tour="reader-browser"
           class:is-on={isNarrow ? mobileDrawer === 'browser' : browserOpen}
           aria-pressed={isNarrow ? mobileDrawer === 'browser' : browserOpen}
           aria-label="学习浏览器"
@@ -4776,7 +4782,7 @@
         </button>
 
         {#if !isNarrow}
-        <div class="layout-switch" role="group" aria-label="分栏布局">
+        <div class="layout-switch" role="group" aria-label="分栏布局" data-tour="reader-layout">
           <button
             type="button"
             class="layout-btn"
@@ -4804,6 +4810,7 @@
         </div>
         {/if}
 
+        <span class="tour-anchor" data-tour="reader-tools">
         <FloatingTools
           bind:open={toolsOpen}
           label="学习工具"
@@ -4928,6 +4935,7 @@
             {/each}
           </div>
         </FloatingTools>
+        </span>
         <button type="button" class="dock-fold top-fold" aria-label="收起顶部工具" title="收起顶部工具" onclick={() => foldTop(true)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
@@ -5075,11 +5083,11 @@
       {/if}
 
       {#if !focusMode && !isNarrow && browserOpen && browserSide === 'left'}
-        <aside class="pane pane-browser is-left" style="width: {browserWidth}px;" aria-label="学习浏览器">
+        <aside class="pane pane-browser is-left" style="width: {browserWidth}px;" aria-label="学习浏览器" data-tour="reader-browser-pane">
           <div class="pane-head pane-browser-head">
             <span class="pane-title">学习浏览器</span>
             <div class="pane-head-actions">
-              <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到右侧" onclick={swapBrowserSide}>
+              <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到右侧" data-tour="reader-browser-swap" onclick={swapBrowserSide}>
                 ⇄
               </button>
               <button type="button" class="pane-close" aria-label="关闭学习浏览器" onclick={() => setBrowserOpen(false)}>
@@ -5111,7 +5119,7 @@
         />
       {/if}
 
-      <div class="pane-center" class:has-pdf={viewMode === 'pdf' && !!pdfData}>
+      <div class="pane-center" class:has-pdf={viewMode === 'pdf' && !!pdfData} data-tour="reader-content">
         <div
           class="reader-column"
           class:is-sans={fontFamily === 'sans'}
@@ -6138,11 +6146,11 @@
         onDragEnd={finishResize}
         onReset={resetBrowserToHalf}
       />
-      <aside class="pane pane-browser is-right" style="width: {browserWidth}px;" aria-label="学习浏览器">
+      <aside class="pane pane-browser is-right" style="width: {browserWidth}px;" aria-label="学习浏览器" data-tour="reader-browser-pane">
         <div class="pane-head pane-browser-head">
           <span class="pane-title">学习浏览器</span>
           <div class="pane-head-actions">
-            <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到左侧" onclick={swapBrowserSide}>
+            <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到左侧" data-tour="reader-browser-swap" onclick={swapBrowserSide}>
               ⇄
             </button>
             <button type="button" class="pane-close" aria-label="关闭学习浏览器" onclick={() => setBrowserOpen(false)}>
@@ -6412,6 +6420,7 @@
         <button
           type="button"
           class="dock-btn"
+          data-tour="reader-focus"
           class:is-on={focusMode}
           aria-pressed={focusMode}
           aria-label="专注模式，按 Esc 退出"
@@ -7928,6 +7937,7 @@
     flex-shrink: 0;
     white-space: nowrap;
   }
+  .tour-anchor { display: inline-flex; align-items: center; }
 
   .topbar-tools :global(.floating-tools-wrap),
   .topbar-tools :global(.floating-tools-trigger) {

@@ -1784,7 +1784,7 @@
   <div class="v-page english-coach-page">
     <div class="coach-workspace">
       <div class="workspace-grid">
-        <aside class="coach-panel tile-card" class:is-collapsed={coachCollapsed} aria-label="Coach 对话">
+        <aside class="coach-panel tile-card" class:is-collapsed={coachCollapsed} aria-label="Coach 对话" data-tour="english-coach">
           <div class="coach-panel-head">
             <div class="coach-head-brand">
               <span class="coach-dot" aria-hidden="true"><Icon name="sparkles" size={16} /></span>
@@ -1794,7 +1794,7 @@
                 <span class="coach-session-title">{sessionLabel(detail.session)}</span>
               </div>
             </div>
-            <div class="coach-nav-buttons">
+            <div class="coach-nav-buttons" data-tour="english-nav">
               <button type="button" class="btn btn-sm" onclick={() => void goHome()}>← 主页</button>
               <button
                 type="button"
@@ -1814,7 +1814,7 @@
           </div>
 
           <div class="coach-body">
-            <div class="material-bar" aria-label="当前素材">
+            <div class="material-bar" aria-label="当前素材" data-tour="english-material">
               <div class="material-bar-main">
                 <span class="material-label">当前素材</span>
                 {#if detail.material}
@@ -1953,7 +1953,7 @@
             {/if}
 
             <div class="mode-row">
-              <div class="mode-pills" role="group" aria-label="切换练习模式">
+              <div class="mode-pills" role="group" aria-label="切换练习模式" data-tour="english-modes">
                 {#each COACH_MODES as mode (mode)}
                   <button
                     type="button"
@@ -2005,7 +2005,7 @@
               </div>
             {/if}
 
-            <div class="coach-composer-wrap">
+            <div class="coach-composer-wrap" data-tour="english-composer">
               <CoachComposer
                 bind:value={coachInput}
                 busy={sending || modeSwitching}
@@ -2019,7 +2019,7 @@
           </div>
         </aside>
 
-        <section class="work-panel tile-card" aria-label="练习工作区">
+        <section class="work-panel tile-card" aria-label="练习工作区" data-tour="english-work">
           <header class="work-head">
             <div class="work-head-text">
               <h2 class="work-title">{MODE_LABELS[workMode]} · {workbenchTitle(workMode)}</h2>

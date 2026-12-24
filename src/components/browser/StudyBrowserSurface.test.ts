@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import StudyBrowserSurface from './StudyBrowserSurface.svelte';
+import { notifyTourVisible } from '../tour/tour-events';
 import type { StudyBrowserStateEvent, StudyBrowserSurfaceKey } from '../../lib';
 
 const mocks = vi.hoisted(() => ({
@@ -142,6 +143,17 @@ describe('StudyBrowserSurface', () => {
     close.click();
     flushSync();
     expect(document.querySelector('.sb-summary')).toBeNull();
+    await vi.waitFor(() => expect(mocks.setVisible).toHaveBeenLastCalledWith('pane', true));
+  });
+
+  it('hides the native webview while a guided tour overlay is visible', async () => {
+    await mountSurface({ surface: 'pane', initialUrl: 'https://www.bilibili.com/video/BV1xx411c7mD' });
+    await vi.waitFor(() => expect(mocks.setVisible).toHaveBeenLastCalledWith('pane', true));
+    notifyTourVisible(true);
+    flushSync();
+    await vi.waitFor(() => expect(mocks.setVisible).toHaveBeenLastCalledWith('pane', false));
+    notifyTourVisible(false);
+    flushSync();
     await vi.waitFor(() => expect(mocks.setVisible).toHaveBeenLastCalledWith('pane', true));
   });
 

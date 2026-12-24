@@ -681,7 +681,7 @@
   </div>
 {:else}
   <div class="workspace" class:no-rail={!showRail} class:no-companion={!showCompanion}>
-    <header class="ws-head">
+    <header class="ws-head" data-tour="lesson-head">
       <button type="button" class="back" onclick={() => onBack(lesson!.spaceId)}>
         <Icon name="back" size={15} />{space?.name ?? '课程'}
       </button>
@@ -733,7 +733,7 @@
     {#if error}<p class="alert alert-error ws-error" role="alert">{error}</p>{/if}
 
     {#if showRail}
-      <aside class="rail" aria-label="课程资料与课堂">
+      <aside class="rail" aria-label="课程资料与课堂" data-tour="lesson-rail">
         <h2 class="rail-title">本讲课件</h2>
         {#if linkedMaterials.length === 0}
           <p class="v-hint">还没关联课件。可以从课程资料里选，或者把 PDF/PPT 拖进「课后素材」。</p>
@@ -776,7 +776,7 @@
     {/if}
 
     <main class="center">
-      <div class="tabbar">
+      <div class="tabbar" data-tour="lesson-tabs">
         <div class="v-tabs" role="tablist" aria-label="课堂内容">
           {#each PANES as p (p.id)}
             <button type="button" role="tab" class="v-tab" class:is-beside={splitPane === p.id} aria-selected={activePane === p.id} onclick={() => (pane = p.id)}>
@@ -794,7 +794,7 @@
             </span>
           {/each}
         </div>
-        <button type="button" class="btn btn-sm btn-ghost split-btn" aria-pressed={splitPane !== null}
+        <button type="button" class="btn btn-sm btn-ghost split-btn" data-tour="lesson-split" aria-pressed={splitPane !== null}
           title="左右两栏对照：课件和板书、课件和笔记、两份课件" onclick={toggleSplit}>
           <Icon name="columns" size={14} />{splitPane ? '取消并排' : '并排'}
         </button>

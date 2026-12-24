@@ -498,7 +498,7 @@
   </header>
 
   <!-- Search & Controls -->
-  <section class="tile-card search-panel" aria-label="全局检索条件">
+  <section class="tile-card search-panel" aria-label="全局检索条件" data-tour="search-panel">
     <form class="search-form" onsubmit={handleFormSubmit}>
       <div class="search-input-wrap">
         <span class="search-icon" aria-hidden="true">
@@ -539,7 +539,7 @@
     </form>
 
     <div class="controls-row">
-      <div class="mode-group" role="group" aria-label="检索模式">
+      <div class="mode-group" role="group" aria-label="检索模式" data-tour="search-modes">
         {#each SEARCH_MODES as m (m.value)}
           <button
             type="button"
@@ -580,7 +580,7 @@
         {/if}
       </div>
 
-      <div class="type-chips" role="group" aria-label="按数据类型多选过滤">
+      <div class="type-chips" role="group" aria-label="按数据类型多选过滤" data-tour="search-types">
         <button
           type="button"
           class="type-chip"
@@ -715,7 +715,7 @@
       </div>
     </div>
   {:else if result}
-    <section class="results-section" aria-label="检索结果列表">
+    <section class="results-section" aria-label="检索结果列表" data-tour="search-results">
       <div class="results-meta">
         <span class="results-summary">
           找到 <strong>{result.total}</strong> 条结果

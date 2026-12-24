@@ -68,8 +68,8 @@
   };
 </script>
 
-<div class="coach-home">
-  <header class="home-head">
+<div class="coach-home" data-tour="english-home">
+  <header class="home-head" data-tour="english-home-head">
     <div class="home-brand">
       <p class="home-eyebrow"><IceAvatar state="idle" size={18} name="Coach" decorative={true} />英语练 · Coach</p>
       <h1 class="home-title"><BlurText text="今天，想怎么练英语？" /></h1>
@@ -105,7 +105,7 @@
     </div>
   {/if}
 
-  <section class="home-composer tile-card" aria-label="开始练习">
+  <section class="home-composer tile-card" aria-label="开始练习" data-tour="english-home-composer">
     <CoachComposer
       bind:value={input}
       {busy}
@@ -129,7 +129,7 @@
     </div>
   </section>
 
-  <section class="home-examples" aria-label="示例起手式">
+  <section class="home-examples" aria-label="示例起手式" data-tour="english-home-examples">
     <span class="example-label">可以这样说</span>
     <div class="example-row">
       {#each COACH_EXAMPLES as example (example)}
@@ -164,7 +164,7 @@
   {#if profileLoading && !profile}
     <div class="home-loading v-hint"><TextShimmer text="正在整理你的学习记录…" /></div>
   {:else if profile}
-    <section class="profile-card tile-card" aria-label="根据学习记录的建议">
+    <section class="profile-card tile-card" aria-label="根据学习记录的建议" data-tour="english-home-profile">
       <div class="profile-head">
         <div>
           <p class="profile-eyebrow">根据你的真实学习记录</p>
@@ -226,7 +226,7 @@
       <h2 id="coach-home-modes">或者直接选一种工具</h2>
       <span class="v-hint">进入工作区后也可以随时切换或直接对 Coach 说</span>
     </div>
-    <div class="mode-grid">
+    <div class="mode-grid" data-tour="english-home-modes">
       {#each COACH_MODES as mode (mode)}
         <button
           type="button"

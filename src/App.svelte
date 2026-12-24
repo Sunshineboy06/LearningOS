@@ -32,7 +32,19 @@
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
   let whatsNewModule = $state<Promise<typeof import('./components/UpdateNotes.svelte')>>();
+  let tourModule = $state<Promise<typeof import('./components/HowTo.svelte')>>();
+  let autoTour = $state<{ id: TourId; source: 'home' | 'page' | 'manual'; auto: boolean } | null>(null);
+  let bootGuideSettled = $state(false);
   import { APP_VERSION, WHATS_NEW_KEY } from './components/settings/releaseNotes';
+  import {
+    autoPageTourForRoute,
+    isTourSeen,
+    markHomeTourSeen,
+    markTourSeen,
+    shouldAutoHomeTour
+  } from './components/tour/tour-state';
+  import { TOUR_OPEN_EVENT, type TourOpenDetail } from './components/tour/tour-events';
+  import type { Feature as TourId } from './components/tour/tours';
   function markWhatsNewSeen() {
     try {
       localStorage.setItem(WHATS_NEW_KEY, APP_VERSION);
@@ -40,9 +52,39 @@
       // Storage unavailable: the notes may show again, which is harmless.
     }
   }
+  function ensureTourModule() {
+    if (!tourModule) tourModule = import('./components/HowTo.svelte');
+    return tourModule;
+  }
+  function openTour(id: TourId, source: 'home' | 'page' | 'manual', auto = true) {
+    if (autoTour) return;
+    void ensureTourModule();
+    autoTour = { id, source, auto };
+  }
+  function finishTour() {
+    if (!autoTour) return;
+    if (autoTour.source === 'home') markHomeTourSeen(APP_VERSION);
+    else markTourSeen(autoTour.id);
+    autoTour = null;
+  }
+  function startHomeTourWhenReady(alive = true) {
+    if (!alive || autoTour || onboardingModule || whatsNewModule) return;
+    if (!shouldAutoHomeTour(APP_VERSION)) return;
+    void (async () => {
+      await Promise.race([
+        waitForAirIntroDone(),
+        new Promise<void>((resolve) => setTimeout(resolve, 2400))
+      ]);
+      if (!alive || untrack(() => route.name) !== 'today') return;
+      if (autoTour || onboardingModule || whatsNewModule) return;
+      if (!shouldAutoHomeTour(APP_VERSION)) return;
+      openTour('home', 'home', true);
+    })();
+  }
   function closeWhatsNew() {
     markWhatsNewSeen();
     whatsNewModule = undefined;
+    startHomeTourWhenReady();
   }
   $effect(() => {
     if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
@@ -1319,8 +1361,11 @@
           ]);
           if (alive && untrack(() => route.name) === 'today') {
             markWhatsNewSeen();
+            // Fresh installs get the first-run guide; the update highlight tour is for returning users.
+            markHomeTourSeen(APP_VERSION);
             onboardingModule = import('./components/onboarding/Onboarding.svelte');
           }
+          bootGuideSettled = true;
           return;
         }
         let seen = '';
@@ -1329,9 +1374,13 @@
         } catch {
           // Storage unavailable.
         }
-        if (alive && seen !== APP_VERSION) {
+        if (!alive) return;
+        if (seen !== APP_VERSION) {
           whatsNewModule = import('./components/UpdateNotes.svelte');
+        } else {
+          startHomeTourWhenReady(true);
         }
+        bootGuideSettled = true;
       })
       .catch(() => {});
 
@@ -1440,8 +1489,16 @@
       }
     };
 
+    const onTourOpen = (event: Event) => {
+      const detail = (event as CustomEvent<TourOpenDetail>).detail;
+      if (!detail?.id) return;
+      void ensureTourModule();
+      autoTour = { id: detail.id as TourId, source: 'manual', auto: Boolean(detail.auto) };
+    };
+
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('keydown', onGlobalKeydown);
+    window.addEventListener(TOUR_OPEN_EVENT, onTourOpen);
     window.addEventListener('compositionstart', onCompositionStart, true);
     window.addEventListener('compositionend', onCompositionEnd, true);
     window.addEventListener('keydown', onImeKeyDownCapture, true);
@@ -1475,6 +1532,7 @@
       if (alertDebounceTimer !== null) clearTimeout(alertDebounceTimer);
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', onGlobalKeydown);
+      window.removeEventListener(TOUR_OPEN_EVENT, onTourOpen);
       window.removeEventListener('compositionstart', onCompositionStart, true);
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onImeKeyDownCapture, true);
@@ -1483,6 +1541,33 @@
       }
       if (timerId !== null) clearTimeout(timerId);
     };
+  });
+
+  // After the app updates, the home page actively walks through the biggest features and global tools once.
+  $effect(() => {
+    if (route.name !== 'today' || !bootGuideSettled || onboardingModule || whatsNewModule || autoTour) return;
+    if (!shouldAutoHomeTour(APP_VERSION)) return;
+    const timer = setTimeout(() => startHomeTourWhenReady(true), 500);
+    return () => clearTimeout(timer);
+  });
+
+  // Every other page shows its own short tour the first time the user opens it.
+  $effect(() => {
+    const activeRoute = route;
+    const seq = routeCommitSeq;
+    void seq;
+    if (activeRoute.name === 'today') return;
+    if (!bootGuideSettled || onboardingModule || whatsNewModule) return;
+    const tourId = autoPageTourForRoute(activeRoute);
+    if (!tourId || isTourSeen(tourId)) return;
+    if (!isViewLoaded(activeRoute.name as LazyRouteName, activeRoute)) return;
+    const timer = setTimeout(() => {
+      if (untrack(() => route) !== activeRoute) return;
+      if (!bootGuideSettled || onboardingModule || whatsNewModule || autoTour) return;
+      if (isTourSeen(tourId)) return;
+      openTour(tourId as TourId, 'page', true);
+    }, 900);
+    return () => clearTimeout(timer);
   });
 </script>
 
@@ -1516,7 +1601,7 @@
     {/await}
   {/if}
   {#if !isReader && compact}
-    <header class="compact-top">
+    <header class="compact-top" data-tour="global-topbar">
       {#if isMainPage}
         <a href="#/" class="logo-ball" aria-label="Learning OS 首页" title="Learning OS" use:lazyLiquid={LOGO_BALL_GLASS}>
           <!-- The app icon's two letters, cut out: L is the study's window frame, O the sun behind it. -->
@@ -1544,7 +1629,7 @@
           <Icon name="back" size={21} />
         </button>
       {/if}
-      <div class="tool-pill" role="group" aria-label="快捷工具" use:lazyLiquid={TOOL_PILL_GLASS}>
+      <div class="tool-pill" role="group" aria-label="快捷工具" use:lazyLiquid={TOOL_PILL_GLASS} data-tour="global-tools">
         {#if syncIndicator}
           <button
             type="button"
@@ -1563,20 +1648,20 @@
         {#if !offline.online}
           <span class="offline-badge" role="status" title="已导入的文章、查词和复习都能照常使用；AI 释义、翻译和网页导入需要联网">离线</span>
         {/if}
-        <button type="button" class="tool" title="快速跳转与命令" aria-label="快速跳转与命令" onclick={() => (paletteOpen = true)}>
+        <button type="button" class="tool" title="快速跳转与命令" aria-label="快速跳转与命令" data-tour="global-jump" onclick={() => (paletteOpen = true)}>
           <Icon name="command" size={17} />
         </button>
-        <a class="tool" href="#/notifications" title="消息提醒" aria-label="消息提醒" aria-current={route.name === 'notifications' ? 'page' : undefined}>
+        <a class="tool" href="#/notifications" title="消息提醒" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={17} />
           {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
         </a>
-        <a class="tool" href="#/settings" title="设置" aria-label="设置" aria-current={currentSection === 'settings' ? 'page' : undefined}>
+        <a class="tool" href="#/settings" title="设置" aria-label="设置" data-tour="global-settings" aria-current={currentSection === 'settings' ? 'page' : undefined}>
           <Icon name="settings" size={17} />
         </a>
       </div>
     </header>
   {:else if !isReader}
-    <header class="topbar">
+    <header class="topbar" data-tour="global-topbar">
       <div class="brand">
         {#if isMainPage}
           <a href="#/" class="logo" aria-label="Learning OS 首页">
@@ -1615,10 +1700,10 @@
             </span>
           {/if}
       </div>
-      <button class="jump" title="快速跳转与命令" aria-label="快速跳转与命令" onclick={() => (paletteOpen = true)}>
+      <button class="jump" title="快速跳转与命令" aria-label="快速跳转与命令" data-tour="global-jump" onclick={() => (paletteOpen = true)}>
         <Icon name="command" size={16} /><span>快速跳转</span><kbd>{cmdShortcutLabel}</kbd>
       </button>
-      <nav class="side-nav" aria-label="主导航">
+      <nav class="side-nav" aria-label="主导航" data-tour="global-nav">
         <div class="nav-group">
           <AnimatedBackground
             items={sideNavItems}
@@ -1644,15 +1729,15 @@
           />
         </div>
       </nav>
-      <div class="utilities">
+      <div class="utilities" data-tour="global-utilities">
         {#if route.name === 'today'}
-          <IcePetToggle />
+          <div class="utilities-item" data-tour="global-ice"><IcePetToggle /></div>
         {/if}
-        <a class="destination" href="#/notifications" aria-label="消息提醒" aria-current={route.name === 'notifications' ? 'page' : undefined}>
+        <a class="destination" href="#/notifications" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={18} /><span>消息提醒</span>
           {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
         </a>
-        <a class="destination" href="#/settings" aria-label="设置" aria-current={currentSection === 'settings' ? 'page' : undefined}>
+        <a class="destination" href="#/settings" aria-label="设置" data-tour="global-settings" aria-current={currentSection === 'settings' ? 'page' : undefined}>
           <Icon name="settings" size={18} /><span>设置</span>
         </a>
       </div>
@@ -1696,6 +1781,7 @@
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSpaces={() => void preloadView('spaces')}
+        onReplayTour={() => openTour('home', 'manual', true)}
       />
     {:else if (route.name === 'reading' || route.name === 'library') && LoadedReadingHome}
       <LoadedReadingHome
@@ -1905,6 +1991,19 @@
     {/await}
   {/if}
 
+  {#if autoTour && tourModule}
+    {#await tourModule then module}
+      {@const HowTo = module.default}
+      {#key autoTour.id}
+        <HowTo id={autoTour.id} auto={autoTour.auto} close={finishTour} />
+      {/key}
+    {:catch}
+      <button class="companion-hint" onclick={() => (autoTour = null)}>
+        功能导览加载失败，点击关闭；其他功能不受影响
+      </button>
+    {/await}
+  {/if}
+
   {#if companionHint}
     <div class="companion-hint" role="status" aria-live="polite">
       这个页面没有侧边伴学面板。点击右下角的 Ice 悬浮球，或打开课堂、文章、考试后按 {COMPANION_SHORTCUT_LABEL} 呼出伴学。
@@ -2089,7 +2188,7 @@
     </button>
   </dialog>
 
-  <nav class="bottom-tabs" aria-label="主导航">
+  <nav class="bottom-tabs" aria-label="主导航" data-tour="global-nav">
     {#each spacesNav as item}
       <a
         href={item.hash}
@@ -2113,6 +2212,7 @@
     <button
       type="button"
       class="tab-item"
+      data-tour="bottom-more"
       class:is-active={currentSection === 'utility' || currentSection === 'settings'}
       aria-haspopup="dialog"
       onclick={openMoreSheet}
@@ -2221,6 +2321,7 @@
   .destination[aria-current] { background: var(--primary-wash); color: var(--green-700); font-weight: 650; }
   .destination b { margin-left: auto; padding: 0 7px; color: var(--btn-fg); background: var(--btn-bg); font-size: 11px; border-radius: 20px; }
   .utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
+  .utilities-item { display: flex; }
   .page-band {
     width: 100%;
     max-width: var(--content-max);

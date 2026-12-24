@@ -244,7 +244,7 @@
 </script>
 
 <div class="page">
-  <header class="page-head">
+  <header class="page-head" data-tour="words-head">
     <div>
       <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已背诵 {memorizedCount}</small>{/if}</h1>
       <p class="page-subtitle">
@@ -258,7 +258,7 @@
   </header>
   <h2 style="font-size:19px;margin-bottom:14px">我标记的生词</h2>
   {#if words.length > 0}
-    <div class="toolbar">
+    <div class="toolbar" data-tour="words-filters">
       <div class="search-box">
         <span class="search-icon" aria-hidden="true">
           <Icon name="search" size={16} />
@@ -539,7 +539,9 @@
       {/snippet}
     </AnimatedList>
   {/if}
-  <DictionaryBrowser marked={new Set(words.map(w => w.word.toLowerCase()))} />
+  <div data-tour="words-dict">
+    <DictionaryBrowser marked={new Set(words.map(w => w.word.toLowerCase()))} />
+  </div>
 </div>
 
 {#if removedWord}

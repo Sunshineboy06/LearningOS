@@ -18,6 +18,7 @@
     videoSiteFromUrl,
     type StudyBrowserSurfaceKey
   } from '../../lib';
+  import { TOUR_VISIBLE_EVENT } from '../tour/tour-events';
 
   interface Props {
     surface: StudyBrowserSurfaceKey;
@@ -40,6 +41,7 @@
 
   let summaryOpen = $state(false);
   let hiddenForOverlay = $state(false);
+  let tourCovered = $state(false);
   let summaryStage = $state<'idle' | 'extracting' | 'summarizing' | 'done' | 'error'>('idle');
   let summaryText = $state('');
   let summaryTitle = $state('');
@@ -135,7 +137,7 @@
 
   $effect(() => {
     if (!desktop) return;
-    const show = visible && !hiddenForOverlay && loaded;
+    const show = visible && !hiddenForOverlay && !tourCovered && loaded;
     void browserSurfaceSetVisible(surface, show).then(() => {
       if (show) {
         lastRect = '';
@@ -199,6 +201,14 @@
       offState?.();
       offOpen?.();
     };
+  });
+
+  onMount(() => {
+    const onTourVisibility = (event: Event) => {
+      tourCovered = Boolean((event as CustomEvent<boolean>).detail);
+    };
+    window.addEventListener(TOUR_VISIBLE_EVENT, onTourVisibility);
+    return () => window.removeEventListener(TOUR_VISIBLE_EVENT, onTourVisibility);
   });
 
   onDestroy(() => {

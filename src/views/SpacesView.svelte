@@ -331,7 +331,7 @@
 </script>
 
 <div class="page">
-  <header class="page-head">
+  <header class="page-head" data-tour="spaces-head">
     <div>
       <h1 class="page-title">课程</h1>
       <p class="page-sub">
@@ -339,7 +339,7 @@
       </p>
     </div>
     {#if spaces.length}
-    <button type="button" class="btn btn-primary" onclick={openCreateModal}>
+    <button type="button" class="btn btn-primary" data-tour="spaces-create" onclick={openCreateModal}>
       <Icon name="plus" size={16} />
       新建课程
     </button>
@@ -365,7 +365,7 @@
 
   <!-- 状态标签与搜索过滤 -->
   {#if spaces.length}
-  <div class="controls-bar">
+  <div class="controls-bar" data-tour="spaces-controls">
     <div class="status-tabs" role="tablist" aria-label="课程状态筛选">
       <button
         type="button"
@@ -453,7 +453,7 @@
       {/if}
     </div>
   {:else}
-    <div class="spaces-grid">
+    <div class="spaces-grid" data-tour="spaces-grid">
       {#each filteredSpaces as sp (sp.id)}
         {@const st = statsMap[sp.id]}
         {@const daysLeft = examDaysDelta(sp.examDate)}

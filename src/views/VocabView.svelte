@@ -578,8 +578,8 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <div class="page vocab">
-  <header class="page-head"><h1 class="page-title">背单词 <Guide id="vocab"/></h1></header>
-  <div class="v-tabs" role="tablist" aria-label="背单词">
+  <header class="page-head" data-tour="vocab-head"><h1 class="page-title">背单词 <Guide id="vocab"/></h1></header>
+  <div class="v-tabs" role="tablist" aria-label="背单词" data-tour="vocab-tabs">
     <button
       type="button"
       class="v-tab"
@@ -617,7 +617,7 @@
     </div>
   {:else if tab === 'learn'}
     {#if showGoalChooser}
-      <section class="goal-onboarding" aria-labelledby="goal-title">
+      <section class="goal-onboarding" aria-labelledby="goal-title" data-tour="vocab-goal">
         <div class="goal-intro">
           <h2 id="goal-title" class="goal-title">你主要用英语做什么？</h2>
           <p class="goal-desc">
@@ -676,7 +676,7 @@
     {:else}
       {@const book = today.book}
       {@const pct = progressPercent(book)}
-      <section class="book-bar tile-card" aria-label="当前词书">
+      <section class="book-bar tile-card" aria-label="当前词书" data-tour="vocab-bookbar">
         <div class="book-bar-main">
           <div class="book-bar-title-row">
             <h2 class="book-bar-title">{book.title}</h2>
@@ -800,7 +800,7 @@
               emptyText="今天没有剩余新词了。"
             />
           {:else}
-            <article class="study-card" aria-label="新词卡片" aria-live="polite">
+            <article class="study-card" aria-label="新词卡片" aria-live="polite" data-tour="vocab-card">
             <div class="card-top">
               <div class="word-title-row">
                 <h2 class="word-title" lang="en">{current.word}</h2>
@@ -884,7 +884,7 @@
                     </button>
                   </div>
                 {/if}
-                <div class="ratings" role="group" aria-label="回忆程度评分">
+                <div class="ratings" role="group" aria-label="回忆程度评分" data-tour="vocab-ratings">
                   {#each RATINGS as item (item.rating)}
                     <button
                       type="button"
@@ -976,7 +976,7 @@
           </button>
         </div>
       {:else}
-        <div class="my-books">
+        <div class="my-books" data-tour="vocab-books">
           {#each myBooks as book (book.id)}
             {@const pct = progressPercent(book)}
             <article class="my-book tile-card" class:is-active={book.active} aria-label={book.title}>

@@ -270,7 +270,7 @@
 <FloatingWordsBackdrop />
 
 <div class="reading-home">
-  <header class="rh-head">
+  <header class="rh-head" data-tour="reading-head">
     <div class="rh-head-copy">
       <p class="rh-kicker">READING · 独立阅读空间</p>
       <h1 class="page-title">阅读</h1>
@@ -279,13 +279,14 @@
       </p>
     </div>
     <div class="rh-head-actions">
-      <button type="button" class="btn btn-sm rh-browser-btn" onclick={openBrowserDialog}>
+      <button type="button" class="btn btn-sm rh-browser-btn" data-tour="reading-browser" onclick={openBrowserDialog}>
         <Icon name="compass" size={14} />学习浏览器
       </button>
       <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english" onclick={goEnglishFolder}>英语资料</a>
       <button
         type="button"
         class="btn btn-sm btn-primary rh-import-btn"
+        data-tour="reading-import"
         onclick={() => openImport()}
       >
         <Icon name="upload" size={14} />添加资料
@@ -293,7 +294,7 @@
     </div>
   </header>
 
-  <div class="rh-tabs-wrap">
+  <div class="rh-tabs-wrap" data-tour="reading-tabs">
     <div
       class="rh-tabs"
       role="tablist"
@@ -328,6 +329,7 @@
       id="rh-panel-shelf"
       aria-labelledby="rh-tab-shelf"
       data-panel="shelf"
+      data-tour="reading-shelf"
     >
       <ReadingShelf
         onOpenArticle={onOpenArticle}
@@ -345,6 +347,7 @@
       id="rh-panel-daily"
       aria-labelledby="rh-tab-daily"
       data-panel="daily"
+      data-tour="reading-daily"
     >
       <DailyPushPanel onOpenArticle={onOpenArticle} client={bookshelfClient} />
     </div>
@@ -365,6 +368,7 @@
       id="rh-panel-import"
       aria-labelledby="rh-tab-import"
       data-panel="import"
+      data-tour="reading-import-panel"
     >
       <ReadingImport
         namespace={importNamespace}

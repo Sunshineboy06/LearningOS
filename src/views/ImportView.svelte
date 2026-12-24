@@ -43,7 +43,7 @@
 </script>
 
 <div class="page">
-  <div class="tile-card import-box">
+  <div class="tile-card import-box" data-tour="import-box">
     {#if status === 'waiting'}
       <div class="waiting-row">
         <span class="spinner" aria-hidden="true"></span>

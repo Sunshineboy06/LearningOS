@@ -1020,7 +1020,7 @@
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
 
       {#if practiceSet && practiceSet.planId === plan.id}
-        <section class="v-section practice-set" aria-label="本次题组">
+        <section class="v-section practice-set" aria-label="本次题组" data-tour="exam-practice">
           <div class="sheet-head">
             <h2 class="v-section-title">本次题组 <small>{practiceSet.label ?? `${practiceSet.questionIds.length} 道题`}</small></h2>
             <div class="v-actions">
@@ -1106,7 +1106,7 @@
           </section>
         {/if}
 
-        <ol class="stages" aria-label="备考阶段">
+        <ol class="stages" aria-label="备考阶段" data-tour="exam-stages">
           {#each STAGES as s, i (s.id)}
             {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
             <li>
@@ -1337,14 +1337,14 @@
   </div>
 {:else}
   <div class="v-page is-narrow exam-home no-print">
-    <header class="v-head">
+    <header class="v-head" data-tour="exam-head">
       <div class="v-head-row">
         <div>
           <h1 class="v-title">备考 <Guide id="exam"/></h1>
           <p class="v-sub">小测、期中、期末都在这里。填好名称、日期和课程，把范围里的课堂、提问和错题串成一条备考路线。</p>
         </div>
         {#if !formOpen && plans.length > 0}
-          <button type="button" class="btn btn-primary exam-add-btn" bind:this={addTriggerButton} onclick={openCreate}>
+          <button type="button" class="btn btn-primary exam-add-btn" data-tour="exam-add" bind:this={addTriggerButton} onclick={openCreate}>
             <Icon name="plus" size={16} />添加考试
           </button>
         {/if}
@@ -1432,7 +1432,7 @@
         <div class="exam-home-section-head">
           <h2 class="exam-home-section-title">待准备 <small>{upcoming.length} 场</small></h2>
         </div>
-        <ul class="plan-list">
+        <ul class="plan-list" data-tour="exam-plans">
           {#each upcoming as p, i (p.id)}
             {@const left = daysLeft(p.date)}
             {@const planCourseNames = p.spaceIds.map((id) => spaceName[id]).filter(Boolean)}

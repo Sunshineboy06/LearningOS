@@ -166,7 +166,7 @@
   }
 </script>
 
-<div class="filters">
+<div class="filters" data-tour="inquiry-filters">
   <Guide id="inquiry"/>
   <input class="v-input search" type="search" bind:value={query} placeholder="搜我问过的问题" aria-label="搜索问题" />
   <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">

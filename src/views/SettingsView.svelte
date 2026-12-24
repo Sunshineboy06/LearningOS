@@ -62,6 +62,8 @@
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
   import { getIceDeskState, setIceDeskPetScale } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
+  import { resetTourProgress } from '../components/tour/tour-state';
+  import { requestTour } from '../components/tour/tour-events';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
   const groups = [
@@ -80,7 +82,7 @@
     onNavigate?: (hash: string) => void;
   }
 
-  let { group = 'ai', focusSection = null, onFocusHandled }: Props = $props();
+  let { group = 'ai', focusSection = null, onFocusHandled, onNavigate }: Props = $props();
 
   import { nickname, greetingEnabled, saveNickname, setGreetingEnabled } from '../components/greeting';
   let displayName = $state(nickname());
@@ -101,6 +103,19 @@
       // Reloading still returns to the app shell; the route may restore on launch.
     }
     window.location.reload();
+  }
+
+  function replayFeatureTour() {
+    resetTourProgress();
+    try {
+      if (onNavigate) {
+        onNavigate('/');
+        return;
+      }
+      requestTour('home', { auto: true });
+    } catch {
+      requestTour('home', { auto: true });
+    }
   }
 
   const CURRENCY_STORAGE_KEY = 'lo.settings.currency';
@@ -955,7 +970,7 @@
 </script>
 
 <div class="page">
-  <header class="page-head">
+  <header class="page-head" data-tour="settings-head">
     <h1 class="page-title">设置</h1>
     <section class="tile-card settings-card" aria-label="称呼与问候">
       <div class="field-group">
@@ -975,7 +990,7 @@
       </div>
     </section>
 
-    <nav class="quick-anchors" aria-label="设置分区">
+    <nav class="quick-anchors" aria-label="设置分区" data-tour="settings-groups">
       {#each groups as [id, label]}
         <a class="anchor-chip" href={`#/settings?tab=${id}`}
           aria-current={active === id ? 'page' : undefined}>
@@ -985,7 +1000,7 @@
     </nav>
   </header>
 
-  <div class="sections" hidden={active !== 'appearance'}>
+  <div class="sections" hidden={active !== 'appearance'} data-tour="settings-appearance">
     <!-- Appearance / Theme Section -->
     <section class="tile-card settings-card" aria-labelledby="theme-heading">
       <div class="section-head">
@@ -1066,7 +1081,7 @@
     {/if}
 
     </div>
-  <div class="sections" hidden={active !== 'reading'}>
+  <div class="sections" hidden={active !== 'reading'} data-tour="settings-reading">
     <VoiceSettingsCard />
     <section class="tile-card settings-card" aria-labelledby="companion-default-heading">
       <div class="section-head">
@@ -1166,7 +1181,7 @@
       </div>
     </section>
   </div>
-  <div class="sections" hidden={active !== 'ai'}>
+  <div class="sections" hidden={active !== 'ai'} data-tour="settings-ai">
     {#if active === 'ai'}<AiSetup />{/if}
     <details class="advanced" bind:open={advancedOpen}>
       <summary>高级</summary>
@@ -1675,7 +1690,7 @@
     {/if}
     </details>
   </div>
-  <div class="sections" id="local-section" hidden={active !== 'backup'}>
+  <div class="sections" id="local-section" hidden={active !== 'backup'} data-tour="settings-local">
     <LocalModelsCard />
     <!-- Offline & Install Section -->
     <section class="tile-card settings-card" aria-labelledby="offline-heading">
@@ -1806,6 +1821,7 @@
     <!-- NEW 3: Local Data Backup & Retention Policy -->
     <section
       id="backup-section"
+      data-tour="settings-backup"
       class="tile-card settings-card"
       aria-labelledby="backup-heading"
     >
@@ -2100,7 +2116,7 @@
 
   </div>
   <div class="sections" hidden={active !== 'trash'}>
-    <section id="trash-section" class="tile-card settings-card" aria-labelledby="trash-heading">
+    <section id="trash-section" class="tile-card settings-card" aria-labelledby="trash-heading" data-tour="settings-trash">
       <div class="section-head-row">
         <div class="section-head">
           <h2 id="trash-heading" class="section-title">回收站（30 天误删保护）</h2>
@@ -2257,9 +2273,9 @@
       {/if}
     </section>
   </div>
-  <div class="sections" id="about-section" hidden={active !== 'about'}>
+  <div class="sections" id="about-section" hidden={active !== 'about'} data-tour="settings-about">
     <AboutCard />
-    <section class="tile-card settings-card replay-guide-card" aria-labelledby="replay-guide-heading">
+    <section class="tile-card settings-card replay-guide-card" aria-labelledby="replay-guide-heading" data-tour="settings-replay">
       <div class="section-head">
         <h2 id="replay-guide-heading" class="section-title">重新体验新人引导</h2>
         <p class="section-desc">
@@ -2272,6 +2288,9 @@
       <div class="form-actions">
         <button type="button" class="btn" onclick={replayOnboardingGuide}>
           <Icon name="rotate" size={16} />重新体验新人引导
+        </button>
+        <button type="button" class="btn" onclick={replayFeatureTour}>
+          <Icon name="compass" size={16} />重播功能动画导览
         </button>
       </div>
     </section>

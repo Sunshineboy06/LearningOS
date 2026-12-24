@@ -291,7 +291,7 @@
 </script>
 
 <div class="page">
-  <header class="page-head no-print">
+  <header class="page-head no-print" data-tour="convert-head">
     <div class="head-main">
       <h1 class="page-title">文档转换</h1>
       <p class="page-subtitle">
@@ -311,7 +311,7 @@
   {/if}
 
   <!-- Converter configuration & dropzone -->
-  <section class="tile-card drop-section no-print" aria-label="选择文件与转换格式">
+  <section class="tile-card drop-section no-print" aria-label="选择文件与转换格式" data-tour="convert-drop">
     <div class="target-bar">
       <div class="target-label-group">
         <span class="field-label">目标格式</span>
@@ -419,7 +419,7 @@
       </div>
     </section>
   {:else}
-    <section class="jobs-list no-print" aria-label="转换结果列表">
+    <section class="jobs-list no-print" aria-label="转换结果列表" data-tour="convert-jobs">
       {#each jobs as job (job.id)}
         <article class="tile-card job-card">
           <div class="job-head">

@@ -288,7 +288,7 @@
 </script>
 
 <div class="page">
-  <header class="page-head">
+  <header class="page-head" data-tour="notif-head">
     <div class="head-main">
       <h1 class="page-title">
         消息提醒
@@ -338,7 +338,7 @@
   {/if}
 
   <!-- Filter toolbar -->
-  <div class="toolbar">
+  <div class="toolbar" data-tour="notif-filters">
     <div class="tab-group" role="tablist" aria-label="提醒状态筛选">
       <button
         type="button"
@@ -425,7 +425,7 @@
       {/if}
     </div>
   {:else}
-    <ul class="notif-list">
+    <ul class="notif-list" data-tour="notif-list">
       {#each visibleItems as item (item.id)}
         <li
           class="notif-card level-{item.level}"

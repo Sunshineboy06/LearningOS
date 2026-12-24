@@ -1,92 +1,851 @@
 <script module lang="ts">
-  const tours = {
-    writing: ['写作批改', ['换一题','选四六级难度，用内置题练习，也可以贴入自己的题目。'],['我的作文','按题目要求写完英文作文，留意建议词数。'],['批改','配置 AI 后提交，查看修改建议，把好表达存到表达库。']],
-    translate: ['汉译英',['换一题','选择四级或六级，换题时会自动填入中文原文。'],['我的译文','先独立翻译整段，留意时态和句间衔接。'],['批改','配置 AI 后提交，对照反馈找出遗漏和不自然的表达。']],
-    listening: ['精听',['来一篇短文','选书架文章，或把一篇原创短文加入书架。'],['播放','先听大意，再逐句回放，不急着看原文。'],['核对','对照原文，标出没听清的句子，再听一次。']],
-    speaking: ['口语',['选素材','选择读过的文章或内置短文，设置话题和时长。'],['生成提示词','复制提示词，粘贴到语音对话工具中，开口练习。'],['保存复盘','贴回对话文字，记录这次练习，再回看容易卡住的地方。']],
-    expressions: ['表达库',['添加表达','记录词组、释义和例句，也可以收藏批改中的表达。'],['回看例句','回忆它在上下文里表达的意思。'],['尝试使用','在下一次写作或口语练习中主动用一次，再看掌握记录。']],
-    vocab: ['背单词',['今日复习','先回忆到期的生词和卡片，再看答案。'],['学新词','选择考试词库和每日新词数量，保存计划。'],['查看释义','听发音，想一想词义，再按记忆难度评分。新词会进入复习。']],
-    focus: ['专注阅读',['专注','暂时收起目录、双语栏和阅读工具，只留正文和问答。'],['找回问答','关掉问答后，靠近右侧边缘，点半圆按钮就能找回。'],['退出专注','移动鼠标，在左上角退出或按 Esc。文字视图还可以切换段落调淡。']],
-    translation: ['译文',['译文','从顶栏打开译文，或按 B。需要生成译文时会使用已配置的翻译服务。'],['对照原文','普通文章可逐段对照，分页材料可逐页查看对齐结果。'],['返回原文','再次点译文或按 B，回到原文。']],
-    bilingual: ['双语栏',['学习工具','在学习工具里打开实时双语栏。'],['并排阅读','滚动正文，对照当前段落或页面的翻译。'],['调整宽度','拖动分隔线调整宽度，再次点击实时双语栏可关闭。']],
-    chat: ['边读边问',['问答','点击顶部问答按钮，或按 Ctrl + J 开关问答。'],['发送','输入读到这里的疑问，配置 AI 后点击发送。'],['回看','在足迹中回看提问和回答，标记仍未解决的知识卡点。']],
-    inquiry: ['我的问题',['筛选','选择课程或一般提问，快速找到以前的问题。'],['回看回答','展开问题查看回答。分类不合适时，可以手动更改问题类型。'],['验证卡点','只有知识卡点需要标记理解情况，能独立做对后再确认。']],
-    lesson: ['课堂',['课中','边听边开着这一讲。跟不上时打一句或贴一张板书追问，也可以标「回头再看」「没听懂」「老师强调」。'],['课后素材','下课后把板书照片、录音、转写文本和课件拖进「课后素材」，重复的文件只存一份。'],['板书对照','识别公式后，在「板书对照」里对着原图校对，黄色是没看清的地方。'],['课堂笔记','点「合流整理成笔记」，把素材和课上提问整理成草稿，核对后再确认。']],
-    exam: ['备考',['新建考试','填写名称、类型、日期和课程，写下老师划的范围，勾选要考的课堂。'],['一步步推进','按考点梳理、诊断测试、专项训练、限时模考、考前冲刺的顺序往下走。'],['考前材料','考前冲刺阶段可以生成考前一晚清单、当天早晨速记和完整复习讲义。']],
-    words: ['词本',['我标记的生词','阅读时收藏的词带着出处原句排在最上面，最近标记的在前。'],['词库','在下方词库里按考试标签浏览自带词典，点「收藏」加入生词。'],['复习','收藏的词会在之后的文章里自动标出，并进入背单词的复习。']],
-    search: ['全局检索',['输入','输入关键词，或用一句话描述想找的知识点、错题或资料。'],['选模式','混合检索最常用；只想找原词时用关键词，按意思找时用语义检索。'],['筛选','按课程和数据类型缩小范围，点结果直接回到原处。']],
-    localModels: ['本地功能包',['按需安装','只有点「安装」时才会下载，可以随时取消；装好后断网也能用。'],['语义检索','装好后会在空闲时建立索引，搜索和边读边问会按意思找相关内容。'],['语音转写','装好后，在课堂「课后素材」里的录音旁点「本地转写」，在本机把录音转成文字。配了 AI 的话，转写稿旁点「AI 校对」能改掉大部分同音错字。']]
-  } as const;
-  export type Feature = keyof typeof tours;
+  import type { Feature as TourIdShape } from './tour/tours';
+  export type Feature = TourIdShape;
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
-  let {id, close, abandon}: {id:Feature; close:()=>void; abandon?:()=>void} = $props();
+  import { onMount, tick } from 'svelte';
+  import Icon from './Icon.svelte';
+  import { getTour } from './tour/tours';
+  import { notifyTourVisible } from './tour/tour-events';
+  import type { Feature as TourFeature, TourPlacement, TourStep } from './tour/tours';
+
+  let {
+    id,
+    close,
+    abandon,
+    auto = false
+  }: { id: TourFeature; close: () => void; abandon?: () => void; auto?: boolean } = $props();
+
+  const AUTO_STEP_MS = 12000;
   let dialog: HTMLDialogElement;
+  let cardEl = $state<HTMLElement | null>(null);
   let step = $state(0);
-  let steps = $derived(tours[id].slice(1) as readonly (readonly [string,string])[]);
+  let rect = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  let cardPos = $state<{ left: number; top: number } | null>(null);
+  let placement = $state<TourPlacement>('center');
+  let sheet = $state(false);
+  let targetEl: HTMLElement | null = null;
+  let autoPlay = $state(false);
+  let progress = $state(0);
+  let reduceMotion = $state(false);
+  let setupToken = 0;
+  let retryTimers: ReturnType<typeof setTimeout>[] = [];
+  let resizeObserver: ResizeObserver | null = null;
+
+  const tour = $derived(getTour(id));
+  const steps = $derived((tour?.steps ?? []) as TourStep[]);
+  const current = $derived(steps[step]);
+  const tourLabel = $derived(tour?.label ?? '功能导览');
+  const last = $derived(step >= steps.length - 1);
+  const pointerPos = $derived(
+    rect
+      ? {
+          x: Math.max(rect.x + 10, Math.min(rect.x + rect.w - 12, rect.x + rect.w * 0.66)),
+          y: Math.max(rect.y + 10, Math.min(rect.y + rect.h - 12, rect.y + rect.h * 0.56))
+        }
+      : null
+  );
+  const spotlightRadius = $derived(
+    rect
+      ? Math.max(8, Math.min(18, Math.min(rect.w, rect.h) * 0.22))
+      : 14
+  );
+
+  function isVisible(el: HTMLElement): boolean {
+    if (!el.isConnected) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+
+  function pickTarget(item: TourStep): HTMLElement | null {
+    const selectors = [...(item.selectors ?? []), ...(item.selector ? [item.selector] : [])];
+    for (const selector of selectors) {
+      let nodes: NodeListOf<HTMLElement>;
+      try {
+        nodes = document.querySelectorAll<HTMLElement>(selector);
+      } catch {
+        continue;
+      }
+      for (const node of Array.from(nodes)) {
+        if (dialog?.contains(node)) continue;
+        if (isVisible(node)) return node;
+      }
+    }
+    return null;
+  }
+
+  function choosePlacement(r: { x: number; y: number; w: number; h: number }, item: TourStep): TourPlacement {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (vw < 680) return 'center';
+    if (item.placement === 'center') return 'center';
+    if (item.placement) {
+      if (item.placement === 'bottom' && vh - (r.y + r.h) >= 190) return 'bottom';
+      if (item.placement === 'top' && r.y >= 190) return 'top';
+      if (item.placement === 'right' && vw - (r.x + r.w) >= 390) return 'right';
+      if (item.placement === 'left' && r.x >= 390) return 'left';
+    }
+    const spaces: Array<[TourPlacement, number]> = [
+      ['bottom', vh - (r.y + r.h)],
+      ['top', r.y],
+      ['right', vw - (r.x + r.w)],
+      ['left', r.x]
+    ];
+    spaces.sort((a, b) => b[1] - a[1]);
+    const best = spaces[0];
+    if (best[1] >= 190) return best[0];
+    return 'center';
+  }
+
+  function positionCard() {
+    if (!current) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    sheet = vw < 660;
+    if (sheet) {
+      placement = 'center';
+      cardPos = null;
+      return;
+    }
+    const cardW = cardEl?.offsetWidth || 384;
+    const cardH = cardEl?.offsetHeight || 260;
+    if (!rect) {
+      placement = 'center';
+      cardPos = {
+        left: Math.max(12, (vw - cardW) / 2),
+        top: Math.max(12, (vh - cardH) / 2)
+      };
+      return;
+    }
+    const nextPlacement = choosePlacement(rect, current);
+    placement = nextPlacement;
+    let left = (vw - cardW) / 2;
+    let top = (vh - cardH) / 2;
+    if (nextPlacement === 'bottom') {
+      left = rect.x + rect.w / 2 - cardW / 2;
+      top = rect.y + rect.h + 18;
+    } else if (nextPlacement === 'top') {
+      left = rect.x + rect.w / 2 - cardW / 2;
+      top = rect.y - cardH - 18;
+    } else if (nextPlacement === 'right') {
+      left = rect.x + rect.w + 18;
+      top = rect.y + rect.h / 2 - cardH / 2;
+    } else if (nextPlacement === 'left') {
+      left = rect.x - cardW - 18;
+      top = rect.y + rect.h / 2 - cardH / 2;
+    }
+    cardPos = {
+      left: Math.round(Math.max(14, Math.min(vw - cardW - 14, left))),
+      top: Math.round(Math.max(14, Math.min(vh - cardH - 14, top)))
+    };
+  }
+
+  function measure() {
+    if (!targetEl || !targetEl.isConnected) {
+      rect = null;
+      positionCard();
+      return;
+    }
+    const r = targetEl.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) {
+      rect = null;
+      positionCard();
+      return;
+    }
+    const pad = 5;
+    rect = {
+      x: Math.max(0, r.left - pad),
+      y: Math.max(0, r.top - pad),
+      w: Math.min(window.innerWidth, r.width + pad * 2),
+      h: Math.min(window.innerHeight, r.height + pad * 2)
+    };
+    positionCard();
+  }
+
+  function applyTarget(scroll: boolean) {
+    if (!current) return;
+    const found = pickTarget(current);
+    if (!found) {
+      targetEl = null;
+      rect = null;
+      positionCard();
+      return;
+    }
+    targetEl = found;
+    if (scroll && typeof found.scrollIntoView === 'function') {
+      const r = found.getBoundingClientRect();
+      const inView = r.top >= 64 && r.bottom <= window.innerHeight - 64 && r.left >= 0 && r.right <= window.innerWidth;
+      if (!inView) {
+        found.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
+    }
+    measure();
+    resizeObserver?.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => measure());
+      resizeObserver.observe(found);
+    }
+    const token = setupToken;
+    requestAnimationFrame(() => {
+      if (token !== setupToken) return;
+      measure();
+      void tick().then(positionCard);
+    });
+    retryTimers.push(
+      setTimeout(() => {
+        if (token === setupToken) measure();
+      }, 260),
+      setTimeout(() => {
+        if (token === setupToken) measure();
+      }, 620)
+    );
+  }
+
+  function setupStep() {
+    const token = ++setupToken;
+    for (const timer of retryTimers) clearTimeout(timer);
+    retryTimers = [];
+    void tick().then(() => {
+      if (token !== setupToken) return;
+      applyTarget(true);
+    });
+  }
+
+  function go(next: number) {
+    if (next < 0 || next >= steps.length || next === step) return;
+    step = next;
+    progress = 0;
+    setupStep();
+  }
+
+  function finish() {
+    close();
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      finish();
+    } else if (event.key === 'ArrowRight' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      if (!last) go(step + 1);
+    } else if (event.key === 'ArrowLeft' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      go(step - 1);
+    }
+  }
+
+  function onWindowScrollOrResize() {
+    if (!targetEl) return;
+    measure();
+  }
+
   onMount(() => {
+    reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     dialog.showModal();
     // Safety net: a modal dialog that cannot be seen still makes the whole page inert.
-    // If it has no box (e.g. it sits inside a hidden container), close it at once.
-    if (dialog.getClientRects().length === 0 || getComputedStyle(dialog).display === 'none') {
+    if (!steps.length || dialog.getClientRects().length === 0 || getComputedStyle(dialog).display === 'none') {
       dialog.close();
       (abandon ?? close)();
+      return;
     }
-    return () => dialog.close();
+    autoPlay = auto && steps.length > 1 && !reduceMotion;
+    notifyTourVisible(true);
+    setupStep();
+    void tick().then(() => cardEl?.focus({ preventScroll: true }));
+    window.addEventListener('resize', onWindowScrollOrResize);
+    window.addEventListener('scroll', onWindowScrollOrResize, true);
+    return () => {
+      setupToken++;
+      for (const timer of retryTimers) clearTimeout(timer);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', onWindowScrollOrResize);
+      window.removeEventListener('scroll', onWindowScrollOrResize, true);
+      notifyTourVisible(false);
+      dialog.close();
+    };
+  });
+
+  $effect(() => {
+    if (!autoPlay || steps.length < 2) return;
+    const index = step;
+    let elapsed = 0;
+    progress = 0;
+    const timer = setInterval(() => {
+      if (document.hidden || cardEl?.matches(':hover')) return;
+      elapsed += 100;
+      progress = Math.min(1, elapsed / AUTO_STEP_MS);
+      if (elapsed >= AUTO_STEP_MS) {
+        elapsed = 0;
+        if (index < steps.length - 1) go(index + 1);
+        else finish();
+      }
+    }, 100);
+    return () => clearInterval(timer);
   });
 </script>
 
-<dialog aria-labelledby="guide-title" bind:this={dialog} oncancel={close} onkeydown={e => e.stopPropagation()}>
-  <header>
-    <h2 id="guide-title">{tours[id][0]} · 怎么用</h2>
-    <button class="btn btn-sm btn-ghost" onclick={close}>跳过</button>
-  </header>
-  <div class="preview" aria-hidden="true">
-    <div class="screen">
-      <i></i><i></i>
-      {#key step}<strong>{steps[step][0]}<span>↖</span></strong>{/key}
-      <i></i>
+<dialog
+  class="tour-dialog"
+  class:reduce-motion={reduceMotion}
+  aria-labelledby="guide-title"
+  bind:this={dialog}
+  oncancel={(e) => {
+    e.preventDefault();
+    finish();
+  }}
+  onkeydown={onKeydown}
+>
+  {#if current}
+    <div class="tour-layer">
+      {#if rect}
+        <div
+          class="tour-spot"
+          style:left={`${rect.x}px`}
+          style:top={`${rect.y}px`}
+          style:width={`${rect.w}px`}
+          style:height={`${rect.h}px`}
+          style:border-radius={`${spotlightRadius}px`}
+          aria-hidden="true"
+        ></div>
+        {#if pointerPos}
+          <div
+            class="tour-pointer"
+            style:transform={`translate3d(${pointerPos.x}px, ${pointerPos.y}px, 0)`}
+            aria-hidden="true"
+          >
+            <span class="pointer-ripple"></span>
+            <span class="pointer-dot"></span>
+          </div>
+        {/if}
+      {:else}
+        <div class="tour-dim" aria-hidden="true"></div>
+      {/if}
+
+      <section
+        class="tour-card"
+        class:is-sheet={sheet}
+        class:is-center={placement === 'center'}
+        bind:this={cardEl}
+        tabindex="-1"
+        style={cardPos && !sheet ? `left:${cardPos.left}px; top:${cardPos.top}px` : undefined}
+      >
+        <div class="tour-progress-track" aria-hidden="true">
+          <span class="tour-progress-fill" style:width={`${((step + (autoPlay ? progress : 0)) / steps.length) * 100}%`}></span>
+        </div>
+
+        <header class="tour-head">
+          <div class="tour-brand">
+            <span class="tour-beacon" aria-hidden="true"><i></i><i></i></span>
+            <div>
+              <p class="tour-kicker">{tour.kicker ?? '功能导览'} · {tourLabel}</p>
+              <span class="tour-step-count">{step + 1} / {steps.length}</span>
+            </div>
+          </div>
+          <button type="button" class="tour-close" aria-label="跳过导览" title="跳过导览" onclick={finish}>
+            <Icon name="close" size={15} />
+          </button>
+        </header>
+
+        {#key step}
+          <div class="tour-copy">
+            <h2 id="guide-title">{current.title}</h2>
+            {#if !rect}
+              <div class="tour-illustration" aria-hidden="true">
+                <div class="illus-window">
+                  <span class="illus-bar"></span>
+                  <span class="illus-line is-strong"></span>
+                  <span class="illus-line"></span>
+                  <span class="illus-line is-short"></span>
+                  <span class="illus-cursor"><i></i></span>
+                </div>
+              </div>
+            {/if}
+            <p class="tour-body">{current.body}</p>
+            {#if current.tip}
+              <p class="tour-tip"><Icon name="sparkles" size={13} /><span>{current.tip}</span></p>
+            {/if}
+          </div>
+        {/key}
+
+        <div class="tour-dots" role="tablist" aria-label="导览步骤">
+          {#each steps as item, i (i)}
+            <button
+              type="button"
+              class="tour-dot"
+              class:is-current={i === step}
+              class:is-done={i < step}
+              role="tab"
+              aria-selected={i === step}
+              aria-label={`第 ${i + 1} 步：${item.title}`}
+              title={item.title}
+              onclick={() => go(i)}
+            ></button>
+          {/each}
+        </div>
+
+        <footer class="tour-foot">
+          <div class="tour-foot-left">
+            <button type="button" class="tour-skip" onclick={finish}>跳过</button>
+            {#if steps.length > 1}
+              <button
+                type="button"
+                class="tour-auto"
+                class:is-on={autoPlay}
+                aria-pressed={autoPlay}
+                onclick={() => (autoPlay = !autoPlay)}
+              >
+                <span class="auto-dot" aria-hidden="true"></span>{autoPlay ? '自动演示中' : '自动演示'}
+              </button>
+            {/if}
+          </div>
+          <div class="tour-foot-actions">
+            <button type="button" class="btn btn-sm btn-ghost tour-prev" disabled={step === 0} onclick={() => go(step - 1)}>
+              上一步
+            </button>
+            <button type="button" class="btn btn-sm btn-primary tour-next" onclick={() => (last ? finish() : go(step + 1))}>
+              {last ? '完成导览' : '下一步'}
+            </button>
+          </div>
+        </footer>
+        <p class="tour-keys" aria-hidden="true">← → 切换步骤 · Esc 跳过 · 高亮区域就是现在要看的入口</p>
+      </section>
     </div>
-  </div>
-  <ol>
-    {#each steps as item,i}
-      <li class:current={i === step}>
-        <button aria-current={i === step ? 'step' : undefined} onclick={() => step = i}>
-          <b>{i + 1}</b><span><strong>{item[0]}</strong>{item[1]}</span>
-        </button>
-      </li>
-    {/each}
-  </ol>
-  <footer>
-    <span>{step+1} / {steps.length}</span>
-    <button class="btn btn-primary" onclick={() => step < steps.length - 1 ? step++ : close()}>{step === steps.length - 1 ? '知道了' : '下一步'}</button>
-  </footer>
+  {/if}
 </dialog>
 
 <style>
-  dialog { margin:auto; color:var(--ink); background:var(--card); padding:22px; width:min(440px,94vw); max-height:88dvh; border:1px solid var(--rule); border-radius:20px; box-shadow:var(--shadow-card); }
-  dialog::backdrop { background:#10252150; }
-  header,footer { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  h2 { font-size:19px; }
-  .preview { display:grid; place-items:center; background:var(--green-wash); padding:16px; border-radius:14px; margin:12px 0; }
-  .screen { display:grid; gap:8px; width:80%; padding:14px; background:var(--card); border-radius:10px; box-shadow:var(--shadow-soft); }
-  i { height:5px; width:86%; background:var(--rule); border-radius:5px; }
-  i:nth-child(2) {width:62%;}
-  .screen strong { position:relative; justify-self:start; background:var(--green-800); color:var(--paper); font-size:13px; padding:6px 12px; border-radius:8px; }
-  .screen span { position:absolute; right:-9px; bottom:-13px; color:var(--ink); font-size:22px; }
-  ol { list-style:none; padding:0; margin:10px 0; }
-  li button { width:100%; display:flex; text-align:left; gap:10px; padding:9px; font-size:14px; line-height:1.6; color:var(--ink-2); border-radius:10px; }
-  li.current button { background:var(--green-wash); }
-  li strong { display:block; color:var(--ink); }
-  b { border:1px solid var(--rule); border-radius:50%; flex:0 0 24px; text-align:center; height:24px; }
-  footer span { font-size:13px; color:var(--ink-3); }
-  @media (prefers-reduced-motion:no-preference) {
-    .screen span { animation:point 1s ease both; }
-    .screen strong { animation:press .4s .9s ease; }
-    @keyframes point { from { transform:translate(55px,-24px); } }
-    @keyframes press { 50% { transform:scale(.92); } }
+  .tour-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    overflow: hidden;
   }
-  @media (prefers-reduced-motion:reduce), (max-height:650px) { .preview { display:none; } }
+  .tour-dialog::backdrop {
+    background: transparent;
+  }
+  .tour-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    font-family: var(--font-body, system-ui, sans-serif);
+  }
+  .tour-dim {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 20, 38, 0.58);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    pointer-events: none;
+  }
+  .tour-spot {
+    position: fixed;
+    z-index: 1;
+    border: 2px solid #ffffff;
+    box-shadow:
+      0 0 0 9999px rgba(8, 20, 38, 0.58),
+      0 0 0 5px color-mix(in srgb, var(--green-500, #2f9e8f) 55%, transparent),
+      0 12px 34px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+    transition:
+      left 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+      top 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+      width 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+      height 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+      border-radius 240ms ease;
+    animation: spot-pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes spot-pulse {
+    0%, 100% { border-color: #ffffff; }
+    50% { border-color: color-mix(in srgb, #bfece5 80%, white); }
+  }
+  .tour-pointer {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    transition: transform 620ms cubic-bezier(0.22, 0.9, 0.25, 1);
+  }
+  .pointer-dot {
+    position: absolute;
+    left: -9px;
+    top: -9px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3px solid var(--green-700, #0f766e);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    animation: pointer-press 2.2s ease-in-out infinite;
+  }
+  .pointer-ripple {
+    position: absolute;
+    left: -18px;
+    top: -18px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    animation: pointer-ripple 2.2s ease-out infinite;
+  }
+  @keyframes pointer-press {
+    0%, 38%, 100% { transform: scale(1); }
+    46% { transform: scale(0.72); }
+    56% { transform: scale(1.06); }
+  }
+  @keyframes pointer-ripple {
+    0%, 38% { transform: scale(0.5); opacity: 0; }
+    46% { transform: scale(0.75); opacity: 0.95; }
+    100% { transform: scale(1.65); opacity: 0; }
+  }
+
+  .tour-card {
+    position: fixed;
+    z-index: 5;
+    width: min(392px, calc(100vw - 28px));
+    pointer-events: auto;
+    padding: 16px 18px 12px;
+    border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--rule, #d8e1e0) 80%, white);
+    background:
+      linear-gradient(155deg, color-mix(in srgb, var(--card, #fff) 96%, white), var(--card, #fff));
+    box-shadow:
+      0 24px 70px rgba(5, 18, 34, 0.32),
+      0 2px 0 rgba(255, 255, 255, 0.65) inset;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    outline: none;
+    animation: card-in 260ms cubic-bezier(0.2, 0.85, 0.3, 1);
+  }
+  .tour-card.is-sheet {
+    left: 12px !important;
+    right: 12px;
+    top: auto !important;
+    bottom: 12px;
+    width: auto;
+    max-height: 58dvh;
+    overflow-y: auto;
+    border-radius: 22px;
+    padding: 14px 16px 10px;
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .tour-progress-track {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    top: 0;
+    height: 3px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--rule, #dbe5e4) 75%, transparent);
+    overflow: hidden;
+  }
+  .tour-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--green-700, #0f766e), var(--green-500, #2f9e8f));
+    transition: width 180ms linear;
+  }
+  .tour-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tour-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .tour-beacon {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--green-wash, #e8f5f2);
+    display: grid;
+    place-items: center;
+  }
+  .tour-beacon i:first-child {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green-700, #0f766e);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--green-700, #0f766e) 18%, transparent);
+    animation: beacon-breathe 1.8s ease-in-out infinite;
+  }
+  .tour-beacon i:last-child {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--green-700, #0f766e) 50%, transparent);
+    animation: beacon-ring 1.8s ease-out infinite;
+  }
+  @keyframes beacon-breathe {
+    50% { transform: scale(0.8); }
+  }
+  @keyframes beacon-ring {
+    from { transform: scale(0.6); opacity: 0.8; }
+    to { transform: scale(1.35); opacity: 0; }
+  }
+  .tour-kicker {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--green-700, #0f766e);
+    line-height: 1.35;
+  }
+  .tour-step-count {
+    font-size: 11px;
+    color: var(--ink-3, #6c7b7b);
+    font-variant-numeric: tabular-nums;
+  }
+  .tour-close {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    color: var(--ink-2, #4a5b5b);
+    background: transparent;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .tour-close:hover {
+    background: var(--paper-2, #edf2f1);
+    color: var(--ink);
+  }
+  .tour-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: copy-in 260ms ease both;
+  }
+  @keyframes copy-in {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .tour-copy h2 {
+    margin: 0;
+    font-size: 18.5px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: var(--ink, #172222);
+  }
+  .tour-body {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.68;
+    color: var(--ink-2, #445454);
+  }
+  .tour-tip {
+    margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: var(--green-wash, #e8f5f2);
+    color: var(--green-800, #145a54);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .tour-tip :global(svg) {
+    flex: none;
+    margin-top: 1px;
+  }
+  .tour-illustration {
+    height: 104px;
+    border-radius: 14px;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(47, 158, 143, 0.16), transparent 50%),
+      linear-gradient(150deg, var(--green-wash, #e8f5f2), color-mix(in srgb, var(--paper, #f6f8f7) 80%, white));
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--rule, #d8e1e0) 70%, transparent);
+  }
+  .illus-window {
+    position: relative;
+    width: 72%;
+    padding: 12px 13px 13px;
+    border-radius: 12px;
+    background: var(--card, #fff);
+    box-shadow: 0 10px 26px rgba(14, 40, 40, 0.14);
+    display: grid;
+    gap: 6px;
+  }
+  .illus-bar {
+    display: block;
+    height: 5px;
+    width: 34%;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--green-700, #0f766e) 65%, white);
+    margin-bottom: 2px;
+  }
+  .illus-line {
+    display: block;
+    height: 5px;
+    width: 88%;
+    border-radius: 99px;
+    background: var(--rule, #dbe4e3);
+  }
+  .illus-line.is-strong { width: 66%; background: color-mix(in srgb, var(--ink-2, #4a5b5b) 35%, white); }
+  .illus-line.is-short { width: 48%; }
+  .illus-cursor {
+    position: absolute;
+    right: 16%;
+    bottom: 14px;
+    width: 18px;
+    height: 18px;
+    animation: illus-cursor 3.2s cubic-bezier(0.3, 0.1, 0.3, 1) infinite;
+  }
+  .illus-cursor::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #fff;
+    border: 2.5px solid var(--green-700, #0f766e);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  }
+  .illus-cursor i {
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--green-700, #0f766e) 60%, white);
+    animation: pointer-ripple 2s ease-out infinite;
+  }
+  @keyframes illus-cursor {
+    0%, 12%, 100% { transform: translate(12px, 8px) scale(1); }
+    42%, 54% { transform: translate(-28px, -2px) scale(0.82); }
+    62% { transform: translate(-28px, -2px) scale(1.06); }
+  }
+  .tour-dots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding-top: 2px;
+    flex-wrap: wrap;
+  }
+  .tour-dot {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border-radius: 99px;
+    background: var(--rule-strong, #c6d2d1);
+    transition: width 180ms ease, background-color 180ms ease;
+  }
+  .tour-dot.is-done {
+    background: color-mix(in srgb, var(--green-700, #0f766e) 45%, white);
+  }
+  .tour-dot.is-current {
+    width: 20px;
+    background: var(--green-700, #0f766e);
+  }
+  .tour-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .tour-foot-left,
+  .tour-foot-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tour-skip {
+    font-size: 12px;
+    color: var(--ink-3, #6c7b7b);
+    padding: 4px 6px;
+    border-radius: 7px;
+  }
+  .tour-skip:hover {
+    color: var(--ink);
+    background: var(--paper-2, #edf2f1);
+  }
+  .tour-auto {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--ink-3, #6c7b7b);
+    padding: 4px 7px;
+    border-radius: 99px;
+    border: 1px solid transparent;
+  }
+  .tour-auto.is-on {
+    color: var(--green-800, #145a54);
+    background: var(--green-wash, #e8f5f2);
+    border-color: color-mix(in srgb, var(--green-700, #0f766e) 22%, transparent);
+  }
+  .auto-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  .tour-auto.is-on .auto-dot {
+    opacity: 1;
+    animation: beacon-breathe 1.4s ease-in-out infinite;
+  }
+  .tour-keys {
+    margin: 0;
+    text-align: center;
+    font-size: 10.5px;
+    color: var(--ink-3, #7b8989);
+    letter-spacing: 0.01em;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--green-700, #0f766e);
+    outline-offset: 2px;
+  }
+  @media (max-width: 660px) {
+    .tour-keys { display: none; }
+    .tour-copy h2 { font-size: 17px; }
+    .tour-foot-actions { margin-left: auto; }
+  }
+  .tour-dialog.reduce-motion *,
+  .tour-dialog.reduce-motion *::before,
+  .tour-dialog.reduce-motion *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tour-dialog *,
+    .tour-dialog *::before,
+    .tour-dialog *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
 </style>

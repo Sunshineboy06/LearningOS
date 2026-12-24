@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  TOUR_STATE_KEY,
+  autoPageTourForRoute,
+  isTourSeen,
+  markHomeTourSeen,
+  markTourSeen,
+  readTourProgress,
+  resetTourProgress,
+  shouldAutoHomeTour
+} from './tour-state';
+
+afterEach(() => {
+  localStorage.clear();
+});
+
+describe('tour progress', () => {
+  it('shows the home feature tour once per app version', () => {
+    expect(shouldAutoHomeTour('319.0.7')).toBe(true);
+    markHomeTourSeen('319.0.7');
+    expect(shouldAutoHomeTour('319.0.7')).toBe(false);
+    expect(shouldAutoHomeTour('319.0.8')).toBe(true);
+  });
+
+  it('records page tours independently and ignores malformed storage', () => {
+    expect(isTourSeen('reader')).toBe(false);
+    markTourSeen('reader');
+    expect(isTourSeen('reader')).toBe(true);
+    expect(isTourSeen('reading')).toBe(false);
+    expect(readTourProgress().seen.reader).toEqual(expect.any(Number));
+
+    localStorage.setItem(TOUR_STATE_KEY, '{bad json');
+    expect(isTourSeen('reader')).toBe(false);
+    expect(shouldAutoHomeTour('319.0.7')).toBe(true);
+  });
+
+  it('resets all tour progress for replay', () => {
+    markHomeTourSeen('319.0.7');
+    markTourSeen('reading');
+    resetTourProgress();
+    expect(shouldAutoHomeTour('319.0.7')).toBe(true);
+    expect(isTourSeen('reading')).toBe(false);
+  });
+});
+
+describe('auto page tour mapping', () => {
+  it('maps every main route to its owning page tour', () => {
+    expect(autoPageTourForRoute({ name: 'today' })).toBeNull();
+    expect(autoPageTourForRoute({ name: 'reading' })).toBe('reading');
+    expect(autoPageTourForRoute({ name: 'read' })).toBe('reader');
+    expect(autoPageTourForRoute({ name: 'spaces' })).toBe('spaces');
+    expect(autoPageTourForRoute({ name: 'space-detail' })).toBe('spaceDetail');
+    expect(autoPageTourForRoute({ name: 'lesson' })).toBe('lesson');
+    expect(autoPageTourForRoute({ name: 'english' })).toBe('english');
+    expect(autoPageTourForRoute({ name: 'review', tab: 'cards' })).toBe('flashcards');
+    expect(autoPageTourForRoute({ name: 'review', tab: 'learn' })).toBe('vocab');
+    expect(autoPageTourForRoute({ name: 'words' })).toBe('words');
+    expect(autoPageTourForRoute({ name: 'exam' })).toBe('exam');
+    expect(autoPageTourForRoute({ name: 'footprints' })).toBe('footprints');
+    expect(autoPageTourForRoute({ name: 'search' })).toBe('search');
+    expect(autoPageTourForRoute({ name: 'settings' })).toBe('settings');
+    expect(autoPageTourForRoute({ name: 'notifications' })).toBe('notifications');
+    expect(autoPageTourForRoute({ name: 'convert' })).toBe('convert');
+    expect(autoPageTourForRoute({ name: 'import' })).toBe('import');
+  });
+});

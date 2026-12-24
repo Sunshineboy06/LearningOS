@@ -177,7 +177,7 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <div class="page">
-  <header class="page-head">
+  <header class="page-head" data-tour="flashcards-head">
     <div class="head-main">
       <button type="button" class="back-btn" onclick={onGoBack}>
         <Icon name="back" size={15} />返回
@@ -237,7 +237,7 @@
     {#key `${current.id}-${cardKey}`}
       <Tilt class="review-tilt" maxTilt={4} label="当前复习闪卡">
       <BorderTrail class="review-trail" active={!revealed} radius="16px" label="当前复习闪卡">
-      <section class="review-card is-flashcard" aria-label="知识闪卡">
+      <section class="review-card is-flashcard" aria-label="知识闪卡" data-tour="flashcards-card">
         <div class="card-top">
           <h2 class="card-front">{current.front}</h2>
 
@@ -287,7 +287,7 @@
               <p class="alert alert-error" role="alert">{error}</p>
             {/if}
 
-            <div class="rating-grid" role="group" aria-label="回忆程度评分">
+            <div class="rating-grid" role="group" aria-label="回忆程度评分" data-tour="flashcards-ratings">
               {#each RATINGS as item}
                 <button
                   type="button"
