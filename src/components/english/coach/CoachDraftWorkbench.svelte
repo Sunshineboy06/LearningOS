@@ -8,20 +8,31 @@
   import { aiReady } from '../../aiReady';
   import CoachTextDiff from './CoachTextDiff.svelte';
   import {
+    articlePracticePrompt,
+    generatePracticePrompt,
     getEnglishCoachDraft,
+    getEnglishErrorProfile,
     gradeEnglishCoachDraft,
+    nextPracticePrompt,
+    onEnglishChanged,
     readAloud,
+    recentPracticeArticles,
     saveEnglishCoachDraft,
+    saveExpression,
     stopSpeaking,
     updateEnglishCoachTaskConfig,
     type EnglishCoachDraft,
-  type EnglishCoachDraftGradeResult,
+    type EnglishCoachDraftGradeResult,
     type EnglishCoachLevel,
     type EnglishCoachMode,
     type EnglishCoachPlaybackCommand,
     type EnglishCoachSessionDetail,
+    type EnglishErrorProfile,
+    type PracticePrompt,
     type ReadAloudController,
-    type WritingIssue
+    type WritingIssue,
+    type WritingIssueKind,
+    type WritingTaskKind
   } from '../../../lib';
 
   interface Props {
@@ -109,6 +120,34 @@
   let appliedNotice = $state('');
   let legacyOpen = $state(false);
 
+  const ISSUE_LABEL: Record<WritingIssueKind, string> = {
+    grammar: '语法',
+    chinglish: '中式表达',
+    word_choice: '用词',
+    structure: '结构',
+    spelling: '拼写'
+  };
+
+  let promptKind = $derived<WritingTaskKind>(mode === 'writing' ? 'cet_writing' : 'zh_to_en');
+  let promptLevel = $derived<'cet4' | 'cet6'>(level === 'cet6' ? 'cet6' : 'cet4');
+  let prompt = $state<PracticePrompt | null>(null);
+  let promptLoading = $state(false);
+  let promptError = $state('');
+  let promptArticles = $state<{ id: string; title: string }[]>([]);
+  let promptSeq = 0;
+  let errorProfile = $state<EnglishErrorProfile | null>(null);
+  let savedExpressions = $state<Set<string>>(new Set());
+  let savingExpression = $state<string | null>(null);
+  let expressionError = $state('');
+  let expressionNotice = $state('');
+
+  let topIssues = $derived.by(() => {
+    if (!errorProfile) return [];
+    return (Object.entries(errorProfile.byKind) as [WritingIssueKind, number][])
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+  });
+
   let wordCount = $derived(content.trim() ? content.trim().split(/\s+/).length : 0);
   let saveLabel = $derived(
     saveState === 'saving'
@@ -139,6 +178,142 @@
     latestAttemptId = detail.activeTask?.lastWritingAttemptId;
   });
 
+  $effect(() => {
+    const kind = promptKind;
+    const levelForApi = promptLevel;
+    untrack(() => {
+      prompt = null;
+      promptError = '';
+      promptArticles = [];
+      void loadPrompt(kind, levelForApi);
+      void loadErrorProfile();
+    });
+    return onEnglishChanged(() => {
+      void loadErrorProfile();
+    });
+  });
+
+  async function loadErrorProfile() {
+    try {
+      errorProfile = await getEnglishErrorProfile();
+    } catch {
+      errorProfile = null;
+    }
+  }
+
+  function currentPromptLevel(): 'cet4' | 'cet6' {
+    return level === 'cet6' ? 'cet6' : 'cet4';
+  }
+
+  async function loadPrompt(kind: WritingTaskKind, levelForApi: 'cet4' | 'cet6') {
+    const seq = ++promptSeq;
+    promptLoading = true;
+    promptError = '';
+    let articles: { id: string; title: string }[] = [];
+    try {
+      articles = (await recentPracticeArticles(5)).map((item) => ({ id: item.id, title: item.title }));
+    } catch {
+      articles = [];
+    }
+    if (seq !== promptSeq) return;
+    promptArticles = articles;
+    if (articles[0]) {
+      try {
+        const task = await articlePracticePrompt({ kind, level: levelForApi, articleId: articles[0].id });
+        if (seq !== promptSeq) return;
+        prompt = task;
+        promptLoading = false;
+        return;
+      } catch {
+        // Fall back to the built-in bank when the article prompt is unavailable (e.g. no AI).
+      }
+    }
+    try {
+      const task = await nextPracticePrompt({ kind, level: levelForApi });
+      if (seq !== promptSeq) return;
+      prompt = task;
+    } catch (error) {
+      if (seq === promptSeq) promptError = errorText(error, '出题失败，请重试。');
+    } finally {
+      if (seq === promptSeq) promptLoading = false;
+    }
+  }
+
+  async function nextPrompt() {
+    if (promptLoading) return;
+    const kind = promptKind;
+    const levelForApi = currentPromptLevel();
+    const seq = ++promptSeq;
+    promptLoading = true;
+    promptError = '';
+    try {
+      const task = await nextPracticePrompt({ kind, level: levelForApi });
+      if (seq !== promptSeq) return;
+      prompt = task;
+    } catch (error) {
+      if (seq === promptSeq) promptError = errorText(error, '出题失败，请重试。');
+    } finally {
+      if (seq === promptSeq) promptLoading = false;
+    }
+  }
+
+  async function promptFromArticle() {
+    if (promptLoading || !promptArticles[0]) return;
+    const kind = promptKind;
+    const levelForApi = currentPromptLevel();
+    const seq = ++promptSeq;
+    promptLoading = true;
+    promptError = '';
+    try {
+      const task = await articlePracticePrompt({ kind, level: levelForApi, articleId: promptArticles[0].id });
+      if (seq !== promptSeq) return;
+      prompt = task;
+    } catch (error) {
+      if (seq === promptSeq) promptError = errorText(error, '按读过的文章出题失败，请稍后重试。');
+    } finally {
+      if (seq === promptSeq) promptLoading = false;
+    }
+  }
+
+  async function promptFromAi() {
+    if (promptLoading) return;
+    const kind = promptKind;
+    const levelForApi = currentPromptLevel();
+    const seq = ++promptSeq;
+    promptLoading = true;
+    promptError = '';
+    try {
+      const task = await generatePracticePrompt({ kind, level: levelForApi });
+      if (seq !== promptSeq) return;
+      prompt = task;
+    } catch (error) {
+      if (seq === promptSeq) promptError = errorText(error, 'AI 出题失败，请稍后重试。');
+    } finally {
+      if (seq === promptSeq) promptLoading = false;
+    }
+  }
+
+  async function keepExpression(text: string, sourceId?: string) {
+    const clean = text.trim();
+    if (!clean || savingExpression) return;
+    savingExpression = clean;
+    expressionError = '';
+    expressionNotice = '';
+    try {
+      await saveExpression({
+        text: clean,
+        source: 'writing',
+        ...(sourceId ? { sourceId } : {})
+      });
+      savedExpressions = new Set([...savedExpressions, clean]);
+      expressionNotice = `已存入表达库：${clean.length > 42 ? `${clean.slice(0, 42)}…` : clean}`;
+    } catch (error) {
+      expressionError = errorText(error, '存入表达库失败，请重试。');
+    } finally {
+      savingExpression = null;
+    }
+  }
+
   onMount(() => {
     if (initialDraft) {
       draftLoaded = true;
@@ -151,6 +326,7 @@
 
   onDestroy(() => {
     destroyed = true;
+    promptSeq += 1;
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -659,9 +835,6 @@
     await flushDraft();
   }
 
-  function handleLegacyToggle(event: Event) {
-    legacyOpen = (event.currentTarget as HTMLDetailsElement).open;
-  }
 </script>
 
 <section class="draft-workbench" aria-label={mode === 'writing' ? '写作草稿工作台' : '翻译草稿工作台'} data-tour={mode === 'writing' ? 'english-writing' : 'english-translate'}>
@@ -709,9 +882,85 @@
   </header>
 
   {#if levelError}<p class="alert alert-error" role="alert">{levelError}</p>{/if}
+
+  <section class="prompt-card" aria-label="当前题目" data-tour="english-draft-prompt">
+    <div class="prompt-head">
+      <span class="prompt-label">{mode === 'writing' ? '当前题目' : '当前翻译题'}</span>
+      {#if prompt}
+        <span class="prompt-source">
+          {prompt.source === 'article'
+            ? `来自读过的文章${prompt.articleTitle ? ` · ${prompt.articleTitle}` : ''}`
+            : prompt.source === 'ai'
+              ? 'AI 出题'
+              : '题库'}
+        </span>
+      {/if}
+    </div>
+    {#if promptLoading}
+      <p class="work-hint" role="status">正在准备题目…</p>
+    {:else if promptError}
+      <p class="alert alert-error" role="alert">{promptError}</p>
+    {:else if prompt}
+      {#if prompt.title}<strong class="prompt-title">{prompt.title}</strong>{/if}
+      <p class="prompt-body" lang={mode === 'translation' ? 'zh' : 'en'}>{prompt.body}</p>
+      {#if prompt.targetWords && prompt.targetWords.length > 0}
+        <div class="prompt-words">
+          <span class="v-hint">试着用上</span>
+          {#each prompt.targetWords as word (word)}<span class="prompt-word" lang="en">{word}</span>{/each}
+        </div>
+      {/if}
+    {:else}
+      <p class="work-hint">还没有题目，点「换一题」从题库取一题。</p>
+    {/if}
+    <div class="prompt-actions">
+      <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void nextPrompt()}>
+        <Icon name="rotate" size={14} />换一题
+      </button>
+      {#if promptArticles.length > 0}
+        <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromArticle()}>
+          <Icon name="library" size={14} />按读过的文章出题
+        </button>
+      {/if}
+      {#if aiReady()}
+        <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromAi()}>
+          <Icon name="sparkles" size={14} />AI 出题
+        </button>
+      {/if}
+    </div>
+  </section>
+
+  {#if errorProfile}
+    <section class="error-profile" aria-label="错因画像" data-tour="english-draft-profile">
+      <div class="profile-head">
+        <strong>错因画像</strong>
+        <span class="v-hint">来自 {errorProfile.attempts} 次批改</span>
+      </div>
+      {#if topIssues.length === 0}
+        <p class="work-hint">完成几次批改后，这里会汇总你最常出现的错误类型，出题时会参考它们。</p>
+      {:else}
+        <div class="profile-kinds">
+          {#each topIssues as [kind, count] (kind)}
+            <span class="profile-kind">{ISSUE_LABEL[kind]} <b>{count}</b></span>
+          {/each}
+        </div>
+        {#if errorProfile.recurring.length > 0}
+          <ul class="profile-recurring">
+            {#each errorProfile.recurring.slice(0, 3) as item (item.pattern + ':' + item.kind)}
+              <li>
+                <span class="issue-kind">{ISSUE_LABEL[item.kind]}</span>
+                <span>{item.pattern}</span>
+                <span class="v-hint">出现 {item.count} 次</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </section>
+  {/if}
+
   {#if !material}
     <p class="work-hint">
-      还没有素材。可以点左侧「换素材」选一篇英语读文章，或粘贴一段文本；也可以直接在下面写草稿。
+      还没有素材。可以点左侧「换素材」选一篇英语阅读文章，或粘贴一段文本；也可以直接在下面写草稿。
     </p>
   {:else if blocks.length === 0}
     <p class="work-hint">当前素材没有可朗读的文字，可以先换一段素材。</p>
@@ -884,23 +1133,49 @@
         <details class="grade-improved">
           <summary>修改前后对照</summary>
           <CoachTextDiff before={attempt.text} after={attempt.improved} />
+          <div class="improved-actions">
+            <button
+              type="button"
+              class="link-btn"
+              disabled={savingExpression !== null || savedExpressions.has(attempt.improved.trim())}
+              onclick={() => void keepExpression(attempt.improved ?? '', attempt.id)}
+            >{savedExpressions.has(attempt.improved.trim()) ? '改写已存入表达库' : '把改写存入表达库'}</button>
+          </div>
         </details>
       {/if}
       {#if attempt.expressions && attempt.expressions.length > 0}
         <div class="grade-expressions" data-tour="english-writing-expressions">
-          <span class="v-hint">值得保留或积累的表达</span>
+          <span class="v-hint">值得保留或积累的表达 · 可一键存入表达库</span>
           <div class="expression-chips">
             {#each attempt.expressions as expression, index (index)}
-              <span class="expression-chip" lang="en">{expression}</span>
+              <span class="expression-chip-wrap">
+                <span class="expression-chip" lang="en">{expression}</span>
+                <button
+                  type="button"
+                  class="link-btn"
+                  disabled={savingExpression !== null || savedExpressions.has(expression.trim())}
+                  onclick={() => void keepExpression(expression, attempt.id)}
+                >{savedExpressions.has(expression.trim()) ? '已存入表达库' : '存入表达库'}</button>
+              </span>
             {/each}
           </div>
         </div>
       {/if}
+      {#if expressionNotice}<p class="alert alert-success" role="status">{expressionNotice}</p>{/if}
+      {#if expressionError}<p class="alert alert-error" role="alert">{expressionError}</p>{/if}
     </section>
   {/if}
 
-  <details class="legacy-tools" ontoggle={handleLegacyToggle}>
-    <summary>完整写作/翻译工具（题库、按文章出题、批改历史）</summary>
+  <section class="full-tools" aria-label="题库、按文章出题与批改历史" data-tour="english-full-tools">
+    <div class="full-tools-head">
+      <strong>完整题库与批改历史</strong>
+      <button
+        type="button"
+        class="btn btn-sm"
+        aria-expanded={legacyOpen}
+        onclick={() => (legacyOpen = !legacyOpen)}
+      >{legacyOpen ? '收起' : '展开题库 / 按文章出题 / 批改历史'}</button>
+    </div>
     {#if legacyOpen}
       <div class="legacy-body">
         <WritingPane
@@ -909,7 +1184,7 @@
         />
       </div>
     {/if}
-  </details>
+  </section>
 </section>
 
 <style>
@@ -1255,6 +1530,12 @@
     gap: 5px;
   }
 
+  .expression-chip-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
   .expression-chip {
     font-family: var(--font-display);
     font-size: 12.5px;
@@ -1265,23 +1546,137 @@
     color: var(--green-800);
   }
 
-  .legacy-tools {
+  .improved-actions {
+    margin-top: 6px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .prompt-card,
+  .error-profile {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2);
+  }
+
+  .prompt-head,
+  .profile-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .prompt-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--green-700);
+  }
+
+  .prompt-source {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .prompt-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .prompt-body {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .prompt-words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .prompt-word {
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .prompt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .profile-head strong {
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+
+  .profile-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .profile-kind b {
+    color: var(--ink);
+  }
+
+  .profile-recurring {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .profile-recurring li {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .full-tools {
     margin-top: 4px;
     border-top: 1px dashed var(--rule);
     padding-top: 10px;
   }
 
-  .legacy-tools summary {
-    cursor: pointer;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--ink-2);
+  .full-tools-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
-  .legacy-tools summary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 4px;
+  .full-tools-head strong {
+    font-size: 13px;
+    color: var(--ink-2);
   }
 
   .legacy-body {

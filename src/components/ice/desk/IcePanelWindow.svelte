@@ -7,7 +7,7 @@
   import IceUsageLine from '../chat/IceUsageLine.svelte';
   import IceSessionUsage from '../chat/IceSessionUsage.svelte';
   import IceStepTrail from '../chat/IceStepTrail.svelte';
-  import { summarizeIceConversation } from '../chat/iceUsage';
+  import { formatUsageSeconds, summarizeIceConversation } from '../chat/iceUsage';
   import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
   import SafeMarkdown from '../../SafeMarkdown.svelte';
   import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
@@ -86,19 +86,45 @@
   let motion = $derived<IceDeskMotion>(snapshot?.motion ?? 'idle');
   let avatarState = $derived<IceAvatarState>(AVATAR_STATE[motion] ?? 'idle');
   let turnBusy = $derived(turn?.phase === 'waiting' || turn?.phase === 'streaming');
+  // The waiting row stays short and constant; live step names live in the trail and header.
+  let thinkingLabel = $derived(
+    turn?.statusText === '正在停止…'
+      ? '正在停止…'
+      : turn?.phase === 'streaming'
+        ? '正在生成…'
+        : '正在思考…'
+  );
   let busy = $derived(turnBusy || submitting);
   let title = $derived(snapshot?.sessionTitle?.trim() || 'Ice 快捷对话');
   let subtitle = $derived.by(() => {
     if (approval) return '等待你的确认';
     if (!turn) return snapshot?.messages?.length ? '继续这段对话' : (snapshot?.contextLabel || '有什么想快速问的？');
-    if (turn.phase === 'waiting') return turn.statusText || '正在思考…';
-    if (turn.phase === 'streaming') return turn.statusText || '正在回复…';
+    if (turn.phase === 'waiting' || turn.phase === 'streaming') {
+      if (turn.statusText === '正在停止…') return '正在停止…';
+      if ((turn.steps?.length ?? 0) > 0) return '正在处理…';
+      return turn.phase === 'streaming' ? '正在生成…' : '正在思考…';
+    }
     if (turn.phase === 'stopped') return turn.statusText || '已停止';
     if (turn.phase === 'error') return '未完成';
     return '已完成';
   });
   let canRetry = $derived(turn?.phase === 'stopped' || turn?.phase === 'error');
   let hasText = $derived(Boolean(turn?.assistantText.trim()));
+  let usageLive = $derived(turnBusy && !turn?.turnMetrics);
+  let usageNow = $state(Date.now());
+  $effect(() => {
+    if (!usageLive) return;
+    usageNow = Date.now();
+    const timer = setInterval(() => {
+      usageNow = Date.now();
+    }, 500);
+    return () => clearInterval(timer);
+  });
+  let usageLiveText = $derived(
+    usageLive && turn?.startedAt !== undefined
+      ? formatUsageSeconds(Math.max(0, usageNow - turn.startedAt))
+      : ''
+  );
 
   function replaceSnapshot(next: IceDeskSnapshot | null) {
     if (!next) return;
@@ -120,8 +146,10 @@
   }
 
   async function newSession() {
-    if (busy || approval) return;
+    if (approval) return;
     historyOpen = false;
+    submitting = false;
+    stopRequested = false;
     input = '';
     attachments = [];
     uploadError = '';
@@ -136,8 +164,10 @@
   }
 
   async function selectHistorySession(sessionId: string) {
-    if (busy || approval) return;
+    if (approval) return;
     historyOpen = false;
+    submitting = false;
+    stopRequested = false;
     try {
       await sendDeskIntent({ type: 'select_session', sessionId });
     } catch {
@@ -551,7 +581,7 @@
         class="panel-icon-btn"
         aria-label="开始新对话"
         title="新对话"
-        disabled={busy || Boolean(approval)}
+        disabled={Boolean(approval)}
         onclick={() => void newSession()}
       >
         <Icon name="plus" size={15} />
@@ -593,7 +623,7 @@
                     type="button"
                     class="panel-history-item"
                     class:is-current={snapshot.sessionId === item.id}
-                    disabled={busy || Boolean(approval)}
+                    disabled={Boolean(approval)}
                     onclick={() => void selectHistorySession(item.id)}
                   >
                     <span class="panel-history-title">{item.title || '未命名对话'}</span>
@@ -612,7 +642,7 @@
               <IceAvatar state="idle" size={52} name="Ice" decorative />
             </div>
             <h2>嗨，我是 Ice</h2>
-            <p>这里是快捷聊天窗口。复杂操作和完整历史仍在主窗口，我也可以帮你确认需要授权的步骤。</p>
+            <p>有什么想快速问的，直接告诉我。</p>
             <div class="welcome-suggestions">
               {#each SUGGESTIONS as suggestion (suggestion)}
                 <button type="button" class="suggestion-chip" onclick={() => useSuggestion(suggestion)}>
@@ -660,7 +690,7 @@
               {:else if turn.phase === 'waiting' || turn.phase === 'streaming'}
                 <div class="thinking-line" role="status">
                   <span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  {turn.statusText || '正在思考…'}
+                  <span class="thinking-text">{thinkingLabel}</span>
                 </div>
               {/if}
 
@@ -670,10 +700,6 @@
                   reasoning={turn.reasoning ?? ''}
                   running={turnBusy}
                 />
-              {/if}
-
-              {#if turn.phase === 'streaming' && turn.statusText}
-                <div class="step-line" role="status">{turn.statusText}</div>
               {/if}
 
               {#if turn.assistantText.trim()}
@@ -839,6 +865,7 @@
           class:is-active={workspaceOpen}
           aria-label="文件工作区"
           title="文件工作区（上传与生成的文件）"
+          aria-expanded={workspaceOpen}
           disabled={Boolean(approval)}
           onclick={() => void toggleWorkspace()}
         >
@@ -849,7 +876,7 @@
           bind:value={input}
           bind:element={inputEl}
           ariaLabel="给 Ice 发消息"
-          placeholder={approval ? '请先确认或拒绝上面的操作' : '问问 Ice…（Enter 发送，Shift+Enter 换行）'}
+          placeholder={approval ? '请先确认或拒绝上面的操作' : '问问 Ice…（Enter 发送）'}
           disabled={Boolean(approval)}
           busy={busy}
           minHeight={40}
@@ -884,14 +911,24 @@
         {/if}
       </div>
       <div class="panel-session-usage" data-ice-session-usage-bar>
-        <IceSessionUsage
-          usage={panelUsage}
-          liveContext={turn && turn.contextTokens !== undefined
-            ? { promptTokens: turn.contextTokens, contextWindow: turn.contextWindow }
-            : null}
-          live={turnBusy && !turn?.turnMetrics}
-          startedAt={turn?.startedAt}
-        />
+        <details class="usage-fold" data-usage-fold>
+          <summary class="usage-fold-summary">
+            <span class="usage-fold-label">用量</span>
+            {#if usageLiveText}
+              <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
+            {/if}
+          </summary>
+          <div class="usage-fold-body">
+            <IceSessionUsage
+              usage={panelUsage}
+              liveContext={turn && turn.contextTokens !== undefined
+                ? { promptTokens: turn.contextTokens, contextWindow: turn.contextWindow }
+                : null}
+              live={turnBusy && !turn?.turnMetrics}
+              startedAt={turn?.startedAt}
+            />
+          </div>
+        </details>
       </div>
     </footer>
     <button
@@ -1298,15 +1335,25 @@
   }
 
   .thinking-line {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 7px;
+    min-width: 0;
     font-size: 12.5px;
+    line-height: 1.5;
     color: var(--ink-2, #475467);
     padding: 5px 0;
   }
 
+  .thinking-text {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .thinking-dots {
+    flex: none;
     display: inline-flex;
     gap: 3px;
   }
@@ -1325,15 +1372,6 @@
 
   .thinking-dots i:nth-child(3) {
     animation-delay: 280ms;
-  }
-
-  .step-line {
-    font-size: 11.5px;
-    color: var(--ink-3, #667085);
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--ink, #1c2430) 4%, transparent);
-    align-self: flex-start;
   }
 
   .turn-note {
@@ -1447,15 +1485,20 @@
   .panel-file-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     max-width: 100%;
-    padding: 2px 4px 2px 7px;
+    padding: 3px 4px 3px 8px;
     border: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--paper-2, #f7f8fa);
     color: var(--ink-2, #475467);
     font-size: 11px;
     line-height: 1.5;
+  }
+
+  .panel-file-chip > :global(svg) {
+    flex: none;
+    color: var(--green-700, #1d6b4f);
   }
 
   .panel-file-name {
@@ -1622,18 +1665,18 @@
   .composer-box {
     display: flex;
     align-items: flex-end;
-    gap: 5px;
-    padding: 7px 7px 7px 6px;
-    border-radius: 15px;
+    gap: 4px;
+    padding: 6px 6px 6px 6px;
+    border-radius: 16px;
     border: 1px solid var(--rule, rgba(0, 0, 0, 0.14));
     background: var(--card, #fff);
-    box-shadow: inset 0 1px 2px rgba(16, 32, 54, 0.04);
+    box-shadow: inset 0 1px 2px rgba(16, 32, 54, 0.04), 0 1px 2px rgba(16, 32, 54, 0.04);
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
 
   .composer-box:focus-within {
-    border-color: color-mix(in srgb, var(--green-700, #1d6b4f) 45%, var(--rule, rgba(0, 0, 0, 0.14)));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-700, #1d6b4f) 10%, transparent);
+    border-color: color-mix(in srgb, var(--green-700, #1d6b4f) 62%, var(--rule, rgba(0, 0, 0, 0.14)));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-700, #1d6b4f) 10%, transparent), 0 1px 2px rgba(16, 32, 54, 0.04);
   }
 
   .panel-composer :global(.panel-input) {
@@ -1641,26 +1684,35 @@
     min-width: 0;
     font-size: 13.5px;
     line-height: 1.5;
+    padding: 8px 2px;
   }
 
   .composer-tool {
     flex: none;
-    width: 27px;
+    width: 32px;
     height: 34px;
     display: grid;
     place-items: center;
-    border: 0;
-    border-radius: 9px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
     background: transparent;
     color: var(--ink-3, #667085);
     cursor: pointer;
-    transition: background-color 140ms ease, color 140ms ease;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
   }
 
   .composer-tool:hover:not(:disabled),
   .composer-tool.is-active {
     background: var(--green-wash, #e9f5ef);
+    border-color: color-mix(in srgb, var(--green-700, #1d6b4f) 20%, transparent);
     color: var(--green-800, #14523d);
+  }
+
+  .composer-tool:focus-visible,
+  .composer-send:focus-visible {
+    outline: 2px solid var(--green-700, #1d6b4f);
+    outline-offset: 1px;
   }
 
   .composer-tool:disabled {
@@ -1676,12 +1728,64 @@
     padding: 0 2px;
   }
 
+  .usage-fold {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .usage-fold-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    line-height: 1.55;
+    color: var(--ink-3, #667085);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .usage-fold-summary::-webkit-details-marker { display: none; }
+  .usage-fold-summary:hover { background: var(--paper-2, #f7f8fa); color: var(--ink-2, #475467); }
+  .usage-fold-summary:focus-visible { outline: 2px solid var(--green-700, #1d6b4f); outline-offset: 1px; }
+  .usage-fold[open] .usage-fold-summary { color: var(--ink-2, #475467); }
+  .usage-fold-label { font-weight: 600; }
+  .usage-fold-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--green-700, #1d6b4f);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .usage-fold-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green-700, #1d6b4f);
+    animation: usage-fold-pulse 1.1s ease-in-out infinite;
+  }
+  .usage-fold-body { padding-top: 3px; }
+
+  @keyframes usage-fold-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .usage-fold-dot { animation: none; }
+  }
+
   .composer-send {
     flex: none;
     width: 34px;
     height: 34px;
     display: grid;
     place-items: center;
+    padding: 0;
     border-radius: 11px;
     border: 1px solid color-mix(in srgb, var(--green-700, #1d6b4f) 28%, transparent);
     background: var(--green-700, #1d6b4f);

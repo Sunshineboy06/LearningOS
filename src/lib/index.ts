@@ -886,14 +886,21 @@ export {
   deleteMemory,
   detectMemoryConflicts,
   analyzeSpaceMemories,
+  analyzeLearnerMemories,
+  buildLearnerProfile,
   buildMemoryPromptContext,
+  selectPromptMemories,
+  selectMemoriesForPrompt,
   onMemoryChanged
 } from './memory';
 export type {
   CreateMemoryInput,
   UpdateMemoryPatch,
   MemoryConflictDetail,
-  AnalyzeSpaceMemoriesResult
+  AnalyzeSpaceMemoriesResult,
+  AnalyzeMemoriesOptions,
+  MemoryContextOptions,
+  MemoryPromptSelection
 } from './memory';
 
 // Learning timeline (F1).
@@ -1324,5 +1331,5 @@ export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';
 export { validDependencyPackage } from './ice/deps';
 export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles, confirmDeleteExpiredDailyPushes, snoozeExpiredDailyPushes } from './ice/bookshelf';
 export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
-  confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext } from './ice/memory';
+  confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext, organizeMemoriesWithAi } from './ice/memory';
 export { createIceDirectoryBackend } from './ice/files';

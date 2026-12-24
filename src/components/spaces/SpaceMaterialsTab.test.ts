@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
-const openBookBrowser = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('../../lib', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib')>();
-  return { ...actual, openBookBrowser };
-});
-
 import {
   createSpace,
   importFile,
@@ -63,17 +57,15 @@ describe('SpaceMaterialsTab', () => {
     );
     expect(buttons).toContain('上传新资料');
     expect(buttons).toContain('从书架关联材料');
-
-    // The Z-Library entry is present but only opens the site after an explicit click.
-    openBookBrowser.mockClear();
-    const findBook = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('去 Z-Library 找书')
+    expect(buttons).toContain('浏览网页资料');
+    const links = Array.from(document.querySelectorAll('a')).map((link) =>
+      link.textContent?.replace(/\s+/g, ' ').trim()
     );
-    expect(findBook).toBeTruthy();
-    expect(openBookBrowser).not.toHaveBeenCalled();
-    findBook!.click();
-    await vi.waitFor(() => expect(openBookBrowser).toHaveBeenCalledTimes(1));
-    expect(openBookBrowser).toHaveBeenCalledWith('');
+    expect(links).toContain('转换格式');
+
+    // The Z-Library entry is no longer promoted in the course materials panel.
+    expect(buttons.some((text) => text?.includes('Z-Library'))).toBe(false);
+    expect(document.body.textContent).not.toContain('去 Z-Library 找书');
   });
 
   it('auto-opens the article after the first single-file import', async () => {

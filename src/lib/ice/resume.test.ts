@@ -4,7 +4,9 @@ import { db } from '../db';
 import {
   ICE_RESUME_TTL_MS,
   buildIceResume,
+  listIceResumes,
   readIceResume,
+  readLatestIceResume,
   saveIceResume
 } from './resume';
 
@@ -225,4 +227,50 @@ it('compacts older read results to fit the context budget and expires stale chec
   });
   expect(await readIceResume('s3')).toBeUndefined();
   expect(await db.metadata.get('lo:v2:ice-resume:s3')).toBeUndefined();
+});
+
+it('indexes interrupted tasks so another session can resume them and clears the source on success', async () => {
+  await saveIceResume({
+    sessionId: 'session-a',
+    turnId: 'turn-a',
+    task: '整理线代讲义并写模拟题',
+    steps: [{
+      id: 'r1',
+      name: 'library.read_article',
+      title: '读取资料',
+      status: 'done',
+      args: { articleId: 'a1', offset: 0, limit: 200 },
+      result: { ok: true, data: { title: '线代讲义', content: 'MATRIX-CONTENT' }, summary: '读取线代讲义' }
+    }]
+  });
+  expect((await listIceResumes()).map((item) => item.sessionId)).toContain('session-a');
+  expect((await readLatestIceResume(Date.now(), 'session-b'))?.sessionId).toBe('session-a');
+  const bundle = buildIceResume((await readIceResume('session-a'))!, {
+    contextWindow: 64_000,
+    includeTaskPrefix: true,
+    fromOtherSession: true
+  });
+  expect(bundle?.note).toContain('另一个会话中未完成任务的执行记录');
+  expect(JSON.stringify(bundle?.messages)).toContain('MATRIX-CONTENT');
+
+  const requests: Record<string, any>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body ?? '{}')));
+    return message('已接着完成讲义与模拟题。');
+  }));
+  const fresh = await lib.createChatSession({ sourceMode: 'chat' });
+  const reply = await lib.sendChatMessageStream({
+    sessionId: fresh.id,
+    sourceMode: 'chat',
+    content: '继续刚才的任务',
+    turnId: 'turn-new',
+    ice: { context }
+  });
+  expect(reply.content).toContain('接着完成');
+  const serialized = JSON.stringify(requests[0]?.messages ?? []);
+  expect(serialized).toContain('整理线代讲义并写模拟题');
+  expect(serialized).toContain('MATRIX-CONTENT');
+  expect(serialized).toContain('另一个会话中未完成任务的执行记录');
+  expect(await readIceResume('session-a')).toBeUndefined();
+  expect((await listIceResumes()).some((item) => item.sessionId === 'session-a')).toBe(false);
 });

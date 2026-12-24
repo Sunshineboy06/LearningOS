@@ -6,12 +6,18 @@ import {
   createQuestion,
   createSpace,
   createStudyTask,
+  getSpace,
   listWrongQuestions,
   submitQuestionAttempt,
   type StudySpace
 } from '../lib';
 import { rememberCourseReturn, resetNavigationForTests } from '../components/navigation';
 import SpaceDetailView from './SpaceDetailView.svelte';
+
+vi.mock('../lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib')>();
+  return { ...actual, getSpace: vi.fn(actual.getSpace) };
+});
 
 let app: ReturnType<typeof mount> | null = null;
 const props = (spaceId: string, initialTab?: string, extra: Record<string, unknown> = {}) => ({
@@ -70,6 +76,44 @@ describe('SpaceDetailView B2 layout', () => {
     expect(document.querySelector('.exams-tab')).not.toBeNull();
     expect(document.body.textContent).toContain('章节知识');
     expect(document.body.textContent).toContain('题库与错题');
+  });
+
+  it('hides zero stats and empty filters when a course has no knowledge points', async () => {
+    await mountCourse('knowledge');
+    await vi.waitFor(() => expect(document.querySelector('.knowledge-tab')).not.toBeNull());
+    expect(document.body.textContent).not.toContain('共 0 个知识点');
+    expect(document.body.textContent).not.toContain('已掌握 0');
+    expect(document.querySelector('.knowledge-tab .list-toolbar')).toBeNull();
+    expect(document.querySelector('.knowledge-tab .filter-chips')).toBeNull();
+    expect(document.body.textContent).toContain('还没有知识点');
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.knowledge-tab button')).some((b) =>
+        b.textContent?.includes('新建知识点')
+      )
+    ).toBe(true);
+  });
+
+  it('distinguishes a course load failure (with retry) from a missing course', async () => {
+    vi.mocked(getSpace).mockRejectedValueOnce(new Error('离线了'));
+    app = mount(SpaceDetailView, { target: document.body, props: props('sp-load-fail') });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('课程加载失败'));
+    expect(document.body.textContent).toContain('离线了');
+    expect(document.body.textContent).not.toContain('未找到该课程');
+    const retry = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('重试')
+    )!;
+    retry.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('未找到该课程'));
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    app = mount(SpaceDetailView, { target: document.body, props: props('sp-missing') });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('未找到该课程'));
+    expect(document.body.textContent).not.toContain('课程加载失败');
   });
 
   it('switches to materials and opens the web browser panel when Ice requests it', async () => {

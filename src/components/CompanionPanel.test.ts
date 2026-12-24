@@ -89,6 +89,7 @@ const api = vi.hoisted(() => {
     onChatChanged: vi.fn(() => () => {}),
     onInquiriesChanged: vi.fn(() => () => {}),
     onMemoryChanged: vi.fn(() => () => {}),
+    onProvidersChanged: vi.fn(() => () => {}),
     saveAnswerToNotes: vi.fn(async (id: string) => ({
       note: { id: 'note-1', title: 'q', markdown: 'a', layer: 'raw', sources: [], links: [], path: 'p', userEdited: false, createdAt: 1, updatedAt: 1 },
       created: true,
@@ -145,6 +146,11 @@ const settle = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  api.aiConfigured.mockReturnValue(false);
+  api.isProviderUsable.mockReturnValue(true);
+  api.listAiProviders.mockReturnValue([
+    { id: 'local', label: '本地假 AI', model: 'fake', enabled: true, apiKey: 'test', baseUrl: 'http://127.0.0.1:9/v1' }
+  ]);
   if (typeof location !== 'undefined') location.hash = '';
   rows = [];
   api.listChatMessages.mockImplementation(async () => rows);
@@ -1068,6 +1074,72 @@ describe('CompanionPanel Ice experience', () => {
     expect(document.querySelector('.welcome-role')?.textContent).toContain('英语 Coach');
   });
 
+  it('renders real free-mode example questions and the caller emptyHint', async () => {
+    api.sendChatMessageStream.mockImplementation(async (params: { content: string }) => {
+      rows = [...rows, { id: 'm-free', sessionId: 's1', role: 'user', content: params.content, createdAt: 2 }];
+    });
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'Ice',
+        spaceId: 'sp1',
+        sessionTitle: '自由问答',
+        emptyHint: '问问 Ice：打开课程、查找笔记。'
+      }
+    });
+    await vi.waitFor(() => expect(document.querySelector('.welcome-chip')).not.toBeNull());
+    const labels = Array.from(document.querySelectorAll('.welcome-chip')).map(
+      (b) => b.textContent?.trim() ?? ''
+    );
+    expect(labels.length).toBeGreaterThanOrEqual(3);
+    expect(labels.length).toBeLessThanOrEqual(5);
+    expect(labels).not.toContain('随便问问');
+    expect(document.querySelector('[data-companion-empty-hint]')?.textContent).toContain('问问 Ice');
+    document.querySelectorAll<HTMLButtonElement>('.welcome-chip')[0].click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe(labels[0]);
+  });
+
+  it('shows a setup banner above the composer when AI is missing and keeps the inline fallback after sending', async () => {
+    api.aiConfigured.mockReturnValue(false);
+    api.listAiProviders.mockReturnValue([]);
+    const onGoSettings = vi.fn();
+    mountCompanion({ onGoSettings });
+    await vi.waitFor(() => expect(document.querySelector('[data-companion-ai-banner]')).not.toBeNull());
+    const banner = document.querySelector<HTMLElement>('[data-companion-ai-banner]')!;
+    expect(banner.textContent).toContain('还没配好 AI');
+    const goSettings = Array.from(banner.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.trim() === '去设置'
+    )!;
+    expect(goSettings).toBeTruthy();
+    goSettings.click();
+    expect(onGoSettings).toHaveBeenCalledTimes(1);
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    textarea.value = '问一个问题';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('发送')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.alert-error')).not.toBeNull());
+    expect(document.querySelector('.alert-error')?.textContent).toContain('还没配好 AI');
+    expect(document.querySelector('[data-companion-ai-banner]')).toBeNull();
+    expect(api.sendChatMessageStream).not.toHaveBeenCalled();
+  });
+
+  it('folds the session usage bar behind a light 用量 summary', async () => {
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-session-usage-bar]')).not.toBeNull());
+    const bar = document.querySelector<HTMLElement>('[data-ice-session-usage-bar]')!;
+    const fold = bar.querySelector<HTMLDetailsElement>('details')!;
+    expect(fold).not.toBeNull();
+    expect(fold.open).toBe(false);
+    const summary = fold.querySelector('summary')?.textContent ?? '';
+    expect(summary).toContain('用量');
+    expect(summary).not.toContain('总上下文');
+    expect(summary).not.toContain('Token');
+    expect(bar.textContent).toContain('总上下文');
+  });
+
   it('starts a new conversation without losing the draft in the composer', async () => {
     api.listChatSessions.mockResolvedValue([session]);
     rows = [
@@ -1179,6 +1251,55 @@ describe('CompanionPanel Ice experience', () => {
     expect(avatarState()).toBe('done');
     expect(document.querySelector('[data-ice-step-trail]')?.textContent).toContain('已完成 2 步');
     expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the header status stable across phased notes and tool rounds', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    let captured: Record<string, unknown> | null = null;
+    api.sendChatMessageStream.mockImplementation((params: Record<string, unknown>) => {
+      captured = params;
+      return new Promise<void>(() => {});
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.welcome-bubble')).not.toBeNull());
+    typeAndSend('帮我改一下讲义');
+    await vi.waitFor(() => expect(captured).not.toBeNull());
+    const headStatus = () => document.querySelector('.head-status')?.textContent?.trim();
+    expect(headStatus()).toBe('思考中');
+
+    const ice = captured!.ice as { onEvent: (event: unknown) => void };
+    const onDelta = captured!.onDelta as (delta: string, full: string) => void;
+    ice.onEvent({ type: 'thinking' });
+    ice.onEvent({ type: 'delta', delta: '我先读取文件。' });
+    onDelta('我先读取文件。', '我先读取文件。');
+    flushSync();
+    await settle();
+    expect(avatarState()).toBe('speaking');
+    expect(headStatus()).toBe('正在回答');
+
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's1', name: 'files.patch', title: '局部修改工作区文本文件', status: 'running' }
+    });
+    flushSync();
+    await settle();
+    expect(avatarState()).toBe('tool');
+    expect(headStatus()).toBe('调用能力');
+
+    ice.onEvent({
+      type: 'step',
+      step: { id: 's1', name: 'files.patch', title: '局部修改工作区文本文件', status: 'done', result: { ok: true, data: {} } }
+    });
+    ice.onEvent({ type: 'thinking' });
+    flushSync();
+    await settle();
+    expect(headStatus()).toBe('调用能力');
+
+    ice.onEvent({ type: 'delta', delta: '改好了，继续检查下一处。' });
+    onDelta('改好了，继续检查下一处。', '我先读取文件。改好了，继续检查下一处。');
+    flushSync();
+    await settle();
+    expect(headStatus()).toBe('调用能力');
   });
 
   it('only auto-follows streaming output when the user was already near the bottom', async () => {

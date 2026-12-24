@@ -113,6 +113,7 @@
   let inquiries = $state<Inquiry[]>([]);
   let materials = $state<ArticleSummary[]>([]);
   let loading = $state(true);
+  let loadError = $state('');
   let pane = $state<PaneId | null>(null);
   // Materials opened as tabs inside the lesson, the pane shown side by side, and each tab's page.
   let openMats = $state<string[]>([]);
@@ -352,35 +353,52 @@
 
   async function refresh() {
     const id = lessonId;
-    const l = await getLesson(id);
-    if (id !== lessonId) return;
-    lesson = l ?? null;
-    if (!l) {
-      loading = false;
-      return;
+    try {
+      const l = await getLesson(id);
+      if (id !== lessonId) return;
+      if (!l) {
+        lesson = null;
+        loadError = '';
+        return;
+      }
+      const [sp, sib, as, mk, inq, mats] = await Promise.all([
+        space?.id === l.spaceId ? Promise.resolve(space) : getSpace(l.spaceId),
+        listLessons(l.spaceId),
+        listLessonAssets(id),
+        listLessonMarks({ lessonId: id }),
+        listInquiries({ lessonId: id }),
+        listArticles({ spaceId: l.spaceId })
+      ]);
+      if (id !== lessonId) return;
+      lesson = l;
+      space = sp ?? null;
+      siblings = sib;
+      assets = as;
+      marks = mk;
+      inquiries = inq;
+      materials = mats;
+      if (!draft && l.draftMarkdown) draft = l.draftMarkdown;
+      loadError = '';
+    } catch (err) {
+      if (id !== lessonId) return;
+      if (!lesson) {
+        loadError = err instanceof Error && err.message ? err.message : '加载课堂失败，请稍后重试。';
+      }
+    } finally {
+      if (id === lessonId) loading = false;
     }
-    const [sp, sib, as, mk, inq, mats] = await Promise.all([
-      space?.id === l.spaceId ? Promise.resolve(space) : getSpace(l.spaceId),
-      listLessons(l.spaceId),
-      listLessonAssets(id),
-      listLessonMarks({ lessonId: id }),
-      listInquiries({ lessonId: id }),
-      listArticles({ spaceId: l.spaceId })
-    ]);
-    if (id !== lessonId) return;
-    space = sp ?? null;
-    siblings = sib;
-    assets = as;
-    marks = mk;
-    inquiries = inq;
-    materials = mats;
-    if (!draft && l.draftMarkdown) draft = l.draftMarkdown;
-    loading = false;
+  }
+
+  function retryLoad() {
+    loadError = '';
+    loading = true;
+    void refresh();
   }
 
   $effect(() => {
     void lessonId;
     loading = true;
+    loadError = '';
     void refresh();
     const unsubs = [
       onLessonsChanged(() => void refresh()),
@@ -694,6 +712,16 @@
 
 {#if loading}
   <div class="v-page"><p class="v-empty" role="status">正在打开课堂…</p></div>
+{:else if loadError && !lesson}
+  <div class="v-page">
+    <div class="v-empty" role="alert"><strong>课堂加载失败</strong>{loadError}</div>
+    <div class="v-actions">
+      <button type="button" class="btn btn-primary" onclick={retryLoad}>
+        <Icon name="sync" size={16} />重试
+      </button>
+      <button type="button" class="btn" onclick={() => onNavigate('/spaces')}><Icon name="back" size={16} />返回课程</button>
+    </div>
+  </div>
 {:else if !lesson}
   <div class="v-page">
     <div class="v-empty"><strong>找不到这节课</strong>它可能已经被删除了。</div>
@@ -750,7 +778,7 @@
         <button type="button" class="icon-btn" aria-pressed={showRail} title="课程资料栏" onclick={() => (showRail = !showRail)}>
           <Icon name="panel-left" size={17} />
         </button>
-        <button type="button" class="icon-btn" aria-pressed={showCompanion} title="AI 伴学（Ctrl + J）" aria-label="AI 伴学" onclick={() => setCompanionOpen(!showCompanion)}>
+        <button type="button" class="icon-btn" aria-pressed={showCompanion} title="Ice 课堂答疑（Ctrl + J）" aria-label="Ice 课堂答疑" onclick={() => setCompanionOpen(!showCompanion)}>
           <Icon name="panel-right" size={17} />
         </button>
       </div>
@@ -1134,7 +1162,7 @@
     {#if showCompanion}
       <aside class="side" data-tour="lesson-companion">
         <CompanionPanel
-          title="AI 伴学"
+          title="Ice"
           spaceId={lesson.spaceId}
           lessonId={lesson.id}
           initialSessionId={chatSessionId}

@@ -8,6 +8,7 @@ import {
   formatIceDuration,
   iceDetailText,
   iceShortText,
+  iceStepActivity,
   iceStepArgsText,
   iceStepCounts,
   iceStepResultText,
@@ -79,6 +80,8 @@ describe('ice step helpers', () => {
     expect(formatIceDuration(240)).toBe('240 ms');
     expect(formatIceDuration(1500)).toBe('1.5 s');
     expect(formatIceDuration(undefined)).toBe('');
+    expect(iceStepActivity(step({ name: 'files.patch', args: { path: '讲义.html' }, progress: { label: '正在修改 讲义.html · 25659 字' } }))).toBe('正在修改 讲义.html · 25659 字');
+    expect(iceStepActivity(step({ name: 'files.read_many', progress: { label: '正在读取 a', current: 2, total: 5 } }))).toBe('正在读取 a · 2/5');
   });
 });
 
@@ -135,6 +138,52 @@ describe('IceStepTrail', () => {
     expect(details.textContent).toContain('1 步未完成');
     expect(details.querySelector('.ice-step-row.is-error .step-status')?.textContent).toBe('未完成');
     expect(details.querySelector('.ice-step-row.is-error .step-detail')?.textContent).toContain('卡片正面不能为空');
+  });
+
+  it('keeps the running summary stable and only surfaces steps that actually last', () => {
+    vi.useFakeTimers();
+    try {
+      const label = '正在修改 数学分析III_第四次课程测试_讲义.html · 25659 字';
+      const long = step({
+        id: 'p',
+        name: 'files.patch',
+        title: '局部修改工作区文本文件（可用 oldText/newText、edits 批量替换，或 startLine/endLine 原子替换行范围，避免整篇重发）',
+        status: 'running',
+        args: { path: '数学分析III_第四次课程测试_讲义.html' },
+        progress: { label }
+      });
+      mountInto(IceStepTrail, { steps: [long], running: true });
+      const summary = () => document.querySelector('.step-summary-text')?.textContent ?? '';
+      expect(summary()).toBe('正在调用能力 · 已完成 0/1 步');
+      expect(document.querySelector('.process-now')).toBeNull();
+      expect(document.querySelector('.step-summary-icon .step-spin')).not.toBeNull();
+      vi.advanceTimersByTime(260);
+      flushSync();
+      expect(summary()).toBe(`正在调用能力 · 已完成 0/1 步 · ${label}`);
+      expect(summary().split('正在修改').length - 1).toBe(1);
+      expect(document.querySelector('.process-now-text')?.textContent).toBe(label);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the spinner while running even when an earlier step failed', () => {
+    mountInto(IceStepTrail, {
+      steps: [
+        step({
+          id: 'f',
+          name: 'files.read',
+          status: 'error',
+          result: { ok: false, code: 'not_found', message: '工作区中没有这个文件', recoverable: true, suggestions: [] }
+        }),
+        step({ id: 'r', name: 'files.read', status: 'running' })
+      ],
+      running: true
+    });
+    const icon = document.querySelector('.step-summary-icon')!;
+    expect(icon.querySelector('.step-spin')).not.toBeNull();
+    expect(icon.textContent?.trim()).toBe('');
+    expect(document.querySelector('.step-summary-text')?.textContent).toBe('正在调用能力 · 已完成 0/2 步');
   });
 
   it('expands thinking and detailed tool arguments/results from the process button', () => {

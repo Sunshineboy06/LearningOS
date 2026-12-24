@@ -37,6 +37,43 @@ it('streams native function fragments and returns a correlated receipt with usag
   expect(events.map(e => e.type)).toEqual(['thinking', 'step', 'step', 'thinking', 'delta', 'done']);
 });
 
+it('keeps staged progress notes in the final reply and separates stages', async () => {
+  model(
+    message('我先看一下当前页面，再回答你。', [native('ice__current_context', {})]),
+    message('当前在「今天」。')
+  );
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '现在在哪', context, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('我先看一下当前页面，再回答你。\n\n当前在「今天」。');
+  const visible = events.flatMap(e => e.type === 'delta' ? [e.delta] : []).join('');
+  expect(visible).toBe(out.content);
+});
+
+it('streams staged progress text before tool calls and keeps it in history', async () => {
+  const first = [
+    { choices: [{ delta: { content: '我先读一下页面。' } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 's1', function: { name: 'ice__current_context', arguments: '{}' } }] } }] },
+    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  const second = [
+    { choices: [{ delta: { content: '现在在「今天」。' } }] },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] }
+  ].map(c => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(
+    new Response(first, { headers: { 'content-type': 'text/event-stream' } }),
+    new Response(second, { headers: { 'content-type': 'text/event-stream' } })
+  );
+  const snapshots: string[] = [];
+  const out = await lib.runIceTurn({
+    content: '现在在哪', context,
+    onEvent: e => { if (e.type === 'delta') snapshots.push(e.delta); }
+  });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('我先读一下页面。\n\n现在在「今天」。');
+  expect(snapshots.join('')).toBe(out.content);
+});
+
 it('streams final answer deltas as they arrive before the turn finishes', async () => {
   const chunks = ['第一段', '继续', '结束。'];
   const sse = chunks
@@ -138,7 +175,9 @@ it('aborts before the first request and does not replay a repeated write', async
   const args = { spaceId: course.id, front: '定义', back: '证明' };
   model(message('', [native('review__create_flashcard', args)]), message('', [native('review__create_flashcard', args)]), message('已保存'));
   const result = await lib.runIceTurn({ content: '制卡', allowedSpaceIds: [course.id] });
-  expect(result.steps.map(s => s.status)).toEqual(['done', 'error']);
+  expect(result.steps.map(s => s.status)).toEqual(['done', 'done']);
+  const skipped = result.steps[1].result;
+  expect(skipped && skipped.ok ? skipped.summary : '').toContain('重复写入已跳过');
   expect(await lib.listFlashcards({ spaceId: course.id })).toHaveLength(1);
 });
 
@@ -401,7 +440,7 @@ it('keeps the final reply when a successful turn repeats a write or deletes an a
   const result = await lib.runIceTurn({ context, content: '写讲义并清理旧文件', sessionId: 'benign-reply' });
   expect(result).toMatchObject({ ok: true, content: '已生成讲义。' });
   expect(result.error).toBeUndefined();
-  expect(result.steps.map(s => s.status)).toEqual(['done', 'error', 'error']);
+  expect(result.steps.map(s => s.status)).toEqual(['done', 'error', 'done']);
 });
 
 it('streams explanations immediately after a rejected write', async () => {
@@ -573,7 +612,7 @@ it('forces a text-only wrap-up summary when the tool round limit is reached', as
   const out = await lib.runIceTurn({ content: '一直查', context });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('总结：已完成若干查询，未生成文件。');
-  expect(requests).toHaveLength(120);
+  expect(requests).toHaveLength(400);
   expect(requests.at(-1)?.tools).toBeUndefined();
   expect(JSON.stringify(requests.at(-1)?.messages)).toContain('不要再调用任何工具');
 });
@@ -717,7 +756,7 @@ it('parses DeepSeek DSML tool markup mixed with text and never streams or stores
   const events: lib.IceStreamEvent[] = [];
   const out = await lib.runIceTurn({ content: '你好', context: page, ui, onEvent: e => events.push(e) });
   expect(out.ok).toBe(true);
-  expect(out.content).toBe('已经点好了。');
+  expect(out.content).toBe('你好，我刚用课程工具尝试创建课程。\n\n已经点好了。');
   expect(out.steps[0]).toMatchObject({ name: 'ui.click', args: { target: 'ctl238' }, status: 'done' });
   expect(ui.mock.calls[0][0]).toMatchObject({ type: 'open_panel', target: 'ctl238' });
   const visible = events.flatMap(e => e.type === 'delta' ? [e.delta] : e.type === 'replace' ? [e.text] : []).join('\n');

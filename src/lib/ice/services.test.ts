@@ -164,6 +164,7 @@ it('bookshelf uses local dates, deduplicates URLs and bodies, isolates failures,
   expect(initial.sources.length).toBeGreaterThanOrEqual(2);
   await expect(lib.setBookshelfSettings({ ...initial, enabled: false })).resolves.toMatchObject({ enabled: false });
   expect((await lib.refreshBookshelf()).enabled).toBe(false);
+  expect((await lib.refreshBookshelf({ force: true })).enabled).toBe(false);
   expect(fetch).not.toHaveBeenCalled();
   const prefix = 'https://reading.example.test/';
   const urls = ['fail', 'one', 'one#abc', 'copy', 'two', 'three'].map(v => prefix + v);
@@ -282,12 +283,49 @@ it('memory filters sensitive fields and disabled capture, deduplicates, locks co
 });
 
 
-it('enables daily push by default and parses Atom/RSS feeds plus same-site listing links', async () => {
-  expect((await lib.getBookshelfSettings()).enabled).toBe(true);
-  expect((await lib.getBookshelfSettings()).sources).toEqual([
-    'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://api.sixthtone.com/cont/output/rssApi'
-  ]);
+it('enables daily push by default, keeps saved settings, and never fetches while disabled', async () => {
+  const initial = await lib.getBookshelfSettings();
+  expect(initial).toEqual({
+    enabled: true,
+    dailyLimit: 3,
+    sources: [
+      'https://paper.people.com.cn/rmrb/pc/layout/index.html',
+      'https://api.sixthtone.com/cont/output/rssApi'
+    ]
+  });
+  await lib.setBookshelfSettings({ ...initial, enabled: false });
+  expect((await lib.refreshBookshelf()).enabled).toBe(false);
+  expect((await lib.refreshBookshelf({ force: true })).enabled).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: true,
+      dailyLimit: 2,
+      sources: ['https://feeds.example.test/atom.xml']
+    })
+  });
+  expect(await lib.getBookshelfSettings()).toEqual({
+    enabled: true,
+    dailyLimit: 2,
+    sources: ['https://feeds.example.test/atom.xml']
+  });
+  await db.metadata.put({
+    key: 'ice.bookshelf.settings.v1',
+    value: JSON.stringify({
+      enabled: false,
+      dailyLimit: 2,
+      sources: ['https://feeds.example.test/atom.xml']
+    })
+  });
+  expect(await lib.getBookshelfSettings()).toEqual({
+    enabled: false,
+    dailyLimit: 2,
+    sources: ['https://feeds.example.test/atom.xml']
+  });
+});
+
+it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', async () => {
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
     value: JSON.stringify({

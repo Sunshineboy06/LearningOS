@@ -283,7 +283,7 @@ function createStore(options: StoreOptions = {}) {
       contexts: [],
       savedAt: Date.now(),
       srs: {
-        due: Date.now(),
+        due: Date.now() + 10 * 60_000,
         stability: 0,
         difficulty: 0,
         elapsedDays: 0,
@@ -389,7 +389,7 @@ describe('VocabView', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('.book-bar-title')?.textContent).toBe('四级真题高频词')
     );
-    expect(text()).toContain('已背诵 20 / 100');
+    expect(text()).toContain('已加入背诵 20 / 100');
     expect(text()).not.toContain('你主要用英语做什么？');
     expect(document.querySelector('.study-launcher')).not.toBeNull();
     expect(document.querySelector('.word-title')).toBeNull();
@@ -468,7 +468,7 @@ describe('VocabView', () => {
     mountView();
 
     await vi.waitFor(() => expect(text()).toContain('四级真题高频词'));
-    expect(text()).toContain('已背诵 20 / 100');
+    expect(text()).toContain('已加入背诵 20 / 100');
     expect(text()).toContain('20%');
     expect(text()).toContain('真题考频（76 套四级真题）');
     expect(text()).toContain('基础 / 核心');
@@ -477,7 +477,7 @@ describe('VocabView', () => {
     expect(text()).toContain('待复习 5 词');
     // Other added books are surfaced as switchable chips.
     expect(text()).toContain('四级大纲词');
-    expect(text()).toContain('已背 15% · 剩 170 词');
+    expect(text()).toContain('已加入背诵 15% · 剩 170 词');
 
     // The hub does not render or read the card; entering immersive card mode does.
     expect(document.querySelector('.study-launcher')).not.toBeNull();
@@ -512,7 +512,10 @@ describe('VocabView', () => {
     expect(mocks.learnVocabBookWord).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(onReviewed).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('brisk'));
-    await vi.waitFor(() => expect(text()).toContain('已背诵 21 / 100'));
+    await vi.waitFor(() => expect(text()).toContain('已加入背诵 21 / 100'));
+    // Rating a new word shows when it will next be reviewed.
+    await vi.waitFor(() => expect(document.querySelector('.review-interval-notice')?.textContent).toContain('下次复习：10 分钟后'));
+    expect(document.querySelector('.review-interval-notice')?.textContent).toContain('abandon');
     expect(text()).not.toContain('放弃；抛弃');
     expect(mocks.getVocabBookToday.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(mocks.listMyVocabBooks.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -555,6 +558,7 @@ describe('VocabView', () => {
     await vi.waitFor(() => expect(mocks.learnVocabBookWord).toHaveBeenCalledWith('abandon', 3));
     await vi.waitFor(() => expect(onReviewed).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(document.querySelectorAll('.word-row')).toHaveLength(1));
+    await vi.waitFor(() => expect(document.querySelector('.review-interval-notice')?.textContent).toContain('下次复习：10 分钟后'));
     expect(text()).toContain('轻快的；兴旺的');
     expect(text()).not.toContain('brisk');
     expect(mocks.getVocabBookToday.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -612,11 +616,11 @@ describe('VocabView', () => {
 
     click(button(document, '我的词书'));
     await vi.waitFor(() => expect(document.querySelector('.my-books')).not.toBeNull());
-    expect(text()).toContain('已背诵状态全局同步');
+    expect(text()).toContain('是否加入背诵全局同步');
     const myBook = document.querySelector('.my-books .my-book')!;
     expect(myBook.textContent).toContain('四级真题高频词');
     expect(myBook.textContent).toContain('当前背诵');
-    expect(myBook.textContent).toContain('已背诵 20 / 100');
+    expect(myBook.textContent).toContain('已加入背诵 20 / 100');
     expect(myBook.textContent).toContain('在学中');
     expect(myBook.textContent).toContain('移除');
 
@@ -663,7 +667,7 @@ describe('VocabView', () => {
     const removeBtn = button(activeMine, '移除');
     click(removeBtn);
     expect(confirmMock).toHaveBeenCalledTimes(1);
-    expect(String(confirmMock.mock.calls[0][0])).toContain('不影响总词库中已标记的已背诵状态');
+    expect(String(confirmMock.mock.calls[0][0])).toContain('不影响总词库中已加入背诵的状态');
     expect(String(confirmMock.mock.calls[0][0])).toContain('不影响其他词书');
     expect(mocks.removeVocabBook).not.toHaveBeenCalled();
 

@@ -67,7 +67,7 @@ const ALL_WORDS = [makeSaved('abandon', '放弃；抛弃'), makeSaved('brisk', '
 let due: SavedWord[] = [];
 let app: ReturnType<typeof mount> | null = null;
 
-function render(words: SavedWord[] = ALL_WORDS, onReviewed = vi.fn()) {
+function render(words: SavedWord[] = ALL_WORDS, onReviewed = vi.fn(), extra: Record<string, unknown> = {}) {
   due = words.map((word) => ({ ...word }));
   mocks.dueWords.mockImplementation(async () => due.map((word) => ({ ...word })));
   mocks.listSavedWords.mockImplementation(async () => ALL_WORDS.map((word) => ({ ...word })));
@@ -85,7 +85,8 @@ function render(words: SavedWord[] = ALL_WORDS, onReviewed = vi.fn()) {
     props: {
       onOpenArticle: vi.fn(),
       onGoLibrary: vi.fn(),
-      onReviewed
+      onReviewed,
+      ...extra
     }
   });
   flushSync();
@@ -121,19 +122,24 @@ afterEach(() => {
 });
 
 describe('ReviewView immersive review', () => {
-  it('stays on a calm hub until entering immersive list mode, then exits with Escape', async () => {
+  it('enters card mode directly for due words, and Escape returns to the hub where list mode stays available', async () => {
     render();
-    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
-    expect(document.querySelector('.review-card')).toBeNull();
-    expect(mocks.speakWord).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.querySelector('.review-card')).not.toBeNull());
+    expect(document.querySelector('.study-launcher')).toBeNull();
+    expect(document.querySelector('.hw')?.textContent).toBe('abandon');
+    expect(document.querySelector('.vocab-immersive')).not.toBeNull();
     expect(document.body.textContent).toContain('剩余 2 词');
+    expect(mocks.speakWord).toHaveBeenCalledWith('abandon');
+
+    key('Escape');
+    expect(document.querySelector('.vocab-immersive')).toBeNull();
+    expect(document.querySelector('.study-launcher')).not.toBeNull();
 
     click(button(document, '列表背诵'));
     expect(document.querySelector('.vocab-immersive')).not.toBeNull();
     expect(document.querySelector('.list-study')).not.toBeNull();
     expect(document.querySelectorAll('.word-row')).toHaveLength(2);
     expect(document.body.style.overflow).toBe('hidden');
-    expect(mocks.speakWord).not.toHaveBeenCalled();
     expect(document.querySelector('.imm-progress-text')?.textContent).toContain('剩余 2 词');
 
     key('Escape');
@@ -144,9 +150,7 @@ describe('ReviewView immersive review', () => {
 
   it('runs card review inside the immersive layer with Space and 1–4 shortcuts', async () => {
     const onReviewed = render();
-    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
-    click(button(document, '卡片背诵'));
-    expect(document.querySelector('.vocab-immersive')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive .hw')).not.toBeNull());
     expect(document.querySelector('.hw')?.textContent).toBe('abandon');
     await vi.waitFor(() => expect(mocks.speakWord).toHaveBeenCalledWith('abandon'));
     expect(mocks.speakWord).toHaveBeenCalledTimes(1);
@@ -173,8 +177,12 @@ describe('ReviewView immersive review', () => {
 
   it('rates a revealed word in immersive list mode and stays until the queue is empty', async () => {
     render();
-    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
-    click(button(document, '列表背诵'));
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive .hw')).not.toBeNull());
+    const listMode = [...document.querySelectorAll<HTMLButtonElement>('.imm-mode-btn')].find(
+      (node) => node.textContent?.trim() === '列表'
+    )!;
+    click(listMode);
+    expect(document.querySelector('.list-study')).not.toBeNull();
     click(document.querySelector('.word-row .mask-cover')!);
     const good = [...document.querySelectorAll<HTMLButtonElement>('.rate-btn')].find(
       (node) => node.textContent?.trim() === '良好'
@@ -184,5 +192,31 @@ describe('ReviewView immersive review', () => {
     await vi.waitFor(() => expect(document.querySelectorAll('.word-row')).toHaveLength(1));
     expect(document.querySelector('.vocab-immersive')).not.toBeNull();
     expect(document.querySelector('.imm-progress-text')?.textContent).toContain('剩余 1 词');
+  });
+
+  it('shows a retryable error state when loading due words fails', async () => {
+    mocks.dueWords.mockRejectedValueOnce(new Error('读取待复习单词失败'));
+    render();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('复习内容加载失败'));
+    expect(document.body.textContent).toContain('读取待复习单词失败');
+    expect(document.body.textContent).not.toContain('词本里还没有单词');
+
+    click(button(document, '重试'));
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive .hw')).not.toBeNull());
+    expect(document.body.textContent).not.toContain('复习内容加载失败');
+  });
+
+  it('offers returning to the origin after finishing when onGoDone is provided', async () => {
+    const onGoDone = vi.fn();
+    render(ALL_WORDS, vi.fn(), { onGoDone, doneBackLabel: '返回今天' });
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive .hw')).not.toBeNull());
+    key(' ', 'Space');
+    key('3');
+    await vi.waitFor(() => expect(document.querySelector('.hw')?.textContent).toBe('brisk'));
+    key(' ', 'Space');
+    key('4');
+    await vi.waitFor(() => expect(document.body.textContent).toContain('本轮已完成，复习了 2 个词'));
+    click(button(document, '返回今天'));
+    expect(onGoDone).toHaveBeenCalledTimes(1);
   });
 });

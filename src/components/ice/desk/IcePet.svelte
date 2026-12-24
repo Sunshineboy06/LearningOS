@@ -10,13 +10,17 @@
     isDeskTauriWindow,
     listenDeskPatch,
     listenDeskState,
+    listenPetHover,
     sendDeskIntent,
     setIceDeskHidden,
     setIceDeskHitRects,
+    showMainWindow,
     startDeskWindowDrag,
     type IceDeskHitRect,
     type IceDeskStateView
   } from './deskTauri';
+
+  const HINT_TEXTS = ['左键打开快捷对话', '右键打开 Learning OS'] as const;
 
   let snapshot = $state<IceDeskSnapshot | null>(null);
   let petScale = $state(1);
@@ -27,6 +31,9 @@
   let startY = 0;
   let ignoreClick = false;
   let moving = false;
+  let hintHovered = $state(false);
+  let hintIndex = $state(0);
+  let hintCursor = 0;
   let petButtonEl = $state<HTMLButtonElement | null>(null);
   let petBubbleEl = $state<HTMLButtonElement | null>(null);
   let petHideEl = $state<HTMLButtonElement | null>(null);
@@ -61,6 +68,7 @@
     const parts = ['Ice 桌宠'];
     if (bubble) parts.push(bubble);
     parts.push(snapshot?.panelOpen ? '点击收起对话窗口' : '点击打开快捷对话');
+    parts.push('右键打开主窗口');
     return parts.join('，');
   });
   let scale = $derived(
@@ -98,6 +106,7 @@
 
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    stopHint();
     dragPointer = event.pointerId;
     startX = event.clientX;
     startY = event.clientY;
@@ -129,6 +138,7 @@
   }
 
   async function openPanel() {
+    stopHint();
     if (ignoreClick) {
       ignoreClick = false;
       return;
@@ -140,9 +150,33 @@
     }
   }
 
+  async function openMainWindow(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    stopHint();
+    ignoreClick = false;
+    try {
+      await showMainWindow();
+    } catch {
+      // Main window or IPC unavailable: keep the pet quiet.
+    }
+  }
+
+  function startHint() {
+    if (hintHovered) return;
+    hintIndex = hintCursor;
+    hintCursor = hintCursor === 0 ? 1 : 0;
+    hintHovered = true;
+  }
+
+  function stopHint() {
+    hintHovered = false;
+  }
+
   async function hidePet(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    stopHint();
     try {
       const state = await setIceDeskHidden(true);
       applyState(state);
@@ -227,6 +261,17 @@
         }
         cleanups.push(offState);
 
+        const offHover = await listenPetHover((hovered) => {
+          if (!active) return;
+          if (hovered) startHint();
+          else stopHint();
+        });
+        if (!active) {
+          offHover();
+          return;
+        }
+        cleanups.push(offHover);
+
         const current = await fetchDeskSnapshot();
         if (active) acceptSnapshot(current);
         const state = await getIceDeskState();
@@ -257,15 +302,17 @@
         type="button"
         class="pet-bubble is-{bubbleTone}"
         aria-live="polite"
-        title={petLabel}
         bind:this={petBubbleEl}
         onclick={openPanel}
+        oncontextmenu={openMainWindow}
       >
         {#if bubbleTone === 'warn'}
           <span class="bubble-dot" aria-hidden="true"></span>
         {/if}
         {bubble}
       </button>
+    {:else if hintHovered}
+      <div class="pet-hint" aria-hidden="true">{HINT_TEXTS[hintIndex]}</div>
     {/if}
 
     <div class="pet-stage">
@@ -273,13 +320,15 @@
         type="button"
         class="pet-button"
         aria-label={petLabel}
-        title={petLabel}
         bind:this={petButtonEl}
+        onpointerenter={startHint}
+        onpointerleave={stopHint}
         onpointerdown={onPointerDown}
         onpointermove={onPointerMove}
         onpointerup={onPointerUp}
         onpointercancel={onPointerUp}
         onclick={openPanel}
+        oncontextmenu={openMainWindow}
       >
         <span class="pet-aura" aria-hidden="true"></span>
         <IceSprite motion={motion} width={76} height={152} class="pet-sprite" active={spriteActive} />
@@ -367,6 +416,34 @@
   .pet-bubble.is-error {
     border-color: color-mix(in srgb, var(--danger, #b42318) 36%, transparent);
     color: var(--danger, #b42318);
+  }
+
+  .pet-hint {
+    max-width: 148px;
+    padding: 5px 10px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--accent, #2f6fed) 32%, transparent);
+    background: color-mix(in srgb, var(--card, #fff) 95%, transparent);
+    color: var(--ink, #1c2430);
+    box-shadow: 0 10px 24px -14px rgba(16, 32, 54, 0.45), 0 2px 6px rgba(16, 32, 54, 0.08);
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.35;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: pet-hint-in 130ms ease-out;
+  }
+
+  @keyframes pet-hint-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   .bubble-dot {
@@ -551,7 +628,8 @@
     .pet-button,
     .pet-button :global(.pet-sprite),
     .pet-approval-dot,
-    .bubble-dot {
+    .bubble-dot,
+    .pet-hint {
       animation: none !important;
       transition: none !important;
     }

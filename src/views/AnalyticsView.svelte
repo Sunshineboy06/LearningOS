@@ -377,7 +377,332 @@
   }
 </script>
 
+{#snippet windowTabs()}
+  <div class="window-tabs" role="group" aria-label="统计时间窗口">
+    {#each WINDOWS as w (w.days)}
+      <button
+        type="button"
+        class="window-btn"
+        class:is-active={windowDays === w.days}
+        aria-pressed={windowDays === w.days}
+        onclick={() => (windowDays = w.days)}
+      >
+        {w.label}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet spacesMastery()}
+  <section class="tile-card section-card" aria-labelledby="spaces-heading">
+    <div class="card-head">
+      <div>
+        <h2 id="spaces-heading" class="card-title">各课程掌握度与薄弱点</h2>
+        <p class="card-desc">优先按薄弱知识点数量排序，点击任一课程直达知识图谱。</p>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" onclick={() => onNavigate('#/spaces')}>
+        全部课程
+      </button>
+    </div>
+
+    {#if sortedSpaces.length === 0}
+      <div class="inline-empty">
+        <p>还没有创建课程。创建课程并导入资料后，这里会自动追踪掌握度与薄弱点。</p>
+        <button type="button" class="btn btn-sm btn-primary" onclick={() => onNavigate('#/spaces')}>
+          <Icon name="plus" size={16} />前往创建课程
+        </button>
+      </div>
+    {:else}
+      <ul class="space-list">
+        {#each sortedSpaces as sp (sp.spaceId)}
+          <li class="space-item">
+            <button
+              type="button"
+              class="space-card-btn"
+              onclick={() => onOpenSpace(sp.spaceId, 'knowledge')}
+            >
+              <div class="space-row-top">
+                <span class="space-name">{sp.spaceName}</span>
+                <span class="mastery-badge tone-{masteryTone(sp.averageMastery)}">
+                  掌握度 {sp.averageMastery}%
+                </span>
+              </div>
+
+              <div class="progress-track" aria-hidden="true">
+                <div
+                  class="progress-fill tone-{masteryTone(sp.averageMastery)}"
+                  style="width: {Math.min(100, Math.max(0, sp.averageMastery))}%;"
+                ></div>
+              </div>
+
+              <div class="space-metrics">
+                <span>资料 {sp.materialsCount}</span>
+                <span>任务 {sp.tasksDone}/{sp.tasksTotal}</span>
+                <span>正确率 {sp.accuracy > 0 ? `${sp.accuracy}%` : '—'}</span>
+                <span>待复习 {sp.dueFlashcards}</span>
+                <span>未解错题 {sp.openWrongQuestions}</span>
+              </div>
+
+              {#if sp.weakPoints.length > 0}
+                <div class="weak-row">
+                  <span class="weak-prefix">薄弱点：</span>
+                  {#each sp.weakPoints as wp (wp.id)}
+                    <span class="weak-chip">{wp.name} · {wp.masteryScore}%</span>
+                  {/each}
+                </div>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet trendSection()}
+  <InView label="每日学习与正确率趋势">
+  <section class="tile-card section-card" aria-labelledby="trend-heading" data-tour="stats-trend">
+    <div class="card-head">
+      <div>
+        <h2 id="trend-heading" class="card-title">每日学习与正确率趋势</h2>
+        <p class="card-desc">
+          左轴为每日{barMetric === 'words' ? '阅读词数' : '练习 / 复习与学习活动数'}柱状图，右轴为每日提交测验的平均正确率折线（0%–100%）。
+        </p>
+      </div>
+
+      <div class="chart-toggle" role="group" aria-label="切换柱状图维度">
+        <button
+          type="button"
+          class="toggle-chip"
+          class:is-active={barMetric === 'activity'}
+          onclick={() => (barMetric = 'activity')}
+        >
+          练习 / 复习柱
+        </button>
+        <button
+          type="button"
+          class="toggle-chip"
+          class:is-active={barMetric === 'words'}
+          onclick={() => (barMetric = 'words')}
+        >
+          阅读词数柱
+        </button>
+      </div>
+    </div>
+
+    <div class="chart-legend">
+      <span class="legend-item">
+        <span class="legend-swatch swatch-bar"></span>
+        {barMetric === 'words' ? '每日阅读词数（左轴）' : '每日练习与复习活动（左轴）'}
+      </span>
+      <span class="legend-item">
+        <span class="legend-swatch swatch-line"></span>
+        每日测验正确率（右轴{hasAccuracyPoints ? '' : ' · 周期内暂无提交测验'}）
+      </span>
+    </div>
+
+    <div class="chart-wrap">
+      <svg
+        class="trend-svg"
+        viewBox="0 0 {SVG_W} {SVG_H}"
+        role="img"
+        aria-label="近 {windowDays} 天学习量与正确率双轴趋势图"
+      >
+        <!-- Horizontal gridlines & dual axis labels -->
+        {#each [0, 0.25, 0.5, 0.75, 1] as ratio (ratio)}
+          {@const y = PAD.top + PLOT_H * (1 - ratio)}
+          {@const leftVal = Math.round(maxBarVal * ratio)}
+          {@const rightVal = Math.round(100 * ratio)}
+          <line
+            x1={PAD.left}
+            y1={y}
+            x2={SVG_W - PAD.right}
+            y2={y}
+            class="grid-line"
+          />
+          <text x={PAD.left - 8} y={y + 4} text-anchor="end" class="axis-text">
+            {leftVal >= 1000 ? `${(leftVal / 1000).toFixed(1)}k` : leftVal}
+          </text>
+          <text x={SVG_W - PAD.right + 8} y={y + 4} text-anchor="start" class="axis-text axis-right">
+            {rightVal}%
+          </text>
+        {/each}
+
+        <!-- Bars -->
+        {#each chartGeometry.bars as bar (bar.date)}
+          <rect
+            x={bar.x}
+            y={bar.y}
+            width={bar.w}
+            height={bar.h}
+            rx={Math.min(4, bar.w / 2)}
+            class="trend-bar"
+            class:is-hovered={hoverIndex === bar.idx}
+          />
+        {/each}
+
+        <!-- Accuracy line & points -->
+        {#if chartGeometry.linePath}
+          <path d={chartGeometry.linePath} class="trend-line" />
+        {/if}
+        {#each chartGeometry.dots as dot (dot.date)}
+          <circle
+            cx={dot.cx}
+            cy={dot.accY}
+            r={hoverIndex === dot.idx ? 5.5 : 4}
+            class="trend-dot"
+          />
+        {/each}
+
+        <!-- X-axis date ticks -->
+        {#each chartGeometry.xTicks as tick (tick.label + tick.x)}
+          <text x={tick.x} y={SVG_H - 10} text-anchor="middle" class="axis-text">
+            {tick.label}
+          </text>
+        {/each}
+
+        <!-- Transparent interactive hit bands per day -->
+        {#each chartGeometry.bars as bar (bar.date)}
+          {@const bandW = PLOT_W / Math.max(1, chartGeometry.bars.length)}
+          <rect
+            x={bar.cx - bandW / 2}
+            y={PAD.top}
+            width={bandW}
+            height={PLOT_H}
+            fill="transparent"
+            role="presentation"
+            onmouseenter={() => (hoverIndex = bar.idx)}
+            onmouseleave={() => {
+              if (hoverIndex === bar.idx) hoverIndex = null;
+            }}
+          />
+        {/each}
+      </svg>
+    </div>
+
+    <div class="chart-tooltip-bar" aria-live="polite">
+      {#if hoveredPoint}
+        <span><strong>{hoveredPoint.date}</strong></span>
+        <span>阅读 {hoveredPoint.wordsRead.toLocaleString()} 词</span>
+        <span>复习 {hoveredPoint.reviewsCompleted} 次 · 活动 {hoveredPoint.eventsCount} 次</span>
+        <span>时长 {hoveredPoint.studyMinutes} 分钟</span>
+        <span>
+          正确率：{hoveredPoint.accuracy !== null
+            ? `${hoveredPoint.accuracy}%（${hoveredPoint.examCount} 场）`
+            : '当日无测验'}
+        </span>
+      {:else}
+        <span class="muted-text">将鼠标移到趋势图任意日期柱上，查看当日阅读词数、复习次数与测验正确率明细。</span>
+      {/if}
+    </div>
+  </section>
+  </InView>
+{/snippet}
+
+{#snippet reportSection()}
+  <InView label="一键生成学习周报">
+  <section class="tile-card section-card report-card" aria-labelledby="report-heading" data-tour="stats-report">
+    <div class="card-head">
+      <div>
+        <h2 id="report-heading" class="card-title">一键生成学习周报</h2>
+        <p class="card-desc">
+          基于近 {windowDays} 天真实学习记录生成结构化总结，支持纯本地规则或 AI 深度润色。
+        </p>
+      </div>
+    </div>
+
+    <div class="report-controls">
+      <div class="report-field">
+        <label class="field-label" for="report-space-select">统计范围</label>
+        <select id="report-space-select" class="field-select compact-select" bind:value={reportSpaceId}>
+          <option value="">全课程汇总</option>
+          {#each overview?.bySpace ?? [] as sp (sp.spaceId)}
+            <option value={sp.spaceId}>{sp.spaceName}</option>
+          {/each}
+        </select>
+      </div>
+
+      <div class="report-mode-group" role="group" aria-label="周报生成方式">
+        <button
+          type="button"
+          class="toggle-chip"
+          class:is-active={!reportUseAi}
+          onclick={() => (reportUseAi = false)}
+        >
+          本地规则周报
+        </button>
+        <button
+          type="button"
+          class="toggle-chip"
+          class:is-active={reportUseAi}
+          onclick={() => (reportUseAi = true)}
+        >
+          <Icon name="sparkles" size={13} />
+          <span>AI 深度总结</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={reportLoading}
+        onclick={() => void handleGenerateReport()}
+      >
+        <Icon name="sparkles" size={15} />
+        <span>{reportLoading ? '正在生成周报…' : '一键生成周报'}</span>
+      </button>
+    </div>
+
+    {#if reportUseAi && !hasAi}
+      <div class="alert report-hint-bar">
+        <span>还没配好 AI。可以用账号登录，也可以自己填 API Key；直接生成时会自动降级为本地规则周报。</span>
+        <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
+          去设置
+        </button>
+      </div>
+    {/if}
+
+    {#if reportError}
+      <div class="alert alert-error" role="alert">{reportError}</div>
+    {/if}
+
+    {#if reportFallbackNotice}
+      <div class="alert report-fallback" role="status">
+        <span>{reportFallbackNotice}</span>
+        {#if !hasAi}
+          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
+            去设置
+          </button>
+        {/if}
+      </div>
+    {/if}
+
+    {#if report}
+      <div class="report-output">
+        <div class="report-output-bar">
+          <div class="report-badges">
+            <span class="source-pill" class:is-ai={report.source === 'ai'}>
+              {report.source === 'ai' ? 'AI 深度润色' : '本地规则生成'}
+            </span>
+            <span class="period-text">{report.weekStart} 至 {report.weekEnd}</span>
+          </div>
+          <button type="button" class="btn btn-sm" onclick={() => void copyReportMarkdown()}>
+            <Icon name={reportCopied ? 'check' : 'copy'} size={14} />
+            <span>{reportCopied ? '已复制 Markdown' : '复制周报'}</span>
+          </button>
+        </div>
+
+        <div class="report-body">
+          <SafeMarkdown source={report.summaryText} />
+        </div>
+      </div>
+    {/if}
+  </section>
+  </InView>
+{/snippet}
+
 <div class="page" class:is-embedded={embedded}>
+  {#if part !== 'growth'}
   <header class="page-head" data-tour="stats-kpi">
     {#if !embedded}
       <div class="head-main">
@@ -386,27 +711,13 @@
           汇总各课程掌握度、每日学习趋势、错题分布与本地 AI 用量成本，一键生成学习周报。
         </p>
       </div>
-    {:else if part === 'growth'}
-      <h2 class="embedded-title">学习数据</h2>
     {:else}
       <!-- part="ai": the card below carries the heading; only the window picker sits above it. -->
       <span class="embedded-title is-label">统计范围</span>
     {/if}
 
     <div class="head-controls">
-      <div class="window-tabs" role="group" aria-label="统计时间窗口">
-        {#each WINDOWS as w (w.days)}
-          <button
-            type="button"
-            class="window-btn"
-            class:is-active={windowDays === w.days}
-            aria-pressed={windowDays === w.days}
-            onclick={() => (windowDays = w.days)}
-          >
-            {w.label}
-          </button>
-        {/each}
-      </div>
+      {@render windowTabs()}
       {#if !embedded}
         <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/timeline')}><Icon name="footprints" size={16} />
           学习足迹
@@ -414,6 +725,7 @@
       {/if}
     </div>
   </header>
+  {/if}
 
   {#if errorMsg}
     <div class="alert alert-error block-gap" role="alert">{errorMsg}</div>
@@ -489,212 +801,24 @@
     </section>
     {/if}
 
-    {#if showGrowth}
-    <!-- Dual-axis SVG trend chart -->
-    <InView label="每日学习与正确率趋势">
-    <section class="tile-card section-card" aria-labelledby="trend-heading" data-tour="stats-trend">
-      <div class="card-head">
-        <div>
-          <h2 id="trend-heading" class="card-title">每日学习与正确率趋势</h2>
-          <p class="card-desc">
-            左轴为每日{barMetric === 'words' ? '阅读词数' : '练习 / 复习与学习活动数'}柱状图，右轴为每日提交测验的平均正确率折线（0%–100%）。
-          </p>
+    {#if part === 'growth'}
+      {@render spacesMastery()}
+      <details class="more-data tile-card" data-tour="stats-more">
+        <summary>
+          <span class="more-data-title">更多数据</span>
+          <span class="more-data-hint">学习趋势、学习周报 · 近 {windowDays} 天</span>
+        </summary>
+        <div class="more-data-body">
+          <div class="more-data-controls">{@render windowTabs()}</div>
+          {@render trendSection()}
+          {@render reportSection()}
         </div>
-
-        <div class="chart-toggle" role="group" aria-label="切换柱状图维度">
-          <button
-            type="button"
-            class="toggle-chip"
-            class:is-active={barMetric === 'activity'}
-            onclick={() => (barMetric = 'activity')}
-          >
-            练习 / 复习柱
-          </button>
-          <button
-            type="button"
-            class="toggle-chip"
-            class:is-active={barMetric === 'words'}
-            onclick={() => (barMetric = 'words')}
-          >
-            阅读词数柱
-          </button>
-        </div>
-      </div>
-
-      <div class="chart-legend">
-        <span class="legend-item">
-          <span class="legend-swatch swatch-bar"></span>
-          {barMetric === 'words' ? '每日阅读词数（左轴）' : '每日练习与复习活动（左轴）'}
-        </span>
-        <span class="legend-item">
-          <span class="legend-swatch swatch-line"></span>
-          每日测验正确率（右轴{hasAccuracyPoints ? '' : ' · 周期内暂无提交测验'}）
-        </span>
-      </div>
-
-      <div class="chart-wrap">
-        <svg
-          class="trend-svg"
-          viewBox="0 0 {SVG_W} {SVG_H}"
-          role="img"
-          aria-label="近 {windowDays} 天学习量与正确率双轴趋势图"
-        >
-          <!-- Horizontal gridlines & dual axis labels -->
-          {#each [0, 0.25, 0.5, 0.75, 1] as ratio (ratio)}
-            {@const y = PAD.top + PLOT_H * (1 - ratio)}
-            {@const leftVal = Math.round(maxBarVal * ratio)}
-            {@const rightVal = Math.round(100 * ratio)}
-            <line
-              x1={PAD.left}
-              y1={y}
-              x2={SVG_W - PAD.right}
-              y2={y}
-              class="grid-line"
-            />
-            <text x={PAD.left - 8} y={y + 4} text-anchor="end" class="axis-text">
-              {leftVal >= 1000 ? `${(leftVal / 1000).toFixed(1)}k` : leftVal}
-            </text>
-            <text x={SVG_W - PAD.right + 8} y={y + 4} text-anchor="start" class="axis-text axis-right">
-              {rightVal}%
-            </text>
-          {/each}
-
-          <!-- Bars -->
-          {#each chartGeometry.bars as bar (bar.date)}
-            <rect
-              x={bar.x}
-              y={bar.y}
-              width={bar.w}
-              height={bar.h}
-              rx={Math.min(4, bar.w / 2)}
-              class="trend-bar"
-              class:is-hovered={hoverIndex === bar.idx}
-            />
-          {/each}
-
-          <!-- Accuracy line & points -->
-          {#if chartGeometry.linePath}
-            <path d={chartGeometry.linePath} class="trend-line" />
-          {/if}
-          {#each chartGeometry.dots as dot (dot.date)}
-            <circle
-              cx={dot.cx}
-              cy={dot.accY}
-              r={hoverIndex === dot.idx ? 5.5 : 4}
-              class="trend-dot"
-            />
-          {/each}
-
-          <!-- X-axis date ticks -->
-          {#each chartGeometry.xTicks as tick (tick.label + tick.x)}
-            <text x={tick.x} y={SVG_H - 10} text-anchor="middle" class="axis-text">
-              {tick.label}
-            </text>
-          {/each}
-
-          <!-- Transparent interactive hit bands per day -->
-          {#each chartGeometry.bars as bar (bar.date)}
-            {@const bandW = PLOT_W / Math.max(1, chartGeometry.bars.length)}
-            <rect
-              x={bar.cx - bandW / 2}
-              y={PAD.top}
-              width={bandW}
-              height={PLOT_H}
-              fill="transparent"
-              role="presentation"
-              onmouseenter={() => (hoverIndex = bar.idx)}
-              onmouseleave={() => {
-                if (hoverIndex === bar.idx) hoverIndex = null;
-              }}
-            />
-          {/each}
-        </svg>
-      </div>
-
-      <div class="chart-tooltip-bar" aria-live="polite">
-        {#if hoveredPoint}
-          <span><strong>{hoveredPoint.date}</strong></span>
-          <span>阅读 {hoveredPoint.wordsRead.toLocaleString()} 词</span>
-          <span>复习 {hoveredPoint.reviewsCompleted} 次 · 活动 {hoveredPoint.eventsCount} 次</span>
-          <span>时长 {hoveredPoint.studyMinutes} 分钟</span>
-          <span>
-            正确率：{hoveredPoint.accuracy !== null
-              ? `${hoveredPoint.accuracy}%（${hoveredPoint.examCount} 场）`
-              : '当日无测验'}
-          </span>
-        {:else}
-          <span class="muted-text">将鼠标移到趋势图任意日期柱上，查看当日阅读词数、复习次数与测验正确率明细。</span>
-        {/if}
-      </div>
-    </section>
-    </InView>
-
+      </details>
+    {:else if showGrowth}
     <!-- Two-column middle row: Spaces mastery & Wrong question distribution -->
     <div class="two-col" class:is-single={part !== 'all'}>
       <!-- Spaces mastery & weak points -->
-      <section class="tile-card section-card" aria-labelledby="spaces-heading">
-        <div class="card-head">
-          <div>
-            <h2 id="spaces-heading" class="card-title">各课程掌握度与薄弱点</h2>
-            <p class="card-desc">优先按薄弱知识点数量排序，点击任一课程直达知识图谱。</p>
-          </div>
-          <button type="button" class="btn btn-sm btn-ghost" onclick={() => onNavigate('#/spaces')}>
-            全部课程
-          </button>
-        </div>
-
-        {#if sortedSpaces.length === 0}
-          <div class="inline-empty">
-            <p>还没有创建课程。创建课程并导入资料后，这里会自动追踪掌握度与薄弱点。</p>
-            <button type="button" class="btn btn-sm btn-primary" onclick={() => onNavigate('#/spaces')}>
-              <Icon name="plus" size={16} />前往创建课程
-            </button>
-          </div>
-        {:else}
-          <ul class="space-list">
-            {#each sortedSpaces as sp (sp.spaceId)}
-              <li class="space-item">
-                <button
-                  type="button"
-                  class="space-card-btn"
-                  onclick={() => onOpenSpace(sp.spaceId, 'knowledge')}
-                >
-                  <div class="space-row-top">
-                    <span class="space-name">{sp.spaceName}</span>
-                    <span class="mastery-badge tone-{masteryTone(sp.averageMastery)}">
-                      掌握度 {sp.averageMastery}%
-                    </span>
-                  </div>
-
-                  <div class="progress-track" aria-hidden="true">
-                    <div
-                      class="progress-fill tone-{masteryTone(sp.averageMastery)}"
-                      style="width: {Math.min(100, Math.max(0, sp.averageMastery))}%;"
-                    ></div>
-                  </div>
-
-                  <div class="space-metrics">
-                    <span>资料 {sp.materialsCount}</span>
-                    <span>任务 {sp.tasksDone}/{sp.tasksTotal}</span>
-                    <span>正确率 {sp.accuracy > 0 ? `${sp.accuracy}%` : '—'}</span>
-                    <span>待复习 {sp.dueFlashcards}</span>
-                    <span>未解错题 {sp.openWrongQuestions}</span>
-                  </div>
-
-                  {#if sp.weakPoints.length > 0}
-                    <div class="weak-row">
-                      <span class="weak-prefix">薄弱点：</span>
-                      {#each sp.weakPoints as wp (wp.id)}
-                        <span class="weak-chip">{wp.name} · {wp.masteryScore}%</span>
-                      {/each}
-                    </div>
-                  {/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
+      {@render spacesMastery()}
 
       {#if part === 'all'}
       <!-- Wrong question distribution -->
@@ -897,108 +1021,7 @@
     </section>
     {/if}
 
-    {#if showGrowth}
-    <!-- One-click Weekly Report generator -->
-    <InView label="一键生成学习周报">
-    <section class="tile-card section-card report-card" aria-labelledby="report-heading" data-tour="stats-report">
-      <div class="card-head">
-        <div>
-          <h2 id="report-heading" class="card-title">一键生成学习周报</h2>
-          <p class="card-desc">
-            基于近 {windowDays} 天真实学习记录生成结构化总结，支持纯本地规则或 AI 深度润色。
-          </p>
-        </div>
-      </div>
-
-      <div class="report-controls">
-        <div class="report-field">
-          <label class="field-label" for="report-space-select">统计范围</label>
-          <select id="report-space-select" class="field-select compact-select" bind:value={reportSpaceId}>
-            <option value="">全课程汇总</option>
-            {#each overview.bySpace as sp (sp.spaceId)}
-              <option value={sp.spaceId}>{sp.spaceName}</option>
-            {/each}
-          </select>
-        </div>
-
-        <div class="report-mode-group" role="group" aria-label="周报生成方式">
-          <button
-            type="button"
-            class="toggle-chip"
-            class:is-active={!reportUseAi}
-            onclick={() => (reportUseAi = false)}
-          >
-            本地规则周报
-          </button>
-          <button
-            type="button"
-            class="toggle-chip"
-            class:is-active={reportUseAi}
-            onclick={() => (reportUseAi = true)}
-          >
-            <Icon name="sparkles" size={13} />
-            <span>AI 深度总结</span>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="btn btn-primary"
-          disabled={reportLoading}
-          onclick={() => void handleGenerateReport()}
-        >
-          <Icon name="sparkles" size={15} />
-          <span>{reportLoading ? '正在生成周报…' : '一键生成周报'}</span>
-        </button>
-      </div>
-
-      {#if reportUseAi && !hasAi}
-        <div class="alert report-hint-bar">
-          <span>还没配好 AI。可以用账号登录，也可以自己填 API Key；直接生成时会自动降级为本地规则周报。</span>
-          <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
-            去设置
-          </button>
-        </div>
-      {/if}
-
-      {#if reportError}
-        <div class="alert alert-error" role="alert">{reportError}</div>
-      {/if}
-
-      {#if reportFallbackNotice}
-        <div class="alert report-fallback" role="status">
-          <span>{reportFallbackNotice}</span>
-          {#if !hasAi}
-            <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/settings?tab=ai')}><Icon name="settings" size={16} />
-              去设置
-            </button>
-          {/if}
-        </div>
-      {/if}
-
-      {#if report}
-        <div class="report-output">
-          <div class="report-output-bar">
-            <div class="report-badges">
-              <span class="source-pill" class:is-ai={report.source === 'ai'}>
-                {report.source === 'ai' ? 'AI 深度润色' : '本地规则生成'}
-              </span>
-              <span class="period-text">{report.weekStart} 至 {report.weekEnd}</span>
-            </div>
-            <button type="button" class="btn btn-sm" onclick={() => void copyReportMarkdown()}>
-              <Icon name={reportCopied ? 'check' : 'copy'} size={14} />
-              <span>{reportCopied ? '已复制 Markdown' : '复制周报'}</span>
-            </button>
-          </div>
-
-          <div class="report-body">
-            <SafeMarkdown source={report.summaryText} />
-          </div>
-        </div>
-      {/if}
-    </section>
-    </InView>
-    {/if}
+    {@render reportSection()}
   {/if}
 </div>
 
@@ -1022,6 +1045,61 @@
 
   .page.is-embedded .page-head {
     align-items: center;
+  }
+
+  .more-data {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .more-data > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .more-data > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .more-data > summary:focus-visible {
+    outline: 2px solid var(--green-700);
+    outline-offset: -2px;
+  }
+
+  .more-data[open] > summary {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .more-data-title {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .more-data-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .more-data-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 18px 18px;
+  }
+
+  .more-data-body .section-card {
+    box-shadow: none;
+  }
+
+  .more-data-controls {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .embedded-title {

@@ -1,4 +1,4 @@
-import type { IceCapability, IceMode, IceToolError, IceUiEffect } from '../types';
+import type { IceCapability, IceMode, IcePageContext, IceToolError, IceUiEffect } from '../types';
 import { ICE_ROUTE_TARGETS } from './context';
 import { ICE_CAPABILITY_NAMES } from './names';
 
@@ -15,10 +15,14 @@ const fields: Record<string, Field> = {
   manager: { type: 'string', enum: ['npm', 'pip'] },
   resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] },
   sort: { type: 'string', enum: ['name', 'mtime', 'size'] },
-  order: { type: 'string', enum: ['asc', 'desc'] }
+  order: { type: 'string', enum: ['asc', 'desc'] },
+  rating: { type: 'integer', enum: ['1', '2', '3', '4'] },
+  goals: { type: 'array', items: { type: 'string' } },
+  types: { type: 'array', items: { type: 'string' } },
+  entityType: { type: 'string', enum: ['article', 'space', 'flashcard', 'knowledge_point', 'study_task', 'question', 'wrong_question', 'exam', 'memory', 'lesson', 'note', 'exam_plan'] }
 };
-for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty']) fields[k] = { type: 'integer' };
-for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive']) fields[k] = { type: 'boolean' };
+for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty', 'delayMinutes']) fields[k] = { type: 'integer' };
+for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
   const properties: Record<string, Field> = {};
@@ -37,6 +41,8 @@ function register(name: Name, title: string, signature = '', write = false, effe
     if (key === 'category' && name.startsWith('courses.')) properties[key] = { type: 'string', enum: ['general', 'math', 'science', 'language', 'programming', 'custom'] };
     if (key === 'status' && name.startsWith('plan.')) properties[key] = { type: 'string', enum: ['todo', 'doing', 'done', 'skipped'] };
     if (key === 'status' && name.startsWith('lessons.')) properties[key] = { type: 'string', enum: ['live', 'pending', 'organized'] };
+    if (key === 'action' && name === 'browser.navigate') properties[key] = { type: 'string', enum: ['back', 'forward', 'reload'] };
+    if (key === 'direction' && name === 'browser.scroll') properties[key] = { type: 'string', enum: ['up', 'down', 'top', 'bottom'] };
   }
   catalog.set(name, {
     name, title, description: title, group: name.split('.')[0] as IceCapability['group'],
@@ -46,7 +52,7 @@ function register(name: Name, title: string, signature = '', write = false, effe
 register('ice.current_context', '读取当前页面与选区');
 register('ice.current_input', '读取本轮用户输入');
 register('ice.list_capabilities', '列出可用能力名称（只列名称，不加载工具）');
-register('ice.search_capabilities', '按关键词查找并加载能力（加载后同一轮即可直接调用）', 'query');
+register('ice.search_capabilities', '按关键词查找并加载能力（用 1-3 个短关键词，如 任务、错题、词书、回收站；加载后同一轮即可直接调用）', 'query');
 register('ice.list_skills', '列出内置文档技能（讲义/复习提纲/试卷/报告/通用文档），用于生成文档前选择骨架');
 register('ice.read_skill', '读取指定文档技能的内容骨架、格式与版式要求、模板和自检清单', 'id');
 const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?' };
@@ -71,11 +77,11 @@ register('courses.create', '创建课程', 'name category? description?', true);
 register('courses.update', '修改课程名称、分类、简介或收藏', 'spaceId name? category? description? isFavorite?', true);
 register('courses.delete', '删除课程（移入回收站）', 'spaceId', true);
 register('courses.restore', '恢复回收站中的课程', 'spaceId', true);
-register('courses.get_overview', '课程概览', 'spaceId');
-register('courses.list_lessons', '课程课堂列表', 'spaceId');
-register('courses.list_materials', '列出课程资料（含标题、类型、页数、是否可读）', 'spaceId');
+register('courses.get_overview', '课程概览', 'spaceId? courseName?');
+register('courses.list_lessons', '课程课堂列表', 'spaceId? courseName?');
+register('courses.list_materials', '列出课程资料（含标题、类型、页数、是否可读）', 'spaceId? courseName?');
 register('courses.resolve', '按课程名称查找课程 id，用于把资料/笔记/错题放进指定课程', 'name');
-register('lessons.create', '创建课堂', 'spaceId title? date?', true);
+register('lessons.create', '创建课堂', 'spaceId? courseName? title? date?', true);
 register('lessons.update', '修改课堂标题、日期、状态、笔记或草稿', 'lessonId title? date? status? notesMarkdown? draftMarkdown?', true);
 register('lessons.confirm_notes', '确认并保存课堂笔记', 'lessonId markdown', true);
 register('lessons.delete', '删除课堂', 'lessonId', true);
@@ -101,9 +107,9 @@ register('knowledge.create_point', '在课程知识图谱中新建知识点', 's
 register('knowledge.update_point', '修改课程知识点的名称或说明', 'pointId name? description? spaceId? courseName?', true);
 register('notes.update', '更新知识库笔记内容（未传 spaceId 时直接按 noteId 更新；覆盖已有正文需 overwrite: true，旧版本会保留供撤销）', 'noteId markdown spaceId? title? overwrite?', true);
 register('notes.delete', '删除知识库笔记（移入回收站）', 'noteId spaceId?', true);
-register('review.get_due', '到期闪卡', 'spaceId');
-register('review.list_flashcards', '课程闪卡', 'spaceId');
-register('review.create_flashcard', '创建闪卡', 'spaceId front back', true);
+register('review.get_due', '到期闪卡（不传 spaceId 时列出全部可用课程）', 'spaceId?');
+register('review.list_flashcards', '课程闪卡（不传 spaceId 时列出全部可用课程）', 'spaceId?');
+register('review.create_flashcard', '创建闪卡', 'spaceId? courseName? front back', true);
 register('review.update_flashcard', '修改闪卡正面或背面', 'flashcardId front? back?', true);
 register('review.delete_flashcard', '删除闪卡', 'flashcardId', true);
 register('exam.list_plans', '列出考试');
@@ -114,10 +120,10 @@ register('exam.create_plan', '创建考试并打开，日期 YYYY-MM-DD', 'title
 register('exam.update_plan', '更新考试标题、日期、范围或类型', 'examPlanId title? date? spaceIds? kind?', true);
 register('exam.delete_plan', '删除考试计划（移入回收站）', 'examPlanId', true);
 register('exam.delete_sheet', '删除考试的某个考点梳理或试卷版本', 'examPlanId sheetId', true);
-register('plan.list_tasks', '列出学习任务', 'spaceId');
-register('plan.create_task', '创建学习任务', 'spaceId title dueDate?', true);
-register('plan.update_task', '修改学习任务标题、截止日期或状态', 'spaceId taskId title? dueDate? status?', true);
-register('plan.cancel_task', '取消学习任务', 'spaceId taskId', true);
+register('plan.list_tasks', '列出学习任务（不传 spaceId 时列出全部可用课程）', 'spaceId?');
+register('plan.create_task', '创建学习任务', 'spaceId? courseName? title dueDate?', true);
+register('plan.update_task', '修改学习任务标题、截止日期或状态', 'spaceId? taskId title? dueDate? status?', true);
+register('plan.cancel_task', '取消学习任务', 'spaceId? taskId', true);
 register('english.handoff_to_coach', '创建英语精读会话并打开', 'title text', true, ['navigate']);
 register('english.list_coach_sessions', '英语会话目录');
 register('library.import', '把正文保存到应用资料库/课程资料；Markdown 自动按渲染资料保存', 'title text spaceId? courseName?', true);
@@ -130,6 +136,15 @@ register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
 register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
 register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频（统一持久化窗口，保留登录数据）；用户要求用内置浏览器打开链接、网站或看视频时调用', 'url title?', false, [], '浏览器打开回执');
+register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', true, [], '当前页面快照');
+register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置）', 'ref', false, [], '点击回执');
+register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read）', 'ref text', false, [], '填写回执');
+register('browser.navigate', '在内置学习浏览器中打开新网址，或执行后退/前进/刷新（打开新网址用 url，后退等用 action）', 'url? action?', false, [], '浏览回执');
+register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', true, [], '查找结果');
+register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', false, [], '滚动位置');
+register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（适合不需要界面点击或文件授权确认的查询、整理、写入笔记等；完成后写入通知中心，可用 background.list 查看结果）', 'title? prompt runAt? delayMinutes?', true, [], '后台任务记录');
+register('background.list', '列出已安排或已完成的 Ice 后台任务及结果摘要', '', true, [], '后台任务列表');
+register('background.cancel', '取消尚未执行或正在执行的后台任务', 'id', true, [], '后台任务记录');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
 register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true);
@@ -166,6 +181,24 @@ register('memory.update', '编辑记忆', 'memoryId content spaceId?', true);
 register('memory.forget', '遗忘记忆', 'memoryId spaceId?', true);
 register('memory.consolidate', '整理本地记忆候选', '', true);
 register('memory.resolve_conflict', '解决记忆冲突', 'conflictId resolution content?', true);
+register('knowledge.list_points', '列出课程知识点与掌握度（不传 spaceId 时列出全部可用课程）', 'spaceId? courseName?');
+register('knowledge.delete_point', '删除课程知识点（移入回收站可恢复）', 'spaceId? courseName? pointId', true);
+register('vocab.list_books', '列出词书和我的词书进度（含词书 id、是否已加入、当前词书、已掌握数与进度）');
+register('vocab.today', '读取当前词书今日要学的新词、已学数量与待复习数量');
+register('vocab.add_book', '把词书加入我的词书', 'bookId', true);
+register('vocab.remove_book', '从我的词书移除词书', 'bookId', true);
+register('vocab.set_active_book', '切换当前学习的词书', 'bookId', true);
+register('vocab.set_daily_new', '设置每日新词数量（1-200）', 'count', true);
+register('vocab.set_goals', '设置词汇学习目标（cet4/cet6/kaoyan/ielts/toefl）', 'goals', true);
+register('vocab.learn_word', '记录一个单词的学习结果（rating：1 忘记 / 2 模糊 / 3 认识 / 4 熟练）', 'word rating', true);
+register('vocab.set_memorized', '标记或取消单词为已掌握', 'word memorized', true);
+register('trash.list', '查看回收站项目（不传 entityType 时一次返回全部类型，不要逐类重复查询）', 'entityType?');
+register('trash.restore', '从回收站恢复误删的项目', 'id', true);
+register('search.global', '在全部本地数据中全局搜索（课程、资料、页面、笔记、闪卡、单词、任务、错题、记忆、课堂、提问等），返回标题、片段与页面路由', 'query spaceId? types? limit?');
+register('stats.summary', '读取学习统计概览（今日阅读词数、目标、连续天数、本周阅读、待复习与收藏单词数）');
+register('notifications.list', '列出通知中心消息（可只看未读）', 'unreadOnly? limit?');
+register('notifications.mark_read', '把通知标为已读（不传 id 则全部已读）', 'id?', true);
+register('settings.set_memory_enabled', '开启或关闭长期记忆总开关', 'enabled', true);
 
 register('coach.read_material_range', '读取材料区间', 'startBlock endBlock');
 register('coach.read_draft_range', '读取草稿区间', 'startParagraph? endParagraph?');
@@ -189,39 +222,184 @@ export function getIceToolSchemas(mode: IceMode = 'ice') {
 }
 const DEFAULT_ICE_CAPABILITY_NAMES = [
   'ice.current_context', 'ice.current_input', 'ice.list_capabilities', 'ice.search_capabilities', 'ice.list_skills', 'ice.read_skill',
-  'files.list', 'files.read', 'files.read_many', 'files.stat', 'files.search', 'files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf',
-  'library.list_articles', 'library.open_article', 'library.read_article', 'library.search_articles', 'library.save_markdown', 'library.search_books', 'library.open_in_browser', 'library.open_browser',
-  'notes.search', 'notes.get', 'notes.create', 'notes.update', 'notes.append',
-  'study.save', 'study.undo', 'wrongs.add', 'exam.save_outline', 'deps.install',
-  'nav.open_today', 'nav.open_space', 'nav.open_lesson', 'nav.open_article', 'nav.open_exam', 'nav.open_review'
+  'library.list_articles', 'library.open_article', 'library.read_article', 'library.search_articles',
+  'notes.search', 'notes.get',
+  'files.list', 'files.read', 'files.search'
 ] as const;
+
+/**
+ * Local keyword rules that preload capability groups for a turn, so the model can call them
+ * directly instead of spending an extra round on ice.search_capabilities. Unmatched requests
+ * still reach the full catalog through ice.search_capabilities.
+ */
+const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly string[]; names?: readonly string[] }> = [
+  { pattern: /闪卡|卡片|记忆卡|抽认卡|背诵卡|制卡/, groups: ['review'] },
+  { pattern: /复习|到期/, groups: ['review'], names: ['nav.open_review'] },
+  { pattern: /错题|做错|错题本|掌握/, groups: ['wrongs'] },
+  { pattern: /考试|考点|模拟考|模拟题|真题|期末|期中|测验|冲刺|备考|押题|考纲|刷题|试卷/, groups: ['exam'] },
+  { pattern: /任务|计划|待办|日程|截止|打卡/, groups: ['plan'] },
+  { pattern: /课程|学期|科目|新建课|建课|选课/, groups: ['courses'] },
+  { pattern: /课堂|课次|上课|板书|听课/, groups: ['lessons'] },
+  { pattern: /单词|查词|词典|释义|音标|词义|词书|词汇/, groups: ['dictionary'] },
+  { pattern: /英语|口语|听力|写作|作文|批改|发音|跟读|陪练|翻译|表达库/, groups: ['english'] },
+  { pattern: /记忆|记住|忘记|遗忘|偏好/, groups: ['memory'] },
+  { pattern: /足迹|提问记录|我问过|之前问|历史问题|问题库/, groups: ['footprints'] },
+  { pattern: /知识点|知识图谱|薄弱点|掌握度/, groups: ['knowledge'] },
+  { pattern: /推送|每日|周刊|外刊|资讯|书架|订阅/, groups: ['bookshelf'] },
+  { pattern: /设置|配置|主题|服务商|账号|登录|版本|升级|api|key/, groups: ['settings'] },
+  { pattern: /打开|进入|跳到|跳转|前往|切到|切换到|回到|导航|定位到|页面|界面|首页/, groups: ['nav'] },
+  { pattern: /高亮|滚动|点击|勾选|聚焦/, groups: ['ui'] },
+  { pattern: /安装|依赖|npm|pip/, groups: ['deps'] },
+  { pattern: /资料|文章|文献|阅读|导入|资料库|教材|电子书|找书|搜书|zlib|zlibrary/, groups: ['library'] },
+  { pattern: /浏览器|网页|网址|链接|网站|视频/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll'] },
+  { pattern: /后台任务|定时任务|后台执行|稍后执行|到点|预约任务|定时执行|过.{1,4}(?:分钟|小时)|每天.{0,8}(?:帮|执行|整理|提醒)/, groups: ['background'] },
+  { pattern: /笔记|知识库/, groups: ['notes'] },
+  { pattern: /保存|存到|存入|记下来|记到|收进|归档|帮我记|写入|收藏/, names: ['study.save', 'study.undo', 'notes.create', 'notes.append', 'notes.update', 'library.save_markdown', 'files.write'] },
+  { pattern: /文件|工作区|pdf|导出|讲义|文档|报告|手册|提纲|排版|重排|乱码|markdown|html|模板/, names: ['files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf', 'files.stat', 'files.read_many', 'library.save_markdown', 'notes.create', 'notes.append'] },
+  { pattern: /背单词|词书|词汇书|每日新词|生词|记单词|学单词|背词|词汇量|单词书|单词计划|学习单词|单词学习/, groups: ['vocab', 'dictionary'] },
+  { pattern: /回收站|误删|恢复删除|还原删除/, groups: ['trash'] },
+  { pattern: /全局搜索|搜索所有|搜一下|找一下|全库搜索|全局查找|搜遍|全部数据/, groups: ['search'] },
+  { pattern: /通知|消息中心|未读消息|提醒消息/, groups: ['notifications'] },
+  { pattern: /学习统计|数据统计|学了多少|坚持了几天|连续天数|打卡记录|阅读统计|学习情况|学习概览|数据概览|学习进度/, groups: ['stats'] },
+  { pattern: /今天(?:的|有|要|还|任务|安排|计划|学|复习|待办)|今日(?:任务|安排|计划|学习|复习|待办|概览)/, names: ['nav.open_today', 'stats.summary', 'plan.list_tasks', 'review.get_due', 'notifications.list'] },
+  { pattern: /开关|按钮|输入框|下拉|勾选|选项|滑块|弹窗|菜单|标签页|页签|点一下|点击|填写|滚动|高亮|聚焦/, groups: ['ui'] }
+];
+
+export function autoEnableCapabilityNames(text: string, mode: IceMode = 'ice'): string[] {
+  if (mode !== 'ice' || !text) return [];
+  const input = text.toLowerCase();
+  const picked = new Set<string>();
+  for (const rule of AUTO_ENABLE_RULES) {
+    if (!rule.pattern.test(input)) continue;
+    for (const group of rule.groups ?? []) {
+      for (const cap of catalog.values()) {
+        if ((cap.group as string) === group && cap.group !== 'coach') picked.add(cap.name);
+      }
+    }
+    for (const name of rule.names ?? []) {
+      const cap = catalog.get(name);
+      if (cap && cap.group !== 'coach') picked.add(name);
+    }
+  }
+  return [...picked];
+}
+
 export function defaultIceCapabilityNames(mode: IceMode = 'ice'): string[] {
   if (mode === 'coach') return [...catalog.values()].filter(c => c.group === 'coach').map(c => c.name);
   return [...DEFAULT_ICE_CAPABILITY_NAMES];
 }
+
+const GROUP_KEYWORDS: Record<string, readonly string[]> = {
+  review: ['闪卡', '卡片', '抽认卡', '记忆卡', '制卡', '背诵卡', '复习', '到期'],
+  wrongs: ['错题', '错题本', '做错', '错题练习'],
+  exam: ['考试', '考点', '模拟考', '模拟题', '真题', '期末', '期中', '测验', '冲刺', '备考', '押题', '考纲', '刷题', '试卷'],
+  plan: ['任务', '计划', '待办', '日程', '截止', '打卡', '安排', '日历'],
+  courses: ['课程', '学期', '科目', '建课', '选课', '新建课'],
+  lessons: ['课堂', '课次', '上课', '板书', '听课'],
+  notes: ['笔记', '知识库'],
+  knowledge: ['知识点', '知识图谱', '薄弱点', '掌握度'],
+  vocab: ['背单词', '词书', '词汇书', '每日新词', '生词', '词汇量', '单词书', '记单词', '学单词', '背词', '词表', '已背', '学习单词', '单词计划'],
+  dictionary: ['查词', '词典', '释义', '音标', '词义', '查单词'],
+  english: ['英语', '口语', '听力', '写作', '作文', '批改', '发音', '跟读', '陪练', '表达库'],
+  memory: ['记忆', '记住', '忘记', '遗忘', '偏好'],
+  footprints: ['足迹', '提问记录', '我问过', '之前问', '历史问题', '问题库'],
+  bookshelf: ['推送', '每日', '周刊', '外刊', '资讯', '书架', '订阅'],
+  settings: ['设置', '配置', '主题', '服务商', '账号', '登录', '版本', '升级', '记忆开关'],
+  library: ['资料', '文章', '文献', '阅读', '导入', '资料库', '教材', '电子书', '找书', '搜书', 'zlib', 'zlibrary', '网页', '网址', '链接', '网站', '视频', '浏览器'],
+  browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频'],
+  background: ['后台任务', '定时任务', '定时', '后台', '稍后', '到点', '预约'],
+  files: ['文件', '工作区', 'pdf', '导出', '讲义', '文档', '报告', '手册', '提纲', '排版', '重排', '乱码', 'markdown', 'html', '模板'],
+  study: ['保存', '存到', '存入', '记下来', '记到', '收进', '归档', '收藏', '撤销'],
+  trash: ['回收站', '恢复', '还原', '误删', '彻底删除', '清空回收站'],
+  search: ['全局搜索', '搜索', '查找', '搜一下', '找一下', '检索', '搜索所有', '全部数据'],
+  stats: ['学习统计', '数据统计', '学了多少', '坚持了几天', '连续天数', '打卡记录', '阅读统计', '学习情况', '学习概览', '数据概览', '统计'],
+  notifications: ['通知', '消息中心', '未读', '提醒消息'],
+  deps: ['安装', '依赖', 'npm', 'pip'],
+  nav: ['打开', '进入', '跳到', '跳转', '前往', '切到', '切换到', '回到', '导航', '定位到', '页面', '界面', '首页'],
+  ui: ['高亮', '滚动', '点击', '勾选', '聚焦', '填写', '按钮', '输入框'],
+  ice: ['当前页面', '当前上下文']
+};
+
+const SEARCH_STOP_WORDS = new Set([
+  '帮我', '请', '一下', '怎么', '如何', '怎样', '把', '给', '我', '要', '想', '可以', '能', '吗', '呢', '吧',
+  '的', '了', '和', '与', '及', '并', '然后', '再', '这个', '那个', '一个', '一些', '所有', '查看', '看看',
+  '告诉', '需要', '应该', '进行', '操作', '功能', '什么', '有哪些', '哪些', '里', '中', '上', '到', '在', '是',
+  '有', '没', '就', '都', '也', '还', '很', '来', '去', '用', '对', '向', '从', '让', '被', '跟', '或', '或者',
+  '如果', '那么', '这', '那', '它', '他', '她', '你', '您', '我们', '咱们'
+]);
+
+function searchTokens(query: string): string[] {
+  const parts = query.toLowerCase().trim()
+    .split(/[\s,，。.！!？?、;；:：/\\|"'“”‘’()（）【】\[\]{}<>《》]+/)
+    .filter(Boolean);
+  const tokens = parts.filter((part) => !SEARCH_STOP_WORDS.has(part));
+  return tokens.length ? tokens : parts;
+}
+
+function chineseBigrams(text: string): string[] {
+  const chars = text.replace(/[^\u4e00-\u9fff]/g, '');
+  const grams: string[] = [];
+  for (let i = 0; i < chars.length - 1; i++) grams.push(chars.slice(i, i + 2));
+  return [...new Set(grams)];
+}
+
+/** Capabilities preloaded while the user is on a matching page, so page-aware requests need no discovery round. */
+const PAGE_CAPABILITY_NAMES: Partial<Record<IcePageContext['page'], readonly string[]>> = {
+  review: ['review.get_due', 'review.list_flashcards', 'review.create_flashcard', 'review.update_flashcard', 'review.delete_flashcard', 'nav.open_review'],
+  words: ['vocab.list_books', 'vocab.today', 'vocab.add_book', 'vocab.remove_book', 'vocab.set_active_book', 'vocab.set_daily_new', 'vocab.learn_word', 'vocab.set_memorized', 'dictionary.lookup', 'dictionary.list_wordbooks', 'nav.open_words'],
+  reading: ['bookshelf.get_daily', 'bookshelf.discover', 'bookshelf.get_settings', 'bookshelf.set_settings', 'bookshelf.refresh', 'bookshelf.import_url', 'bookshelf.remove', 'library.search_books', 'library.open_in_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'nav.open_reading'],
+  english: ['english.list_coach_sessions', 'english.handoff_to_coach', 'english.open_coach', 'vocab.list_books', 'vocab.today', 'vocab.learn_word', 'vocab.set_memorized', 'nav.open_english_coach'],
+  exam: ['exam.list_plans', 'exam.get_plan', 'exam.get_overview', 'exam.get_drill', 'exam.create_plan', 'exam.update_plan', 'exam.generate_outline', 'exam.save_outline', 'exam.create_questions', 'wrongs.list', 'wrongs.add', 'wrongs.resolve', 'nav.open_exam'],
+  footprints: ['footprints.list_inquiries', 'footprints.search', 'memory.list', 'memory.search', 'notes.search', 'notes.get', 'trash.list', 'nav.open_footprints'],
+  settings: ['settings.get_status', 'settings.set_memory_enabled', 'nav.open_settings_section']
+};
+
+export function pageCapabilityNames(page: IcePageContext['page'], mode: IceMode = 'ice'): string[] {
+  if (mode !== 'ice') return [];
+  const names = PAGE_CAPABILITY_NAMES[page] ?? [];
+  return names.filter((name) => {
+    const cap = catalog.get(name);
+    return Boolean(cap && cap.group !== 'coach');
+  });
+}
+
 export function getIceToolSchemasFor(names: Iterable<string>, mode: IceMode = 'ice') {
   const allowed = new Set(names);
   return listIceCapabilities(mode).filter(c => allowed.has(c.name)).map(schemaOf);
 }
 export function searchIceCapabilities(query: string, mode: IceMode = 'ice'): IceCapability[] {
-  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  if (!terms.length) return [];
+  const raw = query.toLowerCase().trim();
+  if (!raw) return [];
+  const tokens = searchTokens(raw);
   const scored: { cap: IceCapability; index: number; score: number; }[] = [];
   listIceCapabilities(mode).forEach((cap, index) => {
     const name = cap.name.toLowerCase();
     const title = cap.title.toLowerCase();
     const description = cap.description.toLowerCase();
-    if (!terms.every(t => name.includes(t) || title.includes(t) || description.includes(t))) return;
+    const hay = `${name} ${title} ${description}`;
     let score = 0;
-    for (const term of terms) {
-      if (name === term) score += 100;
-      else if (name.includes(term)) score += 40;
-      else if (title.includes(term)) score += 20;
-      else score += 10;
+    if (name === raw) score += 200;
+    else if (raw.length >= 3 && name.includes(raw)) score += 80;
+    for (const token of tokens) {
+      if (name === token) score += 120;
+      else if (name.includes(token)) score += token.length >= 2 ? 48 : 16;
+      if (title.includes(token)) score += 30;
+      if (description.includes(token)) score += 14;
+      const grams = chineseBigrams(token);
+      if (grams.length) {
+        const hits = grams.filter((gram) => hay.includes(gram)).length;
+        score += Math.min(24, hits * 7);
+      }
     }
-    scored.push({ cap, index, score });
+    for (const keyword of GROUP_KEYWORDS[cap.group] ?? []) {
+      if (raw.includes(keyword)) score += 34;
+      else if (tokens.some((token) => token.length >= 2 && (keyword.includes(token) || token.includes(keyword)))) score += 16;
+    }
+    // Search verbs should favour abilities that actually search, read or list.
+    if (/搜|找|查|检索/.test(raw) && /搜索|查找|检索|查询|读取|列出/.test(hay)) score += 8;
+    if (score > 0) scored.push({ cap, index, score });
   });
-  return scored.sort((a, b) => b.score - a.score || a.index - b.index).map(item => item.cap);
+  return scored.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.cap);
 }
 export function fail(code: string, message: string, suggestions: string[] = []): IceToolError {
   return { ok: false, code, message, suggestions, recoverable: code !== 'denied' };

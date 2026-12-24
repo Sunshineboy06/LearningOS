@@ -41,7 +41,7 @@
 
   let { noteId, onNavigate, returnTo }: Props = $props();
 
-  const LAYER_LABEL: Record<NoteLayer, string> = { raw: '原始', digest: '小结', knowledge: '知识' };
+  const LAYER_LABEL: Record<NoteLayer, string> = { raw: '待整理', digest: '小结', knowledge: '知识' };
 
   let notes = $state<KnowledgeNote[]>([]);
   let proposals = $state<NoteProposal[]>([]);
@@ -62,7 +62,7 @@
   let linkSuggestions = $state<NoteLinkSuggestion[]>([]);
 
   async function refresh() {
-    const [n, p, s] = await Promise.all([listNotes({ layer: ['digest', 'knowledge'] }), listNoteProposals('pending'), listSpaces()]);
+    const [n, p, s] = await Promise.all([listNotes({ layer: ['raw', 'digest', 'knowledge'] }), listNoteProposals('pending'), listSpaces()]);
     notes = n;
     proposals = p;
     spaces = s;
@@ -84,6 +84,11 @@
 
   let spaceName = $derived(Object.fromEntries(spaces.map((s) => [s.id, s.name])) as Record<string, string>);
   let titleOf = $derived(Object.fromEntries(notes.map((n) => [n.id, n.title])) as Record<string, string>);
+  let hasRaw = $derived(notes.some((n) => n.layer === 'raw'));
+
+  $effect(() => {
+    if (!hasRaw && layer === 'raw') layer = '';
+  });
 
   let filtered = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -155,6 +160,15 @@
     });
   }
 
+  function promote(note: KnowledgeNote) {
+    return run('promote', async () => {
+      const saved = await saveNote(note.id, { layer: 'knowledge' });
+      if (!saved) throw new Error('这条笔记已经不存在了');
+      current = saved;
+      notice = '已整理为知识，可以在「知识」里找到了。';
+    });
+  }
+
   async function exportAll() {
     await run('export', async () => {
       const files = await exportKnowledgeMarkdown();
@@ -218,6 +232,11 @@
         </div>
         <div class="v-actions">
           <button type="button" class="btn btn-sm" onclick={startEdit}><Icon name="pen" size={13} />编辑</button>
+          {#if current.layer === 'raw'}
+            <button type="button" class="btn btn-sm" disabled={busy === 'promote'} onclick={() => promote(current!)}>
+              <Icon name="check" size={13} />{busy === 'promote' ? '整理中…' : '整理为知识'}
+            </button>
+          {/if}
           {#if current.layer === 'digest'}
             <button type="button" class="btn btn-sm" disabled={busy === 'propose'} onclick={() => propose(current!)}>
               <Icon name="sparkles" size={13} />{busy === 'propose' ? '提炼中…' : '提炼进知识库'}
@@ -228,6 +247,9 @@
           </button>
         </div>
       </header>
+      {#if current.layer === 'raw'}
+        <p class="v-hint promote-hint">从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。可以先点「编辑」修改标题和正文。</p>
+      {/if}
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
       {#if notice}<p class="v-hint" role="status">{notice}</p>{/if}
       <article class="note-body" data-tour="note-editor-body">
@@ -277,6 +299,7 @@
     只收沉淀下来的东西：原始对话自动留存；「小结」由你按需生成；正式的「知识」要经你确认，AI 只能在后面追加，不会改你写的内容。
     全部是开放的 Markdown + LaTeX，可以导出到 Obsidian。
   </p>
+  <p class="v-hint promote-hint">从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。</p>
   <div class="toolbar" data-tour="notes-toolbar">
     <input class="v-input search" type="search" bind:value={query} placeholder="搜笔记" aria-label="搜索笔记" />
     <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">
@@ -285,6 +308,9 @@
     </select>
     <div class="chips" role="group" aria-label="按层级筛选">
       <button type="button" class="v-chip" aria-pressed={layer === ''} onclick={() => (layer = '')}>全部</button>
+      {#if hasRaw}
+        <button type="button" class="v-chip" aria-pressed={layer === 'raw'} onclick={() => (layer = 'raw')}>{LAYER_LABEL.raw}</button>
+      {/if}
       <button type="button" class="v-chip" aria-pressed={layer === 'knowledge'} onclick={() => (layer = 'knowledge')}>知识</button>
       <button type="button" class="v-chip" aria-pressed={layer === 'digest'} onclick={() => (layer = 'digest')}>小结</button>
     </div>
@@ -350,6 +376,8 @@
 
 <style>
   .lead { margin: 0 0 16px; max-width: 70ch; }
+  .promote-hint { max-width: 70ch; }
+  .lead + .promote-hint { margin: -8px 0 16px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   .search { flex: 1 1 200px; max-width: 280px; }
   .narrow { width: auto; min-width: 120px; }

@@ -735,7 +735,7 @@
     <div class="empty-state tile-card">
       <p class="empty-title">阅读空间还是空的</p>
       <p class="empty-desc">
-        导入 PDF、文档、网页或粘贴一段正文，就会出现在这里；不需要先加入课程，也不需要放进英语板块。
+        导入 PDF、文档、网页或粘贴一段正文，就会出现在这里；不需要先加入课程，英语阅读材料归入「英语资料」文件夹。
       </p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary" onclick={onGoImport}>

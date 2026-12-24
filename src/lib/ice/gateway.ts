@@ -3,12 +3,22 @@ import { snapshot, getHandler, getIcePageContext, setIcePageContext } from './co
 import { capability, fail, listIceCapabilities, navigation, searchIceCapabilities } from './manifest';
 import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, listDocumentSkills } from './document-skills';
 import { IceRuntime } from './runtime';
+import { runBrowserCapability } from './browser';
 
 export const success = (data: unknown): IceToolResult => data == null ? fail('not_found', '未找到目标') : { ok: true, data };
 const denied = () => fail('denied', '目标不属于当前授权范围');
 const invalid = (key: string) => fail('invalid_input', '请检查 ' + key, [key]);
 const missing = () => fail('not_found', '目标不存在或已移除');
 const dateValid = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+function normalizeRelativeDate(value: string): string {
+  const offsets: Record<string, number> = { 今天: 0, 今日: 0, 明天: 1, 明日: 1, 后天: 2, 大后天: 3 };
+  const offset = offsets[value.trim()];
+  if (offset === undefined) return value.trim();
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 const identifier = (s: string) => /^[\p{L}\p{N}_.-]{1,160}$/u.test(s) && s !== '.' && s !== '..';
 
 export async function effectResult(effect: IceUiEffect, opts: IceExecutionOptions): Promise<IceToolResult> {
@@ -64,6 +74,11 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     return { ok: true, data: { ...data, opened: effect.ok }, summary: effect.ok ? '已创建并打开' : '已创建，页面未打开，请勿重复创建', effects: effect.ok ? effect.effects : [] };
   };
   if (name.startsWith('coach.')) return fail('denied', '请在英语会话中执行');
+  if (name.startsWith('browser.')) return runBrowserCapability(name, args);
+  if (name.startsWith('background.')) {
+    const { runBackgroundCapability } = await import('./background');
+    return runBackgroundCapability(name, args);
+  }
   if (name === 'ice.current_context') return success(page);
   if (name === 'ice.current_input') return success(input);
   if (name === 'ice.list_capabilities') return success(listIceCapabilities().map(c => ({ name: c.name, title: c.title })));
@@ -150,7 +165,10 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     return navigate(target, args);
   }
   if (name === 'exam.create_plan' || name === 'exam.update_plan') {
-    if (a.date !== undefined && !dateValid(a.date)) return invalid('date');
+    if (a.date !== undefined) {
+      a.date = normalizeRelativeDate(a.date);
+      if (!dateValid(a.date)) return invalid('date');
+    }
     const ids = args.spaceIds as string[] | undefined;
     if (ids) {
       if (!ids.length || new Set(ids).size !== ids.length) return invalid('spaceIds');
@@ -160,8 +178,10 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     if (a.title !== undefined && !a.title.trim()) return invalid('title');
     if (exam && Object.keys(args).length === 1) return invalid('title/date/spaceIds/kind');
   }
-  if (a.dueDate !== undefined && !dateValid(a.dueDate)) return invalid('dueDate');
-  if (a.taskId && !(await lib.listStudyTasks(sid)).some(t => t.id === a.taskId)) return missing();
+  if (a.dueDate !== undefined) {
+    a.dueDate = normalizeRelativeDate(a.dueDate);
+    if (!dateValid(a.dueDate)) return invalid('dueDate');
+  }
   const note = a.noteId ? await lib.getNote(a.noteId) : undefined;
   if (a.noteId && !note) return missing();
   if (note && sid && note.spaceId !== sid) return denied();
@@ -171,6 +191,49 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     const spaces = await lib.listSpaces();
     return spaces.find((s) => s.name === clean)
       ?? spaces.find((s) => s.name.includes(clean) || clean.includes(s.name));
+  };
+  const targetSpaceFor = async (): Promise<string | IceToolResult> => {
+    let target = sid;
+    if (!target && a.courseName?.trim()) {
+      const found = await resolveSpaceByName(a.courseName);
+      if (!found) return missing();
+      target = found.id;
+    }
+    if (!target && page.spaceId) target = page.spaceId;
+    if (!target) return fail('invalid_input', '请指定课程（spaceId 或 courseName）', ['spaceId', 'courseName']);
+    if (!scoped(target)) return denied();
+    if (!await lib.getSpace(target)) return missing();
+    return target;
+  };
+  const taskSummary = (task: import('../types').StudyTask) => ({
+    id: task.id, spaceId: task.spaceId, title: task.title,
+    ...(task.dueDate ? { dueDate: task.dueDate } : {}), status: task.status
+  });
+  const findScopedTask = async (taskId: string, spaceId?: string): Promise<import('../types').StudyTask | undefined> => {
+    if (spaceId) {
+      if (!scoped(spaceId)) return undefined;
+      return (await lib.listStudyTasks(spaceId)).find((task) => task.id === taskId);
+    }
+    for (const space of (await lib.listSpaces()).filter((s) => scoped(s.id))) {
+      const found = (await lib.listStudyTasks(space.id)).find((task) => task.id === taskId);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const guarded = async (run: () => Promise<IceToolResult>): Promise<IceToolResult> => {
+    try {
+      return await run();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
+      return fail('invalid_input', reason && reason.length <= 120 ? reason : '操作未完成');
+    }
+  };
+  const articleText = async (target: { id: string; rawMarkdown?: string; blocks: { text: string }[]; }): Promise<string> => {
+    if ((target.rawMarkdown ?? '').trim()) return target.rawMarkdown!;
+    const blocks = target.blocks.map((block) => block.text).join('\n\n').trim();
+    if (blocks) return blocks;
+    const pages = await lib.getArticlePages(target.id).catch(() => []);
+    return pages.map((page) => (page.text ?? '').trim()).filter(Boolean).join('\n\n');
   };
   if (capability(name)?.effects.includes('request_authorization')) {
     const receipt = await effectResult({ type: 'request_authorization', target: name, stepLabel: label, params: args }, opts);
@@ -207,19 +270,34 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       const restored = await lib.restoreSpace(sid);
       return restored ? success({ id: restored.id, name: restored.name }) : missing();
     }
-    case 'courses.get_overview': return success(await lib.getSpaceStats(sid));
-    case 'courses.list_lessons': return success((await lib.listLessons(sid)).map(({ id, index, title }) => ({ id, index, title })));
-    case 'courses.list_materials': return success((await lib.listArticles({ spaceId: sid })).map(({ id, title, kind, pageCount, studyStatus, sourceType, rawMarkdown, rawHtml }) => ({
-      id, title, kind, ...(pageCount !== undefined ? { pageCount } : {}), studyStatus, sourceType,
-      readable: true, format: rawMarkdown ? 'markdown' : rawHtml ? 'html' : kind
-    })));
+    case 'courses.get_overview': {
+      const target = await targetSpaceFor();
+      return typeof target === 'string' ? success(await lib.getSpaceStats(target)) : target;
+    }
+    case 'courses.list_lessons': {
+      const target = await targetSpaceFor();
+      return typeof target === 'string'
+        ? success((await lib.listLessons(target)).map(({ id, index, title }) => ({ id, index, title })))
+        : target;
+    }
+    case 'courses.list_materials': {
+      const target = await targetSpaceFor();
+      return typeof target === 'string'
+        ? success((await lib.listArticles({ spaceId: target })).map(({ id, title, kind, pageCount, studyStatus, sourceType, rawMarkdown, rawHtml }) => ({
+            id, title, kind, ...(pageCount !== undefined ? { pageCount } : {}), studyStatus, sourceType,
+            readable: true, format: rawMarkdown ? 'markdown' : rawHtml ? 'html' : kind
+          })))
+        : target;
+    }
     case 'courses.resolve': {
       const found = await resolveSpaceByName(a.name);
       const matches = found && scoped(found.id) ? [found] : (await lib.listSpaces()).filter((s) => scoped(s.id) && (s.name.includes(a.name.trim()) || a.name.trim().includes(s.name))).slice(0, 8);
       return success({ matches });
     }
     case 'lessons.create': {
-      const created = await lib.createLesson({ spaceId: sid, title: a.title, ...(a.date ? { date: a.date } : {}) });
+      const target = await targetSpaceFor();
+      if (typeof target !== 'string') return target;
+      const created = await lib.createLesson({ spaceId: target, title: a.title, ...(a.date ? { date: a.date } : {}) });
       return success({ id: created.id, spaceId: created.spaceId, title: created.title, date: created.date });
     }
     case 'lessons.update': {
@@ -400,9 +478,19 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
         ...(undoToken ? { undoToken } : {})
       };
     }
-    case 'review.get_due': return success(await lib.dueFlashcards(Date.now(), { spaceId: sid }));
-    case 'review.list_flashcards': return success(await lib.listFlashcards({ spaceId: sid }));
-    case 'review.create_flashcard': return success(await lib.createFlashcard({ spaceId: sid, front: a.front, back: a.back }));
+    case 'review.get_due': {
+      const cards = await lib.dueFlashcards(Date.now(), sid ? { spaceId: sid } : {});
+      return success(cards.filter((card) => !restricted || !card.spaceId || scoped(card.spaceId)));
+    }
+    case 'review.list_flashcards': {
+      const cards = await lib.listFlashcards(sid ? { spaceId: sid } : {});
+      return success(cards.filter((card) => !restricted || !card.spaceId || scoped(card.spaceId)));
+    }
+    case 'review.create_flashcard': {
+      const target = await targetSpaceFor();
+      if (typeof target !== 'string') return target;
+      return success(await lib.createFlashcard({ spaceId: target, front: a.front, back: a.back }));
+    }
     case 'review.update_flashcard': {
       if (a.front === undefined && a.back === undefined) return invalid('front/back');
       if (a.front !== undefined && !a.front.trim()) return invalid('front');
@@ -594,17 +682,34 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       await lib.deleteExamSheet(a.sheetId);
       return success({ id: a.sheetId, deleted: true });
     }
-    case 'plan.list_tasks': return success(await lib.listStudyTasks(sid));
-    case 'plan.create_task': return success(await lib.createStudyTask({ spaceId: sid, title: a.title, dueDate: a.dueDate, sourceType: 'ai' }));
+    case 'plan.list_tasks': {
+      if (sid) return success((await lib.listStudyTasks(sid)).map(taskSummary));
+      const spaces = (await lib.listSpaces()).filter((space) => scoped(space.id));
+      const rows: ReturnType<typeof taskSummary>[] = [];
+      for (const space of spaces) for (const task of await lib.listStudyTasks(space.id)) rows.push(taskSummary(task));
+      return success(rows.slice(0, 100));
+    }
+    case 'plan.create_task': {
+      const target = await targetSpaceFor();
+      if (typeof target !== 'string') return target;
+      return success(taskSummary(await lib.createStudyTask({ spaceId: target, title: a.title, dueDate: a.dueDate, sourceType: 'ai' })));
+    }
     case 'plan.update_task': {
       if (a.title === undefined && a.dueDate === undefined && a.status === undefined) return invalid('title/dueDate/status');
-      return success(await lib.updateStudyTask(a.taskId, {
+      const task = await findScopedTask(a.taskId, sid);
+      if (!task) return missing();
+      const updated = await lib.updateStudyTask(task.id, {
         ...(a.title !== undefined ? { title: a.title } : {}),
         ...(a.dueDate !== undefined ? { dueDate: a.dueDate } : {}),
         ...(a.status !== undefined ? { status: a.status as import('../types').StudyTaskStatus } : {})
-      }));
+      });
+      return updated ? success(taskSummary(updated)) : missing();
     }
-    case 'plan.cancel_task': return await lib.deleteStudyTask(a.taskId) ? success({ id: a.taskId, spaceId: sid }) : missing();
+    case 'plan.cancel_task': {
+      const task = await findScopedTask(a.taskId, sid);
+      if (!task) return missing();
+      return await lib.deleteStudyTask(task.id) ? success({ id: task.id, spaceId: task.spaceId, deleted: true }) : missing();
+    }
     case 'english.list_coach_sessions': return success((await lib.listEnglishCoachSessions()).map(({ id, title }) => ({ id, title })));
     case 'english.handoff_to_coach': {
       const detail = await lib.createEnglishCoachSession({ title: a.title, mode: 'listening', material: { title: a.title, blocks: [{ type: 'p', text: a.text }] } });
@@ -644,7 +749,13 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       if (!raw && a.workspacePath) {
         const { readIceWorkspaceFile } = await import('./workspace');
         const fileText = await readIceWorkspaceFile(a.workspacePath);
-        if (fileText === null) return fail('not_found', '工作区中没有这个文件');
+        if (fileText === null) {
+          const { readIceWorkspaceBinary } = await import('./workspace');
+          const binary = await readIceWorkspaceBinary(a.workspacePath).catch(() => null);
+          return binary
+            ? fail('invalid_input', '工作区路径是 PDF 等二进制文档，请改用 HTML/Markdown 文件或直接导出 PDF')
+            : fail('not_found', '工作区中没有这个文件');
+        }
         raw = fileText;
         source = source || a.workspacePath;
       }
@@ -672,9 +783,7 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'library.read_article': {
       if (!article) return missing();
       if (article.spaceId && !scoped(article.spaceId)) return denied();
-      const full = (article.rawMarkdown ?? '').trim()
-        ? article.rawMarkdown!
-        : article.blocks.map((b) => b.text).join('\n\n');
+      const full = await articleText(article);
       const offset = Math.max(0, Number.isInteger(args.offset) ? args.offset as number : 0);
       const limit = Math.min(40_000, Math.max(500, Number.isInteger(args.limit) ? args.limit as number : 20_000));
       const content = full.slice(offset, offset + limit);
@@ -692,15 +801,13 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       const hits: Array<{ id: string; title: string; spaceId?: string; kind: string; snippet: string; offset: number }> = [];
       for (const summary of summaries) {
         if (hits.length >= limit) break;
+        const article = await lib.getArticle(summary.id);
+        if (!article) continue;
+        const text = await articleText(article);
         if (summary.title.toLowerCase().includes(query)) {
-          const article = await lib.getArticle(summary.id);
-          const text = article ? (article.rawMarkdown ?? article.blocks.map((b) => b.text).join('\n\n')) : '';
           hits.push({ id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind, snippet: text.slice(0, 120), offset: 0 });
           continue;
         }
-        const article = await lib.getArticle(summary.id);
-        if (!article) continue;
-        const text = article.rawMarkdown ?? article.blocks.map((b) => b.text).join('\n\n');
         const index = text.toLowerCase().indexOf(query);
         if (index >= 0) {
           const start = Math.max(0, index - 60);
@@ -737,7 +844,13 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
         if (!raw && a.workspacePath) {
           const { readIceWorkspaceFile } = await import('./workspace');
           const fileText = await readIceWorkspaceFile(a.workspacePath);
-          if (fileText === null) return fail('not_found', '工作区中没有这个文件');
+          if (fileText === null) {
+            const { readIceWorkspaceBinary } = await import('./workspace');
+            const binary = await readIceWorkspaceBinary(a.workspacePath).catch(() => null);
+            return binary
+              ? fail('invalid_input', '工作区路径是 PDF 等二进制文档，请改用 HTML/Markdown 文件或直接导出 PDF')
+              : fail('not_found', '工作区中没有这个文件');
+          }
           raw = fileText;
         }
         if (!raw.trim()) return fail('invalid_input', '正文不能为空', ['markdown']);
@@ -825,6 +938,179 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'dictionary.lookup': return success(await lib.lookup(a.word));
     case 'dictionary.list_wordbooks': return success(await lib.listVocabBooks());
     case 'settings.get_status': return success({ memoryEnabled: lib.isMemoryEnabled() });
+    case 'settings.set_memory_enabled': {
+      lib.setMemoryEnabled(args.enabled === true);
+      return success({ memoryEnabled: lib.isMemoryEnabled() });
+    }
+    case 'knowledge.list_points': {
+      let target: string | undefined = sid;
+      if (!target && a.courseName?.trim()) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        if (!scoped(found.id)) return denied();
+        target = found.id;
+      }
+      if (!target && page.spaceId && scoped(page.spaceId)) target = page.spaceId;
+      const spaceIds = target ? [target] : (await lib.listSpaces()).filter((space) => scoped(space.id)).map((space) => space.id);
+      if (!spaceIds.length) return missing();
+      const points = (await Promise.all(spaceIds.map((id) => lib.listKnowledgePoints(id)))).flat();
+      return success(points.slice(0, 120).map(({ id, spaceId, name, description, masteryScore, attemptCount, correctCount }) => ({
+        id, spaceId, name, ...(description ? { description } : {}), masteryScore, attemptCount, correctCount
+      })));
+    }
+    case 'knowledge.delete_point': {
+      let existing = sid ? (await lib.listKnowledgePoints(sid)).find((point) => point.id === a.pointId) : undefined;
+      if (!existing) {
+        for (const space of (await lib.listSpaces()).filter((item) => scoped(item.id))) {
+          existing = (await lib.listKnowledgePoints(space.id)).find((point) => point.id === a.pointId);
+          if (existing) break;
+        }
+      }
+      if (!existing) return missing();
+      const removed = await lib.deleteKnowledgePoint(a.pointId);
+      return removed ? success({ id: a.pointId, spaceId: existing.spaceId, deleted: true }) : missing();
+    }
+    case 'vocab.list_books': {
+      const [state, books] = await Promise.all([lib.getVocabGoalState(), lib.listVocabBooks()]);
+      return success({
+        onboarded: state.onboarded,
+        goals: state.goals,
+        books: books.map(({ id, title, subtitle, wordCount, added, active, memorizedCount, progress }) => ({
+          id, title, subtitle, wordCount, added, active, memorizedCount, progress
+        }))
+      });
+    }
+    case 'vocab.today': return guarded(async () => {
+      const day = await lib.getVocabBookToday();
+      return success({
+        ...(day.book ? {
+          book: {
+            id: day.book.id, title: day.book.title, active: day.book.active,
+            progress: day.book.progress, memorizedCount: day.book.memorizedCount, wordCount: day.book.wordCount
+          }
+        } : { book: null }),
+        dailyNew: day.dailyNew,
+        learnedToday: day.learnedToday,
+        dueCount: day.dueCount,
+        newWords: day.newWords.slice(0, 40).map((item) => ({
+          word: item.word,
+          ...(item.entry.phonetic ? { phonetic: item.entry.phonetic } : {}),
+          meaning: item.entry.senses.slice(0, 2).map((sense) => `${sense.pos ? sense.pos + ' ' : ''}${sense.meaning}`).join('；'),
+          ...(item.example ? { example: item.example } : {})
+        })),
+        otherBooks: day.otherBooks
+      });
+    });
+    case 'vocab.add_book': return guarded(async () => {
+      await lib.addVocabBook(a.bookId);
+      return success({ id: a.bookId, added: true });
+    });
+    case 'vocab.remove_book': return guarded(async () => {
+      await lib.removeVocabBook(a.bookId);
+      return success({ id: a.bookId, removed: true });
+    });
+    case 'vocab.set_active_book': return guarded(async () => {
+      await lib.setActiveVocabBook(a.bookId);
+      return success({ activeBookId: a.bookId });
+    });
+    case 'vocab.set_daily_new': return guarded(async () => {
+      await lib.setVocabDailyNew(args.count as number);
+      return success({ dailyNew: args.count as number });
+    });
+    case 'vocab.set_goals': return guarded(async () => {
+      await lib.chooseVocabGoals(args.goals as import('../types').VocabGoal[]);
+      const state = await lib.getVocabGoalState();
+      return success({ onboarded: state.onboarded, goals: state.goals });
+    });
+    case 'vocab.learn_word': return guarded(async () => {
+      const saved = await lib.learnVocabBookWord(a.word, args.rating as import('../types').Rating);
+      return success({ word: saved.word, ...(saved.memorized !== undefined ? { memorized: saved.memorized } : {}) });
+    });
+    case 'vocab.set_memorized': return guarded(async () => {
+      const saved = await lib.setWordMemorized(a.word, args.memorized === true);
+      if (!saved) return missing();
+      return success({ word: saved.word, memorized: saved.memorized === true });
+    });
+    case 'trash.list': {
+      const entityType = typeof args.entityType === 'string' && args.entityType.trim()
+        ? args.entityType.trim() as import('../types').TrashEntityType
+        : undefined;
+      const [stats, items] = await Promise.all([lib.getTrashStats(), lib.listTrashItems(entityType)]);
+      const data = {
+        stats,
+        items: items
+          .filter((item) => !item.spaceId || !restricted || scoped(item.spaceId))
+          .slice(0, 60)
+          .map(({ id, entityType: type, entityId, title, spaceId, deletedAt, expiresAt }) => ({
+            id, entityType: type, entityId, title, ...(spaceId ? { spaceId } : {}), deletedAt, expiresAt
+          }))
+      };
+      return {
+        ok: true,
+        data,
+        summary: stats.total
+          ? `回收站共 ${stats.total} 项${entityType ? `（当前按 ${entityType} 筛选）` : ''}`
+          : '回收站为空：不传 entityType 的一次查询已覆盖全部类型，不需要再逐类查询'
+      };
+    }
+    case 'trash.restore': {
+      const item = (await lib.listTrashItems()).find((row) => row.id === a.id);
+      if (!item) return missing();
+      if (item.spaceId && restricted && !scoped(item.spaceId)) return denied();
+      const restored = await lib.restoreTrashItem(item.id);
+      return restored ? success({ id: item.id, entityType: item.entityType, entityId: item.entityId, restored: true }) : missing();
+    }
+    case 'search.global': {
+      const query = (a.query ?? '').trim();
+      if (!query) return invalid('query');
+      const limit = Math.min(30, Math.max(1, Number.isInteger(args.limit) ? args.limit as number : 10));
+      const types = Array.isArray(args.types)
+        ? (args.types as unknown[]).filter((item): item is string => typeof item === 'string' && Boolean(item))
+        : undefined;
+      const result = await lib.globalSearch({
+        query,
+        ...(sid ? { spaceId: sid } : {}),
+        ...(types?.length ? { types: types as import('../types').SearchHitType[] } : {}),
+        topK: limit
+      });
+      return success({
+        query,
+        total: result.total,
+        hits: result.hits
+          .filter((hit) => !hit.spaceId || !restricted || scoped(hit.spaceId))
+          .slice(0, limit)
+          .map(({ id, type, title, snippet, route, spaceId, articleId, page: pageNumber, updatedAt }) => ({
+            id, type, title, snippet: snippet.slice(0, 240),
+            ...(route ? { route } : {}), ...(spaceId ? { spaceId } : {}),
+            ...(articleId ? { articleId } : {}), ...(pageNumber !== undefined ? { page: pageNumber } : {}),
+            ...(updatedAt ? { updatedAt } : {})
+          }))
+      });
+    }
+    case 'stats.summary': return success(await lib.getHomeStats());
+    case 'notifications.list': {
+      const limit = Math.min(50, Math.max(1, Number.isInteger(args.limit) ? args.limit as number : 20));
+      const [unread, items] = await Promise.all([
+        lib.unreadNotificationCount(),
+        lib.listNotifications({ unreadOnly: args.unreadOnly === true, limit })
+      ]);
+      return success({
+        unread,
+        items: items.map(({ id, type, level, title, message, read, actionRoute, createdAt }) => ({
+          id, type, level, title, message, read, ...(actionRoute ? { actionRoute } : {}), createdAt
+        }))
+      });
+    }
+    case 'notifications.mark_read': {
+      if (a.id?.trim()) {
+        const updated = await lib.markNotificationRead(a.id.trim());
+        return updated
+          ? success({ id: a.id.trim(), read: true, unread: await lib.unreadNotificationCount() })
+          : missing();
+      }
+      const updated = await lib.markAllNotificationsRead();
+      return success({ updated, unread: await lib.unreadNotificationCount() });
+    }
     case 'bookshelf.get_daily': return success(await lib.getBookshelfDaily());
     case 'bookshelf.refresh': return success(await lib.refreshBookshelf({ force: true, signal: opts.signal }));
     case 'bookshelf.get_settings': return success(await lib.getBookshelfSettings());

@@ -489,22 +489,10 @@
 
 <div class="page">
   <header class="page-head">
-    <div class="head-main">
-      <h1 class="page-title">
-        学习足迹
-        {#if !loading && events.length > 0}
-          <small>已显示 {events.length}{hasMore ? '+' : ''} 条</small>
-        {/if}
-      </h1>
-      <p class="page-subtitle">
-        按日期倒序记录阅读、摘录、闪卡复习、模考诊断与知识演进，点击任意足迹直达原位置。
-      </p>
-    </div>
-
     <div class="head-actions">
-      <button type="button" class="btn btn-sm" onclick={() => onNavigate('#/footprints?tab=stats')}><Icon name="analytics" size={16} />
-        学习数据
-      </button>
+      {#if !loading && events.length > 0}
+        <span class="event-count">已显示 {events.length}{hasMore ? '+' : ''} 条</span>
+      {/if}
       {#if events.length > 0}
         <button
           type="button"
@@ -759,36 +747,16 @@
 
   .page-head {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: flex-end;
     gap: 16px;
     margin-bottom: 20px;
     flex-wrap: wrap;
   }
 
-  .page-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(32px, 3.2vw, 43.7px); line-height: 1.1;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    color: var(--ink);
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .page-title small {
-    font-family: var(--sans);
-    font-size: 13px;
-    font-weight: 500;
+  .event-count {
+    font-size: 12.5px;
     color: var(--ink-3);
-  }
-
-  .page-subtitle {
-    margin: 6px 0 0;
-    font-size: 14px;
-    color: var(--ink-2);
   }
 
   .head-actions {
@@ -1199,10 +1167,6 @@
   @media (max-width: 719px) {
     .page {
       padding: 18px 16px 40px;
-    }
-
-    .page-title {
-      font-size: 24px;
     }
 
     .filter-select-group {

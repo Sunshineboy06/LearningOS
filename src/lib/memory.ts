@@ -5,7 +5,10 @@ export type {
   CreateMemoryInput,
   UpdateMemoryPatch,
   MemoryConflictDetail,
-  AnalyzeSpaceMemoriesResult
+  AnalyzeSpaceMemoriesResult,
+  AnalyzeMemoriesOptions,
+  MemoryContextOptions,
+  MemoryPromptSelection
 } from './memory-store';
 
 export const onMemoryChanged = memoryChanged.subscribe;
@@ -120,5 +123,17 @@ export const detectMemoryConflicts: Store['detectMemoryConflicts'] = async (...a
 export const analyzeSpaceMemories: Store['analyzeSpaceMemories'] = async (...args) =>
   (await load()).analyzeSpaceMemories(...args);
 
+export const analyzeLearnerMemories: Store['analyzeLearnerMemories'] = async (...args) =>
+  (await load()).analyzeLearnerMemories(...args);
+
 export const buildMemoryPromptContext: Store['buildMemoryPromptContext'] = async (...args) =>
   (await load()).buildMemoryPromptContext(...args);
+
+export const selectPromptMemories: Store['selectPromptMemories'] = async (...args) =>
+  (await load()).selectPromptMemories(...args);
+
+export const selectMemoriesForPrompt: Store['selectMemoriesForPrompt'] = async (...args) =>
+  (await load()).selectMemoriesForPrompt(...args);
+
+export const buildLearnerProfile: Store['buildLearnerProfile'] = async (...args) =>
+  (await load()).buildLearnerProfile(...args);

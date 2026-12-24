@@ -1,8 +1,6 @@
 import { formatMonthKey, getMonthlyAiUsage } from './ai-providers';
 import { db } from './db';
 import { notificationsChanged } from './events';
-import { dueFlashcardCount } from './flashcards';
-import { dueCount } from './review';
 import type { AppNotification, NotificationLevel, NotificationType } from './types';
 
 export const onNotificationsChanged = notificationsChanged.subscribe;
@@ -70,9 +68,7 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
   const todayStart = parseIsoDateStart(todayStr)!;
   const monthKey = formatMonthKey(now);
 
-  const [wordsDue, flashcardsDue, tasksRaw, spacesRaw, budgetUsage, recentLogs] = await Promise.all([
-    dueCount(now),
-    dueFlashcardCount(now),
+  const [tasksRaw, spacesRaw, budgetUsage, recentLogs] = await Promise.all([
     db.studyTasks.toArray(),
     db.spaces.toArray(),
     getMonthlyAiUsage(monthKey, now),
@@ -81,27 +77,8 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
 
   const candidates: CandidateNotification[] = [];
 
-  // 1. Due words and due knowledge flashcards use separate dedupe keys and action routes.
-  if (wordsDue > 0) {
-    candidates.push({
-      dedupeKey: `review_due_words:${todayStr}`,
-      type: 'review_due',
-      level: wordsDue >= 20 ? 'warning' : 'info',
-      title: `今日有 ${wordsDue} 个英语生词待复习`,
-      message: `英语生词复习队列已有 ${wordsDue} 个到期单词，建议趁记忆曲线窗口及时完成巩固。`,
-      actionRoute: '#/review?tab=words'
-    });
-  }
-  if (flashcardsDue > 0) {
-    candidates.push({
-      dedupeKey: `review_due_cards:${todayStr}`,
-      type: 'review_due',
-      level: flashcardsDue >= 20 ? 'warning' : 'info',
-      title: `今日有 ${flashcardsDue} 张知识闪卡待复习`,
-      message: `课程与知识闪卡队列已有 ${flashcardsDue} 张到期卡片，建议及时完成巩固。`,
-      actionRoute: '#/review?tab=cards'
-    });
-  }
+  // 1. Dated review queues are surfaced as action items on Today, never as unread alerts.
+  // Legacy review_due rows stay readable, and stale derived ones are auto-dismissed below.
 
   // 2. Today's & overdue studyTasks (skip tasks belonging to soft-deleted/missing spaces).
   const activeSpaces = new Map(spacesRaw.filter((s) => !s.deletedAt).map((s) => [s.id, s]));

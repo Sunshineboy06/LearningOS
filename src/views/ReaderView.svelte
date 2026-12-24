@@ -44,6 +44,7 @@
     type Article,
     type BilingualDirection,
     type Block,
+    type EnglishCoachMode,
     type KnowledgePoint,
     type LookupResult,
     type MaterialBlob,
@@ -115,13 +116,14 @@
     onOpenSpace?: (id: string, tab?: string) => void;
     /** L2: desktop shell hides its titlebar while focus mode is active. */
     onFocusModeChange?: (on: boolean) => void;
-    /** Handoff a selection from non-course reading to English Coach. */
+    /** Handoff a selection or the whole article from non-course reading to English Coach. */
     onOpenEnglishPractice?: (payload: {
       articleId: string;
       articleTitle: string;
       text: string;
       blockIndex?: number;
       page?: number;
+      mode?: EnglishCoachMode;
     }) => void;
     readerTabs?: ReaderTab[];
     activeReaderTabId?: string;
@@ -3544,20 +3546,83 @@
     speakWord(toolbarText);
   }
 
+  const PRACTICE_MODES: {
+    mode: EnglishCoachMode;
+    label: string;
+    hint: string;
+    icon: 'translate' | 'headphones' | 'mic' | 'pen';
+  }[] = [
+    { mode: 'translation', label: '翻译', hint: '逐句译成英语草稿', icon: 'translate' },
+    { mode: 'listening', label: '精听', hint: '盲听、逐句精听', icon: 'headphones' },
+    { mode: 'speaking', label: '跟读', hint: '示范朗读并录音对比', icon: 'mic' },
+    { mode: 'writing', label: '写作', hint: '围绕材料写一段并批改', icon: 'pen' }
+  ];
+
+  let practiceMenu = $state<{
+    scope: 'selection' | 'article';
+    text: string;
+    blockIndex: number | null;
+    page: number | null;
+    anchor: { left: number; right: number; top: number; bottom: number } | null;
+  } | null>(null);
+
+  let articlePracticeText = $derived.by(() => {
+    if (!article) return '';
+    const raw = article.blocks
+      .map((block) => block.text.trim())
+      .filter(Boolean)
+      .join('\n\n');
+    return raw.length > 8000 ? `${raw.slice(0, 8000).trimEnd()}…` : raw;
+  });
+
+  function practiceMenuStyle(): string {
+    const anchor = practiceMenu?.anchor;
+    if (!anchor) return 'left: 50%; top: 16%; transform: translateX(-50%);';
+    const vw = typeof window === 'undefined' ? 1280 : window.innerWidth;
+    const vh = typeof window === 'undefined' ? 800 : window.innerHeight;
+    const width = 248;
+    const estimatedHeight = 268;
+    const centerX = (anchor.left + anchor.right) / 2;
+    const left = Math.max(12, Math.min(centerX - width / 2, vw - width - 12));
+    const below = anchor.bottom + 10;
+    const top = below + estimatedHeight > vh - 12 ? Math.max(12, anchor.top - estimatedHeight - 10) : below;
+    return `left: ${Math.round(left)}px; top: ${Math.round(top)}px;`;
+  }
+
   function handleToolbarPractice() {
     if (!article || !onOpenEnglishPractice) return;
     const text = toolbarText.trim();
     if (!text) return;
-    const payload = {
-      articleId: article.id,
-      articleTitle: article.title,
+    practiceMenu = {
+      scope: 'selection',
       text,
-      ...(selectionBlockIndex !== null ? { blockIndex: selectionBlockIndex } : {}),
-      ...(selectionPage !== null ? { page: selectionPage } : {})
+      blockIndex: selectionBlockIndex,
+      page: selectionPage,
+      anchor: toolbarRect
     };
     closeToolbar();
     window.getSelection()?.removeAllRanges();
-    onOpenEnglishPractice(payload);
+  }
+
+  function handleArticlePractice() {
+    if (!article || !onOpenEnglishPractice) return;
+    const text = articlePracticeText.trim();
+    if (!text) return;
+    practiceMenu = { scope: 'article', text, blockIndex: null, page: null, anchor: null };
+  }
+
+  function launchEnglishPractice(mode: EnglishCoachMode) {
+    if (!article || !onOpenEnglishPractice || !practiceMenu) return;
+    const menu = practiceMenu;
+    practiceMenu = null;
+    onOpenEnglishPractice({
+      articleId: article.id,
+      articleTitle: article.title,
+      text: menu.text,
+      mode,
+      ...(menu.blockIndex !== null ? { blockIndex: menu.blockIndex } : {}),
+      ...(menu.page !== null ? { page: menu.page } : {})
+    });
   }
 
   async function handleToolbarCopy() {
@@ -4227,6 +4292,10 @@
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
+    if (practiceMenu && !target.closest('.practice-menu')) {
+      practiceMenu = null;
+    }
+
     if (typePanelOpen && !target.closest('.type-settings')) {
       typePanelOpen = false;
     }
@@ -4267,6 +4336,12 @@
   function handleWindowKeyDown(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
     if (e.defaultPrevented || alignedModalOpen || dragBackup) return;
+
+    if (e.key === 'Escape' && practiceMenu) {
+      e.preventDefault();
+      practiceMenu = null;
+      return;
+    }
 
     if (e.key === 'Escape' && focusMode && !cardOpen && !translationOpen && !toolbarOpen) {
       e.preventDefault();
@@ -6566,6 +6641,22 @@
           <span class="dock-sep" aria-hidden="true"></span>
         {/if}
 
+        {#if !courseMode && onOpenEnglishPractice && articlePracticeText}
+          <button
+            type="button"
+            class="dock-btn"
+            data-tour="reader-practice"
+            aria-haspopup="menu"
+            aria-expanded={practiceMenu?.scope === 'article'}
+            aria-label="用这篇练"
+            title="用这篇练：翻译 / 精听 / 跟读 / 写作"
+            onclick={handleArticlePractice}
+          >
+            <Icon name="pen" size={15} />
+            <span class="dock-label">用这篇练</span>
+          </button>
+        {/if}
+
         <button
           type="button"
           class="dock-btn"
@@ -6756,6 +6847,27 @@
       window.getSelection()?.removeAllRanges();
     }}
   />
+{/if}
+
+{#if practiceMenu && article && onOpenEnglishPractice}
+  <div class="practice-menu" role="menu" aria-label={practiceMenu.scope === 'article' ? '用这篇练' : '用选段练'} style={practiceMenuStyle()}>
+    <span class="practice-menu-title">{practiceMenu.scope === 'article' ? '用这篇练' : '这段怎么练'}</span>
+    {#each PRACTICE_MODES as option (option.mode)}
+      <button
+        type="button"
+        role="menuitem"
+        class="practice-mode-btn"
+        onclick={() => launchEnglishPractice(option.mode)}
+      >
+        <Icon name={option.icon} size={15} />
+        <span class="practice-mode-text">
+          <span class="practice-mode-label">{option.label}</span>
+          <span class="practice-mode-hint">{option.hint}</span>
+        </span>
+      </button>
+    {/each}
+    <button type="button" class="practice-menu-cancel" onclick={() => (practiceMenu = null)}>取消</button>
+  </div>
 {/if}
 
 {#if translationOpen && article}
@@ -9487,6 +9599,84 @@
     .dock-btn { padding:4px; }
     .type-panel { right:0; max-width:calc(100vw - 24px); }
   }
+  .practice-menu {
+    position: fixed;
+    z-index: 90;
+    width: 248px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-edge, var(--rule));
+    background: var(--paper);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+  }
+
+  .practice-menu-title {
+    padding: 2px 6px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .practice-mode-btn {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+
+  .practice-mode-btn:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .practice-mode-btn:focus-visible,
+  .practice-menu-cancel:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .practice-mode-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .practice-mode-label {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .practice-mode-hint {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--ink-3);
+  }
+
+  .practice-menu-cancel {
+    margin-top: 2px;
+    padding: 6px 9px;
+    border: 0;
+    border-top: 1px dashed var(--rule);
+    border-radius: 0 0 8px 8px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    text-align: center;
+  }
+
   @media (prefers-reduced-motion:reduce) {
     .reader-dock, .type-panel { animation:none; }
   }

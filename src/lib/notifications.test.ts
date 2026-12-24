@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordAiUsage, setAiBudget } from './ai-providers';
 import { db } from './db';
-import { createFlashcard, deleteFlashcard, dueFlashcardCount, reviewFlashcard } from './flashcards';
+import { createFlashcard, deleteFlashcard, dueFlashcardCount } from './flashcards';
 import {
   dismissNotification,
   listNotifications,
@@ -11,7 +11,7 @@ import {
   refreshNotifications,
   unreadNotificationCount
 } from './notifications';
-import { dueCount, reviewWord } from './review';
+import { dueCount } from './review';
 import { saveWord } from './words';
 
 beforeEach(async () => {
@@ -28,12 +28,12 @@ beforeEach(async () => {
 });
 
 describe('notifications center (F3)', () => {
-  it('scans all 5 alert sources idempotently and supports read/dismiss actions', async () => {
+  it('scans actionable alert sources idempotently and supports read/dismiss actions', async () => {
     const spy = vi.fn();
     const unsub = onNotificationsChanged(spy);
     const now = new Date(2026, 4, 20, 9, 0, 0).getTime();
 
-    // 1. Due word + due flashcard
+    // Due word + due flashcard: remain Today action items, never unread notifications.
     await db.words.put({
       word: 'consolidate',
       entry: { word: 'consolidate', senses: [{ pos: 'v.', meaning: '巩固' }], tags: [], collins: 3, oxford: true, forms: ['consolidate'] },
@@ -101,37 +101,34 @@ describe('notifications center (F3)', () => {
     }
 
     const first = await refreshNotifications(now);
-    expect(first).toHaveLength(6);
+    expect(first).toHaveLength(4);
     expect(first.map((n) => n.type).sort()).toEqual([
       'budget_warning',
       'exam_upcoming',
-      'review_due',
-      'review_due',
       'system',
       'task_due'
     ]);
-    expect(first.find((n) => n.dedupeKey?.startsWith('review_due_words:'))?.actionRoute).toBe('#/review?tab=words');
-    expect(first.find((n) => n.dedupeKey?.startsWith('review_due_cards:'))?.actionRoute).toBe('#/review?tab=cards');
-    expect(await unreadNotificationCount()).toBe(6);
+    expect(first.some((n) => n.type === 'review_due')).toBe(false);
+    expect(await unreadNotificationCount()).toBe(4);
 
     // Re-running refresh is idempotent (no duplicate rows).
     const second = await refreshNotifications(now + 1000);
-    expect(second).toHaveLength(6);
+    expect(second).toHaveLength(4);
 
     // Mark one read and dismiss another; subsequent refresh preserves read/dismissed state.
-    const reviewItem = first.find((n) => n.dedupeKey?.startsWith('review_due_words:'))!;
+    const taskItem = first.find((n) => n.type === 'task_due')!;
     const systemItem = first.find((n) => n.type === 'system')!;
-    await markNotificationRead(reviewItem.id);
+    await markNotificationRead(taskItem.id);
     await dismissNotification(systemItem.id);
-    expect(await unreadNotificationCount()).toBe(4);
+    expect(await unreadNotificationCount()).toBe(2);
 
     await refreshNotifications(now + 2000);
     const afterRefresh = await listNotifications();
-    expect(afterRefresh).toHaveLength(5);
-    expect(afterRefresh.find((n) => n.id === reviewItem.id)?.read).toBe(true);
+    expect(afterRefresh).toHaveLength(3);
+    expect(afterRefresh.find((n) => n.id === taskItem.id)?.read).toBe(true);
 
     const markedAll = await markAllNotificationsRead();
-    expect(markedAll).toBe(4);
+    expect(markedAll).toBe(2);
     expect(await unreadNotificationCount()).toBe(0);
     expect(await listNotifications({ unreadOnly: true })).toHaveLength(0);
     expect(spy).toHaveBeenCalled();
@@ -193,9 +190,9 @@ describe('notifications center (F3)', () => {
     expect(budgetAlert?.dedupeKey).toBe('budget_daily_exceeded:2026-05-20');
     expect(budgetAlert?.title).toContain('今日 AI Token 预算已用尽');
     expect(budgetAlert?.message).toContain('220');
-    expect(initial.some((n) => n.type === 'review_due')).toBe(true);
+    expect(initial.some((n) => n.type === 'review_due')).toBe(false);
 
-    // Resolve both review queue and budget limit -> stale derived alerts auto-dismiss.
+    // Resolve the budget limit -> stale derived alerts auto-dismiss; due word never alerted.
     await db.words.clear();
     setAiBudget({ enabled: true, dailyTokenLimit: 10_000, monthlyTokenLimit: 100_000 });
     const afterResolved = await refreshNotifications(now + 2000);
@@ -203,7 +200,7 @@ describe('notifications center (F3)', () => {
     expect(await unreadNotificationCount()).toBe(0);
   });
 
-  it('splits word and flashcard notifications across 0/6, 3/0, 3/6, 0/0, multi-space, legacy migration, and cross-day dedupe', async () => {
+  it('creates no review_due notifications for due words/flashcards, keeps legacy rows readable, and auto-dismisses stale review alerts', async () => {
     const day1 = new Date(2026, 4, 21, 9, 0, 0).getTime();
     const day2 = new Date(2026, 4, 22, 9, 0, 0).getTime();
 
@@ -221,17 +218,19 @@ describe('notifications center (F3)', () => {
       createdAt: day1 - 60_000
     });
 
-    // Case 0/0 -> neither notification generated, legacy auto-dismissed
-    const emptyRes = await refreshNotifications(day1);
-    expect(emptyRes.filter((n) => n.type === 'review_due')).toHaveLength(0);
+    // Legacy row stays readable via includeDismissed and is auto-dismissed by refresh.
+    const initial = await refreshNotifications(day1);
+    expect(initial.filter((n) => n.type === 'review_due')).toHaveLength(0);
     expect((await db.notifications.get('legacy-review-due'))?.dismissed).toBe(true);
+    const readableLegacy = await listNotifications({ includeDismissed: true });
+    expect(readableLegacy.find((n) => n.id === 'legacy-review-due')?.dismissed).toBe(true);
 
     // Seed 6 due flashcards across 2 spaces + unassigned, plus 1 soft-deleted and 1 future card (not due)
-    const c1 = await createFlashcard({ front: 'Math Q1', back: 'A1', spaceId: 'sp-a', now: day1 - 10_000 });
-    const c2 = await createFlashcard({ front: 'Math Q2', back: 'A2', spaceId: 'sp-a', now: day1 - 9_000 });
-    const c3 = await createFlashcard({ front: 'CS Q1', back: 'A3', spaceId: 'sp-b', now: day1 - 8_000 });
-    const c4 = await createFlashcard({ front: 'CS Q2', back: 'A4', spaceId: 'sp-b', now: day1 - 7_000 });
-    const c5 = await createFlashcard({ front: 'Global Q1', back: 'A5', now: day1 - 6_000 });
+    await createFlashcard({ front: 'Math Q1', back: 'A1', spaceId: 'sp-a', now: day1 - 10_000 });
+    await createFlashcard({ front: 'Math Q2', back: 'A2', spaceId: 'sp-a', now: day1 - 9_000 });
+    await createFlashcard({ front: 'CS Q1', back: 'A3', spaceId: 'sp-b', now: day1 - 8_000 });
+    await createFlashcard({ front: 'CS Q2', back: 'A4', spaceId: 'sp-b', now: day1 - 7_000 });
+    await createFlashcard({ front: 'Global Q1', back: 'A5', now: day1 - 6_000 });
     await createFlashcard({ front: 'Global Q2', back: 'A6', now: day1 - 5_000 });
     const deletedCard = await createFlashcard({ front: 'Trash Q', back: 'A7', now: day1 - 4_000 });
     await deleteFlashcard(deletedCard.id);
@@ -242,15 +241,12 @@ describe('notifications center (F3)', () => {
       initialDelayMs: 7 * 24 * 60 * 60 * 1000
     });
 
-    // Case 0/6 -> only flashcard notification (#/review?tab=cards)
+    // Due flashcard queue still counts cards for Today, but emits no notification.
     expect(await dueCount(day1)).toBe(0);
     expect(await dueFlashcardCount(day1)).toBe(6);
-    const res06 = await refreshNotifications(day1);
-    expect(res06.map((n) => [n.dedupeKey, n.actionRoute, n.title])).toEqual([
-      ['review_due_cards:2026-05-21', '#/review?tab=cards', '今日有 6 张知识闪卡待复习']
-    ]);
+    expect(await refreshNotifications(day1)).toHaveLength(0);
 
-    // Case 3/6 -> add 3 due words, both queues emit distinct notifications
+    // Add 3 due words: both queues count for Today, neither alerts.
     for (const w of ['alpha', 'beta', 'gamma']) {
       const saved = await saveWord(
         { word: w, forms: [w], senses: [{ pos: 'n.', meaning: w }], tags: [], oxford: false, collins: 0 },
@@ -258,38 +254,20 @@ describe('notifications center (F3)', () => {
       );
       await db.words.update(saved.word, { srs: { ...saved.srs, due: day1 - 1000 } });
     }
-    const res36 = await refreshNotifications(day1 + 500);
-    const byKey36 = new Map(res36.map((n) => [n.dedupeKey, n]));
-    expect(byKey36.get('review_due_words:2026-05-21')?.title).toBe('今日有 3 个英语生词待复习');
-    expect(byKey36.get('review_due_words:2026-05-21')?.actionRoute).toBe('#/review?tab=words');
-    expect(byKey36.get('review_due_cards:2026-05-21')?.title).toBe('今日有 6 张知识闪卡待复习');
-    expect(byKey36.get('review_due_cards:2026-05-21')?.actionRoute).toBe('#/review?tab=cards');
-
-    // Rating one flashcard does not affect word queue; rating one word does not affect flashcards
-    await reviewFlashcard(c1.id, 4, day1);
     expect(await dueCount(day1)).toBe(3);
-    expect(await dueFlashcardCount(day1)).toBe(5);
-    await reviewWord('alpha', 4, day1);
-    expect(await dueCount(day1)).toBe(2);
-    expect(await dueFlashcardCount(day1)).toBe(5);
+    expect(await dueFlashcardCount(day1)).toBe(6);
+    const res36 = await refreshNotifications(day1 + 500);
+    expect(res36.filter((n) => n.type === 'review_due')).toHaveLength(0);
+    expect(await unreadNotificationCount()).toBe(0);
+    expect(await listNotifications()).toHaveLength(0);
 
-    // Clear flashcards to verify Case 3/0 (using 3 words)
-    await db.flashcards.clear();
-    await db.words.update('alpha', { srs: { ...(await db.words.get('alpha'))!.srs, due: day1 - 1000 } });
-    const res30 = await refreshNotifications(day1 + 1000);
-    expect(res30.map((n) => [n.dedupeKey, n.actionRoute, n.title])).toEqual([
-      ['review_due_words:2026-05-21', '#/review?tab=words', '今日有 3 个英语生词待复习']
-    ]);
-
-    // Same-day dismiss stays dismissed; cross-day creates fresh dedupeKey
-    await dismissNotification(res30[0].id);
-    expect(await refreshNotifications(day1 + 2000)).toHaveLength(0);
+    // Cross-day refresh still does not create review_due alerts.
     const crossDay = await refreshNotifications(day2);
-    expect(crossDay.map((n) => n.dedupeKey)).toEqual(['review_due_words:2026-05-22']);
-    expect(c2.id && c3.id && c4.id && c5.id).toBeTruthy();
+    expect(crossDay.filter((n) => n.type === 'review_due')).toHaveLength(0);
+    expect(await unreadNotificationCount()).toBe(0);
   });
 
-  it('encodes spaceId/examId in task_due and exam_upcoming routes and repairs missing actionRoute on review_due rows', async () => {
+  it('encodes spaceId/examId in task_due and exam_upcoming routes and dismisses legacy review_due rows without recreating them', async () => {
     const now = new Date(2026, 4, 21, 9, 0, 0).getTime();
 
     await db.spaces.put({
@@ -365,13 +343,11 @@ describe('notifications center (F3)', () => {
     const items = await refreshNotifications(now);
     const taskAlert = items.find((n) => n.type === 'task_due');
     const examAlert = items.find((n) => n.type === 'exam_upcoming');
-    const wordsAlert = items.find((n) => n.dedupeKey === 'review_due_words:2026-05-21');
-    const cardsAlert = items.find((n) => n.dedupeKey === 'review_due_cards:2026-05-21');
 
     expect(taskAlert?.actionRoute).toBe('#/spaces/sp%2Fhigh%20math?tab=plan');
     expect(examAlert?.actionRoute).toBe('#/exam/exm%2Fmid%201');
-    expect(wordsAlert?.actionRoute).toBe('#/review?tab=words');
-    expect(cardsAlert?.actionRoute).toBe('#/review?tab=cards');
+    expect(items.filter((n) => n.type === 'review_due')).toHaveLength(0);
     expect((await db.notifications.get('old-no-route-combined'))?.dismissed).toBe(true);
+    expect((await db.notifications.get('old-no-route-words'))?.dismissed).toBe(true);
   });
 });

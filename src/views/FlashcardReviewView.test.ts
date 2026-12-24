@@ -17,6 +17,12 @@ vi.mock('../lib', async (importOriginal) => {
 });
 
 import FlashcardReviewView from './FlashcardReviewView.svelte';
+import {
+  initNavigation,
+  resetNavigationForTests,
+  resetNavigationMemoryForTests,
+  syncNavigation
+} from '../components/navigation';
 
 function card(overrides: Partial<Flashcard> = {}): Flashcard {
   return {
@@ -81,6 +87,9 @@ function text(): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetNavigationForTests();
+  resetNavigationMemoryForTests();
+  window.history.replaceState({}, '', '#/review?tab=cards');
   mocks.dueFlashcards.mockResolvedValue([card()]);
   mocks.listFlashcards.mockResolvedValue([card()]);
   mocks.getFlashcard.mockResolvedValue(undefined);
@@ -93,6 +102,8 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = '';
+  resetNavigationForTests();
+  resetNavigationMemoryForTests();
 });
 
 describe('FlashcardReviewView', () => {
@@ -116,6 +127,27 @@ describe('FlashcardReviewView', () => {
     await vi.waitFor(() => expect(mocks.reviewFlashcard).toHaveBeenCalledWith('card-1', 3));
     await vi.waitFor(() => expect(text()).toContain('本轮已完成，复习了 1 张知识闪卡'));
     expect(onReviewed).toHaveBeenCalled();
+  });
+
+  it('returns to Today after finishing when entered from Today', async () => {
+    window.history.replaceState({}, '', '#/');
+    initNavigation('#/');
+    window.history.replaceState({}, '', '#/review?tab=cards');
+    syncNavigation('#/review?tab=cards');
+    const onGoBack = vi.fn();
+    mountView({ onGoBack });
+
+    await vi.waitFor(() => expect(text()).toContain('什么是条件概率？'));
+    expect(button(document, '返回今天')).toBeTruthy();
+    click(button(document, '返回今天'));
+    expect(onGoBack).toHaveBeenCalledTimes(1);
+
+    click(button(document, '翻到背面'));
+    click(button(document, '良好'));
+    await vi.waitFor(() => expect(text()).toContain('本轮已完成'));
+    expect(text()).not.toContain('去课程');
+    click(button(document, '回到今天'));
+    expect(onGoBack).toHaveBeenCalledTimes(2);
   });
 
   it('filters due cards by course and keeps a path back to the course and all cards', async () => {

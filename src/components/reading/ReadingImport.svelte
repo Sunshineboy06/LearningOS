@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     bookmarkletSource,
     createArticle,
@@ -9,6 +10,8 @@
   } from '../../lib';
   import Icon from '../Icon.svelte';
 
+  const IMPORT_HINT_KEY = 'lo.reading.importHint.v1';
+
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
     onGoSettings?: (focus?: 'bookmarklet') => void;
@@ -16,6 +19,10 @@
     onGoReview?: () => void;
     onPreloadReview?: () => void;
     namespace?: 'reading' | 'english';
+    /** Increment to open the file picker after this panel mounts (or from its header button). */
+    pickFileSignal?: number;
+    /** Called once the picker request above has been handled, so it is never replayed on remount. */
+    onPickFileHandled?: () => void;
   }
 
   let {
@@ -24,7 +31,9 @@
     onPreloadSettings,
     onGoReview,
     onPreloadReview,
-    namespace = 'reading'
+    namespace = 'reading',
+    pickFileSignal = 0,
+    onPickFileHandled
   }: Props = $props();
 
   let quickInput = $state('');
@@ -36,6 +45,41 @@
   let importError = $state('');
   let dragDepth = $state(0);
   let fileInputEl = $state<HTMLInputElement | null>(null);
+  let lastPickSignal = 0;
+  let showImportHint = $state(false);
+
+  onMount(() => {
+    try {
+      if (!localStorage.getItem(IMPORT_HINT_KEY)) {
+        showImportHint = true;
+        // Shown once per profile: the user only needs to be told where to click once.
+        localStorage.setItem(IMPORT_HINT_KEY, '1');
+      }
+    } catch {
+      showImportHint = true;
+    }
+  });
+
+  function dismissImportHint() {
+    showImportHint = false;
+    try {
+      localStorage.setItem(IMPORT_HINT_KEY, '1');
+    } catch {
+      // Storage unavailable: hiding for this mount is enough.
+    }
+  }
+
+  $effect(() => {
+    const token = pickFileSignal;
+    if (token === lastPickSignal) return;
+    const input = fileInputEl;
+    if (!input) return;
+    lastPickSignal = token;
+    if (token > 0) {
+      input.click();
+      onPickFileHandled?.();
+    }
+  });
 
   const desktop = isDesktopShell();
   let webUrl = $state('');
@@ -221,6 +265,15 @@
       <Icon name="upload" size={16} />导入文件
     </button>
   </header>
+
+  {#if showImportHint}
+    <div class="import-hint" role="status" data-import-hint>
+      <p>
+        点右上角「导入文件」选择文件；也可以直接粘贴正文或网页链接。取消文件选择后仍会留在这个导入页。
+      </p>
+      <button type="button" class="btn btn-sm" onclick={dismissImportHint}>知道了</button>
+    </div>
+  {/if}
 
   <form class="import-wrap tile-card" onsubmit={handleImportSubmit} aria-label="导入阅读资料" data-tour="reading-import-paste">
     {#if !showAdvancedImport}
@@ -410,7 +463,7 @@
   </form>
 
   <p class="import-note">
-    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；英语精读材料可直接在这里导入，并在书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹查看。
+    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；英语阅读材料可直接在这里导入，并在书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹查看。
   </p>
 </section>
 
@@ -450,6 +503,31 @@
     line-height: 1.55;
     color: var(--ink-2);
     overflow-wrap: anywhere;
+  }
+
+  .import-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
+    border-radius: 12px;
+    background: var(--primary-wash, var(--green-wash));
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .import-hint p {
+    margin: 0;
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .import-hint .btn {
+    flex: none;
   }
 
   .import-wrap {

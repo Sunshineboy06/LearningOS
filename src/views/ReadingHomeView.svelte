@@ -47,11 +47,10 @@
     bookshelfClient
   }: Props = $props();
 
-  const TABS: { id: ReadingHomeTab; label: string; icon: IconName }[] = [
+  const TABS: { id: Exclude<ReadingHomeTab, 'import'>; label: string; icon: IconName }[] = [
     { id: 'shelf', label: '书架', icon: 'library' },
     { id: 'daily', label: '今日推送', icon: 'sparkles' },
-    { id: 'discover', label: '发现', icon: 'compass' },
-    { id: 'import', label: '导入', icon: 'upload' }
+    { id: 'discover', label: '发现', icon: 'compass' }
   ];
 
   function normalizeTab(value: string | null | undefined): ReadingHomeTab | null {
@@ -112,14 +111,18 @@
   );
 
   function setTab(next: ReadingHomeTab) {
+    if (next !== 'import') pickFileSignal = 0;
     if (tab === next && folder === null) return;
     tab = next;
     folder = null;
     onTabChange?.(next);
   }
 
-  function openImport() {
+  let pickFileSignal = $state(0);
+
+  function openImport(options: { pickFile?: boolean } = {}) {
     importNamespace = folder === 'english' ? 'english' : 'reading';
+    if (options.pickFile) pickFileSignal += 1;
     setTab('import');
   }
 
@@ -290,10 +293,10 @@
 <div class="reading-home">
   <header class="rh-head" data-tour="reading-head">
     <div class="rh-head-copy">
-      <p class="rh-kicker">READING · 独立阅读空间</p>
+      <p class="rh-kicker">阅读 · 你的书架与学习浏览器</p>
       <h1 class="page-title">阅读</h1>
       <p class="rh-sub">
-        书架集中管理你的书籍、PDF、文章、课程资料和 Ice 生成的资料；课程资料按课程归入文件夹，英语资料单独归类，其余资料按最近打开排序。
+        书架集中管理你的书籍、PDF、文章、课程资料和 Ice 生成的资料；课程资料按课程归入文件夹，英语资料归入「英语资料」文件夹，其余资料按最近打开排序。点右上角「添加资料」直接选择文件，也可在导入页粘贴正文或链接。
       </p>
     </div>
     <div class="rh-head-actions">
@@ -305,8 +308,10 @@
       <button
         type="button"
         class="btn btn-sm btn-primary rh-import-btn"
+        class:is-active={tab === 'import'}
+        aria-current={tab === 'import' ? 'page' : undefined}
         data-tour="reading-import"
-        onclick={() => openImport()}
+        onclick={() => openImport({ pickFile: true })}
       >
         <Icon name="upload" size={14} />添加资料
       </button>
@@ -332,7 +337,7 @@
           aria-controls={`rh-panel-${item.id}`}
           tabindex={tab === item.id ? 0 : -1}
           data-tab={item.id}
-          onclick={() => (item.id === 'import' ? openImport() : setTab(item.id))}
+          onclick={() => setTab(item.id)}
         >
           <Icon name={item.icon} size={15} />
           <span>{item.label}</span>
@@ -352,7 +357,7 @@
     >
       <ReadingShelf
         onOpenArticle={onOpenArticle}
-        onGoImport={() => openImport()}
+        onGoImport={() => openImport({ pickFile: true })}
         onGoDiscover={() => setTab('discover')}
         onPreloadReader={onPreloadReader}
         initialFolder={folder}
@@ -386,12 +391,14 @@
       class="rh-panel"
       role="tabpanel"
       id="rh-panel-import"
-      aria-labelledby="rh-tab-import"
+      aria-label="添加资料"
       data-panel="import"
       data-tour="reading-import-panel"
     >
       <ReadingImport
         namespace={importNamespace}
+        {pickFileSignal}
+        onPickFileHandled={() => (pickFileSignal = 0)}
         onOpenArticle={onOpenArticle}
         onGoSettings={onGoSettings}
         onPreloadSettings={onPreloadSettings}
@@ -537,6 +544,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+
+  .rh-import-btn.is-active {
+    box-shadow: 0 0 0 2px var(--card), 0 0 0 4px color-mix(in srgb, var(--primary) 45%, transparent);
   }
 
   .rh-tabs-wrap {

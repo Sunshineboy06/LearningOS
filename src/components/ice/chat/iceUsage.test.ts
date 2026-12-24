@@ -94,6 +94,11 @@ describe('Ice usage helpers', () => {
   it('renders context usage, tokens and speed in the panel usage line', () => {
     app = mount(IceUsageLine, { target: document.body, props: { metrics } });
     flushSync();
+    const details = document.querySelector<HTMLDetailsElement>('[data-usage-details]')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toContain('用量');
+    details.open = true;
+    flushSync();
     const text = document.querySelector('[data-ice-usage]')?.textContent ?? '';
     expect(text).toContain('上下文');
     expect(text).toContain('约 20.0k / 128k · 15.6%');
@@ -189,7 +194,12 @@ describe('Ice usage helpers', () => {
       props: { live: true, startedAt: Date.now() - 1200, context: { promptTokens: 3000, contextWindow: 128_000 } }
     });
     flushSync();
-    const text = document.querySelector('[data-ice-usage]')?.textContent ?? '';
+    const root = document.querySelector('[data-ice-usage]');
+    const summary = root?.querySelector('summary');
+    expect(summary?.textContent).toContain('用量');
+    expect(summary?.textContent).toContain('生成中');
+    expect(summary?.textContent).toContain('已用时');
+    const text = root?.textContent ?? '';
     expect(text).toContain('生成中');
     expect(text).toContain('约 3.0k / 128k');
   });

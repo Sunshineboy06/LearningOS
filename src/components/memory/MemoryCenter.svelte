@@ -10,6 +10,9 @@
     CATEGORY_LABELS,
     EMPTY_MEMORY_STATE,
     EVENT_KIND_LABELS,
+    LOCKED_MEMORY_LABEL,
+    PROFILE_SECTION_LABELS,
+    PROFILE_SECTION_ORDER,
     SOURCE_LABELS,
     batchSummaryText,
     cleanupConflictsForDeletedMemories,
@@ -18,6 +21,7 @@
     findSensitiveMemoryField,
     formatPercent,
     isMemoryLockedLocal,
+    localDate,
     matchesSpace,
     sensitiveMemoryMessage,
     type DownloadText,
@@ -31,6 +35,7 @@
     IceMemoryCandidate,
     IceMemoryConflict,
     IceMemoryState,
+    LearnerMemoryProfile,
     LongTermMemory,
     MemoryCategory,
     MemoryConflictDetail,
@@ -55,7 +60,7 @@
     mode = 'footprints',
     spaceId,
     focusId,
-    heading = '记忆中心',
+    heading = '学习记忆',
     refreshKey = 0,
     onChanged,
     download = defaultDownload,
@@ -63,11 +68,12 @@
   }: Props = $props();
 
   const TABS: Array<{ key: MemoryTabKey; label: string }> = [
-    { key: 'confirmed', label: '已确认' },
-    { key: 'candidate', label: '候选' },
-    { key: 'archived', label: '已归档' },
-    { key: 'conflicts', label: '冲突' },
-    { key: 'data', label: '行为与摘要' }
+    { key: 'confirmed', label: '已记住' },
+    { key: 'candidate', label: '待确认' },
+    { key: 'archived', label: '不再使用' },
+    { key: 'conflicts', label: '和之前不一致' },
+    { key: 'profile', label: '画像' },
+    { key: 'data', label: '高级' }
   ];
 
   let rawState = $state<IceMemoryState | null>(null);
@@ -87,7 +93,13 @@
   let error = $state('');
   let busy = $state<string | null>(null);
   let consolidating = $state(false);
+  let extracting = $state(false);
+  let extractingAll = $state(false);
+  let organizing = $state(false);
   let lastBatch = $state<IceMemoryBatch | null>(null);
+  let hasAi = $derived(api?.aiConfigured ? api.aiConfigured() : true);
+  let profile = $state<LearnerMemoryProfile | null>(null);
+  let profileLoading = $state(false);
 
   // Manual create form (keeps the original 「写一条」 flow and the richer space form).
   let adding = $state(false);
@@ -184,6 +196,59 @@
 
   let current = $derived(rawState ?? EMPTY_MEMORY_STATE);
   let effectiveScope = $derived(mode === 'space' && spaceId ? spaceId : scope);
+  let extractSpaceId = $derived.by(() => {
+    if (mode === 'space') return spaceId ?? null;
+    return scope !== 'all' && scope !== 'global' ? scope : null;
+  });
+
+  function profileScope(): string | null | undefined {
+    if (mode === 'space' && spaceId) return spaceId;
+    if (scope === 'all') return undefined;
+    if (scope === 'global') return null;
+    return scope;
+  }
+
+  async function loadProfile() {
+    const currentApi = api;
+    const build = currentApi?.buildLearnerProfile;
+    if (!currentApi || !build) {
+      profile = null;
+      return;
+    }
+    profileLoading = true;
+    try {
+      profile = (await build(profileScope())) ?? null;
+    } catch {
+      profile = null;
+    } finally {
+      profileLoading = false;
+    }
+  }
+
+  $effect(() => {
+    void rawState;
+    void effectiveScope;
+    void loadProfile();
+  });
+
+  let profileItemCount = $derived(
+    profile
+      ? PROFILE_SECTION_ORDER.reduce((sum, key) => sum + (profile?.sections[key]?.length ?? 0), 0)
+      : 0
+  );
+
+  function unknownHint(section: keyof LearnerMemoryProfile['sections']): string {
+    const known = profile?.unknown.find((note) => {
+      if (section === 'identity') return note.includes('身份');
+      if (section === 'goal') return note.includes('目标');
+      if (section === 'preference') return note.includes('偏好');
+      if (section === 'habit') return note.includes('习惯');
+      if (section === 'confusion') return note.includes('易混');
+      if (section === 'english') return note.includes('英语');
+      return false;
+    });
+    return known ?? '暂无证据，保持留白';
+  }
   let spaceName = $derived(new Map(spaces.map((space) => [space.id, space.name])));
   let memoryById = $derived(new Map(current.memories.map((memory) => [memory.id, memory])));
   let candidateById = $derived(new Map(current.candidates.map((candidate) => [candidate.id, candidate])));
@@ -324,6 +389,7 @@
     if (key === 'candidate') return candidateCount;
     if (key === 'archived') return archivedCount;
     if (key === 'conflicts') return conflictCount;
+    if (key === 'profile') return profileItemCount;
     return dataCount;
   }
 
@@ -463,6 +529,113 @@
     }
   }
 
+  async function extractFromCourse() {
+    const currentApi = api;
+    const targetSpace = extractSpaceId;
+    if (!currentApi || !targetSpace || extracting || busy || !enabled || !hasAi) return;
+    const analyze = currentApi.analyzeSpaceMemories;
+    if (!analyze) {
+      error = '当前版本暂不支持从课程对话提炼记忆。';
+      notice = '';
+      return;
+    }
+    extracting = true;
+    busy = 'extract';
+    error = '';
+    notice = '';
+    lastBatch = null;
+    try {
+      const result = await analyze(targetSpace);
+      await loadState();
+      if (result.ok) {
+        notice = result.message || '已从本课程对话提炼记忆。';
+        if (result.created.length > 0) tab = 'candidate';
+        onChanged?.();
+      } else {
+        error = result.message || '未能从本课程对话提炼记忆。';
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : '提炼记忆失败';
+      notice = '';
+    } finally {
+      extracting = false;
+      busy = null;
+    }
+  }
+
+  async function extractFromAll() {
+    const currentApi = api;
+    if (!currentApi || extractingAll || busy || !enabled || !hasAi) return;
+    const analyze = currentApi.analyzeLearnerMemories;
+    if (!analyze) {
+      error = '当前版本暂不支持从全部对话提炼记忆。';
+      notice = '';
+      return;
+    }
+    extractingAll = true;
+    busy = 'extract-all';
+    error = '';
+    notice = '';
+    lastBatch = null;
+    try {
+      const result = await analyze({ spaceId: null });
+      await loadState();
+      if (result.ok) {
+        notice = result.message || '已从全部对话提炼记忆。';
+        if (result.created.length > 0) tab = 'candidate';
+        onChanged?.();
+      } else {
+        error = result.message || '未能从全部对话提炼记忆。';
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : '提炼记忆失败';
+      notice = '';
+    } finally {
+      extractingAll = false;
+      busy = null;
+    }
+  }
+
+  function organizeScope(): { spaceId?: string | null; includeGlobal?: boolean } {
+    if (mode === 'space' && spaceId) return { spaceId, includeGlobal: true };
+    if (scope === 'all') return { includeGlobal: true };
+    if (scope === 'global') return { spaceId: null };
+    return { spaceId: scope, includeGlobal: true };
+  }
+
+  async function runOrganizeWithAi() {
+    const currentApi = api;
+    if (!currentApi || organizing || busy || !enabled || !hasAi) return;
+    const organize = currentApi.organizeMemoriesWithAi;
+    if (!organize) {
+      error = '当前版本暂不支持 AI 整理记忆。';
+      notice = '';
+      return;
+    }
+    organizing = true;
+    busy = 'organize';
+    error = '';
+    notice = '';
+    lastBatch = null;
+    try {
+      const result = await organize(organizeScope());
+      await loadState();
+      if (result.ok) {
+        if (result.batch) lastBatch = result.batch;
+        notice = result.message || 'AI 整理完成。';
+        onChanged?.();
+      } else {
+        error = result.message || 'AI 整理记忆失败。';
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'AI 整理记忆失败';
+      notice = '';
+    } finally {
+      organizing = false;
+      busy = null;
+    }
+  }
+
   async function runConsolidate() {
     const currentApi = api;
     if (!currentApi || consolidating || busy || !enabled) return;
@@ -496,10 +669,10 @@
       await loadState();
       if (ok) {
         if (lastBatch?.id === batchId) lastBatch = null;
-        notice = '已撤销该次整理：生成的候选与摘要已撤回。';
+        notice = '已撤销这次整理：生成的待确认记忆和摘要已撤回。';
         onChanged?.();
       } else {
-        error = '该批次无法撤销（可能已确认候选或已处理冲突）。';
+        error = '这次整理无法撤销（可能已确认了其中的记忆，或已处理了不一致）。';
       }
       return ok;
     } catch (err) {
@@ -559,7 +732,7 @@
       adding = false;
       tab = initialStatus === 'candidate' ? 'candidate' : 'confirmed';
       await loadState();
-      notice = initialStatus === 'candidate' ? '已添加为候选记忆，确认后生效。' : '已添加，AI 会参考这条记忆。';
+      notice = initialStatus === 'candidate' ? '已添加为待确认记忆，确认后生效。' : '已添加，AI 会参考这条记忆。';
       onChanged?.();
     } catch (err) {
       error = err instanceof Error ? err.message : '添加记忆失败';
@@ -617,7 +790,7 @@
     await runAction(
       `mem:${memory.id}`,
       () => currentApi.confirmMemory(memory.id),
-      memory.status === 'rejected' ? '已重新启用。' : '已确认，AI 会开始参考这条。',
+      memory.status === 'rejected' ? '已重新启用。' : '已记住，AI 会开始参考这条。',
       '确认失败：这条记忆可能已被删除或状态已变化。'
     );
   }
@@ -628,8 +801,8 @@
     await runAction(
       `mem:${memory.id}`,
       () => currentApi.rejectMemory(memory.id),
-      '已归档，AI 不再参考这条。',
-      '归档失败：这条记忆可能已被删除或状态已变化。'
+      '已移入「不再使用」，AI 不再参考这条。',
+      '移入「不再使用」失败：这条记忆可能已被删除或状态已变化。'
     );
   }
 
@@ -639,7 +812,7 @@
     await runAction(
       `mem:${memory.id}`,
       () => currentApi.toggleLock(memory.id, !locked),
-      locked ? '已解锁。' : '已锁定：不会被归档或删除，除非先解锁。',
+      locked ? '已解锁。' : `已${LOCKED_MEMORY_LABEL}：不会被移入「不再使用」或忘记，除非先解锁。`,
       '锁定状态更新失败：这条记忆可能已被删除。'
     );
   }
@@ -680,11 +853,11 @@
       onChanged?.();
       if (cleanup.failed > 0 || cleanup.errors.length > 0) {
         notice = '';
-        error = `已移入回收站，但有 ${Math.max(cleanup.failed, 1)} 条关联的整理冲突未能清理（${cleanup.errors[0] ?? '未知错误'}），请在「冲突」页处理失效冲突。`;
+        error = `已移入回收站，但有 ${Math.max(cleanup.failed, 1)} 条关联的不一致未能清理（${cleanup.errors[0] ?? '未知错误'}），请在「和之前不一致」页处理。`;
       } else {
         notice =
           cleanup.rejected > 0
-            ? `已移入回收站，30 天内可以恢复。已清理 ${cleanup.rejected} 条关联的整理候选与冲突。`
+            ? `已移入回收站，30 天内可以恢复。已清理 ${cleanup.rejected} 条关联的待确认记忆与不一致。`
             : '已移入回收站，30 天内可以恢复。';
       }
       void focusActiveTabAfterDelete();
@@ -707,7 +880,7 @@
     const currentApi = api;
     if (!currentApi) return;
     if (candidateConflict(candidate.id)) {
-      error = '该候选存在冲突，请先在「冲突」中处理。';
+      error = '这条待确认记忆和之前的记录不一致，请先在「和之前不一致」中处理。';
       notice = '';
       tab = 'conflicts';
       return;
@@ -715,8 +888,8 @@
     await runAction(
       `cand:${candidate.id}`,
       () => currentApi.confirmCandidate(candidate.id),
-      '已确认候选记忆，AI 会开始参考这条。',
-      '确认候选失败：候选可能已被处理或状态已变化。'
+      '已记住，AI 会开始参考这条。',
+      '记住失败：这条待确认记忆可能已被处理或状态已变化。'
     );
   }
 
@@ -729,7 +902,7 @@
     if (!currentApi || busy) return;
     const existing = memoryById.get(conflict.existingMemoryId);
     if (existing && isMemoryLockedLocal(existing) && (resolution === 'replace' || resolution === 'merge')) {
-      error = '原记忆已锁定，请先解锁后再替换或合并。';
+      error = '旧的记录已锁定，请先解锁后再替换或合并。';
       notice = '';
       return;
     }
@@ -752,7 +925,7 @@
       );
       if (result !== true) {
         await loadState();
-        error = '处理冲突失败：冲突可能已变化或已被处理，请刷新后重试。';
+        error = '处理不一致失败：它可能已变化或已被处理，请刷新后重试。';
         notice = '';
         return;
       }
@@ -760,15 +933,15 @@
       await loadState();
       notice =
         resolution === 'keep_existing'
-          ? '已保留原记忆，丢弃候选。'
+          ? '已保留旧的记录，丢弃了新的说法。'
           : resolution === 'replace'
-            ? '已用候选内容替换原记忆。'
+            ? '已换成新的说法。'
             : resolution === 'merge'
-              ? '已合并为新内容并更新原记忆。'
+              ? '已合并为新内容并更新旧记录。'
               : '已保留两条记忆。';
       onChanged?.();
     } catch (err) {
-      error = err instanceof Error ? err.message : '处理冲突失败';
+      error = err instanceof Error ? err.message : '处理不一致失败';
       notice = '';
       try {
         await loadState();
@@ -803,7 +976,7 @@
     if (!currentApi || busy) return;
     const candidateId = conflict.candidateMemoryId;
     if (!candidateId) {
-      error = '该冲突缺少候选记忆，无法清理。';
+      error = '这条不一致缺少新的说法，无法清理。';
       notice = '';
       return;
     }
@@ -814,14 +987,14 @@
       const ok = await currentApi.rejectCandidate(candidateId);
       await loadState();
       if (ok === true) {
-        notice = '已移除失效冲突及其候选记忆。';
+        notice = '已移除过时的不一致和新的说法。';
         onChanged?.();
       } else {
-        error = '清理失效冲突失败：候选可能已不存在或状态已变化。';
+        error = '清理过时的不一致失败：它可能已被处理或状态已变化。';
         notice = '';
       }
     } catch (err) {
-      error = err instanceof Error ? err.message : '清理失效冲突失败';
+      error = err instanceof Error ? err.message : '清理过时的不一致失败';
       notice = '';
       try {
         await loadState();
@@ -843,7 +1016,7 @@
     notice = '';
     if (choice === 'both') {
       dismissedDetected = [...dismissedDetected, conflict.id];
-      notice = '已保留两条记忆并忽略此条冲突提示。';
+      notice = '已保留两条记忆，不再提示这条不一致。';
       return;
     }
     const keepId = choice === 'existing' ? conflict.existingMemoryId : conflict.candidateMemoryId;
@@ -851,7 +1024,7 @@
     if (!dropId) return;
     const dropMemory = memoryById.get(dropId);
     if (dropMemory && isMemoryLockedLocal(dropMemory)) {
-      error = '待归档的那条记忆已锁定，请先解锁后再处理冲突。';
+      error = '要停用的那条已锁定，请先解锁后再处理。';
       return;
     }
     busy = `detected:${conflict.id}`;
@@ -862,7 +1035,7 @@
           const confirmed = await currentApi.confirmMemory(keepId);
           if (!confirmed) {
             await loadState();
-            error = '冲突处理未完成：待保留的记忆可能已被删除或状态已变化，请刷新后重试。';
+            error = '处理不一致未完成：要保留的记忆可能已被删除或状态已变化，请刷新后重试。';
             notice = '';
             return;
           }
@@ -871,14 +1044,14 @@
       const dropped = await currentApi.rejectMemory(dropId);
       await loadState();
       if (!dropped) {
-        error = '冲突处理未完成：另一条记忆可能已被删除或状态已变化，请刷新后重试。';
+        error = '处理不一致未完成：另一条记忆可能已被删除或状态已变化，请刷新后重试。';
         notice = '';
         return;
       }
-      notice = '冲突已解决：已保留选定记忆并归档另一条。';
+      notice = '已处理：保留了选定的记忆，另一条移入「不再使用」。';
       onChanged?.();
     } catch (err) {
-      error = err instanceof Error ? err.message : '处理冲突失败';
+      error = err instanceof Error ? err.message : '处理不一致失败';
       notice = '';
       try {
         await loadState();
@@ -934,26 +1107,26 @@
   });
 </script>
 
-<section class="memory-center" aria-label="记忆中心">
+<section class="memory-center" aria-label="学习记忆">
   {#if heading}
     <h2 class="mc-heading">{heading}</h2>
   {/if}
 
   {#if !api}
     <div class="v-empty tile-card unavailable" role="status">
-      <strong>记忆中心暂不可用</strong>
+      <strong>学习记忆暂不可用</strong>
       <p>
         {unavailableMessage ??
           '当前版本尚未提供本地记忆接口，暂时无法查看或整理记忆与行为数据。已有数据不会被修改。'}
       </p>
     </div>
   {:else if api}
-    <section class="switch-card" class:is-off={!enabled} aria-label="记忆总开关">
+    <section class="switch-card" class:is-off={!enabled} aria-label="学习记忆总开关">
       <div class="switch-text">
         <strong>{enabled ? 'AI 正在参考你的学习记忆' : '学习记忆已关闭'}</strong>
         <p>
           {#if enabled}
-            Ice 会在本地记录学习行为与对话摘要并自动整理候选；你确认的长期记忆会用于伴学、规划和翻译。每次被用到都会记下时间。
+            Ice 会在本地记下学习行为和对话摘要，整理出待确认的记忆；你确认的记忆会用于伴学、规划和翻译。每次被用到都会记下时间。
           {:else}
             AI 现在不会读取任何一条记忆，也不会记录新的行为/对话摘要或自动整理。已有记忆和数据都还在，可随时查看、导出或删除。
           {/if}
@@ -963,13 +1136,6 @@
     </section>
 
     <div class="mc-hero">
-      <div class="hero-meta" aria-label="记忆统计">
-        <span class="chip">已确认 <strong>{confirmedCount}</strong></span>
-        <span class="chip">候选 <strong>{candidateCount}</strong></span>
-        <span class="chip">已归档 <strong>{archivedCount}</strong></span>
-        <span class="chip">冲突 <strong>{conflictCount}</strong></span>
-        <span class="chip">行为/摘要 <strong>{dataCount}</strong></span>
-      </div>
       <div class="hero-actions">
         <button
           type="button"
@@ -991,11 +1157,71 @@
         >
           <Icon name={adding ? 'minus' : 'plus'} size={14} />{adding ? '收起' : '写一条'}
         </button>
+        {#if extractSpaceId}
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={extracting || busy !== null || loading || !enabled || !hasAi}
+            aria-busy={extracting}
+            title={!hasAi
+              ? '还没配好 AI，配置后才能从课程对话提炼记忆'
+              : !enabled
+                ? '记忆功能已关闭，先开启自动记忆与整理'
+                : '从本课程的 Ice 对话里提炼值得记住的内容'}
+            onclick={extractFromCourse}
+          >
+            <Icon name="sparkles" size={15} />
+            {extracting ? '提炼中…' : '从本课程对话提炼记忆'}
+          </button>
+        {:else}
+          <span class="v-hint extract-hint">先选一门课程后可提炼</span>
+        {/if}
+        {#if mode !== 'space' && api.analyzeLearnerMemories}
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={extractingAll || busy !== null || loading || !enabled || !hasAi}
+            aria-busy={extractingAll}
+            title={!hasAi
+              ? '还没配好 AI，配置后才能从全部对话提炼记忆'
+              : !enabled
+                ? '记忆功能已关闭，先开启自动记忆与整理'
+                : '从英语教练、足迹提问与全局对话中提炼跨课程记忆'}
+            onclick={extractFromAll}
+          >
+            <Icon name="sparkles" size={15} />
+            {extractingAll ? '提炼中…' : '从全部对话提炼记忆'}
+          </button>
+        {/if}
+        {#if api.organizeMemoriesWithAi}
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={organizing || busy !== null || loading || !enabled || !hasAi}
+            aria-busy={organizing}
+            title={!hasAi
+              ? '还没配好 AI，配置后才能使用 AI 整理记忆'
+              : !enabled
+                ? '记忆功能已关闭，先开启自动记忆与整理'
+                : '让 AI 找出重复、更正与矛盾；只生成待确认记忆和不一致，不会直接改写已记住的记忆'}
+            onclick={runOrganizeWithAi}
+          >
+            <Icon name="sparkles" size={15} />
+            {organizing ? 'AI 整理中…' : 'AI 整理记忆'}
+          </button>
+        {/if}
       </div>
     </div>
+    {#if !hasAi}
+      <p class="v-hint extract-hint">
+        还没配好 AI。可以用账号登录，也可以自己填 API Key；仍可手动录入与冲突检测
+      </p>
+    {/if}
 
-    {#if consolidating}
-      <p class="status-line"><TextShimmer text="正在整理行为与对话摘要，结果马上出来…" /></p>
+    {#if consolidating || organizing}
+      <p class="status-line">
+        <TextShimmer text={organizing ? '正在让 AI 检查重复、更正与矛盾，结果马上出来…' : '正在整理行为与对话摘要，结果马上出来…'} />
+      </p>
     {/if}
 
     {#if lastBatch && showLastBatchBanner && !consolidating}
@@ -1004,10 +1230,10 @@
         <span>{batchSummaryText(batch)}</span>
         <span class="banner-actions">
           {#if batch.candidateIds.length > 0}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'candidate')}>查看候选</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'candidate')}>查看待确认</button>
           {/if}
           {#if batch.conflictIds.length > 0}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'conflicts')}>查看冲突</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'conflicts')}>查看不一致</button>
           {/if}
           {#if canUndoLast}
             <button
@@ -1094,7 +1320,7 @@
             aria-label="新记忆初始状态"
           >
             <option value="confirmed">直接确认生效</option>
-            <option value="candidate">先放入待确认候选</option>
+            <option value="candidate">先放入待确认</option>
           </select>
         </div>
         <div class="row">
@@ -1114,7 +1340,7 @@
           />
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={newLocked} />
-            <span>锁定防漂移</span>
+            <span>{LOCKED_MEMORY_LABEL}</span>
           </label>
         </div>
         <div class="row end">
@@ -1194,10 +1420,10 @@
       {:else if tab === 'confirmed'}
         {#if visibleConfirmed.length === 0}
           <div class="v-empty">
-            <strong>{confirmedCount > 0 ? '没有符合筛选条件的已确认记忆' : '还没有已确认的记忆'}</strong>
+            <strong>{confirmedCount > 0 ? '没有符合筛选条件的已记住记忆' : '还没有已记住的记忆'}</strong>
             {confirmedCount > 0
               ? '换个课程、分类或搜索关键词试试。'
-              : '确认候选或点「写一条」添加后，AI 会在伴学、规划和翻译时参考这些记忆。'}
+              : '确认待确认的记忆或点「写一条」添加后，AI 会在伴学、规划和翻译时参考这些记忆。'}
           </div>
         {:else}
           <ul class="list">
@@ -1209,18 +1435,18 @@
       {:else if tab === 'candidate'}
         {#if visibleIceCandidates.length === 0 && visibleStoreCandidates.length === 0}
           <div class="v-empty">
-            <strong>{candidateCount > 0 ? '没有符合筛选条件的候选记忆' : '暂无待确认的候选记忆'}</strong>
+            <strong>{candidateCount > 0 ? '没有符合筛选条件的待确认记忆' : '暂无待确认的记忆'}</strong>
             {#if candidateCount > 0}
               换个课程、分类或搜索关键词试试。
             {:else if enabled}
-              点击上方「记忆整理」把最近的学习行为与对话摘要整理成候选，也可以点「写一条」自己添加。
+              点击上方「记忆整理」把最近的学习行为与对话摘要整理成待确认的记忆，也可以点「写一条」自己添加，或在选中课程后点「从本课程对话提炼记忆」。
             {:else}
-              记忆功能已关闭，开启后才可记录与整理新候选；已有候选仍可确认或归档。
+              记忆功能已关闭，开启后才可记录与整理待确认的记忆；已有待确认记忆仍可确认或不再使用。
             {/if}
           </div>
         {:else}
           {#if visibleIceCandidates.length > 0}
-            <h3 class="group-title">来自记忆整理（{visibleIceCandidates.length}）</h3>
+            <h3 class="group-title">整理出来的（{visibleIceCandidates.length}）</h3>
             <ul class="list">
               {#each visibleIceCandidates as candidate (candidate.id)}
                 {@const conflict = candidateConflict(candidate.id)}
@@ -1236,14 +1462,16 @@
                     <span class="chip cat">{CATEGORY_LABELS[candidate.category]}</span>
                     <span class="chip">{scopeLabel(candidate)}</span>
                     <span class="chip">{SOURCE_LABELS[candidate.sourceType] ?? candidate.sourceType}</span>
-                    <span class="chip">置信度 {formatPercent(candidate.confidence)}</span>
-                    {#if conflict}<span class="chip warn">存在冲突</span>{/if}
+                    {#if conflict}<span class="chip warn">和之前不一致</span>{/if}
                   </div>
                   <p class="content">{candidate.content}</p>
                   {#if candidate.evidence}<p class="evidence">来源证据：{candidate.evidence}</p>{/if}
-                  {#if summary || events.length > 0}
+                  {#if summary || events.length > 0 || candidate.confidence !== undefined}
                     <details class="source-detail">
-                      <summary>查看来源摘要与事件</summary>
+                      <summary>查看来源与细节</summary>
+                      {#if candidate.confidence !== undefined}
+                        <p class="source-line">置信度：{formatPercent(candidate.confidence)}</p>
+                      {/if}
                       {#if summary}<p class="source-line">摘要：{summary.text}</p>{/if}
                       {#each events as event (event.id)}
                         <p class="source-line">
@@ -1253,12 +1481,13 @@
                       {/each}
                     </details>
                   {/if}
+                  <p class="candidate-question">要不要记住这条？</p>
                   <div class="foot">
                     <span class="when">整理于 {formatRelativeTime(candidate.createdAt)}</span>
                     <span class="actions">
                       {#if conflict}
                         <button type="button" class="btn btn-sm" onclick={() => (tab = 'conflicts')}>
-                          去处理冲突
+                          去处理不一致
                         </button>
                       {:else}
                         <button
@@ -1267,7 +1496,7 @@
                           disabled={busy !== null}
                           onclick={() => confirmIceCandidate(candidate)}
                         >
-                          {itemBusy ? '确认中…' : '确认'}
+                          {itemBusy ? '处理中…' : '记住'}
                         </button>
                       {/if}
                       <button
@@ -1276,7 +1505,7 @@
                         disabled={busy !== null}
                         onclick={() => undoBatch(candidate.batchId)}
                       >
-                        {busy === `undo:${candidate.batchId}` ? '撤销中…' : '撤销所属批次'}
+                        {busy === `undo:${candidate.batchId}` ? '撤销中…' : '撤销这次整理'}
                       </button>
                     </span>
                   </div>
@@ -1285,7 +1514,7 @@
             </ul>
           {/if}
           {#if visibleStoreCandidates.length > 0}
-            <h3 class="group-title">长期记忆候选（{visibleStoreCandidates.length}）</h3>
+            <h3 class="group-title">其他待确认（{visibleStoreCandidates.length}）</h3>
             <ul class="list">
               {#each visibleStoreCandidates as memory (memory.id)}
                 {@render memoryCard(memory, 'candidate')}
@@ -1296,10 +1525,10 @@
       {:else if tab === 'archived'}
         {#if visibleArchived.length === 0}
           <div class="v-empty">
-            <strong>{archivedCount > 0 ? '没有符合筛选条件的已归档记忆' : '暂无已归档的记忆'}</strong>
+            <strong>{archivedCount > 0 ? '没有符合筛选条件的不再使用的记忆' : '暂无不再使用的记忆'}</strong>
             {archivedCount > 0
               ? '换个课程、分类或搜索关键词试试。'
-              : '不再让 AI 参考的记忆会归档在这里，必要时可以重新启用。'}
+              : '不再让 AI 参考的记忆会放在这里，必要时可以重新启用。'}
           </div>
         {:else}
           <ul class="list">
@@ -1311,14 +1540,14 @@
       {:else if tab === 'conflicts'}
         {#if visibleConflicts.length === 0 && visibleDetectedConflicts.length === 0 && visibleStaleConflicts.length === 0}
           <div class="v-empty">
-            <strong>{conflictCount > 0 ? '没有符合筛选条件的冲突' : '没有待处理的记忆冲突'}</strong>
+            <strong>{conflictCount > 0 ? '没有符合筛选条件的不一致' : '没有待处理的不一致'}</strong>
             {conflictCount > 0
               ? '换个搜索关键词试试。'
-              : '整理时如果新候选可能与已有记忆矛盾，会出现在这里，由你决定保留、替换或合并。'}
+              : '整理时如果新的说法和已有记忆对不上，会出现在这里，由你决定保留旧的、换成新的，还是都保留。'}
           </div>
         {:else}
           {#if visibleConflicts.length > 0}
-            <h3 class="group-title">整理发现的冲突（{visibleConflicts.length}）</h3>
+            <h3 class="group-title">整理时发现的不一致（{visibleConflicts.length}）</h3>
             <div class="conflict-list">
               {#each visibleConflicts as conflict (conflict.id)}
                 {@const existing = memoryById.get(conflict.existingMemoryId)}
@@ -1326,37 +1555,52 @@
                   (conflict.candidateMemoryId ? candidateById.get(conflict.candidateMemoryId) : undefined) ??
                   (conflict.candidateMemoryId ? memoryById.get(conflict.candidateMemoryId) : undefined)}
                 {@const existingLocked = existing ? isMemoryLockedLocal(existing) : false}
+                {@const existingEvidenceText = conflict.existingEvidence ?? existing?.evidence}
+                {@const candidateEvidenceText = conflict.candidateEvidence ?? candidate?.evidence}
+                {@const existingTime = conflict.existingUpdatedAt ?? existing?.updatedAt}
+                {@const candidateTime = conflict.candidateUpdatedAt ?? candidate?.updatedAt ?? conflict.detectedAt}
                 <article class="conflict-card tile-card" data-conflict-id={conflict.id}>
                   <div class="conflict-top">
-                    <span class="chip warn">冲突</span>
+                    <span class="chip warn">和之前不一致</span>
                     <span class="conflict-reason">{conflict.reason}</span>
                     <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
                   </div>
+                  <p class="conflict-question">和之前的记录不一致：保留旧的、换成新的，还是都保留？</p>
                   <div class="conflict-compare">
                     <div class="compare-side">
                       <div class="compare-label">
                         <span>
-                          原记忆 A（{existing?.status === 'confirmed'
-                            ? '已确认'
+                          之前的记录（{existing?.status === 'confirmed'
+                            ? '已记住'
                             : existing?.status === 'candidate'
-                              ? '候选'
-                              : '未知状态'}）
+                              ? '待确认'
+                              : '状态未知'}）
                         </span>
                         {#if existingLocked}
-                          <span class="chip lock"><Icon name="pin" size={11} />已锁定</span>
+                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
+                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
+                          </span>
                         {/if}
                       </div>
                       <p>{conflict.existingContent}</p>
+                      {#if existingTime}<p class="compare-meta">记录于 {localDate(existingTime)}</p>{/if}
+                      {#if existingEvidenceText}<p class="evidence">依据：{existingEvidenceText}</p>{/if}
                     </div>
                     <div class="compare-side">
                       <div class="compare-label">
-                        <span>
-                          新候选 B{candidate ? `（置信度 ${formatPercent(candidate.confidence)}）` : ''}
-                        </span>
+                        <span>新的说法</span>
                       </div>
                       <p>{conflict.candidateContent}</p>
+                      {#if candidateTime}<p class="compare-meta">记录于 {localDate(candidateTime)}</p>{/if}
+                      {#if candidateEvidenceText}<p class="evidence">依据：{candidateEvidenceText}</p>{/if}
                     </div>
                   </div>
+                  {#if candidate?.confidence !== undefined}
+                    <details class="source-detail">
+                      <summary>技术细节</summary>
+                      <p class="source-line">置信度：{formatPercent(candidate.confidence)}</p>
+                    </details>
+                  {/if}
                   {#if mergingConflictId === conflict.id}
                     <div class="merge-editor">
                       <textarea
@@ -1391,23 +1635,23 @@
                         disabled={busy !== null}
                         onclick={() => resolveIceConflict(conflict, 'keep_existing')}
                       >
-                        保留原记忆
+                        保留旧的
                       </button>
                       <button
                         type="button"
                         class="btn btn-sm"
                         disabled={busy !== null || existingLocked}
-                        title={existingLocked ? '原记忆已锁定，请先解锁后再替换' : '用候选内容替换原记忆'}
+                        title={existingLocked ? '旧的记录已锁定，请先解锁后再替换' : '换成新的说法'}
                         onclick={() => resolveIceConflict(conflict, 'replace')}
                       >
-                        用候选替换
+                        换成新的
                       </button>
                       <button
                         type="button"
                         class="btn btn-sm"
                         data-conflict-action="merge"
                         disabled={busy !== null || existingLocked}
-                        title={existingLocked ? '原记忆已锁定，请先解锁后再合并' : '编辑合并后的内容'}
+                        title={existingLocked ? '旧的记录已锁定，请先解锁后再合并' : '编辑合并后的内容'}
                         onclick={() => startMerge(conflict)}
                       >
                         合并…
@@ -1418,7 +1662,7 @@
                         disabled={busy !== null}
                         onclick={() => resolveIceConflict(conflict, 'keep_both')}
                       >
-                        两条均保留
+                        两条都保留
                       </button>
                     </div>
                   {/if}
@@ -1427,9 +1671,9 @@
             </div>
           {/if}
           {#if visibleStaleConflicts.length > 0}
-            <h3 class="group-title">已失效冲突（{visibleStaleConflicts.length}）</h3>
+            <h3 class="group-title">已过时的不一致（{visibleStaleConflicts.length}）</h3>
             <p class="v-hint">
-              这些冲突关联的原记忆或候选已删除、变化，无法再选择保留、替换或合并；可清理存在候选的失效冲突。
+              这些不一致涉及的记忆已删除或变化，无法再选择保留旧的、换成新的或合并；可以清理还留有新说法的不一致。
             </p>
             <div class="conflict-list">
               {#each visibleStaleConflicts as conflict (conflict.id)}
@@ -1441,18 +1685,18 @@
                 )}
                 <article class="conflict-card tile-card is-stale" data-conflict-id={conflict.id}>
                   <div class="conflict-top">
-                    <span class="chip warn">已失效</span>
+                    <span class="chip warn">已过时</span>
                     <span class="conflict-reason">{conflict.reason}</span>
                     <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
                   </div>
-                  <p class="stale-note">失效原因：{staleReason ?? '关联记忆已变化'}。此冲突不再提供保留/替换/合并操作。</p>
+                  <p class="stale-note">原因：{staleReason ?? '关联记忆已变化'}。这条不一致不再提供保留、替换或合并操作。</p>
                   <div class="conflict-compare">
                     <div class="compare-side">
-                      <div class="compare-label"><span>原记忆 A（已失效）</span></div>
+                      <div class="compare-label"><span>之前的记录（已过时）</span></div>
                       <p>{conflict.existingContent}</p>
                     </div>
                     <div class="compare-side">
-                      <div class="compare-label"><span>新候选 B（已失效）</span></div>
+                      <div class="compare-label"><span>新的说法（已过时）</span></div>
                       <p>{conflict.candidateContent}</p>
                     </div>
                   </div>
@@ -1464,18 +1708,18 @@
                         disabled={busy !== null}
                         onclick={() => cleanupStaleConflict(conflict)}
                       >
-                        {busy === `stale:${conflict.id}` ? '清理中…' : '忽略候选并移除该冲突'}
+                        {busy === `stale:${conflict.id}` ? '清理中…' : '忽略并移除这条不一致'}
                       </button>
                     </div>
                   {:else}
-                    <p class="stale-note">候选记忆已不存在，无法通过界面清理这条失效冲突。</p>
+                    <p class="stale-note">新的说法已不存在，无法通过界面清理这条不一致。</p>
                   {/if}
                 </article>
               {/each}
             </div>
           {/if}
           {#if visibleDetectedConflicts.length > 0}
-            <h3 class="group-title">重复/矛盾检测（{visibleDetectedConflicts.length}）</h3>
+            <h3 class="group-title">重复或矛盾检查（{visibleDetectedConflicts.length}）</h3>
             <div class="conflict-list">
               {#each visibleDetectedConflicts as conflict (conflict.id)}
                 {@const existingMemory = memoryById.get(conflict.existingMemoryId)}
@@ -1484,52 +1728,69 @@
                   : undefined}
                 {@const existingLocked = existingMemory ? isMemoryLockedLocal(existingMemory) : false}
                 {@const candidateLocked = candidateMemory ? isMemoryLockedLocal(candidateMemory) : false}
+                {@const existingEvidenceText = conflict.existingEvidence ?? existingMemory?.evidence}
+                {@const candidateEvidenceText = conflict.candidateEvidence ?? candidateMemory?.evidence}
+                {@const existingTime = conflict.existingUpdatedAt ?? existingMemory?.updatedAt}
+                {@const candidateTime = conflict.candidateUpdatedAt ?? candidateMemory?.updatedAt}
                 <article class="conflict-card tile-card">
                   <div class="conflict-top">
                     <span class="chip warn">
-                      {conflict.conflictKind === 'contradiction' ? '语义冲突' : '高度重复'}
+                      {conflict.conflictKind === 'contradiction' ? '说法矛盾' : '很像重复'}
                     </span>
                     <span class="conflict-reason">{conflict.reason}</span>
-                    <span class="when">相似度 {formatPercent(conflict.similarity)}</span>
+                    <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
                   </div>
+                  <p class="conflict-question">这两条记忆意思有些重合：保留哪一条？</p>
                   <div class="conflict-compare">
                     <div class="compare-side">
                       <div class="compare-label">
-                        <span>记忆 A（{existingMemory?.status === 'confirmed' ? '已确认' : '候选'}）</span>
+                        <span>之前的记录（{existingMemory?.status === 'confirmed' ? '已记住' : '待确认'}）</span>
                         {#if existingLocked}
-                          <span class="chip lock"><Icon name="pin" size={11} />已锁定</span>
+                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
+                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
+                          </span>
                         {/if}
                       </div>
                       <p>{conflict.existingContent}</p>
+                      {#if existingTime}<p class="compare-meta">记录于 {localDate(existingTime)}</p>{/if}
+                      {#if existingEvidenceText}<p class="evidence">依据：{existingEvidenceText}</p>{/if}
                     </div>
                     <div class="compare-side">
                       <div class="compare-label">
-                        <span>记忆 B（{candidateMemory?.status === 'confirmed' ? '已确认' : '候选'}）</span>
+                        <span>新的说法（{candidateMemory?.status === 'confirmed' ? '已记住' : '待确认'}）</span>
                         {#if candidateLocked}
-                          <span class="chip lock"><Icon name="pin" size={11} />已锁定</span>
+                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
+                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
+                          </span>
                         {/if}
                       </div>
                       <p>{conflict.candidateContent}</p>
+                      {#if candidateTime}<p class="compare-meta">记录于 {localDate(candidateTime)}</p>{/if}
+                      {#if candidateEvidenceText}<p class="evidence">依据：{candidateEvidenceText}</p>{/if}
                     </div>
                   </div>
+                  <details class="source-detail">
+                    <summary>技术细节</summary>
+                    <p class="source-line">相似度：{formatPercent(conflict.similarity)}</p>
+                  </details>
                   <div class="conflict-actions">
                     <button
                       type="button"
                       class="btn btn-sm"
                       disabled={busy !== null || candidateLocked || !conflict.candidateMemoryId}
-                      title={candidateLocked ? '记忆 B 已锁定，请先解锁后再归档' : '保留记忆 A 并归档记忆 B'}
+                      title={candidateLocked ? '新的说法已锁定，请先解锁后再停用' : '保留旧的记录，新的说法移入「不再使用」'}
                       onclick={() => resolveDetectedConflict(conflict, 'existing')}
                     >
-                      保留 A（归档 B）
+                      保留旧的
                     </button>
                     <button
                       type="button"
                       class="btn btn-sm"
                       disabled={busy !== null || existingLocked}
-                      title={existingLocked ? '记忆 A 已锁定，请先解锁后再归档' : '保留记忆 B 并归档记忆 A'}
+                      title={existingLocked ? '旧的记录已锁定，请先解锁后再停用' : '保留新的说法，旧的记录移入「不再使用」'}
                       onclick={() => resolveDetectedConflict(conflict, 'candidate')}
                     >
-                      保留 B（归档 A）
+                      换成新的
                     </button>
                     <button
                       type="button"
@@ -1537,7 +1798,7 @@
                       disabled={busy !== null}
                       onclick={() => resolveDetectedConflict(conflict, 'both')}
                     >
-                      两条均保留
+                      两条都保留
                     </button>
                   </div>
                 </article>
@@ -1545,16 +1806,71 @@
             </div>
           {/if}
         {/if}
+      {:else if tab === 'profile'}
+        {#if !api.buildLearnerProfile}
+          <div class="v-empty">
+            <strong>暂无学习者画像</strong>
+            <p>当前接口暂不支持生成画像；已确认的记忆与学习证据仍可正常查看。</p>
+          </div>
+        {:else if profileLoading && !profile}
+          <p class="v-hint">正在根据已确认记忆与学习证据生成画像…</p>
+        {:else if profile}
+          <div class="profile-head">
+            <p class="v-hint">
+              画像由已确认的记忆与真实学习证据在本地生成，不调用 AI、不编造；没有证据的维度保持留白。
+            </p>
+            <button type="button" class="btn btn-sm" disabled={profileLoading} onclick={() => void loadProfile()}>
+              {profileLoading ? '刷新中…' : '刷新画像'}
+            </button>
+          </div>
+          {#if profile.insufficientEvidence}
+            <p class="notice" role="status">证据还不足：先确认几条记忆，或完成一些英语练习，画像会更完整。</p>
+          {/if}
+          <div class="profile-grid">
+            {#each PROFILE_SECTION_ORDER as section (section)}
+              {@const items = profile.sections[section] ?? []}
+              <section class="profile-card tile-card" data-profile-section={section}>
+                <h3>{PROFILE_SECTION_LABELS[section]}</h3>
+                {#if items.length > 0}
+                  <ul>
+                    {#each items as item, index (`${section}-${index}`)}
+                      <li>
+                        <p>{item.text}</p>
+                        {#if item.evidence}<p class="evidence">依据：{item.evidence}</p>{/if}
+                        <p class="compare-meta">
+                          {item.scope === 'global' ? '全局' : (spaceName.get(item.spaceId ?? '') ?? '课程')} · {localDate(item.updatedAt)}
+                        </p>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <p class="muted profile-blank">{unknownHint(section)}</p>
+                {/if}
+              </section>
+            {/each}
+          </div>
+          {#if profile.unknown.length > 0}
+            <details class="profile-unknown">
+              <summary>尚未了解的维度（{profile.unknown.length}）</summary>
+              <ul>
+                {#each profile.unknown as note (note)}<li>{note}</li>{/each}
+              </ul>
+            </details>
+          {/if}
+        {:else}
+          <div class="v-empty">
+            <strong>暂时无法生成画像</strong>
+            <p>可以稍后点「刷新画像」重试。</p>
+          </div>
+        {/if}
       {:else}
         <MemoryDataPanel
           api={api}
           memoryState={current}
           {spaces}
-          {enabled}
           {mode}
           fixedSpaceId={mode === 'space' ? spaceId : undefined}
           {download}
-          onToggleEnabled={toggleEnabled}
           onRefresh={loadState}
           {onChanged}
         />
@@ -1578,9 +1894,8 @@
       <span class="chip cat">{CATEGORY_LABELS[memory.category]}</span>
       <span class="chip">{scopeLabel(memory)}</span>
       <span class="chip">{SOURCE_LABELS[memory.sourceType] ?? memory.sourceType}</span>
-      <span class="chip">置信度 {formatPercent(memory.confidence)}</span>
-      {#if locked}<span class="chip lock"><Icon name="pin" size={11} />已锁定</span>{/if}
-      {#if kind === 'archived'}<span class="chip">已归档</span>{/if}
+      {#if locked}<span class="chip lock" title={LOCKED_MEMORY_LABEL}><Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}</span>{/if}
+      {#if kind === 'archived'}<span class="chip">不再使用</span>{/if}
     </div>
 
     {#if editingId === memory.id}
@@ -1628,7 +1943,15 @@
     {/if}
 
     {#if memory.evidence}<p class="evidence">依据：{memory.evidence}</p>{/if}
-    {#if memory.sourceId}<p class="source-line">来源记录：{memory.sourceId}</p>{/if}
+    {#if memory.sourceId || memory.confidence !== undefined}
+      <details class="source-detail">
+        <summary>技术细节</summary>
+        {#if memory.confidence !== undefined}
+          <p class="source-line">置信度：{formatPercent(memory.confidence)}</p>
+        {/if}
+        {#if memory.sourceId}<p class="source-line">来源记录：{memory.sourceId}</p>{/if}
+      </details>
+    {/if}
     {#if tags.length > 0}
       <div class="tag-row">
         {#each tags as tag (tag)}<span class="tag-chip">#{tag}</span>{/each}
@@ -1664,7 +1987,7 @@
             disabled={busy !== null}
             onclick={() => confirmStoreMemory(memory)}
           >
-            {itemBusy ? '处理中…' : kind === 'archived' ? '重新启用' : '确认'}
+            {itemBusy ? '处理中…' : kind === 'archived' ? '重新启用' : '记住'}
           </button>
         {/if}
         {#if kind !== 'archived'}
@@ -1672,6 +1995,7 @@
             type="button"
             class="btn btn-sm"
             disabled={busy !== null}
+            title={locked ? `已${LOCKED_MEMORY_LABEL}，点此解锁` : LOCKED_MEMORY_LABEL}
             onclick={() => toggleMemoryLock(memory, locked)}
           >
             <Icon name="pin" size={13} />{locked ? '解锁' : '锁定'}
@@ -1680,10 +2004,10 @@
             type="button"
             class="btn btn-ghost btn-sm"
             disabled={busy !== null || locked}
-            title={locked ? '先解锁才能归档' : '不再让 AI 参考这条，移入已归档'}
+            title={locked ? '先解锁才能移入「不再使用」' : '不再让 AI 参考这条，移入「不再使用」'}
             onclick={() => archiveMemory(memory)}
           >
-            归档
+            不再使用
           </button>
         {/if}
         {#if confirmingDeleteId === memory.id && !locked}
@@ -1734,7 +2058,7 @@
 
 <style>
   .memory-center { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .mc-heading { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--ink); }
+  .mc-heading { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.01em; }
 
   .unavailable { text-align: left; padding: 18px 20px; }
   .unavailable p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
@@ -1757,12 +2081,18 @@
   .mc-hero {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 10px;
     flex-wrap: wrap;
   }
-  .hero-meta { display: flex; flex-wrap: wrap; gap: 6px; }
   .hero-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .extract-hint { font-size: 12px; color: var(--ink-3); }
+  .candidate-question, .conflict-question {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
 
   .chip {
     display: inline-flex;
@@ -1776,7 +2106,6 @@
     border: 1px solid var(--rule);
     white-space: nowrap;
   }
-  .chip strong { color: var(--ink); }
   .chip.cat { color: var(--green-700); border-color: transparent; background: var(--primary-wash); }
   .chip.lock { color: var(--brass-ink, #1a56b8); border-color: transparent; background: var(--brass-wash, #eaf2ff); }
   .chip.warn { color: var(--danger); border-color: transparent; background: var(--danger-wash); }
@@ -1943,6 +2272,22 @@
   .compare-side p { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.5; overflow-wrap: anywhere; }
   .conflict-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .merge-editor { display: flex; flex-direction: column; gap: 8px; }
+  .compare-meta { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  .compare-side .compare-meta { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  .compare-side .evidence { margin-top: 6px; }
+
+  .profile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .profile-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-width: 0; }
+  .profile-card h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .profile-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .profile-card li { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule); }
+  .profile-card li:first-child { padding-top: 0; border-top: 0; }
+  .profile-card li p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+  .profile-blank { margin: 0; font-size: 12.5px; line-height: 1.55; }
+  .profile-unknown { font-size: 12.5px; color: var(--ink-2); }
+  .profile-unknown summary { cursor: pointer; font-weight: 600; }
+  .profile-unknown ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
   .memory-center :is(button, select, input, textarea):focus-visible {
     outline: 2px solid var(--color-cyan, #2b7fff);
@@ -1951,6 +2296,7 @@
 
   @media (max-width: 720px) {
     .conflict-compare { grid-template-columns: 1fr; }
+    .profile-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 480px) {
     .switch-card { padding: 12px; }

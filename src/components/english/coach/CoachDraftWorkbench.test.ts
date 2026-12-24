@@ -15,7 +15,13 @@ const mocks = vi.hoisted(() => ({
   recognizeImageText: vi.fn(),
   saveEnglishCoachDraft: vi.fn(),
   stopSpeaking: vi.fn(),
-  updateEnglishCoachTaskConfig: vi.fn()
+  updateEnglishCoachTaskConfig: vi.fn(),
+  nextPracticePrompt: vi.fn(),
+  generatePracticePrompt: vi.fn(),
+  articlePracticePrompt: vi.fn(),
+  recentPracticeArticles: vi.fn(),
+  getEnglishErrorProfile: vi.fn(),
+  saveExpression: vi.fn()
 }));
 
 vi.mock('../../../lib', async (importOriginal) => {
@@ -173,6 +179,45 @@ beforeEach(() => {
     return next;
   });
   mocks.getEnglishCoachDraft.mockResolvedValue(null);
+  mocks.recentPracticeArticles.mockResolvedValue([]);
+  mocks.nextPracticePrompt.mockResolvedValue({
+    id: 'bank-1',
+    kind: 'zh_to_en',
+    level: 'cet4',
+    title: '第一题',
+    body: '把下面这段中文译成英语。',
+    source: 'builtin'
+  });
+  mocks.generatePracticePrompt.mockResolvedValue({
+    id: 'ai-1',
+    kind: 'zh_to_en',
+    level: 'cet4',
+    title: 'AI 题',
+    body: 'AI 生成的翻译题。',
+    source: 'ai'
+  });
+  mocks.articlePracticePrompt.mockResolvedValue({
+    id: 'article-prompt-1',
+    kind: 'zh_to_en',
+    level: 'cet4',
+    title: '',
+    body: 'Read the passage and translate this sentence.',
+    source: 'article',
+    articleTitle: 'A Study Habit'
+  });
+  mocks.getEnglishErrorProfile.mockResolvedValue({
+    attempts: 4,
+    byKind: { grammar: 3, chinglish: 2, word_choice: 0, structure: 0, spelling: 0 },
+    recurring: [{ kind: 'grammar', pattern: '主谓一致', count: 2, lastAt: 1 }]
+  });
+  mocks.saveExpression.mockResolvedValue({
+    id: 'expr-1',
+    text: 'initial draft',
+    source: 'writing',
+    sourceId: 'attempt-1',
+    createdAt: 1,
+    updatedAt: 1
+  });
   mocks.recognizeImageText.mockResolvedValue({ text: 'Recognized translation.' });
   mocks.readAloud.mockImplementation(() =>
     ({ stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: false }) as unknown as ReadAloudController
@@ -324,6 +369,89 @@ describe('CoachDraftWorkbench', () => {
     await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalled());
     expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')!.value).toBe('My first draft.');
     confirmSpy.mockRestore();
+  });
+
+  it('shows the current prompt, 换一题 and the error profile in the main area, and saves graded expressions', async () => {
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('把下面这段中文译成英语。'));
+    expect(text()).toContain('当前翻译题');
+    expect(text()).toContain('题库');
+    // The full question bank / article entry is visible in the main area, not hidden in details.
+    expect(document.querySelector('details.legacy-tools')).toBeNull();
+    expect(document.querySelector('.full-tools button')).not.toBeNull();
+
+    // Error profile summary.
+    await vi.waitFor(() => expect(text()).toContain('错因画像'));
+    expect(text()).toContain('来自 4 次批改');
+    expect(text()).toContain('语法');
+    expect(text()).toContain('主谓一致');
+
+    // 换一题 pulls the next bank prompt without clearing the draft.
+    mocks.nextPracticePrompt.mockResolvedValueOnce({
+      id: 'bank-2',
+      kind: 'zh_to_en',
+      level: 'cet4',
+      title: '第二题',
+      body: '新题：把这段中文译成英语。',
+      source: 'builtin'
+    });
+    click(button('换一题'));
+    await vi.waitFor(() => expect(text()).toContain('新题：把这段中文译成英语。'));
+    expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')?.value).toBe('My first draft.');
+
+    // Grade and save a recommended expression in one click.
+    mocks.gradeEnglishCoachDraft.mockImplementationOnce(async () => ({
+      hintOnly: false,
+      summary: '已完成批改。',
+      attempt: makeAttempt(),
+      suggestions: [],
+      detail
+    }));
+    click(button('提交批改'));
+    await vi.waitFor(() => expect(text()).toContain('initial draft'));
+    const expressionButton = [...document.querySelectorAll<HTMLButtonElement>('.expression-chips button')].find(
+      (node) => node.textContent?.trim() === '存入表达库'
+    )!;
+    expect(expressionButton).toBeTruthy();
+    click(expressionButton);
+    await vi.waitFor(() =>
+      expect(mocks.saveExpression).toHaveBeenCalledWith({
+        text: 'initial draft',
+        source: 'writing',
+        sourceId: 'attempt-1'
+      })
+    );
+    await vi.waitFor(() => expect(text()).toContain('已存入表达库'));
+
+    // The improved rewrite can also be saved as an expression.
+    const rewriteButton = [...document.querySelectorAll<HTMLButtonElement>('.improved-actions button')].find(
+      (node) => node.textContent?.includes('把改写存入表达库')
+    )!;
+    expect(rewriteButton).toBeTruthy();
+    click(rewriteButton);
+    await vi.waitFor(() =>
+      expect(mocks.saveExpression).toHaveBeenCalledWith({
+        text: 'My initial draft.',
+        source: 'writing',
+        sourceId: 'attempt-1'
+      })
+    );
+  });
+
+  it('loads a prompt from a recent article when one is available', async () => {
+    mocks.recentPracticeArticles.mockResolvedValue([
+      { id: 'article-1', title: 'A Study Habit', kind: 'text', wordCount: 4, createdAt: 1, updatedAt: 2, progress: 0 }
+    ]);
+    mountView();
+    await vi.waitFor(() =>
+      expect(mocks.articlePracticePrompt).toHaveBeenCalledWith({
+        kind: 'zh_to_en',
+        level: 'cet4',
+        articleId: 'article-1'
+      })
+    );
+    await vi.waitFor(() => expect(text()).toContain('Read the passage and translate this sentence.'));
+    expect(text()).toContain('来自读过的文章 · A Study Habit');
   });
 
   it('keeps the draft and reports a failed save instead of switching silently', async () => {

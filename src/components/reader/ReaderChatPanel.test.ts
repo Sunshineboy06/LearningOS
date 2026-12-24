@@ -320,20 +320,35 @@ describe('ReaderChatPanel welcome', () => {
     matChip!.click();
     await vi.waitFor(() => {
       const labels = Array.from(document.querySelectorAll('.welcome-chip')).map((b) =>
-        b.textContent?.trim()
+        b.textContent?.trim() ?? ''
       );
-      expect(labels).toEqual(['随便问问']);
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      expect(labels.length).toBeLessThanOrEqual(5);
+      expect(labels).not.toContain('随便问问');
     });
+    const freeLabels = Array.from(document.querySelectorAll('.welcome-chip')).map(
+      (b) => b.textContent?.trim() ?? ''
+    );
     const freeGreeting = document.querySelector('.welcome-bubble')?.getAttribute('aria-label') ?? '';
     expect(freeGreeting).toMatch(/自由问答/);
 
-    document.querySelector<HTMLButtonElement>('.welcome-chip')!.click();
+    document.querySelectorAll<HTMLButtonElement>('.welcome-chip')[0].click();
     await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
-    expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe('随便问问');
+    expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe(freeLabels[0]);
     // Frozen: even if the mode changes again after the first message, the welcome does not change.
     matChip!.click();
     await settle();
     expect(document.querySelector('.welcome-bubble')?.getAttribute('aria-label')).toBe(freeGreeting);
+  });
+
+  it('folds the reader session usage bar behind a light 用量 summary', async () => {
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('[data-reader-session-usage]')).not.toBeNull());
+    const fold = document.querySelector<HTMLDetailsElement>('[data-reader-session-usage] details')!;
+    expect(fold.open).toBe(false);
+    const summary = fold.querySelector('summary')?.textContent ?? '';
+    expect(summary).toContain('用量');
+    expect(summary).not.toContain('Token');
   });
 
   it('does not show the welcome line for a conversation that already has messages', async () => {

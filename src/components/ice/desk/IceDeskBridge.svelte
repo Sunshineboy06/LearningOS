@@ -35,6 +35,11 @@
   import { summarizeIceConversation } from '../chat/iceUsage';
   import { mergeIceStep } from '../chat/iceSteps';
   import {
+    findInterruptedDeskTurn,
+    readRememberedDeskSession,
+    rememberDeskSession
+  } from './iceDeskRecovery';
+  import {
     isDeskTauriWindow,
     listenDeskIntent,
     publishDeskPatch
@@ -54,7 +59,9 @@
 
   function currentIceContext(): IcePageContext {
     try {
-      return getIcePageContext();
+      // Quick-panel questions are general chat; a lingering reader selection belongs to the reader's own ask flow.
+      const { selection: _selection, ...context } = getIcePageContext();
+      return context;
     } catch {
       return { page: 'ice', route: '#/ice', title: 'Ice' };
     }
@@ -118,8 +125,15 @@
   let approvalIdentity:
     | { approvalId: string; requestId: string; sessionId: string; turnId?: string }
     | null = null;
+  type PendingSwitch = { type: 'new_session' } | { type: 'select_session'; sessionId: string } | null;
   let abortController: AbortController | null = null;
   let sending = false;
+  let pendingSwitch: PendingSwitch = null;
+  function takePendingSwitch(): PendingSwitch {
+    const target = pendingSwitch;
+    pendingSwitch = null;
+    return target;
+  }
   let disposed = false;
   let textPatchTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingText = '';
@@ -435,6 +449,79 @@
     return createChatSession(input);
   }
 
+  async function resetSessionView(): Promise<void> {
+    pendingSwitch = null;
+    rememberDeskSession(undefined);
+    sessionId = undefined;
+    sessionTitle = undefined;
+    activeTurn = undefined;
+    messages = [];
+    pendingApproval = undefined;
+    approvalIdentity = null;
+    approvalResolver = null;
+    notice = undefined;
+    usageSummary = undefined;
+    lastAttachments = [];
+    motion = 'idle';
+    await publishFull();
+  }
+
+  async function loadSessionView(targetSessionId: string): Promise<void> {
+    pendingSwitch = null;
+    const stored = await getChatSession(targetSessionId).catch(() => undefined);
+    if (!stored || disposed) {
+      if (!disposed) await resetSessionView();
+      return;
+    }
+    sessionId = stored.id;
+    sessionTitle = stored.title;
+    activeTurn = undefined;
+    pendingApproval = undefined;
+    approvalIdentity = null;
+    approvalResolver = null;
+    notice = undefined;
+    lastAttachments = [];
+    const rows = await listChatMessages(stored.id).catch(() => []);
+    if (disposed) return;
+    const restored = findInterruptedDeskTurn(stored.id, rows);
+    if (restored) {
+      activeTurn = restored.turn;
+      messages = toMessageViews(restored.priorRows);
+      lastAttachments = restored.attachments;
+    } else {
+      messages = toMessageViews(rows);
+    }
+    rememberDeskSession(stored.id);
+    await refreshUsageSummary(stored.id);
+    motion = 'idle';
+    await publishFull();
+  }
+
+  /** After a full reload, reopen the remembered conversation only when its last answer was interrupted. */
+  async function restoreInterruptedSession(): Promise<boolean> {
+    const storedId = readRememberedDeskSession();
+    if (!storedId) return false;
+    const stored = await getChatSession(storedId).catch(() => undefined);
+    if (!stored || disposed) return false;
+    const rows = await listChatMessages(stored.id).catch(() => []);
+    if (disposed) return false;
+    const restored = findInterruptedDeskTurn(stored.id, rows);
+    if (!restored) return false;
+    sessionId = stored.id;
+    sessionTitle = stored.title;
+    activeTurn = restored.turn;
+    messages = toMessageViews(restored.priorRows);
+    lastAttachments = restored.attachments;
+    pendingApproval = undefined;
+    approvalIdentity = null;
+    approvalResolver = null;
+    notice = undefined;
+    await refreshUsageSummary(stored.id);
+    motion = 'idle';
+    await publishFull();
+    return true;
+  }
+
   async function runTurn(
     text: string,
     requestedSessionId: string | undefined,
@@ -444,6 +531,7 @@
   ): Promise<void> {
     if (sending) return;
     sending = true;
+    pendingSwitch = null;
     lastAttachments = attachments.slice();
     const controller = new AbortController();
     abortController = controller;
@@ -458,6 +546,7 @@
     try {
       const sid = requestedSessionId || (await createDeskSession(pageContext)).id;
       sessionId = sid;
+      rememberDeskSession(sid);
       if (!sessionTitle) sessionTitle = '新对话';
       if (priorMessages) {
         messages = priorMessages.map((item) => ({ ...item }));
@@ -507,12 +596,15 @@
               const steps = (activeTurn.steps ?? []).map((step) => step.id === event.id
                 ? { ...step, progress: { ...step.progress, ...event.progress } }
                 : step);
-              activeTurn = { ...activeTurn, statusText: event.progress.label || activeTurn.statusText, steps };
+              const label = event.progress.label?.trim().slice(0, 120);
+              activeTurn = { ...activeTurn, ...(label ? { statusText: label } : {}), steps };
               void publishFull();
             } else if (event.type === 'step') {
               if (!activeTurn) return;
               const steps = mergeIceStep(activeTurn.steps ?? [], deskStepView(event.step));
-              activeTurn = { ...activeTurn, statusText: event.step.title, steps };
+              // Step titles are full capability descriptions; keep statusText short and stable.
+              const statusText = event.step.status === 'running' ? activeTurn.statusText : '思考中…';
+              activeTurn = { ...activeTurn, statusText, steps };
               if (event.step.status === 'running') motion = 'tool';
               void publishFull();
             } else if (event.type === 'thinking' && activeTurn && !activeTurn.assistantText) {
@@ -578,7 +670,7 @@
       };
 
       const result = await sendChatMessageStream(params);
-      if (disposed) return;
+      if (disposed || pendingSwitch) return;
       if (textPatchTimer) {
         clearTimeout(textPatchTimer);
         textPatchTimer = null;
@@ -611,7 +703,7 @@
       if (stored?.title) sessionTitle = stored.title;
       await refreshUsageSummary(sid);
       await refreshHistory();
-      if (!disposed) await publishFull();
+      if (!disposed && !pendingSwitch) await publishFull();
     } catch (error) {
       if (disposed) return;
       if (textPatchTimer) {
@@ -632,6 +724,7 @@
       pendingApproval = undefined;
       approvalIdentity = null;
       approvalResolver = null;
+      if (pendingSwitch) return;
       if (activeTurn) {
         if (aborted) {
           activeTurn = {
@@ -642,7 +735,12 @@
           motion = 'idle';
           notice = undefined;
         } else {
-          const message = error instanceof Error ? error.message : String(error);
+          const raw = error instanceof Error ? error.message.trim() : String(error).trim();
+          const message = /[\u4e00-\u9fff]/.test(raw)
+            ? raw
+            : /transaction.*(?:completed|failed)|transactioninactive/i.test(raw)
+              ? '保存对话记录失败，请重试。'
+              : '回复失败，请重试';
           activeTurn = {
             ...activeTurn,
             phase: 'error',
@@ -655,6 +753,11 @@
       await publishFull();
     } finally {
       if (abortController === controller) abortController = null;
+      const target = takePendingSwitch();
+      if (target && !disposed) {
+        if (target.type === 'new_session') await resetSessionView();
+        else await loadSessionView(target.sessionId);
+      }
       sending = false;
     }
   }
@@ -703,37 +806,21 @@
         await publishFull();
         break;
       case 'new_session': {
-        if (sending) return;
-        sessionId = undefined;
-        sessionTitle = undefined;
-        activeTurn = undefined;
-        messages = [];
-        pendingApproval = undefined;
-        approvalIdentity = null;
-        notice = undefined;
-        usageSummary = undefined;
-        lastAttachments = [];
-        motion = 'idle';
-        await publishFull();
+        if (sending) {
+          pendingSwitch = { type: 'new_session' };
+          abortController?.abort();
+          return;
+        }
+        await resetSessionView();
         break;
       }
       case 'select_session': {
-        if (sending) return;
-        const stored = await getChatSession(intent.sessionId).catch(() => undefined);
-        if (!stored || disposed) return;
-        sessionId = stored.id;
-        sessionTitle = stored.title;
-        activeTurn = undefined;
-        pendingApproval = undefined;
-        approvalIdentity = null;
-        notice = undefined;
-        lastAttachments = [];
-        const rows = await listChatMessages(stored.id).catch(() => []);
-        if (disposed) return;
-        messages = toMessageViews(rows);
-        await refreshUsageSummary(stored.id);
-        motion = 'idle';
-        await publishFull();
+        if (sending) {
+          pendingSwitch = { type: 'select_session', sessionId: intent.sessionId };
+          abortController?.abort();
+          return;
+        }
+        await loadSessionView(intent.sessionId);
         break;
       }
       case 'send': {
@@ -831,7 +918,10 @@
         window.addEventListener('ice-page-context-changed', scheduleContextPublish);
         cleanups.push(() => window.removeEventListener('ice-page-context-changed', scheduleContextPublish));
         await refreshHistory();
-        if (active) await publishFull();
+        if (active) {
+          const restored = await restoreInterruptedSession();
+          if (active && !restored) await publishFull();
+        }
       })().catch((error) => {
         if (active) console.warn('[ice-desk] 初始化失败', error);
       });

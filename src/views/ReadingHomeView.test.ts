@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe('ReadingHomeView', () => {
-  it('switches between 书架 / 今日推送 / 发现 / 导入 tabs with roving keyboard focus and navigation callbacks', async () => {
+  it('switches between 书架 / 今日推送 / 发现 tabs with roving keyboard focus and opens import from the header button', async () => {
     const onOpenArticle = vi.fn();
     const onTabChange = vi.fn();
     const onNavigate = vi.fn();
@@ -135,13 +135,27 @@ describe('ReadingHomeView', () => {
     flushSync();
     expect(localStorage.getItem('lo.sites.level')).toBe('入门');
 
-    // ArrowRight moves to the next tab and focuses it.
+    // ArrowRight moves to the next tab and focuses it; the last tab wraps back to 书架.
     const tablist = document.querySelector('[role="tablist"]') as HTMLElement;
     tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     flushSync();
+    expect(onTabChange).toHaveBeenLastCalledWith('shelf');
+    expect(document.querySelector('[data-panel="shelf"]')).toBeTruthy();
+    expect(document.activeElement).toBe(tabButton('shelf'));
+
+    // The header 「添加资料」 button is the single import entry; there is no separate 导入 tab.
+    expect(document.querySelector('button[role="tab"][data-tab="import"]')).toBeNull();
+    const fileClick = vi.spyOn(HTMLInputElement.prototype, 'click');
+    const importBtn = document.querySelector('.rh-import-btn') as HTMLButtonElement;
+    importBtn.click();
+    flushSync();
     expect(onTabChange).toHaveBeenLastCalledWith('import');
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
-    expect(document.activeElement).toBe(tabButton('import'));
+    expect(importBtn.getAttribute('aria-current')).toBe('page');
+    const fileInput = document.querySelector<HTMLInputElement>('#reading-import-file');
+    expect(fileInput).toBeTruthy();
+    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+    fileClick.mockRestore();
 
     const englishLink = document.querySelector<HTMLAnchorElement>(
       'a[href="#/reading?tab=shelf&folder=english"]'
@@ -149,6 +163,44 @@ describe('ReadingHomeView', () => {
     expect(englishLink).toBeTruthy();
     englishLink?.click();
     expect(onNavigate).toHaveBeenCalledWith('/reading?tab=shelf&folder=english');
+  });
+
+  it('reopens the file picker from the header button while already on the import panel', async () => {
+    const onTabChange = vi.fn();
+    const fileClick = vi.spyOn(HTMLInputElement.prototype, 'click');
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'shelf', onOpenArticle: vi.fn(), onTabChange }
+    });
+    flushSync();
+
+    const importBtn = document.querySelector('.rh-import-btn') as HTMLButtonElement;
+    expect(importBtn.getAttribute('aria-current')).toBeNull();
+    importBtn.click();
+    flushSync();
+    expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
+    expect(importBtn.getAttribute('aria-current')).toBe('page');
+    expect(importBtn.classList.contains('is-active')).toBe(true);
+    const fileInput = document.querySelector<HTMLInputElement>('#reading-import-file');
+    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+
+    fileClick.mockClear();
+    importBtn.click();
+    flushSync();
+    expect(onTabChange).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
+    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+
+    // A later deep link back to the import panel must not replay the picker request.
+    fileClick.mockClear();
+    tabButton('shelf').click();
+    flushSync();
+    window.history.replaceState(null, '', '#/reading?tab=import');
+    window.dispatchEvent(new Event('hashchange'));
+    flushSync();
+    expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
+    expect(fileClick).not.toHaveBeenCalled();
+    fileClick.mockRestore();
   });
 
   it('syncs the active tab when initialTab changes while mounted without re-emitting onTabChange', async () => {
@@ -186,7 +238,7 @@ describe('ReadingHomeView', () => {
     expect(onTabChange).not.toHaveBeenCalled();
 
     // User clicks still emit exactly one onTabChange.
-    tabButton('import').click();
+    (document.querySelector('.rh-import-btn') as HTMLButtonElement).click();
     flushSync();
     expect(onTabChange).toHaveBeenCalledTimes(1);
     expect(onTabChange).toHaveBeenLastCalledWith('import');
@@ -227,14 +279,13 @@ describe('ReadingHomeView', () => {
     expect(document.querySelector('[data-panel="daily"]')).toBeNull();
     expect(onTabChange).not.toHaveBeenCalled();
 
-    // Legacy /library deep links still resolve.
+    // Legacy /library deep links still resolve; import has no tab button of its own.
     go('#/library?tab=import');
-    expect(tabButton('import').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('button[role="tab"][aria-selected="true"]')).toBeNull();
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
 
     // Unrelated routes must never hijack the active tab.
     go('#/english?tab=read');
-    expect(tabButton('import').getAttribute('aria-selected')).toBe('true');
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
     expect(onTabChange).not.toHaveBeenCalled();
 
@@ -251,6 +302,30 @@ describe('ReadingHomeView', () => {
     expect(onTabChange).toHaveBeenLastCalledWith('discover');
     expect(tabButton('discover').getAttribute('aria-selected')).toBe('true');
     expect(document.querySelector('[data-panel="discover"]')).toBeTruthy();
+  });
+
+  it('shows import guidance only once and remembers it', async () => {
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle: vi.fn() }
+    });
+    flushSync();
+
+    const hint = () => document.querySelector<HTMLElement>('[data-import-hint]');
+    expect(hint()?.textContent).toContain('导入文件');
+    expect(localStorage.getItem('lo.reading.importHint.v1')).toBe('1');
+
+    (hint()!.querySelector('button') as HTMLButtonElement).click();
+    flushSync();
+    expect(hint()).toBeNull();
+
+    unmount(app);
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle: vi.fn() }
+    });
+    flushSync();
+    expect(hint()).toBeNull();
   });
 
   it('honours the hash ?tab= query for deep links when initialTab is omitted', async () => {

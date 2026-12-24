@@ -22,7 +22,7 @@ export const TOURS = {
     steps: [
       {
         title: '欢迎回来，先看这一版怎么用',
-        body: 'Learning OS 把「读、学、练、复、问」收在同一处。接下来会依次点亮首页特色入口和全局工具，卡片会自动翻页；你随时可以暂停、回看或跳过。',
+        body: 'Learning OS 把「读、学、练、复、问」收在同一处。接下来会依次点亮首页特色入口和全局工具，卡片可手动切换，点「自动演示」才会自动翻页；你随时可以暂停、回看或跳过。',
         placement: 'center',
         tip: '箭头键切换步骤，Esc 退出导览。'
       },
@@ -83,7 +83,7 @@ export const TOURS = {
       },
       {
         title: '阅读工作台：文章、浏览器、问答同屏',
-        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间。各页面首次打开时还会有专属导览。',
+        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间。想重看某页导览时，点页面上的「怎么用」即可。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav a[href="#/reading"]'],
         placement: 'right',
@@ -93,12 +93,12 @@ export const TOURS = {
   },
 
   reading: {
-    label: '阅读空间',
+    label: '阅读',
     kicker: '今天 / 阅读',
     steps: [
       {
-        title: '独立阅读空间',
-        body: '这里集中管理书籍、PDF、文章、课程资料和 Ice 生成的资料。英语资料单独归档，其余按最近打开排序，不会和课程资料混在一起。',
+        title: '阅读：你的书架与学习浏览器',
+        body: '这里集中管理书籍、PDF、文章、课程资料和 Ice 生成的资料。英语阅读材料归入「英语资料」文件夹，其余按最近打开排序，不会和课程资料混在一起。',
         selector: '[data-tour="reading-head"]',
         selectors: ['.rh-head'],
         placement: 'bottom'
@@ -111,8 +111,8 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '四个分区：书架、今日推送、发现、导入',
-        body: '书架管理你已有的内容；今日推送保存每天推荐的独立阅读；发现按主题找英文材料；导入支持网页、文件和粘贴。导入入口会直接切到导入面板。',
+        title: '三个分区：书架、今日推送、发现',
+        body: '书架管理你已有的内容；今日推送保存每天推荐的阅读；发现按主题找英文材料。导入入口在右上角「添加资料」，会直接切到导入面板。',
         selector: '[data-tour="reading-tabs"]',
         selectors: ['.rh-tabs'],
         placement: 'bottom'
@@ -133,9 +133,9 @@ export const TOURS = {
       },
       {
         title: '发现与导入：让材料自然进来',
-        body: '发现页只放适合精读的英文来源；导入面板支持粘贴、PDF / 文档转换与网页小书签。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
+        body: '发现页只放适合精读的英文来源；右上角「添加资料」会直接弹出文件选择并进入导入页，取消后也能粘贴正文、链接或用文档转换。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
         selector: '[data-tour="reading-import"]',
-        selectors: ['.rh-import-btn', '.rh-tab[data-tab="import"]'],
+        selectors: ['.rh-import-btn'],
         placement: 'bottom'
       }
     ]
@@ -425,7 +425,7 @@ export const TOURS = {
     steps: [
       {
         title: '听力工作区与播放控制',
-        body: '进入精听模式后，右侧显示当前听力材料；顶部可以播放整段、暂停、停止或重听当前句，材料来自英语读文章或 Coach 生成的文本。',
+        body: '进入精听模式后，右侧显示当前听力材料；顶部可以播放整段、暂停、停止或重听当前句，材料来自英语阅读文章或 Coach 生成的文本。',
         selector: '[data-tour="english-listening"]',
         selectors: ['.listen-workbench', '.work-panel', '.coach-home'],
         placement: 'left'
@@ -513,7 +513,7 @@ export const TOURS = {
       },
       {
         title: '一句话开始，或粘贴素材',
-        body: '输入框支持直接描述目标，输入 @ 可选一篇英语读文章；下方还能粘贴文本、上传图片识字或从英语读选文。',
+        body: '输入框支持直接描述目标，输入 @ 可选一篇英语阅读文章；下方还能粘贴文本、上传图片识字或从英语阅读文章选文。',
         selectors: ['.home-composer', '.coach-composer-wrap'],
         placement: 'bottom'
       },
@@ -710,7 +710,7 @@ export const TOURS = {
       },
       {
         title: '我的词书与进度',
-        body: '「我的词书」显示每本的已背进度，可切换当前词书或添加新词书；「今日复习」集中处理到期单词，保持节奏。',
+        body: '「我的词书」显示每本的已加入背诵进度，可切换当前词书或添加新词书；「今日复习」集中处理到期单词，保持节奏。',
         selector: '[data-tour="vocab-books"]',
         selectors: ['.my-books', '[data-tour="vocab-tabs"]', '.v-tabs'],
         placement: 'top'
@@ -759,14 +759,14 @@ export const TOURS = {
       },
       {
         title: '搜索与筛选',
-        body: '按词头、中文释义或原句搜索，再按背诵状态和考试标签筛选；已背诵的词会同步到所有词书。',
+        body: '按词头、中文释义或原句搜索，再按背诵状态和考试标签筛选；已加入背诵的词会同步到所有词书。',
         selector: '[data-tour="words-filters"]',
         selectors: ['.toolbar'],
         placement: 'bottom'
       },
       {
         title: '自动标出与复习联动',
-        body: '收藏的词会在之后的文章里自动标出点缀色下划线；标记「已背诵」后会进入词书同步，也会出现在背单词的复习队列中。',
+        body: '收藏的词会在之后的网页与部分 HTML 文章中自动标出点缀色下划线（PDF 暂不支持）；标记「已加入背诵」后会进入词书同步，也会出现在背单词的复习队列中。',
         selector: '[data-tour="words-list"]',
         selectors: ['.words-card-list', '.empty-state'],
         placement: 'top'
@@ -1730,7 +1730,7 @@ export const TOURS = {
     steps: [
       {
         title: '当前词书与切换',
-        body: '顶部显示当前词书、用途、难度和已背诵进度；可以切换到其他在学词书，或去「我的词书」添加新书。',
+        body: '顶部显示当前词书、用途、难度和已加入背诵进度；可以切换到其他在学词书，或去「我的词书」添加新书。',
         selector: '[data-tour="vocab-bookbar"]',
         selectors: ['.book-bar', '[data-tour="vocab-learn"]'],
         placement: 'bottom'
@@ -1793,7 +1793,7 @@ export const TOURS = {
       },
       {
         title: '词书目录与添加',
-        body: '下方目录可以按用途筛选并添加新词书；已学过的单词会自动继承掌握状态，不需要从头再背。',
+        body: '下方目录可以按用途筛选并添加新词书；已学过的单词会自动继承背诵状态，不需要从头再背。',
         selector: '[data-tour="vocab-catalog"]',
         selectors: ['#vocab-book-catalog', '[data-tour="vocab-books-page"]'],
         placement: 'top'
@@ -1814,7 +1814,7 @@ export const TOURS = {
       },
       {
         title: '当前素材与切换',
-        body: '素材栏显示正在练习的文章或文本及版本；点「换素材」可从英语读文章里选、粘贴文本、上传图片识字或让 Coach 生成。',
+        body: '素材栏显示正在练习的文章或文本及版本；点「换素材」可从英语阅读文章里选、粘贴文本、上传图片识字或让 Coach 生成。',
         selector: '[data-tour="english-material"]',
         selectors: ['.material-bar', '.coach-panel'],
         placement: 'bottom'
@@ -1863,7 +1863,7 @@ export const TOURS = {
     steps: [
       {
         title: '三种素材来源',
-        body: '可以从英语读里选文章、粘贴文本或上传图片识字，也可以让 Coach 按主题生成素材；顶部标签随时切换来源。',
+        body: '可以从英语阅读文章里选文章、粘贴文本或上传图片识字，也可以让 Coach 按主题生成素材；顶部标签随时切换来源。',
         selector: '[data-tour="english-material-tabs"]',
         selectors: ['.material-tabs', '.coach-modal-card'],
         placement: 'bottom'
@@ -1933,7 +1933,7 @@ export const TOURS = {
       },
       {
         title: '范围资料与下一步',
-        body: '考试范围内关联的课程资料会集中列在这里；点「改范围」调整课程与课堂，点「问 AI」把伴学叫到备考页。',
+        body: '考试范围内关联的课程资料会集中列在这里；点「改范围」调整课程与课堂，点「问 Ice」把 Ice 叫到备考页。',
         selector: '[data-tour="exam-plan-materials"]',
         selectors: ['.exam-materials', '.exam-hero', '[data-tour="exam-plan"]'],
         placement: 'bottom'

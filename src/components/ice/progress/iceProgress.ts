@@ -56,8 +56,8 @@ export function liveGenerationPhase(signal: LiveGenerationSignal): IceGeneration
   if (signal.cancelled) return 'cancelled';
   if (signal.error) return 'error';
   if (signal.done) return 'done';
-  if (signal.streaming) return 'streaming';
   if (signal.hasRunningStep) return 'tool';
+  if (signal.streaming) return 'streaming';
   if (signal.hasSteps) return 'organizing';
   if (signal.taskStatus && signal.taskStatus.trim()) return 'tool';
   return signal.sending ? 'thinking' : 'idle';

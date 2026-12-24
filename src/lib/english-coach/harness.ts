@@ -22,10 +22,13 @@ import type {
   EnglishCoachToolTrace,
   EnglishCoachTurnContext,
   EnglishCoachTurnResult,
+  PronunciationResult,
   RecordPronunciationInput
 } from '../types';
 import { db } from '../db';
+import { recordSkillEvidence } from '../english-store';
 import { englishCoachChanged as changed } from '../events';
+import { usedWords } from '../skill-evidence';
 import { buildCoachTurnContext } from './context-builder';
 import { resolvePendingCoachAction } from './expression-coach';
 import {
@@ -37,6 +40,7 @@ import {
 } from './fast-path';
 import { generateCoachMaterial } from './material-gen';
 import { buildEvidenceProfile } from './personalization';
+import { coachMemoryContext } from './memory-context';
 import { createCoachQuiz, getQuizHint, gradeQuizAnswer } from './quiz-engine';
 import { CLARIFY_OPTIONS, FALLBACK_REPLY, MODE_SET, nextStamp } from './shared';
 import { analyzePronunciationScore } from './speaking-coach';
@@ -58,7 +62,7 @@ import {
 } from './tools';
 import { evaluateCoachDraft } from './writing-coach';
 
-const MAX_HARNESS_STEPS = 3;
+const MAX_HARNESS_STEPS = 16;
 
 // Track the latest turn token per session so late/concurrent AI responses never overwrite newer turns (C09).
 const latestTurnTokenBySession = new Map<string, string>();
@@ -300,8 +304,9 @@ export async function sendEnglishCoachMessage(
   // 3. Build precise, ownership-verified turn context and run lightweight Agent Harness
   const effectiveText = fast.forwardText;
   const { payload } = buildCoachTurnContext(detail, effectiveText, context);
+  const memoryContext = await coachMemoryContext(cleanText, 800);
   const messages: AiMessage[] = [
-    { role: 'system', content: buildSystemPrompt() },
+    { role: 'system', content: buildSystemPrompt() + (memoryContext ? `\n\n${memoryContext}` : '') },
     { role: 'user', content: JSON.stringify({...payload, page:{page:'coach',title:'英语 Coach',route:'#/english',tab:detail.session.mode}}) }
   ];
 
@@ -333,7 +338,7 @@ export async function sendEnglishCoachMessage(
     return {ok:true,data:{trace,outputs:toolState.readOnlyOutputs.slice(before)}};
   };
   for await (const frame of runtime.rounds(provider,messages,MAX_HARNESS_STEPS,{
-    maxTokens:1600,feature:'other',tier:'strong',providerId:provider.id
+    maxTokens:8192,feature:'other',tier:'strong',providerId:provider.id
   })) {
     const {step,error} = frame;
     if (error) {
@@ -562,6 +567,59 @@ export async function sendEnglishCoachMessage(
 
 // ---------- Direct workbench / card actions exposed through src/lib/index.ts ----------
 
+const SPEAK_EVIDENCE_PASS_SCORE = 72;
+
+function pronunciationTokens(text: string): string[] {
+  return text.toLowerCase().match(/[a-z]+(?:['-][a-z]+)*/g) ?? [];
+}
+
+function pronunciationWordKey(text: string): string {
+  return pronunciationTokens(text).join(' ');
+}
+
+function scoredWordPasses(word: PronunciationResult['words'][number]): boolean {
+  return !word.omitted && Math.round(word.prob * 100) >= SPEAK_EVIDENCE_PASS_SCORE;
+}
+
+/**
+ * Record `speak` evidence only for saved words/expressions that appear in the target text.
+ * Correctness comes from per-word scores; unscored words are left unrecorded instead of guessed.
+ * No audio is read, stored or uploaded here.
+ */
+async function recordPronunciationSpeakEvidence(
+  detail: EnglishCoachSessionDetail,
+  targetText: string,
+  result: PronunciationResult
+): Promise<void> {
+  if (detail.session.preferences?.allowSaveEvidence === false) return;
+  const terms = await usedWords(targetText);
+  if (!terms.length) return;
+  const scored = (result.words ?? [])
+    .map((word) => ({ key: pronunciationWordKey(word.text), passes: scoredWordPasses(word) }))
+    .filter((word) => word.key.length > 0);
+  if (!scored.length) return;
+
+  for (const term of terms) {
+    const savedWord = await db.words.get(term);
+    if (savedWord) {
+      const forms = new Set(
+        [term, ...(savedWord.entry.forms ?? [])]
+          .map((form) => pronunciationWordKey(form))
+          .filter((form) => form.length > 0)
+      );
+      const matches = scored.filter((word) => forms.has(word.key));
+      if (!matches.length) continue;
+      await recordSkillEvidence(term, 'speak', matches.every((word) => word.passes));
+      continue;
+    }
+    const tokens = pronunciationTokens(term);
+    if (!tokens.length) continue;
+    const tokenMatches = tokens.map((token) => scored.filter((word) => word.key === token));
+    if (tokenMatches.some((matches) => matches.length === 0)) continue;
+    await recordSkillEvidence(term, 'speak', tokenMatches.every((matches) => matches.every((word) => word.passes)));
+  }
+}
+
 export async function recordEnglishCoachPronunciation(
   sessionId: string,
   input: RecordPronunciationInput
@@ -595,7 +653,10 @@ export async function recordEnglishCoachPronunciation(
       await db.englishCoachSessions.put({ ...check.session, updatedAt: now });
       updated = true;
     });
-    if (updated) changed.emit();
+    if (updated) {
+      changed.emit();
+      await recordPronunciationSpeakEvidence(detail, input.targetText, input.result);
+    }
   }
   return analysis;
 }

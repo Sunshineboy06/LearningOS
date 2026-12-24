@@ -1,6 +1,5 @@
 <script lang="ts">
   import { attachExamMaterial, importFile, type ExamPlan } from '../../lib';
-  import BookBrowser from '../BookBrowser.svelte';
   import StudyBrowserPanel from '../study-browser/StudyBrowserPanel.svelte';
   import { browserTaskIdFor } from '../study-browser/task';
   let { plan, names, empty, onOpen }: {
@@ -53,7 +52,6 @@
     {showBrowser ? '收起网页资料' : '浏览网页资料'}
   </button>
   {#if empty}
-    <BookBrowser />
     <span class="v-hint">下载有权使用的 PDF 后，点「导入资料」加入本次考试{course ? '和所选课程' : '和书架'}。</span>
   {/if}
   {#if added}<button type="button" class="btn btn-sm" onclick={() => added && onOpen(added.id)}>打开《{added.title}》</button>{/if}

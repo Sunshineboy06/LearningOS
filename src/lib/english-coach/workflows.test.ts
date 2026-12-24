@@ -32,6 +32,8 @@ async function clearAll() {
     db.writingAttempts.clear(),
     db.expressions.clear(),
     db.skillEvidence.clear(),
+    db.words.clear(),
+    db.wordTombstones.clear(),
     db.articles.clear(),
     db.articleSummaries.clear(),
     db.readingRecords.clear()
@@ -427,5 +429,148 @@ describe('English Coach workflows C05/C06 & J01–J04', () => {
     expect(profile.insufficientEvidence).toBe(false);
     expect(profile.writingAttempts).toBe(1);
     expect(profile.evidence.some((e) => e.source === 'writing')).toBe(true);
+  });
+
+  it('J05: writes speak evidence only for saved words/expressions in the target, judged by per-word scores, and updates the profile', async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchSpy);
+    await lib.saveWord(
+      { word: 'thoroughly', senses: [], tags: [], collins: 0, oxford: false, forms: ['thoroughly'] },
+      { articleId: 'pron-test', articleTitle: 'Pronunciation Drill', sentence: 'Students should thoroughly evaluate renewable energy policies.' }
+    );
+    await lib.saveWord(
+      { word: 'evaluate', senses: [], tags: [], collins: 0, oxford: false, forms: ['evaluate', 'evaluates', 'evaluated', 'evaluating'] },
+      { articleId: 'pron-test', articleTitle: 'Pronunciation Drill', sentence: 'Students should thoroughly evaluate renewable energy policies.' }
+    );
+    await lib.saveWord(
+      { word: 'policy', senses: [], tags: [], collins: 0, oxford: false, forms: ['policy', 'policies'] },
+      { articleId: 'pron-test', articleTitle: 'Pronunciation Drill', sentence: 'Students should thoroughly evaluate renewable energy policies.' }
+    );
+    await lib.saveExpression({ text: 'renewable energy', meaning: '可再生能源', source: 'reading' });
+    await lib.saveExpression({ text: 'thoroughly evaluate', meaning: '仔细评估', source: 'reading' });
+
+    const session = await lib.createEnglishCoachSession({
+      mode: 'speaking',
+      material: {
+        title: 'Pronunciation Drill',
+        text: 'Students should thoroughly evaluate renewable energy policies.'
+      }
+    });
+    const analysis = await lib.recordEnglishCoachPronunciation(session.session.id, {
+      blockIndex: 0,
+      targetText: 'Students should thoroughly evaluate renewable energy policies.',
+      result: {
+        prob: 0.7,
+        scores: { total: 70, accuracy: 68, fluency: 72, prosodic: 70 },
+        warnings: [],
+        words: [
+          { text: 'Students', prob: 0.9, phones: [] },
+          { text: 'should', prob: 0.95, phones: [] },
+          { text: 'thoroughly', prob: 0.45, phones: [{ ipa: 'θ', prob: 0.4 }] },
+          { text: 'evaluate', prob: 0.8, phones: [] },
+          { text: 'renewable', prob: 0.9, phones: [] },
+          { text: 'energy', prob: 0.72, phones: [] },
+          { text: 'policies', prob: 0.85, omitted: true, phones: [] }
+        ]
+      }
+    });
+    expect(analysis.summary.totalScore).toBe(70);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Word hits: weak (<72), pass, and omitted (matched through saved inflection forms).
+    expect((await lib.getWordSkills('thoroughly')).speak).toMatchObject({ evidence: 1, correct: 0, level: 'seen' });
+    expect((await lib.getWordSkills('evaluate')).speak).toMatchObject({ evidence: 1, correct: 1, level: 'working' });
+    expect((await lib.getWordSkills('policy')).speak).toMatchObject({ evidence: 1, correct: 0 });
+    // Expression hits: all words pass, vs. one weak word fails the whole expression.
+    expect((await lib.getWordSkills('renewable energy')).speak).toMatchObject({ evidence: 1, correct: 1 });
+    expect((await lib.getWordSkills('thoroughly evaluate')).speak).toMatchObject({ evidence: 1, correct: 0 });
+    // Unrelated words in the target are never fabricated into evidence.
+    expect(await db.skillEvidence.get('students')).toBeUndefined();
+    expect(await db.skillEvidence.get('should')).toBeUndefined();
+    expect(await db.skillEvidence.get('policies')).toBeUndefined();
+    expect(await db.skillEvidence.count()).toBe(5);
+
+    const profile = await lib.getEnglishCoachEvidenceProfile({ sessionId: session.session.id });
+    expect(profile.latestPronunciation?.totalScore).toBe(70);
+    expect(profile.evidence.some((item) => item.source === 'speaking' && item.summary.includes('70'))).toBe(true);
+    const skillEvidence = profile.evidence.find((item) => item.source === 'skills');
+    expect(skillEvidence).toMatchObject({ count: 5 });
+    expect(skillEvidence?.summary).toContain('5 个');
+    expect(skillEvidence?.summary).toContain('2 个已通过');
+
+    // The home profile (no sessionId) still surfaces the latest local pronunciation record.
+    const latestProfile = await lib.getEnglishCoachEvidenceProfile();
+    expect(latestProfile.latestPronunciation?.totalScore).toBe(70);
+    expect(latestProfile.evidence.some((item) => item.source === 'speaking')).toBe(true);
+  });
+
+  it('J06: records no speak evidence when the target has no saved hits, without fabricating profile mastery', async () => {
+    await lib.saveWord(
+      { word: 'unrelated', senses: [], tags: [], collins: 0, oxford: false, forms: ['unrelated'] },
+      { articleId: 'pron-test', articleTitle: 'Pronunciation Drill', sentence: 'An unrelated note.' }
+    );
+    const session = await lib.createEnglishCoachSession({
+      mode: 'speaking',
+      material: { title: 'Pronunciation Drill', text: 'Fresh sentences stay local.' }
+    });
+    const analysis = await lib.recordEnglishCoachPronunciation(session.session.id, {
+      blockIndex: 0,
+      targetText: 'Fresh sentences stay local.',
+      result: {
+        prob: 0.9,
+        scores: { total: 90, accuracy: 90, fluency: 90, prosodic: 90 },
+        warnings: [],
+        words: [
+          { text: 'Fresh', prob: 0.9, phones: [] },
+          { text: 'sentences', prob: 0.9, phones: [] },
+          { text: 'stay', prob: 0.9, phones: [] },
+          { text: 'local', prob: 0.9, phones: [] }
+        ]
+      }
+    });
+    expect(analysis.summary.totalScore).toBe(90);
+    expect(await db.skillEvidence.count()).toBe(0);
+    expect((await lib.getWordSkills('unrelated')).speak.evidence).toBe(0);
+
+    const profile = await lib.getEnglishCoachEvidenceProfile({ sessionId: session.session.id });
+    expect(profile.latestPronunciation?.totalScore).toBe(90);
+    expect(profile.evidence.some((item) => item.source === 'speaking' && item.summary.includes('90'))).toBe(true);
+    expect(profile.evidence.some((item) => item.source === 'skills')).toBe(false);
+  });
+
+  it('J07: honors the allowSaveEvidence boundary (local score kept, no skill evidence written)', async () => {
+    await lib.saveWord(
+      { word: 'fresh', senses: [], tags: [], collins: 0, oxford: false, forms: ['fresh'] },
+      { articleId: 'pron-test', articleTitle: 'Pronunciation Drill', sentence: 'Fresh sentences stay local.' }
+    );
+    const session = await lib.createEnglishCoachSession({
+      mode: 'speaking',
+      material: { title: 'Pronunciation Drill', text: 'Fresh sentences stay local.' }
+    });
+    await lib.updateEnglishCoachSessionPreferences(session.session.id, { allowSaveEvidence: false });
+    const payload = {
+      blockIndex: 0,
+      targetText: 'Fresh sentences stay local.',
+      result: {
+        prob: 0.9,
+        scores: { total: 90 },
+        warnings: [],
+        words: [
+          { text: 'Fresh', prob: 0.9, phones: [] },
+          { text: 'sentences', prob: 0.9, phones: [] },
+          { text: 'stay', prob: 0.9, phones: [] },
+          { text: 'local', prob: 0.9, phones: [] }
+        ]
+      }
+    };
+    const first = await lib.recordEnglishCoachPronunciation(session.session.id, payload);
+    expect(first.summary.totalScore).toBe(90);
+    expect(await db.skillEvidence.count()).toBe(0);
+    const profile = await lib.getEnglishCoachEvidenceProfile({ sessionId: session.session.id });
+    expect(profile.latestPronunciation?.totalScore).toBe(90);
+
+    await lib.updateEnglishCoachSessionPreferences(session.session.id, { allowSaveEvidence: true });
+    await lib.recordEnglishCoachPronunciation(session.session.id, payload);
+    expect((await lib.getWordSkills('fresh')).speak).toMatchObject({ evidence: 1, correct: 1 });
   });
 });

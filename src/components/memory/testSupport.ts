@@ -7,6 +7,7 @@ import type {
   IceMemoryEvent,
   IceMemoryState,
   IceMemorySummary,
+  LearnerMemoryProfile,
   LongTermMemory,
   MemoryConflictDetail,
   StudySpace
@@ -128,6 +129,24 @@ export function makeState(overrides: Partial<IceMemoryState> = {}): IceMemorySta
   };
 }
 
+export function makeProfile(overrides: Partial<LearnerMemoryProfile> = {}): LearnerMemoryProfile {
+  const now = Date.now() - 60_000;
+  return {
+    generatedAt: now,
+    insufficientEvidence: false,
+    sections: {
+      identity: [],
+      goal: [],
+      preference: [],
+      habit: [],
+      confusion: [],
+      english: []
+    },
+    unknown: [],
+    ...overrides
+  };
+}
+
 export interface FakeApiHandle {
   api: MemoryCenterApi;
   state: { current: IceMemoryState };
@@ -177,6 +196,22 @@ export function makeApi(
       skippedDuplicates: 0,
       conflicts: []
     })),
+    analyzeLearnerMemories: vi.fn(async () => ({
+      ok: true,
+      message: '已从全部对话提炼 1 条候选',
+      created: [],
+      skippedDuplicates: 0,
+      conflicts: []
+    })),
+    organizeMemoriesWithAi: vi.fn(async () => ({
+      ok: true,
+      message: 'AI 整理完成。',
+      batch: null,
+      createdCandidateIds: [],
+      conflictIds: [],
+      notes: []
+    })),
+    buildLearnerProfile: vi.fn(async () => makeProfile()),
     detectConflicts: vi.fn(async (): Promise<MemoryConflictDetail[]> => []),
     aiConfigured: vi.fn(() => true),
     ...overrides

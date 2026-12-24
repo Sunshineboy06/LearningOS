@@ -625,4 +625,49 @@ describe('global knowledge search (G1)', () => {
     expect(byId.get('knowledge:kp/named concept')?.route).toBe('#/spaces/sp%2Fmath%201?tab=knowledge&kp=kp%2Fnamed%20concept');
     expect(byId.get('word:approach')?.route).toBe('#/words?q=approach');
   });
+
+  it('routes memory hits to footprints memory tab with encoded memory and space ids', async () => {
+    const now = Date.now();
+    await db.spaces.put({
+      id: 'sp/mem 1',
+      name: '记忆测试',
+      category: 'general',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now,
+      updatedAt: now
+    });
+    await db.memories.bulkPut([
+      {
+        id: 'mem/global & 1',
+        spaceId: null,
+        category: 'preference',
+        content: 'MemTarget 喜欢分步讲解',
+        sourceType: 'manual',
+        confidence: 1,
+        status: 'confirmed',
+        createdAt: now,
+        updatedAt: now
+      },
+      {
+        id: 'mem/space?a=1',
+        spaceId: 'sp/mem 1',
+        category: 'goal',
+        content: 'MemTarget 期末冲刺',
+        sourceType: 'manual',
+        confidence: 1,
+        status: 'confirmed',
+        createdAt: now,
+        updatedAt: now
+      }
+    ]);
+
+    const result = await globalSearch({ query: 'MemTarget', mode: 'keyword', types: ['memory'] });
+    const byId = new Map(result.hits.map((h) => [h.id, h]));
+    expect(byId.get('memory:mem/global & 1')?.route).toBe('#/footprints?tab=memory&memory=mem%2Fglobal%20%26%201');
+    expect(byId.get('memory:mem/space?a=1')?.route).toBe(
+      '#/footprints?tab=memory&space=sp%2Fmem%201&memory=mem%2Fspace%3Fa%3D1'
+    );
+  });
 });

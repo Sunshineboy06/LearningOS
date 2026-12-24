@@ -9,6 +9,7 @@
   import VocabStudyLauncher from '../components/VocabStudyLauncher.svelte';
   import VocabMetaBadges from '../components/VocabMetaBadges.svelte';
   import ReviewView from './ReviewView.svelte';
+  import { formatDueDelta } from '../components/format';
   import { cleanMeaning, phoneticText, shapeEntry } from '../components/english/dictionary/senses';
   import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
   import TransitionPanel from '../components/motion/TransitionPanel.svelte';
@@ -30,6 +31,7 @@
     ttsSupported,
     type DictLearnerExtension,
     type Rating,
+    type SavedWord,
     type VocabBookStatus,
     type VocabBookToday,
     type VocabGoal,
@@ -42,9 +44,11 @@
     onGoLibrary: () => void;
     onReviewed: () => void;
     onTabChange?: (tab: 'learn' | 'words' | 'books') => void;
+    /** When present, a finished 今日复习 round returns to where it was opened from (e.g. 今天). */
+    onGoDone?: () => void;
   }
 
-  let { tab: routeTab, onTabChange, onOpenArticle, onGoLibrary, onReviewed }: Props = $props();
+  let { tab: routeTab, onTabChange, onOpenArticle, onGoLibrary, onReviewed, onGoDone }: Props = $props();
 
   type Tab = 'review' | 'learn' | 'books';
   type ViewMode = 'card' | 'list';
@@ -117,6 +121,13 @@
   let revealed = $state(false);
   let ratingBusy = $state(false);
   let studyError = $state('');
+  let lastReviewNotice = $state('');
+
+  function reviewIntervalText(saved: SavedWord | null | undefined): string {
+    const due = saved?.srs?.due;
+    if (typeof due !== 'number' || !Number.isFinite(due)) return '';
+    return `「${saved?.word ?? ''}」已加入背诵 · 下次复习：${formatDueDelta(due)}`;
+  }
   let goalBusy = $state<VocabGoal | null>(null);
   let goalError = $state('');
   let bookBusy = $state<string | null>(null);
@@ -306,6 +317,7 @@
     studyError = '';
     bookError = '';
     actionNotice = '';
+    lastReviewNotice = '';
     goalError = '';
     dailyNewError = '';
     if (!loading && !loadError && next !== 'review') {
@@ -455,13 +467,15 @@
     ratingBusy = true;
     studyError = '';
     stopSpeaking();
+    let saved: SavedWord | null = null;
     try {
-      await learnVocabBookWord(word, rating);
+      saved = await learnVocabBookWord(word, rating);
     } catch (error) {
       studyError = errorText(error, '记录新词失败，请重试。');
       ratingBusy = false;
       return;
     }
+    lastReviewNotice = reviewIntervalText(saved) || `「${word}」已加入背诵。`;
     revealed = false;
     try {
       onReviewed();
@@ -485,12 +499,14 @@
     if (ratingBusy) return;
     ratingBusy = true;
     studyError = '';
+    let saved: SavedWord | null = null;
     try {
-      await learnVocabBookWord(word, rating);
+      saved = await learnVocabBookWord(word, rating);
     } catch (error) {
       ratingBusy = false;
       throw new Error(errorText(error, '记录新词失败，请重试。'));
     }
+    lastReviewNotice = reviewIntervalText(saved) || `「${word}」已加入背诵。`;
     try {
       onReviewed();
     } catch {
@@ -570,7 +586,7 @@
   async function removeBook(book: VocabBookStatus) {
     if (bookBusy) return;
     const ok = confirm(
-      `从「我的词书」移出《${book.title}》？\n\n只移出词书列表，不影响总词库中已标记的已背诵状态，也不影响其他词书。`
+      `从「我的词书」移出《${book.title}》？\n\n只移出词书列表，不影响总词库中已加入背诵的状态，也不影响其他词书。`
     );
     if (!ok) return;
     stopSpeaking();
@@ -619,7 +635,7 @@
 
   <TransitionPanel panelKey={tab} label="背单词内容">
   {#if tab === 'review'}
-    <ReviewView {onOpenArticle} {onGoLibrary} {onReviewed} />
+    <ReviewView {onOpenArticle} {onGoLibrary} {onReviewed} {onGoDone} />
   {:else if loading}
     <p class="status-text" role="status">正在读取词书…</p>
   {:else if loadError}
@@ -635,7 +651,7 @@
         <div class="goal-intro">
           <h2 id="goal-title" class="goal-title">你主要用英语做什么？</h2>
           <p class="goal-desc">
-            选择后添加对应词书，可一本一本背；已背诵单词会在所有词书和总词库同步；之后可在「我的词书」切换或添加其他词书。
+            选择后添加对应词书，可一本一本背；已加入背诵的单词会在所有词书和总词库同步；之后可在「我的词书」切换或添加其他词书。
           </p>
         </div>
         {#if goalError}<p class="alert alert-error" role="alert">{goalError}</p>{/if}
@@ -706,13 +722,13 @@
           </div>
           <div class="book-progress">
             <div class="progress-text">
-              <span>已背诵 {book.memorizedCount} / {book.wordCount}</span>
+              <span>已加入背诵 {book.memorizedCount} / {book.wordCount}</span>
               <span>{pct}%</span>
             </div>
             <div
               class="progress-track"
               role="progressbar"
-              aria-label="词书已背诵进度"
+              aria-label="词书已加入背诵进度"
               aria-valuemin="0"
               aria-valuemax="100"
               aria-valuenow={pct}
@@ -746,7 +762,7 @@
               <span class="other-book-meta">
                 {bookBusy === other.id
                   ? '切换中…'
-                  : `已背 ${ratioPercent(other.progress)}% · 剩 ${other.remaining} 词`}
+                  : `已加入背诵 ${ratioPercent(other.progress)}% · 剩 ${other.remaining} 词`}
               </span>
             </button>
           {/each}
@@ -789,6 +805,7 @@
       </div>
       {#if dailyNewError}<p class="alert alert-error" role="alert">{dailyNewError}</p>{/if}
       {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
+      {#if lastReviewNotice}<p class="review-interval-notice" role="status">{lastReviewNotice}</p>{/if}
 
       {#if current && !immersive}
         <VocabStudyLauncher
@@ -808,6 +825,7 @@
           onExit={exitImmersive}
         >
           {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
+          {#if lastReviewNotice}<p class="review-interval-notice" role="status">{lastReviewNotice}</p>{/if}
           {#if view === 'list'}
             <VocabListStudy
               words={today.newWords}
@@ -929,7 +947,8 @@
       {:else if bookFinished}
         <div class="done-card tile-card">
           <p class="done-title">本书已背完</p>
-          <p class="done-desc">《{book.title}》的 {book.wordCount} 个单词已全部标记为已背诵。</p>
+          <p class="done-desc">《{book.title}》的 {book.wordCount} 个单词已全部加入背诵。</p>
+          {#if lastReviewNotice}<p class="review-interval-notice" role="status">{lastReviewNotice}</p>{/if}
           {#if nextBook}
             <div class="next-book">
               <span class="next-label">下一本推荐</span>
@@ -975,7 +994,7 @@
     {#if bookError}<p class="alert alert-error" role="alert">{bookError}</p>{/if}
     {#if actionNotice}<p class="alert alert-success" role="status">{actionNotice}</p>{/if}
     <p class="books-note">
-      同一单词可能出现在多本词书；已背诵状态全局同步：在任一词书或总词库标记后，其他词书也会同步显示为已背诵。
+      同一单词可能出现在多本词书；是否加入背诵全局同步：在任一词书或总词库标记后，其他词书也会同步显示。
     </p>
 
     <section class="books-section" id="my-vocab-books" aria-labelledby="my-books-title">
@@ -1013,13 +1032,13 @@
               </div>
               <div class="book-progress">
                 <div class="progress-text">
-                  <span>已背诵 {book.memorizedCount} / {book.wordCount}</span>
+                  <span>已加入背诵 {book.memorizedCount} / {book.wordCount}</span>
                   <span>{pct}%</span>
                 </div>
                 <div
                   class="progress-track"
                   role="progressbar"
-                  aria-label={`${book.title} 已背诵进度`}
+                  aria-label={`${book.title} 已加入背诵进度`}
                   aria-valuemin="0"
                   aria-valuemax="100"
                   aria-valuenow={pct}
@@ -1152,6 +1171,13 @@
   .status-text {
     font-size: 14px;
     color: var(--ink-2);
+  }
+
+  .review-interval-notice {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--green-800);
   }
 
   .load-error {

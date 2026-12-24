@@ -138,6 +138,37 @@ describe('CourseStatus', () => {
     expect(onOpenPlanner).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a setup guide instead of a 0% mastery card when there are fewer than 3 knowledge points', async () => {
+    const onOpenTab = vi.fn();
+    app = mount(CourseStatus, {
+      target: document.body,
+      props: {
+        spaceId: 'sp1',
+        spaceName: '概率论与数理统计',
+        mastery: 0,
+        stats: { knowledgeCount: 2, weakKnowledgeCount: 0, materialsTotal: 1, openWrongQuestionsCount: 0 } as never,
+        plans: [plan],
+        selected: plan,
+        choose: vi.fn(),
+        onOpenPlanner: vi.fn(),
+        onOpenTab
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('先攒几个知识点'));
+
+    expect(document.querySelector('.mastery-card')).toBeNull();
+    expect(document.querySelector('[aria-label^="综合掌握度"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('0%');
+    expect(document.body.textContent).toContain('目前只有 2 个知识点');
+    const guide = document.querySelector('.mastery-guide')!;
+    const buttons = [...guide.querySelectorAll<HTMLButtonElement>('button')];
+    buttons.find((b) => b.textContent?.includes('建知识点'))!.click();
+    expect(onOpenTab).toHaveBeenCalledWith('knowledge');
+    buttons.find((b) => b.textContent?.includes('开始第一讲'))!.click();
+    expect(onOpenTab).toHaveBeenCalledWith('lessons');
+  });
+
   it('shows the empty week state when there are no tasks (skipped tasks do not count)', async () => {
     const onOpenPlanner = vi.fn();
     app = mount(CourseStatus, {

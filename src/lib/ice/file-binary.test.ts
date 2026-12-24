@@ -1,0 +1,287 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import * as lib from '../index';
+import { db } from '../db';
+
+const settings = { baseUrl: 'http://127.0.0.1:5535/v1', apiKey: 'sk-test-only', model: 'mock' };
+const context: lib.IcePageContext = { page: 'ice', title: 'Ice', route: '#/ice' };
+const message = (content: string, calls?: unknown[]) => Response.json({
+  choices: [{ message: { content, tool_calls: calls }, finish_reason: calls ? 'tool_calls' : 'stop' }],
+  usage: { prompt_tokens: 10, completion_tokens: 5 }
+});
+const native = (id: string, name: string, args: unknown) => ({
+  id, type: 'function', function: { name, arguments: JSON.stringify(args) }
+});
+
+const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3]);
+
+beforeEach(async () => {
+  localStorage.clear();
+  await Promise.all([db.metadata.clear(), db.chatSessions.clear(), db.chatMessages.clear()]);
+  lib.setAiSettings(settings);
+  lib.setIcePageContext(context);
+});
+
+afterEach(() => {
+  lib.setIceFileBackend();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  lib.setIcePageContext(context);
+});
+
+it('lists, stats, deletes and undoes an existing PDF in the workspace', async () => {
+  await lib.writeIceWorkspaceBinary('数学分析III_第四次测试_合集.pdf', pdfBytes, 'application/pdf');
+  const listed = await lib.executeIceTool({ name: 'files.list', args: {} }, { sessionId: 'pdf-session' });
+  expect(listed.ok).toBe(true);
+  if (listed.ok) {
+    expect((listed.data as { files: Array<{ path: string; kind?: string }> }).files)
+      .toEqual([expect.objectContaining({ path: '数学分析III_第四次测试_合集.pdf', kind: 'binary' })]);
+  }
+
+  const stat = await lib.executeIceTool(
+    { name: 'files.stat', args: { path: '数学分析III_第四次测试_合集.pdf' } },
+    { sessionId: 'pdf-session' }
+  );
+  expect(stat.ok).toBe(true);
+  if (stat.ok) expect(stat.data).toMatchObject({ exists: true, kind: 'binary' });
+  if (stat.ok) expect((stat.data as { size: number }).size).toBeGreaterThan(0);
+
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const removed = await lib.executeIceTool(
+    { name: 'files.delete', args: { path: '数学分析III_第四次测试_合集.pdf' } },
+    { sessionId: 'pdf-session', ui }
+  );
+  expect(removed.ok).toBe(true);
+  expect(ui).toHaveBeenCalledTimes(1);
+  expect(await lib.readIceWorkspaceBinary('数学分析III_第四次测试_合集.pdf')).toBeNull();
+  if (removed.ok && removed.undoToken) {
+    const undo = await lib.executeIceTool(
+      { name: 'files.undo', args: { undoToken: removed.undoToken } },
+      { sessionId: 'pdf-session', ui }
+    );
+    expect(undo.ok).toBe(true);
+    expect(await lib.readIceWorkspaceBinary('数学分析III_第四次测试_合集.pdf')).toMatchObject({ mime: 'application/pdf' });
+  } else {
+    throw new Error('expected undoToken for PDF delete');
+  }
+});
+
+it('moves a PDF without treating it as a missing text file', async () => {
+  await lib.writeIceWorkspaceBinary('旧讲义.pdf', pdfBytes, 'application/pdf');
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const moved = await lib.executeIceTool(
+    { name: 'files.move', args: { path: '旧讲义.pdf', destination: '归档/旧讲义.pdf' } },
+    { sessionId: 'pdf-move', ui }
+  );
+  expect(moved.ok).toBe(true);
+  expect(await lib.readIceWorkspaceBinary('旧讲义.pdf')).toBeNull();
+  expect(await lib.readIceWorkspaceBinary('归档/旧讲义.pdf')).toMatchObject({ mime: 'application/pdf' });
+});
+
+it('reports a PDF read as a binary file instead of a missing file', async () => {
+  await lib.writeIceWorkspaceBinary('旧版.pdf', pdfBytes, 'application/pdf');
+  const read = await lib.executeIceTool(
+    { name: 'files.read', args: { path: '旧版.pdf' } },
+    { sessionId: 'pdf-read' }
+  );
+  expect(read.ok).toBe(false);
+  if (!read.ok) {
+    expect(read.code).not.toBe('not_found');
+    expect(read.message).toMatch(/PDF|二进制/);
+  }
+});
+
+it('skips a write call that echoes the compressed history placeholder instead of failing', async () => {
+  const requests: Record<string, any>[] = [];
+  const head = '<!doctype html><html><body><h1>讲义</h1>';
+  const body = `<p>${'重积分换序与边界讨论。'.repeat(60)}</p>`;
+  const placeholder = `…（已成功写入，共 ${body.length} 字，正文不再在历史中重复携带）`;
+  const replies = [
+    message('', [native('w1', 'files__write', { path: '讲义.html', content: head, mode: 'overwrite' })]),
+    message('', [native('w2', 'files__write', { path: '讲义.html', content: body, mode: 'append' })]),
+    message('', [native('w3', 'files__write', { path: '讲义.html', content: placeholder, mode: 'append' })]),
+    message('讲义已完整写入。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)));
+    return replies.shift() ?? message('结束');
+  }));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({
+    content: '生成一份讲义',
+    context,
+    sessionId: 'compressed-echo',
+    ui
+  });
+  expect(out.ok).toBe(true);
+  expect(JSON.stringify(requests[2].messages)).toContain('正文不再在历史中重复携带');
+  expect(out.steps.every((step) => step.status === 'done')).toBe(true);
+  const echoed = out.steps[2];
+  expect(echoed.result && echoed.result.ok ? echoed.result.summary : '').toContain('重复写入已跳过');
+  const saved = await lib.readIceWorkspaceFile('讲义.html');
+  expect(saved).toBe(head + body);
+});
+
+it('rejects a write that mixes the placeholder with new text so placeholder never lands in the file', async () => {
+  const replies = [
+    message('', [native('p1', 'files__write', {
+      path: '混合.html',
+      content: '…（已成功写入，共 500 字，正文不再在历史中重复携带）<p>新增段落</p>',
+      mode: 'overwrite'
+    })]),
+    message('无法写入。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => replies.shift() ?? message('结束')));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({
+    content: '继续写讲义',
+    context,
+    sessionId: 'partial-echo',
+    ui
+  });
+  expect(out.ok).toBe(false);
+  const failed = out.steps[0].result;
+  expect(failed && !failed.ok ? failed.code : '').toBe('invalid_input');
+  expect(out.content).toContain('不能用省略内容写入');
+  expect(await lib.readIceWorkspaceFile('混合.html')).toBeNull();
+  expect(ui).not.toHaveBeenCalled();
+});
+
+it('stops repeating an identical failing tool call and lets the turn finish', async () => {
+  const requests: Record<string, any>[] = [];
+  const replies = [
+    message('', [native('d1', 'files__delete', { path: '不存在.pdf' })]),
+    message('', [native('d2', 'files__delete', { path: '不存在.pdf' })]),
+    message('', [native('d3', 'files__delete', { path: '不存在.pdf' })]),
+    message('已跳过不存在的旧文件，并完成讲义。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)));
+    return replies.shift() ?? message('结束');
+  }));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({
+    content: '重新生成讲义，工作区有旧 PDF 就删掉',
+    context,
+    sessionId: 'repeat-guard',
+    ui
+  });
+  expect(out.ok).toBe(true);
+  expect(out.content).toContain('已跳过');
+  expect(out.steps).toHaveLength(3);
+  expect(out.steps.at(-1)).toMatchObject({ status: 'error', result: { ok: false, code: 'denied' } });
+  const last = out.steps.at(-1)?.result;
+  expect(last && !last.ok ? last.message : '').toContain('重复');
+  expect(requests).toHaveLength(4);
+  expect(JSON.stringify(requests[3].messages)).toContain('重复操作已跳过');
+  expect(JSON.stringify(requests[3].messages)).toContain('不要再次调用同一个失败操作');
+});
+
+it('stops a delete loop even when the model tries different missing paths', async () => {
+  const replies = [
+    message('', [native('a1', 'files__delete', { path: '旧版一.pdf' }), native('a2', 'files__delete', { path: '旧版二.pdf' })]),
+    message('', [native('a3', 'files__delete', { path: '旧版三.pdf' })]),
+    message('已跳过旧文件清理，讲义完成。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => replies.shift() ?? message('结束')));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({
+    content: '清理旧版 PDF 后生成讲义',
+    context,
+    sessionId: 'delete-loop',
+    ui
+  });
+  expect(out.ok).toBe(true);
+  expect(out.content).toContain('讲义完成');
+  expect(out.steps.map((step) => step.result && !step.result.ok ? step.result.code : 'ok'))
+    .toEqual(['not_found', 'not_found', 'denied']);
+  expect(ui).not.toHaveBeenCalled();
+});
+
+it('rejects a no-op patch without touching the file or asking for approval', async () => {
+  await lib.writeIceWorkspaceFile('讲义_v3.html', '<article>\n  </section>\n</article>');
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const result = await lib.executeIceTool({
+    name: 'files.patch',
+    args: { path: '讲义_v3.html', oldText: '  </section>\n</article>', newText: '  </section>\n</article>' }
+  }, { sessionId: 'noop-patch', ui });
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.code).toBe('invalid_input');
+    expect(result.message).toContain('不会改变文件内容');
+  }
+  expect(ui).not.toHaveBeenCalled();
+  expect(await lib.readIceWorkspaceFile('讲义_v3.html')).toBe('<article>\n  </section>\n</article>');
+});
+
+it('skips a repeat of a successful write instead of appending it twice', async () => {
+  await lib.writeIceWorkspaceFile('讲义.html', '<article>第一章</article>');
+  const requests: Record<string, any>[] = [];
+  const write = { path: '讲义.html', content: '\n<section>第二章</section>', mode: 'append' };
+  const replies = [
+    message('', [native('w1', 'files__write', write)]),
+    message('', [native('w2', 'files__write', write)]),
+    message('讲义已追加完整。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)));
+    return replies.shift() ?? message('结束');
+  }));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({ content: '继续写第二章', context, sessionId: 'repeat-write-skip', ui });
+  expect(out.ok).toBe(true);
+  expect(out.content).toContain('讲义已追加完整');
+  expect(out.steps.map((step) => step.status)).toEqual(['done', 'done']);
+  const second = out.steps[1].result;
+  expect(second && second.ok ? second.summary : '').toContain('重复写入已跳过');
+  expect(await lib.readIceWorkspaceFile('讲义.html')).toBe('<article>第一章</article>\n<section>第二章</section>');
+  expect(requests).toHaveLength(3);
+});
+
+it('stops a stubborn loop of identical writes after the repeat breaker trips', async () => {
+  const requests: Record<string, any>[] = [];
+  const write = { path: '循环.html', content: '<p>正文</p>', mode: 'overwrite' };
+  const replies = [
+    message('', [native('a1', 'files__write', write)]),
+    message('', [native('a2', 'files__write', write)]),
+    message('', [native('a3', 'files__write', write)]),
+    message('', [native('a4', 'files__write', write)]),
+    message('不应该再请求模型')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)));
+    return replies.shift() ?? message('结束');
+  }));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({ content: '优化讲义', context, sessionId: 'repeat-write-loop', ui });
+  expect(out.steps.map((step) => step.status)).toEqual(['done', 'done', 'error', 'error']);
+  expect(out.steps[2].result).toMatchObject({ ok: false, code: 'denied' });
+  expect(out.content).toContain('已停止重复操作');
+  expect(requests).toHaveLength(4);
+  expect(await lib.readIceWorkspaceFile('循环.html')).toBe('<p>正文</p>');
+});
+
+it('stops a repeated no-op patch loop instead of running to the step limit', async () => {
+  await lib.writeIceWorkspaceFile('讲义_v3.html', '<article>\n  </section>\n</article>');
+  const requests: Record<string, any>[] = [];
+  const patch = { path: '讲义_v3.html', oldText: '  </section>\n</article>', newText: '  </section>\n</article>' };
+  const replies = [
+    message('', [native('p1', 'files__patch', patch)]),
+    message('', [native('p2', 'files__patch', patch)]),
+    message('', [native('p3', 'files__patch', patch)]),
+    message('', [native('p4', 'files__patch', patch)]),
+    message('不应该再请求模型')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)));
+    return replies.shift() ?? message('结束');
+  }));
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const out = await lib.runIceTurn({ content: '继续优化讲义', context, sessionId: 'noop-patch-loop', ui });
+  expect(out.ok).toBe(false);
+  expect(out.steps.map((step) => step.status)).toEqual(['error', 'error', 'error', 'error']);
+  expect(out.steps[0].result).toMatchObject({ ok: false, code: 'invalid_input' });
+  expect(out.steps[2].result).toMatchObject({ ok: false, code: 'denied' });
+  expect(out.content).toContain('不会改变文件内容');
+  expect(requests).toHaveLength(4);
+  expect(await lib.readIceWorkspaceFile('讲义_v3.html')).toBe('<article>\n  </section>\n</article>');
+});

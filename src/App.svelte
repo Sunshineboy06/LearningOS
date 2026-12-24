@@ -33,44 +33,10 @@
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
   let whatsNewModule = $state<Promise<typeof import('./components/UpdateNotes.svelte')>>();
   let tourModule = $state<Promise<typeof import('./components/HowTo.svelte')>>();
-  let autoTour = $state<{ id: TourId; source: 'home' | 'page' | 'manual' | 'subview'; auto: boolean } | null>(null);
-  let bootGuideSettled = $state(false);
-  let pendingSubviews: Array<{ id: TourId; hash: string }> = [];
-  let subviewTimer: ReturnType<typeof setTimeout> | undefined;
-  let autoSubviewsInVisit = 0;
-  let lastSubviewVisitKey = '';
-  // Micro-interactions (toolbars, cards, pickers, command palette) keep their tours for
-  // manual replay only; automatic nested tours are reserved for screens the user stays on.
-  const SILENT_SUBVIEW_TOURS = new Set<TourId>([
-    'commandPalette',
-    'readingBrowserDialog',
-    'readerToolsPanel',
-    'readerSelection',
-    'readerWordCard',
-    'readerSentenceCard',
-    'lessonSplit',
-    'lessonCompanion',
-    'englishHistory',
-    'englishMaterial',
-    'englishPreferences',
-    'examSheet',
-    'noteEditor',
-    'settingsBookmarklet'
-  ]);
+  let autoTour = $state<{ id: TourId } | null>(null);
   import { APP_VERSION, WHATS_NEW_KEY } from './components/settings/releaseNotes';
-  import {
-    autoPageTourForRoute,
-    isTourSeen,
-    markHomeTourSeen,
-    markTourSeen,
-    shouldAutoHomeTour
-  } from './components/tour/tour-state';
-  import {
-    SUBVIEW_ENTER_EVENT,
-    TOUR_OPEN_EVENT,
-    type SubviewEnterDetail,
-    type TourOpenDetail
-  } from './components/tour/tour-events';
+  import { markTourSeen } from './components/tour/tour-state';
+  import { TOUR_OPEN_EVENT, type TourOpenDetail } from './components/tour/tour-events';
   import type { Feature as TourId } from './components/tour/tours';
   function markWhatsNewSeen() {
     try {
@@ -83,113 +49,19 @@
     if (!tourModule) tourModule = import('./components/HowTo.svelte');
     return tourModule;
   }
-  function openTour(id: TourId, source: 'home' | 'page' | 'manual' | 'subview', auto = true) {
+  function openTour(id: TourId) {
     if (autoTour) return;
-    if (source === 'page') {
-      const hash = currentHashKey();
-      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
-    }
     void ensureTourModule();
-    autoTour = { id, source, auto };
-  }
-  function currentHashKey() {
-    return typeof window !== 'undefined' ? window.location.hash || '#/' : '#/';
-  }
-  function currentVisitKey(): string {
-    const r = untrack(() => route);
-    if (r.name === 'space-detail' || r.name === 'read' || r.name === 'lesson') {
-      return `${r.name}:${r.id}`;
-    }
-    if (r.name === 'exam') return `${r.name}:${r.id ?? ''}`;
-    if (r.name === 'review') return `${r.name}:${r.spaceId ?? ''}`;
-    return r.name;
-  }
-  function syncSubviewVisit(): void {
-    const key = currentVisitKey();
-    if (key === lastSubviewVisitKey) return;
-    lastSubviewVisitKey = key;
-    autoSubviewsInVisit = 0;
-  }
-  function schedulePendingSubviews(delay = 1200) {
-    if (typeof window === 'undefined') return;
-    clearTimeout(subviewTimer);
-    subviewTimer = setTimeout(runPendingSubviews, delay);
-  }
-  function runPendingSubviews() {
-    subviewTimer = undefined;
-    if (!bootGuideSettled || onboardingModule || whatsNewModule) {
-      schedulePendingSubviews(1200);
-      return;
-    }
-    if (autoTour) return;
-    syncSubviewVisit();
-    const hash = currentHashKey();
-    pendingSubviews = pendingSubviews.filter((item) => item.hash === hash && !isTourSeen(item.id));
-    if (pendingSubviews.length === 0) return;
-    if (autoSubviewsInVisit > 0) {
-      pendingSubviews = [];
-      return;
-    }
-    const activeRoute = untrack(() => route);
-    if (activeRoute.name !== 'today') {
-      const pageId = autoPageTourForRoute(activeRoute);
-      if (pageId && !isTourSeen(pageId)) {
-        schedulePendingSubviews(900);
-        return;
-      }
-    }
-    const next = pendingSubviews.shift();
-    if (!next) return;
-    openTour(next.id, 'subview', true);
-  }
-  function queueSubviewTour(id: TourId) {
-    if (SILENT_SUBVIEW_TOURS.has(id)) return;
-    syncSubviewVisit();
-    if (autoSubviewsInVisit > 0) return;
-    const hash = currentHashKey();
-    if (isTourSeen(id) || pendingSubviews.some((item) => item.id === id && item.hash === hash)) return;
-    pendingSubviews.push({ id, hash });
-    if (!autoTour) schedulePendingSubviews(1200);
+    autoTour = { id };
   }
   function finishTour() {
     if (!autoTour) return;
-    const finished = autoTour;
-    if (finished.source === 'home') markHomeTourSeen(APP_VERSION);
-    else markTourSeen(finished.id);
+    markTourSeen(autoTour.id);
     autoTour = null;
-    if (finished.source === 'page') {
-      const hash = currentHashKey();
-      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
-      return;
-    }
-    if (finished.source === 'subview') {
-      syncSubviewVisit();
-      autoSubviewsInVisit += 1;
-      const hash = currentHashKey();
-      pendingSubviews = pendingSubviews.filter((item) => item.hash !== hash);
-      return;
-    }
-    if (pendingSubviews.length > 0) schedulePendingSubviews(420);
-  }
-  function startHomeTourWhenReady(alive = true) {
-    if (!alive || autoTour || onboardingModule || whatsNewModule) return;
-    if (!shouldAutoHomeTour(APP_VERSION)) return;
-    void (async () => {
-      await Promise.race([
-        waitForAirIntroDone(),
-        new Promise<void>((resolve) => setTimeout(resolve, 2400))
-      ]);
-      if (!alive || untrack(() => route.name) !== 'today') return;
-      if (autoTour || onboardingModule || whatsNewModule) return;
-      if (!shouldAutoHomeTour(APP_VERSION)) return;
-      openTour('home', 'home', true);
-    })();
   }
   function closeWhatsNew() {
     markWhatsNewSeen();
     whatsNewModule = undefined;
-    startHomeTourWhenReady();
-    if (pendingSubviews.length > 0) schedulePendingSubviews(500);
   }
   $effect(() => {
     if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
@@ -1132,6 +1004,26 @@
     returnToSource(fallback, isFlashcardReturnSource);
   }
 
+  function reviewCameFromToday(): boolean {
+    const source = currentSourceHash();
+    if (!source) return false;
+    try {
+      return parseAppHash(source).name === 'today';
+    } catch {
+      return false;
+    }
+  }
+
+  function goReviewDone() {
+    returnToSource('/', (hash) => {
+      try {
+        return parseAppHash(hash).name === 'today';
+      } catch {
+        return false;
+      }
+    });
+  }
+
   function handleReaderBack() {
     if (route.name !== 'read') return;
     const origin = readerOrigin.hash || '/reading';
@@ -1466,11 +1358,8 @@
           ]);
           if (alive && untrack(() => route.name) === 'today') {
             markWhatsNewSeen();
-            // Fresh installs get the first-run guide; the update highlight tour is for returning users.
-            markHomeTourSeen(APP_VERSION);
             onboardingModule = import('./components/onboarding/Onboarding.svelte');
           }
-          bootGuideSettled = true;
           return;
         }
         let seen = '';
@@ -1482,10 +1371,7 @@
         if (!alive) return;
         if (seen !== APP_VERSION) {
           whatsNewModule = import('./components/UpdateNotes.svelte');
-        } else {
-          startHomeTourWhenReady(true);
         }
-        bootGuideSettled = true;
       })
       .catch(() => {});
 
@@ -1544,7 +1430,6 @@
         replaceCurrentHash(target);
         hash = target;
       }
-      pendingSubviews = pendingSubviews.filter((item) => item.hash === hash);
       void applyRoute(parseAppHash(hash));
     };
 
@@ -1598,20 +1483,12 @@
     const onTourOpen = (event: Event) => {
       const detail = (event as CustomEvent<TourOpenDetail>).detail;
       if (!detail?.id) return;
-      void ensureTourModule();
-      autoTour = { id: detail.id as TourId, source: 'manual', auto: Boolean(detail.auto) };
-    };
-
-    const onSubviewEnter = (event: Event) => {
-      const detail = (event as CustomEvent<SubviewEnterDetail>).detail;
-      if (!detail?.id) return;
-      queueSubviewTour(detail.id as TourId);
+      openTour(detail.id as TourId);
     };
 
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('keydown', onGlobalKeydown);
     window.addEventListener(TOUR_OPEN_EVENT, onTourOpen);
-    window.addEventListener(SUBVIEW_ENTER_EVENT, onSubviewEnter);
     window.addEventListener('compositionstart', onCompositionStart, true);
     window.addEventListener('compositionend', onCompositionEnd, true);
     window.addEventListener('keydown', onImeKeyDownCapture, true);
@@ -1646,8 +1523,6 @@
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', onGlobalKeydown);
       window.removeEventListener(TOUR_OPEN_EVENT, onTourOpen);
-      window.removeEventListener(SUBVIEW_ENTER_EVENT, onSubviewEnter);
-      clearTimeout(subviewTimer);
       window.removeEventListener('compositionstart', onCompositionStart, true);
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onImeKeyDownCapture, true);
@@ -1656,33 +1531,6 @@
       }
       if (timerId !== null) clearTimeout(timerId);
     };
-  });
-
-  // After the app updates, the home page actively walks through the biggest features and global tools once.
-  $effect(() => {
-    if (route.name !== 'today' || !bootGuideSettled || onboardingModule || whatsNewModule || autoTour) return;
-    if (!shouldAutoHomeTour(APP_VERSION)) return;
-    const timer = setTimeout(() => startHomeTourWhenReady(true), 500);
-    return () => clearTimeout(timer);
-  });
-
-  // Every other page shows its own short tour the first time the user opens it.
-  $effect(() => {
-    const activeRoute = route;
-    const seq = routeCommitSeq;
-    void seq;
-    if (activeRoute.name === 'today') return;
-    if (!bootGuideSettled || onboardingModule || whatsNewModule) return;
-    const tourId = autoPageTourForRoute(activeRoute);
-    if (!tourId || isTourSeen(tourId)) return;
-    if (!isViewLoaded(activeRoute.name as LazyRouteName, activeRoute)) return;
-    const timer = setTimeout(() => {
-      if (untrack(() => route) !== activeRoute) return;
-      if (!bootGuideSettled || onboardingModule || whatsNewModule || autoTour) return;
-      if (isTourSeen(tourId)) return;
-      openTour(tourId as TourId, 'page', true);
-    }, 900);
-    return () => clearTimeout(timer);
   });
 </script>
 
@@ -1896,7 +1744,7 @@
         onPreloadReader={preloadReaderBundle}
         onPreloadReview={() => void preloadView('review')}
         onPreloadSpaces={() => void preloadView('spaces')}
-        onReplayTour={() => openTour('home', 'manual', true)}
+        onReplayTour={() => openTour('home')}
       />
     {:else if (route.name === 'reading' || route.name === 'library') && LoadedReadingHome}
       <LoadedReadingHome
@@ -1973,6 +1821,7 @@
         onTabChange={handleReviewTabChange}
         onOpenArticle={openArticle}
         onGoLibrary={() => navigate('/reading')}
+        onGoDone={reviewCameFromToday() ? goReviewDone : undefined}
         onReviewed={() => {
           void refreshNavCounts();
           scheduleAlertRefresh();
@@ -2095,7 +1944,7 @@
     <!-- C1/C2: first-run guide, only for someone with no courses, own materials or AI yet. -->
     {#await onboardingModule then module}
       {@const Onboarding = module.default}
-      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; if (pendingSubviews.length > 0) schedulePendingSubviews(600); }} />
+      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; }} />
     {/await}
   {/if}
 
@@ -2110,7 +1959,7 @@
     {#await tourModule then module}
       {@const HowTo = module.default}
       {#key autoTour.id}
-        <HowTo id={autoTour.id} auto={autoTour.auto} close={finishTour} />
+        <HowTo id={autoTour.id} close={finishTour} />
       {/key}
     {:catch}
       <button class="companion-hint" onclick={() => (autoTour = null)}>

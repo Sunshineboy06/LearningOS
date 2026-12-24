@@ -37,7 +37,25 @@
       title: '知识库',
       sub: '我已经沉淀下来的东西。'
     },
+    timeline: {
+      title: '时间线',
+      sub: '按日期倒序记录阅读、摘录、闪卡复习、模考诊断与知识演进，点击任意足迹直达原位置。'
+    },
+    stats: {
+      title: '学习数据',
+      sub: '各课程的掌握度与薄弱点；学习趋势和学习周报收在「更多数据」里，需要时再展开。'
+    },
+    memory: {
+      title: '学习记忆',
+      sub: 'Ice 记住的偏好、课程与学习习惯；可以确认、修改或清除，也能从课程对话里提炼。'
+    }
   } as const;
+
+  let header = $derived(
+    tab === 'questions' || tab === 'notes' || tab === 'timeline' || tab === 'stats' || tab === 'memory'
+      ? COPY[tab]
+      : COPY.insights
+  );
 
   let subviewGuideId: Feature = $derived.by(() => {
     if (noteId) return 'noteEditor';
@@ -60,8 +78,8 @@
 <div class="v-page is-narrow footprints" data-tour="footprints-page">
   {#if !noteId}
     <header class="v-head" data-tour="footprints-head">
-      <h1 class="v-title">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].title} <Guide id={subviewGuideId}/></h1>
-      <p class="v-sub">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].sub}</p>
+      <h1 class="v-title">{header.title} <Guide id={subviewGuideId}/></h1>
+      <p class="v-sub">{header.sub}</p>
     </header>
   {/if}
 

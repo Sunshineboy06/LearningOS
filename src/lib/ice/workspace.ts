@@ -358,6 +358,22 @@ export async function readIceWorkspaceBinary(path: string): Promise<{ bytes: Uin
   return readIceWorkspaceBinaryFromIdb(clean);
 }
 
+/** Extracts readable text from a PDF stored in the workspace, for files.read on binary documents. */
+export async function readIceWorkspaceBinaryText(path: string): Promise<string | null> {
+  const binary = await readIceWorkspaceBinary(path);
+  if (!binary) return null;
+  try {
+    const { parseFile } = await import('../import');
+    const name = path.split('/').pop() || 'document.pdf';
+    const file = new File([binary.bytes.slice().buffer], name, { type: binary.mime || 'application/pdf' });
+    const parsed = await parseFile(file);
+    const text = parsed.article.rawMarkdown?.trim() || parsed.article.blocks.map((block) => block.text).filter(Boolean).join('\n\n');
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function writeIceWorkspaceFile(path: string, content: string, source: 'upload' | 'generated' = 'generated'): Promise<IceWorkspaceFile> {
   const clean = normalizeIceWorkspacePath(path);
   if (!clean || !safeIceWorkspacePath(clean)) throw new Error('文件名或扩展名不允许');

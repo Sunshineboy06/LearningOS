@@ -63,7 +63,7 @@
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
   import { getIceDeskState, setIceDeskPetScale } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
-  import { isTourSeen, resetTourProgress } from '../components/tour/tour-state';
+  import { resetTourProgress } from '../components/tour/tour-state';
   import { announceSubview, requestTour } from '../components/tour/tour-events';
   import type { Feature } from '../components/tour/tours';
 
@@ -109,14 +109,11 @@
 
   function replayFeatureTour() {
     resetTourProgress();
+    requestTour('home');
     try {
-      if (onNavigate) {
-        onNavigate('/');
-        return;
-      }
-      requestTour('home', { auto: true });
+      onNavigate?.('/');
     } catch {
-      requestTour('home', { auto: true });
+      // The manual tour request still opens on the current page.
     }
   }
 
@@ -175,7 +172,6 @@
   });
   let lastSubviewGuideId = '';
   $effect(() => {
-    if (group === 'ai' && !isTourSeen('settingsAi') && !advancedOpen) advancedOpen = true;
     const id = subviewGuideId;
     if (id === lastSubviewGuideId) return;
     lastSubviewGuideId = id;

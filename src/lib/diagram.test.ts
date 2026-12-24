@@ -127,6 +127,35 @@ describe('versioned diagram validation', () => {
     if (parsedGraph.ok) expect(parsedGraph.spec.elements.map((el) => el.kind)).toEqual(['edge', 'node', 'node']);
   });
 
+  it('accepts fill as a color alias on elements that only define color', () => {
+    const parsed = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'plot',
+      elements: [
+        { kind: 'vector', from: [0, 0], to: [1, 1], fill: 'blue' },
+        { kind: 'bar', x: 0, y: 0, width: 1, height: 1, fill: 'green' },
+        { kind: 'arrow', from: [0, 0], to: [1, 0], fill: 'orange' },
+        { kind: 'point', x: 0, y: 0, fill: 'none' },
+        { kind: 'line', from: [0, 0], to: [1, 1], color: 'red', fill: 'blue' },
+        { kind: 'sector', cx: 0, cy: 0, r: 1, startAngle: 0, endAngle: 90, fill: 'purple' }
+      ]
+    }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.spec.elements.map((el) => el.color)).toEqual(['blue', 'green', 'orange', undefined, 'red', undefined]);
+    expect(parsed.spec.elements[5]).toMatchObject({ kind: 'sector', fill: 'purple' });
+    const graph = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'graph',
+      elements: [
+        { kind: 'node', id: 'a', label: '起点', fill: 'accent' },
+        { kind: 'edge', from: 'a', to: 'a', fill: 'red' }
+      ]
+    }));
+    expect(graph.ok).toBe(true);
+    if (graph.ok) expect(graph.spec.elements.map((el) => el.color)).toEqual(['accent', 'red']);
+  });
+
   it('rejects unknown versions, unsupported primitives/props, external links, scripts and huge data', () => {
     const base = { version: 1, type: 'plot', elements: [] as unknown[] };
     expect(parseDiagramSpec(JSON.stringify({ ...base, version: 2 }))).toMatchObject({ ok: false, error: expect.stringContaining('版本') });

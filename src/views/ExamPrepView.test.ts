@@ -77,7 +77,7 @@ describe('ExamPrepView outline flow', () => {
       onOpenSpace: vi.fn(), onGoSettings: vi.fn()
     } });
     await vi.waitFor(() => expect(body()).toContain('刷新一版'));
-    button('问 AI').click();
+    button('问 Ice').click();
     async function send(content: string) {
       await vi.waitFor(() => expect(document.querySelector('[data-companion-input]')).toBeTruthy());
       const input = document.querySelector<HTMLTextAreaElement>('[data-companion-input]')!;
@@ -108,7 +108,7 @@ describe('ExamPrepView outline flow', () => {
     expect(await lib.listExamSheets(plan.id)).toHaveLength(2);
   });
 
-  it('offers book discovery for an empty exam and attaches a local file to this plan', async () => {
+  it('shows the empty exam materials state and attaches a local file to this plan without promoting Z-Library', async () => {
     localStorage.setItem('lo.companion.examOpen', '0');
     const space = await lib.createSpace({ name: '分析课', category: 'math' });
     const plan = await lib.createExamPlan({ title: '分析期末', date: '2099-01-10', spaceIds: [space.id] });
@@ -116,14 +116,18 @@ describe('ExamPrepView outline flow', () => {
       planId: plan.id, create: false, onNavigate: vi.fn(), onOpenArticle: vi.fn(),
       onOpenSpace: vi.fn(), onGoSettings: vi.fn()
     } });
-    await vi.waitFor(() => expect(body()).toContain('去 Z-Library 找书'));
+    await vi.waitFor(() => expect(body()).toContain('还没有备考资料'));
+    expect(body()).toContain('导入资料');
+    expect(body()).toContain('浏览网页资料');
+    expect(body()).not.toContain('去 Z-Library 找书');
     const picker = document.querySelector<HTMLInputElement>('[aria-label="备考资料"] input[type=file]')!;
     Object.defineProperty(picker, 'files', { value: [new File(['The first chapter of analysis.'], 'analysis.txt')] });
     picker.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(async () => {
       expect((await lib.getExamPlan(plan.id))?.referenceArticleIds).toHaveLength(1);
-      expect(body()).not.toContain('去 Z-Library 找书');
+      expect(body()).toContain('补充备考资料');
     });
+    expect(body()).not.toContain('去 Z-Library 找书');
   });
 
   it('shows the outline, supports 刷新一版, and opens the auto-saved course material', async () => {

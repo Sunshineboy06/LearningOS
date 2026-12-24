@@ -18,6 +18,7 @@
     selected?: ExamPlan;
     choose: (id: string) => void;
     onOpenPlanner: () => void;
+    onOpenTab?: (tab: 'lessons' | 'knowledge') => void;
   }
 
   let {
@@ -28,7 +29,8 @@
     plans,
     selected,
     choose,
-    onOpenPlanner
+    onOpenPlanner,
+    onOpenTab
   }: Props = $props();
 
   let calendar = $state<WeekCalendar | null>(null);
@@ -84,6 +86,7 @@
   let previewTasks = $derived(weekTasks.slice(0, 2));
   let knowledgeCount = $derived(stats?.knowledgeCount ?? 0);
   let weakCount = $derived(stats?.weakKnowledgeCount ?? 0);
+  let hasEnoughKnowledge = $derived(knowledgeCount >= 3);
   let isEmptyCourse = $derived(
     mastery <= 0 &&
       knowledgeCount === 0 &&
@@ -98,13 +101,26 @@
 </script>
 
 <section class="course-status" class:is-blank={isEmptyCourse} aria-label="课程状态条">
-  {#if !isEmptyCourse}
+  {#if !isEmptyCourse && hasEnoughKnowledge}
     <div class="mastery-card" aria-label={`综合掌握度 ${Math.round(mastery)}%`}>
       <strong>{Math.round(mastery)}%</strong>
       <span>综合掌握度</span>
       <small>
         {knowledgeCount} 个知识点{weakCount > 0 ? ` · ${weakCount} 个薄弱` : ''}
       </small>
+    </div>
+  {:else if !isEmptyCourse}
+    <div class="mastery-guide" aria-label="建立知识点引导">
+      <strong>先攒几个知识点</strong>
+      <small>
+        {knowledgeCount > 0
+          ? `目前只有 ${knowledgeCount} 个知识点，至少 3 个后综合掌握度才有参考价值。`
+          : '还没有知识点，至少 3 个后综合掌握度才有参考价值。'}
+      </small>
+      <div class="guide-actions">
+        <button type="button" class="btn btn-sm" onclick={() => onOpenTab?.('knowledge')}>建知识点</button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenTab?.('lessons')}>开始第一讲</button>
+      </div>
     </div>
   {/if}
 
@@ -180,6 +196,39 @@
 
   .course-status.is-blank .week-bar.is-hidden {
     display: none;
+  }
+
+  .mastery-guide {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px dashed var(--rule-strong, var(--rule));
+    background: var(--paper-2);
+    min-width: 0;
+    text-align: center;
+  }
+
+  .mastery-guide strong {
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .mastery-guide small {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  .guide-actions {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 2px;
   }
 
   .mastery-card {
@@ -369,6 +418,11 @@
       justify-content: flex-start;
       gap: 10px;
       padding: 10px 13px;
+      text-align: left;
+    }
+
+    .mastery-guide {
+      align-items: center;
       text-align: left;
     }
 

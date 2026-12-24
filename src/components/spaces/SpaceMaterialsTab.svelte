@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BookBrowser from '../BookBrowser.svelte';
   import MissingOriginal from '../MissingOriginal.svelte';
   let repairId = $state('');
   import {
@@ -401,7 +400,6 @@
           <Icon name="compass" size={15} />
           {showBrowser ? '收起网页资料' : '浏览网页资料'}
         </button>
-        {#if materials.length === 0}<BookBrowser />{/if}
       </div>
     </div>
 

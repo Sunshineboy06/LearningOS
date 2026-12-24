@@ -61,9 +61,16 @@ describe('ChatWelcome helpers', () => {
     expect(questionsFor({ kind: 'reader', materialGroup: 'exam' })).toEqual(['带我做第一题', '这页考什么', '先讲讲考点']);
     expect(questionsFor({ kind: 'reader', materialGroup: 'textbook' })).toEqual(['这页讲了什么', '帮我出两道题']);
     expect(questionsFor({ kind: 'reader', materialGroup: 'article' })).toEqual(['这段在说什么', '挑几个生词讲讲']);
-    expect(questionsFor({ kind: 'reader', materialGroup: 'free' })).toEqual(['随便问问']);
+    const free = questionsFor({ kind: 'reader', materialGroup: 'free' });
+    expect(free.length).toBeGreaterThanOrEqual(3);
+    expect(free.length).toBeLessThanOrEqual(5);
+    expect(free).not.toContain('随便问问');
+    expect(questionsFor({ kind: 'free' })).toEqual(free);
     expect(questionsFor({ kind: 'reader' })).toEqual(['这页讲了什么', '帮我出两道题']);
-    expect(questionsFor({ kind: 'free' })).toEqual(['随便问问']);
+    for (const item of free) {
+      expect(item.trim()).toBe(item);
+      expect(item.length).toBeGreaterThan(0);
+    }
     expect(questionsFor({ kind: 'lesson' })).toEqual(['这页讲了什么', '帮我出两道题']);
     expect(questionsFor({ kind: 'exam' })).toEqual(['带我做第一题', '这页考什么', '先讲讲考点']);
   });
@@ -110,7 +117,7 @@ describe('ChatWelcome component', () => {
       target: document.body,
       props: {
         spec: { kind: 'reader', title: '高数讲义', page: 5, materialGroup: 'textbook' },
-        speaker: '伴读助手',
+        speaker: '英语 Coach',
         onAsk
       }
     });

@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   deleteMemory: vi.fn(),
   rejectIceMemoryCandidate: vi.fn(),
   analyzeSpaceMemories: vi.fn(),
+  analyzeLearnerMemories: vi.fn(),
+  organizeMemoriesWithAi: vi.fn(),
+  buildLearnerProfile: vi.fn(),
   detectMemoryConflicts: vi.fn(async () => []),
   aiConfigured: vi.fn(() => true)
 }));
@@ -78,6 +81,12 @@ beforeEach(() => {
     skippedDuplicates: 0,
     conflicts: []
   });
+  mocks.buildLearnerProfile.mockResolvedValue({
+    generatedAt: Date.now(),
+    insufficientEvidence: true,
+    sections: { identity: [], goal: [], preference: [], habit: [], confusion: [], english: [] },
+    unknown: ['尚未提及身份背景（年级/专业/学校/英语基础）']
+  });
 });
 
 afterEach(() => {
@@ -97,7 +106,7 @@ describe('MemoryTab wrapper', () => {
     expect(document.body.textContent).toContain('跨会话长期记忆沉淀');
     expect(document.body.textContent).toContain('AI 记忆提炼已就绪');
     expect(document.body.textContent).not.toContain('另一门课的记忆');
-    expect(mocks.detectMemoryConflicts).toHaveBeenCalledWith('sp1');
+    expect(mocks.detectMemoryConflicts).toHaveBeenCalledWith('sp1', { includeGlobal: true });
 
     clickButton('从本课程对话提炼候选记忆');
     await vi.waitFor(() => expect(mocks.analyzeSpaceMemories).toHaveBeenCalledWith('sp1'));
@@ -166,7 +175,7 @@ describe('MemoryTab wrapper', () => {
     app = mount(MemoryTab, { target: document.body, props: { spaceId: 'sp1' } });
     flushSync();
     await vi.waitFor(() => expect(document.body.textContent).toContain('这门课的记忆'));
-    tabByText('行为与摘要').click();
+    tabByText('高级').click();
     flushSync();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按数据类型筛选"]'), 'behavior');
     const dateStr = localDateString(today.getTime());

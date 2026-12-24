@@ -13,8 +13,7 @@
   let {
     id,
     close,
-    abandon,
-    auto = false
+    abandon
   }: { id: TourFeature; close: () => void; abandon?: () => void; auto?: boolean } = $props();
 
   const AUTO_STEP_MS = 12000;
@@ -255,7 +254,7 @@
       (abandon ?? close)();
       return;
     }
-    autoPlay = auto && steps.length > 1 && !reduceMotion;
+    autoPlay = false;
     notifyTourVisible(true);
     setupStep();
     void tick().then(() => cardEl?.focus({ preventScroll: true }));

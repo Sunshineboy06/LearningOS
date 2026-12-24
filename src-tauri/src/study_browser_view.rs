@@ -34,6 +34,7 @@ impl Surface {
     fn from_request(caller: &str, requested: &str) -> Result<Self, String> {
         match (caller, requested) {
             ("main", "pane") => Ok(Self::Pane),
+            ("main", "window") => Ok(Self::Window),
             (STUDY_BROWSER_WINDOW, "window") => Ok(Self::Window),
             _ => Err("当前窗口无权操作这个学习浏览器".into()),
         }
@@ -104,7 +105,9 @@ pub(crate) fn open_shell(app: &AppHandle, target: Url, title: &str) -> Result<()
     if let Ok(mut slot) = state.0.lock() {
         *slot = Some(payload.clone());
     }
-    if let Some(win) = app.get_webview_window(STUDY_BROWSER_WINDOW) {
+    // get_window, not get_webview_window: once the child page webview is attached,
+    // the window is no longer considered a single-webview WebviewWindow.
+    if let Some(win) = app.get_window(STUDY_BROWSER_WINDOW) {
         win.set_title(title).map_err(|e| e.to_string())?;
         let _ = app.emit_to(
             EventTarget::webview_window(STUDY_BROWSER_WINDOW),
@@ -361,14 +364,15 @@ mod tests {
     #[test]
     fn surfaces_are_bound_to_their_owning_window() {
         assert_eq!(Surface::from_request("main", "pane").unwrap().child_label(), PANE_CHILD);
+        assert_eq!(Surface::from_request("main", "window").unwrap().child_label(), WINDOW_CHILD);
         assert_eq!(
             Surface::from_request("study-browser", "window").unwrap().child_label(),
             WINDOW_CHILD
         );
         for (caller, surface) in [
-            ("main", "window"),
             ("study-browser", "pane"),
             ("ice-panel", "pane"),
+            ("ice-panel", "window"),
             ("main", "other"),
         ] {
             assert!(Surface::from_request(caller, surface).is_err());

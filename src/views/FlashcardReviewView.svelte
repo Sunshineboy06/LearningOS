@@ -6,6 +6,7 @@
   import Tilt from '../components/motion/Tilt.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import { formatDueDelta } from '../components/format';
+  import { currentSourceHash, parseHash } from '../components/navigation';
   import {
     dueFlashcards,
     getFlashcard,
@@ -26,6 +27,16 @@
   }
 
   let { spaceId, cardId, onOpenArticle, onGoBack, onReviewed }: Props = $props();
+
+  const cameFromToday = (() => {
+    const source = currentSourceHash();
+    if (!source) return false;
+    try {
+      return parseHash(source).name === 'today';
+    } catch {
+      return false;
+    }
+  })();
 
   const RATINGS: { rating: Rating; label: string; keyHint: string; tone: string }[] = [
     { rating: 1, label: '重来', keyHint: '1', tone: 'again' },
@@ -180,7 +191,7 @@
   <header class="page-head" data-tour="flashcards-head">
     <div class="head-main">
       <button type="button" class="back-btn" onclick={onGoBack}>
-        <Icon name="back" size={15} />返回
+        <Icon name="back" size={15} />{cameFromToday ? '返回今天' : '返回'}
       </button>
       <div class="title-block">
         <p class="eyebrow">复习</p>
@@ -223,7 +234,7 @@
       <p class="done-desc">它可能已被移入回收站或删除。你可以返回上一页，或查看其他到期知识闪卡。</p>
       <div class="done-actions">
         <button type="button" class="btn btn-primary" onclick={onGoBack}>
-          <Icon name="back" size={16} />返回上一页
+          <Icon name="back" size={16} />{cameFromToday ? '回到今天' : '返回上一页'}
         </button>
         <a class="btn" href="#/review?tab=cards">查看全部到期闪卡</a>
       </div>
@@ -321,14 +332,20 @@
         <p class="done-desc">当前没有更多到期的知识闪卡。</p>
       {/if}
       <div class="done-actions">
-        {#if spaceId}
-          <a class="btn btn-primary" href={`#/spaces/${encodeURIComponent(spaceId)}?tab=knowledge`}>
-            <Icon name="back" size={16} />回到课程
-          </a>
+        {#if cameFromToday}
+          <button type="button" class="btn btn-primary" onclick={onGoBack}>
+            <Icon name="back" size={16} />回到今天
+          </button>
         {:else}
-          <a class="btn btn-primary" href="#/spaces"><Icon name="spaces" size={16} />去课程</a>
+          {#if spaceId}
+            <a class="btn btn-primary" href={`#/spaces/${encodeURIComponent(spaceId)}?tab=knowledge`}>
+              <Icon name="back" size={16} />回到课程
+            </a>
+          {:else}
+            <a class="btn btn-primary" href="#/spaces"><Icon name="spaces" size={16} />去课程</a>
+          {/if}
+          <button type="button" class="btn" onclick={onGoBack}>返回上一页</button>
         {/if}
-        <button type="button" class="btn" onclick={onGoBack}>返回上一页</button>
       </div>
     </div>
   {:else}
@@ -349,8 +366,14 @@
         <p class="done-title">当前没有到期的知识闪卡</p>
         <p class="done-desc">在阅读时用划词工具条的「摘录入库」或问答面板的「转成复习卡」，就能把重点变成闪卡。</p>
         <div class="done-actions">
-          <a class="btn btn-primary" href="#/reading"><Icon name="library" size={16} />去书架读文章</a>
-          <button type="button" class="btn" onclick={onGoBack}>返回上一页</button>
+          {#if cameFromToday}
+            <button type="button" class="btn btn-primary" onclick={onGoBack}>
+              <Icon name="back" size={16} />回到今天
+            </button>
+          {:else}
+            <a class="btn btn-primary" href="#/reading"><Icon name="library" size={16} />去书架读文章</a>
+            <button type="button" class="btn" onclick={onGoBack}>返回上一页</button>
+          {/if}
         </div>
       {/if}
     </div>

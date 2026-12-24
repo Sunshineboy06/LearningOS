@@ -34,17 +34,79 @@ it('loads a compact default tool set for ice mode and keeps system prompt guidan
   const out = await lib.runIceTurn({ content: '你好', context });
   expect(out.ok).toBe(true);
   const tools = requests[0].tools as { function: { name: string } }[];
-  expect(tools.length).toBeLessThanOrEqual(40);
+  expect(tools.length).toBeLessThanOrEqual(20);
   const names = tools.map(t => t.function.name);
-  for (const name of ['ice__search_capabilities', 'library__search_books', 'files__write', 'notes__create', 'deps__install']) {
+  for (const name of ['ice__search_capabilities', 'library__search_articles', 'notes__search', 'files__read']) {
     expect(names).toContain(name);
   }
   expect(names).not.toContain('english__handoff_to_coach');
   expect(names).not.toContain('review__create_flashcard');
+  expect(names).not.toContain('library__search_books');
+  expect(names).not.toContain('deps__install');
   const system = String(requests[0].messages[0].content);
   expect(system).toContain('ice.search_capabilities');
   expect(system).toContain('按关键词');
   expect(system).toContain('并行');
+  expect(system).toContain('工具使用');
+  expect(system).toContain('不要调用工具');
+  expect(system).toContain('过程反馈');
+});
+
+it('preloads matching capability groups from the user input so no discovery round is needed', async () => {
+  const space = await lib.createSpace({ name: '高数', category: 'math' });
+  model(
+    message('', [native('review__create_flashcard', { spaceId: space.id, front: '极限定义', back: 'ε-δ 语言' })]),
+    message('已创建闪卡。')
+  );
+  const out = await lib.runIceTurn({
+    content: '帮我建一张闪卡，正面极限定义，反面 ε-δ 语言',
+    context: { ...context, page: 'space', spaceId: space.id },
+    allowedSpaceIds: [space.id]
+  });
+  expect(out.ok).toBe(true);
+  const names = (requests[0].tools as { function: { name: string } }[]).map(t => t.function.name);
+  expect(names).toContain('review__create_flashcard');
+  expect(names).not.toContain('exam__create_questions');
+  const system = String(requests[0].messages[0].content);
+  expect(system).toContain('review.create_flashcard');
+  expect(requests).toHaveLength(2);
+});
+
+it('preloads tools for common intents and carries them across follow-up turns', async () => {
+  const cases: Array<{
+    content: string;
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    expect: string[];
+    absent?: string[];
+  }> = [
+    { content: '打开今天的复习', expect: ['nav__open_review', 'review__create_flashcard'] },
+    { content: '帮我查一下单词 abandon', expect: ['dictionary__lookup'] },
+    { content: '把这道题保存到错题本', expect: ['study__save', 'wrongs__add'] },
+    { content: '帮我生成一份 Markdown 讲义', expect: ['files__write', 'files__export_pdf', 'library__save_markdown'] },
+    {
+      content: '再建一张',
+      history: [{ role: 'user', content: '帮我建一张闪卡' }, { role: 'assistant', content: '好的' }],
+      expect: ['review__create_flashcard']
+    },
+    {
+      content: '用两句话解释极限的 ε-δ 定义',
+      expect: [],
+      absent: ['review__create_flashcard', 'files__write', 'wrongs__add', 'dictionary__lookup']
+    }
+  ];
+  for (const item of cases) {
+    requests.length = 0;
+    model(message('好的'));
+    const out = await lib.runIceTurn({
+      content: item.content,
+      context,
+      ...(item.history ? { history: item.history } : {})
+    });
+    expect(out.ok).toBe(true);
+    const names = (requests[0].tools as { function: { name: string } }[]).map(t => t.function.name);
+    for (const name of item.expect) expect(names).toContain(name);
+    for (const name of item.absent ?? []) expect(names).not.toContain(name);
+  }
 });
 
 it('keeps all 12 coach tools in coach mode', async () => {

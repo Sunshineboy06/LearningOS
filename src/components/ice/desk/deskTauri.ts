@@ -44,6 +44,11 @@ export async function sendDeskIntent(intent: IceDeskIntent): Promise<void> {
   await invokeDeskTauri<void>('ice_desk_intent', { intent });
 }
 
+/** Brings the main Learning OS window back from the taskbar (also unminimizes it). */
+export async function showMainWindow(): Promise<void> {
+  await invokeDeskTauri<void>('ice_desk_open_main');
+}
+
 export async function getIceDeskState(): Promise<IceDeskStateView> {
   return invokeDeskTauri<IceDeskStateView>('ice_desk_get_state');
 }
@@ -74,6 +79,15 @@ export async function listenDeskPatch(
   const { listen } = await import('@tauri-apps/api/event');
   const target = await currentDeskTarget();
   return listen<IceDeskPatch>('ice-desk:patch', (event) => handler(event.payload), { target });
+}
+
+/** Native cursor hit-test result for the pet window, so hover hints match the click-through rects. */
+export async function listenPetHover(
+  handler: (hovered: boolean) => void
+): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const target = await currentDeskTarget();
+  return listen<boolean>('ice-desk:pet-hover', (event) => handler(event.payload), { target });
 }
 
 export async function listenDeskIntent(

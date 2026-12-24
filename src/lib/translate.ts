@@ -117,10 +117,17 @@ async function saveCache(
 
 async function translateWithAi(settings: AiProviderConfig, selection: string, context?: string, signal?: AbortSignal): Promise<TranslationResult> {
   const maxTokens = Math.min(1500, Math.max(200, Math.ceil(selection.length * 1.5)));
+  let memory = '';
+  try {
+    const { selectMemoriesForPrompt } = await import('./memory');
+    memory = await selectMemoriesForPrompt(selection, null, { budget: 300, maxItems: 6 });
+  } catch {
+    memory = '';
+  }
   const content = await complete(settings, [
     { role: 'system', content: (detectBilingualDirection(selection) === 'zh-en'
       ? '只把选中的中文翻译成通顺的英文，上下文仅供参考。只输出 JSON：{"translation":"英文译文","notes":[]}。'
-      : TRANSLATION_PROMPT) + '译文保留原文的空行分段。' },
+      : TRANSLATION_PROMPT) + (memory ? `\n\n${memory}` : '') + '译文保留原文的空行分段。' },
     { role: 'user', content: JSON.stringify({ text: selection, context }) }
   ], maxTokens, signal, { feature: 'translate', providerId: settings.id });
   const result = parseAiJson(content);

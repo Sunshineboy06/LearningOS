@@ -1,13 +1,36 @@
 import { streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from '../ai';
 import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
-import { capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, validate } from './manifest';
+import { autoEnableCapabilityNames, capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, listIceCapabilities, validate } from './manifest';
 
 type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
 type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; finishReason?: string; };
 type Execute = (call: IceToolCall) => Promise<IceToolResult>;
 
 const WRITE_ARG_LIMIT = 400;
-const MAX_ENABLED_CAPABILITIES = 64;
+const MAX_ENABLED_CAPABILITIES = 160;
+const MAX_TOOL_CALLS_PER_ROUND = 32;
+const COMPRESSED_PLACEHOLDER = /^…（已成功写入，共 \d+ 字，正文不再在历史中重复携带）$/;
+const COMPRESSED_MARK = '正文不再在历史中重复携带';
+
+/** Detects write args copied back from compressed history, which would otherwise write the placeholder text. */
+export function compressedWriteEcho(args: Record<string, unknown>): 'none' | 'full' | 'partial' {
+  let echo: 'none' | 'full' | 'partial' = 'none';
+  const visit = (value: unknown) => {
+    if (typeof value === 'string') {
+      if (COMPRESSED_PLACEHOLDER.test(value.trim())) {
+        if (echo === 'none') echo = 'full';
+      } else if (value.includes(COMPRESSED_MARK)) {
+        echo = 'partial';
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach(visit);
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(args);
+  return echo;
+}
 function compressArgValue(value: unknown): unknown {
   if (typeof value === 'string') return value.length > WRITE_ARG_LIMIT
     ? `…（已成功写入，共 ${value.length} 字，正文不再在历史中重复携带）`
@@ -35,7 +58,7 @@ function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
   chunks.forEach((chunk, i) => {
     const c = chunk as Partial<Native> & { index?: number; };
     const key = c?.index ?? i;
-    if (!Number.isInteger(key) || key < 0 || key >= 16) throw new Error('工具数量超限');
+    if (!Number.isInteger(key) || key < 0 || key >= MAX_TOOL_CALLS_PER_ROUND) throw new Error('工具数量超限');
     const call = parts.get(key) ?? { id: '', type: 'function', function: { name: '', arguments: '' } };
     call.id += c.id ?? '';
     call.function.name += c.function?.name ?? '';
@@ -66,6 +89,28 @@ export class IceRuntime {
       this.blocked.add(name);
       this.enabled.delete(name);
     }
+  }
+
+  /** Preloads capability groups that match this turn's text (current input and recent user turns). */
+  enableForText(text: string) {
+    for (const name of autoEnableCapabilityNames(text, this.mode)) {
+      if (this.enabled.size >= MAX_ENABLED_CAPABILITIES) break;
+      if (!this.blocked.has(name)) this.enabled.add(name);
+    }
+  }
+
+  /** Preloads explicit capability names chosen from the current page context. */
+  enableCapabilities(names: Iterable<string>) {
+    for (const name of names) {
+      if (this.enabled.size >= MAX_ENABLED_CAPABILITIES) break;
+      const cap = capability(name);
+      if (!cap || cap.group === 'coach' || this.blocked.has(name)) continue;
+      this.enabled.add(name);
+    }
+  }
+
+  enabledCapabilityNames(): string[] {
+    return listIceCapabilities(this.mode).filter(c => this.enabled.has(c.name)).map(c => c.name);
   }
 
   private enableFromSearch(data: unknown[]) {
@@ -257,7 +302,7 @@ export class IceRuntime {
           this.enableFromSearch(result.data);
         }
         const cap = capability(name);
-        return cap && cap.readOnly === false && result?.ok === true ? compressWriteCall(call) : call;
+        return cap && cap.readOnly === false && cap.group !== 'browser' && result?.ok === true ? compressWriteCall(call) : call;
       });
       // Tool roles are transport-only and never persisted as chat messages.
       messages.push({ role: 'assistant', content: this.lastText, tool_calls: history } as AiMessage);

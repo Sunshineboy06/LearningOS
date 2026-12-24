@@ -2,12 +2,27 @@
 
 Learning OS is a desktop-first, local-first personal learning system for Chinese university
 students: reading materials is where it starts, AI is a study partner, and personal cognitive
-growth is what accumulates. It has five spaces: **今天**, **课程** (the core workspace, with a
-课堂 unit per lecture), **英语** (CET-4/6 *and* long-term listening and speaking, sharing one word
-book and one set of materials), **备考** (exams and the final sprint) and **足迹** (every question
-asked, growth, a lightweight knowledge base). It is built with Svelte 5 + Vite + TypeScript.
+growth is what accumulates. It has six top-level spaces: **今天**, **课程** (the core workspace, with a
+课堂 unit per lecture), **阅读** (the independent bookshelf and study browser; English reading
+materials live in its 英语资料 folder), **英语** (CET-4/6 *and* long-term listening and speaking,
+sharing one word book and one set of materials, with a light link to 英语阅读), **备考** (exams and
+the final sprint) and **足迹** (every question asked, growth, a lightweight knowledge base). It is built with Svelte 5 + Vite + TypeScript.
 **The product vision `docs/design/vision.md` is the source of truth for positioning and all
 user-facing copy** (app and website); `docs/BRIEF.md` is the short brief.
+
+## Ice 当前定位与文档优先级（2026-12-25）
+
+- Ice 是贯穿整个 Learning OS 的个人管家，不是「只在课堂和备考里使用的受限工具循环」。
+  当前定位、能力范围与长期目标以 `docs/tasks/ice-upgrade.md` 和 `docs/tasks/ice-status.md` 为准。
+- `docs/reports/**` 是**历史快照**，只说明当轮做了什么、当时没做什么；不得把其中的
+  「未实现」「受限」「仅支持……」当成现在的产品约束或拒绝扩展的理由。若发现报告与当前代码/目标
+  不一致，以代码和 `docs/tasks/ice-status.md` 为准，并顺手更新状态文档。
+- 不得用人为的次数上限、关键词白名单或硬编码句式束缚 Ice 的能力；安全校验放在接口契约、
+  参数校验、资源归属和用户确认层（见 `docs/tasks/ice-upgrade.md` §2.3）。确需保护性上限时，
+  必须只作为防死循环的兜底，并允许在模型持续推进时继续。
+- 长期目标若尚未实现，记录在 `docs/tasks/ice-status.md` 的「待办/缺口」，不要静默略过或
+  在报告里写成已完成。
+
 
 ## 日常开发流程（2026-12-23，优先于下方历史轮次安排）
 

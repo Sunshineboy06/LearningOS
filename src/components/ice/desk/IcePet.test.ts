@@ -5,8 +5,10 @@ import type { IceDeskIntent, IceDeskPatch, IceDeskSnapshot } from '../../../lib'
 const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
   sent: [] as IceDeskIntent[],
+  mainOpened: 0,
   hitRects: [] as Array<Array<{ x: number; y: number; width: number; height: number }>>,
-  patchHandler: null as ((patch: IceDeskPatch) => void) | null
+  patchHandler: null as ((patch: IceDeskPatch) => void) | null,
+  hoverHandler: null as ((hovered: boolean) => void) | null
 }));
 
 vi.mock('./deskTauri', () => ({
@@ -18,8 +20,15 @@ vi.mock('./deskTauri', () => ({
     return () => {};
   },
   listenDeskState: async () => () => {},
+  listenPetHover: async (handler: (hovered: boolean) => void) => {
+    mocks.hoverHandler = handler;
+    return () => {};
+  },
   sendDeskIntent: async (intent: IceDeskIntent) => {
     mocks.sent.push(intent);
+  },
+  showMainWindow: async () => {
+    mocks.mainOpened += 1;
   },
   setIceDeskHidden: async () => ({ hidden: true, petScale: 1, panelOpen: false }),
   setIceDeskHitRects: async (rects: Array<{ x: number; y: number; width: number; height: number }>) => {
@@ -43,9 +52,12 @@ function snapshot(panelOpen: boolean): IceDeskSnapshot {
 
 beforeEach(() => {
   mocks.sent = [];
+  mocks.mainOpened = 0;
   mocks.hitRects = [];
   mocks.patchHandler = null;
+  mocks.hoverHandler = null;
   mocks.snapshot = snapshot(false);
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -76,6 +88,50 @@ describe('IcePet', () => {
     button.click();
     await settle();
     expect(mocks.sent).toEqual([{ type: 'open_panel' }, { type: 'close_panel' }]);
+  });
+
+  it('toggles left/right hints on each hover without a timer and opens the main window from the context menu', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      app = mount(IcePet, { target: document.body });
+      await settle(40);
+      const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+      expect(button.getAttribute('aria-label')).toContain('右键打开主窗口');
+      expect(button.getAttribute('title')).toBeNull();
+      const hint = () => document.querySelector<HTMLElement>('.pet-hint');
+
+      button.dispatchEvent(new PointerEvent('pointerenter'));
+      flushSync();
+      expect(hint()?.textContent).toBe('左键打开快捷对话');
+      vi.advanceTimersByTime(5000);
+      flushSync();
+      expect(hint()?.textContent).toBe('左键打开快捷对话');
+
+      button.dispatchEvent(new PointerEvent('pointerleave'));
+      flushSync();
+      expect(hint()).toBeNull();
+      button.dispatchEvent(new PointerEvent('pointerenter'));
+      flushSync();
+      expect(hint()?.textContent).toBe('右键打开 Learning OS');
+
+      // Native hit-test hover state also drives the hint when click-through hides pointer events.
+      mocks.hoverHandler?.(false);
+      flushSync();
+      expect(hint()).toBeNull();
+      mocks.hoverHandler?.(true);
+      flushSync();
+      expect(hint()?.textContent).toBe('左键打开快捷对话');
+
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      button.dispatchEvent(menu);
+      await settle();
+      expect(menu.defaultPrevented).toBe(true);
+      expect(hint()).toBeNull();
+      expect(mocks.mainOpened).toBe(1);
+      expect(mocks.sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports only the interactive pet, bubble and hide regions', async () => {

@@ -795,6 +795,11 @@ describe('EnglishView Coach', () => {
     expect(text()).toContain('上次翻译练习');
     expect(text()).toContain('历史');
     expect(text()).toContain('新对话');
+    // Light entry from the English space to the English reading folder in 阅读.
+    const englishReadingLink = document.querySelector<HTMLAnchorElement>(
+      '.coach-home a[href="#/reading?tab=shelf&folder=english"]'
+    );
+    expect(englishReadingLink?.textContent).toContain('英语阅读');
     expect(mocks.readAloud).not.toHaveBeenCalled();
 
     click(button(document, '练一段翻译'));
@@ -1132,11 +1137,40 @@ describe('EnglishView Coach', () => {
     expect(mocks.readAloud).not.toHaveBeenCalled();
   });
 
+  it('honours the requested coach mode in the reader handoff (e.g. 精听 / 跟读 / 写作)', async () => {
+    sessionStorage.setItem(
+      'lo.english.handoff',
+      JSON.stringify({
+        articleId: 'article-1',
+        articleTitle: 'A Study Habit',
+        text: 'First paragraph for listening.',
+        blockIndex: 1,
+        mode: 'listening'
+      })
+    );
+    mountView();
+
+    await vi.waitFor(() => expect(mocks.createEnglishCoachSession).toHaveBeenCalled());
+    expect(mocks.createEnglishCoachSession).toHaveBeenCalledWith({
+      mode: 'listening',
+      material: expect.objectContaining({
+        title: 'A Study Habit · 选段',
+        text: 'First paragraph for listening.',
+        sourceType: 'reading',
+        sourceId: 'article-1',
+        sourceBlockIndex: 1
+      })
+    });
+    await vi.waitFor(() => expect(document.querySelector('.coach-workspace')).not.toBeNull());
+    expect(text()).toContain('听力');
+    expect(sessionStorage.getItem('lo.english.handoff')).toBeNull();
+  });
+
   it('starts from an English-reading article or from pasted text material', async () => {
     mountView();
     await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());
 
-    click(button(document, '@ 英语读'));
+    click(button(document, '@ 英语阅读'));
     await vi.waitFor(() => expect(mocks.listArticles).toHaveBeenCalled());
     await vi.waitFor(() => expect(text()).toContain('A Study Habit'));
     click(button(document.querySelector('.picker-list')!, 'A Study Habit'));
@@ -1464,7 +1498,7 @@ describe('EnglishView Coach', () => {
   it('can describe and request generated material from the material dialog', async () => {
     mountView();
     await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());
-    click(button(document, '@ 英语读'));
+    click(button(document, '@ 英语阅读'));
     await vi.waitFor(() => expect(document.querySelector('.material-tabs')).not.toBeNull());
     click(button(document.querySelector('.material-tabs')!, '让 Coach 生成'));
     await vi.waitFor(() => expect(document.querySelector('.generate-form')).not.toBeNull());

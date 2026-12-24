@@ -6,6 +6,7 @@
     formatIceDuration,
     iceDetailText,
     iceStepAction,
+    iceStepActivity,
     iceStepArgsText,
     iceStepCounts,
     iceStepDoneLabel,
@@ -42,7 +43,11 @@
   let reasoningEl = $state<HTMLElement | null>(null);
   let now = $state(Date.now());
   let startedAt = $state(0);
+  let activeStepId = $state('');
+  let activeSince = $state(0);
   let elapsedMs = $derived(running ? Math.max(0, now - (startedAt || now)) : steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0));
+  // Sub-second tools finish between ticks; only surface the live activity for steps that actually last.
+  let activeVisible = $derived(Boolean(activeStepId) && now - activeSince >= 200);
 
   // Reset manual overrides whenever the automatic (running/problem) state changes, so a turn
   // that opened the trail while running also collapses again once it finishes.
@@ -57,6 +62,19 @@
     now = Date.now();
     const timer = setInterval(() => { now = Date.now(); }, 250);
     return () => clearInterval(timer);
+  });
+
+  $effect(() => {
+    const step = currentStep?.status === 'running' ? currentStep : null;
+    if (!step) {
+      activeStepId = '';
+      activeSince = 0;
+      return;
+    }
+    if (activeStepId !== step.id) {
+      activeStepId = step.id;
+      activeSince = Date.now();
+    }
   });
 
   $effect(() => {
@@ -83,12 +101,11 @@
 
   let summaryLine = $derived.by(() => {
     if (running) {
-      if (currentStep?.status === 'running') {
-        const progress = iceStepProgressText(currentStep);
-        const action = iceStepAction(currentStep);
-        return `正在调用能力 · 已完成 ${counts.done}/${counts.total} 步${action ? ' · ' + action : ''}${progress ? ' · ' + progress : ''}`;
+      if (counts.total > 0) {
+        const activity = activeVisible && currentStep?.status === 'running' ? iceStepActivity(currentStep) : '';
+        return `正在调用能力 · 已完成 ${counts.done}/${counts.total} 步${activity ? ' · ' + activity : ''}`;
       }
-      return reasoningText ? '正在思考…' : '正在思考…';
+      return '正在思考…';
     }
     if (counts.total > 0) {
       if (hasProblem) {
@@ -110,7 +127,7 @@
   >
     <summary class="ice-step-summary">
       <span class="step-summary-icon" aria-hidden="true">
-        {#if counts.running > 0 || (running && reasoningText && !counts.total)}
+        {#if running || counts.running > 0}
           <span class="step-spin"></span>
         {:else if hasProblem}
           <Icon name="question" size={12} />
@@ -118,7 +135,7 @@
           <Icon name="check" size={12} />
         {/if}
       </span>
-      <span class="step-summary-text">{summaryLine}</span>
+      <span class="step-summary-text" title={summaryLine}>{summaryLine}</span>
       {#if running}
         <span class="step-elapsed" aria-label="已用时">{Math.floor(elapsedMs / 1000)}s</span>
       {/if}
@@ -133,10 +150,10 @@
     {/if}
 
     <div class="ice-process-body">
-      {#if running && currentStep?.status === 'running'}
+      {#if running && activeVisible && currentStep?.status === 'running'}
         <div class="process-now" role="status" aria-live="polite">
           <span class="process-now-dot" aria-hidden="true"></span>
-          <span class="process-now-text">{iceStepAction(currentStep)}{iceStepProgressText(currentStep) ? ' · ' + iceStepProgressText(currentStep) : ''}</span>
+          <span class="process-now-text">{iceStepActivity(currentStep)}</span>
           <span class="process-now-time">{formatIceDuration(elapsedMs)}</span>
         </div>
       {/if}
@@ -263,7 +280,7 @@
   .ice-step-summary:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; border-radius: 8px; }
 
   .step-summary-icon { flex: none; display: inline-grid; place-items: center; color: var(--green-700); }
-  .step-summary-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .step-summary-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .step-elapsed { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 10.5px; }
   .step-summary-action {
     flex: none; padding: 1px 7px; border-radius: 99px;

@@ -78,6 +78,9 @@
       </p>
     </div>
     <div class="home-top-actions">
+      <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english">
+        <Icon name="library" size={15} />英语阅读
+      </a>
       <button type="button" class="btn btn-sm" onclick={onOpenHistory}>
         <Icon name="timeline" size={15} />历史
       </button>
@@ -111,7 +114,7 @@
       {busy}
       onSend={onSend}
       onOpenArticles={onOpenArticles}
-      placeholder="说说你想练什么，或输入 @ 选一篇英语读文章…"
+      placeholder="说说你想练什么，或输入 @ 选一篇英语阅读文章…"
     />
     <div class="home-composer-foot">
       <div class="composer-shortcuts">
@@ -122,7 +125,7 @@
           <Icon name="image" size={15} />上传图片识字
         </button>
         <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={onOpenArticles}>
-          <Icon name="library" size={15} />从英语读选文
+          <Icon name="library" size={15} />从英语阅读文章选文
         </button>
       </div>
       <span class="v-hint">Enter 发送 · Shift+Enter 换行 · 也可以直接描述主题让我生成材料</span>

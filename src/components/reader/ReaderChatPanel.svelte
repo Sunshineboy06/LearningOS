@@ -68,7 +68,7 @@
   import IceCopyButton from '../ice/chat/IceCopyButton.svelte';
   import IceUsageLine from '../ice/chat/IceUsageLine.svelte';
   import IceSessionUsage from '../ice/chat/IceSessionUsage.svelte';
-  import { summarizeIceConversation } from '../ice/chat/iceUsage';
+  import { formatUsageSeconds, summarizeIceConversation } from '../ice/chat/iceUsage';
   import { mergeIceStep, settleIceSteps } from '../ice/chat/iceSteps';
   import RecallPanel from '../RecallPanel.svelte';
   import {
@@ -232,6 +232,20 @@
 
   let inputText = $state('');
   let sending = $state(false);
+  let usageNow = $state(Date.now());
+  $effect(() => {
+    if (!sending) return;
+    usageNow = Date.now();
+    const timer = setInterval(() => {
+      usageNow = Date.now();
+    }, 500);
+    return () => clearInterval(timer);
+  });
+  let usageLiveText = $derived(
+    sending && liveStartedAt !== undefined
+      ? formatUsageSeconds(Math.max(0, usageNow - liveStartedAt))
+      : ''
+  );
   let withdrawing = $state(false);
   let pendingUserText = $state('');
   let streamingText = $state('');
@@ -662,7 +676,7 @@
       } catch (err) {
         if (seq !== sessionLoadSeq) return;
         loadingSession = false;
-        errorBanner = err instanceof Error ? err.message : '加载伴读会话失败';
+        errorBanner = err instanceof Error ? err.message : '加载 Ice 对话失败';
       }
     })();
 
@@ -1435,7 +1449,7 @@
     if (!text || sending) return;
 
     if (!hasUsableAi) {
-      errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可发起伴读对话。';
+      errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可向 Ice 提问。';
       errorNeedsSettings = true;
       return;
     }
@@ -1875,7 +1889,7 @@
 
 <svelte:document onmouseup={handleDocumentMouseUp} onkeyup={handleDocumentKeyUp} />
 
-<section class="chat-panel" class:is-split={activeSubSession !== null} bind:this={panelEl} aria-label="边读边问 AI 助手">
+<section class="chat-panel" class:is-split={activeSubSession !== null} bind:this={panelEl} aria-label="边读边问 · Ice">
   <div class="chat-main-pane">
   <header class="chat-head">
     <div class="chat-title-wrap">
@@ -2102,7 +2116,7 @@
     >
       {#if loadingSession}
         <div class="empty-state">
-          <p class="empty-desc">正在加载伴读会话…</p>
+          <p class="empty-desc">正在加载 Ice 对话…</p>
         </div>
       {:else}
         {#if welcomeSpec}
@@ -2585,12 +2599,22 @@
     </div>
     </div>
     <div class="reader-session-usage" data-reader-session-usage>
-      <IceSessionUsage
-        usage={sessionUsage}
-        liveContext={liveContext}
-        live={sending}
-        startedAt={sending ? liveStartedAt : undefined}
-      />
+      <details class="usage-fold" data-usage-fold>
+        <summary class="usage-fold-summary">
+          <span class="usage-fold-label">用量</span>
+          {#if usageLiveText}
+            <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
+          {/if}
+        </summary>
+        <div class="usage-fold-body">
+          <IceSessionUsage
+            usage={sessionUsage}
+            liveContext={liveContext}
+            live={sending}
+            startedAt={sending ? liveStartedAt : undefined}
+          />
+        </div>
+      </details>
     </div>
   </footer>
   {/if}
@@ -2827,6 +2851,57 @@
     margin-top: 6px;
     padding: 0 2px;
     min-width: 0;
+  }
+
+  .usage-fold {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .usage-fold-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    line-height: 1.55;
+    color: var(--ink-3);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .usage-fold-summary::-webkit-details-marker { display: none; }
+  .usage-fold-summary:hover { background: var(--paper-2); color: var(--ink-2); }
+  .usage-fold-summary:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; }
+  .usage-fold[open] .usage-fold-summary { color: var(--ink-2); }
+  .usage-fold-label { font-weight: 600; }
+  .usage-fold-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--green-700);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .usage-fold-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green-700);
+    animation: usage-fold-pulse 1.1s ease-in-out infinite;
+  }
+  .usage-fold-body { padding-top: 3px; }
+
+  @keyframes usage-fold-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .usage-fold-dot { animation: none; }
   }
 
   .chat-title {

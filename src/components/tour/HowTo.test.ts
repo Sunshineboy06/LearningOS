@@ -107,14 +107,25 @@ describe('HowTo animated tour', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('auto-play advances after the step interval', async () => {
+  it('opens paused and only auto-advances after clicking 自动演示', async () => {
     vi.useFakeTimers();
     const close = vi.fn();
     app = mount(HowTo, { target: document.body, props: { id: 'import', close, auto: true } });
     flushSync();
     await tick();
     expect(document.body.textContent).toContain('小书签导入');
-    expect(document.querySelector('.tour-auto')?.textContent).toContain('自动演示中');
+    expect(button('自动演示').textContent).toContain('自动演示');
+    expect(button('自动演示').getAttribute('aria-pressed')).toBe('false');
+    vi.advanceTimersByTime(12200);
+    flushSync();
+    await tick();
+    expect(document.body.textContent).toContain('小书签导入');
+    expect(close).not.toHaveBeenCalled();
+
+    button('自动演示').click();
+    flushSync();
+    await tick();
+    expect(button('自动演示中').textContent).toContain('自动演示中');
     vi.advanceTimersByTime(12200);
     flushSync();
     await tick();

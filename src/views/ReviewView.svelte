@@ -38,9 +38,12 @@
     onOpenArticle: (id: string, page?: number) => void;
     onGoLibrary: () => void;
     onReviewed: () => void;
+    /** When present, the finished round offers returning to where it was opened from (e.g. 今天). */
+    onGoDone?: () => void;
+    doneBackLabel?: string;
   }
 
-  let { onOpenArticle, onGoLibrary, onReviewed }: Props = $props();
+  let { onOpenArticle, onGoLibrary, onReviewed, onGoDone, doneBackLabel = '返回今天' }: Props = $props();
 
   let wordQueue = $state<SavedWord[]>([]);
   let loading = $state(true);
@@ -53,7 +56,9 @@
   let totalSaved = $state(0);
   let nextDueAt = $state<number | null>(null);
   let reviewError = $state('');
+  let loadError = $state('');
   let cardKey = $state(0);
+  let autoEntered = false;
 
   const RATINGS: { rating: Rating; label: string; keyHint: string; tone: string }[] = [
     { rating: 1, label: '重来', keyHint: '1', tone: 'again' },
@@ -65,6 +70,7 @@
   async function loadDue() {
     loading = true;
     reviewError = '';
+    loadError = '';
     try {
       const [due, all] = await Promise.all([dueWords(), listSavedWords()]);
       wordQueue = due;
@@ -72,8 +78,14 @@
       totalSaved = all.length;
       nextDueAt = computeNextDue(all);
       revealed = false;
+      // 生词复习入口默认直达卡片模式，少一步选模式；退出后仍可在列表/卡片之间切换。
+      if (due.length > 0 && !autoEntered) {
+        autoEntered = true;
+        view = 'card';
+        immersive = true;
+      }
     } catch (err) {
-      reviewError = err instanceof Error ? err.message : '加载待复习内容失败，请重试。';
+      loadError = err instanceof Error && err.message ? err.message : '加载待复习内容失败，请重试。';
     } finally {
       loading = false;
     }
@@ -261,6 +273,15 @@
 
   {#if loading}
     <p class="status-text">正在检查待复习内容…</p>
+  {:else if loadError && wordQueue.length === 0}
+    <div class="done-card tile-card" role="alert">
+      <StudyArt kind="review" />
+      <p class="done-title">复习内容加载失败</p>
+      <p class="done-desc">{loadError}</p>
+      <button type="button" class="btn btn-primary" onclick={() => void loadDue()}>
+        <Icon name="rotate" size={16} />重试
+      </button>
+    </div>
   {:else if !immersive && wordQueue.length > 0}
     <VocabStudyLauncher
       title="选一种方式，进入专注复习"
@@ -458,9 +479,15 @@
       {:else}
         <p class="done-desc">到期的英语单词已经全部复习完了。</p>
       {/if}
-      <button type="button" class="btn btn-accent" onclick={onGoLibrary}>
-        <Icon name="back" size={16} />回书架继续阅读
-      </button>
+      {#if onGoDone}
+        <button type="button" class="btn btn-accent" onclick={onGoDone}>
+          <Icon name="back" size={16} />{doneBackLabel}
+        </button>
+      {:else}
+        <button type="button" class="btn btn-accent" onclick={onGoLibrary}>
+          <Icon name="back" size={16} />回书架继续阅读
+        </button>
+      {/if}
     </div>
   {/if}
 </div>

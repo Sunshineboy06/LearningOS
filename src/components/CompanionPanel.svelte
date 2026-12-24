@@ -22,6 +22,7 @@
     onChatChanged,
     onInquiriesChanged,
     onMemoryChanged,
+    onProvidersChanged,
     readIceWorkspaceFile,
     deleteIceWorkspaceFile,
     recallCandidatesFromMessages,
@@ -75,7 +76,7 @@
   import IceUsageLine from './ice/chat/IceUsageLine.svelte';
   import IceSessionUsage from './ice/chat/IceSessionUsage.svelte';
   import type { IceUsageContext } from './ice/chat/iceUsage';
-  import { summarizeIceConversation } from './ice/chat/iceUsage';
+  import { formatUsageSeconds, summarizeIceConversation } from './ice/chat/iceUsage';
   import { mergeIceStep, settleIceSteps } from './ice/chat/iceSteps';
     import ChatWelcome, {
     quickGroupForArticle,
@@ -182,6 +183,7 @@
     citationTag,
     initialSessionId,
     sessionTitle,
+    emptyHint = '',
     allowImages = false,
     allowFiles = false,
     onGoSettings,
@@ -237,6 +239,20 @@
   /** Terminal failure/cancellation notice for an Ice turn that resolved without a clean finish. */
   let iceNotice = $state<IceTurnNotice | null>(null);
   let ready = $state(aiReady());
+  $effect(() => {
+    ready = aiReady();
+    if (typeof onProvidersChanged !== 'function') return;
+    return onProvidersChanged(() => {
+      ready = aiReady();
+    });
+  });
+  function goSettings() {
+    if (onGoSettings) {
+      onGoSettings();
+      return;
+    }
+    if (typeof window !== 'undefined') window.location.hash = '#/settings?tab=ai';
+  }
   let attachments = $state<ChatAttachment[]>([]);
   let listEl = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
@@ -251,6 +267,20 @@
   let liveTurnId = $state('');
   let liveContext = $state<IceUsageContext | null>(null);
   let liveStartedAt = $state<number | undefined>(undefined);
+  let usageNow = $state(Date.now());
+  $effect(() => {
+    if (!sending) return;
+    usageNow = Date.now();
+    const timer = setInterval(() => {
+      usageNow = Date.now();
+    }, 500);
+    return () => clearInterval(timer);
+  });
+  let usageLiveText = $derived(
+    sending && liveStartedAt !== undefined
+      ? formatUsageSeconds(Math.max(0, usageNow - liveStartedAt))
+      : ''
+  );
   let conversationUsage = $derived(
     summarizeIceConversation(
       messages.filter((message) => message.role === 'assistant').map((message) => message.turnMetrics)
@@ -275,7 +305,7 @@
     return !raw || LEGACY_CHAT_TITLES.has(raw) ? 'Ice' : raw;
   });
   let composerPlaceholder = $derived(
-    `${thinkingModeMeta(thinkingMode).placeholder} · 问 ${displayTitle}（Enter 发送）`
+    `问 ${displayTitle}：${thinkingModeMeta(thinkingMode).placeholder}`
   );
 
   // Recall practice / quiz and quiet local hints (no extra model requests).
@@ -316,7 +346,19 @@
       taskStatus
     })
   );
-  let headStatusLabel = $derived(ICE_AVATAR_LABELS[avatarState]);
+  let headStatusLabel = $derived.by(() => {
+    if (!sending) return ICE_AVATAR_LABELS[avatarState];
+    if (avatarState === 'done' || avatarState === 'error' || avatarState === 'cancelled') {
+      return ICE_AVATAR_LABELS[avatarState];
+    }
+    if (liveHasRunningStep) {
+      return avatarState === 'navigating' ? ICE_AVATAR_LABELS.navigating : ICE_AVATAR_LABELS.tool;
+    }
+    // Once a turn uses tools, hold the tool label instead of flipping back on every model round.
+    if (iceSteps.length > 0 || toolEvents.length > 0) return ICE_AVATAR_LABELS.tool;
+    if (streaming.trim() || avatarState === 'speaking') return ICE_AVATAR_LABELS.speaking;
+    return ICE_AVATAR_LABELS.thinking;
+  });
 
   function insertDictation(text: string) {
     const clean = text.trim();
@@ -1837,6 +1879,9 @@
         disabled={sending}
         onAsk={(question) => void send(question)}
       />
+      {#if emptyHint.trim()}
+        <p class="empty-hint" data-companion-empty-hint>{emptyHint}</p>
+      {/if}
     {/if}
     {#each messages as msg, idx (msg.id)}
       {#if msg.role === 'user'}
@@ -2082,30 +2127,6 @@
     </p>
   {/if}
 
-  {#if attachments.length > 0}
-    <div class="attach-row">
-      {#each attachments as a, i (i)}
-        {#if a.kind === 'image'}
-          <span class="thumb">
-            {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
-            <button type="button" aria-label="移除这张图" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
-              <Icon name="close" size={11} />
-            </button>
-          </span>
-        {:else}
-          <span class="file-attach" title={a.workspacePath ?? a.name ?? '文件'}>
-            <Icon name="folder" size={12} />
-            <span class="file-attach-name">{a.name ?? a.workspacePath ?? '文件'}</span>
-            {#if a.truncated}<span class="file-attach-tag">已截断</span>{/if}
-            <button type="button" aria-label="移除文件" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
-              <Icon name="close" size={11} />
-            </button>
-          </span>
-        {/if}
-      {/each}
-    </div>
-  {/if}
-
   {#if workspaceOpen && allowFiles}
     <section class="workspace-panel" aria-label="Ice 文件工作区" data-ice-workspace>
       <header class="workspace-head">
@@ -2132,10 +2153,6 @@
         </ul>
       {/if}
     </section>
-  {/if}
-
-  {#if contextLabel}
-    <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} /><span class="ctx-text">AI 会参考：{contextLabel}</span></p>
   {/if}
 
   {#if previewPath}
@@ -2191,7 +2208,44 @@
     </div>
   {/if}
 
+  {#if !ready && !error}
+    <div class="ai-setup-banner" role="status" data-companion-ai-banner>
+      <span class="ai-setup-text">还没配好 AI。可以用账号登录，也可以自己填 API Key；不配也能查词、记标记。</span>
+      <button type="button" class="hint-btn" onclick={goSettings}>去设置</button>
+    </div>
+  {/if}
+
   <footer class="composer" data-voice-scope>
+    {#if attachments.length > 0 || contextLabel}
+      <div class="composer-context">
+        {#if attachments.length > 0}
+          <div class="attach-row" aria-label="待发送附件">
+            {#each attachments as a, i (i)}
+              {#if a.kind === 'image'}
+                <span class="thumb">
+                  {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
+                  <button type="button" aria-label="移除这张图" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              {:else}
+                <span class="file-attach" title={a.workspacePath ?? a.name ?? '文件'}>
+                  <Icon name="folder" size={12} />
+                  <span class="file-attach-name">{a.name ?? a.workspacePath ?? '文件'}</span>
+                  {#if a.truncated}<span class="file-attach-tag">已截断</span>{/if}
+                  <button type="button" aria-label="移除文件" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+        {#if contextLabel}
+          <p class="ctx-line" title={contextLabel + (lessonId || examPlanId ? '。需要时可自动补查，最多额外调用模型 3 次。' : '')}><Icon name="library" size={12} /><span class="ctx-text">AI 会参考：{contextLabel}</span></p>
+        {/if}
+      </div>
+    {/if}
     <ComposerTextarea
       className="companion-input"
       bind:value={input}
@@ -2210,57 +2264,80 @@
       onBlur={() => (inputFocused = false)}
     />
     <div class="composer-actions">
-      <VoiceInputButton onText={insertDictation} disabled={sending} />
-      {#if allowFiles}
-        <input
-          bind:this={uploadInput}
-          type="file"
-          accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,.c,.cpp,.h,.java,.go,.rs,.toml,.ini,text/*,application/pdf"
-          multiple
-          hidden
-          onchange={pickFiles}
-        />
-        <button
-          type="button"
-          class="icon-btn"
-          title="上传文件（PDF / Word / PPT / Excel / 文本 / 代码）"
-          aria-label="上传文件"
-          disabled={sending || uploadBusy}
-          onclick={() => uploadInput?.click()}
-        >
-          <Icon name="upload" size={16} />
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          title="文件工作区（上传与生成的文件）"
-          aria-label="文件工作区"
-          aria-expanded={workspaceOpen}
-          onclick={() => void toggleWorkspace()}
-        >
-          <Icon name="folder" size={16} />
-        </button>
-      {/if}
-      {#if allowImages}
-        <input bind:this={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onchange={pickImages} />
-        <button type="button" class="icon-btn" title="贴一张板书照片" aria-label="添加图片" onclick={() => fileInput?.click()}>
-          <Icon name="image" size={16} />
-        </button>
-      {/if}
-      {#if sending}
-        <button type="button" class="btn btn-sm" onclick={() => abort?.abort()}><Icon name="stop" size={12} />停止</button>
-      {:else}
-        <button type="button" class="btn btn-sm btn-primary" disabled={!input.trim() && attachments.length === 0} onclick={() => void send()}>发送</button>
-      {/if}
+      <div class="composer-tools" role="group" aria-label="添加内容">
+        <VoiceInputButton onText={insertDictation} disabled={sending} />
+        {#if allowFiles}
+          <input
+            bind:this={uploadInput}
+            type="file"
+            accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,.c,.cpp,.h,.java,.go,.rs,.toml,.ini,text/*,application/pdf"
+            multiple
+            hidden
+            onchange={pickFiles}
+          />
+          <button
+            type="button"
+            class="composer-tool"
+            title="上传文件（PDF / Word / PPT / Excel / 文本 / 代码）"
+            aria-label="上传文件"
+            disabled={sending || uploadBusy}
+            onclick={() => uploadInput?.click()}
+          >
+            <Icon name="upload" size={16} />
+          </button>
+          <button
+            type="button"
+            class="composer-tool"
+            class:is-active={workspaceOpen}
+            title="文件工作区（上传与生成的文件）"
+            aria-label="文件工作区"
+            aria-expanded={workspaceOpen}
+            onclick={() => void toggleWorkspace()}
+          >
+            <Icon name="folder" size={16} />
+          </button>
+        {/if}
+        {#if allowImages}
+          <input bind:this={fileInput} type="file" accept="image/*" capture="environment" multiple hidden onchange={pickImages} />
+          <button type="button" class="composer-tool" title="贴一张板书照片" aria-label="添加图片" onclick={() => fileInput?.click()}>
+            <Icon name="image" size={16} />
+          </button>
+        {/if}
+      </div>
+      <div class="composer-submit">
+        {#if !sending}
+          <span class="composer-keyhint" aria-hidden="true">Enter 发送 · Shift+Enter 换行</span>
+        {/if}
+        {#if sending}
+          <button type="button" class="btn btn-sm composer-send is-stop" onclick={() => abort?.abort()}><Icon name="stop" size={12} />停止</button>
+        {:else}
+          <button type="button" class="btn btn-sm btn-primary composer-send" disabled={!input.trim() && attachments.length === 0} onclick={() => void send()}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+            <span>发送</span>
+          </button>
+        {/if}
+      </div>
     </div>
   </footer>
   <div class="session-usage-bar" data-ice-session-usage-bar>
-    <IceSessionUsage
-      usage={conversationUsage}
-      liveContext={liveContext}
-      live={sending}
-      startedAt={liveStartedAt}
-    />
+    <details class="usage-fold" data-usage-fold>
+      <summary class="usage-fold-summary">
+        <span class="usage-fold-label">用量</span>
+        {#if usageLiveText}
+          <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
+        {/if}
+      </summary>
+      <div class="usage-fold-body">
+        <IceSessionUsage
+          usage={conversationUsage}
+          liveContext={liveContext}
+          live={sending}
+          startedAt={liveStartedAt}
+        />
+      </div>
+    </details>
   </div>
   {/if}
 </section>
@@ -2371,16 +2448,17 @@
   .live-result-note { margin: 4px 0 6px; }
   .err { margin: 0; font-size: 13px; }
   .link { margin-left: 8px; border: 0; background: none; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; }
-  .attach-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--rule); }
+  .attach-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .thumb { position: relative; width: 48px; height: 48px; border-radius: 10px; overflow: hidden; border: 1px solid var(--rule); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center;
     border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
-  .file-attach { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; padding: 4px 6px 4px 8px;
-    border: 1px solid var(--rule); border-radius: 9px; background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; }
+  .file-attach { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; padding: 4px 5px 4px 8px;
+    border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; line-height: 1.5; }
+  .file-attach > :global(svg) { flex: none; color: var(--green-700); }
   .file-attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .file-attach-tag { flex: none; padding: 0 5px; border-radius: 99px; background: var(--warn-wash, #fff4e5); color: var(--warn, #b45309); font-size: 10px; }
-  .file-attach button { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%;
+  .file-attach button { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%;
     background: transparent; color: var(--ink-3); cursor: pointer; }
   .file-attach button:hover { background: var(--green-wash); color: var(--ink); }
   .msg-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; align-items: center; }
@@ -2408,19 +2486,66 @@
   .workspace-btn.is-danger:hover:not(:disabled) { border-color: var(--danger, #b42318); color: var(--danger, #b42318); }
   .workspace-btn:disabled { opacity: 0.5; cursor: default; }
   .session-usage-bar { display: flex; justify-content: flex-start; padding: 0 4px 1px; min-width: 0; }
-  .composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px 7px; border: 1px solid var(--rule);
-    border-radius: 14px; background: var(--card);
+  .usage-fold { min-width: 0; max-width: 100%; }
+  .usage-fold-summary { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 6px; border-radius: 99px;
+    font-size: 10.5px; line-height: 1.55; color: var(--ink-3); cursor: pointer; list-style: none; user-select: none; }
+  .usage-fold-summary::-webkit-details-marker { display: none; }
+  .usage-fold-summary:hover { background: var(--paper-2); color: var(--ink-2); }
+  .usage-fold-summary:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; }
+  .usage-fold[open] .usage-fold-summary { color: var(--ink-2); }
+  .usage-fold-label { font-weight: 600; }
+  .usage-fold-live { display: inline-flex; align-items: center; gap: 4px; color: var(--green-700); font-weight: 600; white-space: nowrap; }
+  .usage-fold-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green-700); animation: usage-fold-pulse 1.1s ease-in-out infinite; }
+  .usage-fold-body { padding-top: 3px; }
+  @keyframes usage-fold-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .usage-fold-dot { animation: none; }
+  }
+  .empty-hint { margin: 0; padding: 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+  .ai-setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--warn, #b45309) 26%, var(--rule)); border-radius: 10px;
+    background: var(--warn-wash, #fff4e5); font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+  .ai-setup-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+  .composer { container-type: inline-size; display: flex; flex-direction: column; gap: 7px; padding: 9px 10px 8px;
+    border: 1px solid var(--rule); border-radius: 16px; background: var(--card);
+    box-shadow: 0 1px 2px rgba(20, 40, 32, 0.04);
     transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }
-  .composer:focus-within { border-color: var(--green-700);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--green-500)) 14%, transparent); }
+  .composer:focus-within { border-color: color-mix(in srgb, var(--green-700) 70%, var(--rule));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--green-500)) 14%, transparent), 0 1px 2px rgba(20, 40, 32, 0.04); }
   .suggestions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 
-  .ctx-line { display: flex; align-items: flex-start; gap: 5px; margin: 0 0 6px; min-width: 0; font-size: 11.5px; line-height: 1.45;
-    color: var(--ink-3); white-space: normal; }
+  .composer-context { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding-bottom: 7px;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent); }
+  .ctx-line { display: flex; align-items: flex-start; gap: 5px; margin: 0; min-width: 0; padding: 5px 7px; border-radius: 8px;
+    background: var(--paper-2); font-size: 11.5px; line-height: 1.45; color: var(--ink-2); white-space: normal; }
   .ctx-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
-  .ctx-line :global(svg) { flex: none; margin-top: 1px; }
-  .composer :global(.companion-input) { font-size: 14px; }
-  .composer-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ctx-line :global(svg) { flex: none; margin-top: 1px; color: var(--green-700); }
+  .composer :global(.companion-input) { font-size: 14px; padding: 0 2px; }
+  .composer-actions { display: flex; justify-content: space-between; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .composer-tools { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
+  .composer-tools :global(.voice-btn) { width: 32px; height: 32px; border-radius: 10px; }
+  .composer-tools :global(.voice-btn:hover:not(:disabled)) { background: var(--green-wash); color: var(--green-800); }
+  .composer-tool { flex: none; width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0;
+    border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer;
+    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease; }
+  .composer-tool:hover:not(:disabled), .composer-tool.is-active { background: var(--green-wash); color: var(--green-800);
+    border-color: color-mix(in srgb, var(--green-700) 20%, transparent); }
+  .composer-tool:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; }
+  .composer-tool:disabled { opacity: 0.45; cursor: default; }
+  .composer-submit { display: flex; align-items: center; gap: 7px; margin-left: auto; min-width: 0; }
+  .composer-keyhint { font-size: 11px; line-height: 1.4; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .composer-actions .composer-send { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    height: 32px; min-height: 32px; padding: 0 13px; border-radius: 10px; font-size: 12.5px; font-weight: 650; }
+  .composer-actions .composer-send:disabled { opacity: 0.42; cursor: not-allowed; }
+  .composer-actions .composer-send.is-stop { background: color-mix(in srgb, var(--danger) 10%, var(--card));
+    border-color: color-mix(in srgb, var(--danger) 28%, var(--rule)); color: var(--danger); }
+
+  @container (max-width: 360px) {
+    .composer-keyhint { display: none; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .log > .msg, .log > .msg-wrap { animation: none; }

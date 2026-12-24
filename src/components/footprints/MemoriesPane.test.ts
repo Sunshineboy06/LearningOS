@@ -21,6 +21,14 @@ const mocks = vi.hoisted(() => ({
   deleteMemory: vi.fn(),
   rejectIceMemoryCandidate: vi.fn(),
   analyzeSpaceMemories: vi.fn(),
+  analyzeLearnerMemories: vi.fn(),
+  organizeMemoriesWithAi: vi.fn(),
+  buildLearnerProfile: vi.fn(async () => ({
+    generatedAt: Date.now(),
+    insufficientEvidence: true,
+    sections: { identity: [], goal: [], preference: [], habit: [], confusion: [], english: [] },
+    unknown: ['尚未提及身份背景（年级/专业/学校/英语基础）']
+  })),
   detectMemoryConflicts: vi.fn(async () => []),
   aiConfigured: vi.fn(() => true)
 }));
@@ -91,9 +99,12 @@ describe('MemoriesPane wrapper', () => {
 
     expect(mocks.getIceMemoryState).toHaveBeenCalledTimes(1);
     expect(mocks.listSpaces).toHaveBeenCalledWith({ includeArchived: true });
-    expect(tabByText('已归档').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('h2.mc-heading')).toBeNull();
+    expect(document.body.textContent).not.toContain('记忆中心');
+    expect(tabByText('不再使用').getAttribute('aria-selected')).toBe('true');
     expect(document.body.textContent).toContain('已归档的记忆');
     expect(document.body.textContent).not.toContain('正在用的记忆');
+    expect(q('#mem-m4').classList.contains('is-focus')).toBe(true);
     expect(clickButton('重新启用', q('#mem-m4'))).toBeTruthy();
     await vi.waitFor(() => expect(mocks.confirmMemory).toHaveBeenCalledWith('m4'));
   });
@@ -120,9 +131,9 @@ describe('MemoriesPane wrapper', () => {
     flushSync();
     expect(mocks.setMemoryEnabled).toHaveBeenCalledWith(true);
 
-    clickButton('归档', q('#mem-m1'));
+    clickButton('不再使用', q('#mem-m1'));
     await vi.waitFor(() => expect(mocks.rejectMemory).toHaveBeenCalledWith('m1'));
-    await vi.waitFor(() => expect(document.body.textContent).toContain('已归档，AI 不再参考这条。'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('已移入「不再使用」，AI 不再参考这条。'));
 
     mocks.getIceMemoryState.mockResolvedValue(
       makeState({
@@ -133,14 +144,14 @@ describe('MemoriesPane wrapper', () => {
     clickButton('记忆整理');
     await vi.waitFor(() => expect(mocks.consolidateIceMemory).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('整理完成：生成 1 条候选记忆，发现 1 处冲突。')
+      expect(document.body.textContent).toContain('整理完成：生成 1 条待确认记忆，有 1 处和之前的记录不一致。')
     );
 
     mocks.getIceMemoryState.mockResolvedValue(makeState({ memories: [m1] }));
     clickButton('撤销此次整理');
     await vi.waitFor(() => expect(mocks.undoIceMemoryBatch).toHaveBeenCalledWith('b9'));
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('已撤销该次整理：生成的候选与摘要已撤回。')
+      expect(document.body.textContent).toContain('已撤销这次整理：生成的待确认记忆和摘要已撤回。')
     );
   });
 
@@ -152,7 +163,7 @@ describe('MemoriesPane wrapper', () => {
 
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    tabByText('行为与摘要').click();
+    tabByText('高级').click();
     flushSync();
     clickButton('导出全部（JSON）');
     await vi.waitFor(() => expect(mocks.exportIceMemoryData).toHaveBeenCalledTimes(1));
@@ -172,7 +183,7 @@ describe('MemoriesPane wrapper', () => {
 
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    tabByText('行为与摘要').click();
+    tabByText('高级').click();
     flushSync();
     clickButton('清除…');
     const dialog = q('[role="alertdialog"]');
@@ -211,11 +222,11 @@ describe('MemoriesPane wrapper', () => {
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() => expect(mocks.rejectIceMemoryCandidate).toHaveBeenCalledWith('cand1'));
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('已清理 1 条关联的整理候选与冲突')
+      expect(document.body.textContent).toContain('已清理 1 条关联的待确认记忆与不一致')
     );
     expect(mocks.getIceMemoryState.mock.calls.length).toBeGreaterThanOrEqual(2);
-    tabByText('冲突').click();
+    tabByText('和之前不一致').click();
     flushSync();
-    expect(document.body.textContent).toContain('没有待处理的记忆冲突');
+    expect(document.body.textContent).toContain('没有待处理的不一致');
   });
 });

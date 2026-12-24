@@ -1233,7 +1233,7 @@ export interface GenerateExamQuestionsResult {
 
 export type MemoryStatus = 'candidate' | 'confirmed' | 'rejected';
 
-export type MemoryCategory = 'preference' | 'confusion' | 'terminology' | 'habit' | 'goal';
+export type MemoryCategory = 'identity' | 'preference' | 'confusion' | 'terminology' | 'habit' | 'goal';
 
 export interface LongTermMemory {
   id: string;
@@ -1264,6 +1264,32 @@ export interface MemoryConflict {
   detectedAt: number;
   resolved?: boolean;
   resolution?: 'keep_existing' | 'replace' | 'merge' | 'keep_both';
+  existingEvidence?: string;
+  candidateEvidence?: string;
+  existingUpdatedAt?: number;
+  candidateUpdatedAt?: number;
+}
+
+export type LearnerProfileSectionKey = 'identity' | 'goal' | 'preference' | 'habit' | 'confusion' | 'english';
+
+export interface LearnerProfileItem {
+  text: string;
+  section: LearnerProfileSectionKey;
+  memoryIds?: string[];
+  evidence?: string;
+  scope: 'global' | 'space';
+  spaceId?: string | null;
+  confidence: number;
+  updatedAt: number;
+}
+
+export interface LearnerMemoryProfile {
+  generatedAt: number;
+  insufficientEvidence: boolean;
+  sections: Record<LearnerProfileSectionKey, LearnerProfileItem[]>;
+  /** Dimensions left explicitly blank because there is no evidence yet. */
+  unknown: string[];
+  english?: EnglishCoachEvidenceProfile;
 }
 
 // ---------- learning timeline (F1) ----------
@@ -2924,7 +2950,7 @@ export interface DesktopUpdate {
 
 // Ice public contracts
 export type IceMode = 'ice' | 'coach';
-export type IceCapabilityGroup = 'ice' | 'nav' | 'courses' | 'lessons' | 'notes' | 'review' | 'exam' | 'plan' | 'english' | 'coach' | 'library' | 'footprints' | 'dictionary' | 'settings' | 'files' | 'bookshelf' | 'memory' | 'ui';
+export type IceCapabilityGroup = 'ice' | 'nav' | 'courses' | 'lessons' | 'notes' | 'review' | 'exam' | 'wrongs' | 'knowledge' | 'plan' | 'english' | 'coach' | 'library' | 'footprints' | 'dictionary' | 'vocab' | 'trash' | 'search' | 'stats' | 'notifications' | 'settings' | 'files' | 'bookshelf' | 'memory' | 'browser' | 'background' | 'ui';
 export interface IceCapability {
   name: string; title: string; description: string; inputSchema: Record<string, unknown>;
   readOnly: boolean; group: IceCapabilityGroup; effects: IceUiEffect['type'][]; returns: string;
@@ -2993,7 +3019,16 @@ export interface IceMemoryEvent {
 export interface IceMemorySummary { id: string; eventIds: string[]; text: string; createdAt: number; spaceId?: string; }
 export interface IceMemoryCandidate extends LongTermMemory { summaryId: string; batchId: string; }
 export interface IceMemoryConflict extends MemoryConflict { batchId: string; }
-export interface IceMemoryBatch { id: string; createdAt: number; summaryIds: string[]; candidateIds: string[]; conflictIds: string[]; }
+export interface IceMemoryBatch { id: string; createdAt: number; summaryIds: string[]; candidateIds: string[]; conflictIds: string[]; organizedWithAi?: boolean; }
+export interface OrganizeMemoriesResult {
+  ok: boolean;
+  reason?: 'disabled' | 'ai_not_configured' | 'ai_parse_failed' | 'ai_error' | 'too_many';
+  message: string;
+  batch: IceMemoryBatch | null;
+  createdCandidateIds: string[];
+  conflictIds: string[];
+  notes: string[];
+}
 export interface IceMemoryState {
   events: IceMemoryEvent[]; summaries: IceMemorySummary[]; candidates: IceMemoryCandidate[];
   conflicts: IceMemoryConflict[]; batches: IceMemoryBatch[]; memories: LongTermMemory[];

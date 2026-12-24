@@ -484,27 +484,35 @@
     <div class="embedded-head" data-tour="space-knowledge-mastery">
       <div>
         <h2 class="section-title">章节知识</h2>
-        <p class="section-desc">
-          共 {summary.total} 个知识点 · 已掌握 {summary.mastered} · 学习中 {summary.learning} · 薄弱 {summary.weak} · 未开始 {summary.unstarted}
-        </p>
+        {#if loading}
+          <p class="section-desc">正在加载知识点…</p>
+        {:else if summary.total === 0}
+          <p class="section-desc">还没有知识点。先建几个章节或主题，练习与错题会自动沉淀到这里。</p>
+        {:else}
+          <p class="section-desc">
+            共 {summary.total} 个知识点 · 已掌握 {summary.mastered} · 学习中 {summary.learning} · 薄弱 {summary.weak} · 未开始 {summary.unstarted}
+          </p>
+        {/if}
       </div>
       <div class="banner-actions">
-        <button
-          type="button"
-          class="btn btn-sm"
-          disabled={recalculating || points.length === 0}
-          onclick={handleRecalculate}
-        >
-          <Icon name="sync" size={14} />
-          {recalculating ? '计算中…' : '重算掌握度'}
-        </button>
+        {#if points.length > 0}
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={recalculating}
+            onclick={handleRecalculate}
+          >
+            <Icon name="sync" size={14} />
+            {recalculating ? '计算中…' : '重算掌握度'}
+          </button>
+        {/if}
         <button type="button" class="btn btn-primary btn-sm" onclick={() => openCreateModal('')}>
           <Icon name="plus" size={15} />
           新建知识点
         </button>
       </div>
     </div>
-  {:else}
+  {:else if loading || summary.total > 0}
     <!-- 综合掌握度仪表横幅 -->
     <section class="mastery-banner tile-card" aria-label="课程知识掌握度概览" data-tour="space-knowledge-mastery">
       <div class="banner-left">
@@ -752,6 +760,7 @@
   {/if}
 
   <!-- 筛选与树形列表 -->
+  {#if points.length > 0}
   <div class="list-toolbar" data-tour="space-knowledge-list">
     <div class="filter-chips" role="group" aria-label="按掌握度筛选知识点">
       <button
@@ -807,33 +816,36 @@
       />
     </div>
   </div>
+  {/if}
 
   {#if loading}
     <div class="empty-box">正在加载知识点…</div>
-  {:else if filteredRows.length === 0}
-    <div class="empty-box tile-card">
-      {#if points.length === 0}
+  {:else if points.length === 0}
+    {#if !embedded}
+      <div class="empty-box tile-card">
         <p class="empty-title">还没有搭建课程知识图谱</p>
         <p class="empty-sub">按章节或主题建立父子层级知识点，后续练习、错题与闪卡将自动沉淀到这里形成掌握度画像。</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary btn-sm" onclick={() => openCreateModal('')}>
             <Icon name="plus" size={15} />
-            添加首个一级知识点
+            新建知识点
           </button>
         </div>
-      {:else}
-        <p class="empty-title">当前筛选条件下没有匹配的知识点</p>
-        <button
-          type="button"
-          class="btn btn-sm"
-          onclick={() => {
-            statusFilter = 'all';
-            search = '';
-          }}
-        ><Icon name="columns" size={16} />
-          显示全部知识点
-        </button>
-      {/if}
+      </div>
+    {/if}
+  {:else if filteredRows.length === 0}
+    <div class="empty-box tile-card">
+      <p class="empty-title">当前筛选条件下没有匹配的知识点</p>
+      <button
+        type="button"
+        class="btn btn-sm"
+        onclick={() => {
+          statusFilter = 'all';
+          search = '';
+        }}
+      ><Icon name="columns" size={16} />
+        显示全部知识点
+      </button>
     </div>
   {:else}
     <ul class="kp-tree">

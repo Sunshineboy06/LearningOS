@@ -143,7 +143,7 @@ export async function getBookshelfSettings(): Promise<BookshelfSettings> {
       sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES) ||
       sameSourceSet(sources, PREVIOUS_QUANTA_DEFAULT_SOURCES);
     const next: BookshelfSettings = {
-      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
+      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : defaults.enabled,
       dailyLimit: Number.isInteger(stored.dailyLimit) ? Number(stored.dailyLimit) : 3,
       sources: outdatedDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (cleanedSources.length ? cleanedSources : [...DEFAULT_BOOKSHELF_SOURCES])
     };

@@ -274,6 +274,116 @@ describe('ReaderView new-user reading flow', () => {
     expect(blockNodes()).toHaveLength(article.blocks.length);
   });
 
+  it('offers 用这篇练 with four modes and hands the whole article to Coach with the chosen mode', async () => {
+    const article = await importText(
+      'Learning with retrieval practice helps memory last longer across the term.',
+      'Practice ready article',
+      { readingNamespace: 'reading' }
+    );
+    const onOpenEnglishPractice = vi.fn();
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn(),
+        onOpenEnglishPractice
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+      timeout: 8000
+    });
+
+    const practiceBtn = document.querySelector<HTMLButtonElement>('button[data-tour="reader-practice"]');
+    expect(practiceBtn).toBeTruthy();
+    practiceBtn!.click();
+    flushSync();
+    const menu = document.querySelector('[role="menu"][aria-label="用这篇练"]');
+    expect(menu).toBeTruthy();
+    for (const label of ['翻译', '精听', '跟读', '写作']) {
+      expect(menu?.textContent).toContain(label);
+    }
+    const listening = [...document.querySelectorAll<HTMLButtonElement>('.practice-mode-btn')].find(
+      (node) => node.textContent?.includes('精听')
+    )!;
+    listening.click();
+    flushSync();
+    expect(onOpenEnglishPractice).toHaveBeenCalledTimes(1);
+    expect(onOpenEnglishPractice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        articleId: article.id,
+        articleTitle: 'Practice ready article',
+        mode: 'listening',
+        text: expect.stringContaining('retrieval practice')
+      })
+    );
+    expect(document.querySelector('.practice-menu')).toBeNull();
+  });
+
+  it('lets a text selection choose a practice mode instead of always opening translation', async () => {
+    const article = await importText(
+      'Retrieval practice makes the memory stronger than rereading the chapter again and again.',
+      'Selection practice article',
+      { readingNamespace: 'reading' }
+    );
+    const onOpenEnglishPractice = vi.fn();
+    const rangeRect = { ...rect(160), left: 60, right: 260, width: 200, height: 24 };
+    const originalRect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ ...rangeRect, toJSON: () => ({}) }) as DOMRect;
+    try {
+      app = mount(ReaderView, {
+        target: document.body,
+        props: {
+          articleId: article.id,
+          onBack: vi.fn(),
+          onGoSettings: vi.fn(),
+          onOpenEnglishPractice
+        }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const block = document.querySelector<HTMLElement>('[data-block-index="0"]');
+      const textNode = block?.firstChild;
+      expect(textNode).toBeTruthy();
+      const range = document.createRange();
+      range.setStart(textNode!, 0);
+      range.setEnd(textNode!, 24);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const practice = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button')).find(
+        (node) => node.textContent?.includes('去练')
+      )!;
+      expect(practice).toBeTruthy();
+      practice.click();
+      flushSync();
+      const menu = document.querySelector('[role="menu"][aria-label="用选段练"]');
+      expect(menu).toBeTruthy();
+      const writing = Array.from(document.querySelectorAll<HTMLButtonElement>('.practice-mode-btn')).find(
+        (node) => node.textContent?.includes('写作')
+      )!;
+      writing.click();
+      flushSync();
+      expect(onOpenEnglishPractice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          articleId: article.id,
+          articleTitle: 'Selection practice article',
+          mode: 'writing',
+          text: expect.stringContaining('Retrieval practice')
+        })
+      );
+    } finally {
+      Range.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
   it('toggles, swaps and closes the learning browser pane and restores it from saved preferences', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     await mountSample();

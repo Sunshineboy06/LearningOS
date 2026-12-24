@@ -57,6 +57,7 @@
 
   let noticeMsg = $state('');
   let errorMsg = $state('');
+  let loadError = $state('');
 
   // Modal state
   let showModal = $state(false);
@@ -107,14 +108,22 @@
       if (seq !== loadSeq) return;
       spaces = list;
       statsMap = Object.fromEntries(statsEntries);
-      errorMsg = '';
+      loadError = '';
     } catch (err) {
       if (seq === loadSeq) {
-        errorMsg = err instanceof Error ? err.message : '加载课程失败';
+        const message = err instanceof Error && err.message ? err.message : '加载课程失败';
+        if (spaces.length === 0) loadError = message;
+        else errorMsg = `刷新课程失败：${message}`;
       }
     } finally {
       if (seq === loadSeq) loading = false;
     }
+  }
+
+  function retryLoad() {
+    loadError = '';
+    loading = true;
+    void refresh();
   }
 
   $effect(() => {
@@ -190,6 +199,70 @@
     } catch {
       return null;
     }
+  }
+
+  function isCourseEmpty(st: SpaceStats | undefined): boolean {
+    if (!st) return false;
+    return (
+      (st.materialsTotal ?? 0) === 0 &&
+      (st.knowledgeCount ?? 0) === 0 &&
+      (st.pendingTasksCount ?? 0) === 0 &&
+      (st.completedTasksCount ?? 0) === 0 &&
+      (st.flashcardsTotal ?? 0) === 0 &&
+      (st.dueFlashcardsCount ?? 0) === 0 &&
+      (st.openWrongQuestionsCount ?? 0) === 0 &&
+      (st.averageMastery ?? 0) <= 0
+    );
+  }
+
+  function courseSummary(
+    sp: StudySpace,
+    st: SpaceStats | undefined
+  ): { text: string; hint: string; open: () => void } | null {
+    if (!st) return null;
+    if ((st.openWrongQuestionsCount ?? 0) > 0) {
+      return {
+        text: `还有 ${st.openWrongQuestionsCount} 道错题待攻克`,
+        hint: '去错题本',
+        open: () => onOpenSpace(sp.id, 'wrongs')
+      };
+    }
+    if ((st.pendingTasksCount ?? 0) > 0) {
+      return {
+        text: `${st.pendingTasksCount} 个任务待办`,
+        hint: '看计划',
+        open: () => onOpenSpace(sp.id, 'plan')
+      };
+    }
+    if ((st.dueFlashcardsCount ?? 0) > 0) {
+      return {
+        text: `${st.dueFlashcardsCount} 张闪卡到期`,
+        hint: '去复习',
+        open: () => onGoCards(sp.id)
+      };
+    }
+    if ((st.knowledgeCount ?? 0) > 0) {
+      return {
+        text: `综合掌握度 ${Math.round(st.averageMastery ?? 0)}% · ${st.knowledgeCount} 个知识点`,
+        hint: '看知识',
+        open: () => onOpenSpace(sp.id, 'knowledge')
+      };
+    }
+    if ((st.materialsTotal ?? 0) > 0) {
+      return {
+        text: `资料进度 ${st.materialsCompleted ?? 0} / ${st.materialsTotal} 份`,
+        hint: '看资料',
+        open: () => onOpenSpace(sp.id, 'materials')
+      };
+    }
+    if ((st.completedTasksCount ?? 0) > 0) {
+      return {
+        text: `已完成 ${st.completedTasksCount} 个学习任务`,
+        hint: '看计划',
+        open: () => onOpenSpace(sp.id, 'plan')
+      };
+    }
+    return null;
   }
 
   function setBusy(id: string, busy: boolean) {
@@ -423,6 +496,11 @@
   <!-- 课程卡片网格 -->
   {#if loading}
     <div class="empty-box tile-card">正在加载课程…</div>
+  {:else if loadError && spaces.length === 0}
+    <div class="spaces-error tile-card" role="alert">
+      <p>课程加载失败：{loadError}</p>
+      <button type="button" class="btn btn-sm" onclick={retryLoad}>重试</button>
+    </div>
   {:else if filteredSpaces.length === 0}
     <div class="empty-box tile-card">
       {#if spaces.length === 0}
@@ -457,8 +535,8 @@
       {#each filteredSpaces as sp (sp.id)}
         {@const st = statsMap[sp.id]}
         {@const daysLeft = examDaysDelta(sp.examDate)}
-        {@const matPct = st && st.materialsTotal > 0 ? Math.round((st.materialsCompleted / st.materialsTotal) * 100) : 0}
-        {@const mastery = st?.averageMastery ?? 0}
+        {@const courseEmpty = isCourseEmpty(st)}
+        {@const summary = courseEmpty ? null : courseSummary(sp, st)}
         {@const busy = busyIds.has(sp.id)}
         <SpotlightCard label={sp.name} class="space-spotlight">
         <article class="space-card tile-card" class:is-archived={sp.status === 'archived'}>
@@ -528,56 +606,26 @@
                 目标 {sp.targetScore} 分
               </span>
             {/if}
-            <span class="updated-pill">更新于 {formatRelativeTime(sp.updatedAt)}</span>
+            {#if !courseEmpty}
+              <span class="updated-pill">更新于 {formatRelativeTime(sp.updatedAt)}</span>
+            {/if}
           </div>
 
-          <!-- 实时学情统计 -->
-          <div class="stats-block">
-            {#if st?.materialsTotal}
-            <div class="bar-item">
-              <div class="bar-label-row">
-                <span>资料进度</span>
-                <strong>{st?.materialsCompleted ?? 0} / {st?.materialsTotal ?? 0} 份（{matPct}%）</strong>
-              </div>
-              <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill is-materials" style="width: {matPct}%"></div>
-              </div>
-            </div>
-
-            {/if}
-            {#if st?.knowledgeCount}
-            <div class="bar-item">
-              <div class="bar-label-row">
-                <span>综合掌握度（{st?.knowledgeCount ?? 0} 知识点）</span>
-                <strong>{mastery}%</strong>
-              </div>
-              <div class="bar-track" aria-hidden="true">
-                <div
-                  class="bar-fill"
-                  class:is-good={mastery >= 80}
-                  class:is-mid={mastery >= 50 && mastery < 80}
-                  class:is-weak={mastery < 50}
-                  style="width: {mastery}%"
-                ></div>
-              </div>
-            </div>
-
-            {/if}
-            <div class="mini-metrics">
-              <button type="button" class="metric-chip" onclick={() => onOpenSpace(sp.id, 'plan')}>
-                <span>待办任务</span>
-                <strong>{st?.pendingTasksCount ?? 0}</strong>
+          {#if courseEmpty}
+            <div class="card-start" aria-label="开始这门课">
+              <button type="button" class="btn btn-sm" onclick={() => onOpenSpace(sp.id, 'lessons')}>
+                <Icon name="lesson" size={15} />开始第一讲
               </button>
-              <button type="button" class="metric-chip" onclick={() => onGoCards(sp.id)}>
-                <span>到期闪卡</span>
-                <strong>{st?.dueFlashcardsCount ?? 0}</strong>
-              </button>
-              <button type="button" class="metric-chip" onclick={() => onOpenSpace(sp.id, 'wrongs')}>
-                <span>未解错题</span>
-                <strong class:has-warn={(st?.openWrongQuestionsCount ?? 0) > 0}>{st?.openWrongQuestionsCount ?? 0}</strong>
+              <button type="button" class="btn btn-sm btn-ghost" onclick={() => onOpenSpace(sp.id, 'materials')}>
+                <Icon name="upload" size={15} />加第一份资料
               </button>
             </div>
-          </div>
+          {:else if summary}
+            <button type="button" class="card-summary" onclick={summary.open}>
+              <span class="card-summary-text">{summary.text}</span>
+              <span class="card-summary-go">{summary.hint} →</span>
+            </button>
+          {/if}
 
           <!-- 卡片底栏操作 -->
           {#if confirmingDeleteId === sp.id}
@@ -1066,88 +1114,63 @@
     margin-left: auto;
   }
 
-  .stats-block {
+  .spaces-error {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .bar-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .bar-label-row {
-    display: flex;
+    align-items: center;
     justify-content: space-between;
-    font-size: 12px;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+  }
+
+  .spaces-error p {
+    margin: 0;
     color: var(--ink-2);
   }
 
-  .bar-label-row strong {
-    color: var(--ink);
-  }
-
-  .bar-track {
-    height: 6px;
-    border-radius: 99px;
-    background: var(--ring-track);
-    overflow: hidden;
-  }
-
-  .bar-fill {
-    height: 100%;
-    border-radius: 99px;
-    background: var(--green-500);
-  }
-
-  .bar-fill.is-materials {
-    background: var(--green-500);
-  }
-
-  .bar-fill.is-good {
-    background: var(--success);
-  }
-
-  .bar-fill.is-mid {
-    background: var(--brass);
-  }
-
-  .bar-fill.is-weak {
-    background: var(--ink-3);
-  }
-
-  .mini-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .metric-chip {
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: var(--paper);
+  .card-start {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 1px;
-    font-size: 11px;
-    color: var(--ink-3);
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
-  .metric-chip:hover {
-    color: var(--green-700);
-    background: var(--primary-wash);
+  .card-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
   }
 
-  .metric-chip strong {
-    font-size: 14px;
+  .card-summary:hover {
+    border-color: var(--rule-strong);
     color: var(--ink);
   }
 
-  .metric-chip strong.has-warn {
-    color: var(--danger);
+  .card-summary-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .card-summary-go {
+    flex: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green-700);
+    white-space: nowrap;
   }
 
   .card-foot {

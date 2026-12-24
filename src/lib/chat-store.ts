@@ -5,12 +5,13 @@ import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage 
 import { AI_REVIEW_PROMPT, reviewGeneratedText } from './ai-review';
 import { isProviderUsable } from './gateway';
 import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
+import Dexie from 'dexie';
 import { db } from './db';
 import { examScopeKey } from './exam-scope';
 import { diagramHistoryFromAssistant } from './visual-policy';
 import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
-import { isMemoryEnabled } from './memory';
+import { isMemoryEnabled, selectPromptMemories } from './memory';
 import {
   AiError,
   type AgentTurnMetrics,
@@ -28,6 +29,7 @@ import {
   type ChatSourceMode,
   type ChatTurnStatus,
   type Flashcard,
+  type IceToolStep,
   type LongTermMemory,
   type StudyResult,
   type StudyTool,
@@ -902,25 +904,23 @@ function resolveChatAi(preferredProviderId?: string): {
   throw new AiError('no-key', '还没有设置 AI 服务商或 API Key，无法发起伴读对话');
 }
 
-/** Confirmed memories for this course (plus global ones); none when the user switched memory off (W4). */
-async function loadConfirmedMemories(spaceId?: string): Promise<LongTermMemory[]> {
-  if (!isMemoryEnabled()) return [];
+/** Shared memory context (profile summary + query-relevant confirmed memories); '' when the user switched memory off (W4). */
+async function loadMemoryContext(
+  query: string,
+  spaceId?: string,
+  ice = false
+): Promise<{ text: string; memories: LongTermMemory[] }> {
+  if (!isMemoryEnabled()) return { text: '', memories: [] };
   try {
-    const all = await db.memories.toArray();
-    return all
-      .filter((m) => {
-        if (m.status !== 'confirmed' || m.deletedAt !== undefined) return false;
-        if (!m.spaceId) return true;
-        return spaceId !== undefined && m.spaceId === spaceId;
-      })
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 8);
+    return await selectPromptMemories(query, spaceId ?? null, {
+      budget: ice ? 800 : 1600,
+      maxItems: 12,
+      includeGlobal: true
+    });
   } catch {
-    return [];
+    return { text: '', memories: [] };
   }
 }
-
-const memoryLine = (m: LongTermMemory) => `[${m.category}] ${m.content.trim()}`;
 
 function buildSystemPrompt(
   sourceMode: ChatSourceMode,
@@ -972,7 +972,7 @@ function buildSystemPrompt(
   }
 
   if (memories.length > 0) {
-    parts.push('以下是学习者已确认的长期学习记忆（请结合这些偏好与易混点讲解）：', ...memories.map((m) => `- ${m}`));
+    parts.push(...memories);
   }
 
   return parts.join('\n');
@@ -997,7 +997,7 @@ function buildCompanionPrompt(citations: ChatCitation[], memories: string[]): st
     );
   }
   if (memories.length > 0) {
-    parts.push('以下是学习者已确认的长期学习记忆（请结合这些偏好与易混点讲解）：', ...memories.map((m) => `- ${m}`));
+    parts.push(...memories);
   }
   return parts.join('\n');
 }
@@ -1129,7 +1129,13 @@ function isAbortFailure(error: unknown, signal?: AbortSignal): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
 
-export async function sendChatMessageStream(
+export function sendChatMessageStream(
+  params: SendChatMessageStreamParams
+): Promise<ChatMessage> {
+  return Dexie.ignoreTransaction(() => runChatTurn(params));
+}
+
+async function runChatTurn(
   params: SendChatMessageStreamParams
 ): Promise<ChatMessage> {
   const hasFileAttachment = Boolean(params.attachments?.some((attachment) => attachment.kind === 'file'));
@@ -1153,26 +1159,91 @@ export async function sendChatMessageStream(
   let latestFull = '';
   let persistenceStarted = false;
   let assistantSaved = false;
+  let partialAssistantId: string | undefined;
+  let partialAssistantCreatedAt: number | undefined;
+  let partialAssistantBase: ChatMessage | undefined;
+  let partialRowExists = false;
+  let partialTimer: ReturnType<typeof setTimeout> | null = null;
+  let partialQueue: Promise<void> = Promise.resolve();
+  let partialAutoEnabled = true;
+  let partialLastText = '';
+  let partialLastStepKey = '';
+  let partialLastStatus: ChatTurnStatus | undefined;
+  let partialLastSavedAt = 0;
+  let iceResumeApi: typeof import('./ice/resume') | undefined;
+  let iceResumeCheckpoint: import('./ice/resume').IceResumeCheckpoint | undefined;
+  let iceResumeBundle: import('./ice/resume').IceResumeBundle | undefined;
+  const iceStepMap = new Map<string, IceToolStep>();
+  let iceThinkingCount = 0;
+  const turnStartedAt = Date.now();
+  let firstStreamedAt: number | undefined;
+  let turnContextTokens: number | undefined;
+  let turnContextWindow: number | undefined;
 
-  // Every streaming branch reports through onDelta(delta, full); full is the single source of truth
-  // for the partial text saved after cancellation or failure.
-  const trackDelta = (delta: string, full: string) => {
-    latestFull = full;
-    params.onDelta?.(delta, full);
+  const PARTIAL_SAVE_INTERVAL_MS = 500;
+  const ICE_DRAFT_TEXT_LIMIT = 40_000;
+  const currentIceSteps = (): IceToolStep[] => [...iceStepMap.values()];
+  const iceStepsKey = (): string => currentIceSteps()
+    .map((step) => `${step.id}:${step.status}:${step.durationMs ?? ''}`)
+    .join('|');
+
+  const partialMetrics = (now: number): AgentTurnMetricsSummary => {
+    const steps = currentIceSteps();
+    const totalMs = Math.max(0, now - turnStartedAt);
+    const toolMs = steps.reduce((sum, step) =>
+      sum + (typeof step.durationMs === 'number' && step.durationMs > 0 ? step.durationMs : 0), 0);
+    return {
+      ...(firstStreamedAt !== undefined ? { firstOutputMs: Math.max(0, firstStreamedAt - turnStartedAt) } : {}),
+      totalMs,
+      modelCalls: iceThinkingCount,
+      toolCalls: steps.length,
+      succeededTools: steps.filter((step) => step.status === 'done').length,
+      failedTools: steps.filter((step) => step.status === 'error').length,
+      cancelledTools: steps.filter((step) => step.status === 'cancelled').length,
+      ...(totalMs >= toolMs ? { generationMs: totalMs - toolMs } : {}),
+      ...(turnContextTokens !== undefined ? { contextTokens: turnContextTokens } : {}),
+      ...(turnContextWindow !== undefined ? { contextWindow: turnContextWindow } : {}),
+      usage: { known: false }
+    };
   };
-  const savePartialAssistant = async (status: ChatTurnStatus) => {
-    if (!session || !persistedUser || !latestFull.trim() || assistantSaved || persistenceStarted) return;
-    const partialNow = Math.max(Date.now(), persistedUser.createdAt + 1);
-    const currentMessages = await listChatMessages(session.id);
-    const existingAssistant = currentMessages.find(
-      (message) => message.role === 'assistant' && message.turnId === turnId
-    );
+
+  const draftSteps = (steps: readonly IceToolStep[]): import('./ice/resume').IceResumeDraftStep[] =>
+    steps.slice(-40).map((step) => ({
+      name: step.name,
+      title: step.title,
+      status: step.status,
+      ...(typeof step.durationMs === 'number' ? { durationMs: step.durationMs } : {})
+    }));
+
+  const draftForCheckpoint = (status: ChatTurnStatus): import('./ice/resume').IceResumeDraft => {
+    const steps = currentIceSteps();
+    return {
+      text: latestFull.trim().slice(0, ICE_DRAFT_TEXT_LIMIT),
+      status: status === 'cancelled' ? 'cancelled' : 'failed',
+      updatedAt: Date.now(),
+      ...(turnContextTokens !== undefined ? { contextTokens: turnContextTokens } : {}),
+      ...(turnContextWindow !== undefined ? { contextWindow: turnContextWindow } : {}),
+      ...(steps.length ? { steps: draftSteps(steps) } : {})
+    };
+  };
+
+  const writePartialAssistant = async (status: ChatTurnStatus): Promise<boolean> => {
+    if (!session || !persistedUser || assistantSaved || persistenceStarted) return false;
+    const text = latestFull;
+    if (!text.trim()) return false;
+    const now = Math.max(Date.now(), persistedUser.createdAt + 1);
+    if (!partialAssistantId) {
+      partialAssistantId = crypto.randomUUID();
+      partialAssistantCreatedAt = now;
+    }
+    const createdAt = partialAssistantBase?.createdAt ?? partialAssistantCreatedAt ?? now;
+    const isNew = !partialRowExists && !partialAssistantBase;
     const partialMessage: ChatMessage = {
-      ...(existingAssistant ?? {}),
-      id: existingAssistant?.id ?? crypto.randomUUID(),
+      ...(partialAssistantBase ?? {}),
+      id: partialAssistantId,
       sessionId: session.id,
       role: 'assistant',
-      content: latestFull,
+      content: text,
       thinkingMode,
       status,
       turnId,
@@ -1180,14 +1251,114 @@ export async function sendChatMessageStream(
       sourceMode: params.sourceMode,
       ...(activeModel ? { model: activeModel } : {}),
       ...(activeProviderId ? { providerId: activeProviderId } : {}),
-      createdAt: existingAssistant?.createdAt ?? partialNow
+      ...(params.ice ? { turnMetrics: partialMetrics(now) } : {}),
+      createdAt
     };
-    await db.transaction('rw', [db.chatSessions, db.chatMessages], async () => {
-      if (existingAssistant) await db.chatMessages.put(partialMessage);
-      else await db.chatMessages.add(partialMessage);
-      await db.chatSessions.update(session!.id, { updatedAt: partialNow });
-    });
+    await Dexie.ignoreTransaction(() => db.transaction('rw', [db.chatSessions, db.chatMessages], async () => {
+      if (isNew) await db.chatMessages.add(partialMessage);
+      else await db.chatMessages.put(partialMessage);
+      await db.chatSessions.update(session!.id, { updatedAt: now });
+    }));
+    partialRowExists = true;
+    partialAssistantBase = partialMessage;
+    partialLastText = text;
+    partialLastStatus = status;
     chatChanged.emit();
+    return true;
+  };
+
+  const writeIceCheckpoint = async (status: ChatTurnStatus): Promise<void> => {
+    if (!params.ice || !iceResumeApi || !session || !persistedUser || assistantSaved || persistenceStarted) return;
+    if (!latestFull.trim() && !currentIceSteps().length) return;
+    try {
+      await iceResumeApi.saveIceResume({
+        sessionId: session.id,
+        turnId,
+        task: content,
+        steps: currentIceSteps(),
+        previous: iceResumeCheckpoint,
+        draft: draftForCheckpoint(status)
+      });
+    } catch {
+      // Progress persistence is best-effort and must never interrupt the live turn.
+    }
+  };
+
+  const persistProgress = async (status: ChatTurnStatus, force = false): Promise<void> => {
+    if (!session || !persistedUser || assistantSaved || persistenceStarted) return;
+    if (!force && !partialAutoEnabled) return;
+    const stepKey = iceStepsKey();
+    const text = latestFull;
+    const changed =
+      text !== partialLastText ||
+      stepKey !== partialLastStepKey ||
+      status !== partialLastStatus;
+    if (!force && !changed) return;
+    let wroteMessage = false;
+    if (text.trim()) {
+      try {
+        wroteMessage = await writePartialAssistant(status);
+      } catch {
+        // A failed partial save must never break streaming; the next tick retries.
+      }
+    }
+    if (params.ice) {
+      await writeIceCheckpoint(status);
+      partialLastStepKey = stepKey;
+    }
+    if (!wroteMessage && !text.trim()) {
+      partialLastText = text;
+      partialLastStatus = status;
+    }
+  };
+
+  const queuePersist = (status: ChatTurnStatus, force = false): Promise<void> => {
+    partialQueue = partialQueue
+      .then(() => persistProgress(status, force))
+      .catch(() => {});
+    return partialQueue;
+  };
+
+  const stopPartialScheduler = (): void => {
+    partialAutoEnabled = false;
+    if (partialTimer) {
+      clearTimeout(partialTimer);
+      partialTimer = null;
+    }
+  };
+
+  const schedulePartialSave = (): void => {
+    if (!params.ice || !partialAutoEnabled || assistantSaved || persistenceStarted) return;
+    if (!session || !persistedUser) return;
+    if (partialTimer) return;
+    const elapsed = partialLastSavedAt > 0 ? Date.now() - partialLastSavedAt : 0;
+    const wait = partialLastSavedAt > 0 ? Math.max(60, PARTIAL_SAVE_INTERVAL_MS - elapsed) : PARTIAL_SAVE_INTERVAL_MS;
+    partialTimer = setTimeout(() => {
+      partialTimer = null;
+      if (!partialAutoEnabled || assistantSaved || persistenceStarted) return;
+      partialLastSavedAt = Date.now();
+      void queuePersist('failed');
+    }, wait);
+  };
+
+  const flushIceProgress = (): void => {
+    if (!params.ice || !partialAutoEnabled || assistantSaved || persistenceStarted) return;
+    if (!session || !persistedUser) return;
+    if (partialTimer) {
+      clearTimeout(partialTimer);
+      partialTimer = null;
+    }
+    partialLastSavedAt = Date.now();
+    void queuePersist('failed');
+  };
+
+  // Every streaming branch reports through onDelta(delta, full); full is the single source of truth
+  // for the partial text saved after cancellation, failure, or an interrupted reload.
+  const trackDelta = (delta: string, full: string) => {
+    latestFull = full;
+    if (firstStreamedAt === undefined && full.length > 0) firstStreamedAt = Date.now();
+    if (params.ice) schedulePartialSave();
+    params.onDelta?.(delta, full);
   };
 
   // Validate AI provider, cancellation, and acquire synchronous per-session lock BEFORE any await or DB write.
@@ -1293,6 +1464,12 @@ export async function sendChatMessageStream(
   const existingTurnAssistant = [...history].reverse().find(
     (message) => message.role === 'assistant' && message.turnId === turnId
   );
+  partialAssistantBase = existingTurnAssistant;
+  partialRowExists = Boolean(existingTurnAssistant);
+  if (existingTurnAssistant) {
+    partialAssistantId = existingTurnAssistant.id;
+    partialAssistantCreatedAt = existingTurnAssistant.createdAt;
+  }
   const currentTurnIds = new Set(
     [existingTurnUser?.id, existingTurnAssistant?.id].filter(
       (id): id is string => typeof id === 'string'
@@ -1370,7 +1547,7 @@ export async function sendChatMessageStream(
     (existingTurnUser.turnId !== turnId || (!existingTurnUser.contextSnapshot && contextSnapshot))
   );
 
-  await db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
+  await Dexie.ignoreTransaction(() => db.transaction('rw', db.chatSessions, db.chatMessages, db.inquiries, async () => {
     if (!existingTurnUser) await db.chatMessages.add(userMessage);
     else if (reusedUserChanged) await db.chatMessages.put(userMessage);
     if (params.recordInquiry !== false) {
@@ -1383,7 +1560,7 @@ export async function sendChatMessageStream(
       });
     }
     await db.chatSessions.put(updatedSession);
-  });
+  }));
   persistedUser = userMessage;
   session = updatedSession;
   chatChanged.emit();
@@ -1400,10 +1577,9 @@ export async function sendChatMessageStream(
     ? await (await import('./evidence')).openEvidence({ examPlanId, lessonId, articleId, page }, true)
     : undefined;
   const citations = reader?.citations ?? (pool ? await pool.search(content, 6) : []);
-  const usedMemories = params.ice
-    ? await (await import('./ice/memory')).selectIceMemories(content,spaceId,600)
-    : await loadConfirmedMemories(spaceId);
-  const memories = usedMemories.map(memoryLine);
+  const memorySelection = await loadMemoryContext(content, spaceId, Boolean(params.ice));
+  const usedMemories = memorySelection.memories;
+  const memories = memorySelection.text ? [memorySelection.text] : [];
   const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
     ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
     : '';
@@ -1452,9 +1628,6 @@ export async function sendChatMessageStream(
   let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
   let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
   let contextCompressed = false;
-  let iceResumeApi: typeof import('./ice/resume') | undefined;
-  let iceResumeCheckpoint: import('./ice/resume').IceResumeCheckpoint | undefined;
-  let iceResumeBundle: import('./ice/resume').IceResumeBundle | undefined;
   if (params.ice) {
     try {
       iceResumeApi = await import('./ice/resume');
@@ -1465,6 +1638,12 @@ export async function sendChatMessageStream(
         iceResumeBundle = iceResumeApi.buildIceResume(loaded, { contextWindow, includeTaskPrefix: loaded.turnId === turnId });
       } else if (loaded) {
         await iceResumeApi.clearIceResumeInTx(session.id);
+      } else if (priorMessages.length === 0 && /继续|接着|刚才|上次|之前|中断|没做完|未完成|恢复|接着来/.test(content)) {
+        const latest = await iceResumeApi.readLatestIceResume(Date.now(), session.id);
+        if (latest) {
+          iceResumeCheckpoint = latest;
+          iceResumeBundle = iceResumeApi.buildIceResume(latest, { contextWindow, includeTaskPrefix: true, fromOtherSession: true });
+        }
       }
     } catch {
       iceResumeCheckpoint = undefined;
@@ -1561,6 +1740,8 @@ export async function sendChatMessageStream(
     pendingHistory.shift();
   }
   const contextUsedTokens = Math.max(1, Math.round(systemTokens + userTokens + summaryTokens + resumeTokens + pendingTokens()));
+  turnContextTokens = contextUsedTokens;
+  turnContextWindow = contextWindow;
   params.onContextInfo?.({ promptTokens: contextUsedTokens, contextWindow, model: settings.model });
 
   const summaryMessages: AiMessage[] = contextSummary
@@ -1640,6 +1821,21 @@ export async function sendChatMessageStream(
         } else if (event.type === 'replace') {
           streamed = event.text;
           trackDelta('', streamed);
+        } else if (event.type === 'step') {
+          iceStepMap.set(event.step.id, event.step);
+          if (event.step.status === 'running') schedulePartialSave();
+          else flushIceProgress();
+        } else if (event.type === 'step_progress') {
+          const previous = iceStepMap.get(event.id);
+          if (previous) {
+            iceStepMap.set(event.id, {
+              ...previous,
+              progress: { ...previous.progress, ...event.progress }
+            });
+          }
+        } else if (event.type === 'thinking') {
+          iceThinkingCount += 1;
+          schedulePartialSave();
         }
         params.ice?.onEvent?.(event);
       }
@@ -1654,15 +1850,27 @@ export async function sendChatMessageStream(
         signal: params.signal, turnKey, onTaskProgress: params.onTaskProgress
       } : undefined
     });
-    if (out.steps.length > 0 && (!out.ok || params.signal?.aborted)) {
+    if (!out.ok || params.signal?.aborted) {
       try {
         const resume = iceResumeApi ?? await import('./ice/resume');
+        const interruptedText = (latestFull.trim() ? latestFull : out.content).trim();
+        const draft = interruptedText || out.steps.length
+          ? {
+              text: interruptedText.slice(0, ICE_DRAFT_TEXT_LIMIT),
+              status: (params.signal?.aborted ? 'cancelled' : 'failed') as 'cancelled' | 'failed',
+              updatedAt: Date.now(),
+              ...(turnContextTokens !== undefined ? { contextTokens: turnContextTokens } : {}),
+              ...(turnContextWindow !== undefined ? { contextWindow: turnContextWindow } : {}),
+              ...(out.steps.length ? { steps: draftSteps(out.steps) } : {})
+            }
+          : undefined;
         await resume.saveIceResume({
           sessionId: session.id,
           turnId,
           task: content,
           steps: out.steps,
-          previous: iceResumeCheckpoint
+          previous: iceResumeCheckpoint,
+          draft
         });
       } catch {
         // Losing the resumable context must never mask the original interruption.
@@ -1677,6 +1885,9 @@ export async function sendChatMessageStream(
         throw new AiError('http', '模型未能处理图片，请检查图片格式或切换到支持视觉的模型。' + reason, 400);
       }
       throw new Error(reason);
+    }
+    if (!out.ok && latestFull.trim() && !out.content.trim()) {
+      throw new Error(out.error?.message ?? 'Ice 未完成本轮请求');
     }
     reply = out.content || out.error?.message || '请核对已完成的操作，后续步骤未完成。';
     for (const step of completed) {
@@ -1846,6 +2057,8 @@ export async function sendChatMessageStream(
       usage: out.usage ? { known: true, ...out.usage } : { known: false }
     };
   }
+  stopPartialScheduler();
+  await partialQueue;
   persistenceStarted = true;
 
   const metricsSummary: AgentTurnMetricsSummary | undefined = turnMetrics
@@ -1866,7 +2079,7 @@ export async function sendChatMessageStream(
 
   const assistantNow = Math.max(userNow + 1, Date.now());
   const assistantMessage: ChatMessage = {
-    id: existingTurnAssistant?.id ?? crypto.randomUUID(),
+    id: existingTurnAssistant?.id ?? partialAssistantId ?? crypto.randomUUID(),
     sessionId: session.id,
     role: 'assistant',
     turnId,
@@ -1882,53 +2095,65 @@ export async function sendChatMessageStream(
     ...(usedMemories.length > 0 ? { memoryIds: usedMemories.map((m) => m.id) } : {}),
     model: settings.model,
     ...(providerId ? { providerId } : {}),
-    createdAt: existingTurnAssistant?.createdAt ?? assistantNow
+    createdAt: existingTurnAssistant?.createdAt ?? partialAssistantCreatedAt ?? assistantNow
   };
 
-  const clearIceResume = params.ice ? (iceResumeApi ?? await import('./ice/resume')) : undefined;
-  await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
-    if (clearIceResume) await clearIceResume.clearIceResumeInTx(session!.id);
-    if (existingTurnAssistant) await db.chatMessages.put(assistantMessage);
-    else await db.chatMessages.add(assistantMessage);
-    await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
-    await markTurnCompletedInTx(session!.id, turnKey);
-    if (nextClarification) {
-      await writeClarificationInTx(session!.id, {
-        ...nextClarification,
-        sessionId: session!.id,
-        ...(examScope ? { examScope } : {}),
-        assistantMessageId: assistantMessage.id,
+  // Dexie can leave an ambient, already-completed transaction zone after awaited DB helpers
+  // (for example usage logging). Running the commit outside any ambient transaction prevents it
+  // from being attached as a doomed sub-transaction ("Transaction has already completed or failed").
+  return Dexie.ignoreTransaction(async () => {
+    const clearIceResume = params.ice ? (iceResumeApi ?? await import('./ice/resume')) : undefined;
+    await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
+      if (clearIceResume) {
+        await clearIceResume.clearIceResumeInTx(session!.id);
+        if (iceResumeCheckpoint && iceResumeCheckpoint.sessionId !== session!.id) {
+          await clearIceResume.clearIceResumeInTx(iceResumeCheckpoint.sessionId);
+        }
+      }
+      if (existingTurnAssistant || partialRowExists) await db.chatMessages.put(assistantMessage);
+      else await db.chatMessages.add(assistantMessage);
+      await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
+      await markTurnCompletedInTx(session!.id, turnKey);
+      if (nextClarification) {
+        await writeClarificationInTx(session!.id, {
+          ...nextClarification,
+          sessionId: session!.id,
+          ...(examScope ? { examScope } : {}),
+          assistantMessageId: assistantMessage.id,
+          createdAt: assistantNow
+        });
+      } else {
+        await clearClarificationInTx(session!.id);
+      }
+      // W4: the memory page shows when each memory was last given to the AI.
+      for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
+      const existingTimeline = (await db.timelineEvents.where('type').equals('chat_asked').toArray())
+        .find((event) => event.entityId === assistantMessage.id);
+      if (!existingTimeline) await db.timelineEvents.add({
+        id: crypto.randomUUID(),
+        type: 'chat_asked',
+        title: `伴读提问：${content.slice(0, 48)}`,
+        ...(spaceId ? { spaceId } : {}),
+        ...(articleId ? { articleId } : {}),
+        entityId: assistantMessage.id,
+        meta: { sourceMode: params.sourceMode, citations: citations.length },
         createdAt: assistantNow
       });
-    } else {
-      await clearClarificationInTx(session!.id);
-    }
-    // W4: the memory page shows when each memory was last given to the AI.
-    for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
-    const existingTimeline = (await db.timelineEvents.where('type').equals('chat_asked').toArray())
-      .find((event) => event.entityId === assistantMessage.id);
-    if (!existingTimeline) await db.timelineEvents.add({
-      id: crypto.randomUUID(),
-      type: 'chat_asked',
-      title: `伴读提问：${content.slice(0, 48)}`,
-      ...(spaceId ? { spaceId } : {}),
-      ...(articleId ? { articleId } : {}),
-      entityId: assistantMessage.id,
-      meta: { sourceMode: params.sourceMode, citations: citations.length },
-      createdAt: assistantNow
     });
-  });
-  assistantSaved = true;
+    assistantSaved = true;
 
-  chatChanged.emit();
-  timelineChanged.emit();
-  if (iceActions.length) {
-    await import('./ice/memory').then(m => m.recordIceActivity(assistantMessage.id,'ice',iceActions,spaceId)).catch(() => {});
-  }
-  if (turnMetrics) params.onMetrics?.(turnMetrics);
-  return assistantMessage;
+    chatChanged.emit();
+    timelineChanged.emit();
+    if (iceActions.length) {
+      await import('./ice/memory').then(m => m.recordIceActivity(assistantMessage.id,'ice',iceActions,spaceId)).catch(() => {});
+    }
+    if (turnMetrics) params.onMetrics?.(turnMetrics);
+    return assistantMessage;
+  });
   } catch (err) {
     const aborted = isAbortFailure(err, params.signal);
+    stopPartialScheduler();
+    await partialQueue;
     if (aborted) {
       try {
         if (clearClarificationFn) {
@@ -1940,9 +2165,9 @@ export async function sendChatMessageStream(
         // Preserve the original abort error.
       }
     }
-    if (!assistantSaved && !persistenceStarted && persistedUser && latestFull.trim()) {
+    if (!assistantSaved && !persistenceStarted && persistedUser) {
       try {
-        await savePartialAssistant(aborted ? 'cancelled' : 'failed');
+        await persistProgress(aborted ? 'cancelled' : 'failed', true);
       } catch {
         // A failed partial save must never mask the original error.
       }

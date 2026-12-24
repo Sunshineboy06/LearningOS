@@ -69,7 +69,7 @@
   <div class="composer-actions">
     {#if onOpenArticles}
       <button type="button" class="btn btn-sm btn-ghost composer-article-btn" disabled={busy} onclick={onOpenArticles}>
-        <Icon name="library" size={15} />@ 英语读
+        <Icon name="library" size={15} />@ 英语阅读
       </button>
     {:else}
       <span></span>

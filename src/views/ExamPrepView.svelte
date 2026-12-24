@@ -123,6 +123,7 @@
   let outlineMaterial = $state<ArticleSummary | null>(null);
   let allLessons = $state<Lesson[]>([]);
   let loading = $state(true);
+  let loadError = $state('');
   let error = $state('');
   let busySheet = $state<ExamSheetKind | null>(null);
   let streamingSheet = $state('');
@@ -159,7 +160,7 @@
   }
 
   // Without an AI endpoint the companion stays collapsed by default; an explicit manual
-  // expand/collapse choice is still remembered, and the 问 AI button remains available.
+  // expand/collapse choice is still remembered, and the Ice entry remains available.
   function examSidebarInitialOpen(): boolean {
     if (aiReady()) return loadCompanionSidebarOpen('exam');
     try {
@@ -282,6 +283,7 @@
 
   async function refresh() {
     const seq = ++refreshSeq;
+    try {
     const [list, sp, preview] = await Promise.all([
       listExamPlans(),
       listSpaces(),
@@ -367,12 +369,26 @@
       resumeDiag = null;
       resumeMock = null;
     }
-    if (seq === refreshSeq) loading = false;
+    if (seq === refreshSeq) loadError = '';
+    } catch (err) {
+      if (seq === refreshSeq) {
+        loadError = err instanceof Error && err.message ? err.message : '加载备考内容失败，请稍后重试。';
+      }
+    } finally {
+      if (seq === refreshSeq) loading = false;
+    }
+  }
+
+  function retryLoad() {
+    loadError = '';
+    loading = true;
+    void refresh();
   }
 
   $effect(() => {
     void planId;
     loading = true;
+    loadError = '';
     overviewLoading = true;
     overview = null;
     overviewError = '';
@@ -993,6 +1009,16 @@
 
 {#if loading}
   <div class="v-page no-print"><p class="v-empty" role="status">正在加载…</p></div>
+{:else if loadError && !plan}
+  <div class="v-page no-print">
+    <div class="v-empty" role="alert"><strong>备考加载失败</strong>{loadError}</div>
+    <div class="v-actions">
+      <button type="button" class="btn btn-primary" onclick={retryLoad}>
+        <Icon name="sync" size={16} />重试
+      </button>
+      <button type="button" class="btn" onclick={() => onNavigate('/exam')}><Icon name="back" size={16} />返回备考</button>
+    </div>
+  </div>
   {:else if planId && !plan}
   <div class="v-page no-print">
     <div class="v-empty"><strong>找不到这场考试</strong>它可能已经被删除了。</div>
@@ -1041,7 +1067,7 @@
         <div class="v-actions exam-hero-actions">
           <button type="button" class="btn btn-sm" bind:this={editTriggerButton} onclick={startEdit}><Icon name="pen" size={13} />改范围</button>
           <button type="button" class="btn btn-sm" aria-pressed={showCompanion} title="Ctrl + J" onclick={() => setCompanionOpen(!showCompanion)}>
-            <Icon name="sparkles" size={13} />{showCompanion ? '收起 AI' : '问 AI'}
+            <Icon name="sparkles" size={13} />{showCompanion ? '收起 Ice' : '问 Ice'}
           </button>
           <button type="button" class="btn btn-sm btn-ghost" onclick={removePlan}><Icon name="trash" size={13} />删除</button>
         </div>
@@ -1314,9 +1340,9 @@
                 </button>
               {/if}
               {#if !showCompanion}
-                <button type="button" class="btn btn-sm" onclick={() => setCompanionOpen(true)}>和 AI 改这版</button>
+                <button type="button" class="btn btn-sm" onclick={() => setCompanionOpen(true)}>和 Ice 改这版</button>
               {/if}
-              <span class="v-hint">在备考问答里说出修改要求，改稿会另存为新版；旧版不会被覆盖。</span>
+              <span class="v-hint">在右侧 Ice 里说出修改要求，改稿会另存为新版；旧版不会被覆盖。</span>
             </div>
             {#if showOutlineDiff && previousOutline}
               <OutlineDiff
@@ -1355,7 +1381,7 @@
     {#if showCompanion}
       <aside class="exam-side">
         <CompanionPanel
-          title="备考问答"
+          title="Ice"
           spaceId={plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined}
           examPlanId={plan.id}
           outlineId={openSheet?.kind === 'outline' ? openSheet.id : undefined}
@@ -1364,7 +1390,7 @@
           initialSessionId={chatSessionId}
           sessionTitle={`${plan.title} · 备考`}
           contextLabel={companionContextLabel}
-          emptyHint="AI 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
+          emptyHint="Ice 知道这场考试的范围。考前着急可以切到「直接解答」，想吃透就用「深度理解」。"
           allowImages={true}
           onGoSettings={() => onGoSettings('ai')}
           onClose={() => setCompanionOpen(false)}

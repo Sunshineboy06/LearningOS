@@ -570,7 +570,9 @@ async function collectCandidates(
         title: mem.content.slice(0, 60),
         body: [mem.content, mem.evidence ?? '', ...(mem.tags ?? [])].filter(Boolean).join(' '),
         spaceId: mem.spaceId ?? undefined,
-        route: mem.spaceId ? `#/spaces/${encodeURIComponent(mem.spaceId)}?tab=memory` : '#/settings?tab=memory',
+        route: mem.spaceId
+          ? `#/footprints?tab=memory&space=${encodeURIComponent(mem.spaceId)}&memory=${encodeURIComponent(mem.id)}`
+          : `#/footprints?tab=memory&memory=${encodeURIComponent(mem.id)}`,
         updatedAt: mem.updatedAt
       });
     }

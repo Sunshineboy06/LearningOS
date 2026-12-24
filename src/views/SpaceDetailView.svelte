@@ -167,6 +167,7 @@
   let materialsTotal = $state(0);
   let materialsCompleted = $state(0);
   let loading = $state(true);
+  let loadError = $state('');
   let recalculating = $state(false);
   let togglingFav = $state(false);
 
@@ -264,6 +265,7 @@
     if (!currentId) {
       space = null;
       stats = null;
+      loadError = '';
       loading = false;
       return;
     }
@@ -274,6 +276,7 @@
       if (!sp) {
         space = null;
         stats = null;
+        loadError = '';
         loading = false;
         return;
       }
@@ -292,15 +295,27 @@
       materialsTotal = articles.length;
       materialsCompleted = articles.filter((item) => item.studyStatus === 'completed').length;
       overallMastery = masterySummary ? masterySummary.overallMastery : st.averageMastery;
+      loadError = '';
+    } catch (err) {
+      if (seq === loadSeq && !space) {
+        loadError = err instanceof Error && err.message ? err.message : '加载课程失败，请稍后重试。';
+      }
     } finally {
       if (seq === loadSeq) loading = false;
     }
+  }
+
+  function retryLoad() {
+    loadError = '';
+    loading = true;
+    void refresh(true);
   }
 
   $effect(() => {
     const currentId = spaceId;
     if (!currentId) return;
     loading = true;
+    loadError = '';
     void refresh(true);
 
     const unsubs = [
@@ -404,6 +419,21 @@
 <div class="detail-page">
   {#if loading}
     <div class="empty-card tile-card" role="status">正在加载课程…</div>
+  {:else if loadError && !space}
+    <div class="empty-card tile-card" role="alert">
+      <h1 class="empty-title">课程加载失败</h1>
+      <p class="empty-sub">{loadError}</p>
+      <div class="load-error-actions">
+        <button type="button" class="btn btn-primary" onclick={retryLoad}>
+          <Icon name="sync" size={16} />
+          重试
+        </button>
+        <button type="button" class="btn" onclick={onBack}>
+          <Icon name="back" size={16} />
+          返回课程列表
+        </button>
+      </div>
+    </div>
   {:else if !space}
     <div class="empty-card tile-card">
       <h1 class="empty-title">未找到该课程</h1>
@@ -548,6 +578,7 @@
       {selected}
       choose={(id) => (selectedId = id)}
       onOpenPlanner={openPlanner}
+      onOpenTab={(tab) => switchTab(tab)}
     />
 
     <!-- 三个分页导航：课堂 / 资料 / 知识与练习 -->
@@ -645,6 +676,14 @@
     font-size: 14px;
     color: var(--ink-2);
     max-width: 440px;
+  }
+
+  .load-error-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
   .space-header {

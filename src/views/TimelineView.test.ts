@@ -156,6 +156,10 @@ describe('TimelineView resolveEventRoute & N08/N12 compatibility', () => {
       expect(document.body.textContent).toContain('创建闪卡：未归属卡片');
     });
 
+    // The host footprints page owns the heading and tab navigation; no nested H1 or duplicate shortcut.
+    expect(document.querySelector('h1')).toBeNull();
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.includes('学习数据'))).toBe(false);
+
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.event-card')];
     expect(buttons).toHaveLength(3);
     expect(buttons[0].textContent).toContain('查看原卡');

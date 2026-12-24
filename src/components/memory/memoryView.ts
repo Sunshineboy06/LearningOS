@@ -6,13 +6,16 @@ import type {
   IceMemoryEvent,
   IceMemoryState,
   IceMemorySummary,
+  LearnerMemoryProfile,
+  LearnerProfileSectionKey,
   LongTermMemory,
   MemoryCategory,
   MemoryConflictDetail,
+  OrganizeMemoriesResult,
   StudySpace
 } from '../../lib';
 
-export type MemoryTabKey = 'confirmed' | 'candidate' | 'archived' | 'conflicts' | 'data';
+export type MemoryTabKey = 'confirmed' | 'candidate' | 'archived' | 'conflicts' | 'profile' | 'data';
 export type MemoryConflictResolution = NonNullable<IceMemoryConflict['resolution']>;
 export type MemoryClearScope = 'journal' | 'memories' | 'all';
 export type EventKindFilter = 'all' | 'behavior' | 'conversation';
@@ -68,6 +71,9 @@ export interface MemoryCenterApi {
   deleteMemory(id: string): Promise<boolean>;
   rejectCandidate(candidateId: string): Promise<boolean>;
   analyzeSpaceMemories?(spaceId: string): Promise<AnalyzeSpaceMemoriesResult>;
+  analyzeLearnerMemories?(opts?: { spaceId?: string | null; full?: boolean }): Promise<AnalyzeSpaceMemoriesResult>;
+  organizeMemoriesWithAi?(scope?: { spaceId?: string | null; includeGlobal?: boolean }): Promise<OrganizeMemoriesResult>;
+  buildLearnerProfile?(scope: string | null | undefined): Promise<LearnerMemoryProfile>;
   detectConflicts?(spaceId: string): Promise<MemoryConflictDetail[]>;
   aiConfigured?(): boolean;
 }
@@ -80,6 +86,7 @@ export interface MemoryDataFilter {
 }
 
 export const CATEGORY_LABELS: Record<MemoryCategory, string> = {
+  identity: '身份背景',
   preference: '学习偏好',
   confusion: '易混概念',
   terminology: '专业术语',
@@ -88,6 +95,24 @@ export const CATEGORY_LABELS: Record<MemoryCategory, string> = {
 };
 
 export const CATEGORIES = Object.keys(CATEGORY_LABELS) as MemoryCategory[];
+
+export const PROFILE_SECTION_LABELS: Record<LearnerProfileSectionKey, string> = {
+  identity: '身份背景',
+  goal: '学习目标',
+  preference: '学习偏好',
+  habit: '学习习惯',
+  confusion: '易混概念',
+  english: '英语学习证据'
+};
+
+export const PROFILE_SECTION_ORDER: LearnerProfileSectionKey[] = [
+  'identity',
+  'goal',
+  'preference',
+  'habit',
+  'confusion',
+  'english'
+];
 
 export const SOURCE_LABELS: Record<LongTermMemory['sourceType'], string> = {
   manual: '手动录入',
@@ -221,13 +246,18 @@ export function downloadText(filename: string, content: string, mime = 'applicat
   }
 }
 
+export const LOCKED_MEMORY_LABEL = '锁定，不让自动整理改动';
+
 export function batchSummaryText(batch: IceMemoryBatch): string {
   if (batch.candidateIds.length === 0 && batch.conflictIds.length === 0) {
     return batch.summaryIds.length > 0
-      ? `整理完成：更新 ${batch.summaryIds.length} 条摘要，没有新的候选记忆。`
+      ? `整理完成：更新 ${batch.summaryIds.length} 条摘要，没有新的待确认记忆。`
       : '整理完成：没有新的行为或对话数据需要整理。';
   }
-  return `整理完成：生成 ${batch.candidateIds.length} 条候选记忆，发现 ${batch.conflictIds.length} 处冲突。`;
+  if (batch.organizedWithAi) {
+    return `AI 整理完成：生成 ${batch.candidateIds.length} 条待确认记忆，有 ${batch.conflictIds.length} 处需要你确认。`;
+  }
+  return `整理完成：生成 ${batch.candidateIds.length} 条待确认记忆，有 ${batch.conflictIds.length} 处和之前的记录不一致。`;
 }
 
 /**

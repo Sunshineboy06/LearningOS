@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { mockAI } from './study-fixture';
+import { setAiSettings } from './ai';
 import { createArticle, getArticlePage, saveArticlePageOcr } from './articles';
 import { createChatSession, sendChatMessageStream, listChatMessages } from './chat';
 import { listInquiries } from './inquiries';
@@ -194,6 +195,68 @@ it('answers a pinned selection directly without exposing duplicate retrieval too
   expect(system).toContain('【用户选中的原文（本次问题焦点）】');
   const messages = await listChatMessages(session.id);
   expect(messages.at(-1)?.content).toContain('直接基于选中原文作答');
+});
+it('stops selection-direct turns when the model keeps calling closed retrieval tools', async () => {
+  setAiSettings({ baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'default-model' });
+  const article = await createArticle(
+    { title: '公式选区', kind: 'pdf', blocks: [], pageCount: 1, hasBlob: true },
+    { pages: [{ page: 1, text: 'NEAR 求曲线积分，其中 x+y 为被积式。后续。', blocks: [] }] }
+  );
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  const requests: { tools?: unknown[]; messages: { role: string; content: string }[] }[] = [];
+  const reply = (content: string, calls?: unknown[]) => new Response(JSON.stringify({
+    choices: [{ message: { content, tool_calls: calls }, finish_reason: calls ? 'tool_calls' : 'stop' }],
+    usage: { prompt_tokens: 5, completion_tokens: 3 }
+  }), { headers: { 'Content-Type': 'application/json' } });
+  const search = (query: string) => [{
+    id: `call-${query}`,
+    type: 'function',
+    function: { name: 'library__search_articles', arguments: JSON.stringify({ query }) }
+  }];
+  const responses = [
+    reply('', search('极限')),
+    reply('', search('连续')),
+    reply('直接基于选中原文作答。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    return responses.shift() ?? reply('直接基于选中原文作答。');
+  }));
+  const failedSteps: string[] = [];
+  const result = await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '这一步怎么算？',
+    sourceMode: 'material_assisted',
+    currentPage: 1,
+    context: {
+      articleId: article.id,
+      page: 1,
+      selection: 'x+y',
+      selectionContext: 'NEAR 求曲线积分，其中 x+y 为被积式。后续。'
+    },
+    ice: {
+      context: {
+        page: 'reader',
+        route: `#/read/${article.id}?tab=chat`,
+        title: '沉浸阅读',
+        tab: 'chat',
+        articleId: article.id,
+        articleTitle: '公式选区',
+        pageNumber: 1,
+        selection: 'x+y'
+      },
+      onEvent: (event) => {
+        if (event.type === 'step' && event.step.status === 'error') failedSteps.push(event.step.name);
+      }
+    }
+  });
+  expect(result.content).toContain('直接基于选中原文作答');
+  expect(failedSteps).toEqual(['library.search_articles', 'library.search_articles']);
+  expect(requests).toHaveLength(3);
+  expect(requests[2].tools).toBeUndefined();
+  expect(String(requests[2].messages[0].content)).toContain('不要再调用任何工具');
+  expect(requests[2].messages.some((message) => message.role === 'tool')).toBe(false);
 });
 it('uses cached per-page OCR text as the current page for later questions', async () => {
   const calls = mockAI('回答');

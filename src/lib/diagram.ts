@@ -708,6 +708,14 @@ function readColor(value: unknown, where: string): DiagramColor | undefined {
   return value as DiagramColor;
 }
 
+// Models sometimes write `fill` on elements that only know `color` (or paste hex/none).
+// Treat a valid palette name as a color alias and ignore other presentation-only values.
+function readFillColor(value: unknown): DiagramColor | undefined {
+  return typeof value === 'string' && COLOR_NAMES.has(value as DiagramColor)
+    ? (value as DiagramColor)
+    : undefined;
+}
+
 function readId(value: unknown, where: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || !ID_RE.test(value)) fail(`${where} 标识无效`);
@@ -835,17 +843,22 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
   if (typeof kind !== 'string') fail(`${where}.kind 无效`);
   const id = readId(raw.id, `${where}.id`);
   const base = (allowed: string[]): ElementBase => {
-    checkKeys(raw, ['kind', 'id', 'label', 'color', ...allowed], where);
+    const ownsFill = allowed.includes('fill');
+    checkKeys(raw, ['kind', 'id', 'label', 'color', 'fill', ...allowed], where);
     const base: ElementBase = {};
     if (id !== undefined) base.id = id;
     if (raw.label !== undefined) base.label = readTextTemplate(raw.label, vars, `${where}.label`);
     const color = readColor(raw.color, `${where}.color`);
     if (color !== undefined) base.color = color;
+    else if (!ownsFill) {
+      const alias = readFillColor(raw.fill);
+      if (alias !== undefined) base.color = alias;
+    }
     return base;
   };
   if (type === 'graph') {
     if (kind === 'node') {
-      checkKeys(raw, ['kind', 'id', 'x', 'y', 'label', 'color', 'shape', 'state', 'level'], where);
+      checkKeys(raw, ['kind', 'id', 'x', 'y', 'label', 'color', 'fill', 'shape', 'state', 'level'], where);
       if (id === undefined) fail(`${where}.id 不能为空`);
       const node: DiagramNodeElement = {
         kind: 'node',
@@ -856,6 +869,10 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       if (raw.y !== undefined) node.y = readExpr(raw.y, vars, `${where}.y`);
       const color = readColor(raw.color, `${where}.color`);
       if (color !== undefined) node.color = color;
+      else {
+        const alias = readFillColor(raw.fill);
+        if (alias !== undefined) node.color = alias;
+      }
       if (raw.shape !== undefined) {
         if (raw.shape !== 'circle' && raw.shape !== 'box') fail(`${where}.shape 无效`);
         node.shape = raw.shape;
@@ -872,7 +889,7 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       return node;
     }
     if (kind === 'edge') {
-      checkKeys(raw, ['kind', 'id', 'from', 'to', 'label', 'color', 'directed', 'dashed'], where);
+      checkKeys(raw, ['kind', 'id', 'from', 'to', 'label', 'color', 'fill', 'directed', 'dashed'], where);
       if (typeof raw.from !== 'string' || typeof raw.to !== 'string' || !ID_RE.test(raw.from) || !ID_RE.test(raw.to)) {
         fail(`${where} 端点无效`);
       }
@@ -882,6 +899,10 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       if (label !== undefined) edge.label = label;
       const color = readColor(raw.color, `${where}.color`);
       if (color !== undefined) edge.color = color;
+      else {
+        const alias = readFillColor(raw.fill);
+        if (alias !== undefined) edge.color = alias;
+      }
       if (raw.directed !== undefined) edge.directed = readBool(raw.directed, `${where}.directed`);
       if (raw.dashed !== undefined) edge.dashed = readBool(raw.dashed, `${where}.dashed`);
       return edge;
@@ -918,8 +939,8 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
   if (kind === 'line' || kind === 'arrow') {
     const isArrow = kind === 'arrow';
     checkKeys(raw, isArrow
-      ? ['kind', 'id', 'from', 'to', 'label', 'color', 'dashed', 'width']
-      : ['kind', 'id', 'from', 'to', 'label', 'color', 'dashed', 'width', 'arrow'], where);
+      ? ['kind', 'id', 'from', 'to', 'label', 'color', 'fill', 'dashed', 'width']
+      : ['kind', 'id', 'from', 'to', 'label', 'color', 'fill', 'dashed', 'width', 'arrow'], where);
     const line: DiagramLineElement = {
       kind: 'line',
       from: readPoint(raw.from, vars, `${where}.from`),
@@ -930,6 +951,10 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     if (label !== undefined) line.label = label;
     const color = readColor(raw.color, `${where}.color`);
     if (color !== undefined) line.color = color;
+    else {
+      const alias = readFillColor(raw.fill);
+      if (alias !== undefined) line.color = alias;
+    }
     if (raw.dashed !== undefined) line.dashed = readBool(raw.dashed, `${where}.dashed`);
     const width = readWidth(raw.width, `${where}.width`);
     if (width !== undefined) line.width = width;
@@ -1340,7 +1365,7 @@ export const DIAGRAM_KIND_GUIDES: Record<DiagramKind, string> = {
 export const DIAGRAM_PROMPT_GUIDE = `涉及空间关系、几何与积分区域、函数/参数变化、方向与向量、流程/算法、知识体系或概念对照时，优先用图辅助理解（用户说“画出来”“还是很难理解”“太抽象”时一定要配图）；简单代数、事实查询、装饰或重复表达不配图。
 先做视觉规划：每张图只回答一个具体问题；把图放在对应讲解段落之后、解释之前，图文邻近，不要堆到文末。通常 1 张，复杂内容最多 2 张且每张承担不同任务（如区域图 + 投影图）。
 保持清爽和好看：title ≤ 16 字；核心标注 ≤ 4 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句，说明看哪里、得出什么）；不要用 label 写长句；默认不显示坐标刻度数字；步骤 ≤ 4 步、每步 label ≤ 18 字，detail 默认折叠。图前用一两句说明看什么，图后用文字接着推导。
-配色与结构：每张图只选 1 个主色（accent/blue/green）+ 1 个强调色（orange/red），其余辅助线、坐标轴和网格统一用 gray，不要把所有颜色轮流用上；主体线宽 2–2.6，辅助线 1–1.4 且必要时 dashed；坐标范围给元素留 10%–15% 边距，元素居中，按“主体 → 辅助/高亮 → 标注”的顺序组织，避免元素堆叠或贴边。
+配色与结构：每张图只选 1 个主色（accent/blue/green）+ 1 个强调色（orange/red），其余辅助线、坐标轴和网格统一用 gray，不要把所有颜色轮流用上；颜色统一写在 color（region、sector 的填充色用 fill），不要写 stroke 等 SVG 属性；主体线宽 2–2.6，辅助线 1–1.4 且必要时 dashed；坐标范围给元素留 10%–15% 边距，元素居中，按“主体 → 辅助/高亮 → 标注”的顺序组织，避免元素堆叠或贴边。
 只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系请放进 params 做成滑块，并在 label 中用 {表达式} 插值；区域换序或算法过程用 steps 分步展示。density 默认 "clean"（隐藏刻度数字与多余标注），确有读数必要时才写 "detailed"。
 示例：
 \`\`\`${DIAGRAM_FENCE}

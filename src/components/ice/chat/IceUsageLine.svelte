@@ -47,76 +47,119 @@
     aria-label={(timingOnly ? timingTitle : view.title) || '生成状态'}
   >
     {#if timingOnly}
-      {#if metrics}
-        {#if view.latencyText}
-          <span class="usage-item" data-usage-latency>{view.latencyText}</span>
-        {/if}
-        {#if view.totalText}
-          <span class="usage-item usage-muted" data-usage-total>{view.totalText}</span>
-        {/if}
-        {#if view.breakdownText}
-          <span class="usage-breakdown" data-usage-breakdown>
-            <span class="usage-item" data-usage-model>{view.modelText}</span>
-            <span class="usage-sep" aria-hidden="true">·</span>
-            <span class="usage-item" data-usage-tool>{view.toolText}</span>
+      <div class="usage-row">
+        {#if metrics}
+          {#if view.latencyText}
+            <span class="usage-item" data-usage-latency>{view.latencyText}</span>
+          {/if}
+          {#if view.totalText}
+            <span class="usage-item usage-muted" data-usage-total>{view.totalText}</span>
+          {/if}
+          {#if view.breakdownText}
+            <span class="usage-breakdown" data-usage-breakdown>
+              <span class="usage-item" data-usage-model>{view.modelText}</span>
+              <span class="usage-sep" aria-hidden="true">·</span>
+              <span class="usage-item" data-usage-tool>{view.toolText}</span>
+            </span>
+          {/if}
+        {:else if live}
+          <span class="usage-item usage-live" data-usage-live>
+            <span class="usage-dot" aria-hidden="true"></span>
+            生成中{#if liveElapsed !== undefined} · 已用时 {formatUsageSeconds(liveElapsed)}{/if}
           </span>
         {/if}
-      {:else if live}
-        <span class="usage-item usage-live" data-usage-live>
-          <span class="usage-dot" aria-hidden="true"></span>
-          生成中{#if liveElapsed !== undefined} · 已用时 {formatUsageSeconds(liveElapsed)}{/if}
-        </span>
-      {/if}
+      </div>
     {:else}
-      {#if showContext}
-        <span class="usage-context" data-usage-context>
-          <span class="usage-label">上下文</span>
-          <span class="usage-meter" aria-hidden="true"><i style={`width:${meterWidth}%`}></i></span>
-          <span class="usage-value" class:is-high={(view.percent ?? 0) >= 70}>
-            约 {formatTokenCount(view.contextTokens)} / {formatTokenCount(view.contextWindow)} · {view.percent ?? 0}%
-          </span>
-        </span>
-      {/if}
-      {#if showTokens}
-        <span class="usage-item" data-usage-tokens>{view.tokenText}</span>
-        {#if view.speedText}
-          <span class="usage-item usage-speed" data-usage-speed>输出速率 {view.speedText}</span>
-        {/if}
-        {#if view.latencyText}
-          <span class="usage-item">{view.latencyText}</span>
-        {/if}
-        {#if view.totalText}
-          <span class="usage-item usage-muted">{view.totalText}</span>
-        {/if}
-        {#if view.breakdownText}
-          <span class="usage-breakdown" data-usage-breakdown>
-            <span class="usage-item" data-usage-model>{view.modelText}</span>
-            <span class="usage-sep" aria-hidden="true">·</span>
-            <span class="usage-item" data-usage-tool>{view.toolText}</span>
-          </span>
-        {/if}
-      {:else if live}
-        <span class="usage-item usage-live" data-usage-live>
-          <span class="usage-dot" aria-hidden="true"></span>
-          生成中{#if liveElapsed !== undefined} · 已用时 {formatUsageSeconds(liveElapsed)}{/if}
-        </span>
-      {/if}
+      <details class="usage-details" data-usage-details>
+        <summary class="usage-summary">
+          <span class="usage-summary-label">用量</span>
+          {#if live && liveElapsed !== undefined}
+            <span class="usage-item usage-live" data-usage-live>
+              <span class="usage-dot" aria-hidden="true"></span>
+              生成中 · 已用时 {formatUsageSeconds(liveElapsed)}
+            </span>
+          {/if}
+        </summary>
+        <div class="usage-row usage-details-body">
+          {#if showContext}
+            <span class="usage-context" data-usage-context>
+              <span class="usage-label">上下文</span>
+              <span class="usage-meter" aria-hidden="true"><i style={`width:${meterWidth}%`}></i></span>
+              <span class="usage-value" class:is-high={(view.percent ?? 0) >= 70}>
+                约 {formatTokenCount(view.contextTokens)} / {formatTokenCount(view.contextWindow)} · {view.percent ?? 0}%
+              </span>
+            </span>
+          {/if}
+          {#if showTokens}
+            <span class="usage-item" data-usage-tokens>{view.tokenText}</span>
+            {#if view.speedText}
+              <span class="usage-item usage-speed" data-usage-speed>输出速率 {view.speedText}</span>
+            {/if}
+            {#if view.latencyText}
+              <span class="usage-item">{view.latencyText}</span>
+            {/if}
+            {#if view.totalText}
+              <span class="usage-item usage-muted">{view.totalText}</span>
+            {/if}
+            {#if view.breakdownText}
+              <span class="usage-breakdown" data-usage-breakdown>
+                <span class="usage-item" data-usage-model>{view.modelText}</span>
+                <span class="usage-sep" aria-hidden="true">·</span>
+                <span class="usage-item" data-usage-tool>{view.toolText}</span>
+              </span>
+            {/if}
+          {:else if live}
+            <span class="usage-item usage-live" data-usage-live>
+              <span class="usage-dot" aria-hidden="true"></span>
+              生成中{#if liveElapsed !== undefined} · 已用时 {formatUsageSeconds(liveElapsed)}{/if}
+            </span>
+          {/if}
+        </div>
+      </details>
     {/if}
   </div>
 {/if}
 
 <style>
   .ice-usage {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 3px 9px;
     padding: 4px 2px 0;
     font-size: 10.5px;
     line-height: 1.5;
     color: var(--ink-3);
     min-width: 0;
   }
+
+  .usage-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 9px;
+    min-width: 0;
+  }
+
+  .usage-details {
+    min-width: 0;
+  }
+
+  .usage-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 1px 6px;
+    border-radius: 99px;
+    color: var(--ink-3);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .usage-summary::-webkit-details-marker { display: none; }
+  .usage-summary:hover { background: var(--paper-2); color: var(--ink-2); }
+  .usage-summary:focus-visible { outline: 2px solid var(--green-700); outline-offset: 1px; }
+  .usage-details[open] .usage-summary { color: var(--ink-2); }
+  .usage-summary-label { font-weight: 600; }
+  .usage-details-body { padding-top: 3px; }
 
   .usage-context {
     display: inline-flex;

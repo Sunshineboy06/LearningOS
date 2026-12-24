@@ -83,7 +83,12 @@ describe('IcePanelWindow', () => {
   it('shows bottom-left conversation totals and sends uploaded files with fallback text', async () => {
     app = mount(IcePanelWindow, { target: document.body });
     await settle(40);
-    const bar = document.querySelector('[data-ice-session-usage-bar]')?.textContent ?? '';
+    const usageBar = document.querySelector('[data-ice-session-usage-bar]')!;
+    const fold = usageBar.querySelector<HTMLDetailsElement>('details')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')?.textContent).toContain('用量');
+    expect(fold.querySelector('summary')?.textContent).not.toContain('Token');
+    const bar = usageBar.textContent ?? '';
     expect(bar).toContain('总上下文');
     expect(bar).toContain('约 20.0k / 128k · 15.6%');
     expect(bar).toContain('总消耗 Token 入 12.0k / 出 1.0k / 共 13.0k');
@@ -149,6 +154,70 @@ describe('IcePanelWindow', () => {
     });
   });
 
+  it('keeps the waiting row short instead of echoing long step titles', async () => {
+    const longTitle = '局部修改工作区文本文件（可用 oldText/newText、edits 批量替换，或 startLine/endLine 原子替换行范围，避免整篇重发）';
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      activeTurn: {
+        sessionId: 's1',
+        turnId: 't2',
+        userText: '继续补全资料',
+        assistantText: '',
+        phase: 'waiting',
+        statusText: longTitle,
+        steps: [
+          {
+            id: 'a',
+            name: 'files.patch',
+            title: longTitle,
+            status: 'running',
+            args: { path: '数学分析III_第四次课程测试_讲义.html' },
+            progress: { label: '正在修改 数学分析III_第四次课程测试_讲义.html · 25659 字' }
+          }
+        ]
+      }
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const line = document.querySelector('.thinking-line');
+    expect(line?.querySelector('.thinking-text')?.textContent).toBe('正在思考…');
+    expect(line?.textContent).not.toContain('局部修改工作区文本文件');
+    expect(line?.querySelectorAll('.thinking-dots i')).toHaveLength(3);
+    expect(document.querySelector('.panel-subtitle')?.textContent).toBe('正在处理…');
+    expect(document.querySelector('.panel-subtitle')?.textContent).not.toContain(longTitle);
+    expect(document.querySelector('.step-summary-text')?.textContent).toBe('正在调用能力 · 已完成 0/1 步');
+  });
+
+  it('shows a short welcome without explaining what the quick window cannot do', async () => {
+    mocks.snapshot = { ...mocks.snapshot!, activeTurn: undefined, messages: [] };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const welcome = document.querySelector('.panel-welcome')!;
+    expect(welcome.textContent).toContain('嗨，我是 Ice');
+    expect(welcome.textContent).not.toContain('主窗口');
+    expect(welcome.textContent).not.toContain('复杂操作');
+  });
+
+  it('shows elapsed time in the folded usage summary while generating', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      activeTurn: {
+        ...mocks.snapshot!.activeTurn!,
+        phase: 'streaming',
+        assistantText: '',
+        turnMetrics: undefined,
+        startedAt: Date.now() - 1500
+      }
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const fold = document.querySelector<HTMLDetailsElement>('[data-ice-session-usage-bar] details')!;
+    expect(fold.open).toBe(false);
+    const live = fold.querySelector('[data-usage-fold-live]')?.textContent ?? '';
+    expect(live).toContain('生成中');
+    expect(live).toContain('已用时');
+  });
+
   it('renders stored messages when a history conversation is loaded', async () => {
     mocks.snapshot = {
       ...mocks.snapshot!,
@@ -164,6 +233,39 @@ describe('IcePanelWindow', () => {
     expect(document.body.textContent).toContain('之前的问题');
     expect(document.body.textContent).toContain('之前的回答');
     expect(document.querySelector('.panel-welcome')).toBeNull();
+  });
+
+  it('lets a new conversation or history switch interrupt a running turn', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      history: [
+        { id: 's1', title: '当前', updatedAt: 1000 },
+        { id: 's2', title: '之前', updatedAt: 2000 }
+      ],
+      activeTurn: {
+        ...mocks.snapshot!.activeTurn!,
+        phase: 'waiting',
+        assistantText: '',
+        statusText: '思考中…'
+      }
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const newButton = document.querySelector<HTMLButtonElement>('button[aria-label="开始新对话"]')!;
+    expect(newButton.disabled).toBe(false);
+    newButton.click();
+    await settle();
+    expect(mocks.sent.at(-1)).toEqual({ type: 'new_session' });
+
+    document.querySelector<HTMLButtonElement>('button[aria-label="历史对话"]')!.click();
+    await settle();
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>('.panel-history-item')).find(
+      (button) => button.textContent?.includes('之前')
+    )!;
+    expect(item.disabled).toBe(false);
+    item.click();
+    await settle();
+    expect(mocks.sent.at(-1)).toEqual({ type: 'select_session', sessionId: 's2' });
   });
 });
 

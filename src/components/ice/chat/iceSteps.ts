@@ -92,7 +92,7 @@ export function iceStepResultText(step: IceToolStep, max = 3600): string {
 }
 
 /** Inserts or replaces a step by id while preserving first-seen order. */
-export function mergeIceStep(steps: readonly IceToolStep[], next: IceToolStep, limit = 60): IceToolStep[] {
+export function mergeIceStep(steps: readonly IceToolStep[], next: IceToolStep, limit = 200): IceToolStep[] {
   if (!next || typeof next !== 'object') return [...steps];
   const normalized: IceToolStep = {
     id: String(next.id || next.name || 'step'),
@@ -220,6 +220,17 @@ export function iceStepDoneLabel(step: IceToolStep): string {
   if (step.name === 'files.list' || step.name === 'files.stat') return '查看文件';
   const handled = ['files.', 'library.', 'notes.', 'wrongs.', 'exam.', 'courses.', 'review.', 'plan.', 'study.'].some((prefix) => step.name.startsWith(prefix));
   return handled ? iceStepAction(step).replace(/^正在/, '') : (step.title || step.name);
+}
+
+/** One-line running activity for the summary/now row; never repeats a progress label twice. */
+export function iceStepActivity(step: Pick<IceToolStep, 'name' | 'title' | 'args' | 'progress'>): string {
+  const action = iceStepAction(step);
+  const progress = step.progress;
+  const ratio = progress && typeof progress.current === 'number' && typeof progress.total === 'number' && progress.total > 0
+    ? `${Math.min(progress.current, progress.total)}/${progress.total}`
+    : '';
+  if (!ratio || action.includes(ratio)) return action;
+  return action ? `${action} · ${ratio}` : ratio;
 }
 
 export function iceStepProgressText(step: Pick<IceToolStep, 'progress'>): string {

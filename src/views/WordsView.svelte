@@ -43,6 +43,7 @@
   let masteryFilter = $state<'all' | 'memorized' | 'unmemorized'>('all');
   let busyWord = $state<string | null>(null);
   let actionError = $state('');
+  let loadError = $state('');
   let expandedWords = $state<Set<string>>(new Set());
 
   // Undo toast for removed word
@@ -52,8 +53,20 @@
   const EXAM_ORDER: ExamTag[] = ['zk', 'gk', 'cet4', 'cet6', 'ky', 'toefl', 'ielts', 'gre'];
 
   async function refresh() {
-    words = await listSavedWords();
-    loading = false;
+    try {
+      words = await listSavedWords();
+      loadError = '';
+    } catch (err) {
+      loadError = err instanceof Error && err.message ? err.message : '读取词本失败，请重试。';
+    } finally {
+      loading = false;
+    }
+  }
+
+  function retryLoad() {
+    loading = true;
+    loadError = '';
+    void refresh();
   }
 
   $effect(() => {
@@ -165,7 +178,7 @@
         // Keep the optimistic local state if the list refresh fails.
       }
     } catch (err) {
-      actionError = err instanceof Error && err.message ? err.message : '更新已背诵状态失败，请重试。';
+      actionError = err instanceof Error && err.message ? err.message : '更新背诵状态失败，请重试。';
     } finally {
       busyWord = null;
     }
@@ -246,12 +259,12 @@
 <div class="page">
   <header class="page-head" data-tour="words-head">
     <div>
-      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已背诵 {memorizedCount}</small>{/if}</h1>
+      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已加入背诵 {memorizedCount}</small>{/if}</h1>
       <p class="page-subtitle">
         {#if words.length > 0}
-          已收藏的单词在阅读所有文章时都会自动标出点缀色下划线；标记「已背诵」后会同步到所有词书。
+          已收藏的单词会在网页阅读与部分 HTML 文章中自动标出点缀色下划线（PDF 暂不支持）；标记「已加入背诵」后会同步到所有词书。
         {:else}
-          收藏的生词会带着出处原句留在这里，并在后续阅读中提醒你。
+          收藏的生词会带着出处原句留在这里，并在后续的网页与 HTML 文章阅读中提醒你。
         {/if}
       </p>
     </div>
@@ -293,7 +306,7 @@
               aria-pressed={masteryFilter === 'memorized'}
               onclick={() => (masteryFilter = 'memorized')}
             >
-              已背诵 <span class="chip-count">{memorizedCount}</span>
+              已加入背诵 <span class="chip-count">{memorizedCount}</span>
             </button>
             <button
               type="button"
@@ -302,7 +315,7 @@
               aria-pressed={masteryFilter === 'unmemorized'}
               onclick={() => (masteryFilter = 'unmemorized')}
             >
-              未背诵 <span class="chip-count">{unmemorizedCount}</span>
+              未加入背诵 <span class="chip-count">{unmemorizedCount}</span>
             </button>
           </div>
         </div>
@@ -349,6 +362,12 @@
 
   {#if loading}
     <p class="empty-hint">正在加载词本…</p>
+  {:else if loadError}
+    <div class="empty-state tile-card" role="alert">
+      <p class="empty-title">读取词本失败</p>
+      <p class="empty-desc">{loadError}</p>
+      <button type="button" class="btn btn-sm" onclick={retryLoad}>重试</button>
+    </div>
   {:else if words.length === 0}
     <div class="empty-state tile-card">
       <p class="empty-title">还没有收藏任何单词</p>
@@ -439,13 +458,13 @@
                 class:is-memorized={memorized}
                 aria-pressed={memorized}
                 aria-busy={busyWord === item.word}
-                aria-label={memorized ? `将 ${item.entry.word} 标记为未背诵` : `将 ${item.entry.word} 标记为已背诵`}
-                title={memorized ? '点击取消已背诵' : '点击标记为已背诵'}
+                aria-label={memorized ? `将 ${item.entry.word} 移出背诵` : `将 ${item.entry.word} 加入背诵`}
+                title={memorized ? '点击移出背诵' : '点击加入背诵'}
                 disabled={busyWord !== null}
                 onclick={() => void toggleMemorized(item)}
               >
                 <Icon name={memorized ? 'check' : 'bookmark'} size={14} />
-                <span>{memorized ? '已背诵' : '未背诵'}</span>
+                <span>{memorized ? '已加入背诵' : '未加入背诵'}</span>
               </button>
               <button
                 type="button"

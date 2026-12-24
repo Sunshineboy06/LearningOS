@@ -668,7 +668,7 @@
     const mode = nextDetail.activeTask?.mode ?? nextDetail.session.mode;
     const material = nextDetail.material;
     if (!material || !material.blocks.some((block) => block.text.trim())) {
-      coachNotice = '请先选素材：从「英语读」选一篇文章，或粘贴一段文本，再让我读。';
+      coachNotice = '请先选素材：从「英语阅读文章」选一篇文章，或粘贴一段文本，再让我读。';
       return;
     }
     stopAllPlayback(false);
@@ -889,7 +889,7 @@
   async function pickClarify(option: string) {
     if (sending) return;
     const clean = option.trim();
-    if (/英语读|选一篇文章|从英语读选一篇/.test(clean) && !/已选/.test(clean)) {
+    if (/英语读|英语阅读|选一篇文章|从英语阅读选一篇/.test(clean) && !/已选/.test(clean)) {
       openMaterialDialog('articles');
       return;
     }
@@ -1223,7 +1223,7 @@
         .filter((article) => article.role === 'english-reading' && article.readability === 'ok')
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     } catch (error) {
-      pickerError = errorText(error, '读取英语读文章失败，请重试。');
+      pickerError = errorText(error, '读取英语阅读文章失败，请重试。');
     } finally {
       pickerLoading = false;
     }
@@ -1778,7 +1778,7 @@
       material.sourceType === 'generated'
         ? '生成'
         : material.sourceType === 'reading'
-          ? '英语读'
+          ? '英语阅读'
           : material.sourceType === 'attempt'
             ? '练习产物'
             : '粘贴';
@@ -1831,6 +1831,9 @@
             </div>
             <div class="coach-nav-buttons" data-tour="english-nav">
               <Guide id="englishWorkspace" />
+              <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english">
+                <Icon name="library" size={14} />英语阅读
+              </a>
               <button type="button" class="btn btn-sm" onclick={() => void goHome()}>← 主页</button>
               <button
                 type="button"
@@ -2087,10 +2090,10 @@
 
           {#if !detail.material && workMode !== 'expressions'}
             <div class="empty-material-cta">
-              <p>还没有素材：可以直接对 Coach 说主题让它生成，也可以选一篇英语读文章或粘贴文本。</p>
+              <p>还没有素材：可以直接对 Coach 说主题让它生成，也可以选一篇英语阅读文章或粘贴文本。</p>
               <div class="empty-material-actions">
                 <button type="button" class="btn btn-sm btn-primary" onclick={() => openMaterialDialog('articles')}>
-                  <Icon name="library" size={14} />从英语读选文
+                  <Icon name="library" size={14} />从英语阅读文章选文
                 </button>
                 <button type="button" class="btn btn-sm" onclick={() => openMaterialDialog('paste')}>
                   <Icon name="note" size={14} />粘贴文本
@@ -2242,7 +2245,7 @@
           pickerError = '';
           void loadPickerArticles();
         }}
-      >英语读选文</button>
+      >英语阅读文章</button>
       <button
         type="button"
         role="tab"
@@ -2297,10 +2300,10 @@
         <p class="alert alert-error" role="alert">{pickerError}</p>
       {/if}
       {#if pickerLoading}
-        <p class="v-hint" role="status">正在读取英语读文章…</p>
+        <p class="v-hint" role="status">正在读取英语阅读文章…</p>
       {:else if pickerArticles.length === 0}
         <p class="v-empty">
-          <strong>还没有英语读文章</strong>
+          <strong>还没有英语阅读文章</strong>
           先去书架导入或标记一篇英文文章，或者粘贴一段文本、让 Coach 生成一段。
         </p>
         <div class="modal-footer">
@@ -2322,7 +2325,7 @@
                 onclick={() => void selectPickerArticle(article)}
               >
                 <span class="picker-title">{article.title || '未命名文章'}</span>
-                <span class="picker-meta">{article.wordCount ? `${article.wordCount} 词` : '英语读'}</span>
+                <span class="picker-meta">{article.wordCount ? `${article.wordCount} 词` : '英语阅读'}</span>
                 <span class="picker-action">{pickerBusyId === article.id ? '正在添加…' : '用作素材'}</span>
               </button>
             </li>

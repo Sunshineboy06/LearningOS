@@ -882,6 +882,20 @@
   });
 
   $effect(() => {
+    if (typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('../../../lib/ice/background').then(({ startIceBackgroundRunner }) => {
+      if (cancelled) return;
+      stop = startIceBackgroundRunner();
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  });
+
+  $effect(() => {
     return () => {
       setIceWorking(false);
       authCleanup?.();

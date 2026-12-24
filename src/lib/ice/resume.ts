@@ -6,11 +6,15 @@ import type { IceToolStep } from '../types';
 import { capability } from './manifest';
 
 const KEY_PREFIX = `${internalPrefix}ice-resume:`;
-export const ICE_RESUME_TTL_MS = 60 * 60 * 1000;
-const MAX_ROUNDS = 24;
-const MAX_NOTES = 12;
-const MAX_ROUND_CHARS = 60_000;
-const MAX_STORED_CHARS = 180_000;
+const INDEX_KEY = `${internalPrefix}ice-resume-index`;
+export const ICE_RESUME_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_ROUNDS = 48;
+const MAX_NOTES = 24;
+const MAX_ROUND_CHARS = 80_000;
+const MAX_STORED_CHARS = 360_000;
+const MAX_DRAFT_CHARS = 120_000;
+const MAX_DRAFT_STEPS = 80;
+const MAX_INDEX_ENTRIES = 30;
 const PREVIEW_CHARS = 800;
 const MIN_BUDGET_TOKENS = 3000;
 const MAX_BUDGET_TOKENS = 24_000;
@@ -24,6 +28,23 @@ export interface IceResumeRound {
   durationMs?: number;
 }
 
+export interface IceResumeDraftStep {
+  name: string;
+  title: string;
+  status: IceToolStep['status'];
+  durationMs?: number;
+}
+
+/** Partial answer and progress captured while a turn is still streaming. */
+export interface IceResumeDraft {
+  text: string;
+  status: 'cancelled' | 'failed';
+  updatedAt: number;
+  contextTokens?: number;
+  contextWindow?: number;
+  steps?: IceResumeDraftStep[];
+}
+
 export interface IceResumeCheckpoint {
   v: 1;
   sessionId: string;
@@ -32,6 +53,7 @@ export interface IceResumeCheckpoint {
   createdAt: number;
   rounds: IceResumeRound[];
   notes: string[];
+  draft?: IceResumeDraft;
 }
 
 export interface IceResumeBundle {
@@ -42,6 +64,53 @@ export interface IceResumeBundle {
 
 function resumeKey(sessionId: string): string {
   return `${KEY_PREFIX}${sessionId}`;
+}
+
+interface IceResumeIndexEntry {
+  sessionId: string;
+  turnId: string;
+  task: string;
+  createdAt: number;
+}
+
+async function readResumeIndex(): Promise<IceResumeIndexEntry[]> {
+  try {
+    const row = await db.metadata.get(INDEX_KEY);
+    if (!row?.value) return [];
+    const parsed = JSON.parse(row.value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): IceResumeIndexEntry[] => {
+      const rec = asRecord(item);
+      if (!rec || typeof rec.sessionId !== 'string' || typeof rec.turnId !== 'string'
+        || typeof rec.task !== 'string' || typeof rec.createdAt !== 'number') return [];
+      return [{ sessionId: rec.sessionId, turnId: rec.turnId, task: rec.task, createdAt: rec.createdAt }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function writeResumeIndex(entries: IceResumeIndexEntry[]): Promise<void> {
+  try {
+    if (!entries.length) {
+      await db.metadata.delete(INDEX_KEY);
+      return;
+    }
+    await db.metadata.put({ key: INDEX_KEY, value: JSON.stringify(entries.slice(0, MAX_INDEX_ENTRIES)) });
+  } catch {
+    // The index is an accelerator for cross-session recovery; failures must not break saving.
+  }
+}
+
+async function indexResume(entry: IceResumeIndexEntry): Promise<void> {
+  const next = [entry, ...(await readResumeIndex()).filter((item) => item.sessionId !== entry.sessionId)];
+  await writeResumeIndex(next);
+}
+
+async function unindexResume(sessionId: string): Promise<void> {
+  const entries = await readResumeIndex();
+  const next = entries.filter((item) => item.sessionId !== sessionId);
+  if (next.length !== entries.length) await writeResumeIndex(next);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -106,6 +175,44 @@ function pushNote(notes: string[], note: string): void {
   if (note && !notes.includes(note)) notes.push(note);
 }
 
+function sanitizeDraft(value: unknown): IceResumeDraft | undefined {
+  const raw = asRecord(value);
+  if (!raw || typeof raw.text !== 'string' || typeof raw.updatedAt !== 'number') return undefined;
+  const status = raw.status === 'cancelled' ? 'cancelled' : raw.status === 'failed' ? 'failed' : undefined;
+  if (!status) return undefined;
+  const steps = Array.isArray(raw.steps)
+    ? raw.steps.flatMap((item): IceResumeDraftStep[] => {
+        const step = asRecord(item);
+        if (!step || typeof step.name !== 'string' || typeof step.title !== 'string') return [];
+        const stepStatus = step.status;
+        if (stepStatus !== 'running' && stepStatus !== 'done' && stepStatus !== 'error' && stepStatus !== 'cancelled') {
+          return [];
+        }
+        return [{
+          name: step.name,
+          title: step.title,
+          status: stepStatus,
+          ...(typeof step.durationMs === 'number' && Number.isFinite(step.durationMs)
+            ? { durationMs: step.durationMs }
+            : {})
+        }];
+      }).slice(-MAX_DRAFT_STEPS)
+    : [];
+  const draft: IceResumeDraft = {
+    text: raw.text.slice(0, MAX_DRAFT_CHARS),
+    status,
+    updatedAt: raw.updatedAt,
+    ...(typeof raw.contextTokens === 'number' && Number.isFinite(raw.contextTokens)
+      ? { contextTokens: raw.contextTokens }
+      : {}),
+    ...(typeof raw.contextWindow === 'number' && Number.isFinite(raw.contextWindow)
+      ? { contextWindow: raw.contextWindow }
+      : {}),
+    ...(steps.length ? { steps } : {})
+  };
+  return draft;
+}
+
 /** Keeps a local-only record of completed steps so a stopped turn can be continued after the next message. */
 export async function saveIceResume(input: {
   sessionId: string;
@@ -113,11 +220,13 @@ export async function saveIceResume(input: {
   task: string;
   steps: readonly IceToolStep[];
   previous?: IceResumeCheckpoint;
+  draft?: IceResumeDraft;
   now?: number;
 }): Promise<void> {
   const rounds: IceResumeRound[] = [];
   const notes: string[] = [];
-  if (input.previous?.sessionId === input.sessionId) {
+  const sameTurn = input.previous?.sessionId === input.sessionId && input.previous.turnId === input.turnId;
+  if (input.previous) {
     for (const round of input.previous.rounds ?? []) {
       if (round && typeof round.name === 'string' && typeof round.resultText === 'string') pushRound(rounds, round);
     }
@@ -147,7 +256,12 @@ export async function saveIceResume(input: {
     rounds.shift();
   }
   const trimmedNotes = notes.slice(-MAX_NOTES);
-  if (!rounds.length && !trimmedNotes.length) return;
+  const draft = input.draft
+    ? sanitizeDraft(input.draft)
+    : sameTurn && input.previous?.draft
+      ? sanitizeDraft(input.previous.draft)
+      : undefined;
+  if (!rounds.length && !trimmedNotes.length && !draft?.text.trim() && !draft?.steps?.length) return;
   const checkpoint: IceResumeCheckpoint = {
     v: 1,
     sessionId: input.sessionId,
@@ -155,9 +269,16 @@ export async function saveIceResume(input: {
     task: input.task.slice(0, 4000),
     createdAt: input.now ?? Date.now(),
     rounds,
-    notes: trimmedNotes
+    notes: trimmedNotes,
+    ...(draft ? { draft } : {})
   };
   await db.metadata.put({ key: resumeKey(input.sessionId), value: JSON.stringify(checkpoint) });
+  await indexResume({
+    sessionId: input.sessionId,
+    turnId: input.turnId,
+    task: checkpoint.task.slice(0, 160),
+    createdAt: checkpoint.createdAt
+  });
 }
 
 export async function readIceResume(sessionId: string, now = Date.now()): Promise<IceResumeCheckpoint | undefined> {
@@ -172,9 +293,14 @@ export async function readIceResume(sessionId: string, now = Date.now()): Promis
     const fresh = valid && now - parsed!.createdAt! <= ICE_RESUME_TTL_MS && parsed!.createdAt! <= now + 60_000;
     if (!fresh) {
       await db.metadata.delete(key);
+      await unindexResume(sessionId);
       return undefined;
     }
-    return parsed as IceResumeCheckpoint;
+    const draft = sanitizeDraft(parsed!.draft);
+    const checkpoint = parsed as IceResumeCheckpoint;
+    if (draft) checkpoint.draft = draft;
+    else delete checkpoint.draft;
+    return checkpoint;
   } catch {
     return undefined;
   }
@@ -182,6 +308,23 @@ export async function readIceResume(sessionId: string, now = Date.now()): Promis
 
 export async function clearIceResumeInTx(sessionId: string): Promise<void> {
   await db.metadata.delete(resumeKey(sessionId));
+  await unindexResume(sessionId);
+}
+
+/** All still-fresh interrupted Ice tasks, newest first, for cross-session recovery. */
+export async function listIceResumes(now = Date.now()): Promise<IceResumeCheckpoint[]> {
+  const entries = await readResumeIndex();
+  const checkpoints: IceResumeCheckpoint[] = [];
+  for (const entry of entries) {
+    const checkpoint = await readIceResume(entry.sessionId, now);
+    if (checkpoint) checkpoints.push(checkpoint);
+  }
+  return checkpoints.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function readLatestIceResume(now = Date.now(), excludeSessionId?: string): Promise<IceResumeCheckpoint | undefined> {
+  const checkpoints = await listIceResumes(now);
+  return checkpoints.find((checkpoint) => checkpoint.sessionId !== excludeSessionId);
 }
 
 function messageTokens(messages: AiMessage[]): number {
@@ -196,12 +339,13 @@ function messageTokens(messages: AiMessage[]): number {
 
 export function buildIceResume(
   checkpoint: IceResumeCheckpoint,
-  opts: { contextWindow: number; includeTaskPrefix?: boolean }
+  opts: { contextWindow: number; includeTaskPrefix?: boolean; fromOtherSession?: boolean }
 ): IceResumeBundle | undefined {
   const rounds = (checkpoint.rounds ?? []).filter((round) =>
     round && typeof round.name === 'string' && typeof round.resultText === 'string' && asRecord(round.args));
   const notes = (checkpoint.notes ?? []).filter((note) => typeof note === 'string' && note.trim());
-  if (!rounds.length && !notes.length) return undefined;
+  const draftText = typeof checkpoint.draft?.text === 'string' ? checkpoint.draft.text.trim() : '';
+  if (!rounds.length && !notes.length && !draftText) return undefined;
   const budget = Math.max(MIN_BUDGET_TOKENS, Math.min(MAX_BUDGET_TOKENS, Math.floor(Math.max(8000, opts.contextWindow) * 0.2)));
   const items = rounds.map((round) => ({ round, content: round.resultText }));
   const buildMessages = (): AiMessage[] => {
@@ -242,6 +386,14 @@ export function buildIceResume(
   const parts: string[] = [];
   if (omitted > 0) parts.push(`（更早的 ${omitted} 条读取步骤因长度限制已省略。）`);
   if (notes.length) parts.push(`上一轮被中断前已完成或尝试过的其他步骤：\n${notes.slice(-8).map((note) => `- ${note}`).join('\n')}`);
-  parts.push('[宿主提示] 本轮附带同一任务上一轮被中断前的执行记录（只读工具结果见上文，其他步骤见上方列表）。若与本次输入相关，请直接复用，不要重复读取相同资料，也不要重复已经成功的写入步骤；如需继续写入，请先核对文件当前状态。');
+  if (draftText) {
+    parts.push('上一轮在中断前已经生成了一部分回答，并保留在对话历史中（见上一条助手消息）。请在这部分内容的基础上继续完成剩余部分，不要重复已经输出的开头，也不要重复已经成功的操作。');
+  }
+  if (rounds.length || notes.length) {
+    const source = opts.fromOtherSession ? '另一个会话中未完成任务的' : '同一任务上一轮被中断前的';
+    parts.push(`[宿主提示] 本轮附带${source}执行记录（只读工具结果见上文，其他步骤见上方列表）。若与本次输入相关，请直接复用，不要重复读取相同资料，也不要重复已经成功的写入步骤；如需继续写入，请先核对文件当前状态。`);
+  } else if (draftText) {
+    parts.push('[宿主提示] 上一轮在生成回答时被中断，没有可复用的工具执行记录；请从已保留的部分回答继续完成。');
+  }
   return { messages, note: parts.join('\n\n'), tokens };
 }

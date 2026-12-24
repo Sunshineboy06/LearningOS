@@ -2,7 +2,6 @@
   import { tick } from 'svelte';
   import Icon from '../Icon.svelte';
   import { formatRelativeTime } from '../format';
-  import MemoryToggle from './MemoryToggle.svelte';
   import {
     CATEGORY_LABELS,
     EVENT_KIND_LABELS,
@@ -30,11 +29,9 @@
     api: MemoryCenterApi;
     memoryState: IceMemoryState;
     spaces: StudySpace[];
-    enabled: boolean;
     mode: 'footprints' | 'space';
     fixedSpaceId?: string;
     download?: DownloadText;
-    onToggleEnabled: () => void;
     onRefresh: () => Promise<void>;
     onChanged?: () => void;
   }
@@ -43,11 +40,9 @@
     api,
     memoryState,
     spaces,
-    enabled,
     mode,
     fixedSpaceId,
     download = defaultDownload,
-    onToggleEnabled,
     onRefresh,
     onChanged
   }: Props = $props();
@@ -386,17 +381,6 @@
 </script>
 
 <div class="data-panel">
-  <section class="auto-card tile-card" aria-label="自动记忆与整理">
-    <div class="auto-text">
-      <strong>自动记忆与整理</strong>
-      <p>
-        与顶部总开关联动：开启时记录学习行为与对话事件并自动整理候选；关闭后不再记录、不自动也不手动整理。
-        已有数据仍可查看、导出和清除。
-      </p>
-    </div>
-    <MemoryToggle checked={enabled} label="自动记忆与整理" onchange={onToggleEnabled} />
-  </section>
-
   {#if notice}
     <p class="notice" role="status">
       <span>{notice}</span>
@@ -639,18 +623,6 @@
 <style>
   .data-panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
-  .auto-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    padding: 14px 16px;
-  }
-  .auto-text { flex: 1 1 240px; min-width: 0; }
-  .auto-text strong { font-size: 14px; color: var(--ink); }
-  .auto-text p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
-
   .notice, .alert {
     display: flex;
     align-items: center;
@@ -750,7 +722,7 @@
   }
 
   @media (max-width: 480px) {
-    .filters-card, .auto-card { padding: 12px; }
+    .filters-card { padding: 12px; }
     .filter-field, .filter-field.grow { flex: 1 1 100%; }
     .filter-field :global(select.v-input), .filter-field select.v-input { width: 100%; }
     .actions { width: 100%; }

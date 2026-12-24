@@ -413,7 +413,7 @@
     {#each messages as msg (msg.id)}
       <article class="sub-msg" class:is-user={msg.role === 'user'} class:is-assistant={msg.role === 'assistant'}>
         <div class="sub-meta">
-          <span class="sub-role">{msg.role === 'user' ? '你' : '伴读助手'}</span>
+          <span class="sub-role">{msg.role === 'user' ? '你' : 'Ice'}</span>
           {#if msg.role === 'assistant' && msg.model}
             <span class="sub-model">{msg.model}</span>
           {/if}
@@ -475,7 +475,7 @@
       {/if}
       <article class="sub-msg is-assistant is-streaming">
         <div class="sub-meta">
-          <span class="sub-role">伴读助手</span>
+          <span class="sub-role">Ice</span>
           <span class="sub-stream-badge">生成中…</span>
         </div>
         <div class="sub-bubble assistant-bubble">

@@ -89,10 +89,10 @@ describe('ExamPrepView new-user exam prep', () => {
     expect(body()).toContain('导入往年卷');
     expect(body()).not.toContain('开始诊断测试');
     expect(document.querySelector('.stages')).toBeNull();
-    // No AI configured: companion collapsed by default, manual 问 AI entry remains.
+    // No AI configured: companion collapsed by default, manual Ice entry remains.
     expect(document.querySelector('.companion')).toBeNull();
-    expect(hasButton('问 AI')).toBe(true);
-    button('问 AI').click();
+    expect(hasButton('问 Ice')).toBe(true);
+    button('问 Ice').click();
     flushSync();
     await wait(() => expect(document.querySelector('.companion')).not.toBeNull());
     expect(document.querySelector('.companion')?.textContent).toContain('Ice');
@@ -106,7 +106,7 @@ describe('ExamPrepView new-user exam prep', () => {
     expect(sendButton?.disabled).toBe(true);
     setInput(companionInput!, '这道题怎么复习？');
     expect(sendButton?.disabled).toBe(false);
-    button('收起 AI').click();
+    button('收起 Ice').click();
     flushSync();
     await wait(() => expect(document.querySelector('.companion')).toBeNull());
 

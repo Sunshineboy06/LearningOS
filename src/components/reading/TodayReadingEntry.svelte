@@ -10,6 +10,7 @@
     onOpenBrowser?: (item: BookshelfItem) => void | Promise<void>;
     client?: Pick<BookshelfClient, 'getDaily' | 'refresh'>;
     autoCheck?: boolean;
+    primaryTaken?: boolean;
   }
 
   let {
@@ -17,7 +18,8 @@
     onOpenArticle,
     onOpenBrowser,
     client = realBookshelfClient,
-    autoCheck = true
+    autoCheck = true,
+    primaryTaken = false
   }: Props = $props();
 
   let daily = $state<BookshelfDaily | null>(null);
@@ -97,7 +99,7 @@
             每日推送已开启，今天还没有推送内容。
           {/if}
         {:else}
-          每日推送未开启；也可以在阅读空间整理书籍、PDF 与文章，英语精读材料仍在英语板块。
+          每日推送未开启；开启后每天首次进入阅读时抓取一次。也可以在阅读整理书籍、PDF 与文章，英语阅读材料在阅读的「英语资料」文件夹里。
         {/if}
       </p>
       {#if browserError}
@@ -122,38 +124,51 @@
           确认过期推送（{expiredReadCount}）
         </button>
       {/if}
-      {#if firstItem}
-        <button
-          type="button"
-          class="btn btn-sm tr-start"
-          onclick={() => void openFirstInBrowser()}
-        >
-          <Icon name="external" size={13} />浏览器打开
-        </button>
-        {#if onOpenArticle}
+      {#if enabled}
+        {#if firstItem}
           <button
             type="button"
-            class="btn btn-sm tr-reader"
-            onclick={() => onOpenArticle?.(firstItem!.articleId)}
+            class="btn btn-sm tr-start"
+            class:btn-primary={!primaryTaken}
+            onclick={() => void openFirstInBrowser()}
           >
-            <Icon name="eye" size={13} />精读
+            <Icon name="external" size={13} />浏览器打开
           </button>
+          {#if onOpenArticle}
+            <button
+              type="button"
+              class="btn btn-sm tr-reader"
+              onclick={() => onOpenArticle?.(firstItem!.articleId)}
+            >
+              <Icon name="eye" size={13} />精读
+            </button>
+          {/if}
         {/if}
+        <button
+          type="button"
+          class="btn btn-sm tr-open-daily"
+          onclick={() => onNavigate('/reading?tab=daily')}
+        >
+          今日推送
+        </button>
+      {:else if !loading && !loadError}
+        <button
+          type="button"
+          class="btn btn-sm tr-enable"
+          class:btn-primary={!primaryTaken}
+          onclick={() => onNavigate('/reading?tab=daily')}
+        >
+          去开启
+        </button>
+      {:else if loadError}
+        <button
+          type="button"
+          class="btn btn-sm tr-open-daily"
+          onclick={() => onNavigate('/reading?tab=daily')}
+        >
+          今日推送
+        </button>
       {/if}
-      <button
-        type="button"
-        class="btn btn-sm btn-primary tr-open-daily"
-        onclick={() => onNavigate('/reading?tab=daily')}
-      >
-        打开今日推送
-      </button>
-      <button
-        type="button"
-        class="btn btn-sm tr-open-reading"
-        onclick={() => onNavigate('/reading')}
-      >
-        阅读空间
-      </button>
     </div>
   </div>
 
@@ -165,7 +180,7 @@
     <button
       type="button"
       class="btn btn-sm tr-add-import"
-      onclick={() => onNavigate('/import')}
+      onclick={() => onNavigate('/reading?tab=import')}
     >
       <Icon name="upload" size={14} />添加资料 / 导入
     </button>

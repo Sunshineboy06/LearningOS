@@ -15,5 +15,5 @@
 </script>
 
 <div data-tour="footprints-memory">
-  <MemoryCenter api={memoryCenterApi} mode="footprints" {spaceId} {focusId} heading="记忆中心" />
+  <MemoryCenter api={memoryCenterApi} mode="footprints" {spaceId} {focusId} heading={null} />
 </div>

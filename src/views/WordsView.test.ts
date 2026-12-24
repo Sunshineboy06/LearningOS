@@ -172,20 +172,20 @@ describe('WordsView memorized state', () => {
     await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(3));
 
     // Undefined memorized is treated as not memorized.
-    expect(text()).toContain('3 词 · 已背诵 1');
-    expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未背诵');
-    expect(card('brisk').querySelector('.memorized-btn')?.textContent).toContain('已背诵');
-    expect(card('calm').querySelector('.memorized-btn')?.textContent).toContain('未背诵');
+    expect(text()).toContain('3 词 · 已加入背诵 1');
+    expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未加入背诵');
+    expect(card('brisk').querySelector('.memorized-btn')?.textContent).toContain('已加入背诵');
+    expect(card('calm').querySelector('.memorized-btn')?.textContent).toContain('未加入背诵');
     expect(card('brisk').querySelector('.memorized-btn')?.getAttribute('aria-pressed')).toBe('true');
     expect(card('abandon').querySelector('.memorized-btn')?.getAttribute('aria-pressed')).toBe('false');
 
     const masteryGroup = document.querySelector('[aria-label="按背诵状态筛选"]')!;
-    click(button(masteryGroup, '已背诵'));
+    click(button(masteryGroup, '已加入背诵'));
     expect(document.querySelectorAll('.word-card')).toHaveLength(1);
     expect(text()).toContain('brisk');
     expect(text()).not.toContain('abandon');
 
-    click(button(masteryGroup, '未背诵'));
+    click(button(masteryGroup, '未加入背诵'));
     expect(document.querySelectorAll('.word-card')).toHaveLength(2);
     expect(text()).toContain('abandon');
     expect(text()).toContain('calm');
@@ -195,25 +195,25 @@ describe('WordsView memorized state', () => {
     expect(document.querySelectorAll('.word-card')).toHaveLength(3);
 
     // Mark an unmemorized word as memorized.
-    click(button(card('abandon'), '未背诵'));
+    click(button(card('abandon'), '未加入背诵'));
     await vi.waitFor(() =>
       expect(mocks.setWordMemorized).toHaveBeenCalledWith('abandon', true)
     );
     await vi.waitFor(() =>
-      expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('已背诵')
+      expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('已加入背诵')
     );
-    await vi.waitFor(() => expect(text()).toContain('3 词 · 已背诵 2'));
+    await vi.waitFor(() => expect(text()).toContain('3 词 · 已加入背诵 2'));
     expect(card('abandon').querySelector('.memorized-btn')?.getAttribute('aria-pressed')).toBe('true');
 
     // Cancel the memorized flag globally; the list and count follow.
-    click(button(card('brisk'), '已背诵'));
+    click(button(card('brisk'), '已加入背诵'));
     await vi.waitFor(() =>
       expect(mocks.setWordMemorized).toHaveBeenCalledWith('brisk', false)
     );
     await vi.waitFor(() =>
-      expect(card('brisk').querySelector('.memorized-btn')?.textContent).toContain('未背诵')
+      expect(card('brisk').querySelector('.memorized-btn')?.textContent).toContain('未加入背诵')
     );
-    await vi.waitFor(() => expect(text()).toContain('3 词 · 已背诵 1'));
+    await vi.waitFor(() => expect(text()).toContain('3 词 · 已加入背诵 1'));
 
     // Search and tag filters still work alongside the memorized filter.
     const search = document.querySelector<HTMLInputElement>('#word-search')!;
@@ -232,15 +232,28 @@ describe('WordsView memorized state', () => {
     expect(text()).toContain('brisk');
   });
 
+  it('shows a retryable error state when loading the word list fails', async () => {
+    mocks.listSavedWords.mockRejectedValueOnce(new Error('本地数据暂时不可用'));
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('读取词本失败'));
+    expect(text()).toContain('本地数据暂时不可用');
+    expect(text()).not.toContain('词本里还没有单词');
+    expect(text()).not.toContain('还没有收藏任何单词');
+
+    click(button(document, '重试'));
+    await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(3));
+    expect(text()).not.toContain('读取词本失败');
+  });
+
   it('shows an error and keeps the previous state when setWordMemorized fails', async () => {
     mocks.setWordMemorized.mockRejectedValueOnce(new Error('写入失败，请重试。'));
     mountView();
     await vi.waitFor(() => expect(document.querySelectorAll('.word-card')).toHaveLength(3));
 
-    click(button(card('abandon'), '未背诵'));
+    click(button(card('abandon'), '未加入背诵'));
     await vi.waitFor(() => expect(text()).toContain('写入失败，请重试。'));
-    expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未背诵');
-    expect(text()).toContain('3 词 · 已背诵 1');
+    expect(card('abandon').querySelector('.memorized-btn')?.textContent).toContain('未加入背诵');
+    expect(text()).toContain('3 词 · 已加入背诵 1');
   });
 
   it('expands saved snapshots and hands a word with its sentence to Coach', async () => {

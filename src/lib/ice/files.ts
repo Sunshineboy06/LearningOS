@@ -2,10 +2,12 @@ import type { IceExecutionOptions, IceFileBackend, IceFileGrant, IceFileListItem
 import { effectResult, success } from './gateway';
 import { capability, fail } from './manifest';
 import {
+  deleteIceWorkspaceFile,
   iceWorkspaceBackend,
   isIceWorkspaceBinaryPath,
   normalizeIceWorkspacePath,
   readIceWorkspaceBinary,
+  readIceWorkspaceBinaryText,
   readIceWorkspaceFile,
   safeIceWorkspacePath,
   writeIceWorkspaceBinary
@@ -15,6 +17,7 @@ type Grant = IceFileGrant & { content: string; before: string | null; };
 type UndoRecord = {
   sessionId: string; path: string; afterPath?: string; before: string | null; after: string | null;
   kind: 'write' | 'move' | 'delete'; createdAt: number; expiresAt: number; direct: boolean;
+  binary?: { bytes: Uint8Array; mime: string } | null;
 };
 let undoSeq = 0;
 function rememberUndo(token: string, record: Omit<UndoRecord, 'createdAt' | 'expiresAt'>) {
@@ -23,6 +26,7 @@ function rememberUndo(token: string, record: Omit<UndoRecord, 'createdAt' | 'exp
 const grants = new Map<string, Grant>();
 const undoRecords = new Map<string, UndoRecord>();
 const sessionWrites = new Set<string>();
+const sessionDeletes = new Set<string>();
 let backend: IceFileBackend | undefined;
 const busy = new Set<string>();
 const pending = new Set<{ sessionId: string; }>();
@@ -93,11 +97,13 @@ export function setIceFileBackend(next?: IceFileBackend) {
   grants.clear();
   undoRecords.clear();
   sessionWrites.clear();
+  sessionDeletes.clear();
   audit.length = 0;
 }
 export function revokeIceFileSession(id: string) {
   for (const p of pending) if (p.sessionId === id) pending.delete(p);
   sessionWrites.delete(id);
+  sessionDeletes.delete(id);
   for (const store of [grants, undoRecords]) for (const [key, g] of store) if (g.sessionId === id) store.delete(key);
 }
 
@@ -210,7 +216,14 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
   if (name === 'files.read') {
     if (!pathArg || !allowedPath(pathArg)) return fail('denied', '文件名不允许');
     opts.onProgress?.({ label: `正在读取 ${pathArg}` });
-    const content = await fs.read(pathArg);
+    let content = await fs.read(pathArg);
+    if (content === null && !directoryMode && isIceWorkspaceBinaryPath(pathArg)) {
+      content = await readIceWorkspaceBinaryText(pathArg);
+      if (content === null) {
+        const listed = (await fs.list?.().catch(() => []))?.find((f) => f.path === pathArg);
+        if (listed) return fail('not_supported', '该文件是 PDF 等二进制文档，未能提取出文字（可能为扫描件或加密文件）');
+      }
+    }
     if (content === null) return fail('not_found', '工作区中没有这个文件');
     return success({ path: pathArg, ...readChunk(content, args) });
   }
@@ -225,8 +238,13 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
       opts.onProgress?.({ label: `正在读取 ${normalize(rawPath)}`, current: index, total: paths.length });
       const p = normalize(rawPath);
       if (!p || !allowedPath(p)) { results.push({ path: rawPath, ok: false, error: '文件名不允许' }); continue; }
-      const content = await fs.read(p).catch(() => null);
-      if (content === null) { results.push({ path: p, ok: false, error: '文件不存在' }); continue; }
+      let content = await fs.read(p).catch(() => null);
+      if (content === null && !directoryMode && isIceWorkspaceBinaryPath(p)) content = await readIceWorkspaceBinaryText(p);
+      if (content === null) {
+        const exists = Boolean((await fs.list?.().catch(() => []))?.find((f) => f.path === p));
+        results.push({ path: p, ok: false, error: exists ? '二进制文档未能提取文字' : '文件不存在' });
+        continue;
+      }
       results.push({ path: p, ok: true, ...readChunk(content, args) });
     }
     return success({ files: results });
@@ -235,12 +253,14 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
   if (name === 'files.stat') {
     if (!pathArg || !allowedPath(pathArg)) return fail('denied', '文件名不允许');
     const content = await fs.read(pathArg);
-    if (content === null) return fail('not_found', '工作区中没有这个文件');
     const listed = (await fs.list?.().catch(() => []))?.find((f) => f.path === pathArg);
+    if (content === null && !listed) return fail('not_found', '工作区中没有这个文件');
+    const binary = isIceWorkspaceBinaryPath(pathArg);
     return success({
-      path: pathArg, exists: true, chars: content.length, lines: lineStarts(content).length,
-      size: listed?.size ?? new TextEncoder().encode(content).byteLength,
-      updatedAt: listed?.updatedAt ?? 0, kind: isIceWorkspaceBinaryPath(pathArg) ? 'binary' : 'text'
+      path: pathArg, exists: true, chars: content?.length ?? 0, lines: content ? lineStarts(content).length : 0,
+      size: listed?.size ?? new TextEncoder().encode(content ?? '').byteLength,
+      updatedAt: listed?.updatedAt ?? 0, kind: binary ? 'binary' : 'text',
+      ...(content === null && binary ? { note: '二进制文档，可用 files.read 提取文字' } : {})
     });
   }
 
@@ -344,7 +364,17 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
         if (!reply.ok) return reply;
       }
       opts.signal?.throwIfAborted();
-      if (u.kind === 'move' && u.afterPath) {
+      if (u.binary) {
+        if (fs !== iceWorkspaceBackend) return fail('not_supported', '当前文件来源不支持撤销二进制文件');
+        if (u.kind === 'move' && u.afterPath) {
+          const moved = await readIceWorkspaceBinary(u.afterPath);
+          if (!moved) return fail('conflict', '文件已变化，无法撤销');
+          await writeIceWorkspaceBinary(u.path, moved.bytes, moved.mime);
+          await deleteIceWorkspaceFile(u.afterPath);
+        } else {
+          await writeIceWorkspaceBinary(u.path, u.binary.bytes, u.binary.mime);
+        }
+      } else if (u.kind === 'move' && u.afterPath) {
         const moved = await fs.read(u.afterPath).catch(() => null);
         if (moved === null || !await fs.compareAndWrite(u.path, u.before, moved)) return fail('conflict', '文件已变化，无法撤销');
         await fs.compareAndWrite(u.afterPath, moved, null);
@@ -407,12 +437,18 @@ async function directWriteTool(
   const entry = { sessionId, path: pathArg, action: name, at: Date.now(), ok: false };
   try {
     const before = await fs.read(pathArg).catch(() => null);
+    const binaryPath = !directoryMode && isIceWorkspaceBinaryPath(pathArg);
+    const listed = before === null ? (await fs.list?.().catch(() => []))?.find((f) => f.path === pathArg) : undefined;
+    const binary = binaryPath && Boolean(listed);
+    const exists = before !== null || Boolean(listed);
+    const binaryInfo = binary ? await readIceWorkspaceBinary(pathArg).catch(() => null) : null;
     if (name === 'files.write') {
       const content = typeof args.content === 'string' ? args.content : '';
       if (!content.trim() && args.mode !== 'overwrite') return fail('invalid_input', '请填写文件内容', ['content']);
       if (typeof args.content !== 'string') return fail('invalid_input', '请填写文件内容', ['content']);
+      if (binary) return fail('conflict', '同名文件是 PDF 等二进制文档，不能用文本写入覆盖；请换一个文件名（例如 .html/.md）或使用 files.export_pdf');
       const mode = a.mode === 'overwrite' || args.overwrite === true ? 'overwrite' : a.mode === 'append' ? 'append' : 'create';
-      if (mode === 'create' && before !== null) return fail('conflict', '文件已存在，请改用 append 追加或 overwrite 覆盖');
+      if (mode === 'create' && exists) return fail('conflict', '文件已存在，请改用 append 追加或 overwrite 覆盖');
       const next = mode === 'append' ? (before ?? '') + content : content;
       if (next.length > 1_000_000) return fail('invalid_input', '文件内容超过 100 万字上限，请分文件保存', ['content']);
       opts.onProgress?.({ label: `${mode === 'append' ? '正在追加写入' : '正在写入'} ${pathArg} · ${next.length} 字` });
@@ -430,7 +466,8 @@ async function directWriteTool(
       };
     }
     if (name === 'files.patch') {
-      if (before === null) return fail('not_found', '工作区中没有这个文件');
+      if (binary) return fail('invalid_input', 'PDF 等二进制文档不支持文本编辑；请重新生成源文件或导出新文件');
+      if (!exists || before === null) return fail('not_found', '工作区中没有这个文件');
       const editsInput = Array.isArray(args.edits) ? args.edits.slice(0, 50) : [];
       const lineMode = Number.isInteger(args.startLine) || Number.isInteger(args.endLine);
       const oldText = typeof args.oldText === 'string' ? args.oldText : '';
@@ -476,6 +513,9 @@ async function directWriteTool(
         next = args.replaceAll === true ? before.split(oldText).join(newText) : before.replace(oldText, newText);
         replaced = occurrences;
       }
+      if (next === before) {
+        return fail('invalid_input', '这次修改不会改变文件内容（新旧文本相同）；请提供实际要新增或替换的内容，不要重复提交相同修改');
+      }
       opts.onProgress?.({ label: `正在修改 ${pathArg} · ${next.length} 字` });
       const preview = diffSummary(before, next);
       const approved = await ensureSessionWrite(sessionId, opts, { operation: 'edit', path: pathArg, preview, summary: preview });
@@ -493,15 +533,29 @@ async function directWriteTool(
       };
     }
     if (name === 'files.move') {
-      if (before === null) return fail('not_found', '工作区中没有这个文件');
+      if (!exists) return fail('not_found', '工作区中没有这个文件');
       const destination = normalize(a.destination || '');
       if (!destination || !allowedPath(destination)) return fail('denied', '目标文件名不允许');
       if (destination === pathArg) return success({ path: pathArg, moved: false });
-      if (await fs.read(destination).catch(() => null) !== null) return fail('conflict', '目标文件已存在');
+      const destListed = (await fs.list?.().catch(() => []))?.find((f) => f.path === destination);
+      if (destListed || await fs.read(destination).catch(() => null) !== null) return fail('conflict', '目标文件已存在');
       opts.onProgress?.({ label: `正在移动 ${pathArg} → ${destination}` });
       const approved = await ensureSessionWrite(sessionId, opts, { operation: 'move', path: pathArg, destination });
       if (approved) return approved;
       opts.signal?.throwIfAborted();
+      if (binary) {
+        if (fs !== iceWorkspaceBackend || !binaryInfo) return fail('not_supported', '不支持移动这个二进制文件');
+        await writeIceWorkspaceBinary(destination, binaryInfo.bytes, binaryInfo.mime);
+        if (!await deleteIceWorkspaceFile(pathArg)) {
+          await deleteIceWorkspaceFile(destination).catch(() => undefined);
+          return fail('conflict', '原文件删除失败，已回滚');
+        }
+        const undoToken = crypto.randomUUID();
+        rememberUndo(undoToken, { sessionId, path: pathArg, afterPath: destination, before: null, after: null, binary: binaryInfo, kind: 'move', direct: true });
+        entry.ok = true;
+        return { ok: true, data: { path: destination, from: pathArg, moved: true, binary: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
+      }
+      if (before === null) return fail('not_found', '工作区中没有这个文件');
       if (!await fs.compareAndWrite(destination, null, before)) return fail('conflict', '目标文件写入失败');
       if (!await fs.compareAndWrite(pathArg, before, null)) {
         await fs.compareAndWrite(destination, before, null).catch(() => undefined);
@@ -513,16 +567,35 @@ async function directWriteTool(
       return { ok: true, data: { path: destination, from: pathArg, moved: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
     }
     if (name === 'files.delete') {
-      if (before === null) return fail('not_found', '工作区中没有这个文件');
+      if (!exists) return fail('not_found', '工作区中没有这个文件');
       opts.onProgress?.({ label: `正在删除 ${pathArg}` });
-      const reply = await effectResult({ type: 'request_authorization', target: 'files.delete', params: { path: pathArg, preview: before.slice(0, 300) }, stepLabel: '确认删除文件' }, opts);
-      if (!reply.ok) return reply;
+      if (!sessionDeletes.has(sessionId)) {
+        const preview = binary
+          ? `二进制文档 ${pathArg}（${binaryInfo?.bytes.byteLength ?? listed?.size ?? 0} 字节）`
+          : (before ?? '').slice(0, 300);
+        const reply = await effectResult({ type: 'request_authorization', target: 'files.delete', params: { path: pathArg, preview }, stepLabel: '确认删除文件' }, opts);
+        if (!reply.ok) return reply;
+        if ((reply.data as { scope?: string }).scope === 'session') sessionDeletes.add(sessionId);
+      }
       opts.signal?.throwIfAborted();
-      if (!await fs.compareAndWrite(pathArg, before, null)) return fail('conflict', '文件已变化，删除取消');
-      const undoToken = crypto.randomUUID();
-      if (fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, { sessionId, path: pathArg, before, after: null, kind: 'delete', direct: true });
+      let deleted = false;
+      if (binary) {
+        if (fs !== iceWorkspaceBackend) return fail('not_supported', '不支持删除这个二进制文件');
+        deleted = await deleteIceWorkspaceFile(pathArg);
+      } else {
+        deleted = await fs.compareAndWrite(pathArg, before, null);
+      }
+      if (!deleted) return fail('conflict', '文件已变化，删除取消');
+      const undoToken = binary && !binaryInfo ? undefined : crypto.randomUUID();
+      if (undoToken && fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, {
+        sessionId, path: pathArg, before: binary ? null : before, after: null, kind: 'delete', direct: true,
+        ...(binaryInfo ? { binary: binaryInfo } : {})
+      });
       entry.ok = true;
-      return { ok: true, data: { path: pathArg, deleted: true }, summary: `已删除 ${pathArg}`, undoToken };
+      return {
+        ok: true, data: { path: pathArg, deleted: true }, summary: `已删除 ${pathArg}`,
+        ...(undoToken ? { undoToken } : {})
+      };
     }
     return fail('not_supported', '当前没有这个文件操作');
   } catch (err) {

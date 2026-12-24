@@ -50,6 +50,7 @@ describe('Ice progress helpers', () => {
     expect(liveGenerationPhase({ sending: true, hasRunningStep: true })).toBe('tool');
     expect(liveGenerationPhase({ sending: true, hasSteps: true })).toBe('organizing');
     expect(liveGenerationPhase({ sending: true, streaming: true })).toBe('streaming');
+    expect(liveGenerationPhase({ sending: true, streaming: true, hasRunningStep: true })).toBe('tool');
     expect(liveGenerationPhase({ sending: true, done: true })).toBe('done');
     expect(liveGenerationPhase({ sending: true, error: true })).toBe('error');
     expect(liveGenerationPhase({ sending: true, cancelled: true })).toBe('cancelled');

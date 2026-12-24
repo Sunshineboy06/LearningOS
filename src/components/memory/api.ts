@@ -1,6 +1,8 @@
 import {
   aiConfigured,
+  analyzeLearnerMemories,
   analyzeSpaceMemories,
+  buildLearnerProfile,
   clearIceMemoryData,
   confirmIceMemory,
   confirmMemory,
@@ -13,6 +15,7 @@ import {
   isMemoryEnabled,
   listSpaces,
   onMemoryChanged,
+  organizeMemoriesWithAi,
   rejectIceMemoryCandidate,
   rejectMemory,
   resolveIceMemoryConflict,
@@ -45,6 +48,9 @@ export const memoryCenterApi: MemoryCenterApi = {
   deleteMemory: (id) => deleteMemory(id),
   rejectCandidate: (candidateId) => rejectIceMemoryCandidate(candidateId),
   analyzeSpaceMemories: (spaceId) => analyzeSpaceMemories(spaceId),
-  detectConflicts: (spaceId) => detectMemoryConflicts(spaceId),
+  analyzeLearnerMemories: (opts) => analyzeLearnerMemories(opts),
+  organizeMemoriesWithAi: (scope) => organizeMemoriesWithAi(scope),
+  buildLearnerProfile: (scope) => buildLearnerProfile(scope),
+  detectConflicts: (spaceId) => detectMemoryConflicts(spaceId, { includeGlobal: true }),
   aiConfigured: () => aiConfigured()
 };

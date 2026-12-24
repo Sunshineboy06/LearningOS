@@ -233,7 +233,8 @@
         ? upcoming.find(p => fresh.target === '/exam/' + encodeURIComponent(p.id)) : undefined;
       const next = chosenExam ?? upcoming[0];
       const exam = next ? {id:next.id, title:next.title, days:daysUntil(next.date,todayStr)!} : undefined;
-      const hasActivity = !!(lastLocation?.articleId || home.savedCount || home.dueCount || flashcardsDue || task ||
+      const hasLessonResume = /\/lessons\/|[?&]lesson=/.test(lastLocation?.route ?? '');
+      const hasActivity = !!(lastLocation?.articleId || hasLessonResume || home.savedCount || home.dueCount || flashcardsDue || task ||
         articles.some(a => a.progress > 0 || (!a.builtIn && a.kind !== 'sample')));
       starting = !hasActivity && !exam && !firstCourse;
       if (chosenExam && exam) greeting = exam.days ? '距离' + exam.title + '还有 ' + exam.days + ' 天。' : '今天是' + exam.title + '。';
@@ -301,23 +302,121 @@
     };
   });
 
-  type Action = { title:string; label:string; icon:IconName; open:()=>void; warm?:()=>void };
+  type TodayResume = NonNullable<TodayDigest['resume']>;
+
+  function safeDecode(value: string): string {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+
+  function resumeReadingId(resume: TodayResume | null): string | undefined {
+    if (!resume) return undefined;
+    if (resume.location.articleId) return resume.location.articleId;
+    const path = resume.location.route.replace(/^#/, '').split('?')[0];
+    const match = path.match(/^\/read\/([^/?#]+)/);
+    return match ? safeDecode(match[1]) : undefined;
+  }
+
+  // Canonical lesson route (including older `?lesson=` links) with its chat session restored.
+  function lessonResumeRoute(resume: TodayResume): string {
+    const raw = resume.location.route.replace(/^#/, '');
+    const queryIndex = raw.indexOf('?');
+    const path = queryIndex >= 0 ? raw.slice(0, queryIndex) : raw;
+    const params = new URLSearchParams(queryIndex >= 0 ? raw.slice(queryIndex + 1) : '');
+    const rawId = resume.lessonId ?? params.get('lesson') ?? path.match(/^\/lessons\/([^/?#]+)/)?.[1] ?? '';
+    const target = `/lessons/${encodeURIComponent(safeDecode(rawId))}`;
+    const query = new URLSearchParams();
+    if (params.get('mode') === 'sprint') query.set('mode', 'sprint');
+    if (resume.sessionId) query.set('chat', resume.sessionId);
+    const qs = query.toString();
+    return qs ? `${target}?${qs}` : target;
+  }
+
+  function readingResumeRoute(articleId: string, page: number | undefined, sessionId: string): string {
+    const query = new URLSearchParams();
+    if (page && page > 1) query.set('page', String(page));
+    query.set('tab', 'chat');
+    query.set('session', sessionId);
+    return `/read/${encodeURIComponent(articleId)}?${query.toString()}`;
+  }
+
+  const ACTION_LIMIT = 5;
+  const RANK = { lead: -1, exam: 0, course: 1, review: 2, reading: 3 } as const;
+  type Action = {
+    title: string;
+    label: string;
+    icon: IconName;
+    open: () => void;
+    warm?: () => void;
+    rank: number;
+    sprint?: boolean;
+    readingSlot?: boolean;
+  };
+
   let actions = $derived.by(() => {
     if (!data) return [];
     const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
     const result: Action[] = [];
     const course = data.firstCourse;
+    const resume = digest?.resume ?? null;
+    const read: Action | null = book && {
+      title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
+      label: '继续阅读',
+      icon: 'library',
+      rank: data.firstRead ? RANK.lead : RANK.reading,
+      readingSlot: true,
+      open: () => {
+        const resumeReadId = resumeReadingId(resume);
+        if (resume?.sessionId && resumeReadId === book.id) {
+          onNavigate(readingResumeRoute(book.id, readingPage, resume.sessionId));
+        } else {
+          onOpenArticle(book.id, readingPage);
+        }
+      },
+      warm: onPreloadReader
+    };
+
     if (course && (course.empty || !book)) result.push({
       title: course.name, label: course.empty ? '添加第一份资料' : '查看课程资料', icon: course.empty ? 'upload' : 'library',
+      rank: RANK.lead,
       open: () => onOpenSpace(course.id, 'materials'), warm: onPreloadSpaces });
-    if (exam && exam.days >= 0 && (data.firstExam || exam.days <= 14)) result.push({
-      title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
-      label: '继续备考', icon: 'exam', open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
+
+    const suggestion = digest?.suggestion;
+    const sprintRoute = suggestion?.mode === 'sprint'
+      ? suggestion.route ?? (suggestion.examPlanId ? '/exam/' + encodeURIComponent(suggestion.examPlanId) : null)
+      : null;
+    if (suggestion?.mode === 'sprint' && sprintRoute) result.push({
+      title: suggestion.text,
+      label: '冲刺备考',
+      icon: 'exam',
+      rank: RANK.exam,
+      sprint: true,
+      open: () => onNavigate(sprintRoute)
     });
+    else if (exam && exam.days >= 0 && (data.firstExam || exam.days <= 14)) result.push({
+      title: exam.title + (exam.days ? ' · 还有 ' + exam.days + ' 天' : ' · 今天'),
+      label: '继续备考', icon: 'exam', rank: RANK.exam, open: () => onNavigate('/exam/' + encodeURIComponent(exam.id))
+    });
+
+    if (resume?.lessonId) {
+      const label = resume.location.label?.trim();
+      result.push({
+        title: label ? '上次停在 · ' + label : '继续上次课堂',
+        label: '继续上次课堂',
+        icon: 'lesson',
+        rank: RANK.course,
+        open: () => onNavigate(lessonResumeRoute(resume))
+      });
+    }
+
     if (home.dueCount > 0) result.push({
       title: '待复习 ' + home.dueCount + ' 个英语生词',
       label: '去背单词',
       icon: 'review',
+      rank: RANK.review,
       open: onGoReview,
       warm: onPreloadReview
     });
@@ -325,21 +424,41 @@
       title: '待复习 ' + flashcardsDue + ' 张知识闪卡',
       label: '复习闪卡',
       icon: 'note',
+      rank: RANK.review,
       open: () => onNavigate('/review?tab=cards'),
       warm: onPreloadReview
     });
-    const read: Action | null = book && { title: book.title + (readingPage ? ' · 第 ' + readingPage + ' 页' : ''),
-      label: '继续阅读', icon: 'library', open: () => onOpenArticle(book.id,readingPage), warm: onPreloadReader };
-    if (data.firstRead && read) result.unshift(read);
-    if (!result.length) result.push(read || { title:'从一篇文章或一份讲义开始', label:'导入第一份资料', icon:'upload', open:()=>onNavigate('/reading') });
+    if (!result.length && !read) result.push({
+      title: '从一篇文章或一份讲义开始', label: '导入第一份资料', icon: 'upload',
+      rank: RANK.lead, readingSlot: true,
+      open: () => onNavigate('/reading?tab=import')
+    });
     const question = digest?.revisit[0];
-    if (question) result.push({title:'这几个问题，现在能独立讲清楚吗？',label:'试着讲讲', icon:'question',
-      open:()=>onNavigate('/footprints?inquiry=' + encodeURIComponent(question.id))});
-    if (task) result.push({title:'本周任务 · ' + task.title, label:'打开任务', icon:'calendar', open:()=>onOpenSpace(task.spaceId,'plan'), warm:onPreloadSpaces});
-    if (read && result[0] !== read) result.push(read);
-    if (data.firstRead && home.savedCount) result.push({title:'词本 · 已收藏 ' + home.savedCount + ' 词',
-      label:'查看词本',icon:'library',open:()=>onNavigate('/words')});
-    return result.slice(0,5);
+    if (question) result.push({
+      title: '这几个问题，现在能独立讲清楚吗？', label: '试着讲讲', icon: 'question',
+      rank: RANK.review,
+      open: () => onNavigate('/footprints?inquiry=' + encodeURIComponent(question.id))
+    });
+    if (task) result.push({
+      title: '本周任务 · ' + task.title, label: '打开任务', icon: 'calendar',
+      rank: RANK.course,
+      open: () => onOpenSpace(task.spaceId, 'plan'), warm: onPreloadSpaces
+    });
+    if (read) result.push(read);
+    if (data.firstRead && home.savedCount) result.push({
+      title: '词本 · 已收藏 ' + home.savedCount + ' 词',
+      label: '查看词本', icon: 'library', rank: RANK.reading,
+      open: () => onNavigate('/words')
+    });
+
+    result.sort((a, b) => a.rank - b.rank);
+    const readingSlot = result.find((action) => action.readingSlot);
+    if (readingSlot) {
+      const others = result.filter((action) => action !== readingSlot).slice(0, ACTION_LIMIT - 1);
+      const kept = new Set<Action>([readingSlot, ...others]);
+      return result.filter((action) => kept.has(action));
+    }
+    return result.slice(0, ACTION_LIMIT);
   });
 </script>
 
@@ -446,7 +565,7 @@
     <section class="next tile-card" data-tour="today-next">
       <h2>{starting ? '从这里开始' : '接着来'}</h2>
       {#each actions as action, i}
-        <div class="action" class:lead={i === 0}>
+        <div class="action" class:lead={i === 0} class:is-sprint={action.sprint}>
           <span>{action.title}</span>
           <button class="btn" class:btn-primary={i === 0} class:btn-ghost={i !== 0}
             onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}><Icon name={action.icon} size={16} />{action.label}</button>
@@ -461,7 +580,7 @@
     </section>
   {/if}
   <div data-tour="today-reading">
-    <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} />
+    <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} primaryTaken={actions.length > 0} />
   </div>
 </div>
 
@@ -479,6 +598,7 @@
   .action span { overflow-wrap:anywhere; }
   .action button { flex:none; }
   .lead { border:0; font-size:clamp(19px,2.5vw,25px); font-weight:600; padding-bottom:24px; }
+  .action.is-sprint > span { color: var(--phase-sunset-accent, #d9705a); font-weight: 600; }
   .action:last-child { padding-bottom:0; }
   @media(max-width:600px){ .lead { flex-direction:column; align-items:stretch; } }
   .today-page {

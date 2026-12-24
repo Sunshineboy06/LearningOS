@@ -227,7 +227,7 @@ fn detached_position_for_pet(app: &AppHandle, prefs: &IceDeskPrefs) -> LogicalPo
         }
     }
     if let Some(monitor) = app
-        .get_webview_window("main")
+        .get_window("main")
         .and_then(|win| win.primary_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten())
     {
@@ -501,6 +501,7 @@ fn spawn_pet_hit_test_loop(app: AppHandle) {
         .spawn(move || {
             let mut ignore_cursor: Option<bool> = None;
             let mut last_position: Option<(i32, i32)> = None;
+            let mut last_hover: Option<bool> = None;
             loop {
                 std::thread::sleep(Duration::from_millis(30));
                 let Some(state) = app.try_state::<IceDeskState>() else {
@@ -512,6 +513,7 @@ fn spawn_pet_hit_test_loop(app: AppHandle) {
                 };
                 if hidden || !pet.is_visible().unwrap_or(false) {
                     last_position = None;
+                    last_hover = None;
                     continue;
                 }
                 let Ok(position) = pet.outer_position() else {
@@ -542,6 +544,14 @@ fn spawn_pet_hit_test_loop(app: AppHandle) {
                         )
                     })
                     .unwrap_or(false);
+                if last_hover != Some(interactive) {
+                    last_hover = Some(interactive);
+                    let _ = app.emit_to(
+                        EventTarget::webview_window(PET_WINDOW),
+                        "ice-desk:pet-hover",
+                        interactive,
+                    );
+                }
                 let ignore = !interactive;
                 if ignore_cursor != Some(ignore) && pet.set_ignore_cursor_events(ignore).is_ok() {
                     ignore_cursor = Some(ignore);
@@ -653,6 +663,25 @@ fn ice_desk_snapshot(
         return Err("当前窗口不能读取 Ice 快照".into());
     }
     Ok(cached_snapshot(&state))
+}
+
+fn desk_can_open_main(label: &str) -> bool {
+    matches!(label, PET_WINDOW | PANEL_WINDOW)
+}
+
+/// Right-clicking the desktop pet brings the full Learning OS window back, even when minimized.
+#[tauri::command]
+fn ice_desk_open_main(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    if !desk_can_open_main(webview.label()) {
+        return Err("当前窗口不能打开主窗口".into());
+    }
+    let Some(main) = app.get_window("main") else {
+        return Err("主窗口不可用".into());
+    };
+    let _ = main.unminimize();
+    let _ = main.show();
+    let _ = main.set_focus();
+    Ok(())
 }
 
 fn pet_safe_patch(patch: &Value) -> Option<Value> {
@@ -1213,6 +1242,14 @@ fn desk_intent_validation_is_strict() {
 }
 
 #[test]
+fn only_desk_windows_can_open_the_main_window() {
+    assert!(desk_can_open_main(PET_WINDOW));
+    assert!(desk_can_open_main(PANEL_WINDOW));
+    assert!(!desk_can_open_main("main"));
+    assert!(!desk_can_open_main("study-browser"));
+}
+
+#[test]
 fn pet_scale_defaults_to_one_and_clamps_to_supported_range() {
     let mut prefs = IceDeskPrefs::default();
     assert_eq!(normalized_pet_scale(&prefs), 1.0);
@@ -1765,7 +1802,7 @@ fn summon_companion(app: &AppHandle) {
             set_ice_desk_hidden(app, &state, false);
         }
     }
-    if let Some(win) = app.get_webview_window("main") {
+    if let Some(win) = app.get_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
@@ -1942,6 +1979,7 @@ pub fn run() {
             ice_desk_snapshot,
             ice_desk_publish,
             ice_desk_intent,
+            ice_desk_open_main,
             ice_desk_set_hidden,
             ice_desk_set_hit_rects,
             ice_desk_set_pet_scale

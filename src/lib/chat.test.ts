@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Dexie from 'dexie';
 import { setAiSettings } from './ai';
 import { createArticle } from './articles';
 import {
@@ -237,5 +238,28 @@ describe('read-and-ask streaming chat & flashcard conversion (R5)', () => {
 
     expect(await db.chatSessions.get('orphan-session-id')).toBeUndefined();
     expect(await listChatMessages('orphan-session-id')).toEqual([]);
+  });
+
+  it('persists the turn when started from an already-completed Dexie transaction zone', async () => {
+    const fetchMock = vi.fn(async () => makeSseResponse(['正常回复']));
+    vi.stubGlobal('fetch', fetchMock);
+    const session = await createChatSession({ sourceMode: 'chat' });
+    let resolveLater!: () => void;
+    let pending!: Promise<{ content: string }>;
+    await db.transaction('rw', db.metadata, async () => {
+      const gate = new Dexie.Promise<void>((resolve) => { resolveLater = resolve; });
+      pending = gate.then(() => sendChatMessageStream({
+        sessionId: session.id,
+        content: '从旧事务环境发送',
+        sourceMode: 'chat'
+      }));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    resolveLater();
+    const reply = await pending;
+    expect(reply.content).toBe('正常回复');
+    const rows = await listChatMessages(session.id);
+    expect(rows.map((row) => row.role)).toEqual(['user', 'assistant']);
+    expect(rows[1]?.status).toBe('complete');
   });
 });

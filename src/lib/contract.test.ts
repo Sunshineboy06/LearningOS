@@ -88,6 +88,7 @@ const FUNCTIONS = [
   'StudyBrowserError', 'addDaysToDateStr', 'addRecallToReview', 'analyzeSpaceMemories', 'applyBackupRetention',
   'archiveSpace', 'assembleMockExam', 'attachExamMaterial', 'autoClaimGatewayCheckins', 'buildAlignedPageSlices',
   'buildBilingualBag', 'buildMemoryPromptContext', 'buildRecallOutline', 'buildRecallPractice', 'buildVirtualPagesFromBlocks',
+  'analyzeLearnerMemories', 'buildLearnerProfile', 'organizeMemoriesWithAi', 'selectMemoriesForPrompt', 'selectPromptMemories',
   'chatMessageToFlashcard', 'checkDesktopUpdate', 'checkRecallAnswer', 'chooseGatewayModel', 'classifyMasteryStatus',
   'clearBilingualCache', 'clearLastLearningLocation', 'clearTimeline', 'cloneAndAlignTranslateArticle', 'compileDiagramExpression',
   'computeKnowledgeMastery', 'confirmMemory', 'continueAlignedTranslation', 'convertFile',
