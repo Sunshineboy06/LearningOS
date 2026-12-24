@@ -2,14 +2,14 @@
  * Offline Piper English TTS bridge.
  * The worker (public/tts/piper-worker.js) owns the ONNX session and phonemizer; this module
  * keeps a single worker for the active voice, serializes requests, and exposes a tiny promise API.
- * Beta builds read bundled voices; release builds read the installed voice pack through the local
- * data service. Only one voice engine is kept in memory at a time; switching voices terminates the
- * old worker so we never retain two ONNX sessions.
+ * LJSpeech is bundled in every build; Joe and other packs are read through the local data service
+ * when bundled files are absent. Only one voice engine is kept in memory at a time; switching
+ * voices terminates the old worker so we never retain two ONNX sessions.
  */
-import { desktopServiceOrigin, getDesktopConfig, isDesktopShell } from './desktop-env';
+import { desktopServiceOrigin, getDesktopConfig, isDesktopDevOrigin, isDesktopShell } from './desktop-env';
 import { token } from './storage/api';
 
-export type PiperVoice = 'tts-std-female' | 'tts-std-male' | 'tts-std-gb-female';
+export type PiperVoice = 'tts-std-female' | 'tts-std-male';
 
 export interface PiperAudio {
   wav: ArrayBuffer;
@@ -125,9 +125,10 @@ async function piperStorage(): Promise<{ origin: string; token: string } | undef
   if (!isDesktopShell()) return undefined;
   await getDesktopConfig();
   const origin = desktopServiceOrigin();
+  const base = origin || (isDesktopDevOrigin() ? '' : null);
   const key = token();
-  if (!origin || !key) return undefined;
-  return { origin, token: key };
+  if (base === null || !key) return undefined;
+  return { origin: base, token: key };
 }
 
 function ensureWorker(voice: PiperVoice): Worker {

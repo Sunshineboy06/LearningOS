@@ -41,7 +41,7 @@ class FakeIntersectionObserver {
 }
 
 function packList(): Array<{ pack: string; state: string; modelId: string; sizeBytes: number }> {
-  return ['tts-std-female', 'tts-std-male', 'tts-std-gb-female'].map((pack) => ({
+  return ['tts-std-female', 'tts-std-male', 'tts-natural'].map((pack) => ({
     pack,
     state: 'not-installed',
     modelId: `learningos-release/${pack}`,
@@ -57,15 +57,17 @@ beforeEach(() => {
   localStorage.clear();
   mocks.readAloud.mockClear();
   mocks.readAloud.mockImplementation(
-    () =>
-      ({
+    (_blocks: unknown, _start: number, callbacks?: { onStart?: () => void }) => {
+      callbacks?.onStart?.();
+      return {
         stop: vi.fn(),
         pause: vi.fn(),
         resume: vi.fn(),
         get playing() {
           return true;
         }
-      }) as unknown as ReadAloudController
+      } as unknown as ReadAloudController;
+    }
   );
   mocks.BUNDLED_PIPER_VOICE_AVAILABLE = false;
   mocks.isDesktopShell.mockReturnValue(true);
@@ -109,28 +111,18 @@ function readButton(): HTMLButtonElement {
   return button;
 }
 
-describe('ReaderView voice-pack hint', () => {
-  it('reads aloud immediately, shows the gentle hint, and remembers dismissal', async () => {
+describe('ReaderView read-aloud start', () => {
+  it('reads aloud immediately and does not show the obsolete voice-pack hint', async () => {
     await mountSample();
     readButton().click();
     flushSync();
     expect(mocks.readAloud).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain('正在朗读');
 
-    await vi.waitFor(() =>
-      expect(document.querySelector('.tts-pack-prompt')).not.toBeNull()
-    );
-    const prompt = document.querySelector<HTMLElement>('.tts-pack-prompt')!;
-    expect(prompt.textContent).toContain('当前使用系统语音，下载离线英语语音包后发音更清晰');
-    expect(prompt.querySelector<HTMLAnchorElement>('.tts-prompt-link')?.getAttribute('href')).toBe(
-      '#/settings?tab=reading'
-    );
-    expect(prompt.querySelector<HTMLButtonElement>('.tts-prompt-close')).not.toBeNull();
-
-    prompt.querySelector<HTMLButtonElement>('.tts-prompt-close')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
     flushSync();
     expect(document.querySelector('.tts-pack-prompt')).toBeNull();
-    expect(localStorage.getItem('lo.tts.packPromptDismissed')).toBe('1');
 
     if (app) unmount(app);
     app = null;
@@ -143,5 +135,25 @@ describe('ReaderView voice-pack hint', () => {
     await Promise.resolve();
     flushSync();
     expect(document.querySelector('.tts-pack-prompt')).toBeNull();
+  });
+
+  it('shows a synthesis loading indicator until the first audio chunk starts', async () => {
+    let started: (() => void) | undefined;
+    mocks.readAloud.mockImplementationOnce(
+      (_blocks: unknown, _start: number, callbacks: { onStart?: () => void }) => {
+        started = callbacks?.onStart;
+        return { stop: vi.fn(), pause: vi.fn(), resume: vi.fn(), playing: true } as unknown as ReadAloudController;
+      }
+    );
+    await mountSample();
+    readButton().click();
+    flushSync();
+    expect(document.body.textContent).toContain('正在合成语音，预计剩余约');
+    expect(readButton().getAttribute('aria-label')).toContain('正在合成语音');
+
+    started?.();
+    flushSync();
+    expect(document.body.textContent).toContain('正在朗读');
+    expect(document.body.textContent).not.toContain('正在合成语音，预计剩余约');
   });
 });

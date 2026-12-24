@@ -379,6 +379,9 @@ export {
   DIAGRAM_KIND_GUIDES,
   cleanDiagramLabel,
   diagramPromptGuide,
+  clipDiagramEdgeEndpoints,
+  layoutDiagramGraph,
+  sampleDiagramVectorField,
   parseDiagramSpec,
   compileDiagramExpression,
   evaluateDiagramExpression,
@@ -392,11 +395,14 @@ export type {
   DiagramParam,
   DiagramView,
   DiagramElement,
+  DiagramVectorFieldElement,
+  VectorFieldSample,
+  DiagramGraphNodeInput,
   DiagramStep,
   DiagramSpec,
   DiagramParseResult
 } from './diagram';
-export { decideVisualPolicy, shouldOfferDiagramInteraction } from './visual-policy';
+export { decideVisualPolicy, diagramHistoryFromAssistant, shouldOfferDiagramInteraction } from './visual-policy';
 export type { VisualDecision, VisualLevel, VisualCategory, VisualPolicyInput } from './visual-policy';
 export {
   SCENE3D_FENCE,
@@ -450,6 +456,7 @@ export type {
   StaticFigureRender,
   StaticFigurePanelsResult
 } from './diagram-static';
+export { safeFigureFilename, downloadSvgFigure } from './figure-export';
 export {
   ARTIFACT_CONTINUE_PROMPT,
   analyzeArtifactOutput,
@@ -536,14 +543,18 @@ export {
   listVoices, // () => Promise<VoiceInfo[]>             English voices, natural first
   getVoiceId, // () => string | null
   setVoiceId, // (id | null) => void
-  PIPER_GB_FEMALE_VOICE_ID,
+  PIPER_GB_FEMALE_VOICE_ID, // retired Cori id; getVoiceId() migrates it away
+  KOKORO_US_FEMALE_VOICE_ID,
+  KOKORO_GB_FEMALE_VOICE_ID,
+  KOKORO_GB_MALE_VOICE_ID,
   playVoicePreview,
   speakWord, // (word) => void
   stopSpeaking, // () => void   stop current word/narration playback
   readAloud, // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
   PIPER_FEMALE_VOICE_ID, // 'piper:female'  lo.voice value selecting the standard female voice
   PIPER_MALE_VOICE_ID, // 'piper:male'  lo.voice value selecting the standard male voice
-  BUNDLED_PIPER_VOICE_AVAILABLE // true in Beta/dev builds where both bundled standard voice models are present
+  BUNDLED_PIPER_VOICE_AVAILABLE, // true in Beta/dev builds where both bundled standard voice models are present
+  BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE // true in all builds: LJSpeech is bundled as the default voice
 } from './tts';
 
 // AI (user's own OpenAI-compatible key, called directly from the browser).
@@ -1158,7 +1169,16 @@ export {
   isDesktopShell, // () => boolean
   openBookBrowser,
   openReadingBrowser,
+  normalizePublicBrowserUrl,
   openExternalLink,
+  browserSurfaceOpen,
+  browserSurfaceSetBounds,
+  browserSurfaceSetVisible,
+  browserSurfaceAction,
+  browserSurfaceEval,
+  browserShellTarget,
+  onBrowserSurfaceState,
+  onBrowserShellOpen,
   minimizeWindow, // () => Promise<void>
   toggleMaximizeWindow, // () => Promise<void>
   isWindowMaximized, // () => Promise<boolean>
@@ -1169,6 +1189,12 @@ export {
   setDesktopUiZoom, // (scale: number) => Promise<void>
   onDesktopOpenCompanion // (cb) => unsubscribe   global Ctrl+Shift+J
 } from './desktop-api';
+export type {
+  StudyBrowserSurfaceKey,
+  StudyBrowserAction,
+  StudyBrowserStateEvent,
+  StudyBrowserShellTarget
+} from './desktop-api';
 
 // Desktop auto-update (Round 3, Tauri updater + process plugins).
 export {
@@ -1178,6 +1204,16 @@ export {
 
 // Controlled read-only study browser (Stage 4, Codex).
 export * from './study-browser';
+
+// Built-in study browser video transcript extraction and summary (click-only, lazy).
+export {
+  videoSiteFromUrl,
+  extractVideoTranscript,
+  buildVideoSummaryPrompt,
+  summarizeVideoTranscript,
+  saveVideoSummary
+} from './browser-video';
+export type { VideoSite, VideoTranscript } from './browser-video';
 
 // Local model packs (V3b semantic search, V3c speech-to-text). Installed only on a user click.
 export {

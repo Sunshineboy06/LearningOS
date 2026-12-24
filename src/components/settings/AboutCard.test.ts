@@ -44,7 +44,7 @@ describe('AboutCard', () => {
     expect(text).not.toContain('第一版正式版');
   });
 
-  it('includes the collapsed third-party voice model and open-source credits, with CC BY 4.0 attribution', () => {
+  it('includes the collapsed third-party voice model and open-source credits, with Apache 2.0 attribution', () => {
     app = mount(AboutCard, { target: document.body });
     flushSync();
 
@@ -53,9 +53,10 @@ describe('AboutCard', () => {
     expect(details!.open).toBe(false);
     expect(details!.querySelector('summary')?.textContent).toContain('第三方语音模型与开源署名');
     const text = details!.textContent ?? '';
-    expect(text).toContain('en_GB-cori-medium');
-    expect(text.toLowerCase()).toContain('cc by 4.0');
-    expect(text.toLowerCase()).toContain('nvidia hi-fi tts');
+    expect(text).not.toContain('en_GB-cori-medium');
+    expect(text).not.toContain('CC BY 4.0');
+    expect(text).toContain('Kokoro-82M');
+    expect(text).toContain('Apache 2.0');
     expect(text).toContain('en_US-ljspeech-medium');
     expect(text).toContain('en_US-joe-medium');
     expect(text).toContain('CC0');

@@ -38,10 +38,10 @@ const packs = (state: Partial<Record<string, string>> = {}): Status[] => [
     sizeBytes: 63.229749e6
   },
   {
-    pack: 'tts-std-gb-female',
-    state: state['tts-std-gb-female'] ?? 'not-installed',
-    modelId: 'learningos-release/tts-en-cori-medium-v1',
-    sizeBytes: 63.4e6
+    pack: 'tts-natural',
+    state: state['tts-natural'] ?? 'not-installed',
+    modelId: 'onnx-community/Kokoro-82M-v1.0-ONNX',
+    sizeBytes: 93.93149e6
   }
 ];
 
@@ -94,6 +94,8 @@ describe('LocalModelsCard', () => {
     expect(body()).not.toContain('英语标准女声');
     expect(body()).not.toContain('英语标准男声');
     expect(body()).not.toContain('英语标准英音女声');
+    expect(body()).not.toContain('自然语音');
+    expect(body()).not.toContain('Kokoro');
     expect(body()).not.toContain('tts-en-');
   });
 
@@ -116,13 +118,13 @@ describe('LocalModelsCard', () => {
   });
 
   it('does not render or manage installed voice packs from 数据 settings', async () => {
-    api.listLocalModels.mockResolvedValue(packs({ 'tts-std-female': 'installed', 'tts-std-gb-female': 'installed' }));
+    api.listLocalModels.mockResolvedValue(packs({ 'tts-std-female': 'installed', 'tts-natural': 'installed' }));
     await render();
     expect(rows()).toHaveLength(4);
     expect(body()).not.toContain('已内置');
     expect(body()).not.toContain('已安装 2 / 3');
     expect(body()).not.toContain('tts-en-ljspeech-medium-v1');
-    expect(body()).not.toContain('tts-en-cori-medium-v1');
+    expect(body()).not.toContain('Kokoro-82M-v1.0-ONNX');
     expect(api.removeLocalModel).not.toHaveBeenCalled();
   });
 
@@ -176,6 +178,8 @@ describe('LocalModelsCard', () => {
     expect(body()).not.toContain('英语标准女声');
     expect(body()).not.toContain('英语标准男声');
     expect(body()).not.toContain('英语标准英音女声');
+    expect(body()).not.toContain('自然语音');
+    expect(body()).not.toContain('Kokoro');
     expect(body()).not.toContain('LJSpeech');
     expect(body()).not.toContain('Joe 标准男声');
     expect(body()).not.toContain('Cori 标准英音女声');

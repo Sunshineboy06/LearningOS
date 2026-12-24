@@ -102,6 +102,7 @@ export const ICE_CAPABILITY_NAMES = [
   'library.delete_article',
   'library.open_browser',
   'library.search_books',
+  'library.open_in_browser',
   'footprints.list_inquiries',
   'footprints.list_memories',
   'footprints.search',

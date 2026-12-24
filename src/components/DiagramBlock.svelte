@@ -2,9 +2,15 @@
   import { untrack } from 'svelte';
   import {
     cleanDiagramLabel,
+    clipDiagramEdgeEndpoints,
     compileDiagramExpression,
+    downloadSvgFigure,
     formatDiagramNumber,
     interpolateDiagramText,
+    layoutDiagramGraph,
+    renderDiagramSvgString,
+    safeFigureFilename,
+    sampleDiagramVectorField,
     type DiagramColor,
     type DiagramElement,
     type DiagramSpec
@@ -254,80 +260,6 @@
     });
   }
 
-  function autoLayoutGraphNodes(
-    nodes: Array<{ id: string }>,
-    edges: Array<{ from: string; to: string }>
-  ): Map<string, { x: number; y: number }> {
-    const positions = new Map<string, { x: number; y: number }>();
-    if (nodes.length === 0) return positions;
-    const ids = nodes.map((node) => node.id);
-    const known = new Set(ids);
-    const adjacency = new Map<string, string[]>();
-    const indegree = new Map<string, number>();
-    for (const id of ids) {
-      adjacency.set(id, []);
-      indegree.set(id, 0);
-    }
-    for (const edge of edges) {
-      if (!known.has(edge.from) || !known.has(edge.to)) continue;
-      adjacency.get(edge.from)!.push(edge.to);
-      indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
-    }
-    const depth = new Map<string, number>();
-    const queue: string[] = [];
-    for (const id of ids) {
-      if ((indegree.get(id) ?? 0) === 0) {
-        depth.set(id, 0);
-        queue.push(id);
-      }
-    }
-    if (queue.length === 0) {
-      depth.set(ids[0], 0);
-      queue.push(ids[0]);
-    }
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      const currentDepth = depth.get(current) ?? 0;
-      for (const next of adjacency.get(current) ?? []) {
-        if (depth.has(next)) continue;
-        depth.set(next, Math.min(ids.length, currentDepth + 1));
-        queue.push(next);
-      }
-    }
-    for (const id of ids) {
-      if (!depth.has(id)) {
-        depth.set(id, 0);
-        queue.push(id);
-        while (queue.length > 0) {
-          const current = queue.shift()!;
-          const currentDepth = depth.get(current) ?? 0;
-          for (const next of adjacency.get(current) ?? []) {
-            if (depth.has(next)) continue;
-            depth.set(next, Math.min(ids.length, currentDepth + 1));
-            queue.push(next);
-          }
-        }
-      }
-    }
-    const layers = new Map<number, string[]>();
-    for (const id of ids) {
-      const level = depth.get(id) ?? 0;
-      if (!layers.has(level)) layers.set(level, []);
-      layers.get(level)!.push(id);
-    }
-    const orderedDepths = [...layers.keys()].sort((a, b) => a - b);
-    const maxDepth = Math.max(0, orderedDepths.length - 1);
-    orderedDepths.forEach((level, row) => {
-      const layer = layers.get(level) ?? [];
-      layer.forEach((id, col) => {
-        const x = ((col + 1) / (layer.length + 1)) * 76 + 12;
-        const y = maxDepth === 0 ? 50 : 86 - (row / maxDepth) * 72;
-        positions.set(id, { x, y });
-      });
-    });
-    return positions;
-  }
-
   function pointsText(points: Array<[number, number]>): string {
     return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   }
@@ -337,7 +269,8 @@
     key: string,
     from: [number, number],
     to: [number, number],
-    color: string
+    color: string,
+    size = 7
   ) {
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
@@ -345,7 +278,6 @@
     if (!Number.isFinite(len) || len < 1e-6) return;
     const ux = dx / len;
     const uy = dy / len;
-    const size = 7;
     const tip = to;
     const left = [to[0] - ux * size - uy * size * 0.45, to[1] - uy * size + ux * size * 0.45] as [number, number];
     const right = [to[0] - ux * size + uy * size * 0.45, to[1] - uy * size - ux * size * 0.45] as [number, number];
@@ -493,11 +425,11 @@
     }
 
     // Pre-compute graph node positions so edges can reference them.
-    const nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string }>();
+    const nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string; state?: 'mastered' | 'learning' | 'weak' }>();
     if (!plot) {
       const nodes = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'node' }> => el.kind === 'node');
       const edges = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'edge' }> => el.kind === 'edge');
-      const auto = autoLayoutGraphNodes(nodes, edges);
+      const auto = layoutDiagramGraph(nodes, edges);
       nodes.forEach((node, index) => {
         const fallback = auto.get(node.id) ?? {
           x: (index % Math.max(1, Math.ceil(Math.sqrt(nodes.length)))) * 30 + 20,
@@ -510,7 +442,8 @@
           y,
           shape: node.shape ?? 'box',
           color: node.color ?? 'accent',
-          label: text(node.label)
+          label: text(node.label),
+          state: node.state
         });
       });
     }
@@ -768,6 +701,29 @@
         shapes.push({ key, kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, strokeWidth: el.width ?? 2, dashed: el.dashed, opacity: el.opacity });
         addArrowHead(shapes, key, a, b, color);
         if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'start', color, weight: 600 });
+      } else if (el.kind === 'vectorField') {
+        const samples = sampleDiagramVectorField(el, (expr, extra) => ev(expr, extra), {
+          xMin: view.xMin, xMax: view.xMax, yMin: view.yMin, yMax: view.yMax
+        });
+        if (samples.length === 0) continue;
+        const cols = Math.max(3, Math.min(12, Math.round(el.cols ?? 7)));
+        const rows = Math.max(3, Math.min(12, Math.round(el.rows ?? 7)));
+        const maxArrow = Math.min(mapper.width / cols, mapper.height / rows) * 0.46;
+        const maxMagnitude = Math.max(1e-9, ...samples.map((sample) => sample.magnitude));
+        samples.forEach((sample, i) => {
+          if (sample.magnitude < 1e-9) return;
+          const px = mapper.sx(sample.x);
+          const py = mapper.sy(sample.y);
+          if (!finitePoint(px, py)) return;
+          const factor = el.normalize ? 1 : sample.magnitude / maxMagnitude;
+          const len = Math.max(2.5, Math.min(maxArrow * 1.6, maxArrow * factor * (el.scale ?? 1)));
+          if (len < 1.2) return;
+          const tip: [number, number] = [px + (sample.dx / sample.magnitude) * len, py - (sample.dy / sample.magnitude) * len];
+          const segKey = `${key}-${i}`;
+          shapes.push({ key: segKey, kind: 'line', x1: px, y1: py, x2: tip[0], y2: tip[1], stroke: color, strokeWidth: 1.2, opacity: el.opacity ?? 0.85 });
+          addArrowHead(shapes, segKey, [px, py], tip, color, 4.5);
+        });
+        if (el.label) addLabel(`label-${key}`, mapper.left + 4, mapper.top - 8, text(el.label), { anchor: 'start', color, weight: 600 });
       } else if (el.kind === 'bar') {
         const x = ev(el.x);
         const y = ev(el.y);
@@ -835,13 +791,15 @@
         const px = mapper.sx(pos.x);
         const py = mapper.sy(pos.y);
         if (!finitePoint(px, py)) continue;
-        const nodeColor = COLOR[pos.color as DiagramColor] ?? color;
+        const stateColor = pos.state === 'mastered' ? 'var(--green-700, #2c7a5b)' : pos.state === 'learning' ? 'var(--brass, #b7791f)' : pos.state === 'weak' ? 'var(--danger, #b42318)' : undefined;
+        const stateFill = pos.state === 'mastered' ? '#edf7f1' : pos.state === 'learning' ? '#fff8e6' : pos.state === 'weak' ? '#fbecea' : 'var(--surface, #fff)';
+        const nodeColor = stateColor ?? COLOR[pos.color as DiagramColor] ?? color;
         if (pos.shape === 'circle') {
-          shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 16, fill: 'var(--surface, #fff)', stroke: nodeColor, strokeWidth: 1.8 });
+          shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 16, fill: stateFill, stroke: nodeColor, strokeWidth: 1.8 });
         } else {
           const labelLen = Array.from(pos.label).length;
           const w = Math.max(34, Math.min(160, labelLen * 11 + 14));
-          shapes.push({ key, kind: 'rect', x: px - w / 2, y: py - 14, width: w, height: 28, fill: 'var(--surface, #fff)', stroke: nodeColor, strokeWidth: 1.8, opacity: 1 });
+          shapes.push({ key, kind: 'rect', x: px - w / 2, y: py - 14, width: w, height: 28, fill: stateFill, stroke: nodeColor, strokeWidth: 1.8, opacity: 1 });
         }
         addLabel(`label-${key}`, px, py + 3.5, pos.label, { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 600, fixed: true, priority: 'essential', maxChars: 12 });
       } else if (el.kind === 'edge') {
@@ -853,9 +811,10 @@
         const bx = mapper.sx(b.x);
         const by = mapper.sy(b.y);
         if (!finitePoint(ax, ay) || !finitePoint(bx, by)) continue;
-        shapes.push({ key, kind: 'line', x1: ax, y1: ay, x2: bx, y2: by, stroke: color, strokeWidth: 1.5, dashed: el.dashed });
-        if (el.directed) addArrowHead(shapes, key, [ax, ay], [bx, by], color);
-        if (el.label) addLabel(`label-${key}`, (ax + bx) / 2, (ay + by) / 2 - 6, text(el.label), { anchor: 'middle', color });
+        const clipped = clipDiagramEdgeEndpoints(ax, ay, a.label, a.shape, bx, by, b.label, b.shape);
+        shapes.push({ key, kind: 'line', x1: clipped.start[0], y1: clipped.start[1], x2: clipped.end[0], y2: clipped.end[1], stroke: color, strokeWidth: 1.5, dashed: el.dashed });
+        if (el.directed) addArrowHead(shapes, key, clipped.start, clipped.end, color, 6);
+        if (el.label) addLabel(`label-${key}`, (clipped.start[0] + clipped.end[0]) / 2, (clipped.start[1] + clipped.end[1]) / 2 - 6, text(el.label), { anchor: 'middle', color });
       }
     }
 
@@ -954,6 +913,11 @@
       setAttr(el, 'fill', label.color ?? 'var(--ink, #1d2420)');
       setAttr(el, 'font-size', label.size ?? 11);
       setAttr(el, 'font-weight', label.weight ?? 500);
+      setAttr(el, 'stroke', '#ffffff');
+      setAttr(el, 'stroke-width', '3');
+      setAttr(el, 'stroke-linejoin', 'round');
+      setAttr(el, 'stroke-opacity', '0.9');
+      setAttr(el, 'paint-order', 'stroke');
       if (label.masked) el.setAttribute('class', 'masked');
       el.textContent = label.text;
       if (label.fullText) {
@@ -1028,6 +992,17 @@
   function reset() {
     zoomed = false;
     goStep(stepIndex);
+  }
+
+  function exportSvg() {
+    const svg = renderDiagramSvgString(spec, {
+      width: W,
+      height: H,
+      stepIndex,
+      params: paramValues,
+      hideLabels: labelsHidden
+    });
+    downloadSvgFigure(svg, safeFigureFilename(spec.title, '图示'));
   }
 
   function reducedMotion(): boolean {
@@ -1132,6 +1107,7 @@
       {#if !zoomed}
         <button type="button" class="diagram-btn" onclick={() => (zoomed = true)}>放大</button>
       {/if}
+      <button type="button" class="diagram-btn" onclick={exportSvg}>下载 SVG</button>
       <button type="button" class="diagram-btn" onclick={reset}>复位</button>
     </div>
   </div>

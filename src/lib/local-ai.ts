@@ -15,7 +15,7 @@ import type {
 } from './types';
 
 const SOURCE_KEY = 'lo.modelDownloadSource';
-const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-std-gb-female']);
+const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-natural']);
 
 async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promise<void> {
   try {
@@ -27,25 +27,28 @@ async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promis
     const {
       PIPER_FEMALE_VOICE_ID,
       PIPER_MALE_VOICE_ID,
-      PIPER_GB_FEMALE_VOICE_ID,
+      KOKORO_US_FEMALE_VOICE_ID,
+      KOKORO_GB_FEMALE_VOICE_ID,
+      KOKORO_GB_MALE_VOICE_ID,
       clearWordAudioCache
     } = await import('./tts');
     clearWordAudioCache();
     if (clearSelectedVoiceFor) {
-      const voiceId =
+      const affected =
         clearSelectedVoiceFor === 'tts-std-female'
-          ? PIPER_FEMALE_VOICE_ID
-          : clearSelectedVoiceFor === 'tts-std-gb-female'
-            ? PIPER_GB_FEMALE_VOICE_ID
-            : PIPER_MALE_VOICE_ID;
-      if (localStorage.getItem('lo.voice') === voiceId) localStorage.removeItem('lo.voice');
+          ? [PIPER_FEMALE_VOICE_ID]
+          : clearSelectedVoiceFor === 'tts-std-male'
+            ? [PIPER_MALE_VOICE_ID]
+            : [KOKORO_US_FEMALE_VOICE_ID, KOKORO_GB_FEMALE_VOICE_ID, KOKORO_GB_MALE_VOICE_ID];
+      const stored = localStorage.getItem('lo.voice');
+      if (stored && affected.includes(stored)) localStorage.removeItem('lo.voice');
     }
   } catch {
     // Storage unavailable: the worker falls back to browser voices until the next reload.
   }
 }
 
-/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male, tts-std-gb-female. */
+/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male, tts-natural. */
 export async function listLocalModels(): Promise<LocalModelStatus[]> {
   return (await import('./local/packs')).list();
 }

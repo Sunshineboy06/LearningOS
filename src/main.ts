@@ -17,18 +17,35 @@ import { initOffline } from './components/offline.svelte';
 import App from './App.svelte';
 
 initTheme();
-initOffline();
-ensureBetaDefaultProvider();
-void restoreGateways()
-  .then(() => autoClaimGatewayCheckins())
-  .catch(() => {});
 
-const app = mount(App, { target: document.getElementById('app')! });
+const isBrowserShell =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('browserShell');
 
-// Let the launch animation in index.html fade out once the first frame of the app is painted.
-// rAF does not run in a hidden window, so a timer backs it up (the listener runs only once).
-const appReady = () => document.dispatchEvent(new Event('lo:app-ready'));
-requestAnimationFrame(appReady);
-setTimeout(appReady, 120);
+let app: ReturnType<typeof mount> | null = null;
+
+if (isBrowserShell) {
+  // Standalone study browser shell window: no app bootstrap, splash or background sync.
+  document.documentElement.classList.remove('lo-booting');
+  document.getElementById('lo-splash')?.remove();
+  void (async () => {
+    const { default: BrowserShell } = await import('./components/browser/BrowserShell.svelte');
+    app = mount(BrowserShell, { target: document.getElementById('app')! });
+    document.dispatchEvent(new Event('lo:app-ready'));
+  })();
+} else {
+  initOffline();
+  ensureBetaDefaultProvider();
+  void restoreGateways()
+    .then(() => autoClaimGatewayCheckins())
+    .catch(() => {});
+
+  app = mount(App, { target: document.getElementById('app')! });
+
+  // Let the launch animation in index.html fade out once the first frame of the app is painted.
+  // rAF does not run in a hidden window, so a timer backs it up (the listener runs only once).
+  const appReady = () => document.dispatchEvent(new Event('lo:app-ready'));
+  requestAnimationFrame(appReady);
+  setTimeout(appReady, 120);
+}
 
 export default app;

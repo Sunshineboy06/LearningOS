@@ -150,7 +150,8 @@ beforeEach(() => {
   controllers = [];
   FakeMediaRecorder.instances = [];
   document.body.innerHTML = '';
-  mocks.readAloud.mockImplementation(() => {
+  mocks.readAloud.mockImplementation((_blocks, _start, callbacks) => {
+    callbacks?.onStart?.();
     const controller = { stop: vi.fn(), pause: vi.fn(), resume: vi.fn() };
     controllers.push(controller);
     return {
@@ -416,24 +417,8 @@ describe('CoachShadowWorkbench', () => {
     expect(mocks.releasePronunciation).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the voice-pack hint after playing the demo, links to voice settings and remembers dismissal', async () => {
+  it('does not show the voice-pack hint because LJSpeech is bundled', async () => {
     mountView();
-    click(button('读整段'));
-    expect(mocks.readAloud).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() =>
-      expect(document.querySelector('.tts-pack-prompt')).not.toBeNull()
-    );
-    const prompt = document.querySelector<HTMLElement>('.tts-pack-prompt')!;
-    expect(prompt.textContent).toContain('当前使用系统语音，下载离线英语语音包后发音更清晰');
-    expect(prompt.querySelector<HTMLAnchorElement>('.tts-prompt-link')?.getAttribute('href')).toBe(
-      '#/settings?tab=reading'
-    );
-    click(prompt.querySelector<HTMLButtonElement>('.tts-prompt-close')!);
-    expect(document.querySelector('.tts-pack-prompt')).toBeNull();
-    expect(localStorage.getItem('lo.tts.packPromptDismissed')).toBe('1');
-
-    mountView();
-    mocks.readAloud.mockClear();
     click(button('读整段'));
     expect(mocks.readAloud).toHaveBeenCalledTimes(1);
     await Promise.resolve();

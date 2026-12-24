@@ -8,6 +8,13 @@ export interface IceDeskStateView {
   panelOpen: boolean;
 }
 
+export interface IceDeskHitRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export function isDeskTauriWindow(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -47,6 +54,10 @@ export async function setIceDeskHidden(hidden: boolean): Promise<IceDeskStateVie
 
 export async function setIceDeskPetScale(scale: number): Promise<IceDeskStateView> {
   return invokeDeskTauri<IceDeskStateView>('ice_desk_set_pet_scale', { scale });
+}
+
+export async function setIceDeskHitRects(rects: IceDeskHitRect[]): Promise<void> {
+  await invokeDeskTauri<void>('ice_desk_set_hit_rects', { rects });
 }
 
 export async function listenDeskState(

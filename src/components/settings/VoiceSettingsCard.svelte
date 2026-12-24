@@ -2,9 +2,12 @@
   import { onDestroy, onMount } from 'svelte';
   import Icon from '../Icon.svelte';
   import {
+    BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE,
     BUNDLED_PIPER_VOICE_AVAILABLE,
+    KOKORO_GB_FEMALE_VOICE_ID,
+    KOKORO_GB_MALE_VOICE_ID,
+    KOKORO_US_FEMALE_VOICE_ID,
     PIPER_FEMALE_VOICE_ID,
-    PIPER_GB_FEMALE_VOICE_ID,
     PIPER_MALE_VOICE_ID,
     getVoiceId,
     installLocalModel,
@@ -27,6 +30,7 @@
   interface VoiceOption {
     pack: LocalModelPack;
     voiceId: string;
+    group: 'fast' | 'natural';
     /** Student-facing title; technical model names live in the collapsed detail. */
     title: string;
     badge?: string;
@@ -38,30 +42,52 @@
     {
       pack: 'tts-std-female',
       voiceId: PIPER_FEMALE_VOICE_ID,
+      group: 'fast',
       title: '美式女声',
-      badge: '推荐',
-      desc: '清晰流畅，适合日常朗读与背单词（约 64 MB）',
-      detail: 'LJSpeech Medium · 22 kHz · Public Domain'
+      badge: '推荐 · 极速',
+      desc: '清晰流畅，适合日常朗读与背单词（已内置，约 64 MB）',
+      detail: 'LJSpeech Medium · 22 kHz · Public Domain · 随安装包内置'
     },
     {
       pack: 'tts-std-male',
       voiceId: PIPER_MALE_VOICE_ID,
+      group: 'fast',
       title: '美式男声',
+      badge: '极速',
       desc: '沉稳自然，适合偏好男声或长文听读（约 63 MB）',
       detail: 'Joe Medium · 22 kHz · CC0'
     },
     {
-      pack: 'tts-std-gb-female',
-      voiceId: PIPER_GB_FEMALE_VOICE_ID,
-      title: '英式女声',
-      badge: '英音',
-      desc: '标准英式发音，适合四六级与雅思听力（约 63 MB）',
-      detail: 'Cori Medium · 22 kHz · CC BY 4.0（NVIDIA Hi-Fi TTS）'
+      pack: 'tts-natural',
+      voiceId: KOKORO_US_FEMALE_VOICE_ID,
+      group: 'natural',
+      title: '美式女声 · Heart',
+      badge: '自然',
+      desc: '更接近真人，适合长文听读；合成较慢，首次需等几秒（共享包约 90 MB）',
+      detail: 'Kokoro-82M · 24 kHz · Apache 2.0'
+    },
+    {
+      pack: 'tts-natural',
+      voiceId: KOKORO_GB_FEMALE_VOICE_ID,
+      group: 'natural',
+      title: '英式女声 · Emma',
+      badge: '自然',
+      desc: '标准英式发音，适合四六级与雅思听力；合成较慢，首次需等几秒（共享包约 90 MB）',
+      detail: 'Kokoro-82M · 24 kHz · Apache 2.0'
+    },
+    {
+      pack: 'tts-natural',
+      voiceId: KOKORO_GB_MALE_VOICE_ID,
+      group: 'natural',
+      title: '英式男声 · Fable',
+      badge: '自然',
+      desc: '沉稳英式男声，适合精听与跟读；合成较慢，首次需等几秒（共享包约 90 MB）',
+      detail: 'Kokoro-82M · 24 kHz · Apache 2.0'
     }
   ];
-
-  /** Only the US voices are bundled in Beta/dev builds; the British voice is always on demand. */
-  const BUNDLED_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male']);
+  const FAST_OPTIONS = VOICE_OPTIONS.filter((option) => option.group === 'fast');
+  const NATURAL_OPTIONS = VOICE_OPTIONS.filter((option) => option.group === 'natural');
+  const NATURAL_PACK = 'tts-natural' as const;
   const OFFLINE_VOICE_IDS = new Set(VOICE_OPTIONS.map((option) => option.voiceId));
 
   const desktop = isDesktopShell();
@@ -85,7 +111,8 @@
   let offVoices: (() => void) | null = null;
 
   function isBundled(pack: LocalModelPack): boolean {
-    return BUNDLED_PIPER_VOICE_AVAILABLE && BUNDLED_PACKS.has(pack);
+    if (pack === 'tts-std-female') return BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE;
+    return pack === 'tts-std-male' && BUNDLED_PIPER_VOICE_AVAILABLE;
   }
 
   function statusFor(pack: LocalModelPack): LocalModelStatus | undefined {
@@ -302,7 +329,18 @@
   let systemVoiceValue = $derived(
     currentVoiceId && voices.some((voice) => voice.id === currentVoiceId) ? currentVoiceId : ''
   );
-  let anyOfflineAvailable = $derived(BUNDLED_PIPER_VOICE_AVAILABLE || VOICE_OPTIONS.some((option) => isInstalled(option.pack)));
+  let anyOfflineAvailable = $derived(
+    BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE || VOICE_OPTIONS.some((option) => isInstalled(option.pack))
+  );
+  let naturalInstalled = $derived(isInstalled(NATURAL_PACK));
+  let naturalProgress = $derived(progress[NATURAL_PACK]);
+  let naturalStatus = $derived(statusFor(NATURAL_PACK));
+  let naturalError = $derived(
+    errors[NATURAL_PACK] ??
+      (desktop && (naturalStatus?.state === 'failed' || naturalStatus?.state === 'unsupported')
+        ? naturalStatus.error
+        : undefined)
+  );
   let usingOfflineVoice = $derived(
     Boolean(
       currentVoiceId &&
@@ -329,121 +367,241 @@
   <div class="section-head">
     <h2 id="voice-heading" class="section-title">朗读语音</h2>
     <p class="section-desc">
-      {#if BUNDLED_PIPER_VOICE_AVAILABLE}
-        Beta 测试版已内置美式女声与美式男声，可直接切换；阅读内容不会上传到网络。
+      {#if BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE}
+        美式女声已内置，安装即可朗读；极速语音秒开秒读，自然语音更接近真人但合成较慢。阅读内容不会上传到网络。
       {:else}
         先点「试听」听 2 秒，喜欢再下载；也可直接用系统自带语音。离线语音只在本机合成，阅读内容不会上传到网络。
       {/if}
     </p>
   </div>
 
-  <ul class="voice-list" aria-label="离线英语语音">
-    {#each VOICE_OPTIONS as option (option.pack)}
-      {@const installed = isInstalled(option.pack)}
-      {@const current = installed && currentVoiceId === option.voiceId}
-      {@const prog = progress[option.pack]}
-      {@const status = statusFor(option.pack)}
-      {@const err =
-        errors[option.pack] ??
-        (desktop && (status?.state === 'failed' || status?.state === 'unsupported') ? status.error : undefined)}
-      <li class="voice-row" class:is-current={current}>
-        <div class="voice-main">
-          <div class="voice-title-row">
-            <strong class="voice-title">{option.title}</strong>
-            {#if option.badge}<em class="badge">{option.badge}</em>{/if}
-            {#if current}<span class="current-pill">使用中</span>{/if}
+  <div class="voice-group">
+    <div class="voice-group-head">
+      <h3 class="voice-group-title">极速语音</h3>
+      <p class="voice-group-desc">秒开秒读，适合查词、背词与日常长文朗读；LJSpeech 已内置。</p>
+    </div>
+    <ul class="voice-list" aria-label="极速英语语音">
+      {#each FAST_OPTIONS as option (option.voiceId)}
+        {@const installed = isInstalled(option.pack)}
+        {@const current = installed && currentVoiceId === option.voiceId}
+        {@const prog = progress[option.pack]}
+        {@const status = statusFor(option.pack)}
+        {@const err =
+          errors[option.pack] ??
+          (desktop && (status?.state === 'failed' || status?.state === 'unsupported') ? status.error : undefined)}
+        <li class="voice-row" class:is-current={current}>
+          <div class="voice-main">
+            <div class="voice-title-row">
+              <strong class="voice-title">{option.title}</strong>
+              {#if option.badge}<em class="badge">{option.badge}</em>{/if}
+              {#if current}<span class="current-pill">使用中</span>{/if}
+            </div>
+            <p class="voice-desc">{option.desc}</p>
+            <details class="voice-detail">
+              <summary>详情</summary>
+              <p>{option.detail}</p>
+            </details>
           </div>
-          <p class="voice-desc">{option.desc}</p>
-          <details class="voice-detail">
-            <summary>详情</summary>
-            <p>{option.detail}</p>
-          </details>
-        </div>
 
-        <div class="voice-actions">
+          <div class="voice-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              aria-pressed={previewing === option.voiceId}
+              onclick={() => void togglePreview(option)}
+            >
+              <Icon name={previewing === option.voiceId ? 'stop' : 'volume'} size={15} />
+              {previewing === option.voiceId ? '停止' : '试听'}
+            </button>
+
+            {#if installed}
+              {#if !current}
+                <button type="button" class="btn btn-sm btn-primary" onclick={() => useVoice(option)}>
+                  <Icon name="check" size={15} />使用
+                </button>
+              {/if}
+              {#if !isBundled(option.pack)}
+                {#if confirmRemove === option.pack}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    disabled={removing === option.pack}
+                    onclick={() => void remove(option)}
+                  >
+                    {removing === option.pack ? '删除中…' : '确认删除'}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    disabled={removing === option.pack}
+                    onclick={() => (confirmRemove = null)}
+                  >
+                    <Icon name="close" size={14} />不删了
+                  </button>
+                {:else}
+                  <button type="button" class="btn btn-sm btn-ghost" onclick={() => (confirmRemove = option.pack)}>
+                    删除
+                  </button>
+                {/if}
+              {/if}
+            {:else if prog}
+              <button type="button" class="btn btn-sm" onclick={() => cancel(option.pack)}>
+                <Icon name="close" size={15} />取消
+              </button>
+            {:else if desktop}
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                disabled={!packsLoaded || status?.state === 'unsupported'}
+                onclick={() => void install(option)}
+              >
+                {status?.state === 'failed' ? '重新下载' : '下载'}
+              </button>
+            {/if}
+          </div>
+
+          {#if prog}
+            <div class="voice-progress">
+              <div
+                class="bar"
+                role="progressbar"
+                aria-label={`${option.title}下载进度`}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={pct(prog)}
+              >
+                <i style:width="{pct(prog)}%"></i>
+              </div>
+              <p class="prog-line">
+                {prog.totalBytes > 0
+                  ? `${mb(prog.loadedBytes)} / ${mb(prog.totalBytes)} · ${pct(prog)}%`
+                  : '正在连接下载来源…'}
+              </p>
+            </div>
+          {/if}
+
+          {#if !desktop && !installed}
+            <p class="browser-hint">下载离线语音包请使用桌面版；当前可直接使用下方系统语音</p>
+          {/if}
+          {#if err}<p class="err" role="alert">{err}</p>{/if}
+        </li>
+      {/each}
+    </ul>
+  </div>
+
+  <div class="voice-group">
+    <div class="voice-group-head">
+      <h3 class="voice-group-title">自然语音 · Kokoro</h3>
+      <p class="voice-group-desc">
+        Kokoro 模型更接近真人，但合成较慢；播放前会先显示合成动画，请稍等几秒。
+      </p>
+    </div>
+
+    <div class="natural-pack">
+      <div class="natural-pack-actions">
+        {#if naturalInstalled}
+          <span class="pack-state">自然语音包已安装 · 约 90 MB · 含 3 个音色</span>
+          {#if confirmRemove === NATURAL_PACK}
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              disabled={removing === NATURAL_PACK}
+              onclick={() => void remove(NATURAL_OPTIONS[0])}
+            >
+              {removing === NATURAL_PACK ? '删除中…' : '确认删除'}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              disabled={removing === NATURAL_PACK}
+              onclick={() => (confirmRemove = null)}
+            >
+              <Icon name="close" size={14} />不删了
+            </button>
+          {:else}
+            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (confirmRemove = NATURAL_PACK)}>
+              删除语音包
+            </button>
+          {/if}
+        {:else if naturalProgress}
+          <button type="button" class="btn btn-sm" onclick={() => cancel(NATURAL_PACK)}>
+            <Icon name="close" size={15} />取消下载
+          </button>
+        {:else if desktop}
           <button
             type="button"
-            class="btn btn-sm"
-            aria-pressed={previewing === option.voiceId}
-            onclick={() => void togglePreview(option)}
+            class="btn btn-sm btn-primary"
+            disabled={!packsLoaded || naturalStatus?.state === 'unsupported'}
+            onclick={() => void install(NATURAL_OPTIONS[0])}
           >
-            <Icon name={previewing === option.voiceId ? 'stop' : 'volume'} size={15} />
-            {previewing === option.voiceId ? '停止' : '试听'}
+            {naturalStatus?.state === 'failed' ? '重新下载自然语音包' : '下载自然语音包（约 90 MB）'}
           </button>
+        {:else}
+          <span class="browser-hint">下载自然语音包请使用桌面版</span>
+        {/if}
+      </div>
+      {#if naturalProgress}
+        <div class="voice-progress">
+          <div
+            class="bar"
+            role="progressbar"
+            aria-label="自然语音包下载进度"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={pct(naturalProgress)}
+          >
+            <i style:width="{pct(naturalProgress)}%"></i>
+          </div>
+          <p class="prog-line">
+            {naturalProgress.totalBytes > 0
+              ? `${mb(naturalProgress.loadedBytes)} / ${mb(naturalProgress.totalBytes)} · ${pct(naturalProgress)}%`
+              : '正在连接下载来源…'}
+          </p>
+        </div>
+      {/if}
+      {#if naturalError}<p class="err" role="alert">{naturalError}</p>{/if}
+    </div>
 
-          {#if installed}
-            {#if !current}
+    <ul class="voice-list" aria-label="自然英语语音">
+      {#each NATURAL_OPTIONS as option (option.voiceId)}
+        {@const current = naturalInstalled && currentVoiceId === option.voiceId}
+        <li class="voice-row" class:is-current={current}>
+          <div class="voice-main">
+            <div class="voice-title-row">
+              <strong class="voice-title">{option.title}</strong>
+              {#if option.badge}<em class="badge badge-natural">{option.badge}</em>{/if}
+              {#if current}<span class="current-pill">使用中</span>{/if}
+            </div>
+            <p class="voice-desc">{option.desc}</p>
+            <details class="voice-detail">
+              <summary>详情</summary>
+              <p>{option.detail}</p>
+            </details>
+          </div>
+
+          <div class="voice-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              aria-pressed={previewing === option.voiceId}
+              onclick={() => void togglePreview(option)}
+            >
+              <Icon name={previewing === option.voiceId ? 'stop' : 'volume'} size={15} />
+              {previewing === option.voiceId ? '停止' : '试听'}
+            </button>
+            {#if naturalInstalled && !current}
               <button type="button" class="btn btn-sm btn-primary" onclick={() => useVoice(option)}>
                 <Icon name="check" size={15} />使用
               </button>
             {/if}
-            {#if !isBundled(option.pack)}
-              {#if confirmRemove === option.pack}
-                <button
-                  type="button"
-                  class="btn btn-sm btn-danger"
-                  disabled={removing === option.pack}
-                  onclick={() => void remove(option)}
-                >
-                  {removing === option.pack ? '删除中…' : '确认删除'}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  disabled={removing === option.pack}
-                  onclick={() => (confirmRemove = null)}
-                >
-                  <Icon name="close" size={14} />不删了
-                </button>
-              {:else}
-                <button type="button" class="btn btn-sm btn-ghost" onclick={() => (confirmRemove = option.pack)}>
-                  删除
-                </button>
-              {/if}
-            {/if}
-          {:else if prog}
-            <button type="button" class="btn btn-sm" onclick={() => cancel(option.pack)}>
-              <Icon name="close" size={15} />取消
-            </button>
-          {:else if desktop}
-            <button
-              type="button"
-              class="btn btn-sm btn-primary"
-              disabled={!packsLoaded || status?.state === 'unsupported'}
-              onclick={() => void install(option)}
-            >
-              {status?.state === 'failed' ? '重新下载' : '下载'}
-            </button>
-          {/if}
-        </div>
-
-        {#if prog}
-          <div class="voice-progress">
-            <div
-              class="bar"
-              role="progressbar"
-              aria-label={`${option.title}下载进度`}
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={pct(prog)}
-            >
-              <i style:width="{pct(prog)}%"></i>
-            </div>
-            <p class="prog-line">
-              {prog.totalBytes > 0
-                ? `${mb(prog.loadedBytes)} / ${mb(prog.totalBytes)} · ${pct(prog)}%`
-                : '正在连接下载来源…'}
-            </p>
           </div>
-        {/if}
-
-        {#if !desktop && !installed}
-          <p class="browser-hint">下载离线语音包请使用桌面版；当前可直接使用下方系统语音</p>
-        {/if}
-        {#if err}<p class="err" role="alert">{err}</p>{/if}
-      </li>
-    {/each}
-  </ul>
+        </li>
+      {/each}
+    </ul>
+    {#if !naturalInstalled}
+      <p class="muted-note">下载一次即可在以上 3 个音色间切换；不下载也不影响内置的极速美式女声。</p>
+    {/if}
+  </div>
 
   <details class="system-voice">
     <summary>系统本机语音（备选）</summary>
@@ -502,6 +660,25 @@
   .voice-card { padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
   .section-title { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--ink); }
   .section-desc { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+  .voice-group { display: flex; flex-direction: column; gap: 10px; }
+  .voice-group-head { display: flex; flex-direction: column; gap: 2px; }
+  .voice-group-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+  .voice-group-desc { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
+  .badge-natural {
+    color: color-mix(in srgb, #7c5cff 82%, var(--ink));
+    background: color-mix(in srgb, #7c5cff 12%, transparent);
+  }
+  .natural-pack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px dashed var(--rule);
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: var(--paper-2);
+  }
+  .natural-pack-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .pack-state { font-size: 12.5px; color: var(--ink-2); }
   .voice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .voice-row {
     display: grid;

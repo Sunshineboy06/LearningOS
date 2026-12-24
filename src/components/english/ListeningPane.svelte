@@ -23,6 +23,8 @@
     type ReadAloudController
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import SynthesisWait from '../motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from '../motion/synthesisEta';
 
   interface Props {
     onOpenArticle: (id: string) => void;
@@ -46,6 +48,8 @@
   let stage = $state<ListeningStage>('blind');
   let current = $state(-1);
   let playing = $state(false);
+  let preparing = $state(false);
+  let preparingText = $state('');
   let rate = $state(1);
   let translations = $state<Record<number, string>>({});
   let translating = $state<number | null>(null);
@@ -209,21 +213,28 @@
     if (shadowTimer) clearTimeout(shadowTimer);
     shadowTimer = null;
     playing = false;
+    preparing = false;
   }
 
   function playFrom(index: number, single = false) {
     stop();
     if (!blocks.length) return;
     playing = true;
+    preparing = true;
     current = index;
     const list = single ? [blocks[index]] : blocks.slice(index);
+    preparingText = pendingSummaryText(list.map((block) => block.text));
     controller = readAloud(list, 0, {
+      onStart: () => {
+        preparing = false;
+      },
       onBlock: (i) => {
         current = index + i;
         if (!played.has(current)) played = new Set([...played, current]);
       },
       onEnd: () => {
         playing = false;
+        preparing = false;
         if (stage === 'shadow' && single && index + 1 < blocks.length) {
           // Pause roughly as long as the paragraph took, so there is time to repeat it aloud.
           const pause = Math.min(20000, 1200 + blocks[index].text.split(/\s+/).length * 420);
@@ -232,6 +243,7 @@
       },
       onError: (message) => {
         playing = false;
+        preparing = false;
         error = message;
       }
     }, rate);
@@ -322,7 +334,7 @@
   {#if article}
     <div class="player">
       <button type="button" class="btn btn-primary" disabled={!supported || blocks.length === 0} onclick={play}>
-        <Icon name={playing ? 'pause' : 'play'} size={14} />{playing ? '暂停' : current >= 0 ? '继续' : '开始播放'}
+        <Icon name={playing && !preparing ? 'pause' : 'play'} size={14} />{preparing ? '合成中…' : playing ? '暂停' : current >= 0 ? '继续' : '开始播放'}
       </button>
       <label class="rate">语速
         <select class="v-input" bind:value={rate}>
@@ -330,6 +342,7 @@
         </select>
       </label>
       <span class="v-hint">{current >= 0 ? `第 ${current + 1} / ${blocks.length} 段` : `${blocks.length} 段`}</span>
+      {#if preparing}<SynthesisWait text={preparingText} rate={rate} />{/if}
       <span class="spacer"></span>
       {#if stage !== 'shadow'}
         <button type="button" class="btn btn-sm" onclick={finishStage}><Icon name="check" size={13} />这一步完成了</button>

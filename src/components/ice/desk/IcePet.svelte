@@ -12,7 +12,9 @@
     listenDeskState,
     sendDeskIntent,
     setIceDeskHidden,
+    setIceDeskHitRects,
     startDeskWindowDrag,
+    type IceDeskHitRect,
     type IceDeskStateView
   } from './deskTauri';
 
@@ -25,6 +27,11 @@
   let startY = 0;
   let ignoreClick = false;
   let moving = false;
+  let petButtonEl = $state<HTMLButtonElement | null>(null);
+  let petBubbleEl = $state<HTMLButtonElement | null>(null);
+  let petHideEl = $state<HTMLButtonElement | null>(null);
+  let hitFrame = 0;
+  let lastHitKey = '';
 
   let motion = $derived<IceDeskMotion>(snapshot?.motion ?? 'idle');
   let busy = $derived(
@@ -144,14 +151,59 @@
     }
   }
 
+  function clampHitRect(rect: DOMRect, width: number, height: number): IceDeskHitRect | null {
+    const left = Math.max(0, Math.floor(rect.left));
+    const top = Math.max(0, Math.floor(rect.top));
+    const right = Math.min(width, Math.ceil(rect.right));
+    const bottom = Math.min(height, Math.ceil(rect.bottom));
+    if (right <= left || bottom <= top) return null;
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
+
+  function measureHitRects() {
+    hitFrame = 0;
+    if (!isDeskTauriWindow()) return;
+    const width = window.innerWidth || 164;
+    const height = window.innerHeight || 224;
+    const rects: IceDeskHitRect[] = [];
+    for (const el of [petButtonEl, petBubbleEl, petHideEl]) {
+      if (!el) continue;
+      const rect = clampHitRect(el.getBoundingClientRect(), width, height);
+      if (rect) rects.push(rect);
+    }
+    const key = JSON.stringify(rects);
+    if (key === lastHitKey) return;
+    lastHitKey = key;
+    void setIceDeskHitRects(rects).catch(() => {
+      lastHitKey = '';
+    });
+  }
+
+  function scheduleHitRects() {
+    if (!isDeskTauriWindow() || hitFrame) return;
+    hitFrame = requestAnimationFrame(measureHitRects);
+  }
+
+  $effect(() => {
+    void bubble;
+    void motion;
+    void scale;
+    void snapshot?.notice;
+    scheduleHitRects();
+  });
+
   onMount(() => {
     let active = true;
     const cleanups: Array<() => void> = [];
     const onVisibility = () => {
       docHidden = document.hidden;
     };
+    const onResize = () => scheduleHitRects();
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('resize', onResize);
     cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
+    cleanups.push(() => window.removeEventListener('resize', onResize));
+    scheduleHitRects();
 
     if (isDeskTauriWindow()) {
       void (async () => {
@@ -183,6 +235,10 @@
     }
     return () => {
       active = false;
+      if (hitFrame) {
+        cancelAnimationFrame(hitFrame);
+        hitFrame = 0;
+      }
       for (const cleanup of cleanups) cleanup();
     };
   });
@@ -197,12 +253,19 @@
 >
   <div class="pet-canvas">
     {#if bubble}
-      <div class="pet-bubble is-{bubbleTone}" role="status" aria-live="polite">
+      <button
+        type="button"
+        class="pet-bubble is-{bubbleTone}"
+        aria-live="polite"
+        title={petLabel}
+        bind:this={petBubbleEl}
+        onclick={openPanel}
+      >
         {#if bubbleTone === 'warn'}
           <span class="bubble-dot" aria-hidden="true"></span>
         {/if}
         {bubble}
-      </div>
+      </button>
     {/if}
 
     <div class="pet-stage">
@@ -211,6 +274,7 @@
         class="pet-button"
         aria-label={petLabel}
         title={petLabel}
+        bind:this={petButtonEl}
         onpointerdown={onPointerDown}
         onpointermove={onPointerMove}
         onpointerup={onPointerUp}
@@ -232,6 +296,7 @@
         class="pet-hide"
         aria-label="隐藏 Ice 桌宠"
         title="隐藏 Ice 桌宠（全局快捷键或首页消息提醒上方的开关可恢复）"
+        bind:this={petHideEl}
         onclick={hidePet}
       >
         <Icon name="close" size={11} />
@@ -276,10 +341,12 @@
     color: var(--ink, #1c2430);
     box-shadow: 0 10px 24px -14px rgba(16, 32, 54, 0.45), 0 2px 6px rgba(16, 32, 54, 0.08);
     font-size: 12px;
+    font-family: inherit;
     font-weight: 650;
     line-height: 1.35;
     text-align: center;
     white-space: nowrap;
+    cursor: pointer;
   }
 
   .pet-bubble.is-warn {
@@ -321,13 +388,13 @@
 
   .pet-button {
     position: relative;
-    width: 104px;
+    width: 84px;
     height: 160px;
     display: grid;
     place-items: center;
     padding: 0;
     border: none;
-    border-radius: 26px;
+    border-radius: 24px;
     background: transparent;
     cursor: grab;
     touch-action: none;

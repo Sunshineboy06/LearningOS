@@ -21,9 +21,9 @@ const EXPECTED_FILES = [
 ];
 
 describe('pronunciation-en pack manifest and CNB downloads', () => {
-  it('keeps the three existing packs and pins pronunciation plus all three standard voice packs', () => {
+  it('keeps the three existing packs and pins pronunciation plus all standard voice packs', () => {
     expect(Object.keys(packs)).toEqual([
-      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-std-gb-female'
+      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-natural'
     ]);
     const pack = packs['pronunciation-en'];
     expect(pack).toMatchObject({
@@ -68,16 +68,20 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
       { name: 'manifest.json', size: 1058, hash: 'e16e7a991183be0cc8b6aa695f38d92f5bf4c528271893985cdc8cffd0fb3040' }
     ]);
     expect(packs['tts-std-male'].files.reduce((sum, file) => sum + file.size, 0)).toBe(63229749);
-    expect(packs['tts-std-gb-female']).toEqual({
-      modelId: 'learningos-release/tts-en-cori-medium-v1',
-      revision: 'tts-en-cori-medium-v1',
+    expect(packs['tts-std-gb-female']).toBeUndefined();
+    expect(packs['tts-natural']).toEqual({
+      modelId: 'learningos-release/tts-kokoro-natural-v1',
+      revision: 'tts-kokoro-natural-v1',
       source: 'cnb',
-      baseUrl: 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/',
+      baseUrl: 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-kokoro-natural-v1/',
       files: [
-        { name: 'en_GB-cori-medium.onnx', size: 63221984, hash: '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995' },
-        { name: 'en_GB-cori-medium.onnx.json', size: 6354, hash: '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac' },
-        { name: 'MODEL_CARD', size: 1171, hash: 'b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8' },
-        { name: 'manifest.json', size: 776, hash: 'faafec6dfdd61cb37b1431635d587530e329d9c599096eb8124ecbeb9b46144e' }
+        { name: 'config.json', size: 44, hash: 'df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f' },
+        { name: 'tokenizer.json', size: 3497, hash: '77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34' },
+        { name: 'tokenizer_config.json', size: 113, hash: 'be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20' },
+        { name: 'onnx/model_quantized.onnx', remote: 'model_quantized.onnx', size: 92361116, hash: 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478' },
+        { name: 'voices/af_heart.bin', remote: 'af_heart.bin', size: 522240, hash: 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b' },
+        { name: 'voices/bf_emma.bin', remote: 'bf_emma.bin', size: 522240, hash: '669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73' },
+        { name: 'voices/bm_fable.bin', remote: 'bm_fable.bin', size: 522240, hash: 'f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1' }
       ]
     });
   });
@@ -99,9 +103,14 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
     const MALE_BASE = 'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-joe-medium-v1/';
     expect(modelDownloadUrl('tts-std-male', 'en_US-joe-medium.onnx', 'mirror').href).toBe(MALE_BASE + 'en_US-joe-medium.onnx');
     expect(isCnbSource(new URL(MALE_BASE + 'en_US-joe-medium.onnx'))).toBe(true);
-    const cori = modelDownloadUrl('tts-std-gb-female', 'en_GB-cori-medium.onnx', 'official');
-    expect(cori.href).toBe('https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/en_GB-cori-medium.onnx');
-    expect(isCnbSource(cori)).toBe(true);
+    expect(modelDownloadUrl('tts-natural', 'onnx/model_quantized.onnx', 'official').href).toBe(
+      'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-kokoro-natural-v1/model_quantized.onnx'
+    );
+    expect(modelDownloadUrl('tts-natural', 'voices/af_heart.bin', 'mirror').href).toBe(
+      'https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-kokoro-natural-v1/af_heart.bin'
+    );
+    expect(isCnbSource(modelDownloadUrl('tts-natural', 'onnx/model_quantized.onnx', 'mirror'))).toBe(true);
+    expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/en_GB-cori-medium.onnx'))).toBe(false);
     expect(isCnbSource(new URL('https://cnb.cool/sunshineboy06/other/pronunciation-en-v1/' + name))).toBe(false);
     expect(isCnbSource(new URL('https://cnb.cool.evil.test' + BASE.slice(8) + name))).toBe(false);
     expect(isCnbSource(new URL('http://cnb.cool' + new URL(BASE).pathname + name))).toBe(false);
@@ -109,7 +118,8 @@ describe('pronunciation-en pack manifest and CNB downloads', () => {
 
   it.each([
     ['pronunciation-en-v1', 'pronunciada-model-q4.onnx'],
-    ['tts-en-cori-medium-v1', 'en_GB-cori-medium.onnx']
+    ['tts-en-joe-medium-v1', 'en_US-joe-medium.onnx'],
+    ['tts-kokoro-natural-v1', 'model_quantized.onnx']
   ])('allows exactly one CNB hop to asset.cnb.cool for %s', async (tag, name) => {
     const initial = new URL(`https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/${tag}/${name}`);
     const calls = [];
@@ -219,7 +229,8 @@ describe('Piper worker model input', () => {
     URL, self: { location: { href: 'http://localhost/tts/piper-worker.js' } }, importScripts() {}
   });
 
-  it.each(['en_GB-cori-medium', 'en_US-joe-medium'])('encodes all diphthongs for %s before inference', async name => {
+  it('encodes all diphthongs for en_US-joe-medium before inference', async () => {
+    const name = 'en_US-joe-medium';
     const config = JSON.parse(read(name + '.onnx.json'));
     const data = { phonemes: [...'aɪaʊɔɪeɪoʊ'], phoneme_ids: [1, 0, 14, 0, 74, 0, 2] };
     const run = vi.fn(async () => ({ output: { data: [0] } }));

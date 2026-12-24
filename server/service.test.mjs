@@ -687,3 +687,22 @@ it('trusts the explicitly configured Dev desktop origin only while LO_DEV_ORIGIN
     else process.env.LO_DEV_ORIGIN = previous;
   }
 });
+
+it('validates natural-voice requests and reports a missing Kokoro pack without spawning a worker', async () => {
+  const endpoint = '/tts/kokoro';
+  expect((await api(endpoint, 'POST', { text: 'Hello.', voice: 'af_heart' }, { authorization: '' })).status).toBe(401);
+  expect((await api(endpoint, 'POST', { text: 'Hello.', voice: 'af_heart' }, { origin: 'http://other.test' })).status).toBe(403);
+  for (const payload of [
+    { text: '', voice: 'af_heart' },
+    { text: 'Hello.', voice: 'unknown' },
+    { text: 'Hello.', voice: 'af_heart', rate: 3 },
+    { text: 'x'.repeat(1501), voice: 'af_heart' }
+  ]) {
+    const response = await api(endpoint, 'POST', payload);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('INPUT');
+  }
+  const missing = await api(endpoint, 'POST', { text: 'Hello.', voice: 'bf_emma', rate: 1 });
+  expect(missing.status).toBe(409);
+  expect((await missing.json()).error).toMatchObject({ code: 'MODEL_MISSING', message: '请先下载自然语音包' });
+});

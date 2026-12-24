@@ -93,7 +93,11 @@ export interface Scene3DCurveElement extends Scene3DElementBase {
   to?: NumExpr;
   dashed?: boolean;
   width?: number;
+  /** Draw an arrowhead at the curve end to show orientation (line integrals). */
+  arrow?: boolean;
 }
+
+export type Scene3DPlanarShape = 'rect' | 'disk';
 
 export interface Scene3DSurfaceElement extends Scene3DElementBase {
   kind: 'surface';
@@ -105,6 +109,10 @@ export interface Scene3DSurfaceElement extends Scene3DElementBase {
   resolution?: number;
   opacity?: number;
   mode?: 'solid' | 'wireframe' | 'both';
+  /** Use the inscribed disk of the x/y range instead of the whole rectangle. */
+  shape?: Scene3DPlanarShape;
+  /** Draw normal arrows for the chosen side of a surface integral. */
+  orientation?: 'up' | 'down';
 }
 
 export interface Scene3DPlaneElement extends Scene3DElementBase {
@@ -116,6 +124,8 @@ export interface Scene3DPlaneElement extends Scene3DElementBase {
   yTo?: NumExpr;
   opacity?: number;
   mode?: 'solid' | 'wireframe' | 'both';
+  /** Use the inscribed disk of the x/y range instead of the whole rectangle. */
+  shape?: Scene3DPlanarShape;
 }
 
 export interface Scene3DSphereElement extends Scene3DElementBase {
@@ -260,6 +270,11 @@ function readOpacity(value: unknown, where: string): number | undefined {
 function readMode(value: unknown, where: string): 'solid' | 'wireframe' | 'both' | undefined {
   if (value === undefined) return undefined;
   if (value !== 'solid' && value !== 'wireframe' && value !== 'both') fail(`${where} 只能是 solid/wireframe/both`);
+  return value;
+}
+function readPlanarShape(value: unknown, where: string): Scene3DPlanarShape | undefined {
+  if (value === undefined) return undefined;
+  if (value !== 'rect' && value !== 'disk') fail(`${where} 只能是 rect/disk`);
   return value;
 }
 function readSegments(value: unknown, where: string): number | undefined {
@@ -436,7 +451,7 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     return vector;
   }
   if (kind === 'curve') {
-    const b = base(['points', 'expr', 'from', 'to', 'dashed', 'width']);
+    const b = base(['points', 'expr', 'from', 'to', 'dashed', 'width', 'arrow']);
     const hasPoints = raw.points !== undefined;
     const hasExpr = raw.expr !== undefined;
     if (hasPoints === hasExpr) fail(`${where} 需要且只能提供 points 或 expr 之一`);
@@ -460,12 +475,13 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
       if (raw.to !== undefined) curve.to = readExpr(raw.to, vars, `${where}.to`);
     }
     if (raw.dashed !== undefined) curve.dashed = readBool(raw.dashed, `${where}.dashed`);
+    if (raw.arrow !== undefined) curve.arrow = readBool(raw.arrow, `${where}.arrow`);
     const width = readWidth(raw.width, `${where}.width`);
     if (width !== undefined) curve.width = width;
     return curve;
   }
   if (kind === 'surface') {
-    const b = base(['expr', 'xFrom', 'xTo', 'yFrom', 'yTo', 'resolution', 'opacity', 'mode']);
+    const b = base(['expr', 'xFrom', 'xTo', 'yFrom', 'yTo', 'resolution', 'opacity', 'mode', 'orientation', 'shape']);
     if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) fail(`${where}.expr 无效`);
     validateExpr(raw.expr.trim(), new Set([...vars, 'x', 'y']), `${where}.expr`);
     const surface: Scene3DSurfaceElement = { kind: 'surface', expr: raw.expr.trim(), ...b };
@@ -482,10 +498,16 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     if (opacity !== undefined) surface.opacity = opacity;
     const mode = readMode(raw.mode, `${where}.mode`);
     if (mode !== undefined) surface.mode = mode;
+    if (raw.orientation !== undefined) {
+      if (raw.orientation !== 'up' && raw.orientation !== 'down') fail(`${where}.orientation 只能是 up 或 down`);
+      surface.orientation = raw.orientation;
+    }
+    const shape = readPlanarShape(raw.shape, `${where}.shape`);
+    if (shape !== undefined) surface.shape = shape;
     return surface;
   }
   if (kind === 'plane') {
-    const b = base(['z', 'xFrom', 'xTo', 'yFrom', 'yTo', 'opacity', 'mode']);
+    const b = base(['z', 'xFrom', 'xTo', 'yFrom', 'yTo', 'opacity', 'mode', 'shape']);
     const plane: Scene3DPlaneElement = { kind: 'plane', z: readExpr(raw.z, vars, `${where}.z`), ...b };
     for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo'] as const) {
       if (raw[key] !== undefined) plane[key] = readExpr(raw[key], vars, `${where}.${key}`);
@@ -494,6 +516,8 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     if (opacity !== undefined) plane.opacity = opacity;
     const mode = readMode(raw.mode, `${where}.mode`);
     if (mode !== undefined) plane.mode = mode;
+    const shape = readPlanarShape(raw.shape, `${where}.shape`);
+    if (shape !== undefined) plane.shape = shape;
     return plane;
   }
   if (kind === 'sphere') {
@@ -832,13 +856,58 @@ export interface Scene3DProjection {
 
 const DEFAULT_COLORS: Record<Scene3DColor, string> = {
   accent: '#2f7d65',
-  blue: '#2f6fb0',
-  green: '#2c7a5b',
-  red: '#b42318',
-  orange: '#b7791f',
-  purple: '#6b4fa0',
-  gray: '#667085'
+  blue: '#3d7fb4',
+  green: '#2f8a6b',
+  red: '#c1584e',
+  orange: '#cf8a2f',
+  purple: '#7a5bb0',
+  gray: '#6f7b89'
 };
+
+function parseHexColor(color: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  const n = Number.parseInt(match[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mixColor(color: string, target: [number, number, number], t: number): string {
+  const rgb = parseHexColor(color);
+  if (!rgb) return color;
+  const k = Math.max(0, Math.min(1, t));
+  const r = Math.round(rgb[0] + (target[0] - rgb[0]) * k);
+  const g = Math.round(rgb[1] + (target[1] - rgb[1]) * k);
+  const b = Math.round(rgb[2] + (target[2] - rgb[2]) * k);
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function withColorAlpha(color: string, alpha: number): string {
+  const rgb = parseHexColor(color);
+  if (!rgb) return color;
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
+}
+
+function darkenForText(color: string): string {
+  return mixColor(color, [24, 32, 28], 0.22);
+}
+
+const SCENE3D_LIGHT: Vec3 = (() => {
+  const raw: Vec3 = [-0.38, -0.52, 0.76];
+  const len = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+  return [raw[0] / len, raw[1] / len, raw[2] / len];
+})();
+
+function shadeQuadColor(base: string, a: Vec3, b: Vec3, c: Vec3, d: Vec3): string {
+  const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const v: Vec3 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+  const nx = u[1] * v[2] - u[2] * v[1];
+  const ny = u[2] * v[0] - u[0] * v[2];
+  const nz = u[0] * v[1] - u[1] * v[0];
+  const len = Math.hypot(nx, ny, nz);
+  if (len < 1e-9) return base;
+  const diffuse = Math.abs((nx * SCENE3D_LIGHT[0] + ny * SCENE3D_LIGHT[1] + nz * SCENE3D_LIGHT[2]) / len);
+  return mixColor(base, [255, 255, 255], 0.12 + 0.3 * diffuse);
+}
 
 export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOptions): Scene3DProjection {
   const W = Math.max(120, options.width);
@@ -891,10 +960,16 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
   ) => {
     const quad: Vec3[] = [a, b, c, d];
     for (const p of quad) track(p);
+    const fill = shadeQuadColor(fillColor, a, b, c, d);
     if (mode !== 'wireframe') {
-      polygons.push({ points: quad, color: fillColor, opacity, ...(mode === 'both' && stroke ? { stroke, strokeWidth: 0.8 } : {}) });
+      polygons.push({
+        points: quad,
+        color: fill,
+        opacity,
+        ...(mode === 'both' && stroke ? { stroke: withColorAlpha(stroke, 0.24), strokeWidth: 0.6 } : {})
+      });
     } else if (stroke) {
-      lines.push({ points: [...quad, a], color: stroke, width: 0.9 });
+      lines.push({ points: [...quad, a], color: withColorAlpha(stroke, 0.52), width: 0.7 });
     }
   };
 
@@ -966,9 +1041,17 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
         const a = curvePoints[i];
         const b = curvePoints[i + 1];
         track(a); track(b);
-        lines.push({ points: [a, b], color, width: el.width ?? 1.8, dashed: el.dashed });
+        lines.push({ points: [a, b], color, width: el.width ?? 1.8, dashed: el.dashed, ...(el.arrow && i === curvePoints.length - 2 ? { arrow: true } : {}) });
       }
-      if (el.label) labels.push({ at: centroid(curvePoints), text: text(el.label), color, priority: 'core', offset: [6, -6] });
+      const closedCurve = Math.hypot(
+        curvePoints[0][0] - curvePoints[curvePoints.length - 1][0],
+        curvePoints[0][1] - curvePoints[curvePoints.length - 1][1],
+        curvePoints[0][2] - curvePoints[curvePoints.length - 1][2]
+      ) < 1e-3;
+      const curveLabelAt = closedCurve
+        ? curvePoints[Math.floor((curvePoints.length - 1) * 0.75)]
+        : curvePoints[Math.floor((curvePoints.length - 1) / 2)];
+      if (el.label) labels.push({ at: curveLabelAt, text: text(el.label), color, priority: 'core', offset: closedCurve ? [8, 14] : [6, -6] });
       continue;
     }
     if (el.kind === 'face') {
@@ -986,34 +1069,156 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
       const yTo = el.yTo === undefined ? 2 : ev(el.yTo);
       if (![xFrom, xTo, yFrom, yTo].every(Number.isFinite) || xTo <= xFrom || yTo <= yFrom) continue;
       const res = el.resolution ?? 14;
-      const mode = el.mode ?? 'both';
-      const opacity = el.opacity ?? 0.34;
-      const grid: Array<Array<Vec3 | null>> = [];
-      for (let ix = 0; ix <= res; ix++) {
-        const x = xFrom + ((xTo - xFrom) * ix) / res;
-        const column: Array<Vec3 | null> = [];
-        for (let iy = 0; iy <= res; iy++) {
-          const y = yFrom + ((yTo - yFrom) * iy) / res;
-          const z = ev(el.expr, { x, y });
-          const p: Vec3 = [x, y, z];
-          column.push(finiteVec(p) ? p : null);
-          if (finiteVec(p)) track(p);
-        }
-        grid.push(column);
-      }
+      const mode = el.mode ?? 'solid';
+      const opacity = el.opacity ?? 0.5;
+      const shape = el.shape ?? 'rect';
+      const cx = (xFrom + xTo) / 2;
+      const cy = (yFrom + yTo) / 2;
+      const diskR = Math.min(xTo - xFrom, yTo - yFrom) / 2;
       const computed: Vec3[] = [];
-      for (let ix = 0; ix < res; ix++) {
-        for (let iy = 0; iy < res; iy++) {
-          const a = grid[ix][iy];
-          const b = grid[ix + 1][iy];
-          const c = grid[ix + 1][iy + 1];
-          const d = grid[ix][iy + 1];
-          if (!a || !b || !c || !d) continue;
-          computed.push(a, b, c, d);
-          addQuad(a, b, c, d, color, opacity, color, mode);
+      const quads: Vec3[][] = [];
+      const pushQuad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => {
+        computed.push(a, b, c, d);
+        quads.push([a, b, c, d]);
+      };
+      const surfaceLines: Vec3[][] = [];
+      let labelAt: Vec3 | null = null;
+
+      if (shape === 'disk') {
+        const segs = Math.max(24, Math.min(48, res * 2));
+        const rings = Math.max(4, res);
+        const ringPts: Vec3[][] = [];
+        for (let i = 0; i <= rings; i++) {
+          const rho = (i / rings) * diskR;
+          const pts: Vec3[] = [];
+          for (let j = 0; j < segs; j++) {
+            const ang = (Math.PI * 2 * j) / segs;
+            const x = cx + rho * Math.cos(ang);
+            const y = cy + rho * Math.sin(ang);
+            const z = ev(el.expr, { x, y });
+            const p: Vec3 = [x, y, z];
+            if (!finiteVec(p)) continue;
+            track(p);
+            pts.push(p);
+          }
+          ringPts.push(pts);
+        }
+        const ringComplete = ringPts.every((pts) => pts.length === segs);
+        if (!ringComplete) continue;
+        for (let i = 1; i <= rings; i++) {
+          for (let j = 0; j < segs; j++) {
+            const a = ringPts[i - 1][j];
+            const b = ringPts[i][j];
+            const c = ringPts[i][(j + 1) % segs];
+            const d = ringPts[i - 1][(j + 1) % segs];
+            pushQuad(a, b, c, d);
+          }
+        }
+        const rim = ringPts[rings];
+        if (mode !== 'wireframe') surfaceLines.push([...rim, rim[0]]);
+        if (mode !== 'solid') {
+          for (let i = 1; i <= rings; i += mode === 'wireframe' ? 1 : 2) surfaceLines.push(ringPts[i]);
+          for (let j = 0; j < segs; j += Math.max(1, Math.floor(segs / 12))) {
+            const spoke: Vec3[] = [];
+            for (let i = 1; i <= rings; i++) spoke.push(ringPts[i][j]);
+            surfaceLines.push(spoke);
+          }
+        }
+        const lx = cx + 0.62 * diskR * Math.cos(-2.95);
+        const ly = cy + 0.62 * diskR * Math.sin(-2.95);
+        const lz = ev(el.expr, { x: lx, y: ly });
+        const anchor: Vec3 = [lx, ly, lz];
+        if (finiteVec(anchor)) labelAt = anchor;
+      } else {
+        const grid: Array<Array<Vec3 | null>> = [];
+        for (let ix = 0; ix <= res; ix++) {
+          const x = xFrom + ((xTo - xFrom) * ix) / res;
+          const column: Array<Vec3 | null> = [];
+          for (let iy = 0; iy <= res; iy++) {
+            const y = yFrom + ((yTo - yFrom) * iy) / res;
+            const z = ev(el.expr, { x, y });
+            const p: Vec3 = [x, y, z];
+            column.push(finiteVec(p) ? p : null);
+            if (finiteVec(p)) track(p);
+          }
+          grid.push(column);
+        }
+        for (let ix = 0; ix < res; ix++) {
+          for (let iy = 0; iy < res; iy++) {
+            const a = grid[ix][iy];
+            const b = grid[ix + 1][iy];
+            const c = grid[ix + 1][iy + 1];
+            const d = grid[ix][iy + 1];
+            if (!a || !b || !c || !d) continue;
+            pushQuad(a, b, c, d);
+          }
+        }
+        if (mode !== 'wireframe') {
+          const edges: Array<Array<Vec3 | null>> = [
+            grid.map((column) => column[0]),
+            grid.map((column) => column[res]),
+            grid[0],
+            grid[res]
+          ];
+          for (const edge of edges) {
+            if (edge.length >= 2 && !edge.some((p) => !p)) surfaceLines.push(edge as Vec3[]);
+          }
+        }
+        const anchor = grid[Math.floor(res * 0.22)][Math.floor(res * 0.22)];
+        if (anchor) labelAt = anchor;
+      }
+
+      for (const quad of quads) {
+        const [a, b, c, d] = quad;
+        const fill = shadeQuadColor(color, a, b, c, d);
+        if (mode !== 'wireframe') {
+          polygons.push({
+            points: quad,
+            color: fill,
+            opacity,
+            ...(mode === 'both' && shape === 'rect' ? { stroke: withColorAlpha(color, 0.24), strokeWidth: 0.6 } : {})
+          });
+        } else if (shape === 'rect') {
+          lines.push({ points: [...quad, a], color: withColorAlpha(color, 0.52), width: 0.7 });
         }
       }
-      if (el.label && computed.length > 0) labels.push({ at: centroid(computed), text: text(el.label), color, priority: 'core', offset: [0, -6] });
+      for (const linePoints of surfaceLines) {
+        if (linePoints.length < 2) continue;
+        const isRim = linePoints.length > 8 && linePoints[0] === linePoints[linePoints.length - 1];
+        lines.push({
+          points: linePoints,
+          color: withColorAlpha(color, isRim || shape === 'rect' ? 0.82 : 0.34),
+          width: isRim || shape === 'rect' ? 1.25 : 0.65
+        });
+      }
+      if (el.orientation) {
+        const gridN = spec.density === 'detailed' ? 3 : 2;
+        const span = Math.min(xTo - xFrom, yTo - yFrom);
+        const normalLen = span * (spec.density === 'detailed' ? 0.16 : 0.22);
+        const h = span / 200;
+        const normalColor = colors.purple;
+        for (let i = 0; i < gridN; i++) {
+          const u = (i + 0.5) / gridN;
+          const x = xFrom + (xTo - xFrom) * u;
+          for (let j = 0; j < gridN; j++) {
+            const v = (j + 0.5) / gridN;
+            const y = yFrom + (yTo - yFrom) * v;
+            if (shape === 'disk' && (x - cx) ** 2 + (y - cy) ** 2 > diskR * diskR) continue;
+            const z = ev(el.expr, { x, y });
+            const fx = (ev(el.expr, { x: x + h, y }) - ev(el.expr, { x: x - h, y })) / (2 * h);
+            const fy = (ev(el.expr, { x, y: y + h }) - ev(el.expr, { x, y: y - h })) / (2 * h);
+            if (![z, fx, fy].every(Number.isFinite)) continue;
+            const sign = el.orientation === 'up' ? 1 : -1;
+            const n: Vec3 = [-fx * sign, -fy * sign, sign];
+            const nLen = Math.hypot(n[0], n[1], n[2]) || 1;
+            const from: Vec3 = [x, y, z];
+            const to: Vec3 = [x + (n[0] / nLen) * normalLen, y + (n[1] / nLen) * normalLen, z + (n[2] / nLen) * normalLen];
+            lines.push({ points: [from, to], color: normalColor, width: 1.7, arrow: true });
+            track(to);
+          }
+        }
+      }
+      if (el.label && computed.length > 0) labels.push({ at: labelAt ?? centroid(computed), text: text(el.label), color, priority: 'core', offset: shape === 'disk' ? [8, 14] : [8, 12] });
       continue;
     }
     if (el.kind === 'plane') {
@@ -1023,19 +1228,46 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
       const yFrom = el.yFrom === undefined ? -2 : ev(el.yFrom);
       const yTo = el.yTo === undefined ? 2 : ev(el.yTo);
       if (![z, xFrom, xTo, yFrom, yTo].every(Number.isFinite) || xTo <= xFrom || yTo <= yFrom) continue;
+      const mode = el.mode ?? 'solid';
+      const opacity = el.opacity ?? 0.2;
+      const shape = el.shape ?? 'rect';
+      const cx = (xFrom + xTo) / 2;
+      const cy = (yFrom + yTo) / 2;
+      const diskR = Math.min(xTo - xFrom, yTo - yFrom) / 2;
+      const fill = mixColor(color, [255, 255, 255], 0.22);
+      if (shape === 'disk') {
+        const segs = 48;
+        const pts = Array.from({ length: segs }, (_, i) => {
+          const ang = (Math.PI * 2 * i) / segs;
+          return [cx + diskR * Math.cos(ang), cy + diskR * Math.sin(ang), z] as Vec3;
+        });
+        pts.forEach(track);
+        if (mode !== 'wireframe') {
+          polygons.push({
+            points: pts,
+            color: fill,
+            opacity,
+            ...(mode === 'both' ? { stroke: withColorAlpha(color, 0.24), strokeWidth: 0.6 } : {})
+          });
+        }
+        lines.push({ points: [...pts, pts[0]], color: withColorAlpha(color, 0.72), width: 1.2 });
+        if (el.label) labels.push({ at: [cx + 0.62 * diskR * Math.cos(-0.75), cy + 0.62 * diskR * Math.sin(-0.75), z], text: text(el.label), color, priority: 'core', offset: [8, -8] });
+        continue;
+      }
       const a: Vec3 = [xFrom, yFrom, z];
       const b: Vec3 = [xTo, yFrom, z];
       const c: Vec3 = [xTo, yTo, z];
       const d: Vec3 = [xFrom, yTo, z];
-      const mode = el.mode ?? 'both';
-      const opacity = el.opacity ?? 0.22;
-      addQuad(a, b, c, d, color, opacity, color, mode);
-      // diagonal grid lines help convey the plane.
       if (mode !== 'wireframe') {
-        lines.push({ points: [a, c], color, width: 0.7, dashed: false });
-        lines.push({ points: [b, d], color, width: 0.7, dashed: false });
+        polygons.push({
+          points: [a, b, c, d],
+          color: fill,
+          opacity,
+          ...(mode === 'both' ? { stroke: withColorAlpha(color, 0.24), strokeWidth: 0.6 } : {})
+        });
       }
-      if (el.label) labels.push({ at: [0, 0, z], text: text(el.label), color, priority: 'core', offset: [6, -6] });
+      lines.push({ points: [a, b, c, d, a], color: withColorAlpha(color, 0.72), width: 1.2 });
+      if (el.label) labels.push({ at: [xFrom + (xTo - xFrom) * 0.78, yFrom + (yTo - yFrom) * 0.22, z], text: text(el.label), color, priority: 'core', offset: [8, -8] });
       continue;
     }
     if (el.kind === 'sphere') {
@@ -1175,17 +1407,17 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
   ) || 1;
 
   if (showAxes) {
-    const axisColor = '#98a2b3';
+    const axisColor = '#98a3b0';
     const axesList: Array<{ axis: 0 | 1 | 2; label: string; a: Vec3; b: Vec3 }> = [
       { axis: 0, label: 'x', a: [min[0], 0, 0], b: [max[0], 0, 0] },
       { axis: 1, label: 'y', a: [0, min[1], 0], b: [0, max[1], 0] },
       { axis: 2, label: 'z', a: [0, 0, min[2]], b: [0, 0, max[2]] }
     ];
     for (const item of axesList) {
-      lines.push({ points: [item.a, item.b], color: axisColor, width: 1, arrow: true });
+      lines.push({ points: [item.a, item.b], color: axisColor, width: 1.05, arrow: true });
       const labelPos: Vec3 = [...item.b] as Vec3;
       labelPos[item.axis] += (max[item.axis] - min[item.axis]) * 0.04;
-      labels.push({ at: labelPos, text: item.label, color: axisColor, priority: 'essential', fixed: true, offset: [3, -4] });
+      labels.push({ at: labelPos, text: item.label, color: axisColor, priority: 'essential', fixed: true, offset: [4, -4] });
     }
   }
 
@@ -1196,7 +1428,7 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
   const right: Vec3 = [cosY, sinY, 0];
   const up: Vec3 = [-sinY * sinP, cosY * sinP, cosP];
   const forward: Vec3 = [-sinY * cosP, cosY * cosP, -sinP];
-  const scale = (Math.min(W, H) * 0.39 * camera.zoom) / radius;
+  const scale = (Math.min(W, H) * 0.44 * camera.zoom) / radius;
   const cxScreen = W / 2;
   const cyScreen = H / 2;
   const project = (p: Vec3): { x: number; y: number; depth: number } => {
@@ -1259,9 +1491,9 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
       depth: p.depth,
       text: display,
       fullText: display !== label.text ? label.text : undefined,
-      color: label.color,
+      color: label.color ? darkenForText(label.color) : undefined,
       anchor: 'start',
-      size: label.priority === 'essential' ? 10.5 : 11,
+      size: label.priority === 'essential' ? 11 : 11.5,
       weight: label.priority === 'essential' ? 650 : 600,
       priority: label.priority
     });
@@ -1295,7 +1527,8 @@ function avoidSceneLabelOverlap(labels: Scene3DProjectedLabel[], W: number, H: n
   const offsets: Array<[number, number]> = [
     [0, 0], [0, -14], [0, 14], [14, 0], [-14, 0],
     [16, -12], [-16, -12], [16, 12], [-16, 12],
-    [0, -30], [0, 30], [28, -22], [-28, -22], [28, 22], [-28, 22]
+    [0, -30], [0, 30], [28, -22], [-28, -22], [28, 22], [-28, 22],
+    [0, -48], [0, 48], [56, -26], [-56, -26], [56, 26], [-56, 26], [84, 0], [-84, 0]
   ];
   return labels.map((label) => {
     const width = Math.max(label.size, Array.from(label.text).reduce((sum, ch) => sum + (/[\u2e80-\u9fff\uff00-\uffef]/.test(ch) ? label.size : label.size * 0.58), 0)) + 4;
@@ -1366,7 +1599,7 @@ export function renderScene3DSvgString(spec: Scene3DSpec, options: Scene3DProjec
     parts.push(`<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="${point.radius.toFixed(1)}" fill="${escapeXml(point.color)}" stroke="#ffffff" stroke-width="1.4" />`);
   }
   for (const label of projection.labels) {
-    parts.push(`<text x="${label.x.toFixed(1)}" y="${label.y.toFixed(1)}" text-anchor="${label.anchor}" fill="${escapeXml(label.color ?? '#1d2420')}" font-size="${label.size}" font-weight="${label.weight}">${escapeXml(label.text)}</text>`);
+    parts.push(`<text x="${label.x.toFixed(1)}" y="${label.y.toFixed(1)}" text-anchor="${label.anchor}" fill="${escapeXml(label.color ?? '#1d2420')}" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" font-size="${label.size}" font-weight="${label.weight}">${escapeXml(label.text)}</text>`);
   }
   parts.push('</svg>');
   return parts.join('');
@@ -1375,7 +1608,7 @@ export function renderScene3DSvgString(spec: Scene3DSpec, options: Scene3DProjec
 export const SCENE3D_FORMAT_EXAMPLE = JSON.stringify({
   version: 1,
   title: '抛物面与平面围成的区域',
-  caption: '蓝色旋转抛物面 z=x²+y² 与上方平面 z=4 相交于半径 2 的圆；红色曲面是上方平面。',
+  caption: '蓝色旋转抛物面 z=x²+y² 与灰色平面 z=4 围成封闭区域，橙色圆是交线 r=2；可拖动旋转观察。',
   density: 'clean',
   camera: { yaw: -38, pitch: 24, zoom: 1 },
   views: [
@@ -1384,26 +1617,28 @@ export const SCENE3D_FORMAT_EXAMPLE = JSON.stringify({
     { label: '正面', yaw: 0, pitch: 0 }
   ],
   elements: [
-    { kind: 'surface', id: 'surface', expr: 'x^2 + y^2', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, resolution: 14, color: 'blue', opacity: 0.32, mode: 'both', label: 'z=x²+y²' },
-    { kind: 'plane', id: 'plane', z: 4, xFrom: -2.2, xTo: 2.2, yFrom: -2.2, yTo: 2.2, color: 'red', opacity: 0.16, mode: 'both', label: 'z=4' },
-    { kind: 'curve', id: 'curve', expr: { x: '2*cos(t)', y: '2*sin(t)', z: '4' }, from: 0, to: '2*pi', color: 'orange', width: 2.2, label: '交线 r=2' }
+    { kind: 'surface', id: 'surface', expr: 'x^2 + y^2', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, resolution: 16, shape: 'disk', color: 'blue', opacity: 0.56, mode: 'solid', label: 'z=x²+y²' },
+    { kind: 'plane', id: 'plane', z: 4, xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, shape: 'disk', color: 'gray', opacity: 0.3, mode: 'solid', label: 'z=4' },
+    { kind: 'curve', id: 'curve', expr: { x: '2*cos(t)', y: '2*sin(t)', z: '4' }, from: 0, to: '2*pi', color: 'orange', width: 2.4, label: '交线 r=2' }
   ],
   steps: [
-    { label: '先看旋转抛物面 z=x²+y²', detail: '曲面在 xy 平面上方逐渐张开，最低点在原点。', hide: ['plane'] },
-    { label: '再看上方平面 z=4 与交线 r=2', show: ['plane'], camera: { yaw: -38, pitch: 24, zoom: 1 } }
+    { label: '先看旋转抛物面 z=x²+y²', detail: '曲面在 xy 平面上方逐渐张开，最低点在原点。', hide: ['plane', 'curve'] },
+    { label: '再看上方平面 z=4 与交线 r=2', detail: '平面把抛物面截成一个封闭区域，交线是半径 2 的圆。', show: ['plane', 'curve'], camera: { yaw: -38, pitch: 24, zoom: 1 } }
   ]
 });
 
-export const SCENE3D_PROMPT_GUIDE = `涉及三维空间、立体几何、三重积分区域、空间曲面/交线、切平面、切向量、法向量或旋转体时，用 \`\`\`${SCENE3D_FENCE} 多维 JSON 场景，不再把空间压成平面示意图；需要二维投影或截面时，再另配一张 \`\`\`lo-diagram 或第二个场景。
+export const SCENE3D_PROMPT_GUIDE = `涉及三维空间、立体几何、三重积分区域、空间曲面/交线、切平面、切向量、法向量或旋转体时，用 \`\`\`${SCENE3D_FENCE} 多维 JSON 场景，不再把空间压成平面示意图；需要二维投影或截面时，再另配一张 \`\`\`lo-diagram 或第二个场景。交互场景在聊天和笔记里可直接拖动旋转，不必写“请想象旋转”。
 规划要求：首张图回答“空间区域长什么样”，复杂题可配 2 张（三维区域 + 二维投影/截面）；每张图放在对应讲解段落附近（图文邻近），不要堆到文末；图前说明看什么，图后用文字推导。
-保持清爽：title ≤ 16 字；核心标注 ≤ 6 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句阅读指导）；3D 场景默认使用 clean 密度，只在真需要读数时写 detailed。
+保持清爽和好看：title ≤ 16 字；核心标注 ≤ 4 个、每个 ≤ 12 字，只标主体、关键平面/曲面和交线，长解释放正文或 caption（1–2 句，说明看什么、得出什么）；3D 场景默认 clean 密度，只在真需要读数时写 detailed。
+配色克制：同一张图最多 2–3 种主色，按角色分配而不是轮流上色——主曲面用 blue 或 green，辅助平面用 gray 且低透明度，交线/重点曲线用 orange 或 red，法向/方向用 purple，坐标与辅助线统一 gray；避免红蓝橙紫同时抢眼。主体用较饱和色和 2–2.6 线宽，辅助元素淡化。
+结构清楚：先放主体（曲面/立体），再放平面、交线、投影与少量标注；曲面默认 mode:"solid"（用柔和明暗表现体积），需要看到网格时再用 "both" 且 resolution 12–16，不要用密集 wireframe；平面不要画对角线；抛物面/旋转体等圆形边界的区域，把曲面和截平面都设成 shape:"disk"（取 x/y 范围的内切圆），不要用整块方形曲面和方形平面（方角会冒到截平面上方、平面也会多出一圈）；默认相机用 yaw -38、pitch 24 左右，并给 2–3 个 views（默认、俯视、正面/侧视）；steps 按“主体 → 交线/平面 → 截面/投影”展开。
 只输出一个 \`\`\`${SCENE3D_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、外链或 JS。坐标与表达式支持参数 id、+ - * / ^、pi、sin/cos/tan、sind/cosd/tand 等；文字用 {表达式} 插值。含参数的几何关系放进 params 做滑块，过程用 steps（可带 camera 视角切换）分步展示。
 示例：
 \`\`\`${SCENE3D_FENCE}
 ${SCENE3D_FORMAT_EXAMPLE}
 \`\`\`
 字段：version(1)、title?、caption?、predict?、density?("clean"|"detailed")、axes?(默认 true)、camera?{yaw,pitch,zoom}（角度制）、views?[{label?,yaw,pitch,zoom?}]、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,camera?,duration?,autoplay?}]。
-element 公共字段：kind、id?、label?、color?(accent/blue/green/red/orange/purple/gray)。kind：point{at:[x,y,z],size?}；line/arrow{from,to,dashed?,width?,arrow?}；vector{from,to,showComponents?,dashed?,width?}；curve{points? 或 expr:{x,y,z} 以 t 为参数, from?,to?}；surface{expr:"f(x,y)",xFrom?,xTo?,yFrom?,yTo?,resolution?(4–32),opacity?,mode?("solid"|"wireframe"|"both")}；plane{z,xFrom?,xTo?,yFrom?,yTo?,opacity?,mode?}；sphere{center,r,segments?,mode?}；cylinder{cx,cy,z0,z1,r,segments?,mode?}；cone{cx,cy,baseZ,apexZ,r,segments?,mode?}；box{corner,width,depth,height,mode?}；face{points:[...],opacity?}；label{at,text}。图元与坐标要准确、保持在数据范围内；图元一般不超过 24 个。`;
+element 公共字段：kind、id?、label?、color?(accent/blue/green/red/orange/purple/gray)。kind：point{at:[x,y,z],size?}；line/arrow{from,to,dashed?,width?,arrow?}；vector{from,to,showComponents?,dashed?,width?}；curve{points? 或 expr:{x,y,z} 以 t 为参数, from?,to?,arrow?(曲线积分方向)}；surface{expr:"f(x,y)",xFrom?,xTo?,yFrom?,yTo?,resolution?(4–32),opacity?,mode?("solid"|"wireframe"|"both"),shape?("rect"|"disk"),orientation?("up"|"down" 画曲面积分法向箭头)}；plane{z,xFrom?,xTo?,yFrom?,yTo?,opacity?,mode?,shape?("rect"|"disk")}；sphere{center,r,segments?,mode?}；cylinder{cx,cy,z0,z1,r,segments?,mode?}；cone{cx,cy,baseZ,apexZ,r,segments?,mode?}；box{corner,width,depth,height,mode?}；face{points:[...],opacity?}；label{at,text}。曲面积分用 orientation 标出取上侧/下侧法向，曲线积分用 curve.arrow 标方向；图元与坐标要准确、保持在数据范围内；图元一般不超过 24 个。`;
 
 const exampleCheck = parseScene3DSpec(SCENE3D_FORMAT_EXAMPLE);
 if (!exampleCheck.ok) {

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type StateButtonMode = 'idle' | 'active' | 'paused';
+  export type StateButtonMode = 'idle' | 'active' | 'paused' | 'loading';
 </script>
 
 <script lang="ts">
@@ -66,6 +66,7 @@
   class:has-label={!!label}
   class:is-active={mode === 'active'}
   class:is-paused={mode === 'paused'}
+  class:is-loading={mode === 'loading'}
   aria-label={ariaLabel}
   aria-pressed={pressed}
   {title}
@@ -148,9 +149,29 @@
   }
 
   .is-active .sb-core,
-  .is-paused .sb-core {
+  .is-paused .sb-core,
+  .is-loading .sb-core {
     background: var(--green-wash);
     color: var(--green-800);
+  }
+
+  .is-loading .sb-ring {
+    animation-duration: 1.15s;
+  }
+
+  .is-loading .sb-ring circle {
+    stroke-dasharray: 14 86;
+    stroke-width: 3;
+  }
+
+  .is-loading .sb-icon {
+    animation: sb-loading-pulse 1.1s ease-in-out infinite;
+  }
+
+  @keyframes sb-loading-pulse {
+    50% {
+      opacity: 0.45;
+    }
   }
 
   .sb-icon {
@@ -214,7 +235,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .sb-ring,
-    .sb-ring-wrap {
+    .sb-ring-wrap,
+    .is-loading .sb-icon {
       animation: none;
     }
   }

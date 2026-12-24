@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as piper from './piper';
-import { PIPER_GB_FEMALE_VOICE_ID, playVoicePreview, listVoices, readAloud, setVoiceId, speakWord, stopSpeaking } from './tts';
+import { clearSpeechCache } from './speech-cache';
+import {
+  KOKORO_GB_FEMALE_VOICE_ID,
+  PIPER_MALE_VOICE_ID,
+  playVoicePreview,
+  listVoices,
+  readAloud,
+  setVoiceId,
+  speakWord,
+  stopSpeaking
+} from './tts';
 
 class TestUtterance {
   voice?: SpeechSynthesisVoice;
@@ -34,6 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('speechSynthesis', synth);
   vi.stubGlobal('SpeechSynthesisUtterance', TestUtterance);
   localStorage.clear();
+  clearSpeechCache();
 });
 
 afterEach(() => {
@@ -183,9 +194,9 @@ it('plays only local previews, interrupting each previous clip without starting 
   PreviewAudio.instances = [];
   const first = playVoicePreview('piper:female');
   const second = playVoicePreview('piper:male');
-  const third = playVoicePreview(PIPER_GB_FEMALE_VOICE_ID);
+  const third = playVoicePreview(KOKORO_GB_FEMALE_VOICE_ID);
   const clips = PreviewAudio.instances;
-  expect(clips.map(c => c.src)).toEqual(['us-female', 'us-male', 'gb-female'].map(
+  expect(clips.map(c => c.src)).toEqual(['us-female', 'us-male', 'kokoro-gb-female'].map(
     name => new URL(`tts/previews/${name}.mp3`, document.baseURI).href
   ));
   expect(clips[0].pause).toHaveBeenCalledOnce();
@@ -207,23 +218,23 @@ it('stops previews on stop, word playback or narration', async () => {
   setVoiceId('standard');
   for (const interrupt of [stopSpeaking, () => speakWord('test'),
     () => readAloud([{ type: 'p', text: 'Hello.' }], 0, {})]) {
-    const preview = playVoicePreview(PIPER_GB_FEMALE_VOICE_ID);
+    const preview = playVoicePreview(KOKORO_GB_FEMALE_VOICE_ID);
     interrupt();
     await expect(preview).resolves.toBe('stopped');
   }
 });
 
-it('clears the word cache even when switching back from Cori', async () => {
+it('clears the word cache even when switching back from Joe', async () => {
   vi.stubGlobal('Audio', PreviewAudio);
   vi.stubGlobal('Worker', vi.fn());
   const generate = vi.spyOn(piper, 'synthesizePiper').mockResolvedValue({ wav: new ArrayBuffer(8), duration: 1 });
   try {
-    for (const id of ['piper:female', 'piper:female', PIPER_GB_FEMALE_VOICE_ID, 'piper:female']) {
+    for (const id of ['piper:female', 'piper:female', PIPER_MALE_VOICE_ID, 'piper:female']) {
       setVoiceId(id);
       speakWord('reading');
       await Promise.resolve();
     }
-    expect(generate.mock.calls.map(call => call[2])).toEqual(['tts-std-female', 'tts-std-gb-female', 'tts-std-female']);
+    expect(generate.mock.calls.map(call => call[2])).toEqual(['tts-std-female', 'tts-std-male', 'tts-std-female']);
   } finally {
     stopSpeaking();
     setVoiceId(null);
@@ -280,6 +291,109 @@ it('splits an over-long Piper sentence at a clause boundary instead of mid-claus
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.every((chunk) => chunk.length <= 220)).toBe(true);
     expect(chunks[0].endsWith(',')).toBe(true);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('reuses synthesized audio when revisiting the same paragraph', async () => {
+  const generate = mockPiperSynthesis();
+  const onEnd = vi.fn();
+  try {
+    for (let i = 0; i < 2; i += 1) {
+      onEnd.mockClear();
+      readAloud([{ type: 'p', text: 'A cached paragraph should only be synthesized once.' }], 0, { onEnd });
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+    }
+    expect(generate).toHaveBeenCalledTimes(1);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+class ManualAudio {
+  onended?: () => void;
+  onerror?: () => void;
+  pause = vi.fn();
+  constructor(readonly src: string) {}
+  play = () => Promise.resolve();
+}
+
+it('switching away and back to a paragraph reuses synthesized audio instead of waiting again', async () => {
+  vi.stubGlobal('Audio', ManualAudio);
+  vi.stubGlobal('Worker', class {});
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+  const generate = vi.spyOn(piper, 'synthesizePiper').mockResolvedValue({ wav: new ArrayBuffer(8), duration: 0.1 });
+  const blocks = [
+    { type: 'p' as const, text: 'First paragraph stays available when switching back.' },
+    { type: 'p' as const, text: 'Second paragraph is playing before switching away.' }
+  ];
+  const started = () => vi.fn();
+  try {
+    for (const index of [1, 0, 1]) {
+      const onStart = started();
+      const controller = readAloud(blocks, index, { onStart });
+      await vi.waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+      controller.stop();
+    }
+    expect(generate.mock.calls.map((call) => call[0])).toEqual([
+      'Second paragraph is playing before switching away.',
+      'First paragraph stays available when switching back.'
+    ]);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('shares one synthesis request when playback restarts on the same pending paragraph', async () => {
+  vi.stubGlobal('Audio', ManualAudio);
+  vi.stubGlobal('Worker', class {});
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+  let resolveSynth!: (value: { wav: ArrayBuffer; duration: number }) => void;
+  const pending = new Promise<{ wav: ArrayBuffer; duration: number }>((resolve) => {
+    resolveSynth = resolve;
+  });
+  const generate = vi.spyOn(piper, 'synthesizePiper').mockReturnValue(pending);
+  const blocks = [{ type: 'p' as const, text: 'Pending paragraph restarted before synthesis finishes.' }];
+  const onStart = vi.fn();
+  try {
+    const first = readAloud(blocks, 0, {});
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce());
+    first.stop();
+    const second = readAloud(blocks, 0, { onStart });
+    expect(generate).toHaveBeenCalledOnce();
+    resolveSynth({ wav: new ArrayBuffer(8), duration: 0.1 });
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(generate).toHaveBeenCalledOnce();
+    second.stop();
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('buffers opening chunks before playback starts so short headings do not cause a stall', async () => {
+  const generate = mockPiperSynthesis();
+  const onStart = vi.fn();
+  try {
+    readAloud(
+      [
+        { type: 'p', text: 'Short heading.' },
+        { type: 'p', text: 'A longer paragraph that follows the heading.' }
+      ],
+      0,
+      { onStart }
+    );
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(generate.mock.calls.map((call) => call[0])).toEqual([
+      'Short heading.',
+      'A longer paragraph that follows the heading.'
+    ]);
   } finally {
     stopSpeaking();
     generate.mockRestore();

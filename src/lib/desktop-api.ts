@@ -21,25 +21,104 @@ export async function openBookBrowser(term = ''): Promise<void> {
 
 const PUBLIC_READING_HOST = /^(?=.{4,253}$)(?!.*(?:^|\.)(?:localhost|local|lan|internal|home|arpa|corp|intranet|private|localnet|onion|invalid)(?:\.|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i;
 
-export async function openReadingBrowser(url: string, title = ''): Promise<void> {
+export function normalizePublicBrowserUrl(url: string): string {
   let target: URL;
   try {
     target = new URL(url);
   } catch {
-    throw new Error('阅读链接无效。');
+    throw new Error('网页链接无效。');
   }
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password ||
     target.href.length > 2048 || target.hostname.startsWith('[') || target.hostname.includes(':') ||
     /^\d{1,3}(?:\.\d{1,3}){3}$/.test(target.hostname) || !PUBLIC_READING_HOST.test(target.hostname)) {
-    throw new Error('仅支持打开公开的文章链接。');
+    throw new Error('仅支持打开公开网页链接。');
   }
+  return target.href;
+}
+
+export async function openReadingBrowser(url: string, title = ''): Promise<void> {
+  const href = normalizePublicBrowserUrl(url);
   const cleanTitle = title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
   if (!isDesktopShell()) {
-    window.open(target.href, '_blank', 'noopener,noreferrer');
+    window.open(href, '_blank', 'noopener,noreferrer');
     return;
   }
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('open_reading_browser', { url: target.href, title: cleanTitle });
+  await invoke('open_reading_browser', { url: href, title: cleanTitle });
+}
+
+export type StudyBrowserSurfaceKey = 'pane' | 'window';
+export type StudyBrowserAction = 'back' | 'forward' | 'reload' | 'stop';
+
+export interface StudyBrowserStateEvent {
+  surface: StudyBrowserSurfaceKey;
+  url: string;
+  loading: boolean;
+  title?: string;
+}
+
+export interface StudyBrowserShellTarget {
+  url: string;
+  title: string;
+}
+
+export async function browserSurfaceOpen(surface: StudyBrowserSurfaceKey, url: string): Promise<void> {
+  if (!isDesktopShell()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('study_browser_open', { surface, url });
+}
+
+export async function browserSurfaceSetBounds(
+  surface: StudyBrowserSurfaceKey,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): Promise<void> {
+  if (!isDesktopShell()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('study_browser_set_bounds', { surface, x, y, width, height });
+}
+
+export async function browserSurfaceSetVisible(surface: StudyBrowserSurfaceKey, visible: boolean): Promise<void> {
+  if (!isDesktopShell()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('study_browser_set_visible', { surface, visible });
+}
+
+export async function browserSurfaceAction(surface: StudyBrowserSurfaceKey, action: StudyBrowserAction): Promise<void> {
+  if (!isDesktopShell()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('study_browser_action', { surface, action });
+}
+
+export async function browserSurfaceEval(surface: StudyBrowserSurfaceKey, script: string): Promise<string> {
+  if (!isDesktopShell()) return '';
+  const { invoke } = await import('@tauri-apps/api/core');
+  const raw = await invoke<unknown>('study_browser_eval', { surface, script });
+  return typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
+}
+
+export async function browserShellTarget(): Promise<StudyBrowserShellTarget | null> {
+  if (!isDesktopShell()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return (await invoke<StudyBrowserShellTarget | null>('study_browser_shell_target')) ?? null;
+}
+
+export async function onBrowserSurfaceState(
+  cb: (state: StudyBrowserStateEvent) => void
+): Promise<() => void> {
+  if (!isDesktopShell()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<StudyBrowserStateEvent>('study-browser:state', (event) => cb(event.payload));
+}
+
+export async function onBrowserShellOpen(
+  cb: (target: StudyBrowserShellTarget) => void
+): Promise<() => void> {
+  if (!isDesktopShell()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<StudyBrowserShellTarget>('study-browser:open', (event) => cb(event.payload));
 }
 
 /** Open a sanitized external link in the system browser (or a new tab outside the desktop shell). */

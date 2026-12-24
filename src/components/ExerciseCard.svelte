@@ -19,6 +19,8 @@
   import Icon from './Icon.svelte';
   import ImageTextImport from './ImageTextImport.svelte';
   import StateButton from './StateButton.svelte';
+  import SynthesisWait from './motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from './motion/synthesisEta';
 
   interface Props {
     index: number;
@@ -81,6 +83,7 @@
   // Dictation TTS state
   const hasTts = ttsSupported();
   let dictationSpeaking = $state(false);
+  let dictationPreparing = $state(false);
   let dictationHasPlayed = $state(false);
   let dictationRate = $state<number>(1);
   let dictationError = $state('');
@@ -132,6 +135,7 @@
     dictationController?.stop();
     dictationController = null;
     dictationSpeaking = false;
+    dictationPreparing = false;
   }
 
   function playDictation() {
@@ -140,18 +144,24 @@
     onBeforeSpeak?.();
     dictationController?.stop();
     dictationSpeaking = true;
+    dictationPreparing = true;
     dictationHasPlayed = true;
     dictationController = readAloud(
       [{ type: 'p', text: exercise.answer }],
       0,
       {
+        onStart() {
+          dictationPreparing = false;
+        },
         onEnd() {
           dictationSpeaking = false;
+          dictationPreparing = false;
           dictationController = null;
         },
         onError(msg) {
           dictationError = msg;
           dictationSpeaking = false;
+          dictationPreparing = false;
           dictationController = null;
         }
       },
@@ -731,13 +741,17 @@
         <div class="dictation-controls">
           {#if hasTts}
             <StateButton
-              mode={dictationSpeaking ? 'active' : 'idle'}
-              icon={dictationSpeaking ? 'stop' : 'volume'}
+              mode={dictationPreparing ? 'loading' : dictationSpeaking ? 'active' : 'idle'}
+              icon={dictationPreparing ? 'volume' : dictationSpeaking ? 'stop' : 'volume'}
               size={26}
-              label={dictationSpeaking ? '停止' : dictationHasPlayed ? '重播' : '播放听写'}
-              ariaLabel={dictationSpeaking ? '停止听写朗读' : dictationHasPlayed ? '重播听写' : '播放听写'}
+              label={dictationPreparing ? '合成中' : dictationSpeaking ? '停止' : dictationHasPlayed ? '重播' : '播放听写'}
+              ariaLabel={dictationPreparing ? '正在合成语音，点击取消' : dictationSpeaking ? '停止听写朗读' : dictationHasPlayed ? '重播听写' : '播放听写'}
               onclick={dictationSpeaking ? stopDictation : playDictation}
             />
+
+            {#if dictationPreparing}
+              <span class="v-hint"><SynthesisWait text={pendingSummaryText([exercise.answer])} rate={dictationRate} /></span>
+            {/if}
 
             <div class="dictation-rates" role="group" aria-label="听写语速">
               {#each DICTATION_RATES as r}

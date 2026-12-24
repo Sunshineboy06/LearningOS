@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { DIAGRAM_FORMAT_EXAMPLE, DIAGRAM_MAX_CHARS, SCENE3D_FORMAT_EXAMPLE, parseDiagramSpec } from '../lib';
 import SafeMarkdown from './SafeMarkdown.svelte';
@@ -251,5 +251,41 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
     render(`正文\n\`\`\`lo-scene3d\n${SCENE3D_FORMAT_EXAMPLE}\n\`\`\``, { diagrams: false });
     expect(document.body.textContent).toContain('lo-scene3d');
     expect(document.querySelector('.scene-block')).toBeNull();
+  });
+
+  it('downloads the current 2D and 3D figure state as a local SVG', async () => {
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const blobs: Blob[] = [];
+    const create = vi.fn((blob: Blob | MediaSource) => {
+      blobs.push(blob as Blob);
+      return 'blob:figure';
+    });
+    URL.createObjectURL = create as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn() as typeof URL.revokeObjectURL;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      render(`正文\n\`\`\`lo-diagram\n${DIAGRAM_FORMAT_EXAMPLE}\n\`\`\``);
+      await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+      const button2d = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '下载 SVG');
+      expect(button2d).toBeTruthy();
+      button2d!.click();
+      flushSync();
+      expect(blobs).toHaveLength(1);
+      expect(blobs[0].type).toContain('image/svg+xml');
+
+      render(`正文\n\`\`\`lo-scene3d\n${SCENE3D_FORMAT_EXAMPLE}\n\`\`\``);
+      await wait(() => expect(document.querySelector('.scene-block')).not.toBeNull());
+      const button3d = Array.from(document.querySelectorAll<HTMLButtonElement>('.scene-btn')).find((b) => b.textContent?.trim() === '下载 SVG');
+      expect(button3d).toBeTruthy();
+      button3d!.click();
+      flushSync();
+      expect(blobs).toHaveLength(2);
+      expect(click).toHaveBeenCalledTimes(2);
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
   });
 });

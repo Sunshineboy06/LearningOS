@@ -2,10 +2,12 @@
   import { untrack } from 'svelte';
   import {
     compileDiagramExpression,
+    downloadSvgFigure,
     formatDiagramNumber,
     interpolateDiagramText,
     projectScene3D,
     renderScene3DSvgString,
+    safeFigureFilename,
     scene3DCameraForStep,
     scene3DParamsForStep,
     scene3DVisibleIdsForStep,
@@ -104,6 +106,10 @@
       ctx.font = `${label.weight} ${label.size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
       ctx.textAlign = label.anchor === 'middle' ? 'center' : label.anchor === 'end' ? 'right' : 'left';
       ctx.textBaseline = 'alphabetic';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.strokeText(label.text, label.x, label.y);
       ctx.fillStyle = label.color ?? '#1d2420';
       ctx.fillText(label.text, label.x, label.y);
     }
@@ -181,6 +187,20 @@
     camera = { ...scene3DCameraForStep(spec, 0) };
     showAllLabels = spec.density === 'detailed';
     labelsHidden = false;
+  }
+
+  function exportSvg() {
+    const svg = renderScene3DSvgString(spec, {
+      width: W,
+      height: H,
+      params: paramValues,
+      visibleIds,
+      camera,
+      showAllLabels,
+      showLabels: !labelsHidden,
+      background: '#ffffff'
+    });
+    downloadSvgFigure(svg, safeFigureFilename(spec.title, '三维图示'));
   }
 
   function goStep(next: number) {
@@ -331,6 +351,7 @@
       {#if !zoomed}
         <button type="button" class="scene-btn" onclick={() => (zoomed = true)}>放大</button>
       {/if}
+      <button type="button" class="scene-btn" onclick={exportSvg}>下载 SVG</button>
       <button type="button" class="scene-btn" onclick={resetAll}>复位</button>
       {#if zoomed}
         <button type="button" class="scene-btn" onclick={() => (zoomed = false)}>关闭</button>
@@ -358,23 +379,25 @@
           onpointerup={onPointerUp}
           onpointercancel={onPointerUp}
           onwheel={onWheel}
+          ondblclick={resetCamera}
         ></canvas>
+        <span class="scene-drag-badge" aria-hidden="true">拖动旋转视角</span>
       {/if}
     </div>
     <figcaption class="scene-caption">
-      {#if spec.caption}{text(spec.caption)}{:else}拖动旋转 · 滚轮缩放 · 方向键微调{/if}
+      {#if spec.caption}{text(spec.caption)}{:else}拖动画面旋转视角，双击或按 R 复位。{/if}
     </figcaption>
   </figure>
 
   <div class="scene-toolbar">
-    <span class="scene-hint">拖动旋转 · 滚轮缩放</span>
+    <span class="scene-hint">滚轮缩放 · 方向键微调</span>
     <div class="scene-toolbar-actions">
       <button type="button" class="scene-btn" onclick={resetCamera}>默认视角</button>
       <button type="button" class="scene-btn" aria-label="缩小" onclick={() => (camera = { ...camera, zoom: clamp(camera.zoom * 0.9, 0.3, 4) })}>−</button>
       <span class="scene-zoom-value">{Math.round(camera.zoom * 100)}%</span>
       <button type="button" class="scene-btn" aria-label="放大视角" onclick={() => (camera = { ...camera, zoom: clamp(camera.zoom * 1.1, 0.3, 4) })}>＋</button>
       {#if spec.elements.some((el) => el.label !== undefined) || hiddenLabelCount > 0}
-        <button type="button" class="scene-btn" aria-pressed={!labelsHidden} onclick={() => (labelsHidden = !labelsHidden)}>
+        <button type="button" class="scene-btn" aria-pressed={labelsHidden} onclick={() => (labelsHidden = !labelsHidden)}>
           {labelsHidden ? '显示标注' : '隐藏标注'}
         </button>
         {#if hiddenLabelCount > 0 && !labelsHidden}
@@ -533,11 +556,28 @@
   }
 
   .scene-stage {
+    position: relative;
     width: 100%;
     border-radius: 10px;
     overflow: hidden;
     border: 1px solid var(--rule, #e4e7e2);
     background: #fff;
+  }
+
+  .scene-drag-badge {
+    position: absolute;
+    left: 10px;
+    bottom: 9px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(29, 36, 32, 0.08);
+    background: rgba(255, 255, 255, 0.82);
+    color: var(--ink-3, #667085);
+    font-size: 10.5px;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
   }
 
   .scene-canvas,

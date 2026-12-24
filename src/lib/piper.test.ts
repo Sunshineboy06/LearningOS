@@ -86,12 +86,12 @@ describe('piper runtime state', () => {
     expect(FakeWorker.instances).toHaveLength(2);
     expect(FakeWorker.instances[0].terminated).toBe(true);
     expect(FakeWorker.instances[1].messages.at(-1)).toMatchObject({ type: 'synthesize', voice: 'tts-std-male' });
-    await synthesizePiper('hello', 1, 'tts-std-gb-female');
+    await synthesizePiper('hello', 1, 'tts-std-female');
     expect(FakeWorker.instances[1].terminated).toBe(true);
-    expect(FakeWorker.instances[2].messages.at(-1)).toMatchObject({ voice: 'tts-std-gb-female' });
+    expect(FakeWorker.instances[2].messages.at(-1)).toMatchObject({ voice: 'tts-std-female' });
   });
 
-  it.each(['tts-std-female', 'tts-std-gb-female'] as const)('releases %s after 45 idle seconds', async (voice) => {
+  it.each(['tts-std-female', 'tts-std-male'] as const)('releases %s after 45 idle seconds', async (voice) => {
     vi.useFakeTimers();
     try {
       await synthesizePiper('hello', 1, voice);

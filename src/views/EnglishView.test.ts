@@ -449,7 +449,8 @@ function installStoreMocks() {
   );
   mocks.listArticles.mockImplementation(async () => [ARTICLE_SUMMARY]);
   mocks.getArticle.mockImplementation(async (id: string) => (id === FULL_ARTICLE.id ? FULL_ARTICLE : undefined));
-  mocks.readAloud.mockImplementation(() => {
+  mocks.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks?: { onStart?: () => void }) => {
+    callbacks?.onStart?.();
     const controller = { stop: vi.fn(), pause: vi.fn(), resume: vi.fn() };
     readControllers.push(controller);
     return {

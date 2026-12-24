@@ -120,11 +120,11 @@
         <h4>英语离线语音模型</h4>
         <ul>
           <li>
-            <strong>英式女声（en_GB-cori-medium）</strong>：来源 Rhasspy Piper Voices / NVIDIA Hi-Fi TTS，
-            许可 <strong>CC BY 4.0</strong>（NVIDIA Hi-Fi TTS）。
+            <strong>自然语音（Kokoro-82M）</strong>：来源 onnx-community/Kokoro-82M-v1.0-ONNX，
+            许可 <strong>Apache 2.0</strong>；音素化使用 eSpeak NG（GPLv3，仅用于本地离线处理）。
           </li>
           <li>
-            <strong>美式女声（en_US-ljspeech-medium）</strong>：来源 LJ Speech 数据集，Public Domain。
+            <strong>美式女声（en_US-ljspeech-medium）</strong>：来源 LJ Speech 数据集，Public Domain；随安装包内置。
           </li>
           <li>
             <strong>美式男声（en_US-joe-medium）</strong>：来源 Rhasspy Piper Voices，CC0。

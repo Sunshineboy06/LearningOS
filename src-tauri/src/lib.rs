@@ -1,4 +1,5 @@
 mod study_browser;
+mod study_browser_view;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -123,9 +124,75 @@ fn desk_state_view(app: &AppHandle, prefs: &IceDeskPrefs) -> IceDeskStateView {
     }
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+struct IceHitRect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl IceHitRect {
+    const MAX_COORD: f64 = 4096.0;
+    const CONTAIN_SLOP: f64 = 1.5;
+
+    fn sanitized(self) -> Option<Self> {
+        if ![self.x, self.y, self.width, self.height]
+            .iter()
+            .all(|value| value.is_finite())
+            || self.width <= 0.0
+            || self.height <= 0.0
+        {
+            return None;
+        }
+        Some(Self {
+            x: self.x.clamp(-Self::MAX_COORD, Self::MAX_COORD),
+            y: self.y.clamp(-Self::MAX_COORD, Self::MAX_COORD),
+            width: self.width.min(Self::MAX_COORD),
+            height: self.height.min(Self::MAX_COORD),
+        })
+    }
+
+    fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x - Self::CONTAIN_SLOP
+            && x <= self.x + self.width + Self::CONTAIN_SLOP
+            && y >= self.y - Self::CONTAIN_SLOP
+            && y <= self.y + self.height + Self::CONTAIN_SLOP
+    }
+}
+
+const MAX_PET_HIT_RECTS: usize = 12;
+
+fn sanitize_hit_rects(rects: Vec<IceHitRect>) -> Vec<IceHitRect> {
+    rects
+        .into_iter()
+        .filter_map(IceHitRect::sanitized)
+        .take(MAX_PET_HIT_RECTS)
+        .collect()
+}
+
+fn pet_hit_test(
+    cursor_x: f64,
+    cursor_y: f64,
+    window_x: f64,
+    window_y: f64,
+    scale: f64,
+    rects: &[IceHitRect],
+) -> bool {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let local_x = (cursor_x - window_x) / scale;
+    let local_y = (cursor_y - window_y) / scale;
+    rects.iter().any(|rect| rect.contains(local_x, local_y))
+}
+
 struct IceDeskState {
     prefs: Mutex<IceDeskPrefs>,
     snapshot: Mutex<Option<Value>>,
+    hit_rects: Mutex<Vec<IceHitRect>>,
     path: PathBuf,
     last_position_save: Mutex<Instant>,
     last_panel_size_save: Mutex<Instant>,
@@ -210,6 +277,9 @@ fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
             .build();
         if let Err(error) = pet {
             eprintln!("创建 Ice 桌宠窗口失败：{error}");
+        } else if let Some(pet) = app.get_webview_window(PET_WINDOW) {
+            // Start click-through until the page reports its interactive rects.
+            let _ = pet.set_ignore_cursor_events(true);
         }
     }
     if app.get_webview_window(PANEL_WINDOW).is_none() {
@@ -423,6 +493,61 @@ fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::Physi
     if should_write {
         persist_ice_prefs(&state);
     }
+}
+
+fn spawn_pet_hit_test_loop(app: AppHandle) {
+    let _ = std::thread::Builder::new()
+        .name("ice-pet-hit-test".into())
+        .spawn(move || {
+            let mut ignore_cursor: Option<bool> = None;
+            let mut last_position: Option<(i32, i32)> = None;
+            loop {
+                std::thread::sleep(Duration::from_millis(30));
+                let Some(state) = app.try_state::<IceDeskState>() else {
+                    continue;
+                };
+                let hidden = state.prefs.lock().map(|prefs| prefs.hidden).unwrap_or(true);
+                let Some(pet) = app.get_webview_window(PET_WINDOW) else {
+                    continue;
+                };
+                if hidden || !pet.is_visible().unwrap_or(false) {
+                    last_position = None;
+                    continue;
+                }
+                let Ok(position) = pet.outer_position() else {
+                    continue;
+                };
+                let current = (position.x, position.y);
+                if last_position.is_some_and(|previous| previous != current) {
+                    // The window is being dragged: keep its current hit-test state mid-gesture.
+                    last_position = Some(current);
+                    continue;
+                }
+                last_position = Some(current);
+                let Ok(cursor) = app.cursor_position() else {
+                    continue;
+                };
+                let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
+                let interactive = state
+                    .hit_rects
+                    .lock()
+                    .map(|rects| {
+                        pet_hit_test(
+                            cursor.x,
+                            cursor.y,
+                            position.x as f64,
+                            position.y as f64,
+                            scale,
+                            &rects,
+                        )
+                    })
+                    .unwrap_or(false);
+                let ignore = !interactive;
+                if ignore_cursor != Some(ignore) && pet.set_ignore_cursor_events(ignore).is_ok() {
+                    ignore_cursor = Some(ignore);
+                }
+            }
+        });
 }
 
 fn set_ice_desk_hidden(app: &AppHandle, state: &IceDeskState, hidden: bool) -> IceDeskStateView {
@@ -683,6 +808,22 @@ fn ice_desk_set_hidden(
 }
 
 #[tauri::command]
+fn ice_desk_set_hit_rects(
+    webview: tauri::Webview,
+    state: tauri::State<IceDeskState>,
+    rects: Vec<IceHitRect>,
+) -> Result<(), String> {
+    if webview.label() != PET_WINDOW {
+        return Err("只有 Ice 桌宠可以上报可交互区域".into());
+    }
+    let cleaned = sanitize_hit_rects(rects);
+    if let Ok(mut guard) = state.hit_rects.lock() {
+        *guard = cleaned;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn ice_desk_set_pet_scale(
     webview: tauri::Webview,
     app: AppHandle,
@@ -922,6 +1063,18 @@ fn book_window_navigation_is_scoped() {
     }
 }
 
+pub(crate) const STUDY_BROWSER_WINDOW: &str = "study-browser";
+
+// One persistent window for books, articles and videos: no incognito, so WebView2 keeps
+// cookies and logins across restarts; navigation is limited to public web origins.
+fn open_study_browser_window(
+    app: &tauri::AppHandle,
+    target: tauri::Url,
+    title: &str,
+) -> Result<(), String> {
+    study_browser_view::open_shell(app, target, title)
+}
+
 #[tauri::command]
 async fn open_book_browser(webview: tauri::Webview, url: String) -> Result<(), String> {
     let target = tauri::Url::parse(&url).map_err(|_| "地址无效")?;
@@ -932,24 +1085,10 @@ async fn open_book_browser(webview: tauri::Webview, url: String) -> Result<(), S
     {
         return Err("仅允许从主窗口打开找书入口".into());
     }
-    let app = webview.app_handle();
-    if let Some(win) = app.get_webview_window("books") {
-        win.navigate(target).map_err(|e| e.to_string())?;
-        win.unminimize().map_err(|e| e.to_string())?;
-        return win.set_focus().map_err(|e| e.to_string());
-    }
-    tauri::WebviewWindowBuilder::new(app, "books", tauri::WebviewUrl::External(target))
-        .title("找书 · zh.z-library.sk")
-        .inner_size(1040.0, 760.0)
-        .incognito(true)
-        .on_navigation(book_origin)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    open_study_browser_window(webview.app_handle(), target, "找书 · 学习浏览器")
 }
 
-fn reading_web_origin(url: &tauri::Url) -> bool {
+pub(crate) fn reading_web_origin(url: &tauri::Url) -> bool {
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
         || url.password().is_some()
@@ -1089,6 +1228,56 @@ fn pet_scale_defaults_to_one_and_clamps_to_supported_range() {
 }
 
 #[test]
+fn pet_hit_rects_cover_only_interactive_parts() {
+    let button = IceHitRect {
+        x: 40.0,
+        y: 54.0,
+        width: 84.0,
+        height: 160.0,
+    };
+    let rects = vec![button];
+    assert!(pet_hit_test(180.0, 250.0, 100.0, 100.0, 1.0, &rects));
+    assert!(!pet_hit_test(110.0, 120.0, 100.0, 100.0, 1.0, &rects));
+    assert!(!pet_hit_test(250.0, 320.0, 100.0, 100.0, 1.0, &rects));
+    // DPI scale converts physical cursor/window offsets to CSS pixels.
+    assert!(pet_hit_test(220.0, 325.0, 100.0, 100.0, 1.5, &rects));
+    assert!(!pet_hit_test(115.0, 130.0, 100.0, 100.0, 1.5, &rects));
+    assert!(!pet_hit_test(180.0, 250.0, 100.0, 100.0, 1.0, &[]));
+}
+
+#[test]
+fn pet_hit_rect_sanitizer_drops_invalid_and_caps_count() {
+    let valid = IceHitRect {
+        x: 10.0,
+        y: 12.0,
+        width: 84.0,
+        height: 160.0,
+    };
+    let invalid = [
+        IceHitRect { x: f64::NAN, ..valid },
+        IceHitRect { y: f64::INFINITY, ..valid },
+        IceHitRect { width: 0.0, ..valid },
+        IceHitRect { height: -4.0, ..valid },
+    ];
+    for rect in invalid {
+        assert!(rect.sanitized().is_none(), "should reject {rect:?}");
+    }
+    let clamped = IceHitRect {
+        x: -99_999.0,
+        y: 0.0,
+        width: 99_999.0,
+        height: 5.0,
+    }
+    .sanitized()
+    .unwrap();
+    assert_eq!(clamped.x, -IceHitRect::MAX_COORD);
+    assert_eq!(clamped.width, IceHitRect::MAX_COORD);
+
+    let many = (0..20).map(|i| IceHitRect { x: i as f64, ..valid }).collect();
+    assert_eq!(sanitize_hit_rects(many).len(), MAX_PET_HIT_RECTS);
+}
+
+#[test]
 fn pet_snapshots_never_carry_answer_bodies_or_approval_params() {
     let snapshot = json!({
         "epoch": 7,
@@ -1135,6 +1324,9 @@ fn reading_window_origin_is_public_only() {
     assert!(allowed("https://www.ruanyifeng.com/blog/2026/12/post.html"));
     assert!(allowed("http://language.chinadaily.com.cn/a/202612/22/WS.html"));
     assert!(allowed("https://sspai.com/post/12345?utm_source=feed"));
+    assert!(allowed("https://zh.z-library.sk/s/%E7%BA%BF%E6%80%A7%E4%BB%A3%E6%95%B0"));
+    assert!(allowed("https://www.bilibili.com/video/BV1xx411c7mD?t=30"));
+    assert!(allowed("https://www.icourse163.org/course/WHUT-1002927001"));
     for address in [
         "http://127.0.0.1:5181/",
         "http://localhost:5191/web-import",
@@ -1166,9 +1358,9 @@ fn sanitize_reading_title(title: Option<String>) -> String {
         .take(80)
         .collect();
     if cleaned.is_empty() {
-        "阅读".into()
+        "学习浏览器".into()
     } else {
-        format!("{cleaned} · 阅读")
+        format!("{cleaned} · 学习浏览器")
     }
 }
 
@@ -1180,24 +1372,10 @@ async fn open_reading_browser(
 ) -> Result<(), String> {
     let target = tauri::Url::parse(&url).map_err(|_| "地址无效")?;
     if webview.label() != "main" || !reading_web_origin(&target) {
-        return Err("仅允许打开公开文章地址".into());
+        return Err("仅允许打开公开网页地址".into());
     }
     let window_title = sanitize_reading_title(title);
-    let app = webview.app_handle();
-    if let Some(win) = app.get_webview_window("reading-browser") {
-        win.navigate(target).map_err(|e| e.to_string())?;
-        win.set_title(&window_title).map_err(|e| e.to_string())?;
-        win.unminimize().map_err(|e| e.to_string())?;
-        return win.set_focus().map_err(|e| e.to_string());
-    }
-    tauri::WebviewWindowBuilder::new(app, "reading-browser", tauri::WebviewUrl::External(target))
-        .title(window_title)
-        .inner_size(1120.0, 820.0)
-        .on_navigation(reading_web_origin)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    open_study_browser_window(webview.app_handle(), target, &window_title)
 }
 
 /// True only for release builds whose updater endpoint is actually configured (not the
@@ -1598,6 +1776,7 @@ fn summon_companion(app: &AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(study_browser::Browser::default())
+        .manage(study_browser_view::ShellState::default())
         .on_permission_request(|_, kind| match kind {
             // The local app only renders Learning OS itself; microphone is requested by the
             // explicit voice-to-text button in input boxes.
@@ -1663,12 +1842,14 @@ pub fn run() {
             app.manage(IceDeskState {
                 prefs: Mutex::new(desk_prefs),
                 snapshot: Mutex::new(None),
+                hit_rects: Mutex::new(Vec::new()),
                 path: desk_path,
                 last_position_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
                 last_panel_size_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
             });
             let desk_state = app.state::<IceDeskState>();
             ensure_ice_windows(app.handle(), &desk_state);
+            spawn_pet_hit_test_loop(app.handle().clone());
 
             Ok(())
         })
@@ -1745,6 +1926,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             study_browser::study_browser_call,
+            study_browser_view::study_browser_open,
+            study_browser_view::study_browser_navigate,
+            study_browser_view::study_browser_set_bounds,
+            study_browser_view::study_browser_set_visible,
+            study_browser_view::study_browser_action,
+            study_browser_view::study_browser_eval,
+            study_browser_view::study_browser_shell_target,
             get_desktop_config,
             open_book_browser,
             open_reading_browser,
@@ -1755,6 +1943,7 @@ pub fn run() {
             ice_desk_publish,
             ice_desk_intent,
             ice_desk_set_hidden,
+            ice_desk_set_hit_rects,
             ice_desk_set_pet_scale
         ]);
 

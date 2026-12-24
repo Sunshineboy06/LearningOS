@@ -18,7 +18,7 @@
 
   type CoreLocalModelPack = Exclude<
     LocalModelPack,
-    'tts-std-female' | 'tts-std-male' | 'tts-std-gb-female'
+    'tts-std-female' | 'tts-std-male' | 'tts-natural'
   >;
 
   // Speech figures come from docs/reports/core-V3c-quality.md (10-minute lecture, 16 GB laptop).
@@ -47,7 +47,7 @@
     }
   };
   // TTS packs are managed only in 阅读与语音 › 朗读语音 (VoiceSettingsCard).
-  const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-std-gb-female']);
+  const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-natural']);
 
   let packs = $state<LocalModelStatus[]>([]);
   let aiProofread = $state(voiceProofreadEnabled());

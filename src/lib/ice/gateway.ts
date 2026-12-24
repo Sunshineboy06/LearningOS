@@ -790,9 +790,20 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       if (query.length > 80 || /[\\/\x00-\x1f]/.test(query)) return fail('invalid_input', '请用不超过 80 字的书名或关键词', ['query']);
       try {
         await lib.openBookBrowser(query);
-        return { ok: true, data: { opened: true, query }, summary: query ? `已打开找书窗口搜索「${query}」` : '已打开找书窗口' };
+        return { ok: true, data: { opened: true, query }, summary: query ? `已打开学习浏览器搜索「${query}」` : '已打开学习浏览器' };
       } catch (err) {
         return fail('execution_failed', err instanceof Error && err.message ? err.message : '找书窗口未能打开');
+      }
+    }
+    case 'library.open_in_browser': {
+      const url = `${a.url ?? ''}`.trim();
+      if (!url) return invalid('url');
+      const title = `${a.title ?? ''}`.trim().slice(0, 80);
+      try {
+        await lib.openReadingBrowser(url, title);
+        return { ok: true, data: { opened: true, url }, summary: title ? `已用学习浏览器打开《${title}》` : '已用学习浏览器打开网页' };
+      } catch (err) {
+        return fail('execution_failed', err instanceof Error && err.message ? err.message : '学习浏览器未能打开');
       }
     }
     case 'bookshelf.import_url': {

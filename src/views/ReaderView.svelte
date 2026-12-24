@@ -54,6 +54,8 @@
   } from '../lib';
   import Icon from '../components/Icon.svelte';
   import StateButton from '../components/StateButton.svelte';
+  import SynthesisWait from '../components/motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from '../components/motion/synthesisEta';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import HtmlReader from '../components/reader/HtmlReader.svelte';
   import type { ReaderTab } from '../components/reader/readerTabs';
@@ -339,7 +341,28 @@
   let LoadedChatPanel = $state<
     typeof import('../components/reader/ReaderChatPanel.svelte').default | null
   >(null);
+  let LoadedBrowserSurface = $state<
+    typeof import('../components/browser/StudyBrowserSurface.svelte').default | null
+  >(null);
+  let browserLoadingPromise: Promise<void> | null = null;
   let chatLoadingPromise: Promise<void> | null = null;
+
+  function loadBrowserSurface(): Promise<void> {
+    if (LoadedBrowserSurface) return Promise.resolve();
+    if (!browserLoadingPromise) {
+      browserLoadingPromise = import('../components/browser/StudyBrowserSurface.svelte')
+        .then((m) => {
+          LoadedBrowserSurface = m.default;
+        })
+        .catch(() => {
+          LoadedBrowserSurface = null;
+        })
+        .finally(() => {
+          browserLoadingPromise = null;
+        });
+    }
+    return browserLoadingPromise;
+  }
 
   function loadChatPanel(): Promise<void> {
     if (LoadedChatPanel) return Promise.resolve();
@@ -456,8 +479,9 @@
   // TTS read-aloud state
   const hasTts = ttsSupported();
   let ttsController: ReadAloudController | null = null;
-  let ttsState = $state<'idle' | 'playing' | 'paused'>('idle');
+  let ttsState = $state<'idle' | 'loading' | 'playing' | 'paused'>('idle');
   let ttsRate = $state<number>(1);
+  let ttsPendingText = $state('');
   let readingBlockIndex = $state<number | null>(null);
   let ttsError = $state('');
   let showTtsPackPrompt = $state(false);
@@ -750,6 +774,7 @@
     '.pdf-zoom-capsule',
     '.pane-left',
     '.pane-right',
+    '.pane-browser',
     '.pane-bilingual',
     '.pane-drawer',
     '.slider',
@@ -1011,7 +1036,16 @@
     return fallback;
   }
 
-  function persistPanel(key: string, value: number | boolean) {
+  function loadString(key: string, fallback: string): string {
+    try {
+      return localStorage.getItem(PANEL_KEY_PREFIX + key) ?? fallback;
+    } catch {
+      // Ignore storage errors
+    }
+    return fallback;
+  }
+
+  function persistPanel(key: string, value: number | boolean | string) {
     try {
       localStorage.setItem(PANEL_KEY_PREFIX + key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
     } catch {
@@ -1036,6 +1070,16 @@
   let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
   let courseChat = $state(false);
   let rightOpen = $state(false);
+  const BROWSER_WIDTH_DEFAULT = 420;
+  const BROWSER_WIDTH_MIN = 300;
+  let browserOpen = $state(loadFlag('browserOpen', false));
+  let browserSide = $state<'left' | 'right'>(loadFlag('browserSideLeft', true) ? 'left' : 'right');
+  let browserWidth = $state(loadNumber('browserWidth', BROWSER_WIDTH_DEFAULT, BROWSER_WIDTH_MIN, 1200));
+  let browserLastUrl = $state(loadString('browserLastUrl', ''));
+  let browserLastTitle = $state('');
+  $effect(() => {
+    if (browserOpen || mobileDrawer === 'browser') void loadBrowserSurface();
+  });
   let sampleHintVisible = $derived(
     article?.kind === 'sample' && !focusMode && !cardOpen && !courseMode && !sampleHintDismissed
   );
@@ -1106,7 +1150,7 @@
   );
   let bilingualOn = $state(false);
   let isNarrow = $state(typeof window !== 'undefined' && window.innerWidth < NARROW_BREAKPOINT);
-  let mobileDrawer = $state<'none' | 'nav' | 'chat'>('none');
+  let mobileDrawer = $state<'none' | 'nav' | 'chat' | 'browser'>('none');
 
   // Immersive mode hides the chat behind a glass half-sphere on the right edge. The first few
   // times it appears, slide it out with a short note so the user knows where the chat went.
@@ -1131,7 +1175,7 @@
   $effect(() => () => clearTimeout(edgeHintTimer));
 
   let workbenchEl = $state<HTMLElement | null>(null);
-  let dragBackup = $state<{ target: 'left' | 'right' | 'bilingual'; value: number } | null>(null);
+  let dragBackup = $state<{ target: 'left' | 'right' | 'bilingual' | 'browser'; value: number } | null>(null);
 
   $effect(() => {
     const onResize = () => {
@@ -1140,6 +1184,7 @@
         isNarrow = narrow;
         if (!narrow) mobileDrawer = 'none';
       }
+      if (!narrow) fitStudyPaneWidths();
     };
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
@@ -1164,6 +1209,87 @@
     }
     rightOpen = next;
     persistPanel(courseChat ? 'courseChat' : 'englishChat', next);
+    if (next) fitStudyPaneWidths();
+  }
+
+  function setBrowserOpen(next: boolean) {
+    browserOpen = next;
+    persistPanel('browserOpen', next);
+    if (next) {
+      void loadBrowserSurface();
+      fitStudyPaneWidths();
+    }
+  }
+
+  /** Keep at least 320px for the reading column when both study side panes are open. */
+  function fitStudyPaneWidths() {
+    if (isNarrow) return;
+    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
+    const handles = (browserOpen ? 9 : 0) + (rightOpen ? 9 : 0);
+    const budget = Math.max(0, workbenchWidth() - nav - handles - 320);
+    if (budget <= 0) return;
+    let excess = (browserOpen ? browserWidth : 0) + (rightOpen ? rightWidth : 0) - budget;
+    if (excess <= 0) return;
+    if (browserOpen) {
+      const cut = Math.min(excess, Math.max(0, browserWidth - BROWSER_WIDTH_MIN));
+      if (cut > 0) {
+        browserWidth -= cut;
+        excess -= cut;
+        persistPanel('browserWidth', browserWidth);
+      }
+    }
+    if (excess > 0 && rightOpen) {
+      const cut = Math.min(excess, Math.max(0, rightWidth - RIGHT_WIDTH_MIN));
+      if (cut > 0) {
+        rightWidth -= cut;
+        persistPanel('rightWidth', rightWidth);
+      }
+    }
+  }
+
+  let columnCount = $derived(1 + (browserOpen ? 1 : 0) + (rightOpen ? 1 : 0));
+
+  function applyLayout(mode: 1 | 2 | 3) {
+    if (isNarrow) {
+      mobileDrawer = mode === 1 ? 'none' : 'browser';
+      return;
+    }
+    if (leftOpen) setLeftOpen(false);
+    if (mode === 1) {
+      setBrowserOpen(false);
+      setRightOpen(false);
+      return;
+    }
+    if (mode === 2) {
+      if (!browserOpen && !rightOpen) setBrowserOpen(true);
+      else if (browserOpen && rightOpen) setRightOpen(false);
+      return;
+    }
+    if (!browserOpen) setBrowserOpen(true);
+    if (!rightOpen) setRightOpen(true);
+    fitStudyPaneWidths();
+  }
+
+  function toggleBrowser() {
+    if (isNarrow) {
+      mobileDrawer = mobileDrawer === 'browser' ? 'none' : 'browser';
+      if (mobileDrawer === 'browser') void loadBrowserSurface();
+      return;
+    }
+    setBrowserOpen(!browserOpen);
+  }
+
+  function swapBrowserSide() {
+    browserSide = browserSide === 'left' ? 'right' : 'left';
+    persistPanel('browserSideLeft', browserSide === 'left');
+  }
+
+  function onBrowserUrlChange(info: { url: string; title: string }) {
+    if (info.url && info.url !== browserLastUrl) {
+      browserLastUrl = info.url;
+      persistPanel('browserLastUrl', info.url);
+    }
+    if (info.title) browserLastTitle = info.title;
   }
 
   /** Deep-dive sub window opens: widen the chat pane into main + child columns, shrinking reading. */
@@ -1203,9 +1329,10 @@
 
   function resizeRight(delta: number) {
     const left = leftOpen && !focusMode ? leftWidth + 9 : 0;
+    const browserPart = browserOpen && !isNarrow ? browserWidth + 9 : 0;
     const maxWidth = dragBackup?.target === 'right'
       ? Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
-      : Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - left - 320);
+      : Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - left - browserPart - 320);
     const start = pendingWidth ?? (dragBackup?.target === 'right' ? dragStartWidth : Math.min(rightWidth, maxWidth));
     const next = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(start - delta)));
     if (dragBackup?.target === 'right') {
@@ -1219,6 +1346,15 @@
     persistPanel('rightWidth', rightWidth);
   }
 
+  function resizeBrowser(delta: number) {
+    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
+    const chat = rightOpen && !isNarrow ? rightWidth + 9 : 0;
+    const maxWidth = Math.max(BROWSER_WIDTH_MIN, workbenchWidth() - nav - chat - 320 - 9);
+    const signed = browserSide === 'left' ? delta : -delta;
+    browserWidth = Math.min(maxWidth, Math.max(BROWSER_WIDTH_MIN, Math.round(browserWidth + signed)));
+    persistPanel('browserWidth', browserWidth);
+  }
+
   function resizeBilingual(delta: number) {
     const container = bilingualPaneEl?.parentElement ?? workbenchEl;
     const width = container?.getBoundingClientRect().width ?? 0;
@@ -1230,8 +1366,8 @@
     persistPanel('bilingualRatio', bilingualRatio);
   }
 
-  function beginResize(target: 'left' | 'right' | 'bilingual') {
-    const value = target === 'left' ? leftWidth : target === 'right' ? rightWidth : bilingualRatio;
+  function beginResize(target: 'left' | 'right' | 'bilingual' | 'browser') {
+    const value = target === 'left' ? leftWidth : target === 'right' ? rightWidth : target === 'browser' ? browserWidth : bilingualRatio;
     if (target === 'right') {
       const pane = workbenchEl?.querySelector('.pane-right');
       dragStartWidth = pane ? Math.round(pane.getBoundingClientRect().width) : rightWidth;
@@ -1250,6 +1386,9 @@
     } else if (backup.target === 'right') {
       rightWidth = backup.value;
       persistPanel('rightWidth', rightWidth);
+    } else if (backup.target === 'browser') {
+      browserWidth = backup.value;
+      persistPanel('browserWidth', browserWidth);
     } else {
       bilingualRatio = backup.value;
       persistPanel('bilingualRatio', bilingualRatio);
@@ -1281,7 +1420,22 @@
         rightWidth = RIGHT_WIDTH_DEFAULT;
         persistPanel('rightWidth', rightWidth);
       }
+    } else if (backup.target === 'browser' && browserOpen) {
+      const wbWidth = workbenchWidth();
+      if (wbWidth > 0 && browserWidth / wbWidth >= BILINGUAL_COLLAPSE_AT) {
+        setBrowserOpen(false);
+        browserWidth = BROWSER_WIDTH_DEFAULT;
+        persistPanel('browserWidth', browserWidth);
+      }
     }
+  }
+
+  function resetBrowserToHalf() {
+    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
+    const chat = rightOpen && !isNarrow ? rightWidth + 9 : 0;
+    const available = Math.max(0, workbenchWidth() - nav - chat - 18);
+    browserWidth = Math.max(BROWSER_WIDTH_MIN, Math.round(available / 2));
+    persistPanel('browserWidth', browserWidth);
   }
 
   function resetRightToHalf() {
@@ -1421,6 +1575,15 @@
   let alignedAbsorbedOpen = $state(false);
   let alignedCarriedOpen = $state(false);
   let openingAligned = $state(false);
+  let browserWebVisible = $derived(
+    (browserOpen || mobileDrawer === 'browser') &&
+      !focusMode &&
+      !cardOpen &&
+      !translationOpen &&
+      !alignedModalOpen &&
+      !toolbarOpen &&
+      (mobileDrawer === 'browser' || !isNarrow)
+  );
   /** Text/markdown reading keeps the original layout and shows translations under each block. */
   let inlineTranslationOn = $state(false);
   let lastNonAlignedView: Exclude<ViewMode, 'aligned'> = 'text';
@@ -3542,13 +3705,20 @@
     const blocks = article.blocks;
     if (startIndex < 0 || startIndex >= blocks.length) return;
 
-    ttsState = 'playing';
+    ttsState = 'loading';
     readingBlockIndex = startIndex;
+    ttsPendingText = pendingSummaryText(blocks.slice(startIndex).map((block) => block.text));
 
     ttsController = readAloud(
       blocks,
       startIndex,
       {
+        onStart() {
+          if (ttsState === 'loading') {
+            ttsState = 'playing';
+            ttsPendingText = '';
+          }
+        },
         onBlock(index) {
           readingBlockIndex = index;
           const nodes = findBlockTextNodes(index);
@@ -3577,6 +3747,7 @@
         },
         onEnd() {
           ttsState = 'idle';
+          ttsPendingText = '';
           readingBlockIndex = null;
           ttsController = null;
           setHighlight('lo-reading', []);
@@ -3585,6 +3756,7 @@
         onError(msg) {
           ttsError = msg;
           ttsState = 'idle';
+          ttsPendingText = '';
           readingBlockIndex = null;
           ttsController = null;
           setHighlight('lo-reading', []);
@@ -3613,6 +3785,8 @@
     if (courseMode || !article || !hasTts) return;
     if (ttsState === 'idle') {
       startReadAloud(0);
+    } else if (ttsState === 'loading') {
+      stopReading();
     } else if (ttsState === 'playing') {
       ttsController?.pause();
       ttsState = 'paused';
@@ -3626,6 +3800,7 @@
     ttsController?.stop();
     ttsController = null;
     ttsState = 'idle';
+    ttsPendingText = '';
     readingBlockIndex = null;
     setHighlight('lo-reading', []);
     setHighlight('lo-reading-word', []);
@@ -3633,7 +3808,7 @@
 
   function changeRate(rate: number) {
     ttsRate = rate;
-    if (ttsState === 'playing' && readingBlockIndex !== null) {
+    if ((ttsState === 'playing' || ttsState === 'loading') && readingBlockIndex !== null) {
       startReadAloud(readingBlockIndex);
     }
   }
@@ -3915,7 +4090,7 @@
     if (toolbarOpen) closeToolbar();
     if (translationOpen) closeTranslation();
 
-    if (ttsState === 'playing') {
+    if (ttsState === 'playing' || ttsState === 'loading') {
       const blockEl = targetEl?.closest<HTMLElement>('[data-block-index]');
       if (blockEl) {
         const idx = Number(blockEl.dataset.blockIndex);
@@ -4584,6 +4759,48 @@
           <span class="topbar-btn-label">问答</span>
         </button>
 
+        <button
+          type="button"
+          class="topbar-btn"
+          class:is-on={isNarrow ? mobileDrawer === 'browser' : browserOpen}
+          aria-pressed={isNarrow ? mobileDrawer === 'browser' : browserOpen}
+          aria-label="学习浏览器"
+          title="学习浏览器（与阅读、边读边问同屏）"
+          onclick={toggleBrowser}
+        >
+          <Icon name="compass" size={16} />
+          <span class="topbar-btn-label">浏览器</span>
+        </button>
+
+        {#if !isNarrow}
+        <div class="layout-switch" role="group" aria-label="分栏布局">
+          <button
+            type="button"
+            class="layout-btn"
+            class:is-on={columnCount === 1}
+            aria-pressed={columnCount === 1}
+            title="单栏：仅显示阅读"
+            onclick={() => applyLayout(1)}
+          >单栏</button>
+          <button
+            type="button"
+            class="layout-btn"
+            class:is-on={columnCount === 2}
+            aria-pressed={columnCount === 2}
+            title="双栏：阅读 + 学习浏览器或边读边问"
+            onclick={() => applyLayout(2)}
+          >双栏</button>
+          <button
+            type="button"
+            class="layout-btn"
+            class:is-on={columnCount === 3}
+            aria-pressed={columnCount === 3}
+            title="三栏：学习浏览器 + 阅读 + 边读边问"
+            onclick={() => applyLayout(3)}
+          >三栏</button>
+        </div>
+        {/if}
+
         <FloatingTools
           bind:open={toolsOpen}
           label="学习工具"
@@ -4851,6 +5068,43 @@
             leftWidth = LEFT_WIDTH_DEFAULT;
             persistPanel('leftWidth', leftWidth);
           }}
+        />
+      {/if}
+
+      {#if !focusMode && !isNarrow && browserOpen && browserSide === 'left'}
+        <aside class="pane pane-browser is-left" style="width: {browserWidth}px;" aria-label="学习浏览器">
+          <div class="pane-head pane-browser-head">
+            <span class="pane-title">学习浏览器</span>
+            <div class="pane-head-actions">
+              <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到右侧" onclick={swapBrowserSide}>
+                ⇄
+              </button>
+              <button type="button" class="pane-close" aria-label="关闭学习浏览器" onclick={() => setBrowserOpen(false)}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          </div>
+          <div class="pane-browser-body">
+            {#if LoadedBrowserSurface}
+              <LoadedBrowserSurface
+                surface="pane"
+                initialUrl={browserLastUrl}
+                visible={browserWebVisible}
+                onUrlChange={onBrowserUrlChange}
+              />
+            {:else}
+              <div class="pane-empty">正在加载学习浏览器…</div>
+            {/if}
+          </div>
+        </aside>
+        <ResizeHandle
+          orientation="vertical"
+          label="调整学习浏览器宽度"
+          onDelta={resizeBrowser}
+          onDragStart={() => beginResize('browser')}
+          onDragCancel={cancelResize}
+          onDragEnd={finishResize}
+          onReset={resetBrowserToHalf}
         />
       {/if}
 
@@ -5526,6 +5780,8 @@
               {#if article.rawHtml}
                 {#if ttsState === 'playing'}
                   <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+                {:else if ttsState === 'loading'}
+                  <p class="reading-hint" role="status"><SynthesisWait text={ttsPendingText} rate={ttsRate} spinner /></p>
                 {/if}
                 <div class="doc-source-bar">
                   <button
@@ -5653,6 +5909,8 @@
                 {/if}
                 {#if ttsState === 'playing'}
                   <p class="reading-hint">正在朗读 · 点击任意段落可从该处继续，按空格键暂停</p>
+                {:else if ttsState === 'loading'}
+                  <p class="reading-hint" role="status"><SynthesisWait text={ttsPendingText} rate={ttsRate} spinner /></p>
                 {/if}
               </div>
               {#if sampleHintVisible}
@@ -5867,6 +6125,42 @@
       <div aria-hidden="true" class="drag-glass" class:chat-glass={glassSide === 'chat'}
         style:--preview={pendingWidth + 'px'}></div>
     {/if}
+    {#if !focusMode && !isNarrow && browserOpen && browserSide === 'right'}
+      <ResizeHandle
+        orientation="vertical"
+        label="调整学习浏览器宽度"
+        onDelta={resizeBrowser}
+        onDragStart={() => beginResize('browser')}
+        onDragCancel={cancelResize}
+        onDragEnd={finishResize}
+        onReset={resetBrowserToHalf}
+      />
+      <aside class="pane pane-browser is-right" style="width: {browserWidth}px;" aria-label="学习浏览器">
+        <div class="pane-head pane-browser-head">
+          <span class="pane-title">学习浏览器</span>
+          <div class="pane-head-actions">
+            <button type="button" class="pane-tool" aria-label="左右交换学习浏览器位置" title="换到左侧" onclick={swapBrowserSide}>
+              ⇄
+            </button>
+            <button type="button" class="pane-close" aria-label="关闭学习浏览器" onclick={() => setBrowserOpen(false)}>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        </div>
+        <div class="pane-browser-body">
+          {#if LoadedBrowserSurface}
+            <LoadedBrowserSurface
+              surface="pane"
+              initialUrl={browserLastUrl}
+              visible={browserWebVisible}
+              onUrlChange={onBrowserUrlChange}
+            />
+          {:else}
+            <div class="pane-empty">正在加载学习浏览器…</div>
+          {/if}
+        </div>
+      </aside>
+    {/if}
     {#if !isNarrow && rightOpen}
       <ResizeHandle
         orientation="vertical"
@@ -5905,18 +6199,32 @@
       <aside
         class="pane pane-drawer"
         class:is-chat={mobileDrawer === 'chat'}
-        aria-label={mobileDrawer === 'chat' ? '边读边问' : '页码与章节导航'}
+        class:is-browser={mobileDrawer === 'browser'}
+        aria-label={mobileDrawer === 'chat' ? '边读边问' : mobileDrawer === 'browser' ? '学习浏览器' : '页码与章节导航'}
       >
-        {#if mobileDrawer === 'nav'}
+        {#if mobileDrawer === 'nav' || mobileDrawer === 'browser'}
         <div class="pane-head">
-          <span class="pane-title">导航</span>
+          <span class="pane-title">{mobileDrawer === 'browser' ? '学习浏览器' : '导航'}</span>
           <button type="button" class="pane-close" aria-label="关闭面板" onclick={() => (mobileDrawer = 'none')}>
             <Icon name="close" size={14} />
           </button>
         </div>
         {/if}
         <div class="pane-body">
-          {#if mobileDrawer === 'chat'}
+          {#if mobileDrawer === 'browser'}
+            <div class="pane-browser-body">
+              {#if LoadedBrowserSurface}
+                <LoadedBrowserSurface
+                  surface="pane"
+                  initialUrl={browserLastUrl}
+                  visible={mobileDrawer === 'browser'}
+                  onUrlChange={onBrowserUrlChange}
+                />
+              {:else}
+                <div class="pane-empty">正在加载学习浏览器…</div>
+              {/if}
+            </div>
+          {:else if mobileDrawer === 'chat'}
             {#if LoadedChatPanel}
               <LoadedChatPanel
                 articleId={article.id}
@@ -6047,9 +6355,13 @@
         {#if ttsState === 'idle'}
           <button class="type-btn" aria-label="展开阅读工具" title="展开阅读工具" onclick={() => foldDock(false)} use:liquid={BALL_GLASS}>•••</button>
         {:else}
-          <button class="type-btn" title="点击暂停或继续，右键展开工具" aria-label={ttsState === 'playing' ? '暂停朗读' : '继续朗读'} use:liquid={BALL_GLASS}
+          <button class="type-btn" title="点击暂停或继续，右键展开工具" aria-label={ttsState === 'loading' ? '正在合成语音，点击取消' : ttsState === 'playing' ? '暂停朗读' : '继续朗读'} use:liquid={BALL_GLASS}
             onclick={togglePlayPause} oncontextmenu={(e) => {e.preventDefault(); foldDock(false);}}>
-            <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={18}/>
+            {#if ttsState === 'loading'}
+              <span class="tts-spinner" aria-hidden="true"></span>
+            {:else}
+              <Icon name={ttsState === 'playing' ? 'pause' : 'play'} size={18}/>
+            {/if}
           </button>
           <button class="unfold" aria-label="展开阅读工具" onclick={() => foldDock(false)}>＋</button>
         {/if}
@@ -6058,15 +6370,17 @@
         {#if !courseMode && hasTts}
           <StateButton
             class="dock-tts"
-            mode={ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
-            icon={ttsState === 'playing' ? 'pause' : 'play'}
+            mode={ttsState === 'loading' ? 'loading' : ttsState === 'playing' ? 'active' : ttsState === 'paused' ? 'paused' : 'idle'}
+            icon={ttsState === 'playing' ? 'pause' : ttsState === 'loading' ? 'volume' : 'play'}
             size={30}
-            label={ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}
-            ariaLabel={ttsState === 'playing'
-              ? '暂停朗读 (Space)'
-              : ttsState === 'paused'
-                ? '继续朗读 (Space)'
-                : '朗读文章 (Space)'}
+            label={ttsState === 'loading' ? '合成中' : ttsState === 'playing' ? '暂停' : ttsState === 'paused' ? '继续' : '朗读'}
+            ariaLabel={ttsState === 'loading'
+              ? '正在合成语音，点击取消'
+              : ttsState === 'playing'
+                ? '暂停朗读 (Space)'
+                : ttsState === 'paused'
+                  ? '继续朗读 (Space)'
+                  : '朗读文章 (Space)'}
             onclick={togglePlayPause}
           />
           {#if ttsState !== 'idle'}
@@ -6404,6 +6718,62 @@
     max-width:max(280px, calc(100% - var(--dock-left) - 320px));
     border-right: none;
     border-left: 1px solid var(--rule);
+  }
+
+  .pane-browser {
+    max-width: max(280px, calc(100% - var(--dock-left) - 320px));
+    overflow: hidden;
+  }
+
+  .pane-browser.is-left {
+    border-right: 1px solid var(--rule);
+    border-left: none;
+  }
+
+  .pane-browser.is-right {
+    border-right: none;
+    border-left: 1px solid var(--rule);
+  }
+
+  .pane-browser-head {
+    padding: 6px 8px 6px 12px;
+  }
+
+  .pane-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .pane-tool {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--ink-3);
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .pane-tool:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .pane-browser-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .pane-browser-body :global(.sb-surface) {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
   }
 
   .pane-head {
@@ -7588,6 +7958,49 @@
     color: var(--green-800);
   }
 
+  .layout-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    height: 32px;
+    padding: 2px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper-2) 72%, transparent);
+    flex-shrink: 0;
+  }
+
+  .layout-btn {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 99px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .layout-btn:hover {
+    color: var(--ink);
+    background: var(--paper-2);
+  }
+
+  .layout-btn.is-on {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
+    color: var(--green-800);
+    font-weight: 600;
+  }
+
+  @media (max-width: 1240px) {
+    .layout-btn {
+      padding: 0 6px;
+      font-size: 11.5px;
+    }
+  }
+
   .tools-group {
     display: flex;
     flex-wrap: wrap;
@@ -7654,6 +8067,17 @@
   .pane-drawer.is-chat .pane-body { padding:0; min-height:0; overflow:hidden; }
   .pane-drawer.is-chat {
     max-height: min(86dvh, var(--reader-room));
+  }
+
+  .pane-drawer.is-browser {
+    max-height: min(86dvh, var(--reader-room));
+  }
+
+  .pane-drawer.is-browser .pane-body {
+    padding: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
   }
 
   /* After a reading scroll the chrome tucks away; only a small pill stays as the reveal handle.
@@ -8360,6 +8784,30 @@
     margin: 10px 0 0;
     font-size: 12.5px;
     color: var(--green-800);
+  }
+
+  .tts-spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    vertical-align: -2px;
+    border: 2px solid color-mix(in srgb, var(--green-700) 24%, transparent);
+    border-top-color: var(--green-700);
+    border-radius: 50%;
+    animation: tts-spin 0.8s linear infinite;
+  }
+
+  @keyframes tts-spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tts-spinner {
+      animation: none;
+    }
   }
 
   .tts-pack-prompt {

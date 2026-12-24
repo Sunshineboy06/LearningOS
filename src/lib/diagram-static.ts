@@ -3,10 +3,13 @@
 
 import {
   cleanDiagramLabel,
+  clipDiagramEdgeEndpoints,
   compileDiagramExpression,
   formatDiagramNumber,
   interpolateDiagramText,
+  layoutDiagramGraph,
   parseDiagramSpec,
+  sampleDiagramVectorField,
   type DiagramColor,
   type DiagramElement,
   type DiagramSpec
@@ -42,14 +45,13 @@ function pointsAttr(points: Array<[number, number]>): string {
   return points.map(([x, y]) => `${num(x)},${num(y)}`).join(' ');
 }
 
-function arrowHead(a: [number, number], b: [number, number], color: string): string {
+function arrowHead(a: [number, number], b: [number, number], color: string, size = 7): string {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len = Math.hypot(dx, dy);
   if (len < 1e-6) return '';
   const ux = dx / len;
   const uy = dy / len;
-  const size = 7;
   const left: [number, number] = [b[0] - ux * size - uy * size * 0.45, b[1] - uy * size + ux * size * 0.45];
   const right: [number, number] = [b[0] - ux * size + uy * size * 0.45, b[1] - uy * size - ux * size * 0.45];
   return `<polygon points="${pointsAttr([b, left, right])}" fill="${esc(color)}" />`;
@@ -165,67 +167,21 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
 
   parts.push(`<rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#ffffff" />`);
 
-  let nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string }>();
+  let nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string; state?: 'mastered' | 'learning' | 'weak' }>();
   if (isGraph) {
     const nodes = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'node' }> => el.kind === 'node');
     const edges = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'edge' }> => el.kind === 'edge');
-    const ids = nodes.map((n) => n.id);
-    const known = new Set(ids);
-    const adjacency = new Map<string, string[]>();
-    const indegree = new Map<string, number>();
-    ids.forEach((id) => { adjacency.set(id, []); indegree.set(id, 0); });
-    for (const edge of edges) {
-      if (!known.has(edge.from) || !known.has(edge.to)) continue;
-      adjacency.get(edge.from)!.push(edge.to);
-      indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
-    }
-    const depth = new Map<string, number>();
-    const queue: string[] = [];
-    ids.forEach((id) => { if ((indegree.get(id) ?? 0) === 0) { depth.set(id, 0); queue.push(id); } });
-    if (queue.length === 0 && ids.length > 0) { depth.set(ids[0], 0); queue.push(ids[0]); }
-    const runQueue = () => {
-      while (queue.length) {
-        const cur = queue.shift()!;
-        const d = depth.get(cur) ?? 0;
-        for (const next of adjacency.get(cur) ?? []) {
-          if (depth.has(next)) continue;
-          depth.set(next, Math.min(ids.length, d + 1));
-          queue.push(next);
-        }
-      }
-    };
-    runQueue();
-    for (const id of ids) {
-      if (!depth.has(id)) { depth.set(id, 0); queue.push(id); runQueue(); }
-    }
-    const layers = new Map<number, string[]>();
-    for (const id of ids) {
-      const d = depth.get(id) ?? 0;
-      if (!layers.has(d)) layers.set(d, []);
-      layers.get(d)!.push(id);
-    }
-    const levels = [...layers.keys()].sort((a, b) => a - b);
-    const maxDepth = Math.max(0, levels.length - 1);
-    const auto = new Map<string, { x: number; y: number }>();
-    levels.forEach((level, row) => {
-      const layer = layers.get(level) ?? [];
-      layer.forEach((id, col) => {
-        auto.set(id, {
-          x: ((col + 1) / (layer.length + 1)) * 76 + 12,
-          y: maxDepth === 0 ? 50 : 86 - (row / maxDepth) * 72
-        });
-      });
-    });
-    nodes.forEach((node, index) => {
+    const auto = layoutDiagramGraph(nodes, edges);
+    nodes.forEach((node) => {
       const fallback = auto.get(node.id) ?? { x: 50, y: 50 };
       nodePositions.set(node.id, {
         x: node.x === undefined ? fallback.x : ev(node.x),
         y: node.y === undefined ? fallback.y : ev(node.y),
         shape: node.shape ?? 'box',
         color: node.color ?? 'accent',
-        label: textOf(node.label)
+        label: textOf(node.label),
+        state: node.state
       });
-      void index;
     });
   } else {
     const gridColor = '#d9ddd7';
@@ -442,6 +398,28 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
       parts.push(`<line x1="${num(a[0])}" y1="${num(a[1])}" x2="${num(b[0])}" y2="${num(b[1])}" stroke="${esc(color)}" stroke-width="${(el.width ?? 2).toFixed(1)}" stroke-linecap="round"${el.dashed ? ' stroke-dasharray="5 4"' : ''} />`);
       parts.push(arrowHead(a, b, color));
       if (el.label) addLabel((a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 6, textOf(el.label), { color, weight: 600 });
+    } else if (el.kind === 'vectorField') {
+      const samples = sampleDiagramVectorField(el, (expr, extra) => ev(expr, extra), {
+        xMin: view.xMin, xMax: view.xMax, yMin: view.yMin, yMax: view.yMax
+      });
+      if (samples.length === 0) continue;
+      const cols = Math.max(3, Math.min(12, Math.round(el.cols ?? 7)));
+      const rows = Math.max(3, Math.min(12, Math.round(el.rows ?? 7)));
+      const maxArrow = Math.min(width / cols, height / rows) * 0.46;
+      const maxMagnitude = Math.max(1e-9, ...samples.map((sample) => sample.magnitude));
+      samples.forEach((sample) => {
+        if (sample.magnitude < 1e-9) return;
+        const px = sx(sample.x);
+        const py = sy(sample.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        const factor = el.normalize ? 1 : sample.magnitude / maxMagnitude;
+        const len = Math.max(2.5, Math.min(maxArrow * 1.6, maxArrow * factor * (el.scale ?? 1)));
+        if (len < 1.2) return;
+        const tip: [number, number] = [px + (sample.dx / sample.magnitude) * len, py - (sample.dy / sample.magnitude) * len];
+        parts.push(`<line x1="${num(px)}" y1="${num(py)}" x2="${num(tip[0])}" y2="${num(tip[1])}" stroke="${esc(color)}" stroke-width="1.2" stroke-linecap="round" opacity="${(el.opacity ?? 0.85).toFixed(2)}" />`);
+        parts.push(arrowHead([px, py], tip, color, 4.5));
+      });
+      if (el.label) addLabel(left + 4, top - 8, textOf(el.label), { anchor: 'start', color, weight: 600 });
     } else if (el.kind === 'bar') {
       const x = ev(el.x), y = ev(el.y), w = ev(el.width), h = ev(el.height);
       if (![x, y, w, h].every(Number.isFinite) || w === 0) continue;
@@ -491,13 +469,15 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
       const pos = nodePositions.get(el.id);
       if (!pos) continue;
       const px = sx(pos.x), py = sy(pos.y);
-      const nodeColor = paletteColor(pos.color as DiagramColor, 'accent');
+      const stateColor = pos.state === 'mastered' ? '#2c7a5b' : pos.state === 'learning' ? '#b7791f' : pos.state === 'weak' ? '#b42318' : undefined;
+      const stateFill = pos.state === 'mastered' ? '#edf7f1' : pos.state === 'learning' ? '#fff8e6' : pos.state === 'weak' ? '#fbecea' : '#ffffff';
+      const nodeColor = stateColor ?? paletteColor(pos.color as DiagramColor, 'accent');
       if (pos.shape === 'circle') {
-        parts.push(`<circle cx="${num(px)}" cy="${num(py)}" r="16" fill="#ffffff" stroke="${esc(nodeColor)}" stroke-width="1.8" />`);
+        parts.push(`<circle cx="${num(px)}" cy="${num(py)}" r="16" fill="${stateFill}" stroke="${esc(nodeColor)}" stroke-width="1.8" />`);
       } else {
         const labelLen = Array.from(pos.label).length;
         const w = Math.max(34, Math.min(160, labelLen * 11 + 14));
-        parts.push(`<rect x="${num(px - w / 2)}" y="${num(py - 14)}" width="${num(w)}" height="28" rx="4" fill="#ffffff" stroke="${esc(nodeColor)}" stroke-width="1.8" />`);
+        parts.push(`<rect x="${num(px - w / 2)}" y="${num(py - 14)}" width="${num(w)}" height="28" rx="4" fill="${stateFill}" stroke="${esc(nodeColor)}" stroke-width="1.8" />`);
       }
       addLabel(px, py + 4, pos.label, { anchor: 'middle', color: '#1d2420', size: 10.5, weight: 600, fixed: true });
     } else if (el.kind === 'edge') {
@@ -505,9 +485,10 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
       const b = nodePositions.get(el.to);
       if (!a || !b) continue;
       const ax = sx(a.x), ay = sy(a.y), bx = sx(b.x), by = sy(b.y);
-      parts.push(`<line x1="${num(ax)}" y1="${num(ay)}" x2="${num(bx)}" y2="${num(by)}" stroke="${esc(color)}" stroke-width="1.5"${el.dashed ? ' stroke-dasharray="5 4"' : ''} />`);
-      if (el.directed) parts.push(arrowHead([ax, ay], [bx, by], color));
-      if (el.label) addLabel((ax + bx) / 2, (ay + by) / 2 - 6, textOf(el.label), { anchor: 'middle', color });
+      const clipped = clipDiagramEdgeEndpoints(ax, ay, a.label, a.shape, bx, by, b.label, b.shape);
+      parts.push(`<line x1="${num(clipped.start[0])}" y1="${num(clipped.start[1])}" x2="${num(clipped.end[0])}" y2="${num(clipped.end[1])}" stroke="${esc(color)}" stroke-width="1.5"${el.dashed ? ' stroke-dasharray="5 4"' : ''} />`);
+      if (el.directed) parts.push(arrowHead(clipped.start, clipped.end, color, 6));
+      if (el.label) addLabel((clipped.start[0] + clipped.end[0]) / 2, (clipped.start[1] + clipped.end[1]) / 2 - 6, textOf(el.label), { anchor: 'middle', color });
     }
   }
 
@@ -543,7 +524,7 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
     label.y += chosen[1];
   }
   for (const label of labels) {
-    parts.push(`<text x="${num(label.x)}" y="${num(label.y)}" text-anchor="${label.anchor}" fill="${esc(label.color ?? '#1d2420')}" font-size="${label.size}" font-weight="${label.weight}">${esc(label.text)}</text>`);
+    parts.push(`<text x="${num(label.x)}" y="${num(label.y)}" text-anchor="${label.anchor}" fill="${esc(label.color ?? '#1d2420')}" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" stroke-opacity="0.9" paint-order="stroke" font-size="${label.size}" font-weight="${label.weight}">${esc(label.text)}</text>`);
   }
   parts.push('</svg>');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(spec.title ?? '教学图')}" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">${parts.join('')}</svg>`;

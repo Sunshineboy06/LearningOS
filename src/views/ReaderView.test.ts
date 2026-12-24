@@ -273,4 +273,92 @@ describe('ReaderView new-user reading flow', () => {
     expect(document.querySelector('.doc-source')).toBeNull();
     expect(blockNodes()).toHaveLength(article.blocks.length);
   });
+
+  it('toggles, swaps and closes the learning browser pane and restores it from saved preferences', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    await mountSample();
+    expect(document.querySelector('.pane-browser')).toBeNull();
+
+    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="学习浏览器"]')!;
+    toggle.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-left')).not.toBeNull());
+    expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBe('1');
+    expect(document.querySelector('.pane-center')).not.toBeNull();
+
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser .sb-surface')).not.toBeNull(), {
+      timeout: 8000
+    });
+    expect(document.querySelector('.pane-browser')?.textContent).toContain('学习浏览器仅桌面端可用');
+
+    document.querySelector<HTMLButtonElement>('button[aria-label="左右交换学习浏览器位置"]')!.click();
+    flushSync();
+    expect(document.querySelector('.pane-browser.is-right')).not.toBeNull();
+    expect(localStorage.getItem('lo.readerPanels.browserSideLeft')).toBe('0');
+
+    document.querySelector<HTMLButtonElement>('button[aria-label="关闭学习浏览器"]')!.click();
+    flushSync();
+    expect(document.querySelector('.pane-browser')).toBeNull();
+    expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBe('0');
+
+    toggle.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-right')).not.toBeNull());
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  });
+
+  it('switches between single, two-column and three-column layouts and keeps handles resizable', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    await mountSample();
+    const layoutButton = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.layout-switch button')).find(
+        (button) => button.textContent?.trim() === label
+      )!;
+    expect(layoutButton('单栏').getAttribute('aria-pressed')).toBe('true');
+
+    layoutButton('双栏').click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-left')).not.toBeNull());
+    expect(document.querySelector('.pane-right')).toBeNull();
+    expect(layoutButton('双栏').getAttribute('aria-pressed')).toBe('true');
+
+    const handle = document.querySelector<HTMLElement>('.resize-handle[aria-label^="调整学习浏览器宽度"]')!;
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    flushSync();
+    expect(localStorage.getItem('lo.readerPanels.browserWidth')).toBe('436');
+
+    layoutButton('三栏').click();
+    flushSync();
+    expect(document.querySelector('.pane-browser')).not.toBeNull();
+    expect(document.querySelector('.pane-right')).not.toBeNull();
+    expect(layoutButton('三栏').getAttribute('aria-pressed')).toBe('true');
+
+    layoutButton('双栏').click();
+    flushSync();
+    expect(document.querySelector('.pane-browser')).not.toBeNull();
+    expect(document.querySelector('.pane-right')).toBeNull();
+
+    layoutButton('单栏').click();
+    flushSync();
+    expect(document.querySelector('.pane-browser')).toBeNull();
+    expect(document.querySelector('.pane-right')).toBeNull();
+    expect(layoutButton('单栏').getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBe('0');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  });
+
+  it('opens the learning browser as a drawer on narrow screens without changing the desktop preference', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 });
+    await mountSample();
+    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="学习浏览器"]')!;
+    toggle.click();
+    flushSync();
+    expect(document.querySelector('.pane-drawer.is-browser')).not.toBeNull();
+    expect(document.querySelector('.pane-browser')).toBeNull();
+    expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.pane-drawer button[aria-label="关闭面板"]')!.click();
+    flushSync();
+    expect(document.querySelector('.pane-drawer')).toBeNull();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  });
 });

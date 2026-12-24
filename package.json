@@ -32,7 +32,9 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "dexie": "^4.4.7",
     "lxgw-wenkai-screen-webfont": "^1.7.0",
+    "onnxruntime-node": "1.21.0",
     "pdfjs-dist": "^5.4.0",
+    "phonemizer": "1.2.1",
     "ts-fsrs": "^5.2.0"
   },
   "devDependencies": {

@@ -1,9 +1,12 @@
 // Gentle one-time hint shown when the desktop release has no offline English voice pack yet:
 // playback still falls back to the system voice, and the hint only points to Settings.
 import {
+  BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE,
   BUNDLED_PIPER_VOICE_AVAILABLE,
+  KOKORO_GB_FEMALE_VOICE_ID,
+  KOKORO_GB_MALE_VOICE_ID,
+  KOKORO_US_FEMALE_VOICE_ID,
   PIPER_FEMALE_VOICE_ID,
-  PIPER_GB_FEMALE_VOICE_ID,
   PIPER_MALE_VOICE_ID,
   getVoiceId,
   isDesktopShell,
@@ -18,13 +21,15 @@ export const TTS_PACK_PROMPT_DISMISSED_KEY = 'lo.tts.packPromptDismissed';
 export const TTS_VOICE_PACKS: readonly LocalModelPack[] = [
   'tts-std-female',
   'tts-std-male',
-  'tts-std-gb-female'
+  'tts-natural'
 ];
 
 const OFFLINE_VOICE_IDS = new Set<string>([
   PIPER_FEMALE_VOICE_ID,
   PIPER_MALE_VOICE_ID,
-  PIPER_GB_FEMALE_VOICE_ID
+  KOKORO_US_FEMALE_VOICE_ID,
+  KOKORO_GB_FEMALE_VOICE_ID,
+  KOKORO_GB_MALE_VOICE_ID
 ]);
 
 export interface TtsPackPromptState {
@@ -70,7 +75,8 @@ export function isOfflineVoiceId(id: string | null | undefined): boolean {
 
 /** Pure state check: desktop release, no bundled or installed voice pack, no explicit system voice, not dismissed. */
 export function shouldShowTtsPackPrompt(state: TtsPackPromptState): boolean {
-  if (state.dismissed || !state.desktop || state.bundled) return false;
+  // LJSpeech is bundled in every build, so an offline English voice is always ready.
+  if (BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE || BUNDLED_PIPER_VOICE_AVAILABLE || state.dismissed || !state.desktop || state.bundled) return false;
   if (state.installedPacks.some((pack) => (TTS_VOICE_PACKS as readonly string[]).includes(pack))) {
     return false;
   }
@@ -81,7 +87,7 @@ export function shouldShowTtsPackPrompt(state: TtsPackPromptState): boolean {
 
 /** Read live state (storage + installed local packs) and decide whether to show the hint. */
 export async function shouldShowTtsPackPromptNow(): Promise<boolean> {
-  if (!isDesktopShell() || BUNDLED_PIPER_VOICE_AVAILABLE || isTtsPackPromptDismissed()) {
+  if (!isDesktopShell() || BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE || BUNDLED_PIPER_VOICE_AVAILABLE || isTtsPackPromptDismissed()) {
     return false;
   }
   const voiceId = getVoiceId();

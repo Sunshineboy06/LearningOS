@@ -515,4 +515,57 @@ describe('ReadingHomeView', () => {
     expect(created?.readingNamespace).toBe('english');
     expect(created?.role).toBe('english-reading');
   });
+
+  it('opens the persistent study browser proactively from the reading header dialog', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'shelf', onOpenArticle: vi.fn() }
+    });
+    flushSync();
+
+    const dialog = () => document.querySelector('.rh-browser-dialog');
+    const form = () => document.querySelector<HTMLFormElement>('.rh-browser-form')!;
+    (document.querySelector('.rh-browser-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect(dialog()).toBeTruthy();
+
+    form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(document.querySelector('.rh-browser-error')?.textContent).toContain('请输入要打开的网页或视频链接');
+
+    setInput(
+      document.querySelector<HTMLInputElement>('.rh-browser-dialog input')!,
+      'www.bilibili.com/video/BV1xx411c7mD'
+    );
+    form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(dialog()).toBeNull());
+    expect(open).toHaveBeenCalledWith(
+      'https://www.bilibili.com/video/BV1xx411c7mD',
+      '_blank',
+      'noopener,noreferrer'
+    );
+
+    (document.querySelector('.rh-browser-btn') as HTMLButtonElement).click();
+    flushSync();
+    const quick = Array.from(document.querySelectorAll<HTMLButtonElement>('.rh-browser-quick button')).find((b) =>
+      b.textContent?.includes('B 站')
+    );
+    quick!.click();
+    await wait(() => expect(dialog()).toBeNull());
+    expect(open).toHaveBeenLastCalledWith('https://www.bilibili.com/', '_blank', 'noopener,noreferrer');
+
+    (document.querySelector('.rh-browser-btn') as HTMLButtonElement).click();
+    flushSync();
+    setInput(document.querySelector<HTMLInputElement>('.rh-browser-dialog input')!, 'http://127.0.0.1:5191/admin');
+    form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() =>
+      expect(document.querySelector('.rh-browser-error')?.textContent).toContain('仅支持打开公开网页链接')
+    );
+    expect(dialog()).toBeTruthy();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    flushSync();
+    expect(dialog()).toBeNull();
+  });
 });

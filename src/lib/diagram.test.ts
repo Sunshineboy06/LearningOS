@@ -54,7 +54,7 @@ describe('versioned diagram validation', () => {
     expect(DIAGRAM_PROMPT_GUIDE).toContain(DIAGRAM_FORMAT_EXAMPLE);
     expect(DIAGRAM_PROMPT_GUIDE).toContain('caption');
     expect(DIAGRAM_PROMPT_GUIDE).toContain('图文邻近');
-    expect(DIAGRAM_PROMPT_GUIDE).toContain('核心标注 ≤ 6 个');
+    expect(DIAGRAM_PROMPT_GUIDE).toContain('核心标注 ≤ 4 个');
     expect(diagramPromptGuide('region')).toContain(DIAGRAM_KIND_GUIDES.region);
     expect(diagramPromptGuide('flow')).toContain('自动布局');
   });

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../../Icon.svelte';
+  import SynthesisWait from '../../motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from '../../motion/synthesisEta';
   import ImageTextImport from '../../ImageTextImport.svelte';
   import WritingPane from '../WritingPane.svelte';
   import { aiReady } from '../../aiReady';
@@ -90,6 +92,8 @@
   let lastSyncedTask: string | undefined = untrack(() => taskId);
 
   let reading = $state(false);
+  let preparing = $state(false);
+  let preparingText = $state('');
   let readError = $state('');
   let controller: ReadAloudController | null = null;
   let readingScope = $state<'material' | 'range'>('material');
@@ -340,6 +344,7 @@
     controller?.stop();
     controller = null;
     reading = false;
+    preparing = false;
     stopSpeaking();
   }
 
@@ -353,11 +358,16 @@
     readError = '';
     readingScope = 'material';
     reading = true;
+    preparing = true;
+    preparingText = pendingSummaryText(material.blocks.map((block) => block.text));
     try {
       controller = readAloud(
         material.blocks,
         0,
         {
+          onStart: () => {
+            preparing = false;
+          },
           onBlock: (index) => {
             lastPlayedBlock = index;
             lastPlayedSentence = 0;
@@ -365,10 +375,12 @@
           onEnd: () => {
             controller = null;
             reading = false;
+            preparing = false;
           },
           onError: (message) => {
             controller = null;
             reading = false;
+            preparing = false;
             readError = message || '朗读失败，请检查语音设置后重试。';
           }
         },
@@ -377,6 +389,7 @@
     } catch (error) {
       controller = null;
       reading = false;
+      preparing = false;
       readError = errorText(error, '朗读失败，请检查语音设置后重试。');
     }
   }
@@ -419,6 +432,8 @@
     }
     readingScope = 'range';
     reading = true;
+    preparing = true;
+    preparingText = pendingSummaryText(items.map((item) => item.text));
     lastPlayedBlock = items[0].blockIndex;
     lastPlayedSentence = items[0].sentenceIndex;
     try {
@@ -426,6 +441,9 @@
         items.map((item) => ({ type: 'p' as const, text: item.text })),
         0,
         {
+          onStart: () => {
+            preparing = false;
+          },
           onBlock: (index) => {
             const item = items[index];
             if (item) {
@@ -436,10 +454,12 @@
           onEnd: () => {
             controller = null;
             reading = false;
+            preparing = false;
           },
           onError: (message) => {
             controller = null;
             reading = false;
+            preparing = false;
             readError = message || '朗读失败，请检查语音设置后重试。';
           }
         },
@@ -448,6 +468,7 @@
     } catch (error) {
       controller = null;
       reading = false;
+      preparing = false;
       readError = errorText(error, '朗读失败，请检查语音设置后重试。');
     }
   }
@@ -719,7 +740,11 @@
   {/if}
   {#if reading}
     <p class="v-hint" role="status">
-      {readingScope === 'material' ? '正在朗读当前素材…' : '正在朗读选中的句段…'}
+      {#if preparing}
+        <SynthesisWait text={preparingText} />
+      {:else}
+        {readingScope === 'material' ? '正在朗读当前素材…' : '正在朗读选中的句段…'}
+      {/if}
     </p>
   {/if}
   {#if readError}<p class="alert alert-error" role="alert">{readError}</p>{/if}

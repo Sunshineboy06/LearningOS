@@ -13,9 +13,12 @@ type Status = {
 
 const api = vi.hoisted(() => ({
   BUNDLED_PIPER_VOICE_AVAILABLE: false,
+  BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE: true,
+  KOKORO_US_FEMALE_VOICE_ID: 'kokoro:af-heart',
+  KOKORO_GB_FEMALE_VOICE_ID: 'kokoro:bf-emma',
+  KOKORO_GB_MALE_VOICE_ID: 'kokoro:bm-fable',
   PIPER_FEMALE_VOICE_ID: 'piper:female',
   PIPER_MALE_VOICE_ID: 'piper:male',
-  PIPER_GB_FEMALE_VOICE_ID: 'piper:gb-female',
   getVoiceId: vi.fn<() => string | null>(),
   setVoiceId: vi.fn(),
   speakWord: vi.fn(),
@@ -31,16 +34,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../lib', () => api);
 
-const VOICE_PACKS = ['tts-std-female', 'tts-std-male', 'tts-std-gb-female'] as const;
-const packSizes: Record<string, number> = {
-  embedding: 118e6,
-  'asr-base': 80e6,
-  'asr-small': 250e6,
-  'pronunciation-en': 76e6,
-  'tts-std-female': 63.5e6,
-  'tts-std-male': 63.2e6,
-  'tts-std-gb-female': 63.4e6
-};
+const NATURAL_SIZE = 93_931_490;
 const modelIds: Record<string, string> = {
   embedding: 'Xenova/multilingual-e5-small',
   'asr-base': 'Xenova/whisper-base',
@@ -48,8 +42,18 @@ const modelIds: Record<string, string> = {
   'pronunciation-en': 'learningos-release/pronunciation-en-v1',
   'tts-std-female': 'learningos-release/tts-en-ljspeech-medium-v1',
   'tts-std-male': 'learningos-release/tts-en-joe-medium-v1',
-  'tts-std-gb-female': 'learningos-release/tts-en-cori-medium-v1'
+  'tts-natural': 'onnx-community/Kokoro-82M-v1.0-ONNX'
 };
+const packSizes: Record<string, number> = {
+  embedding: 118e6,
+  'asr-base': 80e6,
+  'asr-small': 250e6,
+  'pronunciation-en': 76e6,
+  'tts-std-female': 63.5e6,
+  'tts-std-male': 63.2e6,
+  'tts-natural': NATURAL_SIZE
+};
+const VOICE_PACKS = ['tts-std-female', 'tts-std-male', 'tts-natural'];
 
 let savedVoice: string | null = null;
 let packStates: Record<string, string> = {};
@@ -57,7 +61,7 @@ let packStates: Record<string, string> = {};
 function makePacks(desktop = true): Status[] {
   return Object.keys(modelIds).map((pack) => ({
     pack,
-    state: desktop ? (packStates[pack] ?? 'not-installed') : (VOICE_PACKS as readonly string[]).includes(pack) ? 'unsupported' : 'not-installed',
+    state: desktop ? (packStates[pack] ?? 'not-installed') : VOICE_PACKS.includes(pack) ? 'unsupported' : 'not-installed',
     modelId: modelIds[pack],
     sizeBytes: packSizes[pack],
     ...(packStates[pack] === 'installed' ? { installedBytes: packSizes[pack] } : {}),
@@ -80,15 +84,22 @@ const rowButton = (row: Element, label: string) => {
 };
 const hasButton = (row: Element, label: string) =>
   Array.from(row.querySelectorAll('button')).some((b) => b.textContent?.includes(label));
+const naturalPackAction = (label: string) => {
+  const node = Array.from(document.querySelectorAll<HTMLButtonElement>('.natural-pack button')).find((b) =>
+    b.textContent?.includes(label)
+  );
+  if (!node) throw new Error(`找不到自然语音包按钮：${label}`);
+  return node;
+};
 
-async function render(options: { desktop?: boolean; bundled?: boolean } = {}) {
+async function render(options: { desktop?: boolean; bundledMale?: boolean } = {}) {
   const desktop = options.desktop ?? true;
   api.isDesktopShell.mockReturnValue(desktop);
-  api.BUNDLED_PIPER_VOICE_AVAILABLE = Boolean(options.bundled);
+  api.BUNDLED_PIPER_VOICE_AVAILABLE = Boolean(options.bundledMale);
   api.listLocalModels.mockImplementation(async () => makePacks(desktop));
   app = mount(VoiceSettingsCard, { target: document.body });
   flushSync();
-  await vi.waitFor(() => expect(rows()).toHaveLength(3));
+  await vi.waitFor(() => expect(rows()).toHaveLength(5));
   if (desktop) {
     await vi.waitFor(() => {
       const buttons = rows().flatMap((row) => Array.from(row.querySelectorAll('button')));
@@ -103,6 +114,7 @@ beforeEach(() => {
   savedVoice = null;
   packStates = {};
   api.BUNDLED_PIPER_VOICE_AVAILABLE = false;
+  api.BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE = true;
   api.isDesktopShell.mockReturnValue(true);
   api.getVoiceId.mockImplementation(() => savedVoice);
   api.setVoiceId.mockImplementation((id: string | null) => {
@@ -128,34 +140,41 @@ afterEach(async () => {
 });
 
 describe('VoiceSettingsCard', () => {
-  it('renders the three offline voices with student-friendly copy and collapsed technical details', async () => {
+  it('renders fast and natural voices with student-friendly copy and collapsed technical details', async () => {
     await render();
 
     const text = body();
+    expect(text).toContain('极速语音');
+    expect(text).toContain('自然语音 · Kokoro');
     expect(text).toContain('美式女声');
     expect(text).toContain('美式男声');
-    expect(text).toContain('英式女声');
-    expect(text).toContain('推荐');
-    expect(text).toContain('英音');
-    expect(text).toContain('清晰流畅，适合日常朗读与背单词（约 64 MB）');
+    expect(text).toContain('美式女声 · Heart');
+    expect(text).toContain('英式女声 · Emma');
+    expect(text).toContain('英式男声 · Fable');
+    expect(text).toContain('推荐 · 极速');
+    expect(text).toContain('清晰流畅，适合日常朗读与背单词（已内置，约 64 MB）');
     expect(text).toContain('沉稳自然，适合偏好男声或长文听读（约 63 MB）');
-    expect(text).toContain('标准英式发音，适合四六级与雅思听力（约 63 MB）');
+    expect(text).toContain('标准英式发音，适合四六级与雅思听力；合成较慢，首次需等几秒（共享包约 90 MB）');
+    expect(text).toContain('下载自然语音包（约 90 MB）');
 
     for (const row of rows()) {
       const desc = row.querySelector('.voice-desc')?.textContent ?? '';
       expect(desc).not.toContain('LJSpeech');
       expect(desc).not.toContain('Joe Medium');
-      expect(desc).not.toContain('Cori');
+      expect(desc).not.toContain('Kokoro');
       expect(desc).not.toContain('22 kHz');
       expect(desc).not.toContain('CC0');
       const detail = row.querySelector('details.voice-detail') as HTMLDetailsElement;
       expect(detail.open).toBe(false);
       expect(hasButton(row, '试听')).toBe(true);
-      expect(hasButton(row, '下载')).toBe(true);
     }
     expect(rowFor('美式女声').querySelector('details')?.textContent).toContain('LJSpeech Medium');
     expect(rowFor('美式男声').querySelector('details')?.textContent).toContain('CC0');
-    expect(rowFor('英式女声').querySelector('details')?.textContent).toContain('CC BY 4.0');
+    expect(rowFor('英式女声 · Emma').querySelector('details')?.textContent).toContain('Apache 2.0');
+    // LJSpeech is bundled and cannot be deleted; Joe still offers a download in the release build.
+    expect(hasButton(rowFor('美式女声'), '下载')).toBe(false);
+    expect(hasButton(rowFor('美式女声'), '删除')).toBe(false);
+    expect(hasButton(rowFor('美式男声'), '下载')).toBe(true);
   });
 
   it('previews without installing or starting Piper, and switching rows stops the previous preview', async () => {
@@ -171,32 +190,32 @@ describe('VoiceSettingsCard', () => {
     expect(api.playVoicePreview).toHaveBeenCalledWith('piper:female');
     expect(hasButton(female, '停止')).toBe(true);
 
-    const gb = rowFor('英式女声');
-    rowButton(gb, '试听').click();
+    const emma = rowFor('英式女声 · Emma');
+    rowButton(emma, '试听').click();
     flushSync();
-    expect(api.playVoicePreview).toHaveBeenLastCalledWith('piper:gb-female');
-    expect(hasButton(gb, '停止')).toBe(true);
+    expect(api.playVoicePreview).toHaveBeenLastCalledWith('kokoro:bf-emma');
+    expect(hasButton(emma, '停止')).toBe(true);
     expect(hasButton(female, '试听')).toBe(true);
 
     // The interrupted first preview resolves late and must not disturb the active one.
     resolvers[0]('stopped');
     await Promise.resolve();
     flushSync();
-    expect(hasButton(gb, '停止')).toBe(true);
+    expect(hasButton(emma, '停止')).toBe(true);
 
-    rowButton(gb, '停止').click();
+    rowButton(emma, '停止').click();
     flushSync();
     expect(api.stopSpeaking).toHaveBeenCalledTimes(1);
-    expect(hasButton(gb, '试听')).toBe(true);
+    expect(hasButton(emma, '试听')).toBe(true);
     expect(api.installLocalModel).not.toHaveBeenCalled();
   });
 
-  it('shows download progress with loaded / total · percent and cancels in place', async () => {
+  it('shows shared natural-pack download progress and cancels in place', async () => {
     let signal: AbortSignal | undefined;
     api.installLocalModel.mockImplementation(
       (pack: string, opts: { signal: AbortSignal; onProgress: (p: { pack: string; loadedBytes: number; totalBytes: number }) => void }) => {
         signal = opts.signal;
-        opts.onProgress({ pack, loadedBytes: 32e6, totalBytes: 63.4e6 });
+        opts.onProgress({ pack, loadedBytes: 45e6, totalBytes: NATURAL_SIZE });
         return new Promise((_resolve, reject) =>
           opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
         );
@@ -204,88 +223,82 @@ describe('VoiceSettingsCard', () => {
     );
     await render();
 
-    const gb = rowFor('英式女声');
-    rowButton(gb, '下载').click();
+    naturalPackAction('下载自然语音包').click();
     flushSync();
-    await vi.waitFor(() => expect(body()).toContain('32 MB / 63 MB · 50%'));
-    expect(api.installLocalModel).toHaveBeenCalledWith('tts-std-gb-female', expect.anything());
-    expect(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50');
+    await vi.waitFor(() => expect(body()).toContain('45 MB / 94 MB · 48%'));
+    expect(api.installLocalModel).toHaveBeenCalledWith('tts-natural', expect.anything());
+    expect(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('48');
 
-    rowButton(gb, '取消').click();
+    naturalPackAction('取消下载').click();
     flushSync();
     expect(signal?.aborted).toBe(true);
-    await vi.waitFor(() => expect(body()).not.toContain('32 MB / 63 MB'));
+    await vi.waitFor(() => expect(body()).not.toContain('45 MB / 94 MB'));
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('refreshes after install, auto-selects a voice when none was chosen, and switches between installed voices', async () => {
+  it('installs the natural pack once, then switches between its three voices and LJSpeech', async () => {
     api.installLocalModel.mockImplementation(async (pack: string) => {
       packStates[pack] = 'installed';
     });
     await render();
+    expect(savedVoice).toBe('piper:female');
+    expect(rowFor('美式女声').textContent).toContain('使用中');
 
-    const gb = rowFor('英式女声');
-    rowButton(gb, '下载').click();
-    await vi.waitFor(() => expect(api.setVoiceId).toHaveBeenCalledWith('piper:gb-female'));
-    await vi.waitFor(() => expect(rowFor('英式女声').textContent).toContain('使用中'));
-    expect(hasButton(rowFor('英式女声'), '使用')).toBe(false);
-    expect(hasButton(rowFor('英式女声'), '删除')).toBe(true);
-    expect(hasButton(rowFor('英式女声'), '下载')).toBe(false);
+    naturalPackAction('下载自然语音包').click();
+    await vi.waitFor(() => expect(body()).toContain('自然语音包已安装 · 约 90 MB · 含 3 个音色'));
+    expect(api.installLocalModel).toHaveBeenCalledWith('tts-natural', expect.anything());
+    // Installing while another voice is selected does not take over silently.
+    expect(rowFor('美式女声').textContent).toContain('使用中');
 
-    // Install another voice while one is already selected: it does not take over silently.
-    packStates['tts-std-male'] = 'installed';
-    api.setVoiceId.mockClear();
-    const male = rowFor('美式男声');
-    rowButton(male, '下载').click();
+    const emma = rowFor('英式女声 · Emma');
+    expect(hasButton(emma, '使用')).toBe(true);
+    rowButton(emma, '使用').click();
+    flushSync();
+    expect(api.setVoiceId).toHaveBeenCalledWith('kokoro:bf-emma');
+    expect(rowFor('英式女声 · Emma').textContent).toContain('使用中');
+    expect(rowFor('美式女声').textContent).not.toContain('使用中');
+
+    rowButton(rowFor('美式男声'), '下载').click();
     await vi.waitFor(() => expect(hasButton(rowFor('美式男声'), '使用')).toBe(true));
-    expect(api.setVoiceId).not.toHaveBeenCalledWith('piper:male');
-
     rowButton(rowFor('美式男声'), '使用').click();
     flushSync();
     expect(api.setVoiceId).toHaveBeenCalledWith('piper:male');
-    expect(rowFor('美式男声').textContent).toContain('使用中');
-    expect(rowFor('英式女声').textContent).not.toContain('使用中');
   });
 
-  it('falls back to another installed voice on delete, and clears to system voice when none remain', async () => {
-    savedVoice = 'piper:gb-female';
-    packStates = { 'tts-std-female': 'installed', 'tts-std-gb-female': 'installed' };
+  it('falls back to the bundled voice on natural-pack delete and confirms before removing', async () => {
+    savedVoice = 'kokoro:bf-emma';
+    packStates = { 'tts-natural': 'installed' };
     await render();
-    expect(rowFor('英式女声').textContent).toContain('使用中');
+    expect(rowFor('英式女声 · Emma').textContent).toContain('使用中');
 
-    const gb = rowFor('英式女声');
-    rowButton(gb, '删除').click();
+    naturalPackAction('删除语音包').click();
     flushSync();
     expect(api.removeLocalModel).not.toHaveBeenCalled();
-    expect(rowButton(gb, '确认删除')).toBeTruthy();
-    expect(rowButton(gb, '不删了')).toBeTruthy();
-    rowButton(gb, '确认删除').click();
-    await vi.waitFor(() => expect(api.removeLocalModel).toHaveBeenCalledWith('tts-std-gb-female'));
+    expect(naturalPackAction('确认删除')).toBeTruthy();
+    expect(naturalPackAction('不删了')).toBeTruthy();
+    naturalPackAction('确认删除').click();
+    await vi.waitFor(() => expect(api.removeLocalModel).toHaveBeenCalledWith('tts-natural'));
     await vi.waitFor(() => expect(api.setVoiceId).toHaveBeenCalledWith('piper:female'));
     await vi.waitFor(() => expect(rowFor('美式女声').textContent).toContain('使用中'));
-
-    packStates['tts-std-female'] = 'not-installed';
-    api.setVoiceId.mockClear();
-    const female = rowFor('美式女声');
-    rowButton(female, '删除').click();
-    flushSync();
-    rowButton(female, '确认删除').click();
-    await vi.waitFor(() => expect(api.setVoiceId).toHaveBeenCalledWith(null));
-    await vi.waitFor(() => expect(body()).not.toContain('使用中'));
   });
 
   it('keeps preview in browsers while showing a gentle desktop-only download note', async () => {
     await render({ desktop: false });
     const text = body();
-    expect(text.match(/下载离线语音包请使用桌面版；当前可直接使用下方系统语音/g)?.length).toBe(3);
+    expect(text.match(/下载离线语音包请使用桌面版；当前可直接使用下方系统语音/g)?.length).toBe(1);
+    expect(text).toContain('下载自然语音包请使用桌面版');
     for (const row of rows()) {
       expect(hasButton(row, '试听')).toBe(true);
       expect(hasButton(row, '下载')).toBe(false);
       expect(hasButton(row, '取消')).toBe(false);
     }
+    expect(document.querySelector('.natural-pack button')).toBeNull();
     rowButton(rowFor('美式男声'), '试听').click();
     flushSync();
     expect(api.playVoicePreview).toHaveBeenCalledWith('piper:male');
+    rowButton(rowFor('美式女声 · Heart'), '试听').click();
+    flushSync();
+    expect(api.playVoicePreview).toHaveBeenLastCalledWith('kokoro:af-heart');
   });
 
   it('offers the system voice select and preview via speakWord', async () => {
@@ -295,10 +308,11 @@ describe('VoiceSettingsCard', () => {
     await vi.waitFor(() => expect(select?.options.length ?? 0).toBeGreaterThan(0));
     const systemPreview = document.querySelector<HTMLButtonElement>('.system-voice .btn-accent');
     expect(systemPreview).not.toBeNull();
-    expect(systemPreview!.disabled).toBe(false);
     select!.value = 'sys-en-us';
     select!.dispatchEvent(new Event('change', { bubbles: true }));
     expect(api.setVoiceId).toHaveBeenCalledWith('sys-en-us');
+    flushSync();
+    expect(systemPreview!.disabled).toBe(false);
 
     systemPreview!.click();
     expect(api.speakWord).toHaveBeenCalledWith('Reading makes a full person.');
@@ -306,7 +320,6 @@ describe('VoiceSettingsCard', () => {
 
   it('disables the system-voice preview while an offline voice is active and no specific system voice is chosen', async () => {
     savedVoice = 'piper:female';
-    packStates = { 'tts-std-female': 'installed' };
     await render();
 
     const select = document.querySelector<HTMLSelectElement>('#system-voice-select');

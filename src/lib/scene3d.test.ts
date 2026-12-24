@@ -142,6 +142,70 @@ describe('lo-scene3d projection and static output', () => {
   });
 });
 
+describe('3D oriented surfaces and curve direction', () => {
+  it('draws surface orientation normals and a curve arrow for surface/line integrals', () => {
+    const baseRaw = {
+      version: 1,
+      elements: [
+        { kind: 'surface', expr: 'x^2 + y^2', xFrom: -1, xTo: 1, yFrom: -1, yTo: 1, resolution: 6, mode: 'wireframe' },
+        { kind: 'curve', points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], width: 2 }
+      ]
+    };
+    const orientedSpec = parseOk(JSON.stringify({
+      version: 1,
+      density: 'detailed',
+      elements: [
+        { kind: 'surface', expr: 'x^2 + y^2', xFrom: -1, xTo: 1, yFrom: -1, yTo: 1, resolution: 6, mode: 'wireframe', orientation: 'up' },
+        { kind: 'curve', points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], width: 2, arrow: true }
+      ]
+    }));
+    const base = projectScene3D(parseOk(JSON.stringify(baseRaw)), { width: 520, height: 380 });
+    const oriented = projectScene3D(orientedSpec, { width: 520, height: 380 });
+    // 3x3 normal arrows add purple lines and an extra arrowhead on the curve end.
+    expect(oriented.lines.length).toBeGreaterThan(base.lines.length + 7);
+    expect(oriented.lines.some((line) => line.color === '#7a5bb0' && line.arrow === true)).toBe(true);
+    expect(oriented.lines.filter((line) => line.arrow === true).length).toBeGreaterThan(9);
+
+    const downSpec = parseOk(JSON.stringify({
+      version: 1,
+      density: 'detailed',
+      elements: [{ kind: 'surface', expr: 'x^2 + y^2', xFrom: -1, xTo: 1, yFrom: -1, yTo: 1, resolution: 6, mode: 'wireframe', orientation: 'down' }]
+    }));
+    const down = projectScene3D(downSpec, { width: 520, height: 380 });
+    expect(down.lines.some((line) => line.color === '#7a5bb0')).toBe(true);
+    expect(oriented.lines.length - down.lines.length).toBe(2);
+
+    const svg = renderScene3DSvgString(orientedSpec, { width: 480, height: 340 });
+    expect(svg).toContain('#7a5bb0');
+    expect(svg).toContain('<polygon');
+    expect(svg).not.toContain('<script');
+    expect(parseScene3DSpec(JSON.stringify({
+      version: 1,
+      elements: [{ kind: 'surface', expr: 'x^2+y^2', orientation: 'sideways' }]
+    })).ok).toBe(false);
+    expect(parseScene3DSpec(JSON.stringify({
+      version: 1,
+      elements: [{ kind: 'plane', z: 1, shape: 'oval' }]
+    })).ok).toBe(false);
+  });
+
+  it('supports rect/disk planar shapes for rounded regions', () => {
+    const diskSpec = parseOk(JSON.stringify({
+      version: 1,
+      elements: [
+        { kind: 'surface', expr: 'x^2+y^2', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, resolution: 4, shape: 'disk' },
+        { kind: 'plane', z: 4, xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, shape: 'disk' }
+      ]
+    }));
+    const projection = projectScene3D(diskSpec, { width: 520, height: 380 });
+    expect(projection.polygons.length).toBeGreaterThan(20);
+    expect(projection.polygons.every((poly) => poly.points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)))).toBe(true);
+    const svg = renderScene3DSvgString(diskSpec, { width: 400, height: 300 });
+    expect(svg).toContain('<polygon');
+    expect(svg).not.toContain('NaN');
+  });
+});
+
 describe('3D visual policy', () => {
   it('routes spatial topics to lo-scene3d while still respecting explicit requests', () => {
     const decision = decideVisualPolicy({ latest: '三重积分的积分区域长什么样？' });

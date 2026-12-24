@@ -19,7 +19,7 @@ it('marks desktop-only CNB model packs as unsupported in the browser while expos
   });
   const list = await listLocalModels();
   expect(list.map((pack) => pack.pack)).toEqual([
-    'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-std-gb-female'
+    'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-natural'
   ]);
   expect(list.some((pack) => (pack.pack as string) === 'tts-high-en')).toBe(false);
   const pronunciation = list.find((pack) => pack.pack === 'pronunciation-en')!;
@@ -50,23 +50,23 @@ it('marks desktop-only CNB model packs as unsupported in the browser while expos
     sizeBytes: 63229749
   });
   await expect(installLocalModel('tts-std-male')).rejects.toThrow('请在桌面版安装标准男声语音包');
-  expect(list.find((pack) => pack.pack === 'tts-std-gb-female')).toMatchObject({
+  expect(list.find((pack) => pack.pack === 'tts-natural')).toMatchObject({
     state: 'unsupported',
-    error: '请在桌面版安装标准英音女声语音包',
-    modelId: 'learningos-release/tts-en-cori-medium-v1',
-    sizeBytes: 63230285
+    error: '请在桌面版下载自然语音包',
+    modelId: 'learningos-release/tts-kokoro-natural-v1',
+    sizeBytes: 93931490
   });
-  await expect(installLocalModel('tts-std-gb-female')).rejects.toThrow('请在桌面版安装标准英音女声语音包');
+  await expect(installLocalModel('tts-natural')).rejects.toThrow('请在桌面版下载自然语音包');
 });
 
-it('resets Cori after desktop install and removes only its own preference on successful deletion', async () => {
-  const pack = 'tts-std-gb-female';
+it('resets natural voice after desktop install and removes only its own preference on successful deletion', async () => {
+  const pack = 'tts-natural';
   vi.stubGlobal('Worker', class {});
   vi.spyOn(storage, 'token').mockReturnValue('fixture');
-  vi.spyOn(storage, 'api').mockResolvedValue([{ pack, installedBytes: 63230285, installedAt: 1 }]);
+  vi.spyOn(storage, 'api').mockResolvedValue([{ pack, installedBytes: 93931490, installedAt: 1 }]);
   const request = vi.spyOn(storage, 'request').mockResolvedValue(new Response())
     .mockResolvedValueOnce(new Response('{"installed":true}\n'));
-  tts.setVoiceId(tts.PIPER_GB_FEMALE_VOICE_ID);
+  tts.setVoiceId(tts.KOKORO_GB_FEMALE_VOICE_ID);
   const reset = vi.spyOn(piper, 'resetPiper');
   const clear = vi.spyOn(tts, 'clearWordAudioCache');
   await installLocalModel(pack);
@@ -74,7 +74,7 @@ it('resets Cori after desktop install and removes only its own preference on suc
   expect(clear).toHaveBeenCalled();
   request.mockRejectedValueOnce(new Error('failed'));
   await expect(removeLocalModel(pack)).rejects.toThrow('failed');
-  expect(tts.getVoiceId()).toBe(tts.PIPER_GB_FEMALE_VOICE_ID);
+  expect(tts.getVoiceId()).toBe(tts.KOKORO_GB_FEMALE_VOICE_ID);
   await removeLocalModel(pack);
   expect(tts.getVoiceId()).toBeNull();
   tts.setVoiceId(tts.PIPER_MALE_VOICE_ID);

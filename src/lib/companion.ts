@@ -81,7 +81,13 @@ export async function environment(
   ctx: AiContextHint,
   latest = '',
   earlierUserTurns = 0,
-  history: { previousHadDiagram?: boolean; previousConfused?: boolean; recentUserTexts?: readonly string[]; } = {}
+  history: {
+    previousHadDiagram?: boolean;
+    previousConfused?: boolean;
+    previousDiagramKind?: '2d' | '3d' | 'both';
+    diagramFollowUp?: boolean;
+    recentUserTexts?: readonly string[];
+  } = {}
 ) {
   const artifact = isDocumentRequest(latest, history.recentUserTexts);
   const parts = [

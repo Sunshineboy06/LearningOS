@@ -128,7 +128,8 @@ register('library.import_url', '从网页链接导入文章到阅读空间', 'ur
 register('library.update_article', '修改资料标题、移动课程或更新 Markdown/HTML 正文（覆盖已有正文需 overwrite: true，旧版本会保留供撤销）', 'articleId title? spaceId? markdown? html? workspacePath? format? overwrite?', true);
 register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
-register('library.search_books', '打开应用内置找书窗口（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
+register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
+register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频（统一持久化窗口，保留登录数据）；用户要求用内置浏览器打开链接、网站或看视频时调用', 'url title?', false, [], '浏览器打开回执');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
 register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true);
@@ -189,7 +190,7 @@ export function getIceToolSchemas(mode: IceMode = 'ice') {
 const DEFAULT_ICE_CAPABILITY_NAMES = [
   'ice.current_context', 'ice.current_input', 'ice.list_capabilities', 'ice.search_capabilities', 'ice.list_skills', 'ice.read_skill',
   'files.list', 'files.read', 'files.read_many', 'files.stat', 'files.search', 'files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf',
-  'library.list_articles', 'library.open_article', 'library.read_article', 'library.search_articles', 'library.save_markdown', 'library.search_books', 'library.open_browser',
+  'library.list_articles', 'library.open_article', 'library.read_article', 'library.search_articles', 'library.save_markdown', 'library.search_books', 'library.open_in_browser', 'library.open_browser',
   'notes.search', 'notes.get', 'notes.create', 'notes.update', 'notes.append',
   'study.save', 'study.undo', 'wrongs.add', 'exam.save_outline', 'deps.install',
   'nav.open_today', 'nav.open_space', 'nav.open_lesson', 'nav.open_article', 'nav.open_exam', 'nav.open_review'

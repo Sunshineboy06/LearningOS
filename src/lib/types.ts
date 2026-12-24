@@ -240,6 +240,8 @@ export interface ReadAloudController {
 export interface ReadAloudCallbacks {
   /** Called when reading moves to block `index`. */
   onBlock?(index: number): void;
+  /** Called right before the first audio starts playing, after any synthesis wait. */
+  onStart?(): void;
   /** Character range inside the current block, when the voice reports word boundaries. */
   onWord?(blockIndex: number, start: number, end: number): void;
   onEnd?(): void;
@@ -2791,7 +2793,7 @@ export type LocalModelPack =
   | 'pronunciation-en'
   | 'tts-std-female'
   | 'tts-std-male'
-  | 'tts-std-gb-female';
+  | 'tts-natural';
 export type LocalModelState = 'not-installed' | 'downloading' | 'installed' | 'failed' | 'unsupported';
 /** 'mirror' = hf-mirror.com (default, reachable in mainland China); 'official' = huggingface.co. */
 export type ModelDownloadSource = 'mirror' | 'official';

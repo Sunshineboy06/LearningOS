@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import Icon from '../../Icon.svelte';
+  import SynthesisWait from '../../motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from '../../motion/synthesisEta';
   import SpeakingPane from '../SpeakingPane.svelte';
   import {
     listLocalModels,
@@ -35,6 +37,8 @@
   let blocks = $derived(material?.blocks ?? []);
 
   let demoPlaying = $state(false);
+  let demoPreparing = $state(false);
+  let preparingText = $state('');
   let demoPaused = $state(false);
   let demoIndex = $state<number | null>(null);
   let demoError = $state('');
@@ -377,6 +381,7 @@
     controller?.stop();
     controller = null;
     demoPlaying = false;
+    demoPreparing = false;
     demoPaused = false;
     demoIndex = null;
     stopSpeaking();
@@ -416,23 +421,30 @@
     }
     demoIndex = single ? index : 0;
     demoPlaying = true;
+    demoPreparing = true;
+    preparingText = pendingSummaryText(list.map((block) => block.text));
     demoPaused = false;
     try {
       controller = readAloud(
         list,
         0,
         {
+          onStart: () => {
+            demoPreparing = false;
+          },
           onBlock: (i) => {
             demoIndex = single ? index : i;
           },
           onEnd: () => {
             controller = null;
             demoPlaying = false;
+            demoPreparing = false;
             demoPaused = false;
           },
           onError: (message) => {
             controller = null;
             demoPlaying = false;
+            demoPreparing = false;
             demoPaused = false;
             demoError = message || '朗读失败，请检查语音设置后重试。';
           }
@@ -443,6 +455,7 @@
     } catch (error) {
       controller = null;
       demoPlaying = false;
+      demoPreparing = false;
       demoPaused = false;
       demoError = error instanceof Error && error.message ? error.message : '朗读失败，请检查语音设置后重试。';
     }
@@ -465,20 +478,27 @@
     demoError = '';
     demoIndex = blockIndex;
     demoPlaying = true;
+    demoPreparing = true;
+    preparingText = pendingSummaryText([text]);
     demoPaused = false;
     try {
       controller = readAloud(
         [{ type: 'p' as const, text }],
         0,
         {
+          onStart: () => {
+            demoPreparing = false;
+          },
           onEnd: () => {
             controller = null;
             demoPlaying = false;
+            demoPreparing = false;
             demoPaused = false;
           },
           onError: (message) => {
             controller = null;
             demoPlaying = false;
+            demoPreparing = false;
             demoPaused = false;
             demoError = message || '朗读失败，请检查语音设置后重试。';
           }
@@ -489,6 +509,7 @@
     } catch (error) {
       controller = null;
       demoPlaying = false;
+      demoPreparing = false;
       demoPaused = false;
       demoError = error instanceof Error && error.message ? error.message : '朗读失败，请检查语音设置后重试。';
     }
@@ -512,7 +533,7 @@
   }
 
   function togglePauseDemo() {
-    if (!controller) return;
+    if (!controller || demoPreparing) return;
     if (demoPaused) {
       controller.resume();
       demoPaused = false;
@@ -785,7 +806,7 @@
       >
         <Icon name="volume" size={15} />读整段
       </button>
-      <button type="button" class="btn btn-sm" disabled={!demoPlaying} onclick={togglePauseDemo}>
+      <button type="button" class="btn btn-sm" disabled={!demoPlaying || demoPreparing} onclick={togglePauseDemo}>
         <Icon name={demoPaused ? 'play' : 'pause'} size={14} />{demoPaused ? '继续' : '暂停'}
       </button>
       <button type="button" class="btn btn-sm" disabled={!demoPlaying} onclick={stopDemoFromButton}>
@@ -795,7 +816,13 @@
   </header>
 
   {#if demoPlaying}
-    <p class="v-hint demo-status" role="status">{demoPaused ? '示范朗读已暂停' : '正在播放示范朗读…'}</p>
+    <p class="v-hint demo-status" role="status">
+      {#if demoPreparing}
+        <SynthesisWait text={preparingText} />
+      {:else}
+        {demoPaused ? '示范朗读已暂停' : '正在播放示范朗读…'}
+      {/if}
+    </p>
   {/if}
   {#if demoError}<p class="alert alert-error" role="alert">{demoError}</p>{/if}
   {#if showTtsPackPrompt}

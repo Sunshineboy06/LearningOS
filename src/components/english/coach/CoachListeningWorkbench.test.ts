@@ -6,9 +6,12 @@ const api = vi.hoisted(() => ({
   readAloud: vi.fn(),
   stopSpeaking: vi.fn(),
   BUNDLED_PIPER_VOICE_AVAILABLE: false,
+  BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE: true,
   PIPER_FEMALE_VOICE_ID: 'piper:female',
   PIPER_MALE_VOICE_ID: 'piper:male',
-  PIPER_GB_FEMALE_VOICE_ID: 'piper:gb-female',
+  KOKORO_US_FEMALE_VOICE_ID: 'kokoro:af-heart',
+  KOKORO_GB_FEMALE_VOICE_ID: 'kokoro:bf-emma',
+  KOKORO_GB_MALE_VOICE_ID: 'kokoro:bm-fable',
   getVoiceId: vi.fn<() => string | null>(() => null),
   isDesktopShell: vi.fn(() => true),
   listLocalModels: vi.fn(),
@@ -37,7 +40,7 @@ const material: EnglishCoachMaterial = {
 };
 
 function packs(installed: string[] = []): LocalModelStatus[] {
-  return ['tts-std-female', 'tts-std-male', 'tts-std-gb-female'].map((pack) => ({
+  return ['tts-std-female', 'tts-std-male', 'tts-natural'].map((pack) => ({
     pack,
     state: installed.includes(pack) ? 'installed' : 'not-installed',
     modelId: `learningos-release/${pack}`,
@@ -89,15 +92,17 @@ beforeEach(() => {
   api.listSavedWords.mockResolvedValue([]);
   api.recordSkillEvidence.mockResolvedValue(undefined);
   api.readAloud.mockImplementation(
-    () =>
-      ({
+    (_blocks, _start, callbacks) => {
+      callbacks?.onStart?.();
+      return {
         stop: vi.fn(),
         pause: vi.fn(),
         resume: vi.fn(),
         get playing() {
           return true;
         }
-      }) as unknown as ReadAloudController
+      } as unknown as ReadAloudController;
+    }
   );
 });
 
@@ -109,22 +114,18 @@ afterEach(() => {
 });
 
 describe('CoachListeningWorkbench voice-pack hint', () => {
-  it('starts playback immediately and shows the gentle hint with a settings link', async () => {
+  it('starts playback immediately and keeps the voice-pack hint hidden because LJSpeech is bundled', async () => {
     mountView();
     button('播放整段').click();
     flushSync();
     expect(api.readAloud).toHaveBeenCalledTimes(1);
     expect(text()).toContain('正在播放第 1 段第 1 / 1 句…');
 
-    await vi.waitFor(() =>
-      expect(text()).toContain('当前使用系统语音，下载离线英语语音包后发音更清晰')
-    );
-    const prompt = document.querySelector<HTMLElement>('.tts-pack-prompt');
-    expect(prompt).not.toBeNull();
-    expect(prompt!.querySelector<HTMLAnchorElement>('.tts-prompt-link')?.getAttribute('href')).toBe(
-      '#/settings?tab=reading'
-    );
-    expect(prompt!.querySelector<HTMLButtonElement>('.tts-prompt-close')).not.toBeNull();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(text()).not.toContain('当前使用系统语音，下载离线英语语音包后发音更清晰');
+    expect(document.querySelector('.tts-pack-prompt')).toBeNull();
   });
 
   it('hides subtitles in blind mode, reveals them on demand and replays a clicked sentence', () => {
@@ -149,14 +150,13 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
     expect(api.readAloud).toHaveBeenCalledTimes(2);
   });
 
-  it('remembers dismissal across remounts and never blocks playback', async () => {
+  it('never shows the hint across remounts and never blocks playback', async () => {
     mountView();
     button('播放整段').click();
-    await vi.waitFor(() => expect(document.querySelector('.tts-pack-prompt')).not.toBeNull());
-    document.querySelector<HTMLButtonElement>('.tts-prompt-close')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
     flushSync();
     expect(document.querySelector('.tts-pack-prompt')).toBeNull();
-    expect(localStorage.getItem('lo.tts.packPromptDismissed')).toBe('1');
 
     if (app) unmount(app);
     api.readAloud.mockClear();
@@ -171,7 +171,7 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
   });
 
   it('stays quiet once an offline voice pack is installed or a system voice is chosen', async () => {
-    api.listLocalModels.mockResolvedValue(packs(['tts-std-gb-female']));
+    api.listLocalModels.mockResolvedValue(packs(['tts-natural']));
     mountView();
     button('播放整段').click();
     await Promise.resolve();

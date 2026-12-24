@@ -13,12 +13,13 @@ type Options = {signal?:AbortSignal; onProgress?:(p:ModelInstallProgress)=>void}
 export const cacheName = (pack:LocalModelPack) => 'lo-model-'+pack+'-'+packs[pack].revision;
 const size = (pack:LocalModelPack) => packs[pack].files.reduce((n,f)=>n+f.size,0);
 const packSource = (pack:LocalModelPack): string | undefined => (packs[pack] as { source?: string }).source;
-const browserUnsupported = (pack:LocalModelPack, desktop: boolean) => !desktop && packSource(pack) === 'cnb';
+const browserUnsupported = (pack:LocalModelPack, desktop: boolean) =>
+  !desktop && (pack === 'tts-natural' || packSource(pack) === 'cnb');
 const BROWSER_PACK_ERRORS: Partial<Record<LocalModelPack, string>> = {
   'pronunciation-en': '请在桌面版安装英语发音评分包',
   'tts-std-female': '请在桌面版安装标准女声语音包',
   'tts-std-male': '请在桌面版安装标准男声语音包',
-  'tts-std-gb-female': '请在桌面版安装标准英音女声语音包'
+  'tts-natural': '请在桌面版下载自然语音包'
 };
 const browserPackError = (pack: LocalModelPack) => BROWSER_PACK_ERRORS[pack] ?? '请在桌面版安装该功能包';
 

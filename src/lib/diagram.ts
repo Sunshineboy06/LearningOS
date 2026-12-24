@@ -138,6 +138,10 @@ export interface DiagramNodeElement extends ElementBase {
   y?: NumExpr;
   label: string;
   shape?: 'circle' | 'box';
+  /** Adaptive knowledge-map state; colors the node without changing data semantics. */
+  state?: 'mastered' | 'learning' | 'weak';
+  /** Explicit dependency layer (0 = foundation); omitted layers follow edge topology. */
+  level?: number;
 }
 
 export interface DiagramEdgeElement extends ElementBase {
@@ -156,6 +160,163 @@ export interface DiagramVectorElement extends ElementBase {
   dashed?: boolean;
   width?: number;
   opacity?: number;
+}
+
+export interface DiagramVectorFieldElement extends ElementBase {
+  kind: 'vectorField';
+  exprX: string;
+  exprY: string;
+  xFrom?: NumExpr;
+  xTo?: NumExpr;
+  yFrom?: NumExpr;
+  yTo?: NumExpr;
+  cols?: number;
+  rows?: number;
+  /** Rescale all arrows to the same length, showing direction only. */
+  normalize?: boolean;
+  /** Length multiplier (0.2–2). */
+  scale?: number;
+  opacity?: number;
+}
+
+export interface VectorFieldSample {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  magnitude: number;
+}
+
+/** Samples a validated 2D vector field on an inset regular grid. Shared by screen and static renderers. */
+export function sampleDiagramVectorField(
+  el: DiagramVectorFieldElement,
+  ev: (expr: string | number | undefined, extra?: Record<string, number>) => number,
+  defaults: { xMin: number; xMax: number; yMin: number; yMax: number }
+): VectorFieldSample[] {
+  const xFrom = el.xFrom === undefined ? defaults.xMin : ev(el.xFrom);
+  const xTo = el.xTo === undefined ? defaults.xMax : ev(el.xTo);
+  const yFrom = el.yFrom === undefined ? defaults.yMin : ev(el.yFrom);
+  const yTo = el.yTo === undefined ? defaults.yMax : ev(el.yTo);
+  if (![xFrom, xTo, yFrom, yTo].every(Number.isFinite) || xTo <= xFrom || yTo <= yFrom) return [];
+  const cols = Math.max(3, Math.min(12, Math.round(el.cols ?? 7)));
+  const rows = Math.max(3, Math.min(12, Math.round(el.rows ?? 7)));
+  const samples: VectorFieldSample[] = [];
+  for (let r = 0; r < rows; r++) {
+    const y = yFrom + ((r + 0.5) / rows) * (yTo - yFrom);
+    for (let c = 0; c < cols; c++) {
+      const x = xFrom + ((c + 0.5) / cols) * (xTo - xFrom);
+      const dx = ev(el.exprX, { x, y });
+      const dy = ev(el.exprY, { x, y });
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+      samples.push({ x, y, dx, dy, magnitude: Math.hypot(dx, dy) });
+    }
+  }
+  return samples;
+}
+
+export interface DiagramGraphNodeInput {
+  id: string;
+  level?: number;
+}
+
+/** Shortens an edge so its line and arrowhead stop at the node border instead of the node center. */
+export function clipDiagramEdgeEndpoints(
+  ax: number, ay: number, labelA: string, shapeA: 'circle' | 'box',
+  bx: number, by: number, labelB: string, shapeB: 'circle' | 'box'
+): { start: [number, number]; end: [number, number] } {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return { start: [ax, ay], end: [bx, by] };
+  const ux = dx / len;
+  const uy = dy / len;
+  const radiusFor = (label: string, shape: 'circle' | 'box', uX: number, uY: number) => {
+    if (shape === 'circle') return 17;
+    const halfW = Math.max(34, Math.min(160, Array.from(label).length * 11 + 14)) / 2;
+    const tx = Math.abs(uX) > 1e-6 ? halfW / Math.abs(uX) : Infinity;
+    const ty = Math.abs(uY) > 1e-6 ? 14 / Math.abs(uY) : Infinity;
+    return Math.min(tx, ty);
+  };
+  const startInset = Math.min(len * 0.45, radiusFor(labelA, shapeA, ux, uy));
+  const endInset = Math.min(len * 0.45, radiusFor(labelB, shapeB, ux, uy));
+  return {
+    start: [ax + ux * startInset, ay + uy * startInset],
+    end: [bx - ux * endInset, by - uy * endInset]
+  };
+}
+
+/** Layered dependency layout shared by the interactive and static graph renderers. */
+export function layoutDiagramGraph(
+  nodes: DiagramGraphNodeInput[],
+  edges: Array<{ from: string; to: string }>
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+  if (nodes.length === 0) return positions;
+  const ids = nodes.map((node) => node.id);
+  const known = new Set(ids);
+  const adjacency = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+  for (const id of ids) {
+    adjacency.set(id, []);
+    indegree.set(id, 0);
+  }
+  for (const edge of edges) {
+    if (!known.has(edge.from) || !known.has(edge.to)) continue;
+    adjacency.get(edge.from)!.push(edge.to);
+    indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
+  }
+  const depth = new Map<string, number>();
+  const queue: string[] = [];
+  for (const id of ids) {
+    if ((indegree.get(id) ?? 0) === 0) {
+      depth.set(id, 0);
+      queue.push(id);
+    }
+  }
+  if (queue.length === 0) {
+    depth.set(ids[0], 0);
+    queue.push(ids[0]);
+  }
+  const expand = () => {
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const currentDepth = depth.get(current) ?? 0;
+      for (const next of adjacency.get(current) ?? []) {
+        if (depth.has(next)) continue;
+        depth.set(next, Math.min(ids.length, currentDepth + 1));
+        queue.push(next);
+      }
+    }
+  };
+  expand();
+  for (const id of ids) {
+    if (!depth.has(id)) {
+      depth.set(id, 0);
+      queue.push(id);
+      expand();
+    }
+  }
+  const explicit = new Map<string, number>();
+  for (const node of nodes) {
+    if (node.level !== undefined && Number.isFinite(node.level)) explicit.set(node.id, Math.max(0, Math.round(node.level)));
+  }
+  const layers = new Map<number, string[]>();
+  for (const id of ids) {
+    const level = explicit.get(id) ?? depth.get(id) ?? 0;
+    if (!layers.has(level)) layers.set(level, []);
+    layers.get(level)!.push(id);
+  }
+  const orderedDepths = [...layers.keys()].sort((a, b) => a - b);
+  const maxDepth = Math.max(0, orderedDepths.length - 1);
+  orderedDepths.forEach((level, row) => {
+    const layer = layers.get(level) ?? [];
+    layer.forEach((id, col) => {
+      const x = ((col + 1) / (layer.length + 1)) * 76 + 12;
+      const y = maxDepth === 0 ? 50 : 86 - (row / maxDepth) * 72;
+      positions.set(id, { x, y });
+    });
+  });
+  return positions;
 }
 
 export interface DiagramBarElement extends ElementBase {
@@ -199,6 +360,7 @@ export type DiagramElement =
   | DiagramNodeElement
   | DiagramEdgeElement
   | DiagramVectorElement
+  | DiagramVectorFieldElement
   | DiagramBarElement
   | DiagramMatrixElement
   | DiagramTraceElement;
@@ -683,7 +845,7 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
   };
   if (type === 'graph') {
     if (kind === 'node') {
-      checkKeys(raw, ['kind', 'id', 'x', 'y', 'label', 'color', 'shape'], where);
+      checkKeys(raw, ['kind', 'id', 'x', 'y', 'label', 'color', 'shape', 'state', 'level'], where);
       if (id === undefined) fail(`${where}.id 不能为空`);
       const node: DiagramNodeElement = {
         kind: 'node',
@@ -697,6 +859,15 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       if (raw.shape !== undefined) {
         if (raw.shape !== 'circle' && raw.shape !== 'box') fail(`${where}.shape 无效`);
         node.shape = raw.shape;
+      }
+      if (raw.state !== undefined) {
+        if (raw.state !== 'mastered' && raw.state !== 'learning' && raw.state !== 'weak') fail(`${where}.state 无效`);
+        node.state = raw.state;
+      }
+      if (raw.level !== undefined) {
+        const level = readNum(raw.level, `${where}.level`);
+        if (!Number.isInteger(level) || level < 0 || level > 20) fail(`${where}.level 需为 0–20 的整数`);
+        node.level = level;
       }
       return node;
     }
@@ -906,6 +1077,39 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     const opacity = readOpacity(raw.opacity, `${where}.opacity`);
     if (opacity !== undefined) vector.opacity = opacity;
     return vector;
+  }
+  if (kind === 'vectorField') {
+    const baseProps = base(['exprX', 'exprY', 'xFrom', 'xTo', 'yFrom', 'yTo', 'cols', 'rows', 'normalize', 'scale', 'opacity']);
+    const fieldVars = new Set([...vars, 'x', 'y']);
+    if (typeof raw.exprX !== 'string' || !raw.exprX.trim() || raw.exprX.length > MAX_EXPR_LENGTH) fail(`${where}.exprX 无效`);
+    if (typeof raw.exprY !== 'string' || !raw.exprY.trim() || raw.exprY.length > MAX_EXPR_LENGTH) fail(`${where}.exprY 无效`);
+    validateExpressionSyntax(raw.exprX.trim(), fieldVars, `${where}.exprX`);
+    validateExpressionSyntax(raw.exprY.trim(), fieldVars, `${where}.exprY`);
+    const vectorField: DiagramVectorFieldElement = {
+      kind: 'vectorField',
+      exprX: raw.exprX.trim(),
+      exprY: raw.exprY.trim(),
+      ...baseProps
+    };
+    for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo'] as const) {
+      if (raw[key] !== undefined) vectorField[key] = readExpr(raw[key], vars, `${where}.${key}`);
+    }
+    for (const key of ['cols', 'rows'] as const) {
+      if (raw[key] !== undefined) {
+        const n = readNum(raw[key], `${where}.${key}`);
+        if (!Number.isInteger(n) || n < 3 || n > 12) fail(`${where}.${key} 需为 3–12 的整数`);
+        vectorField[key] = n;
+      }
+    }
+    if (raw.normalize !== undefined) vectorField.normalize = readBool(raw.normalize, `${where}.normalize`);
+    if (raw.scale !== undefined) {
+      const scale = readNum(raw.scale, `${where}.scale`);
+      if (scale < 0.2 || scale > 2) fail(`${where}.scale 需在 0.2–2 之间`);
+      vectorField.scale = scale;
+    }
+    const opacity = readOpacity(raw.opacity, `${where}.opacity`);
+    if (opacity !== undefined) vectorField.opacity = opacity;
+    return vectorField;
   }
   if (kind === 'bar') {
     const baseProps = base(['x', 'y', 'width', 'height', 'opacity']);
@@ -1123,26 +1327,27 @@ export function cleanDiagramLabel(value: string, max = 18): string {
 }
 
 export const DIAGRAM_KIND_GUIDES: Record<DiagramKind, string> = {
-  function: '函数/导数图：type:"plot"；用 curve 画主图像，trace 标动点与切线，参数放进 params；最多再加 2 条辅助曲线，标注不超过 4 个。',
-  geometry: '几何图：type:"plot"，view.equalAspect:true；用 point/line/arrow/arc/sector/region 画点、边、角与阴影；辅助线用 dashed，颜色不超过 4 种，标注只留关键点。',
-  region: '积分区域/换序：type:"plot"；用 region(between/betweenY/points) 画阴影，line/arrow 画边界与方向，steps≤4 分步展示；需要投影或截面时另起第二张图，不要塞进同一张。',
-  flow: '流程/算法：type:"graph"；node 写短动作，edge 用 directed:true，分支标签写关键词；省略 node 坐标让渲染器自动布局；节点不超过 10 个。',
-  knowledge: '知识关系/依赖：type:"graph"；节点用短名称（≤8 字），箭头含义写在 caption（前置/应用/联系），节点不超过 12 个。',
-  compare: '概念对照：用左右同尺度曲线/区域（不同颜色）或两组 graph 节点突出差异；把结论写进 caption，不在图内写长段解释。',
-  data: '数据/统计：type:"plot"；用 bar/curve/point/line 表达数据与趋势，标明单位与真实来源；不要虚构数据。',
-  vector: '向量/方向：type:"plot"；用 vector(from,to,showComponents) 或 line+arrow，方向与正负号必须和正文一致，只标关键向量。'
+  function: '函数/导数图：type:"plot"；用 curve 画主图像（accent 或 blue，线宽 2.2–2.6），trace 标一个动点与切线，参数放进 params；最多再加 2 条辅助曲线（gray 虚线或淡色），标注不超过 4 个。',
+  geometry: '几何图：type:"plot"，view.equalAspect:true；用 point/line/arrow/arc/sector/region 画点、边、角与阴影；主体用 accent 或 blue，重点边与阴影用 orange/red，辅助线用 gray+dashed；颜色不超过 3 种，标注只留关键点。',
+  region: '积分区域/换序：type:"plot"；用 region(between/betweenY/points) 画淡色阴影（opacity 0.16–0.24），主体边界用 2–2.4 线宽，方向箭头用 orange/red，steps≤4 分步展示；需要投影或截面时另起第二张图，不要塞进同一张。',
+  flow: '流程/算法：type:"graph"；node 写短动作（≤8 字），edge 用 directed:true，分支标签只写关键词；省略 node 坐标让渲染器自动布局；节点不超过 8 个，颜色不超过 2 种。',
+  knowledge: '知识依赖图：type:"graph"；node 用短名称（≤8 字），可用 state:mastered/learning/weak 标掌握度、level 指定前置层（仅给需要对照的节点上状态色，其余保持默认色）；依赖边用 edge directed:true 从前置指向后续，边标签≤3 个，箭头含义写在 caption；节点不超过 8 个，避免长距离跨层边。',
+  compare: '概念对照：用左右同尺度曲线/区域（主色 accent/blue 对强调色 orange，最多 2 种颜色）或两组 graph 节点突出差异；把结论写进 caption，不在图内写长段解释。',
+  data: '数据/统计：type:"plot"；用 bar/curve/point/line 表达数据与趋势，主色 blue 或 green、强调色 orange，轴线与网格用 gray；标明单位与真实来源；不要虚构数据。',
+  vector: '向量/方向：type:"plot"；单个向量用 vector(from,to,showComponents) 或 line+arrow；场用 vectorField(exprX,exprY) 采样网格箭头，网格 5×5 到 7×7，颜色 blue 或 green，normalize:true 只看方向、false 看强弱（配合 params 滑块）；只保留一个公式标签并放图区左上，方向与正负号必须和正文一致。'
 };
 
 export const DIAGRAM_PROMPT_GUIDE = `涉及空间关系、几何与积分区域、函数/参数变化、方向与向量、流程/算法、知识体系或概念对照时，优先用图辅助理解（用户说“画出来”“还是很难理解”“太抽象”时一定要配图）；简单代数、事实查询、装饰或重复表达不配图。
 先做视觉规划：每张图只回答一个具体问题；把图放在对应讲解段落之后、解释之前，图文邻近，不要堆到文末。通常 1 张，复杂内容最多 2 张且每张承担不同任务（如区域图 + 投影图）。
-保持清爽：title ≤ 16 字；核心标注 ≤ 6 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句阅读指导，说明看哪里、得出什么）；不要用 label 写长句；默认不显示坐标刻度数字；步骤 ≤ 4 步、每步 label ≤ 18 字，detail 默认折叠。图前用一两句说明看什么，图后用文字接着推导。
+保持清爽和好看：title ≤ 16 字；核心标注 ≤ 4 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句，说明看哪里、得出什么）；不要用 label 写长句；默认不显示坐标刻度数字；步骤 ≤ 4 步、每步 label ≤ 18 字，detail 默认折叠。图前用一两句说明看什么，图后用文字接着推导。
+配色与结构：每张图只选 1 个主色（accent/blue/green）+ 1 个强调色（orange/red），其余辅助线、坐标轴和网格统一用 gray，不要把所有颜色轮流用上；主体线宽 2–2.6，辅助线 1–1.4 且必要时 dashed；坐标范围给元素留 10%–15% 边距，元素居中，按“主体 → 辅助/高亮 → 标注”的顺序组织，避免元素堆叠或贴边。
 只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系请放进 params 做成滑块，并在 label 中用 {表达式} 插值；区域换序或算法过程用 steps 分步展示。density 默认 "clean"（隐藏刻度数字与多余标注），确有读数必要时才写 "detailed"。
 示例：
 \`\`\`${DIAGRAM_FENCE}
 ${DIAGRAM_FORMAT_EXAMPLE}
 \`\`\`
 字段：version(1)、type("plot"|"graph")、title?、caption?、density?("clean"|"detailed")、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、predict?、hideLabels?。
-plot 图元：point、line/arrow、curve、region(points|between|betweenY)、sector、arc、label、seq、vector、bar、matrix、trace。graph 图元：node{id,x?,y?,label,shape?}、edge{from,to,label?,directed?,dashed?}（省略坐标会自动布局）。
+plot 图元：point、line/arrow、curve、region(points|between|betweenY)、sector、arc、label、seq、vector、vectorField(exprX,exprY,xFrom?,xTo?,yFrom?,yTo?,cols?,rows?,normalize?,scale?)、bar、matrix、trace。graph 图元：node{id,x?,y?,label,shape?,state?(mastered|learning|weak),level?}、edge{from,to,label?,directed?,dashed?}（省略坐标会自动按依赖分层；level 可指定层）。
 坐标与文字可写算术表达式（参数 id 或 x/y；支持 + - * / ^、pi、sqrt、abs、min、max、sin/cos/tan 及 sind/cosd/tand）；文字用 {表达式} 插值。steps 的 show/hide 按 id 控制显隐；需要先预测再揭晓时设置 predict 与 hideLabels:true。`;
 
 export function diagramPromptGuide(kind?: DiagramKind): string {

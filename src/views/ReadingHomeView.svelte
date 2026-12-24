@@ -7,6 +7,7 @@
   import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import type { BookshelfClient } from '../components/reading/bookshelfClient';
+  import { openBookBrowser, openReadingBrowser } from '../lib';
 
   export type ReadingHomeTab = 'daily' | 'shelf' | 'discover' | 'import';
 
@@ -191,7 +192,80 @@
     folder = 'english';
     onNavigate('/reading?tab=shelf&folder=english');
   }
+
+  let browserDialogOpen = $state(false);
+  let browserUrl = $state('');
+  let browserError = $state('');
+  let browserBusy = $state(false);
+  let browserInput = $state<HTMLInputElement | null>(null);
+
+  function openBrowserDialog() {
+    browserDialogOpen = true;
+    browserError = '';
+  }
+
+  function closeBrowserDialog() {
+    if (browserBusy) return;
+    browserDialogOpen = false;
+    browserError = '';
+  }
+
+  $effect(() => {
+    if (browserDialogOpen) browserInput?.focus();
+  });
+
+  function normalizeBrowserUrl(raw: string): string {
+    const value = raw.trim();
+    if (!value) return '';
+    return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) ? value : `https://${value}`;
+  }
+
+  async function openStudyBrowser(raw: string) {
+    const target = normalizeBrowserUrl(raw);
+    if (!target) {
+      browserError = '请输入要打开的网页或视频链接。';
+      return;
+    }
+    browserBusy = true;
+    browserError = '';
+    try {
+      await openReadingBrowser(target, '');
+      browserDialogOpen = false;
+      browserUrl = '';
+    } catch (err) {
+      browserError = err instanceof Error && err.message ? err.message : '无法打开学习浏览器，请检查链接后重试。';
+    } finally {
+      browserBusy = false;
+    }
+  }
+
+  async function openBookSearch() {
+    browserBusy = true;
+    browserError = '';
+    try {
+      await openBookBrowser('');
+      browserDialogOpen = false;
+      browserUrl = '';
+    } catch (err) {
+      browserError = err instanceof Error && err.message ? err.message : '无法打开找书窗口，请检查桌面版本。';
+    } finally {
+      browserBusy = false;
+    }
+  }
+
+  function submitBrowser(e: SubmitEvent) {
+    e.preventDefault();
+    void openStudyBrowser(browserUrl);
+  }
+
+  function onBrowserKeydown(e: KeyboardEvent) {
+    if (!browserDialogOpen || e.key !== 'Escape') return;
+    e.preventDefault();
+    closeBrowserDialog();
+  }
 </script>
+
+<svelte:window onkeydown={onBrowserKeydown} />
 
 <FloatingWordsBackdrop />
 
@@ -205,6 +279,9 @@
       </p>
     </div>
     <div class="rh-head-actions">
+      <button type="button" class="btn btn-sm rh-browser-btn" onclick={openBrowserDialog}>
+        <Icon name="compass" size={14} />学习浏览器
+      </button>
       <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english" onclick={goEnglishFolder}>英语资料</a>
       <button
         type="button"
@@ -297,6 +374,87 @@
         onGoReview={onGoReview}
         onPreloadReview={onPreloadReview}
       />
+    </div>
+  {/if}
+
+  {#if browserDialogOpen}
+    <div class="rh-browser-layer">
+      <button
+        type="button"
+        class="rh-browser-scrim"
+        aria-label="关闭学习浏览器入口"
+        onclick={closeBrowserDialog}
+      ></button>
+      <div
+        class="rh-browser-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rh-browser-title"
+      >
+        <form class="rh-browser-form" onsubmit={submitBrowser}>
+          <div class="rh-browser-head">
+          <div>
+            <p class="rh-kicker">STUDY BROWSER</p>
+            <h2 id="rh-browser-title">学习浏览器</h2>
+          </div>
+          <button type="button" class="rh-browser-close" aria-label="关闭" onclick={closeBrowserDialog}>
+            ✕
+          </button>
+        </div>
+        <p class="rh-browser-desc">
+          粘贴网页或视频链接，在应用内置学习浏览器窗口中打开；登录状态会保留在本机。
+        </p>
+        <label class="rh-browser-field">
+          <span>网址</span>
+          <input
+            bind:this={browserInput}
+            bind:value={browserUrl}
+            type="text"
+            inputmode="url"
+            placeholder="https://www.bilibili.com/video/..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        {#if browserError}
+          <p class="rh-browser-error" role="alert">{browserError}</p>
+        {/if}
+        <div class="rh-browser-quick" aria-label="常用站点">
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={browserBusy}
+            onclick={() => void openStudyBrowser('https://www.bilibili.com')}
+          >
+            B 站
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={browserBusy}
+            onclick={() => void openStudyBrowser('https://www.icourse163.org')}
+          >
+            中国大学 MOOC
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={browserBusy}
+            onclick={() => void openBookSearch()}
+          >
+            Z-Library 找书
+          </button>
+        </div>
+        <div class="rh-browser-actions">
+          <button type="button" class="btn btn-sm" disabled={browserBusy} onclick={closeBrowserDialog}>
+            取消
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary" disabled={browserBusy}>
+            {browserBusy ? '打开中…' : '打开'}
+          </button>
+        </div>
+        </form>
+      </div>
     </div>
   {/if}
 </div>
@@ -406,6 +564,125 @@
   .rh-panel {
     min-width: 0;
     padding-top: 6px;
+  }
+
+  .rh-browser-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .rh-browser-scrim {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    padding: 0;
+    background: color-mix(in srgb, var(--ink) 26%, transparent);
+    backdrop-filter: blur(4px);
+    cursor: default;
+  }
+
+  .rh-browser-dialog {
+    position: relative;
+    width: min(520px, 100%);
+    padding: 18px;
+    border-radius: 18px;
+    border: 1px solid var(--glass-edge, var(--rule));
+    background: var(--paper);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+  }
+
+  .rh-browser-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .rh-browser-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .rh-browser-head h2 {
+    margin: 2px 0 0;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .rh-browser-close {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .rh-browser-close:hover {
+    background: var(--glass-fill);
+    color: var(--ink);
+  }
+
+  .rh-browser-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .rh-browser-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .rh-browser-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2, var(--paper));
+    color: var(--ink);
+    font-size: 13.5px;
+  }
+
+  .rh-browser-field input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .rh-browser-error {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--red-700, #b42318);
+  }
+
+  .rh-browser-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rh-browser-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 2px;
   }
 
   @media (max-width: 719px) {

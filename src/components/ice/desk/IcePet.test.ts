@@ -5,6 +5,7 @@ import type { IceDeskIntent, IceDeskPatch, IceDeskSnapshot } from '../../../lib'
 const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
   sent: [] as IceDeskIntent[],
+  hitRects: [] as Array<Array<{ x: number; y: number; width: number; height: number }>>,
   patchHandler: null as ((patch: IceDeskPatch) => void) | null
 }));
 
@@ -21,6 +22,9 @@ vi.mock('./deskTauri', () => ({
     mocks.sent.push(intent);
   },
   setIceDeskHidden: async () => ({ hidden: true, petScale: 1, panelOpen: false }),
+  setIceDeskHitRects: async (rects: Array<{ x: number; y: number; width: number; height: number }>) => {
+    mocks.hitRects.push(rects);
+  },
   startDeskWindowDrag: async () => {}
 }));
 
@@ -39,6 +43,7 @@ function snapshot(panelOpen: boolean): IceDeskSnapshot {
 
 beforeEach(() => {
   mocks.sent = [];
+  mocks.hitRects = [];
   mocks.patchHandler = null;
   mocks.snapshot = snapshot(false);
 });
@@ -71,5 +76,46 @@ describe('IcePet', () => {
     button.click();
     await settle();
     expect(mocks.sent).toEqual([{ type: 'open_panel' }, { type: 'close_panel' }]);
+  });
+
+  it('reports only the interactive pet, bubble and hide regions', async () => {
+    const rectsByClass: Record<string, DOMRect> = {
+      'pet-button': new DOMRect(40, 54, 84, 160),
+      'pet-hide': new DOMRect(114, 60, 20, 20),
+      'pet-bubble': new DOMRect(20, 18, 120, 28)
+    };
+    const original = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const classList = (this as Element).classList;
+      for (const [name, rect] of Object.entries(rectsByClass)) {
+        if (classList.contains(name)) return rect;
+      }
+      return new DOMRect(0, 0, 0, 0);
+    };
+    try {
+      app = mount(IcePet, { target: document.body });
+      await settle(40);
+      const latest = () => mocks.hitRects.at(-1) ?? [];
+      expect(latest()).toEqual([
+        { x: 40, y: 54, width: 84, height: 160 },
+        { x: 114, y: 60, width: 20, height: 20 }
+      ]);
+
+      mocks.patchHandler?.({
+        epoch: 1,
+        seq: 2,
+        kind: 'snapshot',
+        snapshot: { ...snapshot(false), seq: 2, notice: 'done' }
+      });
+      await settle(40);
+      expect(latest()).toContainEqual({ x: 20, y: 18, width: 120, height: 28 });
+
+      const bubble = document.querySelector<HTMLElement>('.pet-bubble')!;
+      bubble.click();
+      await settle();
+      expect(mocks.sent).toEqual([{ type: 'open_panel' }]);
+    } finally {
+      Element.prototype.getBoundingClientRect = original;
+    }
   });
 });

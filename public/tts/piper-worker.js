@@ -1,8 +1,7 @@
 /* Offline Piper English TTS worker.
- * Runs espeak-ng phonemization (piper_phonemize) and ONNX Runtime Web inference locally.
- * Beta builds bundle the standard female and male voices beside this file under /tts/. Release
- * builds strip the *.onnx models: the selected voice is then read from its installed local pack
- * through the authenticated loopback data service; never the network.
+ * Runs espeak-ng phonemization (piper_phonemize) and ONNX Runtime Web inference locally. LJSpeech
+ * (tts-std-female) is bundled in every build; Joe is bundled only in Beta and otherwise read from
+ * its installed local pack through the authenticated loopback data service; never the network.
  */
 /* global createPiperPhonemize, ort */
 'use strict';
@@ -23,12 +22,6 @@ const VOICES = {
     model: 'en_US-joe-medium.onnx',
     config: 'en_US-joe-medium.onnx.json',
     bundled: true
-  },
-  'tts-std-gb-female': {
-    pack: 'tts-std-gb-female',
-    model: 'en_GB-cori-medium.onnx',
-    config: 'en_GB-cori-medium.onnx.json',
-    bundled: false
   }
 };
 

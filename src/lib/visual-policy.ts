@@ -13,6 +13,10 @@ export interface VisualPolicyInput {
   earlierUserTurns?: number;
   previousHadDiagram?: boolean;
   previousConfused?: boolean;
+  /** Kind of the previous assistant diagram, so follow-ups stay in the same medium. */
+  previousDiagramKind?: '2d' | '3d' | 'both';
+  /** True when the current turn visibly refers to or asks to change the previous diagram. */
+  diagramFollowUp?: boolean;
 }
 
 export interface VisualDecision {
@@ -101,11 +105,14 @@ function buildDirective(
   level: VisualLevel,
   kind: DiagramKind | undefined,
   maxDiagrams: number,
-  input?: Pick<VisualPolicyInput, 'previousHadDiagram' | 'previousConfused'>,
+  input?: Pick<VisualPolicyInput, 'previousHadDiagram' | 'previousConfused' | 'diagramFollowUp'>,
   is3D = false
 ): string {
   const changeAngle = input?.previousHadDiagram && (level === 'require' || level === 'prefer')
     ? ' 上一轮已经配过图而用户仍未理解：不要重复同一张图，换一个角度或图型（例如从几何、分步、参数对比切入），必要时先退到更基础的概念。'
+    : '';
+  const followUp = input?.previousHadDiagram && input.diagramFollowUp && (level === 'require' || level === 'prefer')
+    ? ' 本轮是对上一张图的追问：沿用上一张图的坐标、参数、符号与视角，只修改或补充用户指定的部分（如参数取值、范围、标注、方向、步骤或视角）；不要无故另起一套图，若确需新图要说明与上一张的关系。'
     : '';
   const kindHint = kind ? `首张优先${KIND_LABELS[kind]}` : '';
   const count = maxDiagrams > 1 ? '1–2' : '1';
@@ -115,10 +122,10 @@ function buildDirective(
     : '可交互的 ```lo-diagram 图';
   const placement = '每张图只回答一个具体问题，放在对应讲解段落附近（图文邻近），不要堆到文末；图前用一两句说明看什么，图后接着解释';
   if (level === 'require') {
-    return `【本轮图形策略】必须配 ${count} 张${medium}来解释关键关系（不要只画装饰图）${kindHint ? `，${kindHint}` : ''}；${placement}；优先把可变参数做成滑块或步骤播放，并在必要时设置 predict。` + changeAngle;
+    return `【本轮图形策略】必须配 ${count} 张${medium}来解释关键关系（不要只画装饰图）${kindHint ? `，${kindHint}` : ''}；${placement}；优先把可变参数做成滑块或步骤播放，并在必要时设置 predict。` + changeAngle + followUp;
   }
   if (level === 'prefer') {
-    return `【本轮图形策略】这个话题适合用图理解：优先配 ${count} 张简洁的${medium}${kindHint ? `，${kindHint}` : ''}（优先让参数可调或分步演示）；${placement}；若题目本身不需要图则不必勉强。` + changeAngle;
+    return `【本轮图形策略】这个话题适合用图理解：优先配 ${count} 张简洁的${medium}${kindHint ? `，${kindHint}` : ''}（优先让参数可调或分步演示）；${placement}；若题目本身不需要图则不必勉强。` + changeAngle + followUp;
   }
   if (level === 'suggest') {
     return `【本轮图形策略】若一张图能让关系更清楚，可配 1 张简洁的 \`\`\`${fence} 图（${placement}）；否则直接文字说明即可。`;
@@ -136,7 +143,9 @@ export function decideVisualPolicy(input: VisualPolicyInput): VisualDecision {
   if (NO_VISUAL.test(latest)) return none('explicit_no_visual');
   const category = categoryOf(latest);
   const kind = kindOf(latest, category);
-  const is3D = is3DOf(latest);
+  const followUp = Boolean(input.diagramFollowUp && input.previousHadDiagram);
+  const previous3D = input.previousDiagramKind === '3d' || input.previousDiagramKind === 'both';
+  const is3D = is3DOf(latest) || (followUp && previous3D);
   const maxDiagrams = MULTI_DIAGRAM.test(latest) ? 2 : 1;
   const withKind = kind ? { kind } : {};
   const with3D = is3D ? { is3D } : {};
@@ -169,11 +178,33 @@ export function decideVisualPolicy(input: VisualPolicyInput): VisualDecision {
       directive: buildDirective('prefer', kind, maxDiagrams, input, is3D), maxDiagrams
     };
   }
+  if (followUp) {
+    return {
+      level: 'prefer', ...(category ? { category } : {}), ...withKind, ...with3D,
+      reason: 'diagram_followup', directive: buildDirective('prefer', kind, maxDiagrams, input, is3D), maxDiagrams
+    };
+  }
   if (FACTUAL.test(latest) || /^(?:你好|hi|hello|谢谢|在吗)/i.test(latest)) return none('factual');
   if (WHY_OR_PRINCIPLE.test(latest)) {
     return { level: 'suggest', ...with3D, reason: 'explanation', directive: buildDirective('suggest', kind, 1, input, is3D), maxDiagrams: 1 };
   }
   return none('default');
+}
+
+const FOLLOW_UP_CUE = /(?:这个图|这张图|那[张个]图|图中|图上|刚才|上一张|这里|再看|改成|换成|换[一个种]?角度|调[大中小]|变大|变小|增加|减少|范围|标注|标出|高亮|旋转|视角|方向|上半|下半|截面|投影|参数)/;
+
+/** Extracts diagram context from the previous assistant/user turn for prompt linkage. */
+export function diagramHistoryFromAssistant(assistantText: string, userText: string): {
+  previousHadDiagram: boolean;
+  previousDiagramKind?: '2d' | '3d' | 'both';
+  diagramFollowUp: boolean;
+} {
+  const had2D = /```\s*(?:lo-)?diagram|\[\[diagram/i.test(assistantText);
+  const had3D = /```\s*lo-scene3d/i.test(assistantText);
+  const previousHadDiagram = had2D || had3D;
+  const previousDiagramKind = had2D && had3D ? 'both' : had3D ? '3d' : had2D ? '2d' : undefined;
+  const diagramFollowUp = previousHadDiagram && FOLLOW_UP_CUE.test(userText);
+  return { previousHadDiagram, ...(previousDiagramKind ? { previousDiagramKind } : {}), diagramFollowUp };
 }
 
 /** True when the turn required a diagram but the answer did not include one. */

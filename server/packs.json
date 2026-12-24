@@ -221,31 +221,50 @@
       }
     ]
   },
-  "tts-std-gb-female": {
-    "modelId": "learningos-release/tts-en-cori-medium-v1",
-    "revision": "tts-en-cori-medium-v1",
+  "tts-natural": {
+    "modelId": "learningos-release/tts-kokoro-natural-v1",
+    "revision": "tts-kokoro-natural-v1",
     "source": "cnb",
-    "baseUrl": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-en-cori-medium-v1/",
+    "baseUrl": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/tts-kokoro-natural-v1/",
     "files": [
       {
-        "name": "en_GB-cori-medium.onnx",
-        "size": 63221984,
-        "hash": "2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995"
+        "name": "config.json",
+        "size": 44,
+        "hash": "df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f"
       },
       {
-        "name": "en_GB-cori-medium.onnx.json",
-        "size": 6354,
-        "hash": "7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac"
+        "name": "tokenizer.json",
+        "size": 3497,
+        "hash": "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34"
       },
       {
-        "name": "MODEL_CARD",
-        "size": 1171,
-        "hash": "b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8"
+        "name": "tokenizer_config.json",
+        "size": 113,
+        "hash": "be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20"
       },
       {
-        "name": "manifest.json",
-        "size": 776,
-        "hash": "faafec6dfdd61cb37b1431635d587530e329d9c599096eb8124ecbeb9b46144e"
+        "name": "onnx/model_quantized.onnx",
+        "remote": "model_quantized.onnx",
+        "size": 92361116,
+        "hash": "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478"
+      },
+      {
+        "name": "voices/af_heart.bin",
+        "remote": "af_heart.bin",
+        "size": 522240,
+        "hash": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"
+      },
+      {
+        "name": "voices/bf_emma.bin",
+        "remote": "bf_emma.bin",
+        "size": 522240,
+        "hash": "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"
+      },
+      {
+        "name": "voices/bm_fable.bin",
+        "remote": "bm_fable.bin",
+        "size": 522240,
+        "hash": "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1"
       }
     ]
   }

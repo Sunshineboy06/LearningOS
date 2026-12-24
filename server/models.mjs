@@ -65,7 +65,8 @@ export function modelDownloadUrl(pack, name, source = 'mirror') {
   const definition = packs[pack];
   if (!definition) throw new Error('未知模型');
   if (definition.source === 'cnb') {
-    return new URL(definition.baseUrl + encodeURIComponent(name));
+    const file = definition.files.find((entry) => entry.name === name);
+    return new URL(definition.baseUrl + encodeURIComponent(file?.remote ?? name));
   }
   const host = source === 'official' ? 'huggingface.co' : 'hf-mirror.com';
   return new URL(`https://${host}/${definition.modelId}/resolve/${definition.revision}/${name}`);
@@ -169,7 +170,7 @@ function remove(root, pack) {
   for (const file of ['installed.json', ...packs[pack].files.map(f=>f.name)]) {
     fs.rmSync(inside(root,dir+'/'+file),{force:true});
   }
-  for (const part of [dir+'/onnx',dir]) {
+  for (const part of [dir+'/onnx',dir+'/voices',dir]) {
     const path = inside(root,part);
     if (fs.existsSync(path) && !fs.readdirSync(path).length) fs.rmdirSync(path);
   }

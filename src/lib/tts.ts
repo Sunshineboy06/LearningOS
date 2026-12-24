@@ -2,23 +2,38 @@ import type { Block, ReadAloudCallbacks, ReadAloudController, VoiceInfo } from '
 import { sentenceRanges } from './text';
 import { isBetaBuild } from './beta-env';
 import { piperUsable, resetPiper, synthesizePiper, type PiperVoice } from './piper';
+import { synthesizeKokoro, type KokoroVoice } from './kokoro';
+import { clearSpeechCache, getMemorySpeech, getStoredSpeech, putMemorySpeech, putStoredSpeech } from './speech-cache';
 
 const VOICE_KEY = 'lo.voice';
-/** Saved in `lo.voice` to select the standard female Piper voice. */
+/** Saved in `lo.voice` to select the standard female Piper voice (LJSpeech, bundled). */
 export const PIPER_FEMALE_VOICE_ID = 'piper:female';
-/** Saved in `lo.voice` to select the standard male Piper voice pack. */
+/** Saved in `lo.voice` to select the standard male Piper voice pack (Joe). */
 export const PIPER_MALE_VOICE_ID = 'piper:male';
+/** Retired British Cori voice id; kept for contract compatibility and migrated away on read. */
 export const PIPER_GB_FEMALE_VOICE_ID = 'piper:gb-female';
-/** Beta/dev builds bundle both standard voices; release builds strip them and download on demand. */
+export const KOKORO_US_FEMALE_VOICE_ID = 'kokoro:af-heart';
+export const KOKORO_GB_FEMALE_VOICE_ID = 'kokoro:bf-emma';
+export const KOKORO_GB_MALE_VOICE_ID = 'kokoro:bm-fable';
+/** Beta/dev builds bundle Joe too; release builds only bundle LJSpeech as the default voice. */
 export const BUNDLED_PIPER_VOICE_AVAILABLE = isBetaBuild() || Boolean(import.meta.env.DEV);
+export const BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE = true;
 
 const PIPER_VOICE_BY_ID: Record<string, PiperVoice> = {
   [PIPER_FEMALE_VOICE_ID]: 'tts-std-female',
-  [PIPER_MALE_VOICE_ID]: 'tts-std-male',
-  [PIPER_GB_FEMALE_VOICE_ID]: 'tts-std-gb-female'
+  [PIPER_MALE_VOICE_ID]: 'tts-std-male'
 };
+const KOKORO_VOICE_BY_ID: Record<string, KokoroVoice> = {
+  [KOKORO_US_FEMALE_VOICE_ID]: 'af_heart',
+  [KOKORO_GB_FEMALE_VOICE_ID]: 'bf_emma',
+  [KOKORO_GB_MALE_VOICE_ID]: 'bm_fable'
+};
+const RETIRED_VOICE_IDS = new Set([PIPER_GB_FEMALE_VOICE_ID]);
 const VOICE_WAIT_MS = 1_000;
 const WORD_CACHE_LIMIT = 160;
+const PREFETCH_CHUNKS = 2;
+const START_BUFFER_SECONDS = 8;
+const START_BUFFER_CHUNKS = 4;
 let playbackVersion = 0;
 let stopCurrentAudio: (() => void) | null = null;
 let currentAudioEl: HTMLAudioElement | null = null;
@@ -26,6 +41,8 @@ const wordAudioCache = new Map<string, ArrayBuffer>();
 
 export function clearWordAudioCache(): void {
   wordAudioCache.clear();
+  speechInFlight.clear();
+  clearSpeechCache();
 }
 
 function getCachedWordAudio(key: string): ArrayBuffer | undefined {
@@ -95,7 +112,14 @@ export async function listVoices(): Promise<VoiceInfo[]> {
     .sort((a, b) => Number(b.natural) - Number(a.natural));
 }
 
-export const getVoiceId = (): string | null => localStorage.getItem(VOICE_KEY);
+export const getVoiceId = (): string | null => {
+  const id = localStorage.getItem(VOICE_KEY);
+  if (id && RETIRED_VOICE_IDS.has(id)) {
+    localStorage.removeItem(VOICE_KEY);
+    return null;
+  }
+  return id;
+};
 export const setVoiceId = (id: string | null): void => {
   const previous = getVoiceId();
   if (id) localStorage.setItem(VOICE_KEY, id);
@@ -152,7 +176,12 @@ function nextPlaybackVersion(): number {
 
 function canUsePiper(): boolean {
   const id = getVoiceId();
-  return piperUsable() && (!id || Object.prototype.hasOwnProperty.call(PIPER_VOICE_BY_ID, id));
+  return (
+    piperUsable() &&
+    (!id ||
+      Object.prototype.hasOwnProperty.call(PIPER_VOICE_BY_ID, id) ||
+      Object.prototype.hasOwnProperty.call(KOKORO_VOICE_BY_ID, id))
+  );
 }
 
 function piperVoice(): PiperVoice {
@@ -160,10 +189,53 @@ function piperVoice(): PiperVoice {
   return (id && PIPER_VOICE_BY_ID[id]) || 'tts-std-female';
 }
 
+function kokoroVoice(): KokoroVoice | null {
+  const id = getVoiceId();
+  return (id && KOKORO_VOICE_BY_ID[id]) || null;
+}
+
+interface SynthesizedSpeech {
+  wav: ArrayBuffer;
+  duration: number;
+  cached?: boolean;
+}
+
+const speechInFlight = new Map<string, Promise<SynthesizedSpeech>>();
+
+function synthesizeSpeech(text: string, rate: number): Promise<SynthesizedSpeech> {
+  const kokoro = kokoroVoice();
+  const voiceKey = kokoro ? `kokoro:${kokoro}` : piperVoice();
+  const cacheKey = `${voiceKey}|${rate}|${text}`;
+  const memory = getMemorySpeech(cacheKey);
+  if (memory) return Promise.resolve({ ...memory, cached: true });
+  const inFlight = speechInFlight.get(cacheKey);
+  if (inFlight) return inFlight;
+  let task: Promise<SynthesizedSpeech>;
+  task = (async (): Promise<SynthesizedSpeech> => {
+    const stored = await getStoredSpeech(cacheKey);
+    if (stored) {
+      putMemorySpeech(cacheKey, stored);
+      return { ...stored, cached: true };
+    }
+    const result = kokoro
+      ? await synthesizeKokoro(text, rate, kokoro)
+      : await synthesizePiper(text, rate, piperVoice());
+    putMemorySpeech(cacheKey, result);
+    void putStoredSpeech(cacheKey, result);
+    return { ...result, cached: false };
+  })().finally(() => {
+    if (speechInFlight.get(cacheKey) === task) speechInFlight.delete(cacheKey);
+  });
+  speechInFlight.set(cacheKey, task);
+  return task;
+}
+
 const previewFiles = new Map([
   [PIPER_FEMALE_VOICE_ID, 'us-female.mp3'],
   [PIPER_MALE_VOICE_ID, 'us-male.mp3'],
-  [PIPER_GB_FEMALE_VOICE_ID, 'gb-female.mp3']
+  [KOKORO_US_FEMALE_VOICE_ID, 'kokoro-us-female.mp3'],
+  [KOKORO_GB_FEMALE_VOICE_ID, 'kokoro-gb-female.mp3'],
+  [KOKORO_GB_MALE_VOICE_ID, 'kokoro-gb-male.mp3']
 ]);
 
 export function playVoicePreview(voiceId: string): Promise<'ended' | 'stopped' | 'error'> {
@@ -279,7 +351,9 @@ export function speakWord(word: string): void {
   const version = nextPlaybackVersion();
   if (!ttsSupported() && !piperUsable()) return;
   if (canUsePiper()) {
-    const voice = piperVoice();
+    const kokoro = kokoroVoice();
+    const piper = piperVoice();
+    const voice = kokoro ? `kokoro:${kokoro}` : piper;
     const key = `${voice}|${word.trim().toLowerCase()}`;
     const cached = getCachedWordAudio(key);
     if (cached) {
@@ -288,7 +362,8 @@ export function speakWord(word: string): void {
       });
       return;
     }
-    void synthesizePiper(word, 0.9, voice)
+    const pending = kokoro ? synthesizeKokoro(word, 0.9, kokoro) : synthesizePiper(word, 0.9, piper);
+    void pending
       .then(({ wav }) => {
         cacheWordAudio(key, wav);
         if (version !== playbackVersion) return;
@@ -420,7 +495,7 @@ interface NarrationJob {
 interface NarrationSynth {
   job: NarrationJob;
   promise: Promise<
-    | { ok: true; result: { wav: ArrayBuffer; duration: number } }
+    | { ok: true; result: SynthesizedSpeech }
     | { ok: false; error: unknown }
   >;
 }
@@ -435,6 +510,7 @@ function startPiperReadAloud(
   let stopped = false;
   let paused = false;
   let finished = false;
+  let started = false;
   let fallback: ReadAloudController | null = null;
   let resumeWaiters: Array<() => void> = [];
   let currentBlock = Math.max(0, Math.min(blocks.length, Math.trunc(startIndex)));
@@ -470,34 +546,67 @@ function startPiperReadAloud(
       };
       const startSynth = (job: NarrationJob): NarrationSynth => ({
         job,
-        promise: synthesizePiper(job.speech, rate, piperVoice()).then(
+        promise: synthesizeSpeech(job.speech, rate).then(
           (result) => ({ ok: true as const, result }),
           (error) => ({ ok: false as const, error })
         )
       });
       const iterator = jobs();
-      const first = iterator.next();
-      let current: NarrationSynth | null = first.done ? null : startSynth(first.value);
+      const prefetch: NarrationSynth[] = [];
+      const fillPrefetch = () => {
+        while (prefetch.length < PREFETCH_CHUNKS) {
+          const next = iterator.next();
+          if (next.done) break;
+          prefetch.push(startSynth(next.value));
+        }
+      };
+      fillPrefetch();
+      const startBuffer: Array<{ job: NarrationJob; result: SynthesizedSpeech }> = [];
+      let bufferedSeconds = 0;
+      let firstCached = false;
+      // Buffer enough audio before starting so a short opening chunk (heading or one-liner) does
+      // not leave the listener waiting while the next paragraph is still being synthesized.
+      // A cached opening chunk already heard before starts immediately instead.
+      while (
+        prefetch.length > 0 &&
+        (startBuffer.length === 0 ||
+          (!firstCached && bufferedSeconds < START_BUFFER_SECONDS && startBuffer.length < START_BUFFER_CHUNKS))
+      ) {
+        const synth = prefetch.shift()!;
+        fillPrefetch();
+        const outcome = await synth.promise;
+        if (!active()) return;
+        if (!outcome.ok) throw outcome.error;
+        if (startBuffer.length === 0) firstCached = outcome.result.cached === true;
+        startBuffer.push({ job: synth.job, result: outcome.result });
+        bufferedSeconds += outcome.result.duration;
+      }
+      if (startBuffer.length === 0) {
+        if (!active()) return;
+        finished = true;
+        cb.onEnd?.();
+        return;
+      }
       let announcedBlock = -1;
-      while (current) {
+      while (startBuffer.length > 0 || prefetch.length > 0) {
         if (!active()) return;
         await waitIfPaused();
         if (!active()) return;
-        const job = current.job;
+        if (startBuffer.length === 0) {
+          const synth = prefetch.shift()!;
+          fillPrefetch();
+          const outcome = await synth.promise;
+          if (!active()) return;
+          if (!outcome.ok) throw outcome.error;
+          startBuffer.push({ job: synth.job, result: outcome.result });
+        }
+        fillPrefetch();
+        const { job, result } = startBuffer.shift()!;
         currentBlock = job.index;
         if (job.index !== announcedBlock) {
           cb.onBlock?.(job.index);
           announcedBlock = job.index;
         }
-        const outcome = await current.promise;
-        if (!active()) return;
-        if (!outcome.ok) throw outcome.error;
-        await waitIfPaused();
-        if (!active()) return;
-        // Synthesize the next chunk while the current one is playing; the worker serializes
-        // requests, so this hides sentence gaps without keeping more than one extra WAV.
-        const nextJob = iterator.next();
-        const next = nextJob.done ? null : startSynth(nextJob.value);
         const words = englishWordRanges(job.text, job.start, job.end);
         let lastWordKey = -1;
         const onProgress = (progress: number) => {
@@ -513,10 +622,13 @@ function startPiperReadAloud(
           lastWordKey = key;
           cb.onWord?.(job.index, pick.start, pick.end);
         };
-        const played = await playChunkAudio(outcome.result.wav, outcome.result.duration, onProgress);
+        if (!started) {
+          started = true;
+          cb.onStart?.();
+        }
+        const played = await playChunkAudio(result.wav, result.duration, onProgress);
         if (played === 'stopped') return;
         if (played === 'error') throw new Error('audio playback failed');
-        current = next;
       }
       if (!active()) return;
       finished = true;
@@ -584,6 +696,7 @@ function startBrowserReadAloud(
   let voice: SpeechSynthesisVoice | undefined;
   let paused = false;
   let finished = false;
+  let started = false;
   let index = Math.max(0, Math.trunc(startIndex));
   let chunks: ReturnType<typeof speechChunks> | undefined;
   let speaking: SpeechSynthesisUtterance | undefined;
@@ -628,6 +741,10 @@ function startBrowserReadAloud(
           cb.onError?.(event.error === 'not-allowed' ? '请点击朗读按钮后重试' : '朗读失败，请检查语音设置');
         }
       };
+      if (!started) {
+        started = true;
+        cb.onStart?.();
+      }
       synth.speak(u);
       return;
     }

@@ -183,8 +183,9 @@ function pdfjsStaticAssets(): Plugin {
   };
 }
 
-// Release installers must not bundle voice models: users pick a voice in Settings and download
-// its pack from CNB on demand. Beta builds (mode "beta") keep the bundled voices for local testing.
+// Release builds always bundle LJSpeech as the default fast voice (installed-size cost ~64 MB);
+// other Piper models (Joe) stay on-demand downloads. Beta builds (mode "beta") keep every bundled
+// model present in public/tts for local testing.
 function stripBundledVoiceModels(): Plugin {
   let ttsDir = '';
   let strip = false;
@@ -199,7 +200,9 @@ function stripBundledVoiceModels(): Plugin {
     closeBundle() {
       if (!strip || !existsSync(ttsDir)) return;
       for (const name of readdirSync(ttsDir)) {
-        if (name.endsWith('.onnx')) rmSync(join(ttsDir, name), { force: true });
+        if (name.endsWith('.onnx') && name !== 'en_US-ljspeech-medium.onnx') {
+          rmSync(join(ttsDir, name), { force: true });
+        }
       }
     }
   };

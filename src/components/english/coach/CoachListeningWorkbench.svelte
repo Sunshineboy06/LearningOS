@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import Icon from '../../Icon.svelte';
+  import SynthesisWait from '../../motion/SynthesisWait.svelte';
+  import { pendingSummaryText } from '../../motion/synthesisEta';
   import CoachQuizPanel from './CoachQuizPanel.svelte';
   import {
     getListeningProgress,
@@ -120,6 +122,8 @@
   let totalBlocks = $derived(material?.blocks.length ?? 0);
 
   let playing = $state(false);
+  let preparing = $state(false);
+  let preparingText = $state('');
   let paused = $state(false);
   let stage = $state<ListeningStage>('blind');
   let progress = $state<ListeningProgress | null>(null);
@@ -221,6 +225,7 @@
     controller?.stop();
     controller = null;
     playing = false;
+    preparing = false;
     paused = false;
     currentUnitIndex = -1;
     playItems = [];
@@ -437,14 +442,19 @@
     lastBlockIndex = items[0].blockIndex;
     lastSentenceIndex = items[0].sentenceIndex;
     playing = true;
+    preparing = true;
     paused = false;
     const source = items.map((unit) => ({ type: 'p' as const, text: unit.text }));
+    preparingText = pendingSummaryText(items.map((unit) => unit.text));
     const shadowNextBlock = options.shadowNextBlock;
     try {
       controller = readAloud(
         source,
         0,
         {
+          onStart: () => {
+            preparing = false;
+          },
           onBlock: (index) => {
             const unit = items[index];
             if (!unit) return;
@@ -460,6 +470,7 @@
             const wasFull = fullPlayback;
             controller = null;
             playing = false;
+            preparing = false;
             paused = false;
             currentUnitIndex = -1;
             activeRange = null;
@@ -484,6 +495,7 @@
             }
             controller = null;
             playing = false;
+            preparing = false;
             paused = false;
             currentUnitIndex = -1;
             if (activeRange) {
@@ -520,6 +532,7 @@
     } catch (caught) {
       controller = null;
       playing = false;
+      preparing = false;
       paused = false;
       currentUnitIndex = -1;
       if (activeRange) {
@@ -681,7 +694,7 @@
   }
 
   function togglePause() {
-    if (!controller) return;
+    if (!controller || preparing) return;
     if (paused) {
       controller.resume();
       paused = false;
@@ -721,7 +734,7 @@
       >
         <Icon name="volume" size={15} />播放整段
       </button>
-      <button type="button" class="btn btn-sm" disabled={!playing} onclick={togglePause}>
+      <button type="button" class="btn btn-sm" disabled={!playing || preparing} onclick={togglePause}>
         <Icon name={paused ? 'play' : 'pause'} size={14} />{paused ? '继续' : '暂停'}
       </button>
       <button type="button" class="btn btn-sm" disabled={!playing} onclick={handleStop}>
@@ -827,11 +840,15 @@
 
   {#if playing}
     <p class="v-hint listen-status" role="status">
-      {paused
-        ? '已暂停'
-        : currentUnitPosition
-          ? `正在播放第 ${currentUnitPosition.block + 1} 段第 ${currentUnitPosition.sentence} / ${currentUnitPosition.totalSentences} 句…`
-          : '正在播放材料…'}
+      {#if preparing}
+        <SynthesisWait text={preparingText} rate={rate} />
+      {:else if paused}
+        已暂停
+      {:else if currentUnitPosition}
+        正在播放第 {currentUnitPosition.block + 1} 段第 {currentUnitPosition.sentence} / {currentUnitPosition.totalSentences} 句…
+      {:else}
+        正在播放材料…
+      {/if}
     </p>
   {:else if finishedFull}
     <p class="v-hint listen-status" role="status">整段已听完。可以回听任意句子，或试着做几道理解题。</p>

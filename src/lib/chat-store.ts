@@ -7,6 +7,7 @@ import { isProviderUsable } from './gateway';
 import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
 import { db } from './db';
 import { examScopeKey } from './exam-scope';
+import { diagramHistoryFromAssistant } from './visual-policy';
 import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
 import { isMemoryEnabled } from './memory';
@@ -1293,7 +1294,7 @@ export async function sendChatMessageStream(
     : '';
   const lastPriorAssistant = [...priorMessages].reverse().find((m) => m.role === 'assistant');
   const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
-  const previousHadDiagram = Boolean(lastPriorAssistant && /```\s*(?:lo-)?diagram|\[\[diagram/i.test(lastPriorAssistant.content));
+  const { previousHadDiagram, previousDiagramKind, diagramFollowUp } = diagramHistoryFromAssistant(lastPriorAssistant?.content ?? '', content);
   const previousConfused = Boolean(lastPriorUser && /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/.test(lastPriorUser.content));
   const contextPrompt = deepDiveFocus + '\n' + await environment(
     thinkingMode,
@@ -1302,6 +1303,8 @@ export async function sendChatMessageStream(
     priorMessages.filter((m) => m.role === 'user').length,
     {
       previousHadDiagram,
+      previousDiagramKind,
+      diagramFollowUp,
       previousConfused,
       recentUserTexts: priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content)
     }

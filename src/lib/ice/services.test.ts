@@ -34,6 +34,20 @@ it('opens the built-in book search window from Ice with a sanitized query', asyn
   expect(await run({ query: 'x'.repeat(81) })).toMatchObject({ code: 'invalid_input' });
 });
 
+it('opens public pages and videos in the persistent study browser from Ice', async () => {
+  const open = vi.fn();
+  vi.stubGlobal('open', open);
+  const run = (args: Record<string, string> = {}) => lib.executeIceTool({ name: 'library.open_in_browser', args });
+  const video = 'https://www.bilibili.com/video/BV1xx411c7mD?t=30';
+  expect(await run({ url: video, title: '线性代数 第一讲' })).toMatchObject({
+    ok: true,
+    data: { opened: true, url: video }
+  });
+  expect(open).toHaveBeenLastCalledWith(video, '_blank', 'noopener,noreferrer');
+  expect(await run({})).toMatchObject({ code: 'invalid_input' });
+  expect(await run({ url: 'http://127.0.0.1:5191/admin' })).toMatchObject({ code: 'execution_failed' });
+});
+
 it('files require exact approvals, prevent replay, preserve edits and support undo', async () => {
   const files = new Map([['原文.md', '原文']]);
   const read = vi.fn(async (path: string) => files.get(path) ?? null);
