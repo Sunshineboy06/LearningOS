@@ -1,0 +1,7 @@
+personal-agent-Codex/probe.config.mjs exit=0    Duration  2.64s (transform 566ms, setup 75ms, collect 383ms, tests 777ms, environment 637ms, prepare 209ms)
+personal-agent-retest-Codex/intent.config.mjs exit=0    Duration  2.91s (transform 685ms, setup 74ms, collect 417ms, tests 975ms, environment 716ms, prepare 199ms)
+personal-agent-retest2-Codex/context.config.mjs exit=0    Duration  2.92s (transform 655ms, setup 73ms, collect 412ms, tests 939ms, environment 764ms, prepare 202ms)
+personal-agent-retest3-Codex/scope.config.mjs exit=0    Duration  3.09s (transform 650ms, setup 70ms, collect 410ms, tests 1.06s, environment 835ms, prepare 193ms)
+personal-agent-retest4-Codex/scope2.config.mjs exit=0    Duration  3.00s (transform 641ms, setup 71ms, collect 410ms, tests 1.02s, environment 767ms, prepare 191ms)
+personal-agent-retest5-Codex/scope3.config.mjs exit=0    Duration  3.06s (transform 690ms, setup 85ms, collect 519ms, tests 913ms, environment 789ms, prepare 217ms)
+personal-agent-Codex/pdf.config.mjs exit=0    Duration  3.02s (transform 483ms, setup 75ms, collect 561ms, tests 934ms, environment 724ms, prepare 193ms)

@@ -1,0 +1,106 @@
+[
+  {
+    "id": "WR5",
+    "title": "第五轮正例：数学分析课堂明确跨课比较（比较高等数学 / 比较高数 / 对比 / 比较一下），模拟模型误发 search(高等数学)（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "比较高等数学：仅在授权后请求带高数私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"n\":2,\"calcMarker\":false,\"marker\":true,\"writeOk\":false,\"fail\":false},{\"cat\":\"agent\",\"n\":4,\"calcMarker\":true,\"marker\":true,\"writeOk\":false,\"fail\":false}]"
+      },
+      {
+        "name": "比较高等数学：来源为跨课引用（高等数学），且无拒绝提示",
+        "pass": true,
+        "detail": "{\"sources\":[\"[1] 本讲 第 1 讲 实数与邻域（合成） · 课堂笔记\",\"[2] 本课程资料 《数学分析讲义（合成）》第 1 页 · 第 1 段\",\"[3] 跨课引用 高等数学（合成） · 《极限课件（合成）》第 1 页 · 第 1 段\",\"[4] 跨课引用 高等数学（合成） · 《考点讲义（合成）》第 1 段\",\"[5] 跨课引用 高等数学（合成） · 第 3 讲 极限（合成） · 课堂笔记\"]}"
+      },
+      {
+        "name": "比较高等数学：无持久化写入、无成功卡、无弹窗",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"cards\":[]}"
+      },
+      {
+        "name": "比较高等数学：界面显示比较结论且无失败态",
+        "pass": true,
+        "detail": "{\"trail\":[],\"errors\":[]}"
+      },
+      {
+        "name": "比较高数：仅在授权后请求带高数私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"n\":2,\"calcMarker\":false,\"marker\":true,\"writeOk\":false,\"fail\":false},{\"cat\":\"agent\",\"n\":4,\"calcMarker\":true,\"marker\":true,\"writeOk\":false,\"fail\":false}]"
+      },
+      {
+        "name": "比较高数：来源为跨课引用（高等数学），且无拒绝提示",
+        "pass": true,
+        "detail": "{\"sources\":[\"[1] 本讲 第 1 讲 实数与邻域（合成） · 课堂笔记\",\"[2] 本课程资料 《数学分析讲义（合成）》第 1 页 · 第 1 段\",\"[3] 跨课引用 高等数学（合成） · 《极限课件（合成）》第 1 页 · 第 1 段\",\"[4] 跨课引用 高等数学（合成） · 《考点讲义（合成）》第 1 段\",\"[5] 跨课引用 高等数学（合成） · 第 3 讲 极限（合成） · 课堂笔记\"]}"
+      },
+      {
+        "name": "比较高数：无持久化写入、无成功卡、无弹窗",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"cards\":[]}"
+      },
+      {
+        "name": "比较高数：界面显示比较结论且无失败态",
+        "pass": true,
+        "detail": "{\"trail\":[],\"errors\":[]}"
+      },
+      {
+        "name": "对比高等数学：仅在授权后请求带高数私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"n\":2,\"calcMarker\":false,\"marker\":true,\"writeOk\":false,\"fail\":false},{\"cat\":\"agent\",\"n\":4,\"calcMarker\":true,\"marker\":true,\"writeOk\":false,\"fail\":false}]"
+      },
+      {
+        "name": "对比高等数学：来源为跨课引用（高等数学），且无拒绝提示",
+        "pass": true,
+        "detail": "{\"sources\":[\"[1] 本讲 第 1 讲 实数与邻域（合成） · 课堂笔记\",\"[2] 本课程资料 《数学分析讲义（合成）》第 1 页 · 第 1 段\",\"[3] 跨课引用 高等数学（合成） · 《极限课件（合成）》第 1 页 · 第 1 段\",\"[4] 跨课引用 高等数学（合成） · 《考点讲义（合成）》第 1 段\",\"[5] 跨课引用 高等数学（合成） · 第 3 讲 极限（合成） · 课堂笔记\"]}"
+      },
+      {
+        "name": "对比高等数学：无持久化写入、无成功卡、无弹窗",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"cards\":[]}"
+      },
+      {
+        "name": "对比高等数学：界面显示比较结论且无失败态",
+        "pass": true,
+        "detail": "{\"trail\":[],\"errors\":[]}"
+      },
+      {
+        "name": "比较一下高等数学：仅在授权后请求带高数私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"n\":2,\"calcMarker\":false,\"marker\":true,\"writeOk\":false,\"fail\":false},{\"cat\":\"agent\",\"n\":4,\"calcMarker\":true,\"marker\":true,\"writeOk\":false,\"fail\":false}]"
+      },
+      {
+        "name": "比较一下高等数学：来源为跨课引用（高等数学），且无拒绝提示",
+        "pass": true,
+        "detail": "{\"sources\":[\"[1] 本讲 第 1 讲 实数与邻域（合成） · 课堂笔记\",\"[2] 本课程资料 《数学分析讲义（合成）》第 1 页 · 第 1 段\",\"[3] 跨课引用 高等数学（合成） · 《极限课件（合成）》第 1 页 · 第 1 段\",\"[4] 跨课引用 高等数学（合成） · 《考点讲义（合成）》第 1 段\",\"[5] 跨课引用 高等数学（合成） · 第 3 讲 极限（合成） · 课堂笔记\"]}"
+      },
+      {
+        "name": "比较一下高等数学：无持久化写入、无成功卡、无弹窗",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3},\"cards\":[]}"
+      },
+      {
+        "name": "比较一下高等数学：界面显示比较结论且无失败态",
+        "pass": true,
+        "detail": "{\"trail\":[],\"errors\":[]}"
+      },
+      {
+        "name": "全部走查页面无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      },
+      {
+        "name": "全程未出现权限确认弹窗",
+        "pass": true,
+        "detail": "dialogs=0"
+      }
+    ],
+    "shots": [
+      "WR5-01-compare-highmath.png",
+      "WR5-02-compare-highmath-abbr.png",
+      "WR5-03-contrast-highmath.png",
+      "WR5-04-compare-yixia-highmath.png"
+    ],
+    "notes": []
+  }
+]

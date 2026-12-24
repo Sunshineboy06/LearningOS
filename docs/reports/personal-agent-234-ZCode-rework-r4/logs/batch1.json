@@ -1,0 +1,635 @@
+{
+  "halt": {
+    "key": "halt",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "hɒ:lt",
+      "definition": "v. cause to stop",
+      "translation": "n. 停止, 立定, 休息\\nvt. 使停止, 使立定\\nvi. 立定, 停止, 蹒跚, 踌躇, 有缺点\\n[计] 停止",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "hɔːlt",
+    "senses": [
+      [
+        "n.",
+        "停止，立定，休息"
+      ],
+      [
+        "vt.",
+        "使停止，使立定"
+      ],
+      [
+        "vi.",
+        "立定，停止，蹒跚，踌躇，有缺点"
+      ],
+      "[计] 停止"
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "cause to stop"
+      ]
+    ],
+    "ext": {
+      "word": "halt",
+      "collocations": [
+        {
+          "phrase": "bring something to a halt",
+          "meaning": "使某事停滞 / 中止",
+          "pos": "n."
+        },
+        {
+          "phrase": "halt production temporarily",
+          "meaning": "暂时停产",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Sudden icy rain brought morning bike deliveries across campus to a brief halt.",
+          "zh": "突如其来的冻雨让清晨校园单车配送短暂暂停。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "consent": {
+    "key": "consent",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "kәn'sent",
+      "definition": "n. permission to do something",
+      "translation": "n. 同意, 许可\\nvi. 同意, 赞同",
+      "tag": "cet4 cet6 ky ielts gre"
+    },
+    "ipa": "kənˈsent",
+    "senses": [
+      [
+        "n.",
+        "同意，许可"
+      ],
+      [
+        "vi.",
+        "同意，赞同"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "permission to do something"
+      ]
+    ],
+    "ext": {
+      "word": "consent",
+      "collocations": [
+        {
+          "phrase": "informed consent",
+          "meaning": "知情同意",
+          "pos": "n."
+        },
+        {
+          "phrase": "by mutual consent",
+          "meaning": "经双方同意",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Researchers must obtain written consent before recording any interview.",
+          "zh": "研究者在录制任何访谈前都必须取得受访者的书面同意。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "esteem": {
+    "key": "esteem",
+    "hf": true,
+    "books": [
+      "cet6-frequency",
+      "cet6-full-2",
+      "cet6-new",
+      "kaoyan-syllabus-2",
+      "toefl-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "i'sti:m",
+      "definition": "n. the condition of being honored (esteemed or respected or well regarded)",
+      "translation": "n. 尊敬, 尊重\\nvt. 尊敬, 尊重, 认为",
+      "tag": "ky toefl ielts"
+    },
+    "ipa": "ɪˈstiːm",
+    "senses": [
+      [
+        "n.",
+        "尊敬，尊重"
+      ],
+      [
+        "vt.",
+        "尊敬，尊重，认为"
+      ]
+    ],
+    "tags": [
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the condition of being honored (esteemed or respected or well regarded)"
+      ]
+    ],
+    "ext": {
+      "word": "esteem",
+      "collocations": [
+        {
+          "phrase": "self-esteem",
+          "meaning": "自尊心",
+          "pos": "n."
+        },
+        {
+          "phrase": "hold someone in high esteem",
+          "meaning": "高度敬重某人",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Honest mastery of a difficult skill builds lasting self-esteem.",
+          "zh": "踏实掌握一项有难度的技能会建立持久的自信与自尊。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "ornament": {
+    "key": "ornament",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'ɒ:nәmәnt",
+      "definition": "v. be an ornament to",
+      "translation": "n. 装饰, 点缀品, 教堂用品\\nvt. 装饰, 修饰",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "ˈɔːnəmənt",
+    "senses": [
+      [
+        "n.",
+        "装饰，点缀品，教堂用品"
+      ],
+      [
+        "vt.",
+        "装饰，修饰"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "be an ornament to"
+      ]
+    ],
+    "ext": {
+      "word": "ornament",
+      "collocations": [
+        {
+          "phrase": "holiday ornaments",
+          "meaning": "节日装饰品",
+          "pos": "n."
+        },
+        {
+          "phrase": "architectural ornament",
+          "meaning": "建筑装饰",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Minimalist book covers favor crisp typography over heavy border ornament.",
+          "zh": "极简书籍装帧偏爱利落排版，而非繁复花哨的边框装饰。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "counsel": {
+    "key": "counsel",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'kaunsәl",
+      "definition": "n a lawyer who pleads cases in court\\nn something that provides direction or advice as to a decision or course of action\\nv give advice to",
+      "translation": "n. 商议, 忠告, 法律顾问\\nv. 商议, 劝告",
+      "tag": "cet6 ky toefl ielts"
+    },
+    "ipa": "ˈkaʊnsəl",
+    "senses": [
+      [
+        "n.",
+        "商议，忠告，法律顾问"
+      ],
+      [
+        "v.",
+        "商议，劝告"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a lawyer who pleads cases in court"
+      ],
+      [
+        "n.",
+        "something that provides direction or advice as to a decision or course of action"
+      ]
+    ],
+    "ext": {
+      "word": "counsel",
+      "collocations": [
+        {
+          "phrase": "legal counsel",
+          "meaning": "法律顾问",
+          "pos": "n."
+        },
+        {
+          "phrase": "seek professional counsel",
+          "meaning": "寻求专业建议",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Whenever career choices feel overwhelming, seek calm counsel from trusted mentors.",
+          "zh": "当职业选择让人感到迷茫时，不妨向值得信赖的导师请教建议。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ],
+      "confusables": [
+        {
+          "word": "council",
+          "diff": "“委员会，理事会，议会（city council）”"
+        }
+      ]
+    }
+  },
+  "curse": {
+    "key": "curse",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "kә:s",
+      "definition": "n. profane or obscene expression usually of surprise or anger\\nn. a severe affliction\\nv. utter obscenities or profanities\\nv. heap obscenities upon",
+      "translation": "n. 咒骂, 诅咒\\nvt. 诅咒, 咒骂",
+      "tag": "cet4 cet6 ky ielts"
+    },
+    "ipa": "kɜːs",
+    "senses": [
+      [
+        "n.",
+        "咒骂，诅咒"
+      ],
+      [
+        "vt.",
+        "诅咒，咒骂"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "profane or obscene expression usually of surprise or anger"
+      ],
+      [
+        "n.",
+        "a severe affliction"
+      ]
+    ],
+    "ext": {
+      "word": "curse",
+      "collocations": [
+        {
+          "phrase": "a blessing or a curse",
+          "meaning": "是福还是祸",
+          "pos": "n."
+        },
+        {
+          "phrase": "break the curse",
+          "meaning": "打破魔咒",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Constant connectivity can feel like both a convenience and a curse.",
+          "zh": "时刻在线有时让人觉得既是一种便利，也是一种负担。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "discipline": {
+    "key": "discipline",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'disiplin",
+      "definition": "n. a branch of knowledge\\nn. a system of rules of conduct or method of practice; \\nn. the trait of being well behaved\\nn. training to improve strength or self-control",
+      "translation": "n. 训练, 纪律\\nvt. 训练, 惩罚",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ˈdɪsɪplɪn",
+    "senses": [
+      [
+        "n.",
+        "训练，纪律"
+      ],
+      [
+        "vt.",
+        "训练，惩罚"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a branch of knowledge"
+      ],
+      [
+        "n.",
+        "a system of rules of conduct or method of practice"
+      ]
+    ],
+    "ext": {
+      "word": "discipline",
+      "collocations": [
+        {
+          "phrase": "academic discipline",
+          "meaning": "学科门类",
+          "pos": "n."
+        },
+        {
+          "phrase": "self-discipline",
+          "meaning": "自律",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Consistent daily discipline outperforms rare bursts of all-night studying.",
+          "zh": "持之以恒的日常自律胜过偶尔的通宵突击。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "embrace": {
+    "key": "embrace",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "im'breis",
+      "definition": "n. the act of clasping another person in the arms (as in greeting or affection)\\nn. the state of taking in or encircling\\nn. a close affectionate and protective acceptance\\nv. include in scope; include as part of something broader; have as one's sphere or territory",
+      "translation": "n. 拥抱\\nvt. 拥抱, 互相拥抱, 包含, 收买\\nvi. 拥抱",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ɪmˈbreɪs",
+    "senses": [
+      [
+        "n.",
+        "拥抱"
+      ],
+      [
+        "vt.",
+        "拥抱，互相拥抱，包含，收买"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the act of clasping another person in the arms (as in greeting or affection)"
+      ],
+      [
+        "n.",
+        "the state of taking in or encircling"
+      ]
+    ],
+    "ext": {
+      "word": "embrace",
+      "collocations": [
+        {
+          "phrase": "embrace new technology / change",
+          "meaning": "拥抱新技术 / 迎接变化",
+          "pos": "v."
+        },
+        {
+          "phrase": "a warm embrace",
+          "meaning": "温暖的拥抱",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Successful teachers embrace new tools while keeping human dialogue central.",
+          "zh": "优秀教师拥抱新工具，同时始终把人与人的对话放在核心位置。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "exile": {
+    "key": "exile",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'eksail",
+      "definition": "n. a person who is voluntarily absent from home or country\\nn. a person who is expelled from home or country by authority\\nn. the act of expelling a person from their native land",
+      "translation": "n. 放逐, 流放, 被放逐者\\nvt. 放逐, 流放, 使背井离乡",
+      "tag": "cet6 ky toefl ielts"
+    },
+    "ipa": "ˈeksaɪl",
+    "senses": [
+      [
+        "n.",
+        "放逐，流放，被放逐者"
+      ],
+      [
+        "vt.",
+        "放逐，流放，使背井离乡"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a person who is voluntarily absent from home or country"
+      ],
+      [
+        "n.",
+        "a person who is expelled from home or country by authority"
+      ]
+    ],
+    "ext": {
+      "word": "exile",
+      "collocations": [
+        {
+          "phrase": "live in exile",
+          "meaning": "流亡国外",
+          "pos": "n."
+        },
+        {
+          "phrase": "tax exile",
+          "meaning": "避税侨居海外者",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Letters written in exile often preserve vivid memories of home cities.",
+          "zh": "流亡期间写下的信件往往留存着对故乡城市的鲜活记忆。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  }
+}

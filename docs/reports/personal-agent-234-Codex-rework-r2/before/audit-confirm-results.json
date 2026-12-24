@@ -1,0 +1,31 @@
+{
+  "total": 4,
+  "passed": 0,
+  "failed": 4,
+  "records": [
+    {
+      "id": "R2-AUDIT-B3-CONTROL-PLAYBACK",
+      "expected": "playbackScope stays [1,2] and block 0 never leaks after model playback call",
+      "actual": "scope={\"materialId\":\"e04fe452-306f-4050-a2be-52ae5384342e\",\"startBlock\":0,\"endBlock\":0,\"source\":\"command\",\"updatedAt\":1797852437149}, leaked=true",
+      "pass": false
+    },
+    {
+      "id": "R2-AUDIT-B3-MATERIAL",
+      "expected": "based-on-current-material generation excludes unplayed PRIVATE FIRST block",
+      "actual": "firstBodyLeak=false, anyLeak=true",
+      "pass": false
+    },
+    {
+      "id": "R2-AUDIT-B3-QUIZ-API",
+      "expected": "direct generateEnglishCoachQuiz cannot override playbackScope with explicit blockRange",
+      "actual": "leaked=true",
+      "pass": false
+    },
+    {
+      "id": "R2-AUDIT-F6-PENDING",
+      "expected": "pending grade card has no degraded invalid-action and reply keeps pending feedback",
+      "actual": "card=quiz_grade/pending_grade, degraded=invalid-action, reply=待判题（未计入成绩）",
+      "pass": false
+    }
+  ]
+}

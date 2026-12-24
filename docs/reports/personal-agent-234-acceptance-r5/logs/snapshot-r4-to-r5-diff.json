@@ -1,0 +1,48 @@
+{
+  "r4": {
+    "count": 753,
+    "totalBytes": 94272626,
+    "hash": "6e4dee2b70aa06dbdfba5cbdef32490012eac2a11c86a1b34f28532b04514cda"
+  },
+  "r5": {
+    "count": 755,
+    "totalBytes": 94326350,
+    "hash": "7375198dacfafc4029d6dc07d12a10b78add3068a720480dd1be287b8e64405d"
+  },
+  "changedCount": 26,
+  "addedCount": 2,
+  "removedCount": 0,
+  "changed": [
+    "public/dict/a.json",
+    "public/dict/b.json",
+    "public/dict/c.json",
+    "public/dict/d.json",
+    "public/dict/e.json",
+    "public/dict/ext/e.json",
+    "public/dict/ext/meta.json",
+    "public/dict/f.json",
+    "public/dict/g.json",
+    "public/dict/h.json",
+    "public/dict/i.json",
+    "public/dict/j.json",
+    "public/dict/k.json",
+    "public/dict/l.json",
+    "public/dict/m.json",
+    "public/dict/meta.json",
+    "public/dict/o.json",
+    "public/dict/p.json",
+    "public/dict/r.json",
+    "public/dict/s.json",
+    "public/dict/t.json",
+    "public/dict/v.json",
+    "scripts/dict-learner.test.mjs",
+    "scripts/dict-learner/content-review.mjs",
+    "scripts/dict-learner/export-audit.mjs",
+    "src/lib/agent/authz.ts"
+  ],
+  "added": [
+    "scripts/dict-learner/r4-rework.mjs",
+    "src/lib/agent/rework-r4.test.ts"
+  ],
+  "removed": []
+}

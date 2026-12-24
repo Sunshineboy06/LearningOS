@@ -1,0 +1,4019 @@
+{
+  "seed": "accept-r5-8f3c1d6a92b4",
+  "sample": [
+    {
+      "group": "revised",
+      "word": "fake",
+      "sampleHash": "00210d90e5290e72f7728838e3ef6c0ef836051ef83dbeda0ab8cabe7a1f5de8",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "feɪk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "假货，赝品；骗子"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "假的，伪造的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "伪造，假冒；假装"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "fakes",
+          "faking",
+          "faked"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not genuine or real; counterfeit"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a copy or imitation intended to deceive"
+          }
+        ]
+      },
+      "ext": {
+        "word": "fake",
+        "collocations": [
+          {
+            "phrase": "combat fake news",
+            "meaning": "打击假新闻",
+            "pos": "adj."
+          },
+          {
+            "phrase": "spot a fake",
+            "meaning": "识破赝品 / 假货",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Fact-checking habits help readers spot fake screenshots within seconds.",
+            "zh": "事实核查习惯能帮助读者几秒内识破伪造截图。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "initiate",
+      "sampleHash": "0046d8fad77e1eb5837049c77aabd447316224ef29c77cbbc881a701ec569ef4",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪˈnɪʃieɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "开始，发起；使初步了解，引导"
+          },
+          {
+            "pos": "n.",
+            "meaning": "新加入者，入门者"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "新加入的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "initiated",
+          "initiating",
+          "initiates"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone who has been admitted to membership in a scholarly field"
+          },
+          {
+            "pos": "n.",
+            "meaning": "people who have been introduced to the mysteries of some field or activity"
+          }
+        ]
+      },
+      "ext": {
+        "word": "initiate",
+        "collocations": [
+          {
+            "phrase": "initiate a conversation / reform",
+            "meaning": "发起对话 / 启动改革",
+            "pos": "v."
+          },
+          {
+            "phrase": "new initiates",
+            "meaning": "新入门者 / 新成员",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Two senior students helped initiate a weekly peer English conversation table.",
+            "zh": "两名高年级同学联合发起了每周一次的同伴英语交流圆桌。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ],
+        "confusables": [
+          {
+            "word": "initial",
+            "diff": "“最初的，开始的；姓名首字母”"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "giant",
+      "sampleHash": "006aeb65468ebf6b1fefaa152e2f7541061b89c5229307746fdad1dd2bf01877",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈdʒaɪənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "巨人，大力士，巨大怪物"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "庞大的，巨大的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 11,
+        "forms": [
+          "giants"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any creature of exceptional size"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an unusually large enterprise"
+          }
+        ]
+      },
+      "ext": {
+        "word": "giant",
+        "collocations": [
+          {
+            "phrase": "tech giant",
+            "meaning": "科技巨头",
+            "pos": "n."
+          },
+          {
+            "phrase": "a giant leap forward",
+            "meaning": "向前迈出巨大一步",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Open data libraries have grown into a giant resource for language learners.",
+            "zh": "开放语料库已成长为语言学习者的巨大宝库。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "gamble",
+      "sampleHash": "00799f51513d9a33017deefc96b1749a33c2312fab66d20d704aa94ad09c9d21",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈɡæmbl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "赌博；冒险，风险较大的行动"
+          },
+          {
+            "pos": "v.",
+            "meaning": "赌博；冒风险，孤注一掷"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "gambled",
+          "gambling",
+          "gambles"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "play games for money; take a risk in the hope of a favorable result"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a risky act or undertaking; a bet or wager"
+          }
+        ]
+      },
+      "ext": {
+        "word": "gamble",
+        "collocations": [
+          {
+            "phrase": "take a calculated gamble",
+            "meaning": "冒一次经过权衡的风险",
+            "pos": "n."
+          },
+          {
+            "phrase": "gamble on uncertain returns",
+            "meaning": "拿不确定的回报去冒险",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Launching a cafe without checking foot traffic first is an unnecessary gamble.",
+            "zh": "不先考察客流量就开咖啡店是一场毫无必要的冒险。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "device",
+      "sampleHash": "0079b29194c26db55a5de4235b56a5248e9ffba89f728b159ce70ef57f25650d",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "dɪˈvaɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "设备，装置，仪器；策略，手段"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 11,
+        "forms": [
+          "devices"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an instrumentality invented for a particular purpose"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something in an artistic work designed to achieve a particular effect"
+          }
+        ]
+      },
+      "ext": {
+        "word": "device",
+        "collocations": [
+          {
+            "phrase": "electronic / smart device",
+            "meaning": "电子设备 / 智能设备",
+            "pos": "n."
+          },
+          {
+            "phrase": "rhetorical device",
+            "meaning": "修辞手法",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Switching study devices to airplane mode cuts distractions in half.",
+            "zh": "将学习设备调成飞行模式能把干扰减少一半。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "confusables": [
+          {
+            "word": "devise",
+            "diff": "动词“设计，发明，想出（办法）”（结尾 -se）"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "destruction",
+      "sampleHash": "00feb04d760906ac45fb7535a8e4dd2108b1b5f4ac90afcb3e1bdea064cdb047",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "dɪˈstrʌkʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "破坏，毁灭"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 8,
+        "forms": [
+          "destructions"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the termination of something by causing so much damage to it that it cannot be repaired or no longer exists"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an event (or the result of an event) that completely destroys something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "destruction",
+        "collocations": [
+          {
+            "phrase": "habitat destruction",
+            "meaning": "栖息地破坏",
+            "pos": "n."
+          },
+          {
+            "phrase": "weapons of mass destruction",
+            "meaning": "大规模杀伤性武器",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Unchecked coastal development caused widespread destruction of mangrove habitats.",
+            "zh": "无序沿海开发导致红树林栖息地遭到大面积破坏。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "destroy",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "破坏"
+          },
+          {
+            "word": "destructive",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "毁灭性的"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "journal",
+      "sampleHash": "01579265b3e8941f3c52854854e623838e24b1471d25e4e0aeb3a469a8aa46dc",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈdʒɜːnəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "日记，杂志，日报"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 轴颈"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 4,
+        "forms": [
+          "journals"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a periodical dedicated to a particular subject"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a record book as a physical object"
+          }
+        ]
+      },
+      "ext": {
+        "word": "journal",
+        "collocations": [
+          {
+            "phrase": "peer-reviewed academic journal",
+            "meaning": "同行评审学术期刊",
+            "pos": "n."
+          },
+          {
+            "phrase": "keep a daily journal",
+            "meaning": "写日记",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Keeping a brief two-line English learning journal tracks steady growth week by week.",
+            "zh": "每天写两行简短英文学习手记，能按周见证自己的稳步进步。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "greenberg",
+      "sampleHash": "01be43f399572aa77d5f883536f9901fee95af50e3ec3f8f4604e0d13f295fb1",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈɡriːnbɜːɡ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "格林伯格（英语姓氏）"
+          }
+        ],
+        "tags": [],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "United States linguist who studied the historical relations among 5,000 languages (1916-2001)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "group": "revised",
+      "word": "dietary",
+      "sampleHash": "01e030235aa12927285706c14bcea1c4b6af36949541300eb2eee18cc7c83e29",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈdaɪətəri",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "饮食的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "规定食物"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 1,
+        "forms": [
+          "dietaries"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a regulated daily food allowance"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to the diet"
+          }
+        ]
+      },
+      "ext": {
+        "word": "dietary",
+        "collocations": [
+          {
+            "phrase": "dietary habits / fiber",
+            "meaning": "饮食习惯 / 膳食纤维",
+            "pos": "adj."
+          },
+          {
+            "phrase": "dietary guidelines",
+            "meaning": "膳食指南",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Dietary fiber from oats and vegetables supports steady energy throughout the morning.",
+            "zh": "来自燕麦和蔬菜的膳食纤维能让你整个上午保持平稳精力。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "current",
+      "sampleHash": "022c94ebee81722b128e8eff049a3b8cdf5f56c2424c62f6b0e19563d535e2bb",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈkʌrənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "当前的，现在的；流行的，流通的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "水流，气流；电流；趋势"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 13,
+        "forms": [
+          "currents"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a flow of electricity through a conductor"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a steady flow of a fluid (usually from natural causes)"
+          }
+        ]
+      },
+      "ext": {
+        "word": "current",
+        "collocations": [
+          {
+            "phrase": "current situation / trend",
+            "meaning": "当前形势 / 趋势",
+            "pos": "adj."
+          },
+          {
+            "phrase": "ocean / electric current",
+            "meaning": "洋流 / 电流",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Stay informed about current industry shifts while mastering timeless fundamentals.",
+            "zh": "在掌握恒久基础的同时，也要了解当前行业动态。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "currency",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "货币"
+          },
+          {
+            "word": "currently",
+            "pos": "adv.",
+            "relation": "同根派生（adv.）",
+            "meaning": "现在"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "consent",
+      "sampleHash": "024f5010ad16a5c28e2db028d1a04c70b2ec9773b4f20e3b69e8cb6667babbd0",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "kənˈsent",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "同意，许可"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "同意，赞同（consent to）"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "consented",
+          "consents",
+          "consenting"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "permission for something to happen or be done"
+          },
+          {
+            "pos": "v.",
+            "meaning": "agree to something or give permission (consent to)"
+          }
+        ]
+      },
+      "ext": {
+        "word": "consent",
+        "collocations": [
+          {
+            "phrase": "informed consent",
+            "meaning": "知情同意",
+            "pos": "n."
+          },
+          {
+            "phrase": "by mutual consent",
+            "meaning": "经双方同意",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Researchers must obtain written consent before recording any interview.",
+            "zh": "研究者在录制任何访谈前都必须取得受访者的书面同意。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "collapse",
+      "sampleHash": "02afa73ff734de80b4851fae376d7639cc84e37e1f33bd45e7eb5c56c1809360",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "kəˈlæps",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "倒塌，坍塌；崩溃，瓦解；骤降"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "倒塌，坍塌；崩溃，瓦解；突然昏倒"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使倒塌；折叠"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 12,
+        "forms": [
+          "collapsed",
+          "collapsing",
+          "collapses"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "fall down suddenly or fail completely"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a sudden fall or failure"
+          }
+        ]
+      },
+      "ext": {
+        "word": "collapse",
+        "collocations": [
+          {
+            "phrase": "economic / roof collapse",
+            "meaning": "经济崩溃 / 屋顶坍塌",
+            "pos": "n."
+          },
+          {
+            "phrase": "collapse under pressure",
+            "meaning": "在压力下崩溃",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Poor maintenance caused the old wooden footbridge to collapse after heavy rain.",
+            "zh": "疏于维护加上暴雨冲刷，导致那座旧木人行桥坍塌了。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "crisis",
+      "sampleHash": "02e56f78ed3ae9e6e97b21ef9c240a178125e12234074c7fa77c44a68b66126a",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈkraɪsɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "危机，危险期，紧要关头"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 危象；骤退，临界，极期"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "crises"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an unstable situation of extreme danger or difficulty"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a crucial stage or turning point in the course of something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "crisis",
+        "collocations": [
+          {
+            "phrase": "financial / energy crisis",
+            "meaning": "金融危机 / 能源危机",
+            "pos": "n."
+          },
+          {
+            "phrase": "crisis management",
+            "meaning": "危机管理",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "A crisis often reveals which team habits hold up under real pressure.",
+            "zh": "危机往往能检验出哪些团队习惯在真正重压下依然可靠。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "collaborate",
+      "sampleHash": "02ed0df6d30c0a7098ebdf5ddb5f667086fa8b9c51a3c4d8a6e9a8e3f74d28bb",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "kəˈlæbəreɪt",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "合作，勾结"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 合作，合著，通敌"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "collaborating",
+          "collaborated",
+          "collaborates"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "work together on a common enterprise of project"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cooperate as a traitor"
+          }
+        ]
+      },
+      "ext": {
+        "word": "collaborate",
+        "collocations": [
+          {
+            "phrase": "collaborate closely with",
+            "meaning": "与……密切合作",
+            "pos": "v."
+          },
+          {
+            "phrase": "collaborate on a project",
+            "meaning": "合作开展一个项目",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Designers and engineers must collaborate closely from day one of a product cycle.",
+            "zh": "设计师与工程师必须从产品周期第一天起就紧密协作。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "collaboration",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "合作"
+          },
+          {
+            "word": "collaborative",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "合作的"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "solidarity",
+      "sampleHash": "03127f6387cbc241163df12286f9398b62aa3fbe50afa07b5d1bed6d0a79dd8a",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˌsɒlɪˈdærɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "团结，团结一致；相互支持"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "solidarities"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "unity and mutual support among people with a shared aim"
+          }
+        ]
+      },
+      "ext": {
+        "word": "solidarity",
+        "collocations": [
+          {
+            "phrase": "show solidarity with",
+            "meaning": "对……表示团结支持",
+            "pos": "n."
+          },
+          {
+            "phrase": "social solidarity",
+            "meaning": "社会团结",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Warm peer solidarity kept the evening marathon study group going through winter.",
+            "zh": "同伴间温暖的守望相助陪伴晚自习攻坚小组度过了整个冬天。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "exception",
+      "sampleHash": "033c921357a3c9ce38f96b11ff7bd0887bed629f96e789fad7c5195881b75165",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪkˈsepʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "例外，除外，异议"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 例外；异常"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "exceptions"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a deliberate act of omission"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an instance that does not conform to a rule or generalization; the only exception was her last child"
+          }
+        ]
+      },
+      "ext": {
+        "word": "exception",
+        "collocations": [
+          {
+            "phrase": "without exception",
+            "meaning": "无一例外",
+            "pos": "n."
+          },
+          {
+            "phrase": "make an exception for",
+            "meaning": "为……破例",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "With few exceptions, daily short sessions beat once-a-week cramming.",
+            "zh": "几乎无一例外，每天短时练习都胜过每周一次的突击死记。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "banquet",
+      "sampleHash": "03433d96b57153fb9ec411f35ee20ba168bdbc7319c9a631294518a417a108d0",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈbæŋkwɪt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "宴会"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "banquets",
+          "banquetting",
+          "banqueted"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a ceremonial dinner party for many people"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a meal that is well prepared and greatly enjoyed"
+          }
+        ]
+      },
+      "ext": {
+        "word": "banquet",
+        "collocations": [
+          {
+            "phrase": "state / wedding banquet",
+            "meaning": "国宴 / 婚宴",
+            "pos": "n."
+          },
+          {
+            "phrase": "host a banquet",
+            "meaning": "举办宴会",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Graduating seniors gathered for a farewell banquet overlooking the campus lake.",
+            "zh": "毕业生们齐聚校园湖畔举行毕业告别晚宴。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "capture",
+      "sampleHash": "049ea8de3e899cd5d3e48e77ee43fcf125ec0e65cee11434571a4fff9f7012c5",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈkæptʃə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "捕获，俘获；抓住，吸引（注意力）；夺取"
+          },
+          {
+            "pos": "n.",
+            "meaning": "捕获，捕获物"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "captured",
+          "capturing",
+          "captures"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "succeed in catching or seizing"
+          },
+          {
+            "pos": "v.",
+            "meaning": "attract and hold (attention or interest)"
+          }
+        ]
+      },
+      "ext": {
+        "word": "capture",
+        "collocations": [
+          {
+            "phrase": "capture market share / attention",
+            "meaning": "抢占市场份额 / 吸引注意力",
+            "pos": "v."
+          },
+          {
+            "phrase": "capture the moment",
+            "meaning": "记录 / 捕捉这一瞬间",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "A sharp headline tries to capture the reader’s attention within two seconds.",
+            "zh": "精彩的标题力求在两秒内抓住读者的注意力。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "oven",
+      "sampleHash": "04e1d416327e250722133e9ea6f1437bcf1aa2cedf8cbd917c68b52407f5622d",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈʌvən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "烤箱，炉灶"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [
+          "ovens"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "kitchen appliance used for baking or roasting"
+          }
+        ]
+      },
+      "ext": {
+        "word": "oven",
+        "collocations": [
+          {
+            "phrase": "microwave / baking oven",
+            "meaning": "微波炉 / 烤箱",
+            "pos": "n."
+          },
+          {
+            "phrase": "preheat the oven",
+            "meaning": "预热烤箱",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "The scent of bread baking in the dorm kitchen oven filled the hallway.",
+            "zh": "宿舍公用厨房烤箱里飘出的面包香气弥漫了整条走廊。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "inevitable",
+      "sampleHash": "052aeb3327fb6f564fd3e28381d4046f57af0d84c2967b61ef8aa8f61e33fa29",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪnˈevɪtəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "不可避免的，必然的"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 不可避免的，无法规避的，必然的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an unavoidable event"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "incapable of being avoided or prevented"
+          }
+        ]
+      },
+      "ext": {
+        "word": "inevitable",
+        "collocations": [
+          {
+            "phrase": "an inevitable consequence",
+            "meaning": "必然结果",
+            "pos": "adj."
+          },
+          {
+            "phrase": "accept the inevitable",
+            "meaning": "接受不可避免的现实",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Occasional speaking slips are an inevitable, healthy part of learning any new language.",
+            "zh": "偶尔口误是学习任何新语言过程中不可避免且健康的正常现象。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "intangible",
+      "sampleHash": "0550539a4c4a65aeaed50ada657ddc4a80eacf261b481c6aeac31982cf209d20",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪnˈtændʒəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "无形的，难以捉摸的；难以明了的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "无形资产"
+          }
+        ],
+        "tags": [
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "intangibles"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not physical or able to be touched"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an asset without physical form"
+          }
+        ]
+      },
+      "ext": {
+        "word": "intangible",
+        "collocations": [
+          {
+            "phrase": "intangible cultural heritage",
+            "meaning": "非物质文化遗产",
+            "pos": "adj."
+          },
+          {
+            "phrase": "intangible benefits",
+            "meaning": "无形收益",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Warm campus traditions create intangible bonds that alumni carry for decades.",
+            "zh": "温暖的校园传统缔结了校友们铭记几十年的无形纽带。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "layout",
+      "sampleHash": "05aca13c9607f93a17c45e5e1570d6ed9d2176f713d15514efcf2601c53c2ecf",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈleɪaʊt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "布局，陈列，规划图，页面布局，版面编排"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 页面布局，版面"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "layouts"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a plan or design of something that is laid out"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of laying out (as by making plans for something)"
+          }
+        ]
+      },
+      "ext": {
+        "word": "layout",
+        "collocations": [
+          {
+            "phrase": "page / keyboard layout",
+            "meaning": "页面布局 / 键盘布局",
+            "pos": "n."
+          },
+          {
+            "phrase": "clean, intuitive layout",
+            "meaning": "简洁直观的排版布局",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "A calm two-column layout lets you compare sentences and notes without endless scrolling.",
+            "zh": "安静的双栏排版让你无需反复滚动就能对照原文与笔记。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "extent",
+      "sampleHash": "05d82a88577e8e9d30780a373cccd8ce3cc5ac72da86ac74ebe3925f34da97ae",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪkˈstent",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "范围，程度，区域"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 范围"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "extents"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the point or degree to which something extends"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the distance or area or volume over which something extends"
+          }
+        ]
+      },
+      "ext": {
+        "word": "extent",
+        "collocations": [
+          {
+            "phrase": "to a large extent",
+            "meaning": "在很大程度上",
+            "pos": "n."
+          },
+          {
+            "phrase": "assess the full extent of",
+            "meaning": "全面评估……的程度",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "To a large extent, pronunciation confidence grows through low-pressure repetition.",
+            "zh": "在很大程度上，发音自信是在低压力的重复跟读中建立起来的。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "participant",
+      "sampleHash": "06460058eba8de9640e0e43272a70988028853297325a86d60c93757665c6aeb",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "pɑːˈtɪsɪpənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "参加者，参与者"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "有份的，参加的，参与的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "participants"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone who takes part in an activity"
+          }
+        ]
+      },
+      "ext": {
+        "word": "participant",
+        "collocations": [
+          {
+            "phrase": "survey / study participant",
+            "meaning": "调查对象 / 研究参与者",
+            "pos": "n."
+          },
+          {
+            "phrase": "active participant",
+            "meaning": "积极参与者",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Every study participant completed a brief warm-up reading before recording audio.",
+            "zh": "每位受试者在录制音频前都先完成了一段简短热身阅读。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "participate",
+            "pos": "vi.",
+            "relation": "同根派生（vi.）",
+            "meaning": "参加"
+          },
+          {
+            "word": "participation",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "参与"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "restore",
+      "sampleHash": "06dd1a63e425f1ec493189ef26b7b6182c74ffc481002e605bcd5873c1b65da3",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "rɪˈstɔː",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "恢复，修复；归还，重建"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "restored",
+          "restoring",
+          "restores"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "return to its original or usable and functioning condition"
+          },
+          {
+            "pos": "v.",
+            "meaning": "give or bring back"
+          }
+        ]
+      },
+      "ext": {
+        "word": "restore",
+        "collocations": [
+          {
+            "phrase": "restore trust / order",
+            "meaning": "恢复信任 / 恢复秩序",
+            "pos": "v."
+          },
+          {
+            "phrase": "restore historic buildings",
+            "meaning": "修缮历史建筑",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Restoring the old brick reading pavilion preserved morning sunlight across wooden desks.",
+            "zh": "修缮旧砖砌阅览亭完整保留了洒在木书桌上的清晨阳光。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "episode",
+      "sampleHash": "06ef645f498168032d3ba533ff9152b045e6f1698bbc8f4024eddf8e85dcae53",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈepɪsəʊd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "插曲，插话，有趣的事件，一段情节"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 插话，插曲，发作"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "episodes"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a happening that is distinctive in a series of related events"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a brief section of a literary or dramatic work that forms part of a connected series"
+          }
+        ]
+      },
+      "ext": {
+        "word": "episode",
+        "collocations": [
+          {
+            "phrase": "podcast / TV episode",
+            "meaning": "播客一集 / 电视剧一集",
+            "pos": "n."
+          },
+          {
+            "phrase": "a painful episode in history",
+            "meaning": "历史上一段痛苦的插曲",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "I listened to one twenty-minute science podcast episode on the walk back to the dorm.",
+            "zh": "走回宿舍的路上，我听完了一集二十分钟的科普播客。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "editorial",
+      "sampleHash": "074e8819d06986cfa04340cc32b0a493491945095e2f4a021c0845811d9f492c",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˌedɪˈtɔːriəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "社论，评论"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "编辑的，主笔的，社论的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 3,
+        "forms": [
+          "editorials"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to an article stating opinions or giving perspectives"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "relating to or characteristic of an editor"
+          }
+        ]
+      },
+      "ext": {
+        "word": "editorial",
+        "collocations": [
+          {
+            "phrase": "write an editorial",
+            "meaning": "撰写社论",
+            "pos": "n."
+          },
+          {
+            "phrase": "editorial board / independence",
+            "meaning": "编委会 / 编辑独立性",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Today’s campus newspaper editorial calls for longer library hours before finals.",
+            "zh": "今天校报的社论呼吁期末考前延长图书馆开放时间。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "solve",
+      "sampleHash": "07a5b9909bd36aaeca9f7d5e60ec1756920160b00dc51c86d617759598a49185",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "sɒlv",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "解决，解答；求解"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "solved",
+          "solving",
+          "solves"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "find the solution to (a problem or question) or understand the meaning of"
+          }
+        ]
+      },
+      "ext": {
+        "word": "solve",
+        "collocations": [
+          {
+            "phrase": "solve a puzzle / problem",
+            "meaning": "解开谜题 / 解决问题",
+            "pos": "v."
+          },
+          {
+            "phrase": "solve crimes",
+            "meaning": "破案",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Root-cause logs helped us solve why clipped fragments appeared in old word lists.",
+            "zh": "溯源日志帮我们查清了残缺词头为何出现在旧词表里的根本原因。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "solution",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "解决办法"
+          },
+          {
+            "word": "soluble",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "溶解的"
+          },
+          {
+            "word": "dissolve",
+            "pos": "v.",
+            "relation": "同根派生（v.）",
+            "meaning": "溶解"
+          },
+          {
+            "word": "resolve",
+            "pos": "vi.",
+            "relation": "同根派生（vi.）",
+            "meaning": "决定"
+          },
+          {
+            "word": "resolution",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "解析"
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "ingredient",
+      "sampleHash": "07a942479b8847e48d84f2e985f22e4c8f6b1c0d318fcc5320dc22d376c44d58",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ɪnˈɡriːdiənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "成分，因素"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 配合剂；拼料；成分；组分"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "ingredients"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a component of a mixture or compound"
+          },
+          {
+            "pos": "n.",
+            "meaning": "food that is a component of a mixture in cooking"
+          }
+        ]
+      },
+      "ext": {
+        "word": "ingredient",
+        "collocations": [
+          {
+            "phrase": "fresh / active ingredients",
+            "meaning": "新鲜食材 / 有效成分",
+            "pos": "n."
+          },
+          {
+            "phrase": "the key ingredient for success",
+            "meaning": "成功的关键要素",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Honest feedback is an irreplaceable ingredient in steady writing growth.",
+            "zh": "坦诚反馈是写作稳步提升过程中不可替代的关键要素。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "revised",
+      "word": "dementia",
+      "sampleHash": "07fb9fa09ac5b3f22d5d56881ea336f30bb608b838e092135058b5ed59368580",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "dɪˈmenʃiə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "痴呆"
+          }
+        ],
+        "tags": [],
+        "flags": 1,
+        "forms": [
+          "dementias"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "mental deterioration of organic or functional origin"
+          }
+        ]
+      },
+      "ext": {
+        "word": "dementia",
+        "collocations": [
+          {
+            "phrase": "early signs of dementia",
+            "meaning": "痴呆症的早期征兆",
+            "pos": "n."
+          },
+          {
+            "phrase": "dementia care / research",
+            "meaning": "痴呆症护理 / 研究",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Regular social engagement is linked with slower cognitive decline and lower dementia risk.",
+            "zh": "保持经常性的社交互动有助于减缓认知衰退并降低痴呆风险。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "asset",
+      "sampleHash": "0613c582abcfc371571ae43906c90de8d2d79b4a5d67aa63d64091191153d7a8",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈæset",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "资产，有益的东西"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 4,
+        "forms": [
+          "assets"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a useful or valuable quality"
+          }
+        ]
+      },
+      "ext": {
+        "word": "asset",
+        "collocations": [
+          {
+            "phrase": "a valuable asset",
+            "meaning": "宝贵的资产 / 优势",
+            "pos": "n."
+          },
+          {
+            "phrase": "digital / financial assets",
+            "meaning": "数字 / 金融资产",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Strong bilingual communication skills remain a lasting asset in any international career.",
+            "zh": "扎实的双语沟通能力在任何国际职业道路上都是持久的优势资产。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "anew",
+      "sampleHash": "0715e29aeaaa40a516b100ce4afbcaa8d5a82eb6907739374b796a2a0b13ba87",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "əˈnjuː",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "重新，再"
+          }
+        ],
+        "tags": [],
+        "flags": 1,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "again but in a new or different way"
+          }
+        ]
+      },
+      "ext": {
+        "word": "anew",
+        "collocations": [
+          {
+            "phrase": "start anew",
+            "meaning": "重新开始",
+            "pos": "adv."
+          },
+          {
+            "phrase": "examine the evidence anew",
+            "meaning": "重新审视证据",
+            "pos": "adv."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Rather than patching the flawed outline, she decided to organize her essay anew.",
+            "zh": "她决定不再修补有缺陷的大纲，而是重新构思文章结构。",
+            "source": "original",
+            "sensePos": "adv."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "opt",
+      "sampleHash": "0860ddc4358df8bff679ed8b47219c1c75d3caebb5195dbc5802676dcc1a3981",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ɒpt",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "选择"
+          }
+        ],
+        "tags": [
+          "ky",
+          "ielts"
+        ],
+        "flags": 3,
+        "forms": [
+          "opting",
+          "opted",
+          "opts"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "select as an alternative over another"
+          }
+        ]
+      },
+      "ext": {
+        "word": "opt",
+        "collocations": [
+          {
+            "phrase": "opt for remote work",
+            "meaning": "选择远程办公",
+            "pos": "v."
+          },
+          {
+            "phrase": "opt out of data tracking",
+            "meaning": "选择退出数据追踪",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Many evening readers opt for warmer serif fonts to soften bright laptop screens.",
+            "zh": "许多晚间阅读者会选择更柔和的衬线字体来减轻屏幕刺眼感。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "advancement",
+      "sampleHash": "128e9f21e80c800986a74be9767f8986d77c13a4de4bd9c72383f8eb5a6c0091",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ədˈvɑːnsmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "前进，进步，提升"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 徙前术"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 1,
+        "forms": [
+          "advancements"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "gradual improvement or growth or development"
+          }
+        ]
+      },
+      "ext": {
+        "word": "advancement",
+        "collocations": [
+          {
+            "phrase": "technological advancement",
+            "meaning": "技术进步",
+            "pos": "n."
+          },
+          {
+            "phrase": "career advancement",
+            "meaning": "职业晋升",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Rapid advancement in speech recognition has made language practice more accessible.",
+            "zh": "语音识别技术的飞速进步让语言练习变得更加便捷。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "muscle",
+      "sampleHash": "181501d0b727f3c54bba4ddf6edd136243a7379ba791b767a67eaea88ebe943f",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈmʌsl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "肌肉，臂力"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 肌"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "muscles",
+          "muscled",
+          "muscling"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "one of the contractile organs of the body"
+          },
+          {
+            "pos": "n.",
+            "meaning": "animal tissue consisting predominantly of contractile cells"
+          }
+        ]
+      },
+      "ext": {
+        "word": "muscle",
+        "collocations": [
+          {
+            "phrase": "build muscle strength",
+            "meaning": "增强肌肉力量",
+            "pos": "n."
+          },
+          {
+            "phrase": "flex one’s muscles",
+            "meaning": "展示实力",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Consistent speaking practice builds tongue muscle memory for tricky consonant clusters.",
+            "zh": "坚持开口跟读能为难读的辅音连缀建立口腔肌肉记忆。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "gradual",
+      "sampleHash": "18edf7220bf8ab3fa020e0ab8848dc956014c7bc1737f518a83ceb61020fe3a0",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈɡrædʒuəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "逐渐的，渐增的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "弥撒升阶圣歌"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(Roman Catholic Church) an antiphon (usually from the Book of Psalms) immediately after the epistle at Mass"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "proceeding in small stages"
+          }
+        ]
+      },
+      "ext": {
+        "word": "gradual",
+        "collocations": [
+          {
+            "phrase": "gradual decline / recovery",
+            "meaning": "逐渐下降 / 逐步复苏",
+            "pos": "adj."
+          },
+          {
+            "phrase": "gradual shift in attitude",
+            "meaning": "态度的逐步转变",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Gradual daily reading builds far stronger stamina than last-minute cramming.",
+            "zh": "循序渐进的每日阅读比考前临时抱佛脚更能练出阅读耐力。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "contractor",
+      "sampleHash": "1c4b82d74de5390771902bf779ba0fe6d28fbc356ff840e1eb6110afc0e68ea1",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈkɒntræktə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "立契约的人，承包商"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 承包者；承包工厂"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "contractors"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone (a person or firm) who contracts to build things"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the bridge player in contract bridge who wins the bidding and can declare which suit is to be trumps"
+          }
+        ]
+      },
+      "ext": {
+        "word": "contractor",
+        "collocations": [
+          {
+            "phrase": "independent contractor",
+            "meaning": "独立承包商 / 自由签约者",
+            "pos": "n."
+          },
+          {
+            "phrase": "hire a building contractor",
+            "meaning": "雇佣建筑承包商",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "The university hired a certified contractor to upgrade lab ventilation.",
+            "zh": "学校聘请了有资质的承包商来升级实验室通风系统。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "grab",
+      "sampleHash": "1d003d16301f3cd48466c6963bf461f1f4d5ec0d32c7a10c3cf3b83d8b2ba2b0",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ɡræb",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "抓握，掠夺，强占，东方沿岸帆船"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "抓取，抢去"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "攫取，捕获，霸占"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "grabbed",
+          "grabbing",
+          "grabs"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a mechanical device for gripping an object"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make a grasping or snatching motion with the hand"
+          }
+        ]
+      },
+      "ext": {
+        "word": "grab",
+        "collocations": [
+          {
+            "phrase": "grab a quick lunch / coffee",
+            "meaning": "匆匆吃口午饭 / 买杯咖啡",
+            "pos": "v."
+          },
+          {
+            "phrase": "grab headlines / attention",
+            "meaning": "抢占头条 / 吸引眼球",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Let’s grab quick dumplings between the morning lecture and the lab session.",
+            "zh": "上午大课和实验课之间咱们赶紧吃盘饺子吧。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "pursuit",
+      "sampleHash": "1d047beb85199ea4712098a777a187ec4f06042348b830ac37c408bd9deac08c",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "pəˈsjuːt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "追踪，追求，追赶，娱乐，职业"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 追捕，追求"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "pursuits"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of pursuing in an effort to overtake or capture"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a search for an alternative that meets cognitive criteria"
+          }
+        ]
+      },
+      "ext": {
+        "word": "pursuit",
+        "collocations": [
+          {
+            "phrase": "in pursuit of excellence",
+            "meaning": "追求卓越",
+            "pos": "n."
+          },
+          {
+            "phrase": "leisure pursuits",
+            "meaning": "业余爱好与消遣",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Patient curiosity turns vocabulary study into an enjoyable lifelong pursuit.",
+            "zh": "带着耐心与好奇，背词和阅读就会变成一项令人愉悦的终身探索。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "dealer",
+      "sampleHash": "1d14409aa20c96c8ed2e3f87610643d458d85f643f625c422921bd3033fe278b",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈdiːlə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "经销商，商人"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 交易员，贩卖商"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 3,
+        "forms": [
+          "dealers"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a firm engaged in trading"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a seller of illicit goods"
+          }
+        ]
+      },
+      "ext": {
+        "word": "dealer",
+        "collocations": [
+          {
+            "phrase": "car / art dealer",
+            "meaning": "汽车经销商 / 艺术品商",
+            "pos": "n."
+          },
+          {
+            "phrase": "authorized dealer",
+            "meaning": "授权经销商",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "An antique book dealer helped appraise the century-old campus map.",
+            "zh": "一位古旧书商协助鉴定了那张百年前的校园地图。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "hence",
+      "sampleHash": "1dd3a895c6290882ad9e32cda0a10c0efe3df508ddd3aaec453147e7f7c3b4e4",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "hens",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "因此，从此"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 10,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "from this place"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "from this time"
+          }
+        ]
+      },
+      "ext": {
+        "word": "hence",
+        "collocations": [
+          {
+            "phrase": "hence the growing concern",
+            "meaning": "因此引发日益增长的担忧",
+            "pos": "adv."
+          },
+          {
+            "phrase": "five years hence",
+            "meaning": "五年之后",
+            "pos": "adv."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Short sentences carry fewer ambiguity traps, hence their popularity in clear guides.",
+            "zh": "短句包含的歧义陷阱更少，因此备受清晰写作指南的青睐。",
+            "source": "original",
+            "sensePos": "adv."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "bump",
+      "sampleHash": "1ec665558ed02fdd41f6521a36e27cf5c0c16fb720a652335441a7a5f4a2e8e1",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "bʌmp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "撞击，肿块"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "碰撞"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "撞，颠簸而行"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "bumping",
+          "bumped",
+          "bumps"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a lump on the body caused by a blow"
+          },
+          {
+            "pos": "v.",
+            "meaning": "knock against with force or violence"
+          }
+        ]
+      },
+      "ext": {
+        "word": "bump",
+        "collocations": [
+          {
+            "phrase": "bump into an old friend",
+            "meaning": "偶遇老朋友",
+            "pos": "v."
+          },
+          {
+            "phrase": "a bump in the road",
+            "meaning": "前进路上的小波折",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "I bumped into my former roommate outside the campus library yesterday.",
+            "zh": "昨天我在校图书馆外偶遇了以前的室友。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "nap",
+      "sampleHash": "203f97d6474b3ca042282c7853e9468d375e0f17b7b694d1ba7aece02449820e",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "næp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "小睡，稍睡，细毛，孤注一掷"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "小睡，疏忽"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使拉毛，打盹度过，预测...为获胜马"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "napping",
+          "naps",
+          "napped"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a soft or fuzzy surface texture"
+          },
+          {
+            "pos": "n.",
+            "meaning": "sleeping for a short period of time (usually not in bed)"
+          }
+        ]
+      },
+      "ext": {
+        "word": "nap",
+        "collocations": [
+          {
+            "phrase": "take a brief afternoon nap",
+            "meaning": "午间小睡片刻",
+            "pos": "n."
+          },
+          {
+            "phrase": "power nap",
+            "meaning": "快速恢复精力的短睡",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "A quiet fifteen-minute noon nap refreshes working memory for afternoon lectures.",
+            "zh": "午间安静小憩十五分钟能为下午课程刷新工作记忆。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "farmland",
+      "sampleHash": "20b89777dbeaf98bbf6fe8d9f0d9e93068acec4a3192c0a3514212535f54d976",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈfɑːmlænd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "农田"
+          }
+        ],
+        "tags": [],
+        "flags": 1,
+        "forms": [
+          "farmlands"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a rural area where farming is practiced"
+          }
+        ]
+      },
+      "ext": {
+        "word": "farmland",
+        "collocations": [
+          {
+            "phrase": "fertile farmland",
+            "meaning": "肥沃农田",
+            "pos": "n."
+          },
+          {
+            "phrase": "preserve arable farmland",
+            "meaning": "保护可耕农田",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Terraced farmland holds rainwater cleanly along steep hillsides.",
+            "zh": "梯田在陡峭山坡上有效涵养了宝贵的雨水。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "metaphor",
+      "sampleHash": "24ad683888d7e11755a815523e0b98a1f882c5239f3d8bebd7e48f8bf3a98595",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈmetəfə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "隐喻"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "metaphors"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a figure of speech in which an expression is used to refer to something that it does not literally denote in order to suggest a similarity"
+          }
+        ]
+      },
+      "ext": {
+        "word": "metaphor",
+        "collocations": [
+          {
+            "phrase": "extended metaphor",
+            "meaning": "延伸隐喻",
+            "pos": "n."
+          },
+          {
+            "phrase": "a vivid metaphor for life",
+            "meaning": "对人生的生动比喻",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Treating vocabulary growth like tending a garden is a calming metaphor for daily study.",
+            "zh": "把词汇积累比作照料花园，是一个能让人沉下心来的好比喻。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "peer",
+      "sampleHash": "2b419a66d382429e5e33da2e7b2084f5037a432d1a6d1b6ebe3f79843de177db",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "piə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "同等的人，匹敌，贵族"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "凝视，窥视，费力地看，隐现"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "与...同等，封为贵族"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 3,
+        "forms": [
+          "peers",
+          "peered",
+          "peering"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who is of equal standing with another in a group"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a nobleman (duke or marquis or earl or viscount or baron) who is a member of the British peerage"
+          }
+        ]
+      },
+      "ext": {
+        "word": "peer",
+        "collocations": [
+          {
+            "phrase": "peer review / pressure",
+            "meaning": "同行评审 / 同辈压力",
+            "pos": "n."
+          },
+          {
+            "phrase": "peer closely at the screen",
+            "meaning": "仔细端详屏幕",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Constructive peer review spots unclear transitions the author looked right past.",
+            "zh": "建设性的同伴互评常能发现作者自己忽略掉的生硬转折。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "luxury",
+      "sampleHash": "2e735e11cfa4b1e12bb6dbe900237d899e43192b0ac8459af540ae50b1f4789c",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈlʌkʃəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "奢侈，豪华"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "奢侈的，豪华的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 3,
+        "forms": [
+          "luxuries"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something that is an indulgence rather than a necessity"
+          },
+          {
+            "pos": "n.",
+            "meaning": "wealth as evidenced by sumptuous living"
+          }
+        ]
+      },
+      "ext": {
+        "word": "luxury",
+        "collocations": [
+          {
+            "phrase": "luxury goods / hotel",
+            "meaning": "奢侈品 / 豪华酒店",
+            "pos": "n./adj."
+          },
+          {
+            "phrase": "cannot afford the luxury of waiting",
+            "meaning": "负担不起等待的奢侈（没有时间可等）",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Long uninterrupted reading hours feel like a quiet luxury before finals week.",
+            "zh": "在期末周来临前，能拥有一段不被打扰的整块阅读时间堪称难得的奢侈。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "luxurious",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "豪华的"
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "humor",
+      "sampleHash": "319d9f87defbd0e9ab21c3bc09a3c95a47a05feba7b017868aa6d98d66f61ef8",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈhjuːmə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "幽默，诙谐，心情"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "迎合，牵就，顺应"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "ky",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [
+          "humors",
+          "humoring",
+          "humored"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the trait of appreciating (and being able to express) the humorous"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the quality of being funny"
+          }
+        ]
+      },
+      "ext": {
+        "word": "humor",
+        "collocations": [
+          {
+            "phrase": "sense of humor",
+            "meaning": "幽默感",
+            "pos": "n."
+          },
+          {
+            "phrase": "dark / dry humor",
+            "meaning": "黑色幽默 / 冷幽默",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Gentle self-deprecating humor puts nervous interview panels right at ease.",
+            "zh": "温和的自嘲式幽默能让略显严肃的面试官立刻放松下来。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "breed",
+      "sampleHash": "328fb2f3a45ffe5fa7b3e304dd442b891d0ac7365788d78493199a71b658f107",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "待逐词语义核实（结构通过，保留原词典）",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "briːd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "种类，品种"
+          },
+          {
+            "pos": "v.",
+            "meaning": "养育，引起，饲养，繁殖"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "breeds",
+          "bred",
+          "breeding"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a special variety of domesticated animals within a species"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a special type"
+          }
+        ]
+      },
+      "ext": {
+        "word": "breed",
+        "collocations": [
+          {
+            "phrase": "breed distrust / resentment",
+            "meaning": "滋生不信任 / 怨恨",
+            "pos": "v."
+          },
+          {
+            "phrase": "a rare breed of",
+            "meaning": "稀有品种；少见的一类人",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "A lack of transparent communication can easily breed misunderstanding on a team.",
+            "zh": "缺乏透明沟通很容易在团队内部滋生误解。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "retained",
+      "word": "marvel",
+      "sampleHash": "33468bc91e7ddc9cfbe4e7f155ffb2991fe0a759363d5a323dc3ac8bc878ef0c",
+      "cLedgerStatus": "reviewed",
+      "cLedgerConclusion": "本轮复核保留",
+      "changedThisRound": false,
+      "inheritedChanged": false,
+      "base": {
+        "ipa": "ˈmɑːvl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "奇异事物，罕见例子"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "惊异于"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "惊异"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "marvelled",
+          "marvels",
+          "marvelling"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "express astonishment or surprise about something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "marvel",
+        "collocations": [
+          {
+            "phrase": "marvel at the view / engineering",
+            "meaning": "惊叹于美景 / 工程奇迹",
+            "pos": "v."
+          },
+          {
+            "phrase": "modern architectural marvel",
+            "meaning": "现代建筑奇迹",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Visitors still marvel at how stone canals regulate floodwater without electric pumps.",
+            "zh": "游人至今仍惊叹古代石渠如何无需电泵便能调蓄洪水。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "statistical",
+      "sampleHash": "0adddcd41fef5c0981822b3f7adcffb029d4f71549549c2eace1fa6663590c46",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "stəˈtɪstɪkl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "统计的，统计上的，统计学的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 统计的，统计学的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to statistics"
+          }
+        ]
+      },
+      "ext": {
+        "word": "statistical",
+        "collocations": [
+          {
+            "phrase": "statistical analysis / significance",
+            "meaning": "统计分析 / 统计显著性",
+            "pos": "adj."
+          },
+          {
+            "phrase": "statistical model",
+            "meaning": "统计模型",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Run basic statistical audits after every rebuild to confirm no hidden regressions slipped in.",
+            "zh": "每次重建词典后都运行基础统计核查，确保没有暗藏回退问题。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "foundation",
+      "sampleHash": "0ce810ab6a8bd345fc5fceca0608d4939de9e443ad984517d7021a81e227e836",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "faʊnˈdeɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "基础，根据，建立"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 地基"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 11,
+        "forms": [
+          "foundations"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the basis on which something is grounded"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an institution supported by an endowment"
+          }
+        ]
+      },
+      "ext": {
+        "word": "foundation",
+        "collocations": [
+          {
+            "phrase": "lay a solid foundation",
+            "meaning": "打下坚实基础",
+            "pos": "n."
+          },
+          {
+            "phrase": "charitable foundation",
+            "meaning": "慈善基金会",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "High-frequency words form the practical foundation of natural reading speed.",
+            "zh": "高频词汇构成了自然阅读速度的坚实基础。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "insight",
+      "sampleHash": "0e2cb65994d627f24fb268323b6925ab2b6a37e21fdfd0062f07e61e88d7f537",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈɪnsaɪt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "察看，洞察力，见识"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 自知力，洞察，顿悟"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "insights"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a feeling of understanding"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the clear (and often sudden) understanding of a complex situation"
+          }
+        ]
+      },
+      "ext": {
+        "word": "insight",
+        "collocations": [
+          {
+            "phrase": "gain valuable insight into",
+            "meaning": "对……获得深刻洞察",
+            "pos": "n."
+          },
+          {
+            "phrase": "a flash of insight",
+            "meaning": "顿悟，灵光一闪",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "One unexpected wrong answer gave us deeper insight into how students read polysemes.",
+            "zh": "一道意外答错的题目让我们更深刻看清学生如何理解一词多义。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "see",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "看见"
+          },
+          {
+            "word": "sight",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "景观"
+          },
+          {
+            "word": "insightful",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "有深刻见解的"
+          },
+          {
+            "word": "visible",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "看得见的"
+          },
+          {
+            "word": "vision",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "视觉"
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "confidence",
+      "sampleHash": "0eadf2cabe8ad24afeaa96184a6a6d17c58371fef5382c166db857e267a9bf2f",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈkɒnfɪdəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "信心"
+          },
+          {
+            "pos": "",
+            "meaning": "[电] 可靠"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 12,
+        "forms": [
+          "confidences"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a feeling of trust (in someone or something)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a state of confident hopefulness that events will be favorable"
+          }
+        ]
+      },
+      "ext": {
+        "word": "confidence",
+        "collocations": [
+          {
+            "phrase": "boost self-confidence",
+            "meaning": "增强自信心",
+            "pos": "n."
+          },
+          {
+            "phrase": "consumer confidence",
+            "meaning": "消费者信心",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Recording your voice weekly helps you hear growing confidence over time.",
+            "zh": "每周录一次口语能让你亲耳听出日渐增强的自信。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "confident",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "有信心的"
+          },
+          {
+            "word": "confidential",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "机密的"
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "location",
+      "sampleHash": "15fec69a471af70fef634f5d308318a2aa7d13623b513bfc561a00ab444466fa",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ləʊˈkeɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "位置，场所，特定区域"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 位置"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "locations"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a point or extent in space"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a workplace away from a studio at which some or all of a movie may be made"
+          }
+        ]
+      },
+      "ext": {
+        "word": "location",
+        "collocations": [
+          {
+            "phrase": "prime / convenient location",
+            "meaning": "黄金地段 / 便利位置",
+            "pos": "n."
+          },
+          {
+            "phrase": "film on location",
+            "meaning": "实地外景拍摄",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "The corner reading table by the tall window remains my favorite study location.",
+            "zh": "靠高窗边的拐角书桌一直是我最喜欢的自习位置。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "local",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "地方性的"
+          },
+          {
+            "word": "localize",
+            "relation": "同根派生",
+            "meaning": "vt.vi. 使地方化"
+          },
+          {
+            "word": "locate",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "找出"
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "unity",
+      "sampleHash": "192ba5ea4122b5ce04f08797de89c52b76a9452a4e1243e6c34468dc2a5d1c54",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈjuːnɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "一致，联合，单一(性)，个体"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 统一"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 3,
+        "forms": [
+          "unities"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an undivided or unbroken completeness or totality with nothing wanting"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the smallest whole number or a numeral representing this number"
+          }
+        ]
+      },
+      "ext": {
+        "word": "unity",
+        "collocations": [
+          {
+            "phrase": "national / social unity",
+            "meaning": "民族团结 / 社会凝聚力",
+            "pos": "n."
+          },
+          {
+            "phrase": "unity in diversity",
+            "meaning": "多元一体，求同存异",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Strong visual unity between the study desk and glossary panels calms the whole screen.",
+            "zh": "学习工作台与词典卡片之间统一的视觉风格让整个画面安静有序。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "intersection",
+      "sampleHash": "1ba9de996f0f5fa5acf8b067bff030e7d73fe9864087a84eb3974a60a67cf017",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˌɪntəˈsekʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "交集，十字路口，交叉点"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 逻辑乘；与"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 0,
+        "forms": [
+          "intersections",
+          "intersectioning"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a point where lines intersect"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a junction where one street or road crosses another"
+          }
+        ]
+      },
+      "ext": {
+        "word": "intersection",
+        "collocations": [
+          {
+            "phrase": "at the intersection of art and tech",
+            "meaning": "在艺术与科技的交汇处",
+            "pos": "n."
+          },
+          {
+            "phrase": "busy traffic intersection",
+            "meaning": "繁忙的十字路口",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Wait for the green light at the busy main campus intersection.",
+            "zh": "在校园主干道繁忙的十字路口请等绿灯通行。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "idle",
+      "sampleHash": "1c643db8e5123a00d36cd67c2fc692faa15c142e9c82c38bc67efa6b2ced2b50",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈaɪdl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "懒惰的，闲散的，停顿的，空闲的，无用的"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "无所事事，闲散，浪费，空转"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "虚度，使闲散，使空转"
+          },
+          {
+            "pos": "n.",
+            "meaning": "空转，空闲时间"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 空闲时间"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "idling",
+          "idled",
+          "idles"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of an engine or other mechanism that is idling"
+          },
+          {
+            "pos": "v.",
+            "meaning": "run disconnected or idle"
+          }
+        ]
+      },
+      "ext": {
+        "word": "idle",
+        "collocations": [
+          {
+            "phrase": "sit idle",
+            "meaning": "无所事事，闲置",
+            "pos": "adj."
+          },
+          {
+            "phrase": "idle chatter / rumor",
+            "meaning": "闲聊 / 无端谣言",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Idle solar capacity at noon can power nearby electric-bus charging hubs.",
+            "zh": "正午时段富余的太阳能电力可以供应附近的电动公交充电站。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ],
+        "confusables": [
+          {
+            "word": "ideal",
+            "diff": "“理想的，完美的；理想”"
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "individualism",
+      "sampleHash": "1cadc0aa015da242dba6866b62f2ad0b050615fa0b8e304a274eba4252a85fae",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˌɪndɪˈvɪdʒuəlɪzm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "个人主义，个人特征"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 个人主义"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a belief in the importance of the individual and the virtue of self-reliance and personal independence"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the doctrine that government should not interfere in commercial affairs"
+          }
+        ]
+      },
+      "ext": {
+        "word": "individualism",
+        "collocations": [
+          {
+            "phrase": "rugged individualism",
+            "meaning": "个人主义 / 独立自主精神",
+            "pos": "n."
+          },
+          {
+            "phrase": "balance individualism and teamwork",
+            "meaning": "平衡个人主义与团队协作",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Balanced project teams value individual creativity without slipping into rigid individualism.",
+            "zh": "健康的项目团队既珍视个人创意，又不会陷入僵化的个人主义。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "individual",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "人"
+          },
+          {
+            "word": "individuality",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "个性"
+          }
+        ]
+      }
+    },
+    {
+      "group": "risk",
+      "word": "guideline",
+      "sampleHash": "1cf0a6fddecf225746831da1c8e699c0cf756c184ebf06c52f20255483a92a80",
+      "cLedgerStatus": "pending",
+      "cLedgerConclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+      "changedThisRound": false,
+      "inheritedChanged": true,
+      "base": {
+        "ipa": "ˈɡaɪdlaɪn",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "指导路线，方针，指标"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 指导路线，方针，准则"
+          }
+        ],
+        "tags": [
+          "ky",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "guidelines"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a light line that is used in lettering to help align the letters"
+          }
+        ]
+      },
+      "ext": {
+        "word": "guideline",
+        "collocations": [
+          {
+            "phrase": "safety / ethical guidelines",
+            "meaning": "安全守则 / 伦理准则",
+            "pos": "n."
+          },
+          {
+            "phrase": "follow official guidelines",
+            "meaning": "遵循官方指南",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Following simple privacy guidelines protects personal notes stored on local devices.",
+            "zh": "遵守简单的隐私规范能保护存储在本地设备上的个人学习笔记。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      }
+    }
+  ]
+}

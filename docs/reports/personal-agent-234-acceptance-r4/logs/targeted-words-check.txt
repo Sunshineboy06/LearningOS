@@ -1,0 +1,63 @@
+### unrecorded ipa= ˌʌnrɪˈkɔːdɪd
+ZH [["adj.","未记录的，未记载的；未录制的；[经] 未记账的，未入账的"]]
+EN [["adj.","not written down, registered, or officially documented"],["adj.","not preserved on film, tape, or in a recording"]]
+### unalienable ipa= ˌʌnˈeɪljənəbl
+ZH [["adj.","不可剥夺的，不可转让的；[法] 不可出卖的"]]
+EN [["adj.","incapable of being repudiated, taken away, or transferred to another"]]
+### unsaleable ipa= ˈʌnˈseɪləbl
+ZH [["adj.","卖不掉的，无销路的，无法出售的"]]
+EN [["adj.","impossible to sell; not marketable"]]
+### unseeable ipa= ʌnˈsiːəbl
+ZH [["adj.","看不见的，无法看见的"]]
+EN [["adj.","impossible or nearly impossible to see; imperceptible by the eye"]]
+### ethical ipa= ˈeθɪkəl
+ZH [["adj.","伦理的，道德的；合乎道德（或职业道德）的"]]
+EN [["adj.","of or relating to moral principles or the branch of knowledge that deals with them"],["adj.","conforming to accepted standards of social or professional behavior"]]
+### ounce ipa= aʊns
+ZH [["n.","盎司；少量，一点点"]]
+EN [["n.","a unit of weight equal to one sixteenth of a pound or 28.349 grams"],["n.","a unit of apothecary weight equal to one twelfth of a pound or 480 grains"]]
+### append ipa= əˈpend
+ZH [["vt.","附加，增补；在……末尾添加"]]
+EN [["v.","add something to the end of a written text or document"],["v.","fix to; attach"]]
+### donkey ipa= ˈdɒŋki
+ZH [["n.","驴；笨蛋，顽固者"]]
+EN [["n.","a domesticated animal of the horse family with long ears and a tufted tail, used as a pack animal"],["n.","a stupid or stubborn person; (US) the symbol of the Democratic Party"]]
+### charm ipa= tʃɑːm
+ZH [["n.","魅力，吸引力；魔力，符咒"],["vt.","迷住，使陶醉；对……施魔法"],["vi.","有魅力；用符咒"]]
+EN [["n.","the quality of attracting or delighting people; attractiveness"],["v.","to attract, please, or fascinate someone; to bewitch by magic"]]
+### overall ipa= ˈəʊvərɔːl
+ZH [["adj.","总体的，全面的，综合的"],["adv.","总体上，大体上"],["n.","罩衫，工装裤"]]
+EN [["adj.","including everything; considering all parts as a whole"],["adv.","generally; for the most part"]]
+### lump ipa= lʌmp
+ZH [["n.","块，团；肿块，瘤；笨人"],["vt.","把……归并在一起，混在一起；使成块状"],["vi.","结块"]]
+EN [["n.","a compact mass of a substance, especially one without a regular shape; a swelling"],["v.","put together indiscriminately; treat as a single unit"]]
+### stir ipa= stɜː
+ZH [["vt.","搅拌，搅动；使微动；激起，唤起"],["vi.","微动；活动，走动；传播"],["n.","搅拌；骚动，轰动"]]
+EN [["v.","move a spoon or other implement around in a liquid to mix it; move slightly"],["n.","a commotion or excitement; the act of stirring"]]
+### curb ipa= kɜːb
+ZH [["vt.","控制，抑制，遏制"],["n.","控制，约束；路缘，马路牙子"]]
+EN [["v.","restrain or check; control or limit"],["n.","a stone or concrete edge along a street; a check or restraint"]]
+### damp ipa= dæmp
+ZH [["adj.","潮湿的，微湿的"],["n.","潮湿，湿气"],["vt.","使潮湿；抑制，减弱"],["vi.","变潮湿；衰减"]]
+EN [["adj.","slightly wet; moist"],["v.","restrain or discourage; make damp"]]
+### everybody ipa= ˈevrɪbɒdi
+ZH [["pron.","每个人，人人"]]
+EN [["pron.","every person; everyone"]]
+### corruption ipa= kəˈrʌpʃən
+ZH [["n.","腐败，贪污，贿赂；堕落；（文本或数据的）讹误，损坏"]]
+EN [["n.","dishonest or fraudulent conduct by those in power, typically involving bribery"],["n.","the process of becoming morally depraved or physically decayed"]]
+### decent ipa= ˈdiːsənt
+ZH [["adj.","得体的，有分寸的；像样的，过得去的；正派的，体面的"]]
+EN [["adj.","conforming to accepted standards of morality or respectability; proper and polite"],["adj.","of an acceptable or satisfactory quality; reasonably good"]]
+### canvas ipa= ˈkænvəs
+ZH [["n.","帆布，画布；油画"]]
+EN [["n.","a heavy, closely woven fabric used for tents, sails, or painting"],["n.","an oil painting on canvas; a piece of canvas used for painting"]]
+### illustration ipa= ˌɪləˈstreɪʃən
+ZH [["n.","插图，图解；例证，实例；说明"]]
+EN [["n.","a picture, drawing, or diagram that explains or decorates something"],["n.","an example or fact that makes an idea clear"]]
+### vehicle ipa= ˈviːɪkl
+ZH [["n.","车辆，交通工具；传播媒介，手段，工具"]]
+EN [["n.","a machine used for transporting people or goods, such as a car or truck"],["n.","a medium for expressing or achieving something"]]
+### container ipa= kənˈteɪnə
+ZH [["n.","容器；集装箱，货柜"]]
+EN [["n.","an object that can hold things, such as a box, jar, or tin"],["n.","a large metal box of standard size used for transporting goods"]]

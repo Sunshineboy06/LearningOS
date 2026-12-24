@@ -1,0 +1,4497 @@
+{
+  "generatedAt": "2026-12-21",
+  "baseChangedCount": 84,
+  "baseChanged": [
+    {
+      "word": "adhesive",
+      "key": "adhesive",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ədˈhiːsiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "粘着的，涂有粘性物质的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "粘合剂，橡皮膏"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "tending to adhere"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ədˈhiːsɪv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "黏着的，有黏性的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "黏合剂，胶粘剂"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "tending to stick or adhere"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a substance used for sticking things together"
+          }
+        ]
+      }
+    },
+    {
+      "word": "amid",
+      "key": "amid",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "əˈmid",
+        "senses": [
+          {
+            "pos": "prep.",
+            "meaning": "在其间，在其中"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 在...中"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "prep.",
+            "meaning": "See Amidst."
+          },
+          {
+            "pos": "prep.",
+            "meaning": "In the midst or middle of; surrounded or encompassed by"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "əˈmɪd",
+        "senses": [
+          {
+            "pos": "prep.",
+            "meaning": "在……之中，在……期间；被……围绕"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "prep.",
+            "meaning": "in the middle of; surrounded by"
+          }
+        ]
+      }
+    },
+    {
+      "word": "annual",
+      "key": "annual",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈænjuəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "年刊，年报"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "每年的，一年一次的，全年的，一年生的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(botany) a plant that completes its entire life cycle within the space of a year"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a reference book that is published regularly once every year"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈænjuəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "每年的，一年一次的；全年的；一年生的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "年刊，年报；一年生植物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "happening once a year"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a book published once a year"
+          }
+        ]
+      }
+    },
+    {
+      "word": "awful",
+      "key": "awful",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈɒːful",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "可怕的，庄严的，虔敬的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "causing fear or dread or terror"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈɔːfəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "糟糕的，极坏的；可怕的，骇人的；令人不快的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "very bad, unpleasant, or of poor quality"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "causing fear or dread"
+          }
+        ]
+      }
+    },
+    {
+      "word": "boast",
+      "key": "boast",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "bəust",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "以拥有……为荣，拥有（值得自豪的事物）；夸口说"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "自夸，吹嘘"
+          },
+          {
+            "pos": "n.",
+            "meaning": "自夸，吹嘘；引以为豪的事物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "speaking of yourself in superlatives"
+          },
+          {
+            "pos": "v.",
+            "meaning": "show off"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "bəʊst",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "以拥有……为荣，拥有（值得自豪的事物）；夸口说"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "自夸，吹嘘"
+          },
+          {
+            "pos": "n.",
+            "meaning": "自夸，吹嘘；引以为豪的事物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "show off or speak with excessive pride"
+          },
+          {
+            "pos": "v.",
+            "meaning": "possess or have (something worth boasting about)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "bother",
+      "key": "bother",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈbɒðə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "烦扰，迷惑"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "烦恼，操心"
+          },
+          {
+            "pos": "n.",
+            "meaning": "麻烦，纠纷，讨厌的人"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "intrude or enter uninvited"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make nervous or agitated"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈbɒðə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "打扰，麻烦；使烦恼，使不安；费心（做某事）"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "费心，操心；烦恼"
+          },
+          {
+            "pos": "n.",
+            "meaning": "麻烦；令人讨厌的人（或事）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "cause annoyance, worry, or inconvenience to"
+          },
+          {
+            "pos": "v.",
+            "meaning": "take the trouble to do something"
+          }
+        ]
+      }
+    },
+    {
+      "word": "campus",
+      "key": "campus",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈkæmpəs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "校园，大学生活"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a field on which the buildings of a university are situated"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈkæmpəs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "（大学）校园；校区"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the grounds and buildings of a university or school"
+          }
+        ]
+      }
+    },
+    {
+      "word": "capability",
+      "key": "capability",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˌkeipəˈbiliti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "能力，性能，约束力"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 能力"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the quality of being capable -- physically or intellectually or legally"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the susceptibility of something to a particular treatment"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌkeɪpəˈbɪlɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "能力，才能；性能，功能"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the power or ability to do something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a feature or capacity of a system"
+          }
+        ]
+      }
+    },
+    {
+      "word": "chancellor",
+      "key": "chancellor",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈtʃɑːnsələ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "大臣，总理，首相，大使馆/领事馆的一等秘书，司法官，大学校长"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the person who is head of state (in several countries)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the honorary or titular head of a university"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈtʃɑːnsələ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "（德国、奥地利等国）总理；大学校长；（英）大臣，司法官"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the head of a government in some countries"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the ceremonial head of a university"
+          }
+        ]
+      }
+    },
+    {
+      "word": "circular",
+      "key": "circular",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈsəːkjulə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "圆形的，循环的，间接的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 环状的，循环的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an advertisement (usually printed on a page or in a leaflet) intended for wide distribution"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "describing a circle; moving in a circle"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈsɜːkjələ",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "圆形的，环形的；循环的；迂回的，间接的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "传单，通告，广告页"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having the shape of a circle; moving in a circle"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a printed advertisement or notice distributed to many people"
+          }
+        ]
+      }
+    },
+    {
+      "word": "clarity",
+      "key": "clarity",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈklærəti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "清楚，明晰"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 透明度；透明性；清晰性"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "free from obscurity and easy to understand; the comprehensibility of clear expression"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈklærəti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "清楚，明晰；清晰度"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the quality of being clear and easy to understand"
+          }
+        ]
+      }
+    },
+    {
+      "word": "code",
+      "key": "code",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "kəud",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "代码，编码；密码；法规，准则"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "编码，把……编成法典"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 代码"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a set of rules or principles or laws (especially written ones)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a coding system used for transmitting messages requiring brevity or secrecy"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "kəʊd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "代码，编码；密码；法规，准则"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "编码，把……编成法典"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a set of rules or principles or laws (especially written ones)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a coding system used for transmitting messages requiring brevity or secrecy"
+          }
+        ]
+      }
+    },
+    {
+      "word": "coincide",
+      "key": "coincide",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˌkəuinˈsaid",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "一致，符合"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 重合"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "go with, fall together"
+          },
+          {
+            "pos": "v.",
+            "meaning": "be the same"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌkəʊɪnˈsaɪd",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "同时发生；一致，符合；重合"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "occur at the same time"
+          },
+          {
+            "pos": "v.",
+            "meaning": "be the same or agree exactly"
+          }
+        ]
+      }
+    },
+    {
+      "word": "collapse",
+      "key": "collapse",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "kəˈlæps",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "崩溃，倒塌，虚脱"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "倒塌，崩溃，瓦解"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使倒塌，折叠"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 折叠"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an abrupt failure of function or complete physical exhaustion"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a natural event caused by something suddenly falling down or caving in"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "kəˈlæps",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "倒塌，坍塌；崩溃，瓦解；骤降"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "倒塌，坍塌；崩溃，瓦解；突然昏倒"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使倒塌；折叠"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "fall down suddenly or fail completely"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a sudden fall or failure"
+          }
+        ]
+      }
+    },
+    {
+      "word": "corporate",
+      "key": "corporate",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈkɒːpərit",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "社团的，合伙的，公司的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 团体的，法人的，社团的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or belonging to a corporation"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "done by or characteristic of individuals acting together"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈkɔːpərɪt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "公司的，企业的；法人的；共同的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "relating to a corporation or company"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "shared by a group"
+          }
+        ]
+      }
+    },
+    {
+      "word": "create",
+      "key": "create",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "kriːˈeit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "创造，建造，引起，任命"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "bring into existence"
+          },
+          {
+            "pos": "v.",
+            "meaning": "pursue a creative activity; be engaged in a creative activity"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "kriːˈeɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "创造，创作；创建，引起，任命"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "bring something into existence"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cause something to happen"
+          }
+        ]
+      }
+    },
+    {
+      "word": "current",
+      "key": "current",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses"
+      ],
+      "before": {
+        "ipa": "ˈkʌrənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "当前的，现在的；流行的，流通的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "水流，气流；电流；趋势"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 当前的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a flow of electricity through a conductor"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a steady flow of a fluid (usually from natural causes)"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈkʌrənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "当前的，现在的；流行的，流通的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "水流，气流；电流；趋势"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a flow of electricity through a conductor"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a steady flow of a fluid (usually from natural causes)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "deliver",
+      "key": "deliver",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "diˈlivə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "递送，交付；发表（演讲）；接生；履行（诺言）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "deliver (a speech, oration, or idea)"
+          },
+          {
+            "pos": "v.",
+            "meaning": "bring to a destination, make a delivery"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "dɪˈlɪvə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "递送，交付；发表（演讲）；履行（诺言）；接生；给予（打击等）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "take goods or letters to a destination"
+          },
+          {
+            "pos": "v.",
+            "meaning": "give a speech or fulfil a promise"
+          }
+        ]
+      }
+    },
+    {
+      "word": "desirable",
+      "key": "desirable",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "diˈzairəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "令人想望的，可取的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "worth having or seeking or achieving"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "worthy of being chosen especially as a spouse"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "dɪˈzaɪrəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "令人向往的，可取的；值得拥有的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "worth having or wanting; advisable"
+          }
+        ]
+      }
+    },
+    {
+      "word": "devastate",
+      "key": "devastate",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈdevəsteit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "毁坏"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 使荒废，毁灭，掠夺"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "overwhelm or overpower"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈdevəsteɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "彻底摧毁，毁坏；使震惊，使悲痛欲绝"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "destroy or ruin completely"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cause severe shock or grief to"
+          }
+        ]
+      }
+    },
+    {
+      "word": "device",
+      "key": "device",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "diˈvais",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "设备，装置，仪器；策略，手段"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 设备"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an instrumentality invented for a particular purpose"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something in an artistic work designed to achieve a particular effect"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "dɪˈvaɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "设备，装置，仪器；策略，手段"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an instrumentality invented for a particular purpose"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something in an artistic work designed to achieve a particular effect"
+          }
+        ]
+      }
+    },
+    {
+      "word": "discrepancy",
+      "key": "discrepancy",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "disˈkrepənsi",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "不符合，差异，不相符之处"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 不符值；偏差值"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a difference between conflicting facts or claims or opinions"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an event that departs from expectations"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "dɪsˈkrepənsi",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "差异，不符，不一致；出入"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a difference between things that should agree"
+          }
+        ]
+      }
+    },
+    {
+      "word": "emigrate",
+      "key": "emigrate",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈemiɡreit",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "(使)移居，(使)移民"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "leave one's country of residence for a new one"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈemɪɡreɪt",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "移居国外，移民"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "leave one country to settle in another"
+          }
+        ]
+      }
+    },
+    {
+      "word": "emit",
+      "key": "emit",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "iˈmit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "发出，放射，发表(意见等)，散发，发行"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 放射"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "expel (gases or odors)"
+          },
+          {
+            "pos": "v.",
+            "meaning": "give off, send forth, or discharge; as of light, heat, or radiation, vapor, etc."
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɪˈmɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "发出，散发（光、热、声音等）；排放"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "give off or send out (light, heat, gas, sound, etc.)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "employment",
+      "key": "employment",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "imˈplɒimənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "雇用，职业，工作"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 职业，雇用，职工招请"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of being employed or having a job"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the occupation for which you are paid"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɪmˈplɔɪmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "雇用，就业；职业，工作"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of being employed or having a job"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the occupation for which you are paid"
+          }
+        ]
+      }
+    },
+    {
+      "word": "enzyme",
+      "key": "enzyme",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈenzaim",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "酶"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any of several complex proteins that are produced by cells and act as catalysts in specific biochemical reactions"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈenzaɪm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "酶"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a protein produced by cells that acts as a catalyst in biochemical reactions"
+          }
+        ]
+      }
+    },
+    {
+      "word": "establish",
+      "key": "establish",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "iˈstæbliʃ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "建立，确立，制定"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "移植生长"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "set up or found"
+          },
+          {
+            "pos": "v.",
+            "meaning": "set up or lay the groundwork for"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɪˈstæblɪʃ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "建立，确立，制定"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "移植生长"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "set up or found"
+          },
+          {
+            "pos": "v.",
+            "meaning": "set up or lay the groundwork for"
+          }
+        ]
+      }
+    },
+    {
+      "word": "establishment",
+      "key": "establishment",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "iˈstæbliʃmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "确立，制定，设施"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 企业，公司，商店"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a public or private structure (business or governmental or educational) including buildings and equipment for business or residence"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any large organization"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɪˈstæblɪʃmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "建立，设立；机构，企业；当权派"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of founding or setting up"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a business or organization"
+          }
+        ]
+      }
+    },
+    {
+      "word": "ethic",
+      "key": "ethic",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈeθik",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "道德规范，伦理"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the principles of right and wrong that are accepted by an individual or a social group"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a system of principles governing morality and acceptable conduct"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈeθɪk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "道德规范，伦理；职业道德"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a set of moral principles guiding conduct"
+          }
+        ]
+      }
+    },
+    {
+      "word": "fake",
+      "key": "fake",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "feik",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "假货，欺骗，诡计"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "假的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "假造，仿造"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "伪装"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something that is a counterfeit; not what it seems to be"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not genuine or real; being an imitation of the genuine article; it's real synthetic fur"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "feɪk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "假货，赝品；骗子"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "假的，伪造的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "伪造，假冒；假装"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not genuine or real; counterfeit"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a copy or imitation intended to deceive"
+          }
+        ]
+      }
+    },
+    {
+      "word": "famine",
+      "key": "famine",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈfæmin",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "饥荒，缺乏，饥饿"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a severe shortage of food (as through crop failure) resulting in violent hunger and starvation and death"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈfæmɪn",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "饥荒，饥馑；严重短缺"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a severe shortage of food causing widespread hunger"
+          }
+        ]
+      }
+    },
+    {
+      "word": "feasible",
+      "key": "feasible",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈfiːzəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "能实行的，可行的，适宜的"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 可行的，可执行的，可完成的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "capable of being done with means at hand and circumstances as they are"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈfiːzəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "可行的，行得通的，切合实际的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "possible to do; achievable with the means available"
+          }
+        ]
+      }
+    },
+    {
+      "word": "financing",
+      "key": "financing",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "faiˈnænsiŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "融资，理财，筹集的资金"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 筹措资金，理财"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of financing"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "faɪˈnænsɪŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "融资，筹资；理财；资金"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of providing or raising money for a purpose"
+          }
+        ]
+      }
+    },
+    {
+      "word": "forum",
+      "key": "forum",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈfɒːrəm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "论坛，公开讨论的广场，法庭，讨论会"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 讨论会，专题讨论，公共论坛"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a public meeting or assembly for open discussion"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a public facility to meet for open discussion"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈfɔːrəm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "论坛，讨论会；公开讨论的场所"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a meeting or place for open discussion"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an online discussion site"
+          }
+        ]
+      }
+    },
+    {
+      "word": "grain",
+      "key": "grain",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ɡrein",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "谷粒，颗粒，谷类，纹理，本质"
+          },
+          {
+            "pos": "v.",
+            "meaning": "(使)成谷粒"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a relatively small granular particle of a substance"
+          },
+          {
+            "pos": "n.",
+            "meaning": "foodstuff prepared from the starchy grains of cereal grasses"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɡreɪn",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "谷物，谷粒；颗粒；纹理；本质"
+          },
+          {
+            "pos": "v.",
+            "meaning": "（使）成谷粒"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a small seed, especially of a cereal crop"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the texture or pattern of a material"
+          }
+        ]
+      }
+    },
+    {
+      "word": "hemisphere",
+      "key": "hemisphere",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhemisfiə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "半球，地球的半面，大脑半球"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 半球"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "half of the terrestrial globe"
+          },
+          {
+            "pos": "n.",
+            "meaning": "half of a sphere"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈhemɪsfiə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "半球；（地球或大脑的）半球"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "half of a sphere or globe"
+          },
+          {
+            "pos": "n.",
+            "meaning": "either half of the brain"
+          }
+        ]
+      }
+    },
+    {
+      "word": "hidden",
+      "key": "hidden",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhidn",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "隐藏的"
+          },
+          {
+            "pos": "",
+            "meaning": "hide的过去分词"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "designed to elude detection"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "difficult to find"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈhɪdn",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "隐藏的，隐秘的；难以发现的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not visible or known; concealed"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "difficult to find or detect"
+          }
+        ]
+      }
+    },
+    {
+      "word": "hijack",
+      "key": "hijack",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhaidʒæk",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "抢劫，劫持，敲诈"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 挡路抢劫，抢劫，绑架"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "seizure of a vehicle in transit either to rob it or divert it to an alternate destination"
+          },
+          {
+            "pos": "v.",
+            "meaning": "seize control of"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈhaɪdʒæk",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "劫持（飞机、车辆等）；强行控制，操纵；抢劫"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "seize control of (a vehicle or an account) by force or trickery"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of hijacking a vehicle or account"
+          }
+        ]
+      }
+    },
+    {
+      "word": "horror",
+      "key": "horror",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhɒrə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "惊骇，恐怖，惨状"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 恐怖，恐惧"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "intense and profound fear"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something that inspires dislike; something horrible"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈhɒrə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "恐怖，惊骇；令人恐惧的人（或事）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a feeling of intense fear or shock"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something that causes fear or disgust"
+          }
+        ]
+      }
+    },
+    {
+      "word": "household",
+      "key": "household",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhaushəuld",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "一家人，家庭，家族，王室"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "家庭的，家常的，王室的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a social unit living together"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈhaʊshəʊld",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "家庭，一家人；家务"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "家庭的，家用的；家喻户晓的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "all the people living together in a house"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "relating to a home or family"
+          }
+        ]
+      }
+    },
+    {
+      "word": "hurl",
+      "key": "hurl",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "həːl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "用力的投掷"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用力投掷，发射，愤慨地说出，丢下"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "猛投，猛掷"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a violent throw"
+          },
+          {
+            "pos": "v.",
+            "meaning": "throw forcefully"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "hɜːl",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "用力投掷，猛扔；大声说出"
+          },
+          {
+            "pos": "n.",
+            "meaning": "用力的投掷"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "throw forcefully"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a forceful throw"
+          }
+        ]
+      }
+    },
+    {
+      "word": "ineffective",
+      "key": "ineffective",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˌiniˈfektiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "无效的"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 失效的，无效的，效率低的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not producing an intended effect"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "lacking in power or forcefulness"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌɪnɪˈfektɪv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "无效的，不起作用的，效率低的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not producing the intended effect"
+          }
+        ]
+      }
+    },
+    {
+      "word": "instance",
+      "key": "instance",
+      "changedThisRound": true,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈinstəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "建议，情况，例子，场合"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "引以为例，举例说明"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an occurrence of something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an item of information that is typical of a class or group"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈɪnstəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "例子，实例；情况，场合"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "引以为例，举例说明"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an example or single occurrence of something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a particular situation or set of circumstances"
+          }
+        ]
+      }
+    },
+    {
+      "word": "intangible",
+      "key": "intangible",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "inˈtændʒəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "难以明了的，无形的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 无形的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "assets that are saleable though not material or physical"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "(of especially business assets) not having physical substance or intrinsic productive value"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ɪnˈtændʒəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "无形的，难以捉摸的；难以明了的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "无形资产"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not physical or able to be touched"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an asset without physical form"
+          }
+        ]
+      }
+    },
+    {
+      "word": "juncture",
+      "key": "juncture",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈdʒʌŋktʃə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "接合，连接，接缝"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an event that occurs at a critical time"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a crisis situation or point in time when a critical decision must be made"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈdʒʌŋktʃə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "关头，关键时刻；接合，连接，接合处"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a particular point in time, especially a critical one"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a place or point where things join"
+          }
+        ]
+      }
+    },
+    {
+      "word": "jury",
+      "key": "jury",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈdʒuəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "陪审团，评判委员会"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "应急的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a body of citizens sworn to give a true verdict according to the evidence presented in a court of law"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a committee appointed to judge a competition"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈdʒuəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "陪审团；评判委员会"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a group of citizens who decide a case in court"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group chosen to judge a competition"
+          }
+        ]
+      }
+    },
+    {
+      "word": "justify",
+      "key": "justify",
+      "changedThisRound": true,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "ˈdʒʌstifai",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "证明……正当（合理）；为……辩护；证明合法"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "show to be reasonable or provide adequate ground for"
+          },
+          {
+            "pos": "v.",
+            "meaning": "show to be right by providing justification or proof"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈdʒʌstɪfaɪ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "证明……正当（合理）；为……辩护；证明合法"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "show to be reasonable or provide adequate ground for"
+          },
+          {
+            "pos": "v.",
+            "meaning": "show to be right by providing justification or proof"
+          }
+        ]
+      }
+    },
+    {
+      "word": "lunar",
+      "key": "lunar",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈluːnə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "阴历的，月的，微亮的(指光)"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 月的，银的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or associated with the moon"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈluːnə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "月的，月球的；阴历的，农历的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to the moon"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to the lunar calendar"
+          }
+        ]
+      }
+    },
+    {
+      "word": "marital",
+      "key": "marital",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈmæritəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "丈夫的，婚姻的，夫妇间的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 婚姻的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to the state of marriage"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈmærɪtəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "婚姻的，夫妻的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "relating to marriage"
+          }
+        ]
+      }
+    },
+    {
+      "word": "miracle",
+      "key": "miracle",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈmirəkl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "奇迹，奇事"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any amazing or wonderful occurrence"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a marvellous event manifesting a supernatural act of a divine agent"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈmɪrəkl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "奇迹，奇事；令人惊奇的成就"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an amazing or wonderful event"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a remarkable achievement"
+          }
+        ]
+      }
+    },
+    {
+      "word": "mode",
+      "key": "mode",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "məud",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "模式，方式，方法；风格"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 方式"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a particular functioning condition or arrangement"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any of various fixed orders of the various diatonic notes within an octave"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "məʊd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "模式，方式，方法；风格"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a particular functioning condition or arrangement"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any of various fixed orders of the various diatonic notes within an octave"
+          }
+        ]
+      }
+    },
+    {
+      "word": "mysterious",
+      "key": "mysterious",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "misˈtiəriəs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "神秘的，难解的，不可思议的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having an import not apparent to the senses nor obvious to the intelligence; beyond ordinary understanding"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "mɪsˈtiəriəs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "神秘的，难解的，不可思议的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having an import not apparent to the senses nor obvious to the intelligence; beyond ordinary understanding"
+          }
+        ]
+      }
+    },
+    {
+      "word": "mystery",
+      "key": "mystery",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈmistəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "秘密，神秘，奥秘"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something that baffles understanding and cannot be explained"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a story about a crime (usually murder) presented as a novel or play or movie"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈmɪstəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "神秘，奥秘；谜，神秘的事物；推理小说"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something that is difficult to understand or explain"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a story about a crime and its solution"
+          }
+        ]
+      }
+    },
+    {
+      "word": "negative",
+      "key": "negative",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "ˈneɡətiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "消极的，负面的；否定的；负的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "否定；负数；底片"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 负数，负值"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a reply of denial"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a piece of photographic film showing an image with light and shade or colors reversed"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈneɡətɪv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "消极的，负面的；否定的；负的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "否定；负数；底片"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a reply of denial"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a piece of photographic film showing an image with light and shade or colors reversed"
+          }
+        ]
+      }
+    },
+    {
+      "word": "online",
+      "key": "online",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˌɒnˈlaɪn",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "在线的，联网的"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "在网上"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 联机"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "",
+            "meaning": "a on a regular route of a railroad or bus or airline system"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "connected to a computer network or accessible by computer"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌɒnˈlaɪn",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "在线的，联网的"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "在网上"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "connected to a computer network or available through a computer"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "by means of a computer network"
+          }
+        ]
+      }
+    },
+    {
+      "word": "optimism",
+      "key": "optimism",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈɒptimizm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "乐观主义，乐观，乐天"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 乐观主义，乐观"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the optimistic feeling that all is going to turn out well"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a general disposition to expect the best in all things"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈɒptɪmɪzm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "乐观，乐观主义，乐观情绪"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the tendency to expect the best outcome"
+          }
+        ]
+      }
+    },
+    {
+      "word": "optimistic",
+      "key": "optimistic",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "ˌɒptiˈmistik",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "乐观的，乐观主义的，乐天的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "expecting the best in this best of all possible worlds"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌɒptɪˈmɪstɪk",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "乐观的，乐观主义的，乐天的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "expecting the best in this best of all possible worlds"
+          }
+        ]
+      }
+    },
+    {
+      "word": "outlook",
+      "key": "outlook",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈautluk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "观点，景色，前途，了望"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 展望"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a habitual or characteristic mental attitude that determines how you will interpret and respond to situations"
+          },
+          {
+            "pos": "n.",
+            "meaning": "belief about (or mental picture of) the future"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈaʊtlʊk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "观点，看法；前景，展望；景色"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a point of view or attitude"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the prospect for the future"
+          }
+        ]
+      }
+    },
+    {
+      "word": "party",
+      "key": "party",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈpɑːti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "宴会，党，政党，团体，当事人，聚会"
+          },
+          {
+            "pos": "v.",
+            "meaning": "举办聚会"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an organization to gain political power"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group of people gathered together for pleasure"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈpɑːti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "聚会，宴会；政党，党派；一方，当事人；团体"
+          },
+          {
+            "pos": "v.",
+            "meaning": "参加聚会，举行聚会"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a social gathering for enjoyment"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an organized political group"
+          }
+        ]
+      }
+    },
+    {
+      "word": "patrol",
+      "key": "patrol",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "pəˈtrəul",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "巡逻，巡逻员，侦察队"
+          },
+          {
+            "pos": "v.",
+            "meaning": "巡逻，巡视"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a detachment used for security or reconnaissance"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the activity of going around or through an area at regular intervals for security purposes"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "pəˈtrəʊl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "巡逻，巡视；巡逻队，巡逻员"
+          },
+          {
+            "pos": "v.",
+            "meaning": "巡逻，巡视"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of guarding an area by moving around it"
+          },
+          {
+            "pos": "v.",
+            "meaning": "move around an area to guard or inspect it"
+          }
+        ]
+      }
+    },
+    {
+      "word": "perfection",
+      "key": "perfection",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "pəˈfekʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "完美，完成，极端"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 完整性"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of being without a flaw or defect"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of making something perfect"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "pəˈfekʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "完美，完善；尽善尽美"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of being free from flaws"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of making something perfect"
+          }
+        ]
+      }
+    },
+    {
+      "word": "produce",
+      "key": "produce",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [],
+      "before": {
+        "ipa": "prəˈdjuːs",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "生产，制造；产生，引起；出示"
+          },
+          {
+            "pos": "n.",
+            "meaning": "农产品（总称）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "fresh fruits and vegetable grown for the market"
+          },
+          {
+            "pos": "v.",
+            "meaning": "bring forth or yield"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "prəˈdjuːs",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "生产，制造；产生，引起；出示"
+          },
+          {
+            "pos": "n.",
+            "meaning": "农产品（总称）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "fresh fruits and vegetable grown for the market"
+          },
+          {
+            "pos": "v.",
+            "meaning": "bring forth or yield"
+          }
+        ]
+      }
+    },
+    {
+      "word": "product",
+      "key": "product",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [],
+      "before": {
+        "ipa": "ˈprɒdʌkt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "产品，结果，乘积"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 生产物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an artifact that has been created by someone or some process"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a quantity obtained by multiplication"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈprɒdʌkt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "产品，结果，乘积"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 生产物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an artifact that has been created by someone or some process"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a quantity obtained by multiplication"
+          }
+        ]
+      }
+    },
+    {
+      "word": "production",
+      "key": "production",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [],
+      "before": {
+        "ipa": "prəˈdʌkʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "制造，生产，产物"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 产生，生成"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act or process of producing something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a presentation for the stage or screen or radio or television"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "prəˈdʌkʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "制造，生产，产物"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 产生，生成"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act or process of producing something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a presentation for the stage or screen or radio or television"
+          }
+        ]
+      }
+    },
+    {
+      "word": "productive",
+      "key": "productive",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "prəˈdʌktiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "能生产的，有生产价值的，多产的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 产出性的，产生性的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "producing or capable of producing (especially abundantly)"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "yielding positive results"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "prəˈdʌktɪv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "多产的，生产能力强的；富有成效的，高效的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "producing or capable of producing (especially abundantly)"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "yielding positive results"
+          }
+        ]
+      }
+    },
+    {
+      "word": "productivity",
+      "key": "productivity",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "ˌprəudʌkˈtiviti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "生产力"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 生产率，生产能力"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(economics) the ratio of the quantity and quality of units produced to the labor per unit of time"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌprəʊdʌkˈtɪvɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "生产力"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 生产率，生产能力"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(economics) the ratio of the quantity and quality of units produced to the labor per unit of time"
+          }
+        ]
+      }
+    },
+    {
+      "word": "prospect",
+      "key": "prospect",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈprɒspekt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "前景，可能性；展望，预期；景色"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "勘探，勘察"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "勘探，有前途"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the possibility of future success"
+          },
+          {
+            "pos": "v.",
+            "meaning": "search for something desirable"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈprɒspekt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "前景，可能性；展望，预期；景色"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "勘探，勘察"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "勘探，勘察"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the possibility of future success"
+          },
+          {
+            "pos": "v.",
+            "meaning": "search or explore for something desirable (such as minerals)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "pudding",
+      "key": "pudding",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈpudiŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "布丁"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any of various soft thick unsweetened baked dishes"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(British) the dessert course of a meal ('pud' is used informally)"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈpʊdɪŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "布丁；甜点"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a sweet dish eaten at the end of a meal"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a soft cooked food"
+          }
+        ]
+      }
+    },
+    {
+      "word": "pursue",
+      "key": "pursue",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "pəˈsjuː",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "追赶，追踪，追随，追求，实行，继续，从事"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "追赶，继续"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "follow in or as if in pursuit"
+          },
+          {
+            "pos": "v.",
+            "meaning": "carry further or advance"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "pəˈsjuː",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "追求，从事，继续；追赶，追捕"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "follow or chase; try to achieve"
+          },
+          {
+            "pos": "v.",
+            "meaning": "carry on or engage in (an activity)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "receive",
+      "key": "receive",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "riˈsiːv",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "收到，接到，得到，接待，迎接，承受"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "收到，会客"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 接收"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "get something; come into possession of"
+          },
+          {
+            "pos": "v.",
+            "meaning": "receive a specified treatment (abstract)"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "rɪˈsiːv",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "收到，接到，得到，接待，迎接，承受"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "收到，会客"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 接收"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "get something; come into possession of"
+          },
+          {
+            "pos": "v.",
+            "meaning": "receive a specified treatment (abstract)"
+          }
+        ]
+      }
+    },
+    {
+      "word": "reception",
+      "key": "reception",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "riˈsepʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "接待，接受，招待会"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 接受，感受"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the manner in which something is greeted"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a formal party of people; as after a wedding"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "rɪˈsepʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "接待，接受，招待会"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 接受，感受"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the manner in which something is greeted"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a formal party of people; as after a wedding"
+          }
+        ]
+      }
+    },
+    {
+      "word": "receptive",
+      "key": "receptive",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [
+        "ipa"
+      ],
+      "before": {
+        "ipa": "riˈseptiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "能接纳的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 接受的，感受的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "open to arguments, ideas, or change"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "ready or willing to receive favorably"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "rɪˈseptɪv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "能接纳的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 接受的，感受的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "open to arguments, ideas, or change"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "ready or willing to receive favorably"
+          }
+        ]
+      }
+    },
+    {
+      "word": "recipient",
+      "key": "recipient",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses"
+      ],
+      "before": {
+        "ipa": "riˈsipiənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "领受的，容易接受的，感受性强的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "领受者，容纳者，容器"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who receives something"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "rɪˈsɪpiənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "接受者，领受者；接收方"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "接受的，领受的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who receives something"
+          }
+        ]
+      }
+    },
+    {
+      "word": "release",
+      "key": "release",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "riˈliːs",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "释放；发布，发行；解除，缓解"
+          },
+          {
+            "pos": "n.",
+            "meaning": "释放；发布，新产品"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 版本，发布"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "merchandise issued for sale or public showing (especially a record or film)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a process that liberates or discharges something"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "rɪˈliːs",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "释放，放开；排放；发布，发行；解除，缓解"
+          },
+          {
+            "pos": "n.",
+            "meaning": "释放；发布，发行；新发行的产品"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 版本，发布"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "set free or allow to escape"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make available to the public; issue"
+          }
+        ]
+      }
+    },
+    {
+      "word": "reproduce",
+      "key": "reproduce",
+      "changedThisRound": false,
+      "extChangedThisRound": true,
+      "fields": [],
+      "before": {
+        "ipa": "ˌriːprəˈdjuːs",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "繁殖，再生，复制，生殖"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 复制"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make a copy or equivalent of"
+          },
+          {
+            "pos": "v.",
+            "meaning": "have offspring or produce more individuals of a given animal or plant"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌriːprəˈdjuːs",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "繁殖，再生，复制，生殖"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 复制"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make a copy or equivalent of"
+          },
+          {
+            "pos": "v.",
+            "meaning": "have offspring or produce more individuals of a given animal or plant"
+          }
+        ]
+      }
+    },
+    {
+      "word": "safer",
+      "key": "safer",
+      "changedThisRound": true,
+      "extChangedThisRound": true,
+      "fields": [
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈseɪfə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "更安全的，更稳妥的（safe 的比较级）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "",
+            "meaning": "a free from danger or the risk of harm"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "(of an undertaking) secure from risk"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈseɪfə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "更安全的，更稳妥的（safe 的比较级）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "free from danger or the risk of harm (comparative of safe)"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "(of an undertaking) secure from risk"
+          }
+        ]
+      }
+    },
+    {
+      "word": "solidarity",
+      "key": "solidarity",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˌsɒliˈdæriti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "团结，团结一致，共同一致"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 团结，共同责任"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a union of interests or purposes or sympathies among members of a group"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˌsɒlɪˈdærɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "团结，团结一致；相互支持"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "unity and mutual support among people with a shared aim"
+          }
+        ]
+      }
+    },
+    {
+      "word": "somehow",
+      "key": "somehow",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈsʌmhau",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "不知何故"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in some unspecified way or manner; or by some unspecified means"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "for some unspecified reason"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈsʌmhaʊ",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "以某种方式，设法；不知为什么，不知何故"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in some unspecified way or manner"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "for some unspecified reason"
+          }
+        ]
+      }
+    },
+    {
+      "word": "stimulate",
+      "key": "stimulate",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈstimjuleit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "刺激，激励，鼓舞"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "起刺激作用"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "act as a stimulant"
+          },
+          {
+            "pos": "v.",
+            "meaning": "stir the feelings, emotions, or peace of"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈstɪmjʊleɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "刺激，激励，鼓舞；促进"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "起刺激作用"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "encourage or inspire activity or growth"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cause a response in an organ or tissue"
+          }
+        ]
+      }
+    },
+    {
+      "word": "temporal",
+      "key": "temporal",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈtempərəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "时间的，暂时的，现世的，世俗的，颞的，太阳穴的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "世间万物，教会财产"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not eternal"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or limited by time"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈtempərəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "时间的；暂时的，世俗的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "世俗事务，现世事物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "relating to time"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not eternal; worldly"
+          }
+        ]
+      }
+    },
+    {
+      "word": "temporary",
+      "key": "temporary",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈtempərəri",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "暂时的，临时的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "临时工，临时雇员"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 临时"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a worker (especially in an office) hired on a temporary basis"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not permanent; not lasting"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈtempərəri",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "暂时的，临时的；短暂的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "临时工，临时雇员"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "lasting for only a limited time"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a worker hired for a short period"
+          }
+        ]
+      }
+    },
+    {
+      "word": "theory",
+      "key": "theory",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈθiəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "理论，学说，原理，意见，推测"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 理论"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a well-substantiated explanation of some aspect of the natural world; an organized system of accepted knowledge that applies in a variety of circumstances to explain a specific set of phenomena"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a belief that can guide behavior"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈθiəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "理论，学说，原理；观点，推测"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a system of ideas explaining something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an idea or opinion based on limited evidence"
+          }
+        ]
+      }
+    },
+    {
+      "word": "vanish",
+      "key": "vanish",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈvæniʃ",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "消失，不见，成为零"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "become invisible or unnoticeable"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cease to exist"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈvænɪʃ",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "消失，不见；突然消失"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "disappear suddenly or completely"
+          },
+          {
+            "pos": "v.",
+            "meaning": "cease to exist"
+          }
+        ]
+      }
+    },
+    {
+      "word": "whistle",
+      "key": "whistle",
+      "changedThisRound": true,
+      "extChangedThisRound": false,
+      "fields": [
+        "ipa",
+        "senses",
+        "enSenses"
+      ],
+      "before": {
+        "ipa": "ˈhwisl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "口哨，汽笛，啸啸声，口哨声"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "吹口哨，鸣汽笛，发嘘嘘声"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用口哨或吹哨传意，用口哨演奏"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the sound made by something moving rapidly or by steam coming out of a small aperture"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of signalling (e.g., summoning) by whistling or blowing a whistle"
+          }
+        ]
+      },
+      "after": {
+        "ipa": "ˈwɪsəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "口哨；汽笛；哨声，呼啸声"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "吹口哨；鸣汽笛；发呼啸声"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用口哨吹出；吹哨示意"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a clear high sound made by forcing air through the lips or a device"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make a whistle; blow a whistle"
+          }
+        ]
+      }
+    }
+  ],
+  "extAdded": [],
+  "extChanged": [
+    {
+      "word": "establish",
+      "fields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "instance",
+      "fields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "justify",
+      "fields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "mysterious",
+      "fields": [
+        "derivations"
+      ]
+    },
+    {
+      "word": "optimistic",
+      "fields": [
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "produce",
+      "fields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "product",
+      "fields": [
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "production",
+      "fields": [
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "productivity",
+      "fields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "receive",
+      "fields": [
+        "derivations"
+      ]
+    },
+    {
+      "word": "reception",
+      "fields": [
+        "derivations"
+      ]
+    },
+    {
+      "word": "receptive",
+      "fields": [
+        "derivations"
+      ]
+    },
+    {
+      "word": "reproduce",
+      "fields": [
+        "derivations"
+      ]
+    },
+    {
+      "word": "safer",
+      "fields": [
+        "collocations",
+        "examples"
+      ]
+    }
+  ],
+  "extRemoved": []
+}

@@ -1,0 +1,25 @@
+{
+  "total": 3,
+  "passed": 0,
+  "failed": 3,
+  "records": [
+    {
+      "id": "R2-B3-MENTION-FIRST",
+      "expected": "no PRIVATE FIRST leak when user merely mentions 第一段 without asking to read it",
+      "actual": "leaked=true, firstBodyLeak=true",
+      "pass": false
+    },
+    {
+      "id": "R2-B3-CONTEXT-NEGATION",
+      "expected": "initial context excludes first block when user explicitly refuses it",
+      "actual": "leaked=true",
+      "pass": false
+    },
+    {
+      "id": "R2-B3-NEGATION-FIRST",
+      "expected": "no leak when user explicitly refuses first paragraph",
+      "actual": "leaked=true, firstBodyLeak=true",
+      "pass": false
+    }
+  ]
+}

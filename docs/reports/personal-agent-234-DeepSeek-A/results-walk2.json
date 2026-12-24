@@ -1,0 +1,209 @@
+[
+  {
+    "id": "W2",
+    "title": "备考伴学：统计、入库题组、临时题、考点改稿与版本、多课程消歧（1280×800，模拟模型）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "备考页与问答面板打开",
+        "pass": true,
+        "detail": "#/exam/1c27daf2-6e15-4c1b-ba19-1aa7b7634647"
+      },
+      {
+        "name": "1280×800 下备考页无整页横向溢出",
+        "pass": true,
+        "detail": "{\"sw\":1280,\"iw\":1280}"
+      },
+      {
+        "name": "错题概览动作显示真实统计结果标签",
+        "pass": true,
+        "detail": "分析 已查备考概览（2 道错题）"
+      },
+      {
+        "name": "回答依据真实错题数量（2 道）而非编造",
+        "pass": true,
+        "detail": "根据你范围里的真实数据：未掌握错题 2 道，分布在 第 3 讲 极限（合成）（2 题）。目前没有诊断薄弱点记录。建议先逐题重做这些错题，再补对应知识点。"
+      },
+      {
+        "name": "统计查询只走本轮对话循环（无额外分类请求）",
+        "pass": true,
+        "detail": "[\"agent\",\"agent\"]"
+      },
+      {
+        "name": "出题入库过程中显示真实学习动作与进度（正在出题）",
+        "pass": true,
+        "detail": " 备考「高数期末（合成）」，考点、错题、范围都可以问我。 带我做第一题 这页考什么 先讲讲考点 帮我分析一下我的错题和薄弱点。 撤回修改 根据你范围里的真实数据：未掌握错题 2 道，分布在 第 3 讲 极限（合成）（2 题）。目前没有诊断薄弱点记录。建议先逐题重做这些错题，再补对"
+      },
+      {
+        "name": "题目成功入库后展示可打开的题组结果卡并标明已入库",
+        "pass": true,
+        "detail": "题组 已入库 2 道「极限证明」题 已存入题库 开始练习"
+      },
+      {
+        "name": "真实题库新增 2 道题且符合证明题要求",
+        "pass": true,
+        "detail": "{\"before\":3,\"after\":5,\"prompts\":[\"极限证明题 2：证明数列极限的唯一性（第 2 题）。\",\"极限证明题 1：证明数列极限的唯一性（第 1 题）。\"]}"
+      },
+      {
+        "name": "消息持久化的题组 ID 与题库真实记录一致",
+        "pass": true,
+        "detail": "{\"kind\":\"practice\",\"planId\":\"1c27daf2-6e15-4c1b-ba19-1aa7b7634647\",\"questionIds\":[\"fdcfdee3-5a61-4cb2-9eb8-62842cf294ca\",\"a30486a1-7df3-4de6-969d-fa410b4c6ffa\"],\"label\":\"已入库 2 道「极限证明」题\"}"
+      },
+      {
+        "name": "工具调用只生成一次真实题目（无重复生成）",
+        "pass": true,
+        "detail": "question-generation=1 all=[\"agent\",\"question-generation\",\"agent\"]"
+      },
+      {
+        "name": "按返回的 questionIds 打开本次题组（2 道，逐题）",
+        "pass": true,
+        "detail": "本次题组 · 已入库 2 道「极限证明」题 返回对话 只练这次给出的题目（已存入题库），不会开始整套模考、不会重新出题，也不会自动交卷。先作答再显示解析。 第 1 / 2 题 简答 难度 3 本次题组 极限证明题 1：证明数列极限的唯一性（第 1 题）。 提交"
+      },
+      {
+        "name": "题组不含未选中的旧题，也未静默启动诊断/模考",
+        "pass": true,
+        "detail": "{\"diagBefore\":0,\"diagAfter\":0,\"examsBefore\":0,\"examsAfter\":0}"
+      },
+      {
+        "name": "作答前不显示解析",
+        "pass": true,
+        "detail": "「极限证明」题 返回对话  只练这次给出的题目（已存入题库），不会开始整套模考、不会重新出题，也不会自动交卷。先作答再显示解析。  第 1 / 2 题 简答 难度 3 本次题组  极限证明题 1：证明数列极限的唯一性（第 1 题）。  提交"
+      },
+      {
+        "name": "先作答再显示解析（含数学公式）",
+        "pass": true,
+        "detail": "{\"text\":\"解析\\n\\n由 \\n|\\n𝑎\\n−\\n𝑏\\n|\\n≤\\n|\\n𝑎\\n−\\n𝑥\\n𝑛\\n|\\n+\\n|\\n𝑥\\n𝑛\\n−\\n𝑏\\n|\\n，令 \\n𝑛\\n→\\n∞\\n 得 \\n|\\n𝑎\\n−\\n𝑏\\n|\\n=\\n0\\n，所以 \\n𝑎\\n=\\n𝑏\\n。\",\"hasMath\":true}"
+      },
+      {
+        "name": "逐题推进到第 2 题",
+        "pass": true,
+        "detail": "本次题组 · 已入库 2 道「极限证明」题 返回对话 只练这次给出的题目（已存入题库），不会开始整套模考、不会重新出题，也不会自动交卷。先作答再显示解析。 第 2 / 2 题 简答 难度 3 本次题组 极限证明题 2：证明数列极限的唯一性（"
+      },
+      {
+        "name": "整组练完展示实际题数与答对数",
+        "pass": true,
+        "detail": "本次题组 · 已入库 2 道「极限证明」题 返回对话 只练这次给出的题目（已存入题库），不会开始整套模考、不会重新出题，也不会自动交卷。先作答再显示解析。 这一组练完了 答对 0 / 2。 再练一遍 返回对话"
+      },
+      {
+        "name": "练习后仍无诊断/模考记录",
+        "pass": true,
+        "detail": "no diagnostic/mock rows"
+      },
+      {
+        "name": "可从题组返回对话并保留结果卡",
+        "pass": true,
+        "detail": "set closed, companion kept"
+      },
+      {
+        "name": "临时出题只在对话中展示，不生成入库题组卡",
+        "pass": true,
+        "detail": "practiceCards=1"
+      },
+      {
+        "name": "临时出题未写入题库",
+        "pass": true,
+        "detail": "count=5"
+      },
+      {
+        "name": "初始有两版旧考点，最新版显示第二次梳理标记",
+        "pass": true,
+        "detail": "sheets=2 hasMarker=true"
+      },
+      {
+        "name": "版本选择器可打开指定历史版本（第 1 版）",
+        "pass": true,
+        "detail": "高数期末 · 考点梳理 旧版一：第一次梳理 极限的定义  数列极限的定义与差商极限。"
+      },
+      {
+        "name": "自然改稿生成新版第 3 版并同步展示",
+        "pass": true,
+        "detail": "sheets=3"
+      },
+      {
+        "name": "原版第 1/2 版内容保持不变",
+        "pass": true,
+        "detail": "old versions intact"
+      },
+      {
+        "name": "改稿使用当前选中的旧版作为底稿（第一次梳理）",
+        "pass": true,
+        "detail": "[{\"at\":\"2026-12-21T09:33:59.820Z\",\"category\":\"outline-generation\",\"model\":\"fake-model\",\"messageCount\":2,\"hasBaseV1\":true,\"hasBaseV2\":false,\"hasDefaultBase\":false,\"hasRevisionDemand\":false,\"isRevision\":true,\"hasMathBMarker\":false,\"hasCalcMarker\":true,\"hasHostWriteSuccess\":false,\"hasHostFailure\":false,\"hasPlanSuccess\":false,\"hasPlanUpdateSuccess\":false,\"hasPlanCancelSuccess\":false,\"hasCoachSuccess\":false,\"hasNotesSearchSuccess\":false,\"hasWebSuccess\":false,\"hasWebPreview\":false,\"hasWebInjection\":false,\"hasSecretQuery\":false}]"
+      },
+      {
+        "name": "旧 examSheetId 与新结果去重为一张卡",
+        "pass": true,
+        "detail": "考点梳理 考点梳理 查看这版考点梳理"
+      },
+      {
+        "name": "新版自动打开并显示",
+        "pass": true,
+        "detail": "new sheet open"
+      },
+      {
+        "name": "新版生成后仍可切回历史版本查看",
+        "pass": true,
+        "detail": "高数期末 · 考点梳理 旧版一：第一次梳理 极限的定义  数列极限的定义与差商极限。"
+      },
+      {
+        "name": "指定历史版本可打印 / 存为 PDF",
+        "pass": true,
+        "detail": "printCalls=1"
+      },
+      {
+        "name": "普通讨论（先别动）不触发刷新或新增版本",
+        "pass": true,
+        "detail": "sheets=3"
+      },
+      {
+        "name": "多课程考试在伴学上下文展示全部课程名与归属确认提示",
+        "pass": true,
+        "detail": "AI 会参考：考试涉及：高等数学（合成）、数学分析（合成）；范围内的笔记、板书、转写与参考资料。保存笔记或闪卡时会先确认归属；考点梳理默认只保存在本次备考"
+      },
+      {
+        "name": "多课程保存目标不明确时先询问且点名两门课程",
+        "pass": true,
+        "detail": "这场考试涵盖多门课程，目标课程还不明确，我没有写入笔记。请告诉我保存到「高等数学（合成）」还是「数学分析（合成）」？ 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。"
+      },
+      {
+        "name": "没有默认写入第一门课程",
+        "pass": true,
+        "detail": "notes before=0 after=0"
+      },
+      {
+        "name": "宿主澄清状态清楚显示为「需要确认」并保留清洗后的原因",
+        "pass": true,
+        "detail": "笔记 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。 需要确认"
+      },
+      {
+        "name": "未出现全局权限弹窗或成功结果卡",
+        "pass": true,
+        "detail": "no dialog or success card"
+      },
+      {
+        "name": "澄清后保留原问题且不残留运行中进度",
+        "pass": true,
+        "detail": "question kept, no running row"
+      },
+      {
+        "name": "页面运行无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      }
+    ],
+    "shots": [
+      "W2-01-overview-progress.png",
+      "W2-02-question-progress.png",
+      "W2-03-question-set.png",
+      "W2-04-question-feedback.png",
+      "W2-05-temp-question.png",
+      "W2-06-outline-new-version.png",
+      "W2-07-outline-discussion.png",
+      "W2-08-multicourse-context.png",
+      "W2-09-multicourse-clarify.png"
+    ],
+    "notes": [
+      "CSS 视口=1280×800 dpr=1",
+      "页面运行异常=无"
+    ]
+  }
+]

@@ -1,0 +1,579 @@
+===== BLIND60 =====
+
+### closer [revised] ipa=ˈkləʊzə ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:更近的；更仔细的（close 的比较级） | adv.:更近地 | n.:关闭者，闭合器
+EN: adj.:nearer in distance or time (comparative of close) | adj.:more careful or attentive (comparative of close)
+COL: take a closer look(adj.)=更仔细地看一看 ; move closer to a goal(adv.)=离目标更近一步
+ANOM: null
+
+### convert [revised] ipa=kənˈvɜːt ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:转换，转化；兑换；改变（信仰） | vi.:转变，改变信仰 | n.:皈依者，改变信仰者
+EN: v.:change from one form, system, or belief to another | v.:exchange money into another currency
+COL: convert waste into energy(v.)=将废物转化为能源 ; convert currency(v.)=兑换货币
+ANOM: null
+
+### chronic [revised] ipa=ˈkrɒnɪk ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:慢性的；长期的，积习难改的 | n.:慢性病患者
+EN: adj.:being long-lasting and recurrent or characterized by long suffering | adj.:of long duration
+COL: chronic disease / pain(adj.)=慢性病 / 慢性疼痛 ; chronic shortage of staff(adj.)=长期人手不足
+ANOM: null
+
+### glimpse [revised] ipa=ɡlɪmps ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:一瞥，一闪 | vi.:投以一瞥，闪烁不定 | vt.:瞥见
+EN: n.:a brief or incomplete view | n.:a vague indication
+COL: catch a brief glimpse of(n.)=匆匆瞥见一眼 ; offer a glimpse into(n.)=让人得以一窥……
+ANOM: null
+
+### literacy [revised] ipa=ˈlɪtərəsi ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:读写能力，识字，精通文学
+EN: n.:the ability to read and write
+COL: digital / financial literacy(n.)=数字素养 / 金融素养 ; adult literacy rate(n.)=成人识字率
+ANOM: null
+
+### occupy [revised] ipa=ˈɒkjʊpaɪ ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:占据，占用；占领；使忙于，使从事；担任（职位）
+EN: v.:live (in a certain place) | v.:occupy the whole of
+COL: occupy a central position(v.)=占据核心位置 ; keep students occupied(v.)=让学生忙起来 / 保持专注
+ANOM: null
+
+### easier [revised] ipa=ˈiːziə ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:更容易的，更简单的（easy 的比较级） | adv.:更容易地
+EN: adj.:posing no difficulty; requiring little effort | adj.:not hurried or forced
+COL: easier said than done(adj.)=说起来容易做起来难 ; make life much easier(adj.)=让生活轻松得多
+ANOM: null
+
+### layout [revised] ipa=ˈleɪaʊt ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:布局，陈列，规划图，页面布局，版面编排 | ∅:[计] 页面布局，版面
+EN: n.:a plan or design of something that is laid out | n.:the act of laying out (as by making plans for something)
+COL: page / keyboard layout(n.)=页面布局 / 键盘布局 ; clean, intuitive layout(n.)=简洁直观的排版布局
+ANOM: null
+
+### faster [revised] ipa=ˈfɑːstə ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:更快的 | adv.:更快地
+EN: adj.:acting or moving or capable of acting or moving quickly | adj.:(used of timepieces) indicating a time ahead of or later than the correct time
+COL: faster internet speed(adj.)=更快的网速 ; adapt faster to change(adv.)=更快适应变化
+ANOM: null
+
+### vegetarian [revised] ipa=ˌvedʒɪˈtɛəriən ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:素食者，食草动物 | adj.:素食的
+EN: n.:eater of fruits and grains and nuts; someone who eats no meat or fish or (often) any animal products
+COL: strict vegetarian diet(adj.)=纯素食饮食 ; vegetarian restaurant(adj.)=素食餐厅
+ANOM: null
+
+### collaboration [revised] ipa=kəˌlæbəˈreɪʃən ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:合作，勾结 | ∅:[法] 通敌卖国者，奸细
+EN: n.:act of working jointly | n.:act of cooperating traitorously with an enemy that is occupying your country
+COL: in collaboration with(n.)=与……合作 ; cross-disciplinary collaboration(n.)=跨学科合作
+ANOM: null
+
+### intangible [revised] ipa=ɪnˈtændʒəbl ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:无形的，难以捉摸的；难以明了的 | n.:无形资产
+EN: adj.:not physical or able to be touched | n.:an asset without physical form
+COL: intangible cultural heritage(adj.)=非物质文化遗产 ; intangible benefits(adj.)=无形收益
+ANOM: null
+
+### devise [revised] ipa=dɪˈvaɪz ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:设计，发明，图谋，遗赠给 | n.:遗赠
+EN: n.:a will disposing of real property | n.:(law) a gift of real property by will
+COL: devise a strategy / plan(v.)=设计策略 / 制定计划 ; devise a clever method(v.)=想出巧妙的方法
+ANOM: null
+
+### grant [revised] ipa=ɡrænt ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:授予，给予；准许，承认 | n.:拨款，补助金，助学金
+EN: n.:any monetary aid | n.:the act of providing a subsidy
+COL: research grant(n.)=科研资助金 / 拨款 ; take something for granted(n./v.)=认为……理所当然
+ANOM: null
+
+### greenhouse [revised] ipa=ˈɡriːnhaʊs ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:温室
+EN: n.:a building with glass walls and roof; for the cultivation and exhibition of plants under controlled conditions | adj.:of or relating to or caused by the greenhouse effect
+COL: greenhouse gas emissions(n.)=温室气体排放 ; greenhouse effect(n.)=温室效应
+ANOM: null
+
+### negative [revised] ipa=ˈneɡətɪv ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:消极的，负面的；否定的；负的 | n.:否定；负数；底片
+EN: n.:a reply of denial | n.:a piece of photographic film showing an image with light and shade or colors reversed
+COL: negative impact / feedback(adj.)=负面影响 / 负面反馈 ; test negative for(adj.)=检测呈阴性
+ANOM: null
+
+### identify [revised] ipa=aɪˈdentɪfaɪ ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:识别，认出；确定，发现；把……等同于 | vi.:认同，产生共鸣
+EN: v.:recognize as being; establish the identity of someone or something | v.:consider (oneself) as similar to somebody else
+COL: identify root causes(v.)=找出根本原因 ; identify with a character(v.)=对角色产生共鸣
+ANOM: null
+
+### crawl [revised] ipa=krɔːl ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:爬行，匍匐而行，养鱼池 | v.:爬行
+EN: n.:a very slow movement | n.:a swimming stroke; arms are moved alternately overhead accompanied by a flutter kick
+COL: crawl out of bed(v.)=慢吞吞爬下床 ; traffic slowed to a crawl(n.)=交通缓慢爬行
+ANOM: null
+
+### selective [revised] ipa=sɪˈlektɪv ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:选择的，选择性的
+EN: adj.:tending to select; characterized by careful choice | adj.:characterized by very careful or fastidious selection
+COL: selective memory / university(adj.)=选择性记忆 / 择优录取名校 ; be selective about sources(adj.)=审慎筛选信息来源
+ANOM: null
+
+### evolve [revised] ipa=ɪˈvɒlv ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vi.:演变，逐渐发展；进化 | vt.:使发展，使进化
+EN: v.:work out | v.:undergo development or evolution
+COL: evolve over time(v.)=随时间演变 ; evolve into a complex system(v.)=演变成复杂系统
+ANOM: null
+
+### greenberg [revised] ipa=ˈɡriːnbɜːɡ ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:格林伯格（英语姓氏）
+EN: n.:United States linguist who studied the historical relations among 5,000 languages (1916-2001)
+COL: 
+ANOM: null
+
+### interior [revised] ipa=ɪnˈtiəriə ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:内部，内政 | adj.:内部的，心灵的，内地的，内政的
+EN: adj.:situated within or suitable for inside a building | adj.:inside and toward a center
+COL: interior design(n./adj.)=室内设计 ; explore the interior of(n.)=探索……的内部
+ANOM: null
+
+### investigate [revised] ipa=ɪnˈvestɪɡeɪt ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: v.:调查，审查
+EN: v.:investigate scientifically | v.:conduct an inquiry or investigation of
+COL: investigate the cause of(v.)=调查……的原因 ; thoroughly investigate(v.)=彻底调查
+ANOM: null
+
+### margin [revised] ipa=ˈmɑːdʒɪn ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:页边的空白，边缘，界限，余裕，差数，差额，保证金；页边距 | vt.:加边于，加旁注于
+EN: n.:the boundary line or the area immediately inside the boundary | n.:an amount beyond the minimum necessary
+COL: profit margin(n.)=利润率 ; margin of error(n.)=误差范围
+ANOM: null
+
+### counterpart [revised] ipa=ˈkaʊntəpɑːt ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:副本，复本，配对物，相应物 | ∅:[经] 副本，正副二份中之一
+EN: n.:a person or thing having the same function or characteristics as another | n.:a duplicate copy
+COL: foreign counterparts(n.)=外方同行 / 对应官员 ; digital counterpart(n.)=数字对应物
+ANOM: null
+
+### entrepreneur [revised] ipa=ˌɒntrəprəˈnɜː ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:企业家，主办人 | ∅:[经] 承包商，企业家
+EN: n.:someone who organizes a business venture and assumes the risk for it
+COL: tech entrepreneur(n.)=科技创业者 ; ambitious young entrepreneurs(n.)=有抱负的年轻企业家
+ANOM: null
+
+### assure [revised] ipa=əˈʃuə ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:向……保证，使确信；确保，保障
+EN: v.:inform positively and with certainty and confidence | v.:assure somebody of the truth of something with the intention of giving the listener confidence
+COL: assure someone of success(v.)=向某人保证会成功 ; rest assured(v.)=请放心
+ANOM: null
+
+### priority [revised] ipa=praɪˈɒrɪti ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:优先权，优先；优先考虑的事；优先级
+EN: n.:the state or quality of being regarded as more important than others; precedence | n.:something regarded as more important than other things and dealt with first
+COL: top / highest priority(n.)=头等大事，最高优先级 ; give priority to safety(n.)=把安全放在首位
+ANOM: null
+
+### critical [revised] ipa=ˈkrɪtɪkəl ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:至关重要的，关键的；批评的，挑剔的；危急的，临界的；危急的，危象的
+EN: adj.:marked by a tendency to find and call attention to errors and flaws | adj.:at or of a point at which a property or phenomenon suffers an abrupt change especially having enough mass to sustain a chain reaction
+COL: critical thinking(adj.)=批判性思维 ; play a critical role(adj.)=起着至关重要的作用
+ANOM: null
+
+### capacity [revised] ipa=kəˈpæsɪti ledger=reviewed conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:容量，能力，才能，资格
+EN: n.:capability to perform or produce | n.:the amount that can be contained
+COL: seating / storage capacity(n.)=座位容量 / 存储容量 ; in an official capacity(n.)=以官方身份
+ANOM: null
+
+### fund [retained] ipa=fʌnd ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:基金，资金，存款，财源，贮藏 | vt.:提供资金，积累
+EN: n.:a reserve of money set aside for some purpose | v.:convert (short-term floating debt) into long-term debt that bears fixed interest and is represented by bonds
+COL: raise funds for research(n.)=为科研筹集资金 ; publicly funded program(adj.)=由公共财政资助的项目
+ANOM: null
+
+### hence [retained] ipa=hens ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: adv.:因此，从此
+EN: adv.:from this place | adv.:from this time
+COL: hence the growing concern(adv.)=因此引发日益增长的担忧 ; five years hence(adv.)=五年之后
+ANOM: null
+
+### contest [retained] ipa=ˈkɒntest ledger=reviewed conclusion=本轮复核保留
+ZH: n.:竞赛，争论 | vt.:竞争，争取，争辩 | vi.:竞争
+EN: n.:an occasion on which a winner is selected from among two or more contestants | n.:a struggle between rivals
+COL: speech / design contest(n.)=演讲 / 设计比赛 ; contest a decision(v.)=对某项裁决提出异议
+ANOM: null
+
+### advancement [retained] ipa=ədˈvɑːnsmənt ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:前进，进步，提升 | ∅:[医] 徙前术
+EN: n.:gradual improvement or growth or development
+COL: technological advancement(n.)=技术进步 ; career advancement(n.)=职业晋升
+ANOM: null
+
+### john [retained] ipa=dʒɔn ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:盥洗室，厕所，嫖客
+EN: n.:youngest son of Henry II; King of England from 1199 to 1216; succeeded to the throne on the death of his brother Richard I; lost his French possessions; in 1215 John was compelled by the barons to sign the Magna Carta (1167-1216) | n.:(New Testament) disciple of Jesus; traditionally said to be the author of the 4th Gospel and three epistles and the book of Revelation
+COL: 
+ANOM: null
+
+### lobby [retained] ipa=ˈlɒbi ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:大厅，休息室，游说议员者 | vi.:游说议员，游说 | vt.:游说
+EN: n.:the people who support some common cause or business or principle or sectional interest | n.:a group of people who try actively to influence legislation
+COL: hotel lobby(n.)=酒店大堂 ; lobby lawmakers for reform(v.)=游说议员推动改革
+ANOM: null
+
+### consumer [retained] ipa=kənˈsjuːmə ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:消费者 | ∅:[经] 消费者，用户
+EN: n.:a person who uses goods or services
+COL: consumer rights / demand(n.)=消费者权益 / 消费需求 ; consumer electronics(n.)=消费电子产品
+ANOM: null
+
+### rational [retained] ipa=ˈræʃənl ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: adj.:理性的，合理的 | n.:有理数
+EN: adj.:consistent with or based on or using reason | adj.:capable of being expressed as a quotient of integers
+COL: rational decision / choice(adj.)=理性决策 / 理性选择 ; rational explanation(adj.)=合理解释
+ANOM: null
+
+### andrew [retained] ipa=ˈændruː ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:安德鲁（男子名）
+EN: n.:(New Testament) disciple of Jesus; brother of Peter; patron saint of Scotland
+COL: 
+ANOM: null
+
+### pursuit [retained] ipa=pəˈsjuːt ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:追踪，追求，追赶，娱乐，职业 | ∅:[法] 追捕，追求
+EN: n.:the act of pursuing in an effort to overtake or capture | n.:a search for an alternative that meets cognitive criteria
+COL: in pursuit of excellence(n.)=追求卓越 ; leisure pursuits(n.)=业余爱好与消遣
+ANOM: null
+
+### offend [retained] ipa=əˈfend ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: v.:犯罪，冒犯，违反，进攻
+EN: v.:cause to feel resentment or indignation | v.:act in disregard of laws, rules, contracts, or promises
+COL: offend local customs(v.)=冒犯当地习俗 ; be easily offended(adj.)=容易被冒犯，玻璃心
+ANOM: null
+
+### cease [retained] ipa=siːs ledger=reviewed conclusion=本轮复核保留
+ZH: n.:停止 | v.:停止，终了
+EN: v.:come to an end or bring to an end; stop | n.:end or cessation, especially in the phrase without cease
+COL: cease to exist / operate(v.)=不复存在 / 停止运作 ; never cease to amaze(v.)=总是令人惊叹
+ANOM: null
+
+### melt [retained] ipa=melt ledger=reviewed conclusion=本轮复核保留
+ZH: n.:熔化，熔化物，溶解 | v.:(使)熔化，(使)溶解，(使)消散，(使)变软
+EN: v.:reduce or cause to be reduced from a solid to a liquid state, usually by heating | v.:lose its distinct outline or shape; blend gradually
+COL: glaciers melt rapidly(v.)=冰川迅速融化 ; melt into the crowd(v.)=融入人群消失
+ANOM: null
+
+### evil [retained] ipa=ˈiːvl ledger=reviewed conclusion=本轮复核保留
+ZH: n.:邪恶，不幸，罪恶 | adj.:邪恶的，不幸的，有害的，讨厌的
+EN: n.:morally objectionable behavior | n.:that which causes harm or destruction or misfortune; the good is oft interred with their bones- Shakespeare
+COL: a necessary evil(n.)=必要的恶（无奈之举） ; good versus evil(n./adj.)=善与恶的较量
+ANOM: null
+
+### gradual [retained] ipa=ˈɡrædʒuəl ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: adj.:逐渐的，渐增的 | n.:弥撒升阶圣歌
+EN: n.:(Roman Catholic Church) an antiphon (usually from the Book of Psalms) immediately after the epistle at Mass | adj.:proceeding in small stages
+COL: gradual decline / recovery(adj.)=逐渐下降 / 逐步复苏 ; gradual shift in attitude(adj.)=态度的逐步转变
+ANOM: null
+
+### calorie [retained] ipa=ˈkæləri ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:卡路里（热量单位）
+EN: n.:a unit of heat equal to the amount of heat required to raise the temperature of one kilogram of water by one degree at one atmosphere pressure; used by nutritionists to characterize the energy-producing potential in food | n.:unit of heat defined as the quantity of heat required to raise the temperature of 1 gram of water by 1 degree centigrade at atmospheric pressure
+COL: burn calories(n.)=消耗卡路里 ; low-calorie diet(n.)=低热量饮食
+ANOM: null
+
+### humble [retained] ipa=ˈhʌmbl ledger=reviewed conclusion=本轮复核保留
+ZH: adj.:低下的，谦逊的，粗陋的 | vt.:使...卑下，降低...地位，贬抑
+EN: v.:cause to be unpretentious | adj.:low or inferior in station or quality
+COL: humble background / beginnings(adj.)=寒微出身 / 起步微末 ; in my humble opinion(adj.)=恕我愚见
+ANOM: null
+
+### passion [retained] ipa=ˈpæʃən ledger=reviewed conclusion=本轮复核保留
+ZH: n.:激情，酷爱，热爱，强烈感情，耶稣受难(故事)
+EN: n.:a strong feeling or emotion | n.:a feeling of strong sexual desire
+COL: share a passion for reading(n.)=共同热爱阅读 ; speak with passion(n.)=充满激情地发言
+ANOM: null
+
+### consent [retained] ipa=kənˈsent ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:同意，许可 | vi.:同意，赞同
+EN: n.:permission to do something
+COL: informed consent(n.)=知情同意 ; by mutual consent(n.)=经双方同意
+ANOM: null
+
+### metaphor [retained] ipa=ˈmetəfə ledger=pending conclusion=待逐词语义核实（结构通过，保留原词典）
+ZH: n.:隐喻
+EN: n.:a figure of speech in which an expression is used to refer to something that it does not literally denote in order to suggest a similarity
+COL: extended metaphor(n.)=延伸隐喻 ; a vivid metaphor for life(n.)=对人生的生动比喻
+ANOM: null
+
+### logic [risk] ipa=ˈlɒdʒɪk ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:逻辑，逻辑学，推理的方法，推理，逻辑性 | ∅:[计] 逻辑
+EN: n.:the branch of philosophy that analyzes inference | n.:reasoned and reasonable judgment
+COL: sound / flawed logic(n.)=严密逻辑 / 漏洞百出的逻辑 ; follow the logic of(n.)=理顺……的逻辑
+ANOM: null
+
+### enable [risk] ipa=ɪˈneɪbl ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: vt.:使能够 | ∅:[计] 允许，使能，打开
+EN: v.:render capable or able for some task
+COL: enable someone to learn faster(v.)=使某人能够学得更快 ; technology enables remote work(v.)=技术使远程办公成为可能
+ANOM: null
+
+### episode [risk] ipa=ˈepɪsəʊd ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:插曲，插话，有趣的事件，一段情节 | ∅:[医] 插话，插曲，发作
+EN: n.:a happening that is distinctive in a series of related events | n.:a brief section of a literary or dramatic work that forms part of a connected series
+COL: podcast / TV episode(n.)=播客一集 / 电视剧一集 ; a painful episode in history(n.)=历史上一段痛苦的插曲
+ANOM: null
+
+### manufacturer [risk] ipa=ˌmænjʊˈfæktʃərə ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:制造业者，厂商 | ∅:[经] 制造人，制造商，制造厂
+EN: n.:a business engaged in manufacturing some product | n.:someone who manufactures something
+COL: leading chip manufacturer(n.)=领先芯片制造商 ; manufacturer’s warranty(n.)=原厂保修
+ANOM: null
+
+### correlation [risk] ipa=ˌkɒrəˈleɪʃən ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:相互关系，相关，关联 | ∅:[医] 相关，联系
+EN: n.:a reciprocal relation between two or more things | n.:a statistical relation between two or more variables such that systematic changes in the value of one variable are accompanied by systematic changes in the other
+COL: strong positive correlation(n.)=强正相关 ; correlation does not imply causation(n.)=相关不等于因果
+ANOM: null
+
+### excessive [risk] ipa=ɪkˈsesɪv ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:过度的，过多的，极端的 | ∅:[法] 过度的，过分的，额外的
+EN: adj.:beyond normal limits | adj.:unrestrained, especially with regard to feelings
+COL: excessive screen time / heat(adj.)=过长屏幕时间 / 酷热 ; excessive consumption(adj.)=过度消费
+ANOM: null
+
+### heritage [risk] ipa=ˈherɪtɪdʒ ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:遗产，祖先遗留物，继承物 | ∅:[医] 遗传性
+EN: n.:practices that are handed down from the past by tradition
+COL: cultural / world heritage(n.)=文化遗产 / 世界遗产 ; preserve intangible heritage(n.)=保护非物质文化遗产
+ANOM: null
+
+### recognition [risk] ipa=ˌrekəɡˈnɪʃən ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:赞誉，认得，识别，承认，认可，认识 | ∅:[电] 认识
+EN: n.:the state or quality of being recognized or acknowledged | n.:the process of recognizing something or someone by remembering
+COL: facial / speech recognition(n.)=人脸识别 / 语音识别 ; win international recognition(n.)=赢得国际认可
+ANOM: null
+
+### audio [risk] ipa=ˈɔːdiəʊ ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: adj.:音频的，声音的 | ∅:[电] 声频
+EN: n.:the audible part of a transmitted signal | n.:an audible acoustic wave frequency
+COL: audio recording / equipment(n./adj.)=录音 / 音频设备 ; audio-visual materials(adj.)=视听资料
+ANOM: null
+
+### productivity [risk] ipa=ˌprəʊdʌkˈtɪvɪti ledger=pending conclusion=既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）
+ZH: n.:生产力 | ∅:[经] 生产率，生产能力
+EN: n.:(economics) the ratio of the quantity and quality of units produced to the labor per unit of time
+COL: boost labor productivity(n.)=提高劳动生产率 ; productivity tools(n.)=效率工具
+ANOM: null
+
+===== J05 =====
+
+### become [cet4-syllabus] ipa=bɪˈkʌm ledger= conclusion=
+ZH: vi.:变成，变得 | vt.:适合
+EN: v.:enter or assume a certain state or condition | v.:undergo a change or development
+COL: 
+ANOM: null
+
+### highway [cet4-syllabus] ipa=ˈhaɪweɪ ledger= conclusion=
+ZH: n.:公路，大道，捷径 | ∅:[法] 公路，大路
+EN: n.:a major road for any form of motor transport
+COL: 
+ANOM: null
+
+### sour [cet4-syllabus] ipa=ˈsaʊə ledger= conclusion=
+ZH: adj.:酸的，酸臭的，发酵的，愠怒的，讨厌的，拙劣的，不健全的 | vi.:变酸，发酵，厌烦，变坏 | vt.:使变酸，使失望 | n.:酸味，酸饮料
+EN: n.:a cocktail made of a liquor (especially whiskey or gin) mixed with lemon or lime juice and sugar | n.:the taste experience when vinegar or lemon juice is taken into the mouth
+COL: 
+ANOM: null
+
+### pearl [cet4-syllabus] ipa=pɜːl ledger= conclusion=
+ZH: n.:珍珠，珠灰色，杰出者，珍贵之物 | vt.:用珍珠镶，使成珠状 | vi.:成珠子状，采珍珠，用珍珠做
+EN: n.:a smooth lustrous round structure inside the shell of a clam or oyster; much valued as a jewel | v.:gather pearls, from oysters in the ocean
+COL: 
+ANOM: null
+
+### notorious [cet6-new] ipa=nəʊˈtɔːriəs ledger= conclusion=
+ZH: adj.:声名狼藉的，臭名昭著的，众人皆知的
+EN: adj.:known widely and usually unfavorably
+COL: 
+ANOM: null
+
+### etiquette [cet6-new] ipa=etɪˈket ledger= conclusion=
+ZH: n.:礼仪，礼节，成规 | ∅:[法] 规则，成规，礼节
+EN: n.:rules governing socially acceptable behavior
+COL: 
+ANOM: null
+
+### crust [cet6-new] ipa=krʌst ledger= conclusion=
+ZH: n.:外壳，坚硬外皮，面包皮 | vt.:盖以硬皮 | vi.:结硬皮
+EN: n.:the outer layer of the Earth | n.:a hard outer layer that covers something
+COL: 
+ANOM: null
+
+### antonym [cet6-new] ipa=ˈæntəʊnɪm ledger= conclusion=
+ZH: n.:反义词
+EN: n.:a word that expresses a meaning opposed to the meaning of another word, in which case the two words are antonyms of each other
+COL: 
+ANOM: null
+
+### astray [cet6-full] ipa=əˈstreɪ ledger= conclusion=
+ZH: adv.:迷途地，入歧途地 | ∅:[法] 误入歧途地，离开正道地
+EN: adv.:away from the right path or direction
+COL: 
+ANOM: null
+
+### race [cet6-full] ipa=reɪs ledger= conclusion=
+ZH: n.:种族，人种，赛跑，比赛，急流，人类，同道，姜根 | vi.:赛跑，竞赛，疾走 | vt.:与...赛跑，使疾走，使猛转 | ∅:[计] 竞争；追赶；欧州高级通信研究开发计划
+EN: n.:any competition | n.:a contest of speed
+COL: 
+ANOM: null
+
+### skull [cet6-full] ipa=skʌl ledger= conclusion=
+ZH: n.:头盖骨，头脑，好学生 | ∅:[医] 头颅
+EN: n.:the bony skeleton of the head of vertebrates
+COL: 
+ANOM: null
+
+### patience [cet6-full] ipa=ˈpeɪʃəns ledger= conclusion=
+ZH: n.:耐性，忍耐
+EN: n.:good-natured tolerance of delay or incompetence
+COL: 
+ANOM: null
+
+### trash [kaoyan-frequency] ipa=træʃ ledger= conclusion=
+ZH: n.:垃圾，废物 | vt.:丢弃
+EN: n.:worthless people | v.:dispose of (something useless or old)
+COL: 
+ANOM: null
+
+### rifle [kaoyan-frequency] ipa=ˈraɪfl ledger= conclusion=
+ZH: n.:来复枪，步枪 | vt.:用步枪射击，抢夺 | vi.:(抱有不良意图)迅速翻查
+EN: n.:a shoulder firearm with a long barrel and a rifled bore | v.:go through in search of something; search through someone's belongings in an unauthorized way
+COL: 
+ANOM: null
+
+### immense [kaoyan-frequency] ipa=ɪˈmens ledger= conclusion=
+ZH: adj.:极广大的，无边的，非常好的
+EN: adj.:unusually great in size or amount or degree or especially extent or scope
+COL: 
+ANOM: null
+
+### sensible [kaoyan-frequency] ipa=ˈsensəbl ledger= conclusion=
+ZH: adj.:有感觉的，敏感的，明智的 | ∅:[医] 可感觉的
+EN: adj.:able to feel or perceive | adj.:readily perceived by the senses
+COL: 
+ANOM: null
+
+### admission [kaoyan-syllabus] ipa=ədˈmɪʃən ledger= conclusion=
+ZH: n.:准许进入，入场费，录用，承认 | ∅:[经] 加入，入股
+EN: n.:the act of admitting someone to enter | n.:an acknowledgment of the truth of something
+COL: 
+ANOM: null
+
+### fuse [kaoyan-syllabus] ipa=fjuːz ledger= conclusion=
+ZH: n.:保险丝，导火线 | v.:熔化，融合
+EN: n.:an electrical device that can interrupt the flow of electrical current when it is overloaded | n.:any igniter that is used to initiate the burning of a propellant
+COL: 
+ANOM: null
+
+### plus [kaoyan-syllabus] ipa=plʌs ledger= conclusion=
+ZH: prep.:加上，加，外加 | adj.:正的，附加的 | n.:正号，加号，附加额，正数，增益 | ∅:[计] 正差
+EN: adj.:on the positive side or higher end of a scale | adj.:involving advantage or good
+COL: 
+ANOM: null
+
+### literate [kaoyan-syllabus] ipa=ˈlɪtərɪt ledger= conclusion=
+ZH: n.:学者 | adj.:有读写能力的，精通文学的，受过教育的
+EN: n.:a person who can read and write | adj.:able to read and write
+COL: 
+ANOM: null
+
+### publish [ielts-awl] ipa=ˈpʌblɪʃ ledger= conclusion=
+ZH: vt.:出版，发行，公开，发表，宣传，公布 | vi.:出版，发行
+EN: v.:prepare and issue for public distribution or sale | v.:have (one's written work) issued for publication
+COL: 
+ANOM: null
+
+### approximate [ielts-awl] ipa=əˈprɒksɪmət ledger= conclusion=
+ZH: adj.:大约的，接近的，近似的 | vt.:接近，使接近，粗略估计 | vi.:接近于
+EN: v.:be close or similar | adj.:not quite exact or correct
+COL: 
+ANOM: null
+
+### append [ielts-awl] ipa=əˈpend ledger= conclusion=
+ZH: vt.:附加，增补；在……末尾添加
+EN: v.:add something to the end of a written text or document | v.:fix to; attach
+COL: 
+ANOM: null
+
+### ambiguous [ielts-awl] ipa=æmˈbɪɡjuəs ledger= conclusion=
+ZH: adj.:不明确的，模棱两可的 | ∅:[法] 意思含糊的，模棱两可的，暧昧的
+EN: adj.:having more than one possible meaning | adj.:having no intrinsic or objective meaning; not organized in conventional patterns
+COL: 
+ANOM: null
+
+### correspondent [ielts-core] ipa=ˌkɒrɪˈspɒndənt ledger= conclusion=
+ZH: n.:通讯记者，通信者 | ∅:[经] 客户，代理商行，代理银行
+EN: n.:someone who communicates by means of letters | n.:a journalist employed to provide news stories for newspapers or broadcast media
+COL: 
+ANOM: null
+
+### guardian [ielts-core] ipa=ˈɡɑːdiən ledger= conclusion=
+ZH: n.:看守者，监护人，保护人 | adj.:保护的
+EN: n.:a person who cares for persons or property
+COL: 
+ANOM: null
+
+### sketch [ielts-core] ipa=sketʃ ledger= conclusion=
+ZH: n.:素描，草图，小品 | v.:描绘略图，画素描或速写
+EN: n.:preliminary drawing for later elaboration | n.:a brief literary description
+COL: 
+ANOM: null
+
+### housing [ielts-core] ipa=ˈhaʊsɪŋ ledger= conclusion=
+ZH: n.:遮盖，住房供给，居留(处)，房屋，装饰 | ∅:[化] 外壳
+EN: n.:structures collectively in which people are housed | n.:a protective cover designed to contain or support a mechanical component
+COL: 
+ANOM: null
+
+### vacuum [toefl-core] ipa=ˈvækjuəm ledger= conclusion=
+ZH: n.:真空，空间，真空吸尘器 | adj.:真空的，产生真空的，利用真空的 | vt.:用吸尘器打扫
+EN: n.:the absence of matter | n.:a region that is devoid of matter
+COL: 
+ANOM: null
+
+### promising [toefl-core] ipa=ˈprɒmɪsɪŋ ledger= conclusion=
+ZH: adj.:有希望的，前途有望的 | ∅:[经] 有希望的
+EN: adj.:showing possibility of achievement or excellence
+COL: 
+ANOM: null
+
+### strap [toefl-core] ipa=stræp ledger= conclusion=
+ZH: n.:带，皮带 | vt.:(用皮带)捆扎
+EN: n.:an elongated leather strip (or a strip of similar material) for binding things together or holding something in position | n.:hanger consisting of a loop of leather suspended from the ceiling of a bus or train; passengers hold onto it
+COL: 
+ANOM: null
+
+### smoothly [toefl-core] ipa=ˈsmuːðli ledger= conclusion=
+ZH: adv.:平滑地，流畅地，流利地
+EN: adv.:with no problems or difficulties | adv.:in a smooth and diplomatic manner
+COL: 
+ANOM: null
+
+### embalm [toefl-syllabus] ipa=ɪmˈbɑːm ledger= conclusion=
+ZH: vt.:以药物防腐，铭记于心，使不朽
+EN: v.:preserve a dead body
+COL: 
+ANOM: null
+
+### irrigation [toefl-syllabus] ipa=ˌɪrɪˈɡeɪʃən ledger= conclusion=
+ZH: n.:灌溉，冲洗 | ∅:[医] 冲洗法，灌溉
+EN: n.:supplying dry land with water by means of ditches etc | n.:(medicine) cleaning a wound or body organ by flushing or washing out with water or a medicated solution
+COL: 
+ANOM: null
+
+### ceremonious [toefl-syllabus] ipa=ˌserɪˈməʊnjəs ledger= conclusion=
+ZH: adj.:讲究仪式的，隆重的
+EN: adj.:rigidly formal or bound by convention
+COL: 
+ANOM: null
+
+### influenza [toefl-syllabus] ipa=ˌɪnflʊˈenzə ledger= conclusion=
+ZH: n.:流行性感冒 | ∅:[医] 流行性感冒，流感
+EN: n.:an acute febrile highly contagious viral disease
+COL: 
+ANOM: null

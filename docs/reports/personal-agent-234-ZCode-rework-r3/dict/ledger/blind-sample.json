@@ -1,0 +1,2786 @@
+{
+  "generatedAt": "2026-12-21",
+  "seed": "learningos-r2-2026-12-21",
+  "scope": "cet4-frequency ∪ cet6-frequency deduplicated (889)",
+  "samplingMethod": "sha256(seed + \"|\" + word) ascending; groups revised/retained/risk; no duplicates; shortfall topped up deterministically",
+  "requested": {
+    "revised": 30,
+    "retained": 20,
+    "risk": 10
+  },
+  "picked": {
+    "revised": 30,
+    "retained": 20,
+    "risk": 10
+  },
+  "total": 60,
+  "sample": [
+    {
+      "word": "cope",
+      "group": "revised",
+      "sampleHash": "0005ba5b47cdc3ff91e5794fccbbe840b6b84fb1ddad5753a583f970aac5060c",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "kəʊp",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "应付，处理（常与 with 连用）；竞争，对抗"
+          },
+          {
+            "pos": "n.",
+            "meaning": "长袍，法衣"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a long cloak; worn by a priest or bishop on ceremonial occasions"
+          },
+          {
+            "pos": "v.",
+            "meaning": "come to terms with"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：将常用义“应付，处理（cope with）”前置，保留“竞争，对抗”与名词“长袍，法衣”；与 cope with pressure 例句/搭配一致。",
+        "basis": "2026-12-21 盲抽复核：原首义为“竞争”，扩展例句为应对压力"
+      }
+    },
+    {
+      "word": "infrastructure",
+      "group": "revised",
+      "sampleHash": "00abd55cf135f2da9dd88e0382292db88490a962d4d267789f99b279c61da941",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɪnfrəstrʌktʃə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "基础设施，基础结构"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the basic structure or features of a system or organization"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the stock of basic facilities and capital equipment needed for the functioning of a country or area"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“基础设施，基础结构”，移除重复 [经] 标签；与 urban infrastructure 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原首义“基础结构”不如基础设施自然"
+      }
+    },
+    {
+      "word": "restore",
+      "group": "revised",
+      "sampleHash": "00f1a4772f65e832ba132ca9eba81a69eb341192784f3de2088910ae400bbfd4",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "rɪˈstɔː",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "恢复，修复；归还，重建"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "return to its original or usable and functioning condition"
+          },
+          {
+            "pos": "v.",
+            "meaning": "give or bring back"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "implement",
+      "group": "revised",
+      "sampleHash": "010cf5969de132611305b9e2adb952357b19f5c91a59eba254f80ba0bda19274",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɪmplɪmənt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "实施，执行，实现"
+          },
+          {
+            "pos": "n.",
+            "meaning": "工具，器具，手段"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "instrumentation (a piece of equipment or tool) used to effect an end"
+          },
+          {
+            "pos": "v.",
+            "meaning": "apply in a manner consistent with its purpose or design"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：动词“实施，执行，实现”前置，保留名词“工具，器具，手段”；与 implement policies 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原名词置前而扩展例句为动词"
+      }
+    },
+    {
+      "word": "remarkable",
+      "group": "revised",
+      "sampleHash": "015afbf1fb0303a1aece43bf636e82894d895e6c61b5e1ad8fcda6f1c174c0c0",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "rɪˈmɑːkəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "非凡的，显著的，值得注意的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "unusual or striking"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“非凡的，显著的，值得注意的”；与 remarkable achievement 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原“不平常的”不够自然"
+      }
+    },
+    {
+      "word": "trigger",
+      "group": "revised",
+      "sampleHash": "01965ffa2b2e056a16b89cd55009666826ea03d61fe39f5bbe0285c7dd301466",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈtrɪɡə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "引起，触发；扣动扳机；触发器，触发"
+          },
+          {
+            "pos": "n.",
+            "meaning": "起因，触发因素；扳机；触发器"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "松开扳柄"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a device that activates or releases or causes something to happen"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an act that sets in motion some course of events"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：动词“引起，触发”前置，名词补全“起因，触发因素”，保留扳机/触发器与 [计] 触发开关；与 trigger a chain reaction 例句一致。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 盲抽复核：原首义为技术名词“触发器”，扩展例句为动词"
+      }
+    },
+    {
+      "word": "incentive",
+      "group": "revised",
+      "sampleHash": "01b0d218ae808ef4a07709e8b444a7dc6e82c584751fe72b00c34bbd054a0963",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪnˈsentɪv",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "激励，刺激；动机；奖励措施"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "激励的，刺激的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a positive motivational influence"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：释义改为“激励，刺激；动机；奖励措施”，保留形容词“激励的，刺激的”；与 financial/tax incentive 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原仅“动机”，例句为明确激励"
+      }
+    },
+    {
+      "word": "ditch",
+      "group": "revised",
+      "sampleHash": "0242585335ca9ab890a7dc1efeb46fd36ee2bc0043e6d4b42daeb1045877c66e",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "dɪtʃ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "沟渠，水沟"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "抛弃，放弃；在……开沟"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "开沟"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a long narrow excavation in the earth"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any small natural waterway"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：补充常用动词义“抛弃，放弃”，保留“在……开沟”和名词“沟渠”；与 ditch single-use cups / ditch a habit 一致。",
+        "basis": "2026-12-21 盲抽复核：原缺扩展例句中的“放弃”义"
+      }
+    },
+    {
+      "word": "assure",
+      "group": "revised",
+      "sampleHash": "032656b69787d749f21a8a0b8cea8b2423495ef3f251b44cb7c9fc24f647dc45",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "əˈʃuə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "向……保证，使确信；确保，保障"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "inform positively and with certainty and confidence"
+          },
+          {
+            "pos": "v.",
+            "meaning": "assure somebody of the truth of something with the intention of giving the listener confidence"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“向……保证，使确信；确保，保障”，移除重复 [法] 标签；与 assure someone of success 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原释义“弄清楚/担保”不自然"
+      }
+    },
+    {
+      "word": "offender",
+      "group": "revised",
+      "sampleHash": "032d0ec026843cd5df9d9582c72f1f533f9682b882a01a4cc062da57745954dc",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "əˈfendə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "违法者，罪犯；冒犯者，得罪人的人"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who transgresses moral or civil law"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：词序改为“违法者，罪犯；冒犯者，得罪人的人”，与 first-time offender 例句/搭配一致。",
+        "basis": "2026-12-21 盲抽复核：原首义“罪犯”可保留但“无礼的人”居中不自然"
+      }
+    },
+    {
+      "word": "mayor",
+      "group": "revised",
+      "sampleHash": "03cb0798c10a69b8281b71400ba8ee791339994d1d913ed0151bd20bf5a646a7",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "meə(r)",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "市长"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the head of a city government"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订音标为 meə(r)；释义“市长”与例句/搭配一致。",
+        "basis": "2026-12-21 盲抽复核：核对标准英式读音与扩展例句"
+      }
+    },
+    {
+      "word": "launch",
+      "group": "revised",
+      "sampleHash": "03d4398ba3dc8ea99a32b0f2f3a0f2bf13ab67bc94715dfddb19133a57c5e6e0",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "lɔːntʃ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "发起，推出，发动；发射；使下水"
+          },
+          {
+            "pos": "n.",
+            "meaning": "发射；推出，投放市场；汽艇"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a motorboat with an open deck or a half deck"
+          },
+          {
+            "pos": "v.",
+            "meaning": "propel with force"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "greater",
+      "group": "revised",
+      "sampleHash": "0465b4c679f0d34dea49365704295b75b01ac1b31df87adf75736821f48e3909",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "ˈɡreɪtə(r)",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "更大的；更重要的；范围更广的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "greater in size or importance or degree"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "fertile",
+      "group": "revised",
+      "sampleHash": "04ba4977ae921390089bfbcc7d272b312c9d5d7795a0801161c099c9fad61dee",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈfɜːtaɪl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "肥沃的，富饶的；能生育的，可繁殖的；富有创造力的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "capable of reproducing"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义改为“肥沃的，富饶的”，保留“能生育的，可繁殖的；富有创造力的”，移除重复 [医] 标签；与 fertile soil 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原首义为“可繁殖的”，扩展搭配为土壤肥沃"
+      }
+    },
+    {
+      "word": "economist",
+      "group": "revised",
+      "sampleHash": "04db7d8c9d6e88efee3409e6eb491a3fd621c70b8806b7683cf0691f2b3916b8",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "iːˈkɒnəmɪst",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "经济学家，经济学者"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an expert in the science of economics"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：统一为“经济学家，经济学者”，移除重复 [经] 标签；与 labor economists 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原词条重复列“经济学家”且标签冗余"
+      }
+    },
+    {
+      "word": "ethnic",
+      "group": "revised",
+      "sampleHash": "051a6d9d879100194fc8bca03d7b5248ac9fa930f68d06cc5463906a8c2613ff",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈeθnɪk",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "种族的，民族的；少数民族的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who is a member of an ethnic group"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义改为“种族的，民族的；少数民族的”，移除重复 [医] 标签；与 ethnic communities 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原 [医] 标签与普通义重复"
+      }
+    },
+    {
+      "word": "exclude",
+      "group": "revised",
+      "sampleHash": "052ad30552cc93ee2ef82d7291ce71006a7fb7042929a8ac5647338c45fff0b4",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪksˈkluːd",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "排除，不包括；排斥"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "prevent from being included or considered or accepted"
+          },
+          {
+            "pos": "v.",
+            "meaning": "prevent from entering; shut out"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义改为“排除，不包括；排斥”，保留 [医] 除外（诊断）；与 exclude irrelevant data 例句一致。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 盲抽复核：原首义“除外”不自然"
+      }
+    },
+    {
+      "word": "initiate",
+      "group": "revised",
+      "sampleHash": "05b4cf9778623374f65bbd6da37a1ee4273ecb28a5c06cc78a83b4495fe58bf0",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪˈnɪʃieɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "开始，发起；使初步了解，引导"
+          },
+          {
+            "pos": "n.",
+            "meaning": "新加入者，入门者"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "新加入的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone who has been admitted to membership in a scholarly field"
+          },
+          {
+            "pos": "n.",
+            "meaning": "people who have been introduced to the mysteries of some field or activity"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为动词“开始，发起；使初步了解，引导”、名词“新加入者，入门者”、形容词“新加入的”；与 initiate a conversation 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原名词“入会，开始”与词性不符"
+      }
+    },
+    {
+      "word": "employee",
+      "group": "revised",
+      "sampleHash": "060f06b4df6722d9835608cac10652eb3bc0a149a89ffe374ec0665c7597d604",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪmˈplɔɪiː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "雇员，员工，职员"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a worker who is hired to perform a job"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订音标为 ɪmˈplɔɪiː；释义“雇员，员工，职员”与例句/搭配一致。",
+        "basis": "2026-12-21 盲抽复核：原音标含 ɒi 异常拼写"
+      }
+    },
+    {
+      "word": "exhaust",
+      "group": "revised",
+      "sampleHash": "06c021dab2c52e816dead2e591f6324a76948a1d35410a3ba232be9161bbbe40",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪɡˈzɔːst",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "排气，排气装置，废气"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "抽完，用尽，耗尽，使精疲力尽"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "排气"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "gases ejected from an engine as waste products"
+          },
+          {
+            "pos": "n.",
+            "meaning": "system consisting of the parts of an engine through which burned gases or steam are discharged"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "保留并复核：名词“排气，废气/装置”、动词“耗尽，使精疲力尽”均可查，vehicle exhaust 与 exhaust natural resources 搭配正确；派生词收缩为人工词族。",
+        "basis": "对照原 ECDICT、扩展搭配/例句及派生关系"
+      }
+    },
+    {
+      "word": "younger",
+      "group": "revised",
+      "sampleHash": "06f95c46038df84d116f20162d7801bc68da4514c17ac92fdb833cf7f799112f",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "ˈjʌŋɡə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "较年轻的，年纪较小的（young 的比较级）"
+          },
+          {
+            "pos": "n.",
+            "meaning": "年纪较小者，晚辈"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "used of the younger of two persons of the same name especially used to distinguish a son from his father"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：形容词“较年轻的，年纪较小的”前置，保留名词“年纪较小者，晚辈”；与 younger cousins 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原名词置前而扩展例句为形容词"
+      }
+    },
+    {
+      "word": "cite",
+      "group": "revised",
+      "sampleHash": "072603874c4ab01316a5637878272adde1e4b0b99036f807d54c47fd79a3b447",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "saɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "引用，引证；传唤；表彰"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a short note recognizing a source of information or of a quoted passage"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make reference to"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "define",
+      "group": "revised",
+      "sampleHash": "07c8b7aa6a6082cf985786106f11c7f774e7931104780ed64da5d260e3bfdc88",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "dɪˈfaɪn",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "定义，规定，使明确"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "give a definition for the meaning of a word"
+          },
+          {
+            "pos": "v.",
+            "meaning": "determine the nature of"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "council",
+      "group": "revised",
+      "sampleHash": "08dd5959722a8f47e11a95037c614d7aa776f6ae75a5ce2e0df34b04ac31fd46",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈkaʊnsəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "委员会，理事会；地方议会"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a body serving in an administrative capacity"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(Christianity) an assembly of theologians and bishops and other representatives of different churches or dioceses that is convened to regulate matters of discipline or doctrine"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“委员会，理事会；地方议会”，修正原“会议”误义；与 student council 例句一致。",
+        "basis": "2026-12-21 盲抽复核：council 是机构而非会议"
+      }
+    },
+    {
+      "word": "mode",
+      "group": "revised",
+      "sampleHash": "0a23016e777abf92d8a5840c07a76d5d5d114a31584abd4c01593b26bdeb7963",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "məʊd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "模式，方式，方法；风格"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a particular functioning condition or arrangement"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any of various fixed orders of the various diatonic notes within an octave"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：移除重复的 [计] 方式领域行，保留“模式，方式，方法；风格”。",
+        "basis": "2026-12-21 R2 独立复验（6 个已审词领域行与台账结论矛盾）"
+      }
+    },
+    {
+      "word": "blog",
+      "group": "revised",
+      "sampleHash": "0a473efe202771bc5e7a6af15da932ae87c57a22d8aca89deefffa48804a15a8",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2"
+      ],
+      "after": {
+        "ipa": "blɒɡ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "博客；博文"
+          },
+          {
+            "pos": "v.",
+            "meaning": "写博客"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "read, write, or edit a shared on-line journal"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "highlight",
+      "group": "revised",
+      "sampleHash": "0a8b21a5efeb7f3bad63e8b97d5d64edeb23858e5220ef36ca9239db3a6e514a",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈhaɪlaɪt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "最精彩的部分，亮点；高光"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "强调，突出；标出，照亮"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the most interesting or memorable part"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an area of lightness in a picture"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义“最精彩的部分，亮点”与动词“强调，突出；标出，照亮”，移除重复 [计] 标签；与 the highlight of the trip / highlight evidence 一致。",
+        "basis": "2026-12-21 盲抽复核：原首义“加亮区”技术化且例句为动词"
+      }
+    },
+    {
+      "word": "easier",
+      "group": "revised",
+      "sampleHash": "0a96d669c656e899dda1b0b0667c242f36b44148cae193401401bd9e6a77fb64",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "ˈiːziə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "更容易的，更简单的（easy 的比较级）"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "更容易地"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "posing no difficulty; requiring little effort"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not hurried or forced"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "additional",
+      "group": "revised",
+      "sampleHash": "0ac93f58cbc0311f7113a9fee801d2b9cc3ff1e980af9d60db0cebde6f9b3378",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "əˈdɪʃənəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "附加的，额外的，另外的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "further or added"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“附加的，额外的，另外的”，移除重复且不准确的 [机] 标签；与 additional information 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原 [机] 标签与普通义重复"
+      }
+    },
+    {
+      "word": "bully",
+      "group": "revised",
+      "sampleHash": "0ad97f1a0f867d8cce1b885ab884b95dc690d8b34320fd2022bd80115585e6da",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈbʊli",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "欺凌弱小者，土霸"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "威胁，恐吓，欺负"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "欺负"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "特好的，第一流的"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "十分"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a cruel and brutal fellow"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a hired thug"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "gang",
+      "group": "retained",
+      "sampleHash": "056433f8e8f9a779390b6d8eea2f37d1951da99459ff57da9b9ac2ade3921d90",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɡæŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "队，群，帮"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "成群结队，结成一伙"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使成群结队"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an association of criminals"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an organized group of workmen"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "era",
+      "group": "retained",
+      "sampleHash": "065818011170f1f540ea1d44d744dc1df212d99afcbd45d3c541d67896f02a3d",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈiərə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "时代，纪元，时期"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a period marked by distinctive character or reckoned from a fixed point or event"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a major division of geological time; an era is usually divided into two or more periods"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "dense",
+      "group": "retained",
+      "sampleHash": "06943ff0752e3dc4479133437f5bf61cf87f392fc8c858069ff4ea2f571a30af",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "dens",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "密集的，浓厚的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "permitting little if any light to pass through because of denseness of matter"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "hard to pass through because of dense growth"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "keen",
+      "group": "retained",
+      "sampleHash": "09a943a85fc26671715401d937f70473de3a23e6fc93031bf9a01dcc362e8211",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "kiːn",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "锋利的，敏锐的，强烈的，敏捷的，热心的，渴望的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "挽歌，痛哭"
+          },
+          {
+            "pos": "v.",
+            "meaning": "唱挽歌，痛哭"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a funeral lament sung with loud wailing"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "having a sharp cutting edge or point"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "bundle",
+      "group": "retained",
+      "sampleHash": "0b67ef812c87308953a38924fee05cddc3179983cacdc813d9f7d20fe9193cfb",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈbʌndl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "捆，束"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "包扎，胡乱塞进"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "匆忙离开"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a package of several things tied together for carrying or storing"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make into a bundle"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "grab",
+      "group": "retained",
+      "sampleHash": "0def5f6a984a6df73b67db2b0729210bb011f34d75c5d4ee0e683719b406c53d",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɡræb",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "抓握，掠夺，强占，东方沿岸帆船"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "抓取，抢去"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "攫取，捕获，霸占"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a mechanical device for gripping an object"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make a grasping or snatching motion with the hand"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "affluent",
+      "group": "retained",
+      "sampleHash": "0e2ee00da399d0bcf95e530f4994f695be4aec46a07c7e7c124b2dc1828f9ed9",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈæfluənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "丰富的，富裕的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "支流，富人"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an affluent person; a person who is financially well off"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "having an abundant supply of money or possessions of value"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "bet",
+      "group": "retained",
+      "sampleHash": "0e8195b73388987f060220db4488def1882e2f20004c01f36f4262bb07e05838",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "bet",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "打赌，赌注"
+          },
+          {
+            "pos": "v.",
+            "meaning": "打赌"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of gambling"
+          },
+          {
+            "pos": "v.",
+            "meaning": "maintain with or as if with a bet"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "nonsense",
+      "group": "retained",
+      "sampleHash": "18477bfd0b69104586d26bc8d439bf2445e1a322d9e28137c047efef1bfc01de",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈnɒnsəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "无意义的事，荒谬言行，荒唐"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a message that seems to convey no meaning"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "having no intelligible meaning"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "盲抽复核通过：词头、词性、首义、音标与扩展例句/搭配语境一致，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 盲抽复核（seed learningos-r2-2026-12-21）"
+      }
+    },
+    {
+      "word": "opt",
+      "group": "retained",
+      "sampleHash": "225cf9a33e2226b828c7ccad01c3f82439144873ea1c4a759edbe4d1b1778932",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɒpt",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "选择"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "select as an alternative over another"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "offend",
+      "group": "retained",
+      "sampleHash": "2a01a4b6b1e5233f2494501c09c8a85a2a1a0e4b95b8ae8ce39a6b45bcd69843",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2"
+      ],
+      "after": {
+        "ipa": "əˈfend",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "犯罪，冒犯，违反，进攻"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "cause to feel resentment or indignation"
+          },
+          {
+            "pos": "v.",
+            "meaning": "act in disregard of laws, rules, contracts, or promises"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "healthcare",
+      "group": "retained",
+      "sampleHash": "2a797e982b7047b180333999f00fcd4f386ee0e24db5fa2bce5d35ac8f8437a3",
+      "books": [
+        "cet6-frequency"
+      ],
+      "after": {
+        "ipa": "ˈhelθkɛə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "医疗保健；卫生保健；健康护理，健康服务"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the preservation of mental and physical health by preventing or treating illness through services offered by the health profession"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "deadly",
+      "group": "retained",
+      "sampleHash": "328de8410a827e8bda58e9a0a87bbf32b5c4259011fa45ae78d491cd051c644a",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈdedli",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "致命的，致死的"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "非常，如死一般地"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "causing or capable of causing death"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of an instrument of certain death"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "clue",
+      "group": "retained",
+      "sampleHash": "32ca80adb810ecacff9e7210d513b69227122e992d6045da0bb322cee7cd1aff",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "kluː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "线索，暗示"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "暗示，提供线索"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "evidence that helps to solve a problem"
+          },
+          {
+            "pos": "v.",
+            "meaning": "roll into a ball"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "humble",
+      "group": "retained",
+      "sampleHash": "335b1d0a27191edd56ee063c3615524702a2246f79c3104530fd9b5eacc8c8d3",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈhʌmbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "低下的，谦逊的，粗陋的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使...卑下，降低...地位，贬抑"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "cause to be unpretentious"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "low or inferior in station or quality"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "返工审校通过：逐条核对中文释义、英文释义、搭配与例句，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 返工高频 889 逐词审校（批次 1-5，高风险/高频优先）"
+      }
+    },
+    {
+      "word": "lobby",
+      "group": "retained",
+      "sampleHash": "34ad1cac1e645555f2db373033523eddb9eb2332e45ed37bd9b7404d6bafd356",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈlɒbi",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "大厅，休息室，游说议员者"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "游说议员，游说"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "游说"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the people who support some common cause or business or principle or sectional interest"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group of people who try actively to influence legislation"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "fossil",
+      "group": "retained",
+      "sampleHash": "38b8578bdad03fa4020cd46665dc43d40932deeb4ba1cc97299529511eb3ff0c",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈfɒsəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "化石，古物"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "化石的，陈腐的，守旧的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the remains (or an impression) of a plant or animal that existed in a past geological age and that has been excavated from the soil"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "characteristic of a fossil"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "保留并复核：名词“化石，古物”与形容词“化石的，陈腐的”清晰，fossil fuels 搭配与例句一致。",
+        "basis": "对照原 ECDICT 英文释义与扩展搭配、例句"
+      }
+    },
+    {
+      "word": "cholesterol",
+      "group": "retained",
+      "sampleHash": "3a147e9d7f69503555c860106f8ee448a50a0dde77301e2e99db6e630851a03e",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "after": {
+        "ipa": "kəˈlestərɒl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "胆固醇"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 胆固醇；胆固醇"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an animal sterol that is normally synthesized by the liver; the most abundant steroid in animal tissues"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "flock",
+      "group": "retained",
+      "sampleHash": "3a446d4cfd3dd77d3abd051df173d20bca1cc2041468f80ba67350aa6be47f73",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "flɒk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "兽群，鸟群，一群人，大量，棉束"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "成群而行，聚集"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用棉束填满"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a church congregation guided by a pastor"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group of birds"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "待逐词语义核实（结构通过，保留原词典）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "damn",
+      "group": "retained",
+      "sampleHash": "3d02009c2fbaddc35ef4306c663843e62e2d2708dff1cef7e7ea4815544d438f",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2"
+      ],
+      "after": {
+        "ipa": "dæm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "一点，诅咒，丝毫"
+          },
+          {
+            "pos": "",
+            "meaning": "interj. 该死，该死的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "诅咒，罚...下地狱"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "指责，谴责，骂...该死，证明...有罪"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something of little value"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "used as expletives"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "返工审校通过：逐条核对中文释义、英文释义、搭配与例句，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 返工高频 889 逐词审校（批次 1-5，高风险/高频优先）"
+      }
+    },
+    {
+      "word": "formula",
+      "group": "risk",
+      "sampleHash": "213b74b60884ec6398c747a8aed3d538c8180fd42b5d3340930859d7a26ceedb",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈfɔːmjʊlə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "客套语，公式，准则"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 公式"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a group of symbols that make a mathematical statement"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a conventionalized statement expressing some fundamental principle"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "norm",
+      "group": "risk",
+      "sampleHash": "23b2b83123459e4dc93340d6737a0aa8a1db040abd5ea9f558a6ae6621d51560",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "nɔːm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "基准，模范，标准，准则，平均数"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 定额"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a standard or model or pattern regarded as typical"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "response",
+      "group": "risk",
+      "sampleHash": "23f9ddcb5beb1661e599789345d294c7043e2ed63303889ac4c68e477aa2c83c",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "rɪˈspɒns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "反应，回答，响应"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 应答"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a result"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a phrase recited or sung by the congregation following a versicle by the priest or minister"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "dependence",
+      "group": "risk",
+      "sampleHash": "26a3b2736c370859ebe10c8dc75a740bfdfa422f027d9b89effbfe48345bdcd8",
+      "books": [
+        "cet6-frequency",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "dɪˈpendəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "依赖，依存，信赖"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 依赖(如对药物的依赖，即瘾或癖)，从属，偏利共生"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of relying on or being controlled by someone or something else"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "ingredient",
+      "group": "risk",
+      "sampleHash": "29c01ba5bd5adca05d02e589c63cddd76a490b2c907a3e4283a4c437bb04f0de",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪnˈɡriːdiənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "成分，因素"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 配合剂；拼料；成分；组分"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a component of a mixture or compound"
+          },
+          {
+            "pos": "n.",
+            "meaning": "food that is a component of a mixture in cooking"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "inherent",
+      "group": "risk",
+      "sampleHash": "2a131a428edbabdd0dbe35b9c0ab9b108acdde06c1eecef91a422270fe67840d",
+      "books": [
+        "cet6-frequency",
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪnˈhiərənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "固有的，与生俱来的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 固有的，生来的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "existing as an essential constituent or characteristic"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "in the nature of something though not readily apparent"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "source",
+      "group": "risk",
+      "sampleHash": "2a80a2e145bf9f2650d4ed764bc5f1db391092d4c907580f0e6d7d06937df1ca",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "sɔːs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "来源，水源，根源，原始资料，源"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 来源，源程序"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a document (or organization) from which information is obtained"
+          },
+          {
+            "pos": "n.",
+            "meaning": "anything that provides inspiration for later work"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "heritage",
+      "group": "risk",
+      "sampleHash": "2b2208d45a7e165cda6556903b9199d0a68fc34aeb82f7756fc7fab97b64f1b9",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈherɪtɪdʒ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "遗产，祖先遗留物，继承物"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 遗传性"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "practices that are handed down from the past by tradition"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "guilt",
+      "group": "risk",
+      "sampleHash": "2bb07d1cb5f0dcdc8959093abe5cb6e78497020de0959e35734e0a21074f3df0",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɡɪlt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "罪行，内疚"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 罪，犯罪，罪行"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of having committed an offense"
+          },
+          {
+            "pos": "n.",
+            "meaning": "remorse caused by feeling responsible for some offense"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    {
+      "word": "organism",
+      "group": "risk",
+      "sampleHash": "2dc4048a880fc97a5f9b95ad4552c863102613356d354bdebe83bcc71b70f0c7",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɔːɡənɪzm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "生物，有机体，社会组织"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 生物[体]，[有]机体"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a living thing that has (or can develop) the ability to act or function independently"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a system considered analogous in structure or function to a living body"
+          }
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ],
+      "anomaly": null,
+      "semanticReview": {
+        "status": "pending",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    }
+  ]
+}

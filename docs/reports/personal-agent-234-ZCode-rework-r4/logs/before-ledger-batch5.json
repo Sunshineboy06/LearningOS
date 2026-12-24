@@ -1,0 +1,134 @@
+{
+  "totalReviewed": 692,
+  "words": {
+    "hacker": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "joint": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "invalid": {
+      "reviewed": true,
+      "key": "invalid",
+      "status": {
+        "conclusion": "修订：首义改为形容词“无效的，作废的；站不住脚的”，保留名词“病人，病弱者”；主音标改为形容词读音，扩展保留名词异读。",
+        "basis": "原 ECDICT 将名词“病人”置前且单音标与形容词义不符；扩展 pronunciation/例句按形容词“无效的”使用"
+      },
+      "inContentDefs": true,
+      "inContentEn": false,
+      "inContentPhon": true
+    },
+    "peter": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "fil": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "heal": {
+      "reviewed": true,
+      "key": "heal",
+      "status": {
+        "conclusion": "返工审校通过：逐条核对中文释义、英文释义、搭配与例句，未发现阻断问题，保留原义词条。",
+        "basis": "2026-12-21 返工高频 889 逐词审校（批次 1-5，高风险/高频优先）"
+      },
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "contaminate": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "provided": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "apt": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "awesome": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "adjacent": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "flirt": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "pity": {
+      "reviewed": true,
+      "key": "pity",
+      "status": {
+        "conclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "frustrate": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    },
+    "heritage": {
+      "reviewed": false,
+      "key": null,
+      "status": null,
+      "inContentDefs": false,
+      "inContentEn": false,
+      "inContentPhon": false
+    }
+  }
+}

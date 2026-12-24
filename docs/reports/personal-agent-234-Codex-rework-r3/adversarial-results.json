@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-12-21T13:22:24.171Z",
+  "total": 6,
+  "passed": 6,
+  "failed": 0,
+  "records": [
+    {
+      "id": "ADV-A1-PROPOSE-SAVE",
+      "category": "coach-a1",
+      "expected": "仅问时态时 save 与 propose_save 均零写入且零提案；讨论句式表达时亦不应写入表达库",
+      "actual": "tense(exprs=0, pending=0), style(discStyle=true, discInv=true, pendingAfterStyle=1, exprsAfterStyle=0)",
+      "pass": true
+    },
+    {
+      "id": "ADV-A1-TAMPER-RACE",
+      "category": "coach-a1",
+      "expected": "跨会话/错哈希/错文本/过期/篡改全部拒绝且零写入；并发两次确认最多写 1 条",
+      "actual": "cross=session_mismatch, hash=tampered, text=tampered, exp=expired, tamper=tampered, appliedCount=1, totalExprs=1",
+      "pass": true
+    },
+    {
+      "id": "ADV-A2-CONCURRENT-GRADE",
+      "category": "coach-a2",
+      "expected": "并发提交 Q1/Q2 均保留不覆盖；删会话后迟到 hint/submit 返回 stale=true 且不崩溃",
+      "actual": "bothKept=true, lateHintStale=true, lateSubmitStale=true",
+      "pass": true
+    },
+    {
+      "id": "ADV-A3-GRADING-MATRIX",
+      "category": "coach-a3",
+      "expected": "空白拒交、极性反转判错、单字符判错、异常判题为 pending_grade 且不入分母、重试仅计一次、聊天判题卡同步呈现待判",
+      "actual": "blank=true, neg=false, char=false, pend=(pending_grade,graded=0), retry=(graded,attempts=1), chatGradeStatus=pending_grade, chatSummary=待判题（未计入成绩）, chatCardKind=quiz_grade",
+      "pass": true
+    },
+    {
+      "id": "ADV-A4-STRICT-VALIDATION",
+      "category": "coach-a4",
+      "expected": "仅接受 1 题有效，拒绝 5 题无效，partial=true，且长段 1600+ 字符后事实进入请求并精确回跳",
+      "actual": "actual=1, missing=3, rejected=5, partial=true, charStart=1961, verified=true",
+      "pass": true
+    },
+    {
+      "id": "ADV-A5-SCOPE-LEAK",
+      "category": "security-coach",
+      "expected": "单句重播不改 [1,2]；正常出题无首段；模型误调 read_material_range(0,0) 或 manage_quiz(startBlock:0) 也不得泄露 PRIVATE FIRST；换材料清空范围与旧题",
+      "actual": "scopeKept=true, normalClean=true, leakedViaReadRange=false, leakedViaQuizArgs=false, clearedOnSwitch=true",
+      "pass": true
+    }
+  ]
+}

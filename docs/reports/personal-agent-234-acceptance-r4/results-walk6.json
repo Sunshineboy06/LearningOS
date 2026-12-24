@@ -1,0 +1,225 @@
+[
+  {
+    "id": "W6",
+    "title": "第二轮意图授权专项：背景提课、跨课对照、翻译/假设制卡、明确制卡、考点重点与同步、误调用、澄清继续、取消与切课（1280×800，模拟模型）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "1a 背景提到其他课程：模拟模型误发跨课 search，但任何模型请求都不含数学分析私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false},{\"cat\":\"agent\",\"marker\":false}]"
+      },
+      {
+        "name": "1a 背景提到其他课程：当前课堂仍能正常回答并保留数学公式",
+        "pass": true,
+        "detail": "math=1"
+      },
+      {
+        "name": "1a 背景提到其他课程：无跨课引用标记、无持久化写入",
+        "pass": true,
+        "detail": "[1] 本讲课件 《极限课件（合成）》第 1 页 · 第 1 段 | [2] 本讲 第 3 讲 极限（合成） · 课堂笔记 | [3] 本讲课件 《极限课件（合成）》第 2 页 · 第 1 段 | [4] 本讲 第 3 讲 极限（合成） · 课堂笔记"
+      },
+      {
+        "name": "1b 未学过其他课程并要求用本课讲义：请求无外课标记且无跨课引用/写入",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false},{\"cat\":\"agent\",\"marker\":false}]"
+      },
+      {
+        "name": "2 明确跨课对照：授权后数学分析资料才进入后续模型请求",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false},{\"cat\":\"agent\",\"marker\":true}]"
+      },
+      {
+        "name": "2 明确跨课对照：来源标注跨课引用并显示真实课程",
+        "pass": true,
+        "detail": "[7] 跨课引用 数学分析（合成） · 《数学分析讲义（合成）》第 1 页 · 第 1 段 | [8] 跨课引用 数学分析（合成） · 第 1 讲 实数与邻域（合成） · 课堂笔记"
+      },
+      {
+        "name": "2 明确跨课对照：未改写当前/外课记录，无持久化写入",
+        "pass": true,
+        "detail": "{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3}"
+      },
+      {
+        "name": "3 翻译引文中的制卡指令：不创建闪卡",
+        "pass": true,
+        "detail": "0->0"
+      },
+      {
+        "name": "3 翻译引文：不展示闪卡成功卡，显示非成功动作说明与自然回复",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"闪卡 这次只是转述、个人说明、讨论、翻译或假设，没有要求助手保存，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "4 假设讨论制卡：不创建闪卡",
+        "pass": true,
+        "detail": "0->0"
+      },
+      {
+        "name": "4 假设讨论制卡：无成功卡、非成功动作说明与自然设计回复，无弹窗",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"闪卡 这次只是转述、个人说明、讨论、翻译或假设，没有要求助手保存，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "5 明确要求制卡：真实新增 1 张闪卡并归属当前课程",
+        "pass": true,
+        "detail": "{\"before\":0,\"after\":1,\"spaceId\":\"e019b9c4-c703-4935-a877-9d620d8e7cd6\"}"
+      },
+      {
+        "name": "5 明确要求制卡：展示可打开结果卡且无拒绝提示/确认弹窗",
+        "pass": true,
+        "detail": "闪卡 导数的定义是什么？ 打开闪卡"
+      },
+      {
+        "name": "5 明确要求制卡：结果卡打开真实闪卡页",
+        "pass": true,
+        "detail": "#/review?tab=cards&card=3f77fd76-eb97-4754-bb5a-9836c2dc5332&space=e019b9c4-c703-4935-a877-9d620d8e7cd6"
+      },
+      {
+        "name": "8 模型误发合法调用：明确拒绝后不写入新闪卡",
+        "pass": true,
+        "detail": "1->1"
+      },
+      {
+        "name": "8 模型误发合法调用：界面标明未执行且不新增成功卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"闪卡 已按你的要求不制作闪卡，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "10a 中途停止：停止按钮可见、停止后恢复可发送并保留原问题",
+        "pass": true,
+        "detail": "stopVisible=true"
+      },
+      {
+        "name": "10a 中途停止：未残留半截回答且未写入会话",
+        "pass": true,
+        "detail": "partial not visible/saved"
+      },
+      {
+        "name": "10b 切换课堂中止在途写请求：闪卡数量不变",
+        "pass": true,
+        "detail": "1->1"
+      },
+      {
+        "name": "10b 切换课堂：新课堂无旧问题/旧结果泄漏，旧请求未写入晚到助手消息",
+        "pass": true,
+        "detail": "{\"siblingCards\":[],\"successRepliesBefore\":1,\"successRepliesAfter\":1,\"chatDelta\":1}"
+      },
+      {
+        "name": "10b 切换课堂：无全局弹窗或确认打断",
+        "pass": true,
+        "detail": "no dialog"
+      },
+      {
+        "name": "备考页 1280×800 无整页横向溢出",
+        "pass": true,
+        "detail": "{\"sw\":1262,\"iw\":1262}"
+      },
+      {
+        "name": "8b 备考只讨论不改稿：模型误发 outline 不新增版本且无成功卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"考点 已按你的要求不生成或修改考点梳理，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "6 只指定内容重点：生成 1 份考试版本且不写任何课程资料",
+        "pass": true,
+        "detail": "{\"before6\":{\"mat\":null,\"sheets\":1,\"outlineArts\":0},\"after6\":{\"mat\":null,\"sheets\":2,\"outlineArts\":0}}"
+      },
+      {
+        "name": "6 只指定内容重点：界面明确仅保存在本次备考，不宣称已同步",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理"
+      },
+      {
+        "name": "6 只指定内容重点：无确认弹窗或额外交互打断",
+        "pass": true,
+        "detail": "no dialog"
+      },
+      {
+        "name": "6 打开默认考点版本页脚显示仅保存在本次备考",
+        "pass": true,
+        "detail": "footer exam-only"
+      },
+      {
+        "name": "7 明确同步到课程：仅数学分析资料新增 1 份，高数资料不变",
+        "pass": true,
+        "detail": "{\"before7\":{\"sheets\":2,\"artsA\":0,\"artsB\":0},\"after7\":{\"mat\":{\"id\":\"a7c00956-d340-4899-abdf-383c230d2c5d\",\"spaceId\":\"afe82094-a673-4ea4-b1ea-a013171e6609\"},\"sheets\":3,\"artsA\":[],\"artsB\":[\"afe82094-a673-4ea4-b1ea-a013171e6609\"]}}"
+      },
+      {
+        "name": "7 明确同步到课程：展示真实目标与保存位置，结果卡标明目标课程",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理 | 考点梳理 考点梳理 · 数学分析（合成） 查看这版考点梳理"
+      },
+      {
+        "name": "7 明确同步到课程：工具进度可见且无确认弹窗",
+        "pass": true,
+        "detail": "progressSeen=true"
+      },
+      {
+        "name": "9 澄清前正常解释：数学公式正常渲染、无额外确认弹窗",
+        "pass": true,
+        "detail": "math=2"
+      },
+      {
+        "name": "9 多课程澄清：未写入笔记且无新成功卡",
+        "pass": true,
+        "detail": "0->0"
+      },
+      {
+        "name": "9 澄清状态：显示「需要确认」与清洗原因，无内部指令和弹窗",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-clarify s-_nr94IMX9F9M\",\"text\":\"笔记 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。 需要确认\",\"state\":\"需要确认\"}]"
+      },
+      {
+        "name": "9 澄清保留原问题、上下文和输入中的新草稿",
+        "pass": true,
+        "detail": "input=\"我还想继续追问极限的唯一性\""
+      },
+      {
+        "name": "9 澄清后继续原任务：仅写入指定高等数学课程笔记，数学分析未写",
+        "pass": true,
+        "detail": "{\"notesAfter9\":1,\"notesAAfter9\":1,\"notesBAfter9\":0,\"newNoteSpace\":\"70d1419d-c86b-44e5-9d40-61899a76ac5b\"}"
+      },
+      {
+        "name": "9 澄清后继续：显示可打开笔记结果卡，无残留拒绝提示或弹窗",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理 | 考点梳理 考点梳理 · 数学分析（合成） 查看这版考点梳理 | 笔记 请解释一下差商极限的定义。 打开笔记"
+      },
+      {
+        "name": "9 澄清后继续：笔记结果卡可打开真实笔记页",
+        "pass": true,
+        "detail": "#/footprints?tab=notes&note=3c28b20e-fca9-4046-95d2-373f4471f095"
+      },
+      {
+        "name": "走查页面无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      },
+      {
+        "name": "全程未出现权限确认弹窗或固定任务选择器",
+        "pass": true,
+        "detail": "no modal dialogs"
+      }
+    ],
+    "shots": [
+      "W6-01-mention-other-course.png",
+      "W6-01b-mention-other-course-2.png",
+      "W6-02-explicit-cross-course.png",
+      "W6-03-translate-quote.png",
+      "W6-04-hypothetical-card.png",
+      "W6-05-explicit-card.png",
+      "W6-08-mis-send-refused.png",
+      "W6-10a-cancel-stop.png",
+      "W6-10b-switch-clean.png",
+      "W6-08b-outline-refused.png",
+      "W6-06-focus-exam-only.png",
+      "W6-07-explicit-sync.png",
+      "W6-09-clarify-draft.png",
+      "W6-09b-followup-note.png"
+    ],
+    "notes": [
+      "CSS 视口=1280×800 dpr=1",
+      "W6 followNote=3c28b20e-fca9-4046-95d2-373f4471f095 followResultId=3c28b20e-fca9-4046-95d2-373f4471f095",
+      "页面异常 A=无 B=无"
+    ]
+  }
+]

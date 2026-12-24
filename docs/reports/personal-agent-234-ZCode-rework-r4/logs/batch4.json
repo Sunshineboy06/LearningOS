@@ -1,0 +1,1149 @@
+{
+  "chase": {
+    "key": "chase",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "tʃeis",
+      "definition": "n. United States politician and jurist who served as chief justice of the United States Supreme Court (1808-1873)\\nn. a rectangular metal frame used in letterpress printing to hold together the pages or columns of composed type that are printed at one time\\nv. go after with the intent to catch\\nv. pursue someone sexually or romantically",
+      "translation": "n. 追求, 狩猎, 追逐\\nvt. 追捕, 追逐, 雕刻, 在...上镶嵌宝石\\nvi. 追赶, 奔跑",
+      "tag": "cet4 cet6 ky ielts gre"
+    },
+    "ipa": "tʃeɪs",
+    "senses": [
+      [
+        "n.",
+        "追求，狩猎，追逐"
+      ],
+      [
+        "vt.",
+        "追捕，追逐，雕刻，在...上镶嵌宝石"
+      ],
+      [
+        "vi.",
+        "追赶，奔跑"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "United States politician and jurist who served as chief justice of the United States Supreme Court (1808-1873)"
+      ],
+      [
+        "n.",
+        "a rectangular metal frame used in letterpress printing to hold together the pages or columns of composed type that are printed at one time"
+      ]
+    ],
+    "ext": {
+      "word": "chase",
+      "collocations": [
+        {
+          "phrase": "chase after a dream",
+          "meaning": "追逐梦想",
+          "pos": "v."
+        },
+        {
+          "phrase": "cut to the chase",
+          "meaning": "开门见山，直入主题",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Chasing every trending topic can scatter your energy away from core skills.",
+          "zh": "盲目追逐每个热点会分散精力，使人偏离核心能力的积累。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "chip": {
+    "key": "chip",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "tʃip",
+      "definition": "n. a triangular wooden float attached to the end of a log line\\nn. a piece of dried bovine dung\\nn. a thin crisp slice of potato fried in deep fat\\nn. a small disk-shaped counter used to represent money when gambling",
+      "translation": "n. 屑片, 薄片, 碎片\\nvt. 削, 切, 削成碎片, 使摔倒, 凿\\nvi. 削下屑片\\n[计] 孔屑; 组件; 晶片; 芯片",
+      "tag": "cet6 ky toefl ielts gre"
+    },
+    "ipa": "tʃɪp",
+    "senses": [
+      [
+        "n.",
+        "芯片，集成电路片；碎片，薄片；薯条"
+      ],
+      [
+        "vt.",
+        "削，切；削下碎片"
+      ],
+      [
+        "vi.",
+        "削下碎片"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a triangular wooden float attached to the end of a log line"
+      ],
+      [
+        "n.",
+        "a piece of dried bovine dung"
+      ]
+    ],
+    "ext": {
+      "word": "chip",
+      "collocations": [
+        {
+          "phrase": "semiconductor / AI chip",
+          "meaning": "半导体芯片 / AI 芯片",
+          "pos": "n."
+        },
+        {
+          "phrase": "chip in to help",
+          "meaning": "凑钱 / 搭把手帮忙",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Energy-efficient chips allow portable devices to stay cool during heavy workloads.",
+          "zh": "高能效芯片使便携设备在高负载运行时也能保持较低温度。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "keen": {
+    "key": "keen",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "ki:n",
+      "definition": "n. a funeral lament sung with loud wailing\\ns. having a sharp cutting edge or point",
+      "translation": "a. 锋利的, 敏锐的, 强烈的, 敏捷的, 热心的, 渴望的\\nn. 挽歌, 痛哭\\nv. 唱挽歌, 痛哭",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "kiːn",
+    "senses": [
+      [
+        "adj.",
+        "锋利的，敏锐的，强烈的，敏捷的，热心的，渴望的"
+      ],
+      [
+        "n.",
+        "挽歌，痛哭"
+      ],
+      [
+        "v.",
+        "唱挽歌，痛哭"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a funeral lament sung with loud wailing"
+      ],
+      [
+        "adj.",
+        "having a sharp cutting edge or point"
+      ]
+    ],
+    "ext": {
+      "word": "keen",
+      "collocations": [
+        {
+          "phrase": "be keen on learning",
+          "meaning": "热衷于学习",
+          "pos": "adj."
+        },
+        {
+          "phrase": "a keen eye for detail",
+          "meaning": "对细节敏锐的洞察力",
+          "pos": "adj."
+        }
+      ],
+      "examples": [
+        {
+          "en": "She kept a keen eye on subtle shifts in noun and verb stress patterns.",
+          "zh": "她敏锐地捕捉着名词与动词词形重音的微妙变化。",
+          "source": "original",
+          "sensePos": "adj."
+        }
+      ]
+    }
+  },
+  "loan": {
+    "key": "loan",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "lәun",
+      "definition": "n. the temporary provision of money (usually at interest)",
+      "translation": "n. 贷款, 借出\\nv. 借, 供应货款, 借给",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "ləʊn",
+    "senses": [
+      [
+        "n.",
+        "贷款；借出，借用"
+      ],
+      [
+        "v.",
+        "借出，贷给；借入"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the temporary provision of money (usually at interest)"
+      ]
+    ],
+    "ext": {
+      "word": "loan",
+      "collocations": [
+        {
+          "phrase": "student / bank loan",
+          "meaning": "助学贷款 / 银行贷款",
+          "pos": "n."
+        },
+        {
+          "phrase": "on loan from a museum",
+          "meaning": "从博物馆借展",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Rare reference volumes are available on short weekend loan from the reserve desk.",
+          "zh": "珍稀参考书可在周末从保留书架办理短期借阅。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "flourish": {
+    "key": "flourish",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-2"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "'flʌriʃ",
+      "definition": "n. a showy gesture\\nn. an ornamental embellishment in writing\\nn. a display of ornamental speech or language\\nn. the act of waving",
+      "translation": "vi. 繁荣, 茂盛, 活跃, 手舞足蹈\\nvt. 挥舞, 夸耀\\nn. 挥舞, 炫耀, 茂盛, 兴旺, 华丽词藻",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ˈflʌrɪʃ",
+    "senses": [
+      [
+        "vi.",
+        "繁荣，茂盛，活跃，手舞足蹈"
+      ],
+      [
+        "vt.",
+        "挥舞，夸耀"
+      ],
+      [
+        "n.",
+        "挥舞，炫耀，茂盛，兴旺，华丽词藻"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a showy gesture"
+      ],
+      [
+        "n.",
+        "an ornamental embellishment in writing"
+      ]
+    ],
+    "ext": {
+      "word": "flourish",
+      "collocations": [
+        {
+          "phrase": "flourish in a supportive environment",
+          "meaning": "在良好的环境中蓬勃发展",
+          "pos": "v."
+        },
+        {
+          "phrase": "arts and culture flourish",
+          "meaning": "艺术与文化繁荣发展",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Independent bookshops continue to flourish when they host neighborhood reading clubs.",
+          "zh": "积极举办社区读书会的独立书店依然生意兴隆。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ],
+      "confusables": [
+        {
+          "word": "nourish",
+          "diff": "“滋养，养育，怀有（希望）”"
+        }
+      ]
+    }
+  },
+  "boost": {
+    "key": "boost",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-frequency",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "bu:st",
+      "definition": "n. the act of giving hope or support to someone\\nn. the act of giving a push\\nv. give a boost to; be beneficial to\\nv. increase or raise",
+      "translation": "n. 推进, 吹捧\\nvt. 推进, 提高, 宣扬, 促进",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "buːst",
+    "senses": [
+      [
+        "vt.",
+        "提高，增强，推动，促进"
+      ],
+      [
+        "n.",
+        "提高，推动，促进"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the act of giving hope or support to someone"
+      ],
+      [
+        "n.",
+        "the act of giving a push"
+      ]
+    ],
+    "ext": {
+      "word": "boost",
+      "collocations": [
+        {
+          "phrase": "boost confidence / productivity",
+          "meaning": "增强信心 / 提高生产力",
+          "pos": "v."
+        },
+        {
+          "phrase": "give the economy a boost",
+          "meaning": "提振经济",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "A twenty-minute walk after lunch can boost afternoon focus without extra caffeine.",
+          "zh": "午饭后散步二十分钟无需额外咖啡因就能提升下午的专注力。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "blend": {
+    "key": "blend",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "blend",
+      "definition": "n. an occurrence of thorough mixing\\nn. a new word formed by joining two others and combining their meanings\\nn. the act of blending components together thoroughly\\nv. combine into one",
+      "translation": "vt. 混合\\nn. 混合",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "blend",
+    "senses": [
+      [
+        "v.",
+        "混合，融合"
+      ],
+      [
+        "n.",
+        "混合，融合；混合物"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "an occurrence of thorough mixing"
+      ],
+      [
+        "n.",
+        "a new word formed by joining two others and combining their meanings"
+      ]
+    ],
+    "ext": {
+      "word": "blend",
+      "collocations": [
+        {
+          "phrase": "blend into the background",
+          "meaning": "融入背景",
+          "pos": "v."
+        },
+        {
+          "phrase": "a blend of tradition and modernity",
+          "meaning": "传统与现代的融合",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "The museum wing manages to blend historic stonework with bright glass skylights.",
+          "zh": "这座博物馆新翼巧妙地将历史石砌结构与明亮玻璃天窗融为一体。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "display": {
+    "key": "display",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "dis'plei",
+      "definition": "n. something intended to communicate a particular impression\\nn. something shown to the public\\nn. a visual representation of something\\nn. behavior that makes your feelings public",
+      "translation": "n. 显示, 陈列, 炫耀, 显示器\\nvt. 陈列, 显示, 表现, 夸示\\n[计] 显示器; 显示",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "dɪsˈpleɪ",
+    "senses": [
+      [
+        "vt.",
+        "展示，陈列，显示"
+      ],
+      [
+        "n.",
+        "展示，陈列；显示器"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "something intended to communicate a particular impression"
+      ],
+      [
+        "n.",
+        "something shown to the public"
+      ]
+    ],
+    "ext": {
+      "word": "display",
+      "collocations": [
+        {
+          "phrase": "on display",
+          "meaning": "正在展出，公开展览",
+          "pos": "n."
+        },
+        {
+          "phrase": "display extraordinary courage",
+          "meaning": "展现出非凡的勇气",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Rare botanical sketches are on display at the university museum until Friday.",
+          "zh": "珍稀植物手稿正在校博物馆展出，展期至本周五。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "dictate": {
+    "key": "dictate",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "'dikteit",
+      "definition": "n. an authoritative rule\\nn. a guiding principle\\nv. say out loud for the purpose of recording\\nv. rule as a dictator",
+      "translation": "vi. 听写, 口述, 口授\\nvt. 口述, 使听写, 命令\\nn. 命令, 指挥, 指令",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ˈdɪkteɪt",
+    "senses": [
+      [
+        "vt.",
+        "规定，决定；命令；口述，使听写"
+      ],
+      [
+        "vi.",
+        "听写，口述"
+      ],
+      [
+        "n.",
+        "命令，指令，规定"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "an authoritative rule"
+      ],
+      [
+        "n.",
+        "a guiding principle"
+      ]
+    ],
+    "ext": {
+      "word": "dictate",
+      "collocations": [
+        {
+          "phrase": "dictate terms / notes",
+          "meaning": "发号施令（决定条件）/ 口述笔记",
+          "pos": "v."
+        },
+        {
+          "phrase": "market forces dictate prices",
+          "meaning": "市场力量决定价格",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Local climate and soil largely dictate which fruit trees thrive in an orchard.",
+          "zh": "当地气候和土壤条件在很大程度上决定了果园里适合种什么果树。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "lower": {
+    "key": "lower",
+    "hf": true,
+    "books": [
+      "cet6-frequency",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "'lәuә",
+      "definition": "v. move something or somebody to a lower position\\nv. set lower\\nv. cause to drop or sink",
+      "translation": "a. 低的, 下级的, 下层的\\nvi. 降低, 跌落, 减弱\\nvt. 放下, 降下, 减弱, 贬低",
+      "tag": "cet4 ky"
+    },
+    "ipa": "ˈləʊə",
+    "senses": [
+      [
+        "adj.",
+        "较低的，下级的"
+      ],
+      [
+        "vt.",
+        "降低，降下，减弱"
+      ],
+      [
+        "vi.",
+        "降低，减少"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "ky"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "move something or somebody to a lower position"
+      ],
+      [
+        "v.",
+        "set lower"
+      ]
+    ],
+    "ext": {
+      "word": "lower",
+      "collocations": [
+        {
+          "phrase": "lower the threshold / emissions",
+          "meaning": "降低门槛 / 减少排放",
+          "pos": "v."
+        },
+        {
+          "phrase": "lower back pain",
+          "meaning": "下背部（腰部）疼痛",
+          "pos": "adj."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Warm lighting and uncluttered cards noticeably lower evening eye strain.",
+          "zh": "柔和光线与克制干净的词卡能明显降低晚间用眼疲劳。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "lag": {
+    "key": "lag",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-frequency",
+      "cet6-full-2",
+      "kaoyan-syllabus-2",
+      "toefl-syllabus-2"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "læg",
+      "definition": "v. hang (back) or fall (behind) in movement, progress, development, etc.\\nv. throw or pitch at a mark, as with coins\\nv. cover with lagging to prevent heat loss",
+      "translation": "n. 落后, 囚犯, 迟延, 桶板, 防护套\\na. 最后的\\nvi. 落后, 蹒跚, 缓缓而行, 滞后\\nvt. 落后于, 押往监狱, 加上外套\\n[计] 延迟; 落后",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "læɡ",
+    "senses": [
+      [
+        "n.",
+        "落后，滞后；延迟，时间差；囚犯；桶板"
+      ],
+      [
+        "adj.",
+        "最后的，落后的"
+      ],
+      [
+        "vi.",
+        "落后，滞后；蹒跚，缓缓而行"
+      ],
+      [
+        "vt.",
+        "落后于；押送（犯人）；给……加外套"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "hang (back) or fall (behind) in movement, progress, development, etc."
+      ],
+      [
+        "v.",
+        "throw or pitch at a mark, as with coins"
+      ]
+    ],
+    "ext": {
+      "word": "lag",
+      "collocations": [
+        {
+          "phrase": "lag behind peers",
+          "meaning": "落后于同龄人 / 同行",
+          "pos": "v."
+        },
+        {
+          "phrase": "jet lag / time lag",
+          "meaning": "时差反应 / 时间滞后",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Local dictionary shards open instantly with zero network lag on the subway.",
+          "zh": "本地词典分片在地铁里也能秒开，完全没有网络延迟。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "claim": {
+    "key": "claim",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "kleim",
+      "definition": "n. an assertion of a right (as to money or property)\\nn. an assertion that something is true or factual\\nn. demand for something as rightful or due\\nn. an informal right to something",
+      "translation": "n. 要求, 要求权, 断言, 权利\\nvt. 要求, 认领, 主张\\nvi. 提出要求, 主张, 断言",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "kleɪm",
+    "senses": [
+      [
+        "v.",
+        "声称，主张；要求，索赔；夺去（生命）"
+      ],
+      [
+        "n.",
+        "声明，主张；要求权，索赔"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "an assertion of a right (as to money or property)"
+      ],
+      [
+        "n.",
+        "an assertion that something is true or factual"
+      ]
+    ],
+    "ext": {
+      "word": "claim",
+      "collocations": [
+        {
+          "phrase": "claim responsibility / benefits",
+          "meaning": "声称负责 / 申领津贴",
+          "pos": "v."
+        },
+        {
+          "phrase": "make a bold claim",
+          "meaning": "提出大胆断言",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "The article offers thin evidence to back up its dramatic claim.",
+          "zh": "这篇文章几乎没有拿得出手的证据来支撑其惊人论断。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "contact": {
+    "key": "contact",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "'kɒntækt",
+      "definition": "n. close interaction\\nn. the act of touching physically\\nn. the state or condition of touching or of being in immediate proximity\\nn. the physical coming together of two or more things",
+      "translation": "n. 联系, 交际, 熟人, 接触\\nvi. 接触, 联系\\nvt. 使接触",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ˈkɒntækt",
+    "senses": [
+      [
+        "n.",
+        "联系，接触；联系人"
+      ],
+      [
+        "v.",
+        "联系，接触"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "close interaction"
+      ],
+      [
+        "n.",
+        "the act of touching physically"
+      ]
+    ],
+    "ext": {
+      "word": "contact",
+      "collocations": [
+        {
+          "phrase": "eye contact",
+          "meaning": "眼神交流",
+          "pos": "n."
+        },
+        {
+          "phrase": "keep in close contact",
+          "meaning": "保持密切联系",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Warm eye contact reassures listeners that you are fully engaged in conversation.",
+          "zh": "真诚的眼神交流能让对方感受到你在全神贯注地交谈。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "contrast": {
+    "key": "contrast",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "kәn'træst",
+      "definition": "n. the opposition or dissimilarity of things that are compared\\nn. the act of distinguishing by comparing differences\\nn. the perceptual effect of the juxtaposition of very different colors\\nn. the range of optical density and tone on a photographic negative or print (or the extent to which adjacent areas on a television screen differ in brightness)",
+      "translation": "n. 差别, 对比, 对照物\\nvt. 使对比\\nvi. 成对照\\n[计] 反差; 对比度",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "kənˈtræst",
+    "senses": [
+      [
+        "n.",
+        "对比，对照；差异；反差"
+      ],
+      [
+        "v.",
+        "对比，对照；形成对比"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the opposition or dissimilarity of things that are compared"
+      ],
+      [
+        "n.",
+        "the act of distinguishing by comparing differences"
+      ]
+    ],
+    "ext": {
+      "word": "contrast",
+      "pronunciations": [
+        {
+          "pos": "n.",
+          "ipa": "ˈkɒntrɑːst",
+          "note": "名词“对比，差异”重音在前"
+        },
+        {
+          "pos": "v.",
+          "ipa": "kənˈtrɑːst",
+          "note": "动词“使对比，形成对照”重音在后"
+        }
+      ],
+      "collocations": [
+        {
+          "phrase": "in sharp contrast to",
+          "meaning": "与……形成鲜明对比",
+          "pos": "n."
+        },
+        {
+          "phrase": "contrast theory with practice",
+          "meaning": "将理论与实践作对比",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "In sharp contrast to last winter, January remained remarkably mild.",
+          "zh": "与去年寒冬形成鲜明对比的是，今年一月格外温暖。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "exhaust": {
+    "key": "exhaust",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-frequency",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": true,
+    "raw": {
+      "phonetic": "ig'zɒ:st",
+      "definition": "n. gases ejected from an engine as waste products\\nn. system consisting of the parts of an engine through which burned gases or steam are discharged\\nv. wear out completely\\nv. use up the whole supply of",
+      "translation": "n. 排气, 排气装置, 废气\\nvt. 抽完, 用尽, 耗尽, 使精疲力尽\\nvi. 排气",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ɪɡˈzɔːst",
+    "senses": [
+      [
+        "n.",
+        "排气，排气装置，废气"
+      ],
+      [
+        "vt.",
+        "抽完，用尽，耗尽，使精疲力尽"
+      ],
+      [
+        "vi.",
+        "排气"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "gases ejected from an engine as waste products"
+      ],
+      [
+        "n.",
+        "system consisting of the parts of an engine through which burned gases or steam are discharged"
+      ]
+    ],
+    "ext": {
+      "word": "exhaust",
+      "collocations": [
+        {
+          "phrase": "exhaust natural resources",
+          "meaning": "耗尽自然资源",
+          "pos": "v."
+        },
+        {
+          "phrase": "vehicle exhaust",
+          "meaning": "汽车尾气",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Electric buses eliminate noisy exhaust along busy school zones.",
+          "zh": "电动公交车消除了学校周边繁忙路段的嘈杂尾气。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ],
+      "derivations": [
+        {
+          "word": "exhaustion",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "筋疲力尽"
+        },
+        {
+          "word": "exhaustive",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "详尽的"
+        }
+      ]
+    }
+  }
+}

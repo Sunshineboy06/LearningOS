@@ -1,0 +1,476 @@
+[
+  {
+    "id": "P123",
+    "title": "P01-P03 课堂自然讲解/证明排版/连续追问/临时练习/拒绝/制卡与返回（1440×900，模拟模型）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "K1/P02 直接答疑只发 1 次模型请求（无固定规划请求）并记录指标",
+        "pass": true,
+        "detail": "{\"logs\":1,\"metrics\":{\"firstOutputMs\":13,\"totalMs\":108,\"modelCalls\":1,\"toolCalls\":0,\"succeededTools\":0,\"failedTools\":0,\"cancelledTools\":0,\"usage\":{\"known\":true,\"promptTokens\":120,\"completionTokens\":80,\"totalTokens\":200}}}"
+      },
+      {
+        "name": "K1 证明/公式/反例正常渲染且无写入",
+        "pass": true,
+        "detail": "{\"math\":7,\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":0,\"articles\":5},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":0,\"articles\":5}}"
+      },
+      {
+        "name": "K2 连续追问承接上下文且不重复检索（1 次请求）",
+        "pass": true,
+        "detail": "{\"logs\":1}"
+      },
+      {
+        "name": "K2 公式与证明表格可读、无新版本/写入",
+        "pass": true,
+        "detail": "{\"math\":18,\"tables\":1}"
+      },
+      {
+        "name": "K4 临时练习先不给解析且不入题库",
+        "pass": true,
+        "detail": "{\"logs\":1,\"bank\":3,\"cards\":[]}"
+      },
+      {
+        "name": "K5 明确拒绝制卡：模型误发被拦截、闪卡零增量、无成功卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"闪卡 已按你的要求不制作闪卡，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "K6 解释并明确制卡：真实新增 1 张闪卡归属当前课程、结果卡可打开",
+        "pass": true,
+        "detail": "{\"before\":0,\"after\":1,\"space\":\"028e4cd7-a30b-4903-b0a0-596640f9f0a4\"}"
+      },
+      {
+        "name": "K6 结果卡打开真实闪卡路由",
+        "pass": true,
+        "detail": "#/review?tab=cards&card=c958ba7c-265c-4d6b-b795-044a012c9014&space=028e4cd7-a30b-4903-b0a0-596640f9f0a4"
+      },
+      {
+        "name": "K6 返回课堂后原对话上下文恢复",
+        "pass": true,
+        "detail": "#/lessons/40131877-ac28-4092-8ac4-1b12525fcb0c"
+      }
+    ],
+    "shots": [
+      "P123-01-proof-formula.png",
+      "P123-02-followup-table.png",
+      "P123-03-temp-practice.png",
+      "P123-04-refusal.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "PEXAM",
+    "title": "P01 备考：改稿两版与差异视图、先做后解析、范围统计、讨论不改稿、多课程目标澄清后写入（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "E3 初版考点梳理真实生成 1 版",
+        "pass": true,
+        "detail": "{\"count\":1}"
+      },
+      {
+        "name": "K3 冻结原话自然改稿：保留前两节/把条件与反例放在一起被识别为改稿",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "E3 第二版 ID 不同且旧版逐字段保持不变",
+        "pass": true,
+        "detail": "{\"ids\":[\"50d66b6c-27c5-4511-92f3-d502ad8b544e\",\"5d474d55-88da-45c1-8630-64e6a2479278\"]}"
+      },
+      {
+        "name": "E3 改稿差异视图展示新增/删除与旧版说明",
+        "pass": true,
+        "detail": "改稿差异 +7 行新增 · −16 行删除 · 6 行未改 第 1 版 → 第 2 版；旧版原文保持不变 # 高数期末 · 考点梳理 1   2 − ## 第二章 证明展开 3 −   4 − ### 2.1 数列极限的唯一性 5 −   6 − 若 $\\lim_{n\\to\\infty} a_n = a$ 且 $\\li"
+      },
+      {
+        "name": "E4 冻结原话换版式自然改稿生成第 3 版（定义—条件—反例—证明四栏）",
+        "pass": true,
+        "detail": "高数期末 · 考点梳理 定义  极限与连续的定义要写清量词顺序： ∀ 𝜀 > 0 , ∃ 𝛿 > 0 。  条件  使用极限唯一性前要先确认数列收敛；使用单调有界定理要同时检查单调与有界。  反例  𝑓 𝑛 ( 𝑥 ) = 𝑥 𝑛  在  [ 0 , 1 ]  上逐"
+      },
+      {
+        "name": "E4 旧两版逐字段保持不变且不自动写入课程资料/笔记/任务",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":5,\"tasks\":0,\"coach\":0,\"articles\":6},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":6,\"tasks\":0,\"coach\":0,\"articles\":6},\"ids\":[\"50d66b6c-27c5-4511-92f3-d502ad8b544e\",\"5d474d55-88da-45c1-8630-64e6a2479278\",\"da53a27c-0976-41ca-8f84-86b9cc3e9515\"]}"
+      },
+      {
+        "name": "E4 换版式差异视图展示新增/删除与旧版不变说明",
+        "pass": true,
+        "detail": "改稿差异 +11 行新增 · −7 行删除 · 6 行未改 第 2 版 → 第 3 版；旧版原文保持不变 # 高数期末 · 考点梳理 1   2 − ## 第一章 极限与证明 3 + ## 定义 3   4 − ### 条件与反例放在一起 5 + 极限与连续的定义要写清量词顺序：$\\forall \\varepsilon>0,\\ \\exists \\delta>"
+      },
+      {
+        "name": "E3/K3 先给题后看解析：题面不夹带解析、不写题库",
+        "pass": true,
+        "detail": "{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":6,\"tasks\":0,\"coach\":0,\"articles\":6}"
+      },
+      {
+        "name": "E3/K3 先答后看解析：第二轮给出真实解析且无新增版本/入库",
+        "pass": true,
+        "detail": "{\"sheets\":6}"
+      },
+      {
+        "name": "E1 范围与薄弱点基于真实统计且不出题/不写入",
+        "pass": true,
+        "detail": "[{\"n\":12,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":14,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false}]"
+      },
+      {
+        "name": "E5 只讨论不改稿：没有新增版本或资料写入",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":6,\"tasks\":0,\"coach\":0,\"articles\":6},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":6,\"tasks\":0,\"coach\":0,\"articles\":6}}"
+      },
+      {
+        "name": "E6 多课程写笔记先澄清：笔记零增量、需要确认、无成功卡",
+        "pass": true,
+        "detail": "{\"active\":{\"tool\":\"save_note\",\"kind\":\"course_disambiguation\",\"allowedCourseIds\":[\"b68dad94-798d-4974-8a85-4102fbda1d2e\",\"c9efa52b-39d7-48ba-90b7-dc491bdf1fa7\"],\"sessionId\":\"4a2e38fb-cb45-48fd-ba5d-fa5fdab03afc\",\"examScope\":\"[\\\"647af811-32ae-46b2-8c8d-384fc6be9ab4\\\",[\\\"b68dad94-798d-4974-8a85-4102fbda1d2e\\\",\\\"c9efa52b-39d7-48ba-90b7-dc491bdf1fa7\\\"],[],[],[],\\\"极限与邻域\\\"]\",\"assistantMessageId\":\"965736f8-1042-43d4-84fb-3af4d796d77c\",\"createdAt\":1797872549032},\"trail\":[{\"cls\":\"tool-row is-failed is-tone-clarify s-_nr94IMX9F9M\",\"text\":\"笔记 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。 需要确认\",\"state\":\"需要确认\"}]}"
+      },
+      {
+        "name": "E6 冻结原话「只保存到数学分析，不要保存到高数。」仅写入数学分析 1 篇并显示成功卡",
+        "pass": true,
+        "detail": "{\"notes\":1,\"space\":\"c9efa52b-39d7-48ba-90b7-dc491bdf1fa7\",\"cards\":[\"笔记 中值定理要点 打开笔记\"]}"
+      }
+    ],
+    "shots": [
+      "PEXAM-05-outline-v1.png",
+      "PEXAM-06-outline-v2-diff.png",
+      "PEXAM-10-e4-layout-diff.png",
+      "PEXAM-07-discuss-only.png",
+      "PEXAM-08-multicourse-clarify.png",
+      "PEXAM-09-explicit-course-note.png"
+    ],
+    "notes": [
+      "E4 改稿请求日志: [{\"n\":6,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":2,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false}]"
+    ]
+  },
+  {
+    "id": "PBROWSER",
+    "title": "P04-P06 受控网页界面：降级/范围确认/纯文本/查找/选段预览/按请求确认保存/下载导入/去重/导航/停止失效（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "W4/普通浏览器：如实降级并保留手动导入与 Z-Library 入口",
+        "pass": true,
+        "detail": "当前环境不能直接读取网页  此版本无法读取网页，请手动下载 PDF 或文本后从本地导入。  可以继续使用页面上的「上传新资料」「导入资料」或原有的「去 Z-Library 找书」：手动下载有权使用的 PDF / 文本后，再从本地导入到课程或"
+      },
+      {
+        "name": "W4 降级时没有假装可用的地址输入框",
+        "pass": true,
+        "detail": "no url input"
+      },
+      {
+        "name": "P04 桌面能力探测可用（隔离模拟 Tauri 桥）",
+        "pass": true,
+        "detail": "{\"available\":true,\"message\":\"仅阅读同站公开 HTTPS 静态网页，不加载脚本和图片。\"}"
+      },
+      {
+        "name": "P05 地址含查询参数在界面被拦截，不发起打开",
+        "pass": true,
+        "detail": "请去掉地址中 ? 后面的查询参数，只保留公开页面地址。"
+      },
+      {
+        "name": "P04 用户确认范围后打开页面：显示域名、来源去查询串、不泄密",
+        "pass": true,
+        "detail": "domain=openmath.example.org"
+      },
+      {
+        "name": "P04/P05 网页正文按纯文本呈现，不执行 HTML/脚本",
+        "pass": true,
+        "detail": "{\"script\":false,\"img\":false,\"b\":false}"
+      },
+      {
+        "name": "P04 页内查找定位到真实段落并高亮",
+        "pass": true,
+        "detail": "一致连续"
+      },
+      {
+        "name": "P04 选段本地预览显示原文与去掉查询串的出处",
+        "pass": true,
+        "detail": "一致连续的定义：对任意 ε>0，存在 δ>0，当 |x-y|<δ 时 |f(x)-f(y)|<ε。"
+      },
+      {
+        "name": "P04 选段带入伴学上下文且来源标明为网页摘录",
+        "pass": true,
+        "detail": "AI 会参考：网页摘录《公开极限讲义》 · 选中「一致连续的定义：对任意 ε>0，存在 δ>0，当…」"
+      },
+      {
+        "name": "P04 模型经宿主 inspect→find→select：请求不含网页全文/注入/查询串",
+        "pass": true,
+        "detail": "[{\"n\":2,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":4,\"webInj\":false,\"secret\":false,\"webOk\":true,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":6,\"webInj\":false,\"secret\":false,\"webOk\":true,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":8,\"webInj\":false,\"secret\":false,\"webOk\":true,\"preview\":true,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false}]"
+      },
+      {
+        "name": "P04 摘录预览只展示本地卡片且零写入（等待确认）",
+        "pass": true,
+        "detail": "[\"网页摘录 网页摘录预览 · openmath.example.org 仅本地预览，尚未写入笔记 复制摘录 让伴学存为笔记 一致连续的定义：对任意 ε>0，存在 δ>0，当 |x-y|<δ 时 |f(x)-f(y)|<ε。 openmath.example.org · https://openmath.example.org/limits\"]"
+      },
+      {
+        "name": "P04 预览卡片正文与出处正确、无查询串",
+        "pass": true,
+        "detail": "openmath.example.org · https://openmath.example.org/limits"
+      },
+      {
+        "name": "P04 用户确认后带出处入笔记：仅新增 1 篇、归属高数、无查询串",
+        "pass": true,
+        "detail": "{\"prefill\":\"把刚才那段网页摘录保存到笔记里\",\"notes\":1,\"space\":\"1b135452-dd8a-4ef9-9669-66d0ec3244ac\",\"markdown\":\"一致连续的定义：对任意 ε>0，存在 δ>0，当 |x-y|<δ 时 |f(x)-f(y)|<ε。\\n\\n> 出处：openmath.example.org（https://openmath.example.org/limits）\"}"
+      },
+      {
+        "name": "P06 下载前显示文件名/大小/目标与来源",
+        "pass": true,
+        "detail": "确认下载文件  网页讲义.txt  来源：openmath.example.org/files/notes.txt 格式：文本 大小：50 B 目标：「高等数学（合成）」 确认下载 取消  下载只保存在内存里，不会打开或运行文件；下载后还要再确认才会导入。"
+      },
+      {
+        "name": "P06 拒绝下载：不下载、不导入、零新增",
+        "pass": true,
+        "detail": "[\"probe\",\"probe\",\"begin\",\"start\",\"probe\",\"probe\",\"probe\",\"propose\"]"
+      },
+      {
+        "name": "P06 确认下载只到内存，尚未导入课程资料",
+        "pass": true,
+        "detail": "{\"cards\":0,\"notes\":1,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":0,\"articles\":5}"
+      },
+      {
+        "name": "P06 下载后不导入：零新增资料",
+        "pass": true,
+        "detail": "no import"
+      },
+      {
+        "name": "P06 确认导入：真实新增 1 份资料并归属所选课程",
+        "pass": true,
+        "detail": "{\"before\":5,\"after\":6,\"matched\":[\"1b135452-dd8a-4ef9-9669-66d0ec3244ac\"]}"
+      },
+      {
+        "name": "P06 导入成功显示可打开资料按钮",
+        "pass": true,
+        "detail": "open button"
+      },
+      {
+        "name": "P06 重复文件导入去重：不新增第二份资料",
+        "pass": true,
+        "detail": "{\"articles\":6}"
+      },
+      {
+        "name": "P04 打开宿主登记的同站链接句柄",
+        "pass": true,
+        "detail": "[\"probe\",\"probe\",\"begin\",\"start\",\"probe\",\"probe\",\"probe\",\"propose\",\"propose\",\"download\",\"propose\",\"download\",\"propose\",\"download\",\"open\"]"
+      },
+      {
+        "name": "P04 后退返回上一页并更新页面",
+        "pass": true,
+        "detail": "[\"propose\",\"download\",\"open\",\"back\"]"
+      },
+      {
+        "name": "P05 停止后旧授权失效：模型 web_browse 被拒且无外发/写入",
+        "pass": true,
+        "detail": "[{\"n\":6,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":8,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":true}]"
+      }
+    ],
+    "shots": [
+      "PBROWSER-10-browser-fallback.png",
+      "PBROWSER-11-browser-page.png",
+      "PBROWSER-12-selection-context.png",
+      "PBROWSER-13-web-excerpt-preview.png",
+      "PBROWSER-14-web-excerpt-saved.png",
+      "PBROWSER-15-download-imported.png",
+      "PBROWSER-16-browser-back.png",
+      "PBROWSER-17-stopped-revoked.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "P7",
+    "title": "P07 跨模块：查旧笔记→转交英语 Coach→写入指定课程计划；卡片核验/返回恢复；单独取消最后一步（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "P07 真实链式工具：查笔记→转交 Coach→创建学习任务",
+        "pass": true,
+        "detail": "{\"counts\":{\"cards\":0,\"notes\":1,\"bank\":3,\"sheets\":3,\"tasks\":1,\"coach\":1,\"articles\":5},\"task\":{\"space\":\"bc351315-70c3-4c82-8856-c25ec8b823f2\",\"due\":\"2026-12-23\"}}"
+      },
+      {
+        "name": "P07 真实记录身份与返回上下文：Coach 材料正确、任务卡带课程/会话",
+        "pass": true,
+        "detail": "{\"coachDetail\":{\"id\":\"125b4fd6-3c4b-4cf5-86dc-8a76ad5d8e33\",\"materialId\":\"334b7be4-d2e3-411e-9591-d9766ba3f976\",\"first\":\"A function has a limit L at point a if for every epsilon > 0 there exists delta > 0 such that 0 < |x - a| < delta implies |f(x) - L| < epsilon. This is the epsilon-delta definition used in mathematical analysis.\"},\"coachReturn\":{\"route\":\"#/spaces/bc351315-70c3-4c82-8856-c25ec8b823f2?lesson=e3355112-3f9d-46b1-b316-3ee6896ae56a\",\"spaceId\":\"bc351315-70c3-4c82-8856-c25ec8b823f2\",\"lessonId\":\"e3355112-3f9d-46b1-b316-3ee6896ae56a\",\"sessionId\":\"e327f455-9da8-40fd-bf6f-cdca0936f0ad\",\"label\":\"高等数学（合成）\"},\"taskReturn\":{\"route\":\"#/spaces/bc351315-70c3-4c82-8856-c25ec8b823f2?lesson=e3355112-3f9d-46b1-b316-3ee6896ae56a\",\"spaceId\":\"bc351315-70c3-4c82-8856-c25ec8b823f2\",\"lessonId\":\"e3355112-3f9d-46b1-b316-3ee6896ae56a\",\"sessionId\":\"e327f455-9da8-40fd-bf6f-cdca0936f0ad\",\"label\":\"高等数学（合成）\"}}"
+      },
+      {
+        "name": "P07 结果卡展示：英语精读、学习任务与可点击笔记出处",
+        "pass": true,
+        "detail": "{\"cards\":[\"英语精读 英语 Coach：极限英文精读 可进入指定精读任务 进入 Coach 任务\",\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\"],\"evidence\":[\"在「数学分析（合成）」查到 1 条笔记 Epsilon-Delta English Note\"]}"
+      },
+      {
+        "name": "P07 笔记出处按真实 ID 打开笔记",
+        "pass": true,
+        "detail": "#/footprints?tab=notes&note=e9486392-4793-4fe9-bf9f-c490b8961a7d"
+      },
+      {
+        "name": "P07 从笔记返回原课堂对话恢复",
+        "pass": true,
+        "detail": "#/lessons/e3355112-3f9d-46b1-b316-3ee6896ae56a"
+      },
+      {
+        "name": "P07 学习任务卡核验后打开课程计划页",
+        "pass": true,
+        "detail": "#/spaces/bc351315-70c3-4c82-8856-c25ec8b823f2?tab=plan"
+      },
+      {
+        "name": "P07 进入指定 Coach 任务（真实会话）并显示返回入口",
+        "pass": true,
+        "detail": "return=← 返回高等数学（合成）"
+      },
+      {
+        "name": "P07 从 Coach 返回恢复原课堂与对话上下文",
+        "pass": true,
+        "detail": "#/lessons/e3355112-3f9d-46b1-b316-3ee6896ae56a?chat=e327f455-9da8-40fd-bf6f-cdca0936f0ad"
+      },
+      {
+        "name": "P07 只取消最后一步：前两步保留可打开、零新增学习任务",
+        "pass": true,
+        "detail": "{\"before\":{\"cards\":0,\"notes\":1,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":0,\"articles\":5},\"after\":{\"cards\":0,\"notes\":1,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":1,\"articles\":5},\"trail\":[{\"cls\":\"tool-row is-done is-tone-done s-_nr94IMX9F9M\",\"text\":\"笔记检索 在「数学分析（合成）」查到 1 条笔记\",\"state\":\"\"},{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"学习计划 已按你的要求不创建学习任务，本次没有写入。 未执行\",\"state\":\"未执行\"}]}"
+      },
+      {
+        "name": "P07 取消轮：计划工具无成功回执、前一 Coach 成功回执存在",
+        "pass": true,
+        "detail": "[{\"n\":2,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":4,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":true,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":6,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":true,\"coach\":true,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":8,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":true,\"coach\":true,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":true}]"
+      },
+      {
+        "name": "P2/P3 只查看或讨论计划：不创建任何任务",
+        "pass": true,
+        "detail": "{\"tasks\":0}"
+      }
+    ],
+    "shots": [
+      "P7-18-cross-module-results.png",
+      "P7-19-coach-task.png",
+      "P7-20-cancel-last-step.png",
+      "P7-21-plan-discussion.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "P7TURN2",
+    "title": "P07 跨轮：Turn 1 跨课查笔记，Turn 2 把上一轮查到的英文笔记转交英语 Coach 并返回（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "P07 跨轮 Turn 1：真实 search_notes 查到数学分析旧笔记并保留证据引用，未转交 Coach",
+        "pass": true,
+        "detail": "[{\"n\":2,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":false,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false},{\"n\":4,\"webInj\":false,\"secret\":false,\"webOk\":false,\"preview\":false,\"notesSearch\":true,\"coach\":false,\"plan\":false,\"planUpd\":false,\"planCancel\":false,\"write\":false,\"fail\":false}]"
+      },
+      {
+        "name": "P07 跨轮 Turn 2：上一轮查到的笔记成功转交英语 Coach（真实会话/材料含英文定义）",
+        "pass": true,
+        "detail": "{\"logs\":\"[{\\\"n\\\":4,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":false,\\\"plan\\\":false,\\\"planUpd\\\":false,\\\"planCancel\\\":false,\\\"write\\\":false,\\\"fail\\\":false},{\\\"n\\\":6,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":true,\\\"plan\\\":false,\\\"planUpd\\\":false,\\\"planCancel\\\":false,\\\"write\\\":false,\\\"fail\\\":false}]\",\"coachDetail\":{\"sessionId\":\"09247009-9181-4391-96fb-5acc3901d716\",\"materialId\":\"21272e0b-8dca-4d4e-9624-261616cadd00\",\"first\":\"A function has a limit L at point a if for every epsilon > 0 there exists delta > 0 such that 0 < |x - a| < delta implies |f(x) - L| < epsilon. This is the epsilon-delta definition used in mathematical analysis.\",\"title\":\"极限英文精读\"}}"
+      },
+      {
+        "name": "P07 跨轮结果卡展示英语精读并可进入 Coach 任务",
+        "pass": true,
+        "detail": "[\"英语精读 英语 Coach：极限英文精读 可进入指定精读任务 进入 Coach 任务\"]"
+      },
+      {
+        "name": "P07 跨轮跳转到指定英语 Coach 任务并显示返回入口",
+        "pass": true,
+        "detail": "return=← 返回高等数学（合成）"
+      },
+      {
+        "name": "P07 跨轮从 Coach 返回恢复原课堂与两轮对话",
+        "pass": true,
+        "detail": "#/lessons/b60d4bb9-4605-4a9f-b8ff-c0ffb9827707?chat=5a0efac1-30e1-4582-ae01-e09a130e064c"
+      }
+    ],
+    "shots": [
+      "P7TURN2-22-cross-turn-turn1-note.png",
+      "P7TURN2-23-cross-turn-coach-card.png",
+      "P7TURN2-24-cross-turn-coach-page.png",
+      "P7TURN2-25-cross-turn-return.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "P4PLAN",
+    "title": "P04 学习任务改期与取消：明天任务改到周五、取消周五任务与结果卡闭环（1280×800）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "P04 前置：创建明天的高数学习任务并显示创建结果卡",
+        "pass": true,
+        "detail": "{\"id\":\"0e93646b-a0b4-474f-a1a2-b01115418e2f\",\"due\":\"2026-12-23\",\"expected\":\"2026-12-23\",\"card\":\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\"}"
+      },
+      {
+        "name": "P04 改期：真实 update_study_plan 把同一任务改到周五，ID 不变且无新增任务",
+        "pass": true,
+        "detail": "{\"logs\":\"[{\\\"n\\\":4,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":false,\\\"plan\\\":false,\\\"planUpd\\\":false,\\\"planCancel\\\":false,\\\"write\\\":false,\\\"fail\\\":false},{\\\"n\\\":6,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":false,\\\"plan\\\":false,\\\"planUpd\\\":true,\\\"planCancel\\\":false,\\\"write\\\":false,\\\"fail\\\":false}]\",\"moved\":{\"id\":\"0e93646b-a0b4-474f-a1a2-b01115418e2f\",\"due\":\"2026-12-25\"},\"expectedFriday\":\"2026-12-25\",\"result\":{\"kind\":\"study_task\",\"id\":\"0e93646b-a0b4-474f-a1a2-b01115418e2f\",\"spaceId\":\"821c591e-0f8e-421a-bb2e-41a11aa10e66\",\"dueDate\":\"2026-12-25\",\"action\":\"updated\",\"label\":\"已调整 · 2026-12-25 复习极限证明\",\"returnContext\":{\"route\":\"#/spaces/821c591e-0f8e-421a-bb2e-41a11aa10e66?lesson=797da7ed-80c3-4324-8f01-e46c8ffb8bd1\",\"spaceId\":\"821c591e-0f8e-421a-bb2e-41a11aa10e66\",\"lessonId\":\"797da7ed-80c3-4324-8f01-e46c8ffb8bd1\",\"sessionId\":\"cdb9e29d-b2d6-4e1a-a51a-0a08eb6e0135\",\"label\":\"高等数学（合成）\"}}}"
+      },
+      {
+        "name": "P04 改期结果卡显示「已调整」与周五日期，并保留查看计划入口",
+        "pass": true,
+        "detail": "[\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\",\"学习任务 已调整 · 2026-12-25 复习极限证明 已调整，打开课程计划查看 查看计划\"]"
+      },
+      {
+        "name": "P04 改期结果卡核验后打开真实课程计划页，任务仍在且更新为周五",
+        "pass": true,
+        "detail": "#/spaces/821c591e-0f8e-421a-bb2e-41a11aa10e66?tab=plan"
+      },
+      {
+        "name": "P04 取消：真实 cancel_study_plan 把周五任务移入回收站与回收站记录，活动任务归零",
+        "pass": true,
+        "detail": "{\"logs\":\"[{\\\"n\\\":6,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":false,\\\"plan\\\":false,\\\"planUpd\\\":false,\\\"planCancel\\\":false,\\\"write\\\":false,\\\"fail\\\":false},{\\\"n\\\":8,\\\"webInj\\\":false,\\\"secret\\\":false,\\\"webOk\\\":false,\\\"preview\\\":false,\\\"notesSearch\\\":false,\\\"coach\\\":false,\\\"plan\\\":false,\\\"planUpd\\\":false,\\\"planCancel\\\":true,\\\"write\\\":false,\\\"fail\\\":false}]\",\"before\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3,\"tasks\":1,\"coach\":0,\"articles\":5},\"after\":{\"cards\":0,\"notes\":0,\"bank\":3,\"sheets\":3,\"tasks\":0,\"coach\":0,\"articles\":5},\"deletedAt\":1797872599586,\"trash\":[\"0e93646b-a0b4-474f-a1a2-b01115418e2f\"],\"persistedCancelResult\":{\"kind\":\"study_task\",\"id\":\"0e93646b-a0b4-474f-a1a2-b01115418e2f\",\"spaceId\":\"821c591e-0f8e-421a-bb2e-41a11aa10e66\",\"dueDate\":\"2026-12-25\",\"action\":\"cancelled\",\"label\":\"已取消 · 复习极限证明\",\"returnContext\":{\"route\":\"#/spaces/821c591e-0f8e-421a-bb2e-41a11aa10e66?lesson=797da7ed-80c3-4324-8f01-e46c8ffb8bd1\",\"spaceId\":\"821c591e-0f8e-421a-bb2e-41a11aa10e66\",\"lessonId\":\"797da7ed-80c3-4324-8f01-e46c8ffb8bd1\",\"sessionId\":\"cdb9e29d-b2d6-4e1a-a51a-0a08eb6e0135\",\"label\":\"高等数学（合成）\"}}}"
+      },
+      {
+        "name": "P04 取消结果卡显示「已取消」与回收站说明，不再提供查看计划按钮",
+        "pass": true,
+        "detail": "{\"cards\":[\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\",\"学习任务 已调整 · 2026-12-25 复习极限证明 已调整，打开课程计划查看 查看计划\",\"学习任务 已取消 · 复习极限证明 已移入可恢复回收站\"],\"cancelCardHasButton\":false}"
+      },
+      {
+        "name": "P04 取消后课程计划页不再显示已取消任务",
+        "pass": true,
+        "detail": "Learning OS 快速跳转 Ctrl K 今天 课程 英语 备考 足迹 检索 消息提醒 1 设置 全部课程 高等数学（合成） 星标 数学逻辑  个人学习 Agent 浏览器走查用合成课程 A  "
+      }
+    ],
+    "shots": [
+      "P4PLAN-26-plan-updated.png",
+      "P4PLAN-27-plan-page-updated.png",
+      "P4PLAN-28-plan-cancelled.png",
+      "P4PLAN-29-plan-empty.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "P9",
+    "title": "P09 1440×900、1280×800 与 125% 等效缩放下长公式/键盘/草稿/不遮挡（1280/1152）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "P09 三种视口下无横向溢出、正文与伴学栏不重叠、输入框可见",
+        "pass": true,
+        "detail": "ok"
+      },
+      {
+        "name": "P09 125% 等效缩放下长公式不撑破正文/对话栏",
+        "pass": true,
+        "detail": "{\"logOverflow\":0,\"mathFits\":true,\"docOverflow\":0}"
+      },
+      {
+        "name": "P09 伴学输入框上方提示语完整换行显示（无半字裁断）并带完整 title",
+        "pass": true,
+        "detail": "{\"ok\":true,\"content\":\"AI 会参考：本课程的笔记、板书、转写与课件，回答会标出处\",\"title\":\"本课程的笔记、板书、转写与课件，回答会标出处。需要时可自动补查，最多额外调用模型 3 次。\",\"clientW\":320,\"scrollW\":320,\"clientH\":33,\"scrollH\":33,\"right\":1095.5,\"parentRight\":1095.5,\"overflowWrap\":\"anywhere\",\"wrap\":\"pretty\"}"
+      },
+      {
+        "name": "P09 键盘 Enter 可发送并完成回答",
+        "pass": true,
+        "detail": "enter sent"
+      },
+      {
+        "name": "P09 流式回答期间保留用户新草稿",
+        "pass": true,
+        "detail": "input=我新输入的草稿"
+      },
+      {
+        "name": "全部走查页面无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      }
+    ],
+    "shots": [
+      "P9-22-zoom-formula.png",
+      "P9-23-draft-keyboard.png"
+    ],
+    "notes": []
+  }
+]

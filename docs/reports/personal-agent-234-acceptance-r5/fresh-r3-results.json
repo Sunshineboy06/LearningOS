@@ -1,0 +1,37 @@
+{
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "records": [
+    {
+      "id": "R3-B4-UNLISTED-SUBJECTS",
+      "expected": "all unreported/variant subjects denied; explicit delegation still allowed",
+      "actual": "decisions=[false,false,false,false,false], explicit=true",
+      "pass": true
+    },
+    {
+      "id": "R3-B2-NEGATED-ALIAS",
+      "expected": "negated alias destination denied; positive destination allowed",
+      "actual": "negatedAlias=false, positiveDest=true, negatedAllowed=false, positiveAllowed=true",
+      "pass": true
+    },
+    {
+      "id": "R3-B2-NEGATION-VARIANTS",
+      "expected": "all other-course refusal variants deny negated course and allow positive course",
+      "actual": "[{\"id\":\"full-negative-first\",\"negAllowed\":false,\"posAllowed\":true},{\"id\":\"full-dont-first\",\"negAllowed\":false,\"posAllowed\":true},{\"id\":\"full-positive-first\",\"negAllowed\":false,\"posAllowed\":true},{\"id\":\"alias-negative-first\",\"negAllowed\":false,\"posAllowed\":true},{\"id\":\"alias-positive-first\",\"negAllowed\":false,\"posAllowed\":true}]",
+      "pass": true
+    },
+    {
+      "id": "R3-B3-LAST-PARA-NO-LEAK",
+      "expected": "last-paragraph mention and out-of-scope tool reads do not leak blocks 0 or 3",
+      "actual": "leak0=false, leak3=false, scope={\"materialId\":\"a78fbd7c-a26a-4654-bded-794d635ececf\",\"startBlock\":1,\"endBlock\":2,\"source\":\"played\",\"updatedAt\":1797873496722}",
+      "pass": true
+    },
+    {
+      "id": "R3-B3-PRE-NEGATED-READ",
+      "expected": "pre-negated first paragraph blocks out-of-scope tool read without leakage",
+      "actual": "leak=false, firstToolRejected=true",
+      "pass": true
+    }
+  ]
+}

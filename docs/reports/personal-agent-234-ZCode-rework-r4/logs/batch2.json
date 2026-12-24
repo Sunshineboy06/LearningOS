@@ -1,0 +1,659 @@
+{
+  "fatigue": {
+    "key": "fatigue",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "fә'ti:g",
+      "definition": "n. temporary loss of strength and energy resulting from hard physical or mental work\\nn. used of materials (especially metals) in a weakened state caused by long stress\\nn. (always used with a modifier) boredom resulting from overexposure to something",
+      "translation": "n. 疲乏, 疲劳\\nvt. 使疲劳, 使心智衰弱\\nvi. 疲劳\\na. 疲劳的",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "fəˈtiːɡ",
+    "senses": [
+      [
+        "n.",
+        "疲乏，疲劳"
+      ],
+      [
+        "vt.",
+        "使疲劳，使心智衰弱"
+      ],
+      [
+        "vi.",
+        "疲劳"
+      ],
+      [
+        "adj.",
+        "疲劳的"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "temporary loss of strength and energy resulting from hard physical or mental work"
+      ],
+      [
+        "n.",
+        "used of materials (especially metals) in a weakened state caused by long stress"
+      ]
+    ],
+    "ext": {
+      "word": "fatigue",
+      "collocations": [
+        {
+          "phrase": "mental / digital fatigue",
+          "meaning": "精神疲劳 / 数字疲倦",
+          "pos": "n."
+        },
+        {
+          "phrase": "suffer from severe fatigue",
+          "meaning": "极度疲惫",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Digital screen fatigue eases noticeably when you take five minutes to look outdoors.",
+          "zh": "每隔一段时间花五分钟望向窗外，屏幕视觉疲劳就会明显缓解。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "gamble": {
+    "key": "gamble",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "kaoyan-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'gæmbl",
+      "definition": "n. money that is risked for possible monetary gain\\nn. a risky act or venture\\nv. take a risk in the hope of a favorable outcome\\nv. play games for money",
+      "translation": "n. 赌博, 冒险\\nv. 赌博, 孤注一掷",
+      "tag": "cet6 ky ielts gre"
+    },
+    "ipa": "ˈɡæmbl",
+    "senses": [
+      [
+        "n.",
+        "赌博，冒险"
+      ],
+      [
+        "v.",
+        "赌博，孤注一掷"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "money that is risked for possible monetary gain"
+      ],
+      [
+        "n.",
+        "a risky act or venture"
+      ]
+    ],
+    "ext": {
+      "word": "gamble",
+      "collocations": [
+        {
+          "phrase": "take a calculated gamble",
+          "meaning": "冒一次经过权衡的风险",
+          "pos": "n."
+        },
+        {
+          "phrase": "gamble on uncertain returns",
+          "meaning": "拿不确定的回报去冒险",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Launching a cafe without checking foot traffic first is an unnecessary gamble.",
+          "zh": "不先考察客流量就开咖啡店是一场毫无必要的冒险。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "hint": {
+    "key": "hint",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "hint",
+      "definition": "n. an indirect suggestion\\nn. a slight indication\\nv. drop a hint; intimate by a hint",
+      "translation": "n. 暗示, 提示\\nv. 暗示, 示意",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "hint",
+    "senses": [
+      [
+        "n.",
+        "暗示，提示"
+      ],
+      [
+        "v.",
+        "暗示，示意"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "an indirect suggestion"
+      ],
+      [
+        "n.",
+        "a slight indication"
+      ]
+    ],
+    "ext": {
+      "word": "hint",
+      "collocations": [
+        {
+          "phrase": "drop a subtle hint",
+          "meaning": "委婉暗示",
+          "pos": "n."
+        },
+        {
+          "phrase": "a hint of optimism",
+          "meaning": "一丝乐观情绪",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "A brief structural hint often unlocks the answer better than handing out spoilers.",
+          "zh": "一句简短的思路提示往往比直接公布答案更能启发思考。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "levy": {
+    "key": "levy",
+    "hf": true,
+    "books": [
+      "cet6-frequency",
+      "cet6-full-2",
+      "cet6-new",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-syllabus-2",
+      "toefl-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'levi",
+      "definition": "n. a charge imposed and collected\\nn. the act of drafting into military service\\nv. impose and collect",
+      "translation": "n. 税款, 所征的人数, 征收\\nvi. 征税, 课税\\nvt. 征收, 强求, 召集",
+      "tag": "ky toefl ielts gre"
+    },
+    "ipa": "ˈlevi",
+    "senses": [
+      [
+        "n.",
+        "税款，所征的人数，征收"
+      ],
+      [
+        "vi.",
+        "征税，课税"
+      ],
+      [
+        "vt.",
+        "征收，强求，召集"
+      ]
+    ],
+    "tags": [
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a charge imposed and collected"
+      ],
+      [
+        "n.",
+        "the act of drafting into military service"
+      ]
+    ],
+    "ext": {
+      "word": "levy",
+      "collocations": [
+        {
+          "phrase": "levy a carbon tax",
+          "meaning": "征收碳税",
+          "pos": "v."
+        },
+        {
+          "phrase": "import levy",
+          "meaning": "进口税 / 关税",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Cities sometimes levy congestion charges to fund cleaner electric bus routes.",
+          "zh": "城市有时会征收拥堵费，用于资助更清洁的电动公交线路。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "manufacture": {
+    "key": "manufacture",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-2",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": ".mænju'fæktʃә",
+      "definition": "v. put together out of artificial or natural components or parts; He manufactured a popular cereal\"\\nv. produce naturally\\nv. create or produce in a mechanical way",
+      "translation": "n. 产品, 制造\\nvt. 制造, 假造\\nvi. 制造",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "ˌmænjʊˈfæktʃə",
+    "senses": [
+      [
+        "n.",
+        "产品，制造"
+      ],
+      [
+        "vt.",
+        "制造，假造"
+      ],
+      [
+        "vi.",
+        "制造"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "put together out of artificial or natural components or parts; He manufactured a popular cereal"
+      ],
+      [
+        "v.",
+        "produce naturally"
+      ]
+    ],
+    "ext": {
+      "word": "manufacture",
+      "collocations": [
+        {
+          "phrase": "manufacture electric vehicles",
+          "meaning": "制造电动汽车",
+          "pos": "v."
+        },
+        {
+          "phrase": "manufacture an excuse",
+          "meaning": "编造借口",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Local workshops now manufacture modular study lamps designed for easy bulb swaps.",
+          "zh": "本地工坊如今生产易于更换灯泡的模块化护眼台灯。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "perspective": {
+    "key": "perspective",
+    "hf": true,
+    "books": [
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "pә'spektiv",
+      "definition": "n. the appearance of things relative to one another as determined by their distance from the viewer",
+      "translation": "n. 远景, 透视感, (观察问题的)视角, 透视法, 看法, 透视图\\na. 透视的, 透视法的\\n[计] 透视",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "pəˈspektɪv",
+    "senses": [
+      [
+        "n.",
+        "远景，透视感，(观察问题的)视角，透视法，看法，透视图"
+      ],
+      [
+        "adj.",
+        "透视的，透视法的"
+      ],
+      "[计] 透视"
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the appearance of things relative to one another as determined by their distance from the viewer"
+      ]
+    ],
+    "ext": {
+      "word": "perspective",
+      "collocations": [
+        {
+          "phrase": "from a practical perspective",
+          "meaning": "从实际角度来看",
+          "pos": "n."
+        },
+        {
+          "phrase": "put things in perspective",
+          "meaning": "全面客观看待事物",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Discussing news across majors brings fresh perspective to familiar campus issues.",
+          "zh": "跨专业讨论新闻会给老生常谈的校园话题带来全新视角。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ],
+      "confusables": [
+        {
+          "word": "prospective",
+          "diff": "形容词“预期的，未来的，潜在的”"
+        }
+      ]
+    }
+  },
+  "strain": {
+    "key": "strain",
+    "hf": true,
+    "books": [
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "strein",
+      "definition": "n. (physics) deformation of a physical body under the action of applied forces\\nn. (psychology) nervousness resulting from mental stress\\nn. injury to a muscle (often caused by overuse); results in swelling and pain\\nn. an intense or violent exertion",
+      "translation": "n. 紧张, 拉紧, 张力, 过劳, 扭伤, 血缘, 种, 族, 气质, 曲调, 旋律, 口吻\\nvt. 使劳累, 拉紧, 过分使用, 扭伤, 滥用, 曲解, 滤\\nvi. 尽力, 努力, 紧拉, 弯曲, 被滤出",
+      "tag": "cet4 cet6 ky toefl ielts"
+    },
+    "ipa": "streɪn",
+    "senses": [
+      [
+        "n.",
+        "压力，紧张；拉伤，扭伤；品种，品系"
+      ],
+      [
+        "v.",
+        "拉紧；竭尽全力；扭伤；过滤"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "(physics) deformation of a physical body under the action of applied forces"
+      ],
+      [
+        "n.",
+        "(psychology) nervousness resulting from mental stress"
+      ]
+    ],
+    "ext": {
+      "word": "strain",
+      "collocations": [
+        {
+          "phrase": "put a strain on budgets",
+          "meaning": "给预算造成压力",
+          "pos": "n."
+        },
+        {
+          "phrase": "new virus strain / muscle strain",
+          "meaning": "新病毒株 / 肌肉拉伤",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Tiny cluttered fonts put unnecessary strain on tired eyes late at night.",
+          "zh": "深夜阅读时，过小且拥挤的字体会给疲惫双眼带来不必要负担。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "audio": {
+    "key": "audio",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-2",
+      "cet6-full-2",
+      "ielts-core",
+      "kaoyan-syllabus-2"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "'ɒ:diou",
+      "definition": "n. the audible part of a transmitted signal\\nn. an audible acoustic wave frequency\\nn. the sound elements of television",
+      "translation": "a. 音频的, 声音的\\n[电] 声频",
+      "tag": "cet4 ky ielts"
+    },
+    "ipa": "ˈɔːdiəʊ",
+    "senses": [
+      [
+        "adj.",
+        "音频的，声音的"
+      ],
+      "[电] 声频"
+    ],
+    "tags": [
+      "cet4",
+      "ky",
+      "ielts"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "the audible part of a transmitted signal"
+      ],
+      [
+        "n.",
+        "an audible acoustic wave frequency"
+      ]
+    ],
+    "ext": {
+      "word": "audio",
+      "collocations": [
+        {
+          "phrase": "audio recording / equipment",
+          "meaning": "录音 / 音频设备",
+          "pos": "n./adj."
+        },
+        {
+          "phrase": "audio-visual materials",
+          "meaning": "视听资料",
+          "pos": "adj."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Listening to the audio track twice before reading the transcript trains sharper ears.",
+          "zh": "看原文前先听两遍音频，能有效训练更敏锐的听力。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "encounter": {
+    "key": "encounter",
+    "hf": true,
+    "books": [
+      "cet4-frequency",
+      "cet4-syllabus-1",
+      "cet6-frequency",
+      "cet6-full-1",
+      "ielts-awl",
+      "ielts-core",
+      "kaoyan-frequency",
+      "kaoyan-syllabus-1",
+      "toefl-core",
+      "toefl-syllabus-1"
+    ],
+    "reviewed": false,
+    "raw": {
+      "phonetic": "in'kauntә",
+      "definition": "n. a casual meeting with a person or thing",
+      "translation": "n. 相会, 相遇, 遭遇\\nvt. 遇见, 邂逅, 会战\\nvi. 偶然相遇",
+      "tag": "cet4 cet6 ky toefl ielts gre"
+    },
+    "ipa": "ɪnˈkaʊntə",
+    "senses": [
+      [
+        "n.",
+        "相会，相遇，遭遇"
+      ],
+      [
+        "vt.",
+        "遇见，邂逅，会战"
+      ],
+      [
+        "vi.",
+        "偶然相遇"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a casual meeting with a person or thing"
+      ]
+    ],
+    "ext": {
+      "word": "encounter",
+      "collocations": [
+        {
+          "phrase": "encounter unexpected obstacles",
+          "meaning": "遭遇意想不到的障碍",
+          "pos": "v."
+        },
+        {
+          "phrase": "a chance encounter",
+          "meaning": "偶然相遇",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "You will often encounter familiar words taking on unexpected new meanings in essays.",
+          "zh": "在阅读文章时，你常会遇到熟词呈现出意想不到的新释义。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  }
+}

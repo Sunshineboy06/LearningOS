@@ -1,0 +1,117 @@
+{
+  "generatedAt": "2026-12-21T09:29:35.942Z",
+  "baseUrl": "http://127.0.0.1:5551/",
+  "oldExtVersion": "ext-bedcbcbe479c",
+  "newExtVersion": "ext-625a6cfe2853",
+  "newBaseBuildDate": "2026-12-21",
+  "checks": [
+    {
+      "name": "Service Worker 安装并接管页面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "联网加载后缓存基础 26 分片、扩展 26 分片、ranked.txt 与元数据",
+      "pass": true,
+      "detail": "{\"base\":26,\"ext\":26,\"ranked\":true}"
+    },
+    {
+      "name": "基础与扩展分片 A 哈希与各自 meta 一致",
+      "pass": true,
+      "detail": "{\"base\":true,\"ext\":true}"
+    },
+    {
+      "name": "旧版词典元数据已进入版本化缓存",
+      "pass": true,
+      "detail": "{\"extVersion\":\"ext-bedcbcbe479c\",\"baseBuildDate\":\"2026-12-20\"}"
+    },
+    {
+      "name": "联网模式搜索并展开 address（基础释义+扩展搭配）",
+      "pass": true,
+      "detail": "/əˈdres/\n发音\n中考\n高考\n四级\n六级\n考研\n托福\n雅思\nGRE\nOxford 3000·Collins 4★\n中文释义 3 义\nn.\n地址；演说\nv.\n处理，应对；向……讲话；写地址\n专业释义 · 1\n分词性读音\nn. / v. (英式)\n/əˈdres/\n英式名词与动词均常读 əˈdres\nn. (美式)\n/ˈædres/\n美式作名词“地址”常重读首音节\n常见搭配\naddress a problem\nv.\n处理或着手解决问题\ndeliver a keynote address\nn.\n发表主旨演讲\nemail / postal address\nn.\n电子邮箱 / 通讯地址\n双语例句\n"
+    },
+    {
+      "name": "断网冷启动后仍能搜索并展开 address（ranked.txt + 基础/扩展分片）",
+      "pass": true,
+      "detail": "/əˈdres/\n发音\n中考\n高考\n四级\n六级\n考研\n托福\n雅思\nGRE\nOxford 3000·Collins 4★\n中文释义 3 义\nn.\n地址；演说\nv.\n处理，应对；向……讲话；写地址\n专业释义 · 1\n分词性读音\nn. / v. (英式)\n/əˈdres/\n英式名词与动词均常读 əˈdres\nn. (美式)\n/ˈædres/\n美式作名词“地址”常重读首音节\n常见搭配\naddress a problem\nv.\n处理或着手解决问题\ndeliver a keynote address\nn.\n发表主旨演讲\nemail / postal address\nn.\n电子邮箱 / 通讯地址\n双语例句\n"
+    },
+    {
+      "name": "离线页面无未捕获的词典加载错误提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "更新中断（扩展分片哈希不符）返回失败",
+      "pass": true,
+      "detail": "{\"ok\":false}"
+    },
+    {
+      "name": "更新中断后旧代际 .active 指针不变",
+      "pass": true,
+      "detail": "{\"before\":\"lo-dict-0f3f00e2-98a4-4c2b-b4c8-aa3bed5b1eec\",\"after\":\"lo-dict-0f3f00e2-98a4-4c2b-b4c8-aa3bed5b1eec\",\"extVersion\":\"ext-bedcbcbe479c\"}"
+    },
+    {
+      "name": "更新中断后未残留 staged 代际缓存",
+      "pass": true,
+      "detail": "{\"before\":[\"lo-dict-0f3f00e2-98a4-4c2b-b4c8-aa3bed5b1eec\"],\"after\":[\"lo-dict-0f3f00e2-98a4-4c2b-b4c8-aa3bed5b1eec\"]}"
+    },
+    {
+      "name": "更新失败后断网冷启动仍读取旧词典 address",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "更新完成返回成功并切换 .active 指针",
+      "pass": true,
+      "detail": "{\"ok\":true}"
+    },
+    {
+      "name": "成功后缓存基础/扩展 meta、ranked 与交付文件哈希一致",
+      "pass": true,
+      "detail": "{\"baseMeta\":true,\"extMeta\":true,\"ranked\":true}"
+    },
+    {
+      "name": "更新成功后旧版代际缓存被清理",
+      "pass": true,
+      "detail": "{\"old\":\"lo-dict-0f3f00e2-98a4-4c2b-b4c8-aa3bed5b1eec\",\"now\":[\"lo-dict-261e3865-6361-493f-9ca2-17728cce45f8\"]}"
+    },
+    {
+      "name": "升级成功后断网冷启动可见新释义（judgment 判断力）",
+      "pass": true,
+      "detail": "/ˈdʒʌdʒmənt/\n发音\nCollins 3★\n中文释义 1 义\nn.\n判断，判断力；看法，评价；判决，裁决\n常见搭配\nexercise sound judgment\nn.\n作出明智判断\npass judgment on\nn.\n对……下评判\n双语例句\n\nGood judgment comes from checking evidence carefully rather than rushing to agree.\n\n明智的判断源自仔细核实证据，而非急于附和。\n\nn.\n"
+    },
+    {
+      "name": "升级后断网仍能搜索并展开 address（ranked.txt + 新基础/扩展分片）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "词典离线流程无外域请求",
+      "pass": true,
+      "detail": "same-origin only"
+    }
+  ],
+  "failures": [],
+  "errors": [],
+  "requestsCount": 507,
+  "externalRequests": [],
+  "screenshots": [
+    "Service Worker 安装并接管页面",
+    "联网加载后缓存基础 26 分片、扩展 26 分片、ranked.txt 与元数据",
+    "基础与扩展分片 A 哈希与各自 meta 一致",
+    "旧版词典元数据已进入版本化缓存",
+    "联网模式搜索并展开 address（基础释义+扩展搭配）",
+    "断网冷启动后仍能搜索并展开 address（ranked.txt + 基础/扩展分片）",
+    "离线页面无未捕获的词典加载错误提示",
+    "更新中断（扩展分片哈希不符）返回失败",
+    "更新中断后旧代际 .active 指针不变",
+    "更新中断后未残留 staged 代际缓存",
+    "更新失败后断网冷启动仍读取旧词典 address",
+    "更新完成返回成功并切换 .active 指针",
+    "成功后缓存基础/扩展 meta、ranked 与交付文件哈希一致",
+    "更新成功后旧版代际缓存被清理",
+    "升级成功后断网冷启动可见新释义（judgment 判断力）",
+    "升级后断网仍能搜索并展开 address（ranked.txt + 新基础/扩展分片）",
+    "词典离线流程无外域请求"
+  ]
+}

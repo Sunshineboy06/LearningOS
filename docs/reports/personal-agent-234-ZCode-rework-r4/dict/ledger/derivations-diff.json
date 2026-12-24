@@ -1,0 +1,288 @@
+{
+  "generatedAt": "2026-12-21",
+  "oldLinks": 0,
+  "newLinks": 2280,
+  "removedLinks": 0,
+  "addedLinks": 2280,
+  "oldAlgorithmicLikeLinks": 0,
+  "newAlgorithmicLikeLinks": 0,
+  "byRelation": {
+    "同根派生（adj.）": 665,
+    "同根派生（vt.）": 351,
+    "同根派生（n.）": 1061,
+    "同根派生（v.）": 74,
+    "同根派生（vi.）": 87,
+    "同根派生（adv.）": 33,
+    "同根派生": 9
+  },
+  "controlCheck": {
+    "career->care": false,
+    "care->career": false,
+    "display->play": false,
+    "play->display": false,
+    "floor->flo": false,
+    "flo->floor": false,
+    "tense->intense": false,
+    "intense->tense": false,
+    "career->careerism": false,
+    "careerism->career": false,
+    "record->cord": false,
+    "cord->record": false,
+    "present->represent": false,
+    "represent->present": false
+  },
+  "removedExamples": [],
+  "addedExamples": [
+    {
+      "src": "ability",
+      "dst": "able",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "ability",
+      "dst": "enable",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "ability",
+      "dst": "disable",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "ability",
+      "dst": "unable",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "ability",
+      "dst": "capable",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "ability",
+      "dst": "capability",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "able",
+      "dst": "ability",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "able",
+      "dst": "enable",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "able",
+      "dst": "disable",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "able",
+      "dst": "unable",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "able",
+      "dst": "capable",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "able",
+      "dst": "capability",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "abnormal",
+      "dst": "normal",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "abnormal",
+      "dst": "normalize",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "absence",
+      "dst": "absent",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "absent",
+      "dst": "absence",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "academic",
+      "dst": "academy",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "academy",
+      "dst": "academic",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "accelerate",
+      "dst": "acceleration",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "acceleration",
+      "dst": "accelerate",
+      "relation": "同根派生（v.）"
+    },
+    {
+      "src": "access",
+      "dst": "accessible",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "access",
+      "dst": "accessibility",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accessibility",
+      "dst": "access",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accessibility",
+      "dst": "accessible",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "accessible",
+      "dst": "access",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accessible",
+      "dst": "accessibility",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accommodate",
+      "dst": "accommodation",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accommodation",
+      "dst": "accommodate",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "accomplish",
+      "dst": "accomplishment",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accomplishment",
+      "dst": "accomplish",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "accumulate",
+      "dst": "accumulation",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accumulation",
+      "dst": "accumulate",
+      "relation": "同根派生（v.）"
+    },
+    {
+      "src": "accuracy",
+      "dst": "accurate",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "accuracy",
+      "dst": "inaccurate",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "accurate",
+      "dst": "accuracy",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "accurate",
+      "dst": "inaccurate",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "acquire",
+      "dst": "acquisition",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "acquisition",
+      "dst": "acquire",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "act",
+      "dst": "action",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "act",
+      "dst": "active",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "act",
+      "dst": "activity",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "act",
+      "dst": "actor",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "act",
+      "dst": "actress",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "act",
+      "dst": "activate",
+      "relation": "同根派生（vt.）"
+    },
+    {
+      "src": "action",
+      "dst": "act",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "action",
+      "dst": "active",
+      "relation": "同根派生（adj.）"
+    },
+    {
+      "src": "action",
+      "dst": "activity",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "action",
+      "dst": "actor",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "action",
+      "dst": "actress",
+      "relation": "同根派生（n.）"
+    },
+    {
+      "src": "action",
+      "dst": "activate",
+      "relation": "同根派生（vt.）"
+    }
+  ],
+  "removed": []
+}

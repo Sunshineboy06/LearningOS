@@ -1,0 +1,7 @@
+probe: exit=0 | Test Files  1 passed (1) | Tests  10 passed (10)
+intent: exit=0 | Test Files  1 passed (1) | Tests  8 passed (8)
+context: exit=0 | Test Files  1 passed (1) | Tests  9 passed (9)
+scope: exit=0 | Test Files  1 passed (1) | Tests  13 passed (13)
+scope2: exit=0 | Test Files  1 passed (1) | Tests  12 passed (12)
+scope3: exit=0 | Test Files  1 passed (1) | Tests  24 passed (24)
+pdf: exit=0 | Test Files  1 passed (1) | Tests  1 passed (1)

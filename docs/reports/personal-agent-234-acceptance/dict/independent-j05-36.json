@@ -1,0 +1,1568 @@
+{
+  "seed": "accept-j05-independent-2026-12-21",
+  "sample": [
+    {
+      "book": "cet4-syllabus",
+      "word": "spoon",
+      "sampleHash": "002e183c127d1e92a9603f83963f18ecbaf4a55790f703f8188bda0905d59a76",
+      "base": {
+        "ipa": "spuːn",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "匙，调羹，匙形工具"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "以匙舀起，调情，使成匙状"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [
+          "spoons",
+          "spooned",
+          "spooning"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a piece of cutlery with a shallow bowl-shaped container and a handle; used to stir or serve or take up food"
+          },
+          {
+            "pos": "n.",
+            "meaning": "as much as a spoon will hold"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "sting",
+      "sampleHash": "0033a7e43ea43c75225e7ad41806598d2db3fb5b899d32e2801072f7af09976a",
+      "base": {
+        "ipa": "stiŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "叮，刺痛，刺激，讽刺"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "叮，刺痛，刺激，使苦恼"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "叮，刺痛"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "stung",
+          "stings",
+          "stinging"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a kind of pain; something as sudden and painful as being stung"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a painful wound caused by the thrust of an insect's stinger into skin"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "therefore",
+      "sampleHash": "004e575ed23ce3c5e4bd5a922daaa763c2bbea3e219ed19dd0597753381677e5",
+      "base": {
+        "ipa": "ˈðɛəfɒː",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "因此，所以"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 12,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "(used to introduce a logical conclusion) from that fact or reason or as a result"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "bucket",
+      "sampleHash": "005498fbf5c85eea10086cf349a060dd5704fe3814fca91d94f257db58d62cec",
+      "base": {
+        "ipa": "ˈbʌkit",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "桶"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 存储桶；桶"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "buckets",
+          "bucketing",
+          "bucketed"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a roughly cylindrical vessel that is open at the top"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the quantity contained in a bucket"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "rash",
+      "sampleHash": "0021379059c5a322c00c17a8e4ebf8e6ec9d50e6e53a9bad60d135dd61959770",
+      "base": {
+        "ipa": "ræʃ",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "轻率的，匆忙的，鲁莽的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "皮疹"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky"
+        ],
+        "flags": 2,
+        "forms": [
+          "rashes"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any red eruption of the skin"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a series of unexpected and unpleasant occurrences"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "corrode",
+      "sampleHash": "0059595d063b7323221d615eb6aa93d2dcce52dcb2ce4dcd12d1a3bc2b11902d",
+      "base": {
+        "ipa": "kəˈrəud",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "使腐蚀，侵蚀，破坏"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "被侵蚀，起腐蚀作用"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [
+          "corroded",
+          "corrodes",
+          "corroding"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "cause to deteriorate due to the action of water, air, or an acid"
+          },
+          {
+            "pos": "v.",
+            "meaning": "become destroyed by water, air, or a corrosive such as an acid"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "quart",
+      "sampleHash": "0092d2423ceaff2f6297bbb5d386cf58d52d198cf7d7244aea9f3d2cd77f11b7",
+      "base": {
+        "ipa": "kwɒːt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "夸脱"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 0,
+        "forms": [
+          "quarts"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a United States liquid unit equal to 32 fluid ounces; four quarts equal one gallon"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a British imperial capacity measure (liquid or dry) equal to 2 pints or 1.136 liters"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "manifest",
+      "sampleHash": "00a58c3b0c46b0631cba46f3cc3322b6e774e9120c3d7349d03e7fa5c1de8afb",
+      "base": {
+        "ipa": "ˈmænifest",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "载货单，运货单，旅客名单"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "显然的，明白的"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "显示，出现"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "表明，表现，证明"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "manifested",
+          "manifests",
+          "manifesting"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a customs document listing the contents put on a ship or plane"
+          },
+          {
+            "pos": "v.",
+            "meaning": "record in a ship's manifest"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "texture",
+      "sampleHash": "00148e9e31279bd1c157d15d82033b63234c71b19b61f0b3afb2828e6d9435a2",
+      "base": {
+        "ipa": "ˈtekstʃə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "(织物的)密度，(材料等的)结构，纹理"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 纹理"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "textures",
+          "textured",
+          "texturing"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the feel of a surface or a fabric"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the essential quality of something"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "triangle",
+      "sampleHash": "0016a1292641cc401b1b7688d658e90dba46cfa060194f8c1f2f56affbace776",
+      "base": {
+        "ipa": "ˈtraiæŋɡl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "三角形，三个一组，三角关系"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 三角，三角形"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 9,
+        "forms": [
+          "triangles"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a three-sided polygon"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something approximating the shape of a triangle"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "next",
+      "sampleHash": "0053b120c1e10b6da5cec52a1f2485274ce744fcf1ac1dc30750d8900135ef1b",
+      "base": {
+        "ipa": "ˈnekst",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "下一个"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "下一个的，其次的，贴近的"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "然后，下次，次于"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 近邻干扰"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk"
+        ],
+        "flags": 13,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "at the time or occasion immediately following"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "suck",
+      "sampleHash": "005497943c1c92838591d30146d0aab661a8a32dc4de2206af323e051837883d",
+      "base": {
+        "ipa": "sʌk",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "吸，吮，吸入，吮吸，吸收"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "吸，吸奶"
+          },
+          {
+            "pos": "n.",
+            "meaning": "吸，吸入，吮吸"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 10,
+        "forms": [
+          "sucking",
+          "sucked",
+          "sucks"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "draw into the mouth by creating a practical vacuum in the mouth"
+          },
+          {
+            "pos": "v.",
+            "meaning": "draw something in by or as if by a vacuum"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "identical",
+      "sampleHash": "0002aa93d2297273c4f9958b6e6c58e3c3fc9213c9c90b8a3912d9ca7537c273",
+      "base": {
+        "ipa": "aiˈdentikəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "同一的，恒等的，完全相同的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 同一的，同等的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "exactly alike; incapable of being perceived as different"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "being the exact same one; not any other:"
+          }
+        ]
+      },
+      "ext": {
+        "word": "identical",
+        "derivations": [
+          {
+            "word": "identify",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "识别"
+          },
+          {
+            "word": "identification",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "识别"
+          },
+          {
+            "word": "identity",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "身份"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "reproduce",
+      "sampleHash": "00115cedb7618cf12540b9c4edd463d49fc0ac49c09b3cb863737df7ef342f44",
+      "base": {
+        "ipa": "ˌriːprəˈdjuːs",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "繁殖，再生，复制，生殖"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 复制"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [
+          "reproduced",
+          "reproducing",
+          "reproduces"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make a copy or equivalent of"
+          },
+          {
+            "pos": "v.",
+            "meaning": "have offspring or produce more individuals of a given animal or plant"
+          }
+        ]
+      },
+      "ext": {
+        "word": "reproduce",
+        "derivations": [
+          {
+            "word": "produce",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "生产"
+          },
+          {
+            "word": "product",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "产品"
+          },
+          {
+            "word": "production",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "制造"
+          },
+          {
+            "word": "productive",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "能生产的"
+          },
+          {
+            "word": "productivity",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "生产力"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "propose",
+      "sampleHash": "00649c3e4ea707308b4c8fc019427ac6e6bbc04ffc4a89d9b95fafcdb7acf4fd",
+      "base": {
+        "ipa": "prəˈpəuz",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "计划，打算，建议，提议，求(婚)"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "打算，求婚"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "proposed",
+          "proposing",
+          "proposes"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make a proposal, declare a plan for something"
+          },
+          {
+            "pos": "v.",
+            "meaning": "ask (someone) to marry you"
+          }
+        ]
+      },
+      "ext": {
+        "word": "propose",
+        "derivations": [
+          {
+            "word": "proposal",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "提议"
+          },
+          {
+            "word": "proposition",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "建议"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "concerning",
+      "sampleHash": "006b53e4ff234ffaa6bd9ea34ff766ade42b55e20eb9d234d92a2573f6bfbb17",
+      "base": {
+        "ipa": "kənˈsəːniŋ",
+        "senses": [
+          {
+            "pos": "prep.",
+            "meaning": "关于"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [
+          "concern"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "be relevant to"
+          },
+          {
+            "pos": "v.",
+            "meaning": "be on the mind of"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "irritate",
+      "sampleHash": "00059067cbb771644bb9d556d3f03d788b2727a01fdddeea1ca305ef5032975c",
+      "base": {
+        "ipa": "ˈiriteit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "激怒，使发怒，使兴奋，使发炎"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "引起不快"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "irritated",
+          "irritates",
+          "irritating"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "excite to an abnormal condition, or chafe or inflame"
+          },
+          {
+            "pos": "v.",
+            "meaning": "excite to some characteristic action or condition, such as motion, contraction, or nervous impulse, by the application of a stimulus"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "background",
+      "sampleHash": "0015f0e20cee5909f4dc02846130d612bde6afd724b520b24172a4cc69165959",
+      "base": {
+        "ipa": "ˈbækɡraund",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "背景，背景资料"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 背景，后台"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "backgrounds"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person's social heritage: previous experience or training"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the part of a scene (or picture) that lies behind objects in the foreground"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "digest",
+      "sampleHash": "00192af0d2b908ae217b5a20f6fb3f8d7035c72aae9f408a83fcca75a77bcd9b",
+      "base": {
+        "ipa": "diˈdʒest",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "消化；领会，理解；整理，汇编"
+          },
+          {
+            "pos": "n.",
+            "meaning": "摘要，文摘"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 摘要"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "digested",
+          "digesting",
+          "digests"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a periodical that summarizes the news"
+          },
+          {
+            "pos": "v.",
+            "meaning": "convert food into absorbable substances"
+          }
+        ]
+      },
+      "ext": {
+        "word": "digest",
+        "pronunciations": [
+          {
+            "pos": "v.",
+            "ipa": "daɪˈdʒest",
+            "note": "动词“消化；领会，理解”重音在后"
+          },
+          {
+            "pos": "n.",
+            "ipa": "ˈdaɪdʒest",
+            "note": "名词“摘要，文摘”重音在前"
+          }
+        ],
+        "secondarySenses": [
+          {
+            "pos": "v. / n.",
+            "meaning": "领会，彻底理解；文摘，摘要",
+            "cue": "宾语为 information / report / news 时表示“理解吸收”",
+            "example": {
+              "en": "It takes time to digest all the data from the survey.",
+              "zh": "消化理解调查中的所有数据需要时间。"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "agenda",
+      "sampleHash": "001bf93c1757a3767928ef34b4e49f1854a62727b98f8072f044e252f6e2bda6",
+      "base": {
+        "ipa": "əˈdʒendə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "议程，日程表；待议事项（复数常用作单数）"
+          }
+        ],
+        "tags": [
+          "gk",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 3,
+        "forms": [
+          "agendas"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a temporally organized plan for matters to be attended to"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a list of matters to be taken up (as at a meeting)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "distribute",
+      "sampleHash": "0014184bb2520db08ca82f1ff8e7be492b70ff634c7ca30a0ba51249becbf96f",
+      "base": {
+        "ipa": "diˈstribjuːt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "分配，散布，分发"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 分配，分发"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "distributed",
+          "distributing",
+          "distributes"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "administer or bestow, as in small portions"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make available"
+          }
+        ]
+      },
+      "ext": {
+        "word": "distribute",
+        "confusables": [
+          {
+            "word": "attribute",
+            "diff": "“把（结果）归因于……（attribute A to B，A 是果，B 是因）”"
+          },
+          {
+            "word": "contribute",
+            "diff": "“有助于，贡献；投稿（contribute to，前因后果）”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "adapt",
+      "sampleHash": "009e52e4497e4f798bbc1dc6ccd543830e00da187c28a792ba733468de985382",
+      "base": {
+        "ipa": "əˈdæpt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "使适应，改编"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "适应"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "adapted",
+          "adapting",
+          "adapts"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make fit for, or change to suit a new purpose"
+          }
+        ]
+      },
+      "ext": {
+        "word": "adapt",
+        "confusables": [
+          {
+            "word": "adopt",
+            "diff": "“采用，采纳（制度/方法）；收养（孩子）”，注意字母 o"
+          },
+          {
+            "word": "adept",
+            "diff": "形容词“熟练的，擅长的（adept at）”，注意字母 e"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "challenge",
+      "sampleHash": "00e1a9591f9f1cfb649e235d14350322a91cb881e1e9f7d98c33a5247747783a",
+      "base": {
+        "ipa": "ˈtʃælindʒ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "挑战，盘问"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "向...挑战，要求，怀疑"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "挑战，对(证据等)表示异议"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "challenges",
+          "challenged",
+          "challenging"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a demanding or stimulating situation"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a call to engage in a contest or fight"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "confer",
+      "sampleHash": "021dc2162113005e0cc0a56601807a5f8c0b520359f7fb1b15cbbaf269e40394",
+      "base": {
+        "ipa": "kənˈfəː",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "授予，带来"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "协商"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "conferred",
+          "confers",
+          "conferring"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "have a conference in order to talk something over"
+          },
+          {
+            "pos": "v.",
+            "meaning": "present"
+          }
+        ]
+      },
+      "ext": {
+        "word": "confer",
+        "confusables": [
+          {
+            "word": "refer",
+            "diff": "“提及，参考，查阅（refer to）”"
+          },
+          {
+            "word": "prefer",
+            "diff": "“更喜欢，宁愿（prefer A to B）”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-core",
+      "word": "corps",
+      "sampleHash": "000266f38b856d7710eee8f2f12ef09fdbfce1bbacb112b14089300eb2493acc",
+      "base": {
+        "ipa": "kɒː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "军，队，部队，兵种"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 对，团；体，物体"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an army unit usually consisting of two or more divisions and their support"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a body of people associated together"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "tunnel",
+      "sampleHash": "0015c2111b120a2f13e91b7a659c081d48ee075fba1c9f4ad77f5831b6629598",
+      "base": {
+        "ipa": "ˈtʌnl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "隧道，地下道"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "挖隧道"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "掘隧道于"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "tunnels",
+          "tunnelled",
+          "tunnelling"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a passageway through or under something, usually underground (especially one for trains or cars)"
+          },
+          {
+            "pos": "v.",
+            "meaning": "force a way through"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "withstand",
+      "sampleHash": "0036bfd967a54ac1d91e7696c81461650927117fc7cd08fd55bcb466ca81d250",
+      "base": {
+        "ipa": "wiðˈstænd",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "抵住，顶住，经得起"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "withstood",
+          "withstanding",
+          "withstands"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "resist or confront with resistance"
+          },
+          {
+            "pos": "v.",
+            "meaning": "stand up or offer resistance to somebody or something"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "grim",
+      "sampleHash": "00c0dae1c76a9ef10f05a08956850bbda1a2f733037a3ee50329007e17c04a27",
+      "base": {
+        "ipa": "ɡrim",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "冷酷的，坚强的，残忍的，可怕的，讨厌的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "grimmer",
+          "grimmest"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not to be placated or appeased or moved by entreaty"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "normally",
+      "sampleHash": "000653dc3667687aeaaaab9fe65222ccdbbc3c012fbc7f1c30baae52451298c2",
+      "base": {
+        "ipa": "ˈnɒːməli",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "正规地，合规则，正常地"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "toefl"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "under normal conditions"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "portray",
+      "sampleHash": "00622cfecdb6760ef1f7187ed446bec215cefa5f41fbb7be8e1645a1ed8ddc2d",
+      "base": {
+        "ipa": "pɒːˈtrei",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "描绘，描写，描绘...的肖像"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "portrayed",
+          "portrays",
+          "portraying"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "portray in words"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make a portrait of"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "enclose",
+      "sampleHash": "0085eb44ddaed07509b26395cf175550a7d1ee6063c2a80a653823f2e0555da5",
+      "base": {
+        "ipa": "inˈkləuz",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "围绕，圈起，放入封套，附上"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "enclosed",
+          "enclosing",
+          "encloses"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "close in; darkness enclosed him\""
+          },
+          {
+            "pos": "v.",
+            "meaning": "surround completely"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "migration",
+      "sampleHash": "00902f5f6129e14183e4e7ba6456ca84c9d4575e1074237c4e1d1cee70821fe7",
+      "base": {
+        "ipa": "maiˈɡreiʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "移民，移往，移动"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 迁移"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "ielts"
+        ],
+        "flags": 0,
+        "forms": [
+          "migrations"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the movement of persons from one country or locality to another"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group of people migrating together (especially in some given time period)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "garment",
+      "sampleHash": "00114f43ff36b836533e2a0ca778801eb049f575e4710e86431a7b21f6f0e48a",
+      "base": {
+        "ipa": "ˈɡɑːmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "衣服，衣装，外表"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "garments",
+          "garmenting",
+          "garmented"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an article of clothing"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "rank",
+      "sampleHash": "00136c3b513fac6d3f30a19d6b47d286a9a5c10cfa6ff393e6f205aed7e7ccbc",
+      "base": {
+        "ipa": "ræŋk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "等级，排，横列，队伍，阶级"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "茂密丛生的，恶臭的，十足的，粗俗的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "排列，归类于，把...分等"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "列为，列队"
+          },
+          {
+            "pos": "n.",
+            "meaning": "秩"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "ranks",
+          "ranked",
+          "ranking"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a row or line of people (especially soldiers or police) standing abreast of one another"
+          },
+          {
+            "pos": "n.",
+            "meaning": "relative status"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "tectonics",
+      "sampleHash": "0027ffb3bebef1e4eff5940212013cc620cc00ce288d0f242918aff1d3ec9f25",
+      "base": {
+        "ipa": "tekˈtɒniks",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "构造学，构造地质学"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [
+          "tectonic"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the branch of geology studying the folding and faulting of the earth's crust"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "recollection",
+      "sampleHash": "003360b0f38a310e19145b167772bf3586b651e2c2935db9f133ce482c0121b4",
+      "base": {
+        "ipa": "ˌrekəˈlekʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "记忆，回想，回忆"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [
+          "recollections"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something recalled to the mind"
+          }
+        ]
+      },
+      "ext": null
+    }
+  ]
+}

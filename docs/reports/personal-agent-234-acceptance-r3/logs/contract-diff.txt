@@ -1,0 +1,952 @@
+diff --git a/src/lib/contract.test.ts b/src/lib/contract.test.ts
+index d1615f6..5318892 100644
+--- a/src/lib/contract.test.ts
++++ b/src/lib/contract.test.ts
+@@ -21,9 +21,13 @@ const FUNCTIONS = [
+   'getEnglishCoachHome', 'listEnglishCoachSessions', 'getEnglishCoachSession',
+   'getLastEnglishCoachSession', 'createEnglishCoachSession', 'deleteEnglishCoachSession',
+   'createEnglishCoachMaterial', 'createEnglishCoachMaterialFromArticle',
+-  'setEnglishCoachMaterial', 'switchEnglishCoachMode', 'saveEnglishCoachDraft',
+-  'getEnglishCoachDraft', 'sendEnglishCoachMessage', 'completeEnglishCoachTask',
+-  'onEnglishCoachChanged',
++  'setEnglishCoachMaterial', 'switchEnglishCoachMode', 'resumeEnglishCoachTask',
++  'saveEnglishCoachDraft', 'getEnglishCoachDraft', 'listEnglishCoachDrafts',
++  'assignEnglishCoachLegacyDraft', 'updateEnglishCoachTaskConfig', 'updateEnglishCoachSessionPreferences',
++  'sendEnglishCoachMessage', 'completeEnglishCoachTask',
++  'recordEnglishCoachPronunciation', 'generateEnglishCoachQuiz', 'requestEnglishCoachQuizHint',
++  'submitEnglishCoachQuizAnswer', 'gradeEnglishCoachDraft', 'getEnglishCoachEvidenceProfile',
++  'confirmEnglishCoachAction', 'onEnglishCoachChanged',
+   // pronunciation scoring
+   'scorePronunciation', 'releasePronunciation',
+   'listExamPlansForSpace', 'previewSpaceExamMigration', 'migrateSpaceExamDates',
+@@ -33,7 +37,7 @@ const FUNCTIONS = [
+   'getArticleReadability',
+   'listArticles', 'getArticle', 'createArticle', 'updateProgress', 'deleteArticle', 'ensureSampleArticle', 'onArticlesChanged',
+   'importText', 'importHtml', 'importFile', 'listenForBookmarklet', 'bookmarkletSource',
+-  'lookup',
++  'lookup', 'lookupLearnerExtension', 'getDictLearnerMeta', 'matchContextSense', 'lookupWithLearnerDetails',
+   'saveWord', 'unsaveWord', 'getSavedWord', 'listSavedWords', 'savedForms', 'onWordsChanged',
+   'dueWords', 'dueCount', 'reviewWord', 'previewIntervals',
+   'ttsSupported', 'listVoices', 'getVoiceId', 'setVoiceId', 'speakWord', 'stopSpeaking', 'playVoicePreview', 'readAloud',
+diff --git a/src/lib/index.ts b/src/lib/index.ts
+index bf623bb..3b1d244 100644
+--- a/src/lib/index.ts
++++ b/src/lib/index.ts
+@@ -5,21 +5,48 @@
+ // changing a single exported signature.
+ 
+ import type {
++  AgentHostCapabilities,
+   Article,
+   ConvertOutput,
+   ConvertTarget,
++  DictContextMatch,
++  DictEntry,
++  DictLearnerExtension,
++  DictLearnerExtMeta,
++  EnglishCoachActionResult,
++  EnglishCoachAsyncIdentity,
++  EnglishCoachConfirmActionOptions,
+   EnglishCoachDraft,
++  EnglishCoachDraftGradeOptions,
++  EnglishCoachDraftGradeResult,
++  EnglishCoachDraftOptions,
++  EnglishCoachDraftQuery,
++  EnglishCoachEvidenceProfile,
+   EnglishCoachHomeState,
+   EnglishCoachMaterial,
+   EnglishCoachMode,
++  EnglishCoachPreferences,
++  EnglishCoachPronunciationAnalysis,
++  EnglishCoachQuizActionOptions,
++  EnglishCoachQuizGradeResult,
++  EnglishCoachQuizHintResult,
++  EnglishCoachQuizOptions,
++  EnglishCoachQuizState,
+   EnglishCoachSession,
+   EnglishCoachSessionDetail,
++  EnglishCoachTaskConfigPatch,
++  EnglishCoachTurnContext,
+   EnglishCoachTurnResult,
+   NewEnglishCoachMaterialInput,
+   PronunciationProgress,
+   PronunciationResult,
+   Rating,
++  RecordEnglishCoachPlaybackRangeInput,
++  RecordPronunciationInput,
++  RichLookupOptions,
++  RichLookupResult,
+   SavedWord,
++  SwitchEnglishCoachModeOptions,
+   VocabBookStatus,
+   VocabBookToday,
+   VocabGoal,
+@@ -113,29 +140,134 @@ export async function setEnglishCoachMaterial(
+ export async function switchEnglishCoachMode(
+   sessionId: string,
+   mode: EnglishCoachMode,
+-  opts?: { materialId?: string }
++  opts?: SwitchEnglishCoachModeOptions
+ ): Promise<EnglishCoachSessionDetail> {
+   return (await import('./english-coach')).switchEnglishCoachMode(sessionId, mode, opts);
+ }
++export async function resumeEnglishCoachTask(
++  sessionId: string,
++  taskId: string
++): Promise<EnglishCoachSessionDetail> {
++  return (await import('./english-coach')).resumeEnglishCoachTask(sessionId, taskId);
++}
+ export async function saveEnglishCoachDraft(
+   sessionId: string,
+   mode: EnglishCoachMode,
+-  draft: { content: string; cursor?: number; scrollTop?: number }
++  draft: { content: string; cursor?: number; scrollTop?: number; selectionEnd?: number },
++  opts?: EnglishCoachDraftOptions
+ ): Promise<EnglishCoachDraft> {
+-  return (await import('./english-coach')).saveEnglishCoachDraft(sessionId, mode, draft);
++  return (await import('./english-coach')).saveEnglishCoachDraft(sessionId, mode, draft, opts);
+ }
+ export async function getEnglishCoachDraft(
+   sessionId: string,
+-  mode: EnglishCoachMode
++  mode: EnglishCoachMode,
++  opts?: EnglishCoachDraftQuery
+ ): Promise<EnglishCoachDraft | null> {
+-  return (await import('./english-coach')).getEnglishCoachDraft(sessionId, mode);
++  return (await import('./english-coach')).getEnglishCoachDraft(sessionId, mode, opts);
++}
++export async function listEnglishCoachDrafts(
++  sessionId: string,
++  opts?: { mode?: EnglishCoachMode; includeUnassigned?: boolean }
++): Promise<EnglishCoachDraft[]> {
++  return (await import('./english-coach')).listEnglishCoachDrafts(sessionId, opts);
++}
++export async function assignEnglishCoachLegacyDraft(
++  sessionId: string,
++  draftId: string,
++  materialId: string | null
++): Promise<EnglishCoachDraft> {
++  return (await import('./english-coach')).assignEnglishCoachLegacyDraft(sessionId, draftId, materialId);
++}
++export async function updateEnglishCoachTaskConfig(
++  sessionId: string,
++  patch: EnglishCoachTaskConfigPatch
++): Promise<EnglishCoachSessionDetail> {
++  return (await import('./english-coach')).updateEnglishCoachTaskConfig(sessionId, patch);
++}
++export async function updateEnglishCoachSessionPreferences(
++  sessionId: string,
++  patch: Partial<EnglishCoachPreferences>
++): Promise<EnglishCoachSessionDetail> {
++  return (await import('./english-coach')).updateEnglishCoachSessionPreferences(sessionId, patch);
+ }
+-export async function sendEnglishCoachMessage(sessionId: string, text: string): Promise<EnglishCoachTurnResult> {
+-  return (await import('./english-coach')).sendEnglishCoachMessage(sessionId, text);
++export async function sendEnglishCoachMessage(
++  sessionId: string,
++  text: string,
++  context?: EnglishCoachTurnContext
++): Promise<EnglishCoachTurnResult> {
++  return (await import('./english-coach')).sendEnglishCoachMessage(sessionId, text, context);
+ }
+ export async function completeEnglishCoachTask(sessionId: string): Promise<EnglishCoachSessionDetail> {
+   return (await import('./english-coach')).completeEnglishCoachTask(sessionId);
+ }
++export async function recordEnglishCoachPronunciation(
++  sessionId: string,
++  input: RecordPronunciationInput
++): Promise<EnglishCoachPronunciationAnalysis> {
++  return (await import('./english-coach')).recordEnglishCoachPronunciation(sessionId, input);
++}
++export async function generateEnglishCoachQuiz(
++  sessionId: string,
++  opts?: EnglishCoachQuizOptions
++): Promise<EnglishCoachQuizState> {
++  return (await import('./english-coach')).generateEnglishCoachQuiz(sessionId, opts);
++}
++export async function requestEnglishCoachQuizHint(
++  sessionId: string,
++  questionId: string,
++  opts?: EnglishCoachQuizActionOptions
++): Promise<EnglishCoachQuizHintResult> {
++  return (await import('./english-coach')).requestEnglishCoachQuizHint(sessionId, questionId, opts);
++}
++export async function submitEnglishCoachQuizAnswer(
++  sessionId: string,
++  questionId: string,
++  answer: string,
++  opts?: EnglishCoachQuizActionOptions
++): Promise<EnglishCoachQuizGradeResult> {
++  return (await import('./english-coach')).submitEnglishCoachQuizAnswer(sessionId, questionId, answer, opts);
++}
++export async function retryEnglishCoachQuizGrade(
++  sessionId: string,
++  questionId: string,
++  opts?: EnglishCoachQuizActionOptions
++): Promise<EnglishCoachQuizGradeResult> {
++  return (await import('./english-coach')).retryEnglishCoachQuizGrade(sessionId, questionId, opts);
++}
++export async function recordEnglishCoachPlaybackRange(
++  sessionId: string,
++  input: RecordEnglishCoachPlaybackRangeInput
++): Promise<EnglishCoachSessionDetail> {
++  return (await import('./english-coach')).recordEnglishCoachPlaybackRange(sessionId, input);
++}
++export async function getEnglishCoachAsyncIdentity(
++  detail: EnglishCoachSessionDetail
++): Promise<EnglishCoachAsyncIdentity> {
++  return (await import('./english-coach')).getEnglishCoachAsyncIdentity(detail);
++}
++export async function gradeEnglishCoachDraft(
++  sessionId: string,
++  opts?: EnglishCoachDraftGradeOptions
++): Promise<EnglishCoachDraftGradeResult> {
++  return (await import('./english-coach')).gradeEnglishCoachDraft(sessionId, opts);
++}
++export async function getEnglishCoachEvidenceProfile(
++  opts?: { sessionId?: string }
++): Promise<EnglishCoachEvidenceProfile> {
++  return (await import('./english-coach')).getEnglishCoachEvidenceProfile(opts);
++}
++export async function confirmEnglishCoachAction(
++  sessionId: string,
++  proposalId: string,
++  approved: boolean,
++  opts?: EnglishCoachConfirmActionOptions
++): Promise<EnglishCoachActionResult> {
++  return (await import('./english-coach')).confirmEnglishCoachAction(sessionId, proposalId, approved, opts);
++}
++// Agent host capability probe (lazy-loaded so agent runtime stays out of the entry chunk).
++export async function getAgentHostCapabilities(): Promise<AgentHostCapabilities> {
++  return (await import('./agent/capabilities')).getAgentHostCapabilities();
++}
+ // Pronunciation scoring (Pronunciada): lazy-loaded module; release stays synchronous once loaded.
+ let pronunciationModule: typeof import('./pronunciation') | undefined;
+ let pronunciationModulePromise: Promise<typeof import('./pronunciation')> | undefined;
+@@ -275,6 +407,27 @@ export {
+   saveCachedEnSenses // (word, textOrSenses, model?) => Promise<DictEnCacheRecord>
+ } from './dict';
+ 
++// Dictionary learner extensions & local context matching (lazy-loaded).
++export async function lookupLearnerExtension(word: string): Promise<DictLearnerExtension | null> {
++  return (await import('./dict/learner-ext')).lookupLearnerExtension(word);
++}
++export async function getDictLearnerMeta(): Promise<DictLearnerExtMeta | null> {
++  return (await import('./dict/learner-ext')).getDictLearnerMeta();
++}
++export async function matchContextSense(
++  entry: DictEntry,
++  sentence: string,
++  ext?: DictLearnerExtension | null
++): Promise<DictContextMatch | null> {
++  return (await import('./dict/context-sense')).matchContextSense(entry, sentence, ext);
++}
++export async function lookupWithLearnerDetails(
++  word: string,
++  opts?: RichLookupOptions
++): Promise<RichLookupResult> {
++  return (await import('./dict/context-sense')).lookupWithLearnerDetails(word, opts);
++}
++
+ // Word book ("词本").
+ export {
+   saveWord, // (entry: DictEntry, ctx: Omit<WordContext,'addedAt'>) => Promise<SavedWord>  idempotent; adds context
+@@ -913,6 +1066,9 @@ export {
+   installDesktopUpdate // (update, onProgress?) => Promise<void>
+ } from './desktop-update';
+ 
++// Controlled read-only study browser (Stage 4, Codex).
++export * from './study-browser';
++
+ // Local model packs (V3b semantic search, V3c speech-to-text). Installed only on a user click.
+ export {
+   listLocalModels, // () => Promise<LocalModelStatus[]>
+diff --git a/src/lib/types.ts b/src/lib/types.ts
+index f2ca177..ebe9450 100644
+--- a/src/lib/types.ts
++++ b/src/lib/types.ts
+@@ -738,23 +738,114 @@ export type StudyTool =
+   | 'outline'
+   | 'exam_overview'
+   | 'drill'
+-  | 'questions';
++  | 'questions'
++  | 'search_notes'
++  | 'handoff_english_coach'
++  | 'create_study_plan'
++  | 'web_browse';
++
++export type StudyPlanMutationTool = 'update_study_plan' | 'cancel_study_plan';
++export type AgentStudyTool = StudyTool | StudyPlanMutationTool;
++
++export interface StudyReturnContext {
++  route?: string;
++  spaceId?: string;
++  lessonId?: string;
++  examPlanId?: string;
++  articleId?: string;
++  sessionId?: string;
++  label?: string;
++}
++
++export interface StudyEvidenceRef {
++  kind: 'note' | 'article' | 'lesson' | 'inquiry' | 'web_page';
++  id: string;
++  label: string;
++  spaceId?: string;
++  page?: number;
++  /** Sanitized source URL (no query string, hash, or credentials). */
++  source?: string;
++}
+ 
+ export type StudyResult =
+   | { kind: 'note' | 'card' | 'outline'; id: string; label: string }
+   | { kind: 'practice'; planId: string; questionIds: string[]; label: string }
+-  | { kind: 'evidence'; count: number; label: string };
++  | { kind: 'evidence'; count: number; label: string; refs?: StudyEvidenceRef[] }
++  | {
++      kind: 'coach_handoff';
++      id: string;
++      sessionId: string;
++      taskId?: string;
++      materialId: string;
++      mode: EnglishCoachMode;
++      label: string;
++      returnContext?: StudyReturnContext;
++    }
++  | {
++      kind: 'study_task';
++      id: string;
++      spaceId: string;
++      dueDate?: string | null;
++      action?: 'created' | 'updated' | 'cancelled';
++      label: string;
++      returnContext?: StudyReturnContext;
++    }
++  | {
++      kind: 'web_excerpt';
++      id: string;
++      pageId: string;
++      handle: string;
++      domain: string;
++      source: string;
++      text: string;
++      label: string;
++    };
++
++export interface AgentTokenUsage {
++  known: boolean;
++  promptTokens?: number;
++  completionTokens?: number;
++  totalTokens?: number;
++}
++
++export interface AgentTurnMetricsSummary {
++  firstOutputMs?: number;
++  totalMs: number;
++  modelCalls: number;
++  toolCalls: number;
++  succeededTools: number;
++  failedTools: number;
++  cancelledTools: number;
++  usage: AgentTokenUsage;
++}
++
++export interface AgentTurnMetrics extends AgentTurnMetricsSummary {
++  sessionId: string;
++  simulated?: boolean;
++  contextCompressed?: boolean;
++}
++
++export interface AgentHostCapabilities {
++  aiConfigured: boolean;
++  localDataService: boolean;
++  pronunciationScoring: boolean;
++  controlledBrowser: { available: boolean; message: string };
++  studyTools: StudyTool[];
++  planTools?: StudyPlanMutationTool[];
++}
+ 
+ export type StudyToolEvent =
+-  | { callId: string; tool: StudyTool; state: 'running' }
+-  | { callId: string; tool: StudyTool; state: 'done'; result: StudyResult }
+-  | { callId: string; tool: StudyTool; state: 'failed' | 'cancelled'; message: string };
++  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'running' }
++  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'done'; result: StudyResult }
++  | { callId: string; tool: StudyTool; actionTool?: AgentStudyTool; state: 'failed' | 'cancelled'; message: string };
+ 
+ export interface ChatMessage {
+   /** Version created by this reply, resolved only within the active exam. */
+   examSheetId?: string;
+   /** Persisted structured study results produced by host-executed tools in this turn. */
+   studyResults?: StudyResult[];
++  /** Lightweight numeric telemetry for this turn (never prompts, excerpts, or secrets). */
++  turnMetrics?: AgentTurnMetricsSummary;
+   id: string;
+   sessionId: string;
+   role: 'user' | 'assistant';
+@@ -1845,6 +1936,10 @@ export interface WritingAttempt {
+   id: string;
+   kind: WritingTaskKind;
+   level: 'cet4' | 'cet6';
++  /** Extended practice level when not strictly CET-4/CET-6 (e.g. ielts / toefl / general). */
++  band?: EnglishCoachLevel;
++  /** Extended style (e.g. free_writing for emails/general essays instead of CET templates). */
++  taskStyle?: 'cet_writing' | 'zh_to_en' | 'free_writing';
+   prompt: string;
+   /** For zh_to_en: the Chinese source. */
+   source?: string;
+@@ -2033,6 +2128,96 @@ export interface VocabGoalState {
+   goals: VocabGoal[];
+ }
+ 
++// ---------- dictionary learner extensions (on-demand shards under public/dict/ext/) ----------
++
++export interface DictPronunciationVariant {
++  pos: string;
++  ipa: string;
++  note?: string;
++}
++
++export interface DictCollocation {
++  phrase: string;
++  meaning: string;
++  pos?: string;
++  note?: string;
++}
++
++export interface DictExample {
++  en: string;
++  zh: string;
++  source: 'original' | 'exam';
++  sensePos?: string;
++}
++
++export interface DictSecondarySense {
++  pos: string;
++  meaning: string;
++  cue?: string;
++  example?: { en: string; zh: string };
++}
++
++export interface DictConfusableItem {
++  word: string;
++  diff: string;
++}
++
++export interface DictDerivation {
++  word: string;
++  pos?: string;
++  relation: string;
++  meaning?: string;
++}
++
++export interface DictAnomalyInfo {
++  kind: 'fragment' | 'abbreviation' | 'prefix' | 'misspelling' | 'case-collision';
++  note: string;
++  suggestedHeadword?: string;
++}
++
++export interface DictLearnerExtension {
++  word: string;
++  pronunciations?: DictPronunciationVariant[];
++  collocations?: DictCollocation[];
++  examples?: DictExample[];
++  secondarySenses?: DictSecondarySense[];
++  confusables?: DictConfusableItem[];
++  derivations?: DictDerivation[];
++  anomaly?: DictAnomalyInfo;
++}
++
++export interface DictContextMatch {
++  senseIndex: number;
++  sense: Sense;
++  matchedCollocation?: DictCollocation;
++  matchedPronunciation?: DictPronunciationVariant;
++  reason: string;
++  confidence: 'high' | 'medium' | 'low';
++}
++
++export interface RichLookupOptions {
++  sentence?: string;
++  includeExtension?: boolean;
++  includeAiContext?: boolean;
++  signal?: AbortSignal;
++}
++
++export interface RichLookupResult extends LookupResult {
++  extension: DictLearnerExtension | null;
++  contextMatch: DictContextMatch | null;
++  aiContext?: ContextMeaning;
++}
++
++export interface DictLearnerExtMeta {
++  version: string;
++  buildDate: string;
++  entryCount: number;
++  totalBytes: number;
++  largestShardBytes: number;
++  shardHashes: Record<string, string>;
++  coverage?: Record<string, number>;
++}
++
+ // ---------- English Coach (英语「练」) ----------
+ 
+ export type EnglishCoachMode = 'listening' | 'speaking' | 'writing' | 'translation' | 'expressions';
+@@ -2041,6 +2226,24 @@ export type EnglishCoachMaterialSource = 'reading' | 'text' | 'generated' | 'att
+ 
+ export type EnglishCoachTaskStatus = 'active' | 'paused' | 'done';
+ 
++export type EnglishCoachLevel = 'cet4' | 'cet6' | 'ielts' | 'toefl' | 'kaoyan' | 'b1' | 'b2' | 'c1' | 'general';
++
++export type EnglishCoachMaterialLanguage = 'en' | 'zh' | 'bilingual';
++
++export type EnglishCoachLengthHint = 'short' | 'medium' | 'long';
++
++export interface EnglishCoachMaterialSpec {
++  topic: string;
++  kind: string;
++  language?: EnglishCoachMaterialLanguage;
++  level?: EnglishCoachLevel;
++  lengthHint?: EnglishCoachLengthHint;
++  mode?: EnglishCoachMode;
++  speakers?: string[];
++  raw?: string;
++  basedOnMaterialId?: string;
++}
++
+ export interface EnglishCoachMaterial {
+   id: string;
+   sessionId: string;
+@@ -2051,6 +2254,16 @@ export interface EnglishCoachMaterial {
+   sourceBlockIndex?: number;
+   selection?: string;
+   blocks: Block[];
++  language?: EnglishCoachMaterialLanguage;
++  genre?: string;
++  level?: EnglishCoachLevel;
++  lengthHint?: EnglishCoachLengthHint;
++  parentMaterialId?: string;
++  versionLabel?: string;
++  version?: number;
++  speakers?: string[];
++  truncated?: boolean;
++  range?: { startBlock: number; endBlock: number };
+   createdAt: number;
+ }
+ 
+@@ -2061,17 +2274,165 @@ export interface EnglishCoachDraft {
+   content: string;
+   cursor?: number;
+   scrollTop?: number;
++  materialId?: string | null;
++  taskId?: string;
++  level?: EnglishCoachLevel;
++  version?: number;
++  selectionEnd?: number;
++  legacy?: boolean;
+   updatedAt: number;
+ }
+ 
++export interface EnglishCoachToolTrace {
++  tool: string;
++  ok: boolean;
++  summary: string;
++  rejectedReason?: string;
++}
++
++export interface EnglishCoachQuizEvidence {
++  blockIndex: number;
++  quote: string;
++  sentenceIndex?: number;
++  charStart?: number;
++  charEnd?: number;
++  verified?: boolean;
++}
++
++export interface EnglishCoachQuizAttempt {
++  answer: string;
++  correct: boolean;
++  feedback: string;
++  status?: 'graded' | 'pending_grade';
++  countedInScore?: boolean;
++  retried?: boolean;
++  createdAt: number;
++}
++
++export interface EnglishCoachQuizQuestion {
++  id: string;
++  index: number;
++  kind: 'choice' | 'open';
++  stem: string;
++  options?: string[];
++  /** Stored internally for local/AI grading; hidden from UI until revealed. */
++  answer?: string;
++  hint?: string;
++  explanation?: string;
++  evidence?: EnglishCoachQuizEvidence;
++  attempts: EnglishCoachQuizAttempt[];
++  status: 'unanswered' | 'hinted' | 'correct' | 'incorrect' | 'pending_grade';
++  gradeStatus?: 'graded' | 'pending_grade';
++  gradeError?: string;
++  countedInScore?: boolean;
++  revealed?: boolean;
++}
++
++export interface EnglishCoachQuizState {
++  id: string;
++  materialId: string;
++  examStyle: 'cet4' | 'cet6' | 'free';
++  delivery: 'one_by_one' | 'all';
++  currentIndex: number;
++  blockRange?: { startBlock: number; endBlock: number };
++  requestedCount?: number;
++  actualCount?: number;
++  missingCount?: number;
++  partial?: boolean;
++  rejectedQuestionCount?: number;
++  warning?: string;
++  gradedCount?: number;
++  correctCount?: number;
++  pendingGradeCount?: number;
++  stale?: boolean;
++  identity?: EnglishCoachAsyncIdentity;
++  questions: EnglishCoachQuizQuestion[];
++  createdAt: number;
++  updatedAt: number;
++}
++
++export interface EnglishCoachPronunciationSummary {
++  blockIndex: number;
++  targetText: string;
++  totalScore: number;
++  accuracy?: number;
++  fluency?: number;
++  prosodic?: number;
++  omittedWords: string[];
++  weakWords: { word: string; score: number; weakPhones: string[] }[];
++  deltaTotal?: number;
++  improvedWords?: string[];
++  createdAt: number;
++}
++
++export interface EnglishCoachPracticeTarget {
++  kind: 'pronunciation' | 'expression' | 'translation' | 'writing';
++  title: string;
++  targetText: string;
++  focusWords?: string[];
++  blockIndex?: number;
++  expressionId?: string;
++}
++
++export type EnglishCoachMessageCard =
++  | { kind: 'quiz'; quiz: EnglishCoachQuizState }
++  | {
++      kind: 'quiz_grade';
++      quizId?: string;
++      materialId?: string;
++      questionId: string;
++      correct: boolean;
++      feedback: string;
++      status?: 'graded' | 'pending_grade';
++      countedInScore?: boolean;
++      retryable?: boolean;
++      evidence?: EnglishCoachQuizEvidence;
++    }
++  | { kind: 'pronunciation'; analysis: EnglishCoachPronunciationAnalysis }
++  | { kind: 'writing_feedback'; attempt?: WritingAttempt; hintOnly: boolean; summary: string }
++  | { kind: 'expression_practice'; expressions: Expression[]; promptText: string }
++  | { kind: 'profile'; profile: EnglishCoachEvidenceProfile }
++  | { kind: 'lookup'; lookup: RichLookupResult };
++
+ export interface EnglishCoachMessage {
+   id: string;
+   sessionId: string;
+   role: 'user' | 'coach';
+   content: string;
++  toolCalls?: EnglishCoachToolTrace[];
++  card?: EnglishCoachMessageCard;
+   createdAt: number;
+ }
+ 
++export interface EnglishCoachAsyncIdentity {
++  sessionId: string;
++  taskId: string | null;
++  materialId: string | null;
++  materialVersion: number | null;
++  taskStateVersion: number | null;
++  quizId: string | null;
++}
++
++export interface EnglishCoachPlaybackScope {
++  materialId: string;
++  startBlock: number;
++  endBlock: number;
++  replayBlockIndex?: number;
++  replaySentenceIndex?: number;
++  source: 'played' | 'manual' | 'command';
++  updatedAt: number;
++}
++
++export interface RecordEnglishCoachPlaybackRangeInput {
++  taskId?: string;
++  materialId: string;
++  startBlock: number;
++  endBlock: number;
++  sentenceIndex?: number;
++  isSentenceReplay?: boolean;
++  source?: 'played' | 'manual' | 'command';
++}
++
+ export interface EnglishCoachTask {
+   id: string;
+   sessionId: string;
+@@ -2080,15 +2441,54 @@ export interface EnglishCoachTask {
+   materialId: string | null;
+   blockIndex?: number;
+   selection?: string;
++  level?: EnglishCoachLevel;
++  focusRange?: { startBlock: number; endBlock: number };
++  playbackScope?: EnglishCoachPlaybackScope;
++  stateVersion?: number;
++  quiz?: EnglishCoachQuizState;
++  lastWritingAttemptId?: string;
++  lastPronunciation?: EnglishCoachPronunciationSummary;
++  practiceTarget?: EnglishCoachPracticeTarget;
+   createdAt: number;
+   updatedAt: number;
+ }
+ 
++export interface EnglishCoachPreferences {
++  declineRecording?: boolean;
++  preferredLevel?: EnglishCoachLevel;
++  allowPersonalization?: boolean;
++  allowSaveEvidence?: boolean;
++}
++
++export interface EnglishCoachPendingAction {
++  id: string;
++  sessionId?: string;
++  taskId?: string | null;
++  materialId?: string | null;
++  contentHash?: string;
++  expiresAt?: number;
++  status?: 'pending' | 'approved' | 'rejected' | 'expired' | 'tampered';
++  kind: 'save_expression' | 'replace_draft' | 'record_skill_evidence';
++  title: string;
++  description: string;
++  payload: Record<string, unknown>;
++  createdAt: number;
++}
++
++export interface EnglishCoachConfirmActionOptions {
++  expectedContentHash?: string;
++  expectedText?: string;
++}
++
+ export interface EnglishCoachSession {
+   id: string;
+   title: string;
+   mode: EnglishCoachMode;
+   activeTaskId: string | null;
++  preferences?: EnglishCoachPreferences;
++  lastGenerationSpec?: EnglishCoachMaterialSpec;
++  pendingActions?: EnglishCoachPendingAction[];
++  turnSeq?: number;
+   createdAt: number;
+   updatedAt: number;
+ }
+@@ -2100,6 +2500,8 @@ export interface EnglishCoachSessionDetail {
+   material: EnglishCoachMaterial | null;
+   materials: EnglishCoachMaterial[];
+   draft: EnglishCoachDraft | null;
++  drafts?: EnglishCoachDraft[];
++  unassignedDrafts?: EnglishCoachDraft[];
+   messages: EnglishCoachMessage[];
+ }
+ 
+@@ -2117,6 +2519,41 @@ export interface NewEnglishCoachMaterialInput {
+   sourceTitle?: string;
+   sourceBlockIndex?: number;
+   selection?: string;
++  language?: EnglishCoachMaterialLanguage;
++  genre?: string;
++  level?: EnglishCoachLevel;
++  lengthHint?: EnglishCoachLengthHint;
++  parentMaterialId?: string;
++  versionLabel?: string;
++  speakers?: string[];
++  truncated?: boolean;
++  range?: { startBlock: number; endBlock: number };
++}
++
++export interface EnglishCoachTurnContext {
++  taskId: string;
++  materialId: string | null;
++  focus?:
++    | { source: 'material'; blockIndex: number; start?: number; end?: number }
++    | { source: 'draft'; start: number; end: number; updatedAt?: number; version?: number };
++  playback?: {
++    blockIndex: number;
++    playing: boolean;
++    sentenceIndex?: number;
++    range?: { startBlock: number; endBlock: number };
++  };
++  pronunciation?: PronunciationResult;
++  latestGradeAttemptId?: string;
++  signal?: AbortSignal;
++  onDelta?: (delta: string, full: string) => void;
++  entry?: 'home' | 'workspace';
++}
++
++export interface EnglishCoachPlaybackCommand {
++  action: 'play' | 'replay' | 'pause' | 'stop';
++  startBlock?: number;
++  endBlock?: number;
++  sentenceIndex?: number;
+ }
+ 
+ export interface EnglishCoachTurnResult {
+@@ -2124,6 +2561,142 @@ export interface EnglishCoachTurnResult {
+   reply: string;
+   effect?: 'read' | 'stop-reading' | 'record';
+   clarify?: string[];
++  playbackCommand?: EnglishCoachPlaybackCommand;
++  toolCalls?: EnglishCoachToolTrace[];
++  card?: EnglishCoachMessageCard;
++  pendingAction?: EnglishCoachPendingAction;
++  stale?: boolean;
++  degradedReason?: 'no-ai' | 'ai-error' | 'timeout' | 'invalid-action' | 'prompt-injection';
++}
++
++export interface EnglishCoachDraftOptions {
++  materialId?: string | null;
++  taskId?: string;
++  level?: EnglishCoachLevel;
++  selectionEnd?: number;
++  expectedVersion?: number;
++}
++
++export interface EnglishCoachDraftQuery {
++  materialId?: string | null;
++  taskId?: string;
++}
++
++export interface SwitchEnglishCoachModeOptions {
++  materialId?: string;
++  taskId?: string;
++  strategy?: 'carry' | 'resume';
++}
++
++export interface EnglishCoachTaskConfigPatch {
++  taskId?: string;
++  level?: EnglishCoachLevel;
++  focusRange?: { startBlock: number; endBlock: number } | null;
++  practiceTarget?: EnglishCoachPracticeTarget | null;
++}
++
++export interface RecordPronunciationInput {
++  blockIndex: number;
++  targetText: string;
++  result: PronunciationResult;
++}
++
++export interface EnglishCoachPronunciationAnalysis {
++  summary: EnglishCoachPronunciationSummary;
++  guidance: string;
++  practiceTarget: EnglishCoachPracticeTarget;
++}
++
++export interface EnglishCoachQuizOptions {
++  examStyle?: 'cet4' | 'cet6' | 'free';
++  count?: number;
++  delivery?: 'one_by_one' | 'all';
++  blockRange?: { startBlock: number; endBlock: number };
++  expectedTaskId?: string;
++  expectedMaterialId?: string | null;
++  expectedMaterialVersion?: number;
++  signal?: AbortSignal;
++}
++
++export interface EnglishCoachQuizActionOptions {
++  expectedTaskId?: string;
++  expectedMaterialId?: string | null;
++  expectedMaterialVersion?: number;
++  expectedQuizId?: string;
++  signal?: AbortSignal;
++}
++
++export interface EnglishCoachQuizHintResult {
++  questionId: string;
++  hint: string;
++  quiz: EnglishCoachQuizState;
++  stale?: boolean;
++  identity?: EnglishCoachAsyncIdentity;
++}
++
++export interface EnglishCoachQuizGradeResult {
++  questionId: string;
++  correct: boolean;
++  feedback: string;
++  status?: 'graded' | 'pending_grade';
++  countedInScore?: boolean;
++  retryable?: boolean;
++  stale?: boolean;
++  identity?: EnglishCoachAsyncIdentity;
++  evidence?: EnglishCoachQuizEvidence;
++  explanation?: string;
++  nextQuestionIndex?: number;
++  quiz: EnglishCoachQuizState;
++}
++
++export interface EnglishCoachDraftGradeOptions {
++  level?: EnglishCoachLevel;
++  kind?: 'cet_writing' | 'zh_to_en' | 'free_writing';
++  hintOnly?: boolean;
++  expectedTaskId?: string;
++  expectedMaterialId?: string | null;
++  expectedMaterialVersion?: number;
++  signal?: AbortSignal;
++}
++
++export interface EnglishCoachDraftGradeResult {
++  hintOnly: boolean;
++  summary: string;
++  attempt?: WritingAttempt;
++  suggestions?: string[];
++  stale?: boolean;
++  identity?: EnglishCoachAsyncIdentity;
++  detail: EnglishCoachSessionDetail;
++}
++
++export interface EnglishCoachEvidenceItem {
++  source: 'reading' | 'words' | 'writing' | 'expressions' | 'speaking' | 'skills';
++  summary: string;
++  count?: number;
++  timestamp?: number;
++}
++
++export interface EnglishCoachEvidenceProfile {
++  insufficientEvidence: boolean;
++  preferredLevel: EnglishCoachLevel;
++  recentArticles: { id: string; title: string }[];
++  recentSavedWords: string[];
++  savedExpressionCount: number;
++  writingAttempts: number;
++  recurringErrors: { kind: WritingIssueKind; pattern: string; count: number }[];
++  latestPronunciation?: EnglishCoachPronunciationSummary;
++  evidence: EnglishCoachEvidenceItem[];
++  recommendations: { title: string; reason: string; mode: EnglishCoachMode }[];
++}
++
++export interface EnglishCoachActionResult {
++  approved: boolean;
++  applied: boolean;
++  proposalId?: string;
++  reason?: 'approved' | 'rejected' | 'expired' | 'tampered' | 'session_mismatch' | 'already_handled' | 'not_found';
++  expressionId?: string;
++  message: string;
++  detail: EnglishCoachSessionDetail;
+ }
+ 
+ export interface PracticePrompt {

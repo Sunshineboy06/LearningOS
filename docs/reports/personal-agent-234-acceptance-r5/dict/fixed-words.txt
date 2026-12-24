@@ -1,0 +1,81 @@
+
+=== harder (harder) ===
+senses: [["adj.","更难的；更努力的；更坚固的（hard 的比较级）"],["adv.","更努力地；更猛烈地"]]
+enSenses: [["adj.","not easy; requiring great physical or mental effort to accomplish or comprehend or endure"],["adj.","resisting weight or pressure"]]
+
+=== deck (deck) ===
+senses: [["n.","甲板；一副（纸牌）；演示文稿"],["vt.","装饰，打扮"]]
+enSenses: [["n.","a flat platform forming the floor of a ship or boat"],["n.","a complete set of playing cards; a presentation of slides (slide deck)"]]
+
+=== execute (execute) ===
+senses: [["vt.","执行，实施，实行；处死，依法处决"]]
+enSenses: [["v.","carry out or put into effect (a plan, order, or command)"],["v.","kill as a legally authorized punishment"]]
+
+=== fatal (fatal) ===
+senses: [["adj.","致命的，致死的；重大的，决定性的；毁灭性的"]]
+enSenses: [["adj.","causing death"],["adj.","causing ruin or disaster; decisive"]]
+
+=== incidence (incidence) ===
+senses: [["n.","发生，发生率，发病率；影响，影响范围；入射，入射角"]]
+enSenses: [["n.","the relative frequency of occurrence of something"],["n.","the striking of a light beam on a surface"]]
+
+=== essential (essential) ===
+senses: [["adj.","必不可少的，极其重要的；本质的，基本的"],["n.","要素，要点；必需品"]]
+enSenses: [["adj.","absolutely necessary; vitally necessary"],["adj.","basic and fundamental"]]
+
+=== manifest (manifest) ===
+senses: [["adj.","明显的，显而易见的"],["vt.","表明，显现，显示"],["vi.","显现，出现"],["n.","载货单，运货单；旅客名单"]]
+enSenses: [["adj.","clear or obvious to the eye or mind"],["v.","show or demonstrate clearly"]]
+
+=== next (next) ===
+senses: [["adj.","下一个的，紧接着的；其次的；贴近的"],["adv.","然后，接着；下次；次于"],["n.","下一个（人或事物）"]]
+enSenses: [["adv.","at the time or occasion immediately following"]]
+
+=== normally (normally) ===
+senses: [["adv.","通常，一般，正常地；按惯例"]]
+enSenses: [["adv.","under normal conditions"]]
+
+=== enclose (enclose) ===
+senses: [["vt.","围绕，圈起，放入封套，附上"]]
+enSenses: [["v.","close in; darkness enclosed him"],["v.","surround completely"]]
+
+=== identical (identical) ===
+senses: [["adj.","同一的，恒等的，完全相同的"],"[医] 同一的，同等的"]
+enSenses: [["adj.","exactly alike; incapable of being perceived as different"],["adj.","being the exact same one; not any other"]]
+
+=== corps (corps) ===
+senses: [["n.","军，军团；兵种；（专业）团体，队"]]
+enSenses: [["n.","an army unit usually consisting of two or more divisions and their support"],["n.","a body of people associated together"]]
+
+=== grim (grim) ===
+senses: [["adj.","严峻的，黯淡的，令人沮丧的；冷酷的，残忍的；坚强的，不屈的"]]
+enSenses: [["adj.","very serious, gloomy, or depressing"],["adj.","stern and unrelenting"]]
+
+=== organize (organize) ===
+senses: [["vt.","组织，安排；整理，整理思路；筹办，举办"],["vi.","组织起来，成立组织"]]
+enSenses: [["v.","cause to be structured or ordered or operating according to some principle or idea"],["v.","bring order and organization to"]]
+
+=== prospect (prospect) ===
+senses: [["n.","前景，可能性；展望，预期；景色"],["vt.","勘探，勘察"],["vi.","勘探，勘察"]]
+enSenses: [["n.","the possibility of future success"],["v.","search or explore for something desirable (such as minerals)"]]
+
+=== don (don) ===
+senses: [["n.","（英国大学的）导师，院士；西班牙贵族，先生"],["vt.","穿上，戴上"]]
+enSenses: [["v.","put on (a garment)"],["n.","a senior member or fellow of a university, especially at Oxford or Cambridge"]]
+
+=== overtake (overtake) ===
+senses: [["vt.","超过，超越；赶上；突然降临于，压倒"]]
+enSenses: [["v.","catch up with and possibly overtake"]]
+
+=== boast (boast) ===
+senses: [["vt.","以拥有……为荣，拥有（值得自豪的事物）；夸口说"],["vi.","自夸，吹嘘"],["n.","自夸，吹嘘；引以为豪的事物"]]
+enSenses: [["v.","show off or speak with excessive pride"],["v.","possess or have (something worth boasting about)"]]
+
+=== floor (floor) ===
+senses: [["n.","地板，楼层，底部，底价，地面，基底"],["vt.","铺地板，打倒"]]
+enSenses: [["n.","the inside lower horizontal surface (as of a room, hallway, tent, or other structure)"],["n.","a structure consisting of a room or set of rooms at a single position along a vertical scale"]]
+
+=== collocation pos audit ===
+enrich: {"phrase":"culturally enriching experience","meaning":"丰富文化体验的经历","pos":"adj."}
+organize: {"phrase":"highly organized desk","meaning":"井然有序的书桌","pos":"adj."}
+overwhelm: {"phrase":"overwhelming majority","meaning":"压倒性多数","pos":"adj."}

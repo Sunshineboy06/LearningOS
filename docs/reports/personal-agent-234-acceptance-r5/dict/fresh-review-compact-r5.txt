@@ -1,0 +1,386 @@
+===== FRESH 60-WORD SAMPLE (seed=accept-r5-8f3c1d6a92b4) =====
+fake [revised|reviewed|this=false|inh=true]
+  ZH: n.:假货，赝品；骗子 | adj.:假的，伪造的 | vt.:伪造，假冒；假装
+  EN: adj.:not genuine or real; counterfeit | n.:a copy or imitation intended to deceive
+  EXT: col=combat fake news(adj.)=打击假新闻; spot a fake(n.)=识破赝品 / 假货 | ex=1 | anom=null
+initiate [revised|reviewed|this=false|inh=true]
+  ZH: vt.:开始，发起；使初步了解，引导 | n.:新加入者，入门者 | adj.:新加入的
+  EN: n.:someone who has been admitted to membership in a scholarly field | n.:people who have been introduced to the mysteries of some field or activity
+  EXT: col=initiate a conversation / reform(v.)=发起对话 / 启动改革; new initiates(n.)=新入门者 / 新成员 | ex=1 | anom=null
+giant [revised|pending|this=false|inh=true]
+  ZH: n.:巨人，大力士，巨大怪物 | adj.:庞大的，巨大的
+  EN: n.:any creature of exceptional size | n.:an unusually large enterprise
+  EXT: col=tech giant(n.)=科技巨头; a giant leap forward(adj.)=向前迈出巨大一步 | ex=1 | anom=null
+gamble [revised|reviewed|this=false|inh=true]
+  ZH: n.:赌博；冒险，风险较大的行动 | v.:赌博；冒风险，孤注一掷
+  EN: v.:play games for money; take a risk in the hope of a favorable result | n.:a risky act or undertaking; a bet or wager
+  EXT: col=take a calculated gamble(n.)=冒一次经过权衡的风险; gamble on uncertain returns(v.)=拿不确定的回报去冒险 | ex=1 | anom=null
+device [revised|reviewed|this=false|inh=true]
+  ZH: n.:设备，装置，仪器；策略，手段
+  EN: n.:an instrumentality invented for a particular purpose | n.:something in an artistic work designed to achieve a particular effect
+  EXT: col=electronic / smart device(n.)=电子设备 / 智能设备; rhetorical device(n.)=修辞手法 | ex=1 | anom=null
+destruction [revised|reviewed|this=false|inh=true]
+  ZH: n.:破坏，毁灭
+  EN: n.:the termination of something by causing so much damage to it that it cannot be repaired or no longer exists | n.:an event (or the result of an event) that completely destroys something
+  EXT: col=habitat destruction(n.)=栖息地破坏; weapons of mass destruction(n.)=大规模杀伤性武器 | ex=1 | anom=null
+journal [revised|pending|this=false|inh=true]
+  ZH: n.:日记，杂志，日报 | :[化] 轴颈
+  EN: n.:a periodical dedicated to a particular subject | n.:a record book as a physical object
+  EXT: col=peer-reviewed academic journal(n.)=同行评审学术期刊; keep a daily journal(n.)=写日记 | ex=1 | anom=null
+greenberg [revised|pending|this=false|inh=true]
+  ZH: n.:格林伯格（英语姓氏）
+  EN: n.:United States linguist who studied the historical relations among 5,000 languages (1916-2001)
+  EXT: null
+dietary [revised|pending|this=false|inh=true]
+  ZH: adj.:饮食的 | n.:规定食物
+  EN: n.:a regulated daily food allowance | adj.:of or relating to the diet
+  EXT: col=dietary habits / fiber(adj.)=饮食习惯 / 膳食纤维; dietary guidelines(adj.)=膳食指南 | ex=1 | anom=null
+current [revised|reviewed|this=false|inh=true]
+  ZH: adj.:当前的，现在的；流行的，流通的 | n.:水流，气流；电流；趋势
+  EN: n.:a flow of electricity through a conductor | n.:a steady flow of a fluid (usually from natural causes)
+  EXT: col=current situation / trend(adj.)=当前形势 / 趋势; ocean / electric current(n.)=洋流 / 电流 | ex=1 | anom=null
+consent [revised|reviewed|this=false|inh=true]
+  ZH: n.:同意，许可 | vi.:同意，赞同（consent to）
+  EN: n.:permission for something to happen or be done | v.:agree to something or give permission (consent to)
+  EXT: col=informed consent(n.)=知情同意; by mutual consent(n.)=经双方同意 | ex=1 | anom=null
+collapse [revised|reviewed|this=false|inh=true]
+  ZH: n.:倒塌，坍塌；崩溃，瓦解；骤降 | vi.:倒塌，坍塌；崩溃，瓦解；突然昏倒 | vt.:使倒塌；折叠
+  EN: v.:fall down suddenly or fail completely | n.:a sudden fall or failure
+  EXT: col=economic / roof collapse(n.)=经济崩溃 / 屋顶坍塌; collapse under pressure(v.)=在压力下崩溃 | ex=1 | anom=null
+crisis [revised|pending|this=false|inh=true]
+  ZH: n.:危机，危险期，紧要关头 | :[医] 危象；骤退，临界，极期
+  EN: n.:an unstable situation of extreme danger or difficulty | n.:a crucial stage or turning point in the course of something
+  EXT: col=financial / energy crisis(n.)=金融危机 / 能源危机; crisis management(n.)=危机管理 | ex=1 | anom=null
+collaborate [revised|pending|this=false|inh=true]
+  ZH: vi.:合作，勾结 | :[法] 合作，合著，通敌
+  EN: v.:work together on a common enterprise of project | v.:cooperate as a traitor
+  EXT: col=collaborate closely with(v.)=与……密切合作; collaborate on a project(v.)=合作开展一个项目 | ex=1 | anom=null
+solidarity [revised|reviewed|this=false|inh=true]
+  ZH: n.:团结，团结一致；相互支持
+  EN: n.:unity and mutual support among people with a shared aim
+  EXT: col=show solidarity with(n.)=对……表示团结支持; social solidarity(n.)=社会团结 | ex=1 | anom=null
+exception [revised|pending|this=false|inh=true]
+  ZH: n.:例外，除外，异议 | :[计] 例外；异常
+  EN: n.:a deliberate act of omission | n.:an instance that does not conform to a rule or generalization; the only exception was her last child
+  EXT: col=without exception(n.)=无一例外; make an exception for(n.)=为……破例 | ex=1 | anom=null
+banquet [revised|pending|this=false|inh=true]
+  ZH: n.:宴会
+  EN: n.:a ceremonial dinner party for many people | n.:a meal that is well prepared and greatly enjoyed
+  EXT: col=state / wedding banquet(n.)=国宴 / 婚宴; host a banquet(n.)=举办宴会 | ex=1 | anom=null
+capture [revised|reviewed|this=false|inh=true]
+  ZH: vt.:捕获，俘获；抓住，吸引（注意力）；夺取 | n.:捕获，捕获物
+  EN: v.:succeed in catching or seizing | v.:attract and hold (attention or interest)
+  EXT: col=capture market share / attention(v.)=抢占市场份额 / 吸引注意力; capture the moment(v.)=记录 / 捕捉这一瞬间 | ex=1 | anom=null
+oven [revised|reviewed|this=false|inh=true]
+  ZH: n.:烤箱，炉灶
+  EN: n.:kitchen appliance used for baking or roasting
+  EXT: col=microwave / baking oven(n.)=微波炉 / 烤箱; preheat the oven(n.)=预热烤箱 | ex=1 | anom=null
+inevitable [revised|pending|this=false|inh=true]
+  ZH: adj.:不可避免的，必然的 | :[法] 不可避免的，无法规避的，必然的
+  EN: n.:an unavoidable event | adj.:incapable of being avoided or prevented
+  EXT: col=an inevitable consequence(adj.)=必然结果; accept the inevitable(adj.)=接受不可避免的现实 | ex=1 | anom=null
+intangible [revised|reviewed|this=false|inh=true]
+  ZH: adj.:无形的，难以捉摸的；难以明了的 | n.:无形资产
+  EN: adj.:not physical or able to be touched | n.:an asset without physical form
+  EXT: col=intangible cultural heritage(adj.)=非物质文化遗产; intangible benefits(adj.)=无形收益 | ex=1 | anom=null
+layout [revised|pending|this=false|inh=true]
+  ZH: n.:布局，陈列，规划图，页面布局，版面编排 | :[计] 页面布局，版面
+  EN: n.:a plan or design of something that is laid out | n.:the act of laying out (as by making plans for something)
+  EXT: col=page / keyboard layout(n.)=页面布局 / 键盘布局; clean, intuitive layout(n.)=简洁直观的排版布局 | ex=1 | anom=null
+extent [revised|pending|this=false|inh=true]
+  ZH: n.:范围，程度，区域 | :[计] 范围
+  EN: n.:the point or degree to which something extends | n.:the distance or area or volume over which something extends
+  EXT: col=to a large extent(n.)=在很大程度上; assess the full extent of(n.)=全面评估……的程度 | ex=1 | anom=null
+participant [revised|pending|this=false|inh=true]
+  ZH: n.:参加者，参与者 | adj.:有份的，参加的，参与的
+  EN: n.:someone who takes part in an activity
+  EXT: col=survey / study participant(n.)=调查对象 / 研究参与者; active participant(n.)=积极参与者 | ex=1 | anom=null
+restore [revised|reviewed|this=false|inh=true]
+  ZH: vt.:恢复，修复；归还，重建
+  EN: v.:return to its original or usable and functioning condition | v.:give or bring back
+  EXT: col=restore trust / order(v.)=恢复信任 / 恢复秩序; restore historic buildings(v.)=修缮历史建筑 | ex=1 | anom=null
+episode [revised|pending|this=false|inh=true]
+  ZH: n.:插曲，插话，有趣的事件，一段情节 | :[医] 插话，插曲，发作
+  EN: n.:a happening that is distinctive in a series of related events | n.:a brief section of a literary or dramatic work that forms part of a connected series
+  EXT: col=podcast / TV episode(n.)=播客一集 / 电视剧一集; a painful episode in history(n.)=历史上一段痛苦的插曲 | ex=1 | anom=null
+editorial [revised|pending|this=false|inh=true]
+  ZH: n.:社论，评论 | adj.:编辑的，主笔的，社论的
+  EN: adj.:of or relating to an article stating opinions or giving perspectives | adj.:relating to or characteristic of an editor
+  EXT: col=write an editorial(n.)=撰写社论; editorial board / independence(adj.)=编委会 / 编辑独立性 | ex=1 | anom=null
+solve [revised|pending|this=false|inh=true]
+  ZH: vt.:解决，解答；求解
+  EN: v.:find the solution to (a problem or question) or understand the meaning of
+  EXT: col=solve a puzzle / problem(v.)=解开谜题 / 解决问题; solve crimes(v.)=破案 | ex=1 | anom=null
+ingredient [revised|pending|this=false|inh=true]
+  ZH: n.:成分，因素 | :[化] 配合剂；拼料；成分；组分
+  EN: n.:a component of a mixture or compound | n.:food that is a component of a mixture in cooking
+  EXT: col=fresh / active ingredients(n.)=新鲜食材 / 有效成分; the key ingredient for success(n.)=成功的关键要素 | ex=1 | anom=null
+dementia [revised|pending|this=false|inh=true]
+  ZH: n.:痴呆
+  EN: n.:mental deterioration of organic or functional origin
+  EXT: col=early signs of dementia(n.)=痴呆症的早期征兆; dementia care / research(n.)=痴呆症护理 / 研究 | ex=1 | anom=null
+asset [retained|pending|this=false|inh=false]
+  ZH: n.:资产，有益的东西
+  EN: n.:a useful or valuable quality
+  EXT: col=a valuable asset(n.)=宝贵的资产 / 优势; digital / financial assets(n.)=数字 / 金融资产 | ex=1 | anom=null
+anew [retained|reviewed|this=false|inh=false]
+  ZH: adv.:重新，再
+  EN: adv.:again but in a new or different way
+  EXT: col=start anew(adv.)=重新开始; examine the evidence anew(adv.)=重新审视证据 | ex=1 | anom=null
+opt [retained|pending|this=false|inh=false]
+  ZH: vi.:选择
+  EN: v.:select as an alternative over another
+  EXT: col=opt for remote work(v.)=选择远程办公; opt out of data tracking(v.)=选择退出数据追踪 | ex=1 | anom=null
+advancement [retained|pending|this=false|inh=false]
+  ZH: n.:前进，进步，提升 | :[医] 徙前术
+  EN: n.:gradual improvement or growth or development
+  EXT: col=technological advancement(n.)=技术进步; career advancement(n.)=职业晋升 | ex=1 | anom=null
+muscle [retained|pending|this=false|inh=false]
+  ZH: n.:肌肉，臂力 | :[医] 肌
+  EN: n.:one of the contractile organs of the body | n.:animal tissue consisting predominantly of contractile cells
+  EXT: col=build muscle strength(n.)=增强肌肉力量; flex one’s muscles(n.)=展示实力 | ex=1 | anom=null
+gradual [retained|pending|this=false|inh=false]
+  ZH: adj.:逐渐的，渐增的 | n.:弥撒升阶圣歌
+  EN: n.:(Roman Catholic Church) an antiphon (usually from the Book of Psalms) immediately after the epistle at Mass | adj.:proceeding in small stages
+  EXT: col=gradual decline / recovery(adj.)=逐渐下降 / 逐步复苏; gradual shift in attitude(adj.)=态度的逐步转变 | ex=1 | anom=null
+contractor [retained|pending|this=false|inh=false]
+  ZH: n.:立契约的人，承包商 | :[化] 承包者；承包工厂
+  EN: n.:someone (a person or firm) who contracts to build things | n.:the bridge player in contract bridge who wins the bidding and can declare which suit is to be trumps
+  EXT: col=independent contractor(n.)=独立承包商 / 自由签约者; hire a building contractor(n.)=雇佣建筑承包商 | ex=1 | anom=null
+grab [retained|reviewed|this=false|inh=false]
+  ZH: n.:抓握，掠夺，强占，东方沿岸帆船 | vi.:抓取，抢去 | vt.:攫取，捕获，霸占
+  EN: n.:a mechanical device for gripping an object | v.:make a grasping or snatching motion with the hand
+  EXT: col=grab a quick lunch / coffee(v.)=匆匆吃口午饭 / 买杯咖啡; grab headlines / attention(v.)=抢占头条 / 吸引眼球 | ex=1 | anom=null
+pursuit [retained|pending|this=false|inh=false]
+  ZH: n.:追踪，追求，追赶，娱乐，职业 | :[法] 追捕，追求
+  EN: n.:the act of pursuing in an effort to overtake or capture | n.:a search for an alternative that meets cognitive criteria
+  EXT: col=in pursuit of excellence(n.)=追求卓越; leisure pursuits(n.)=业余爱好与消遣 | ex=1 | anom=null
+dealer [retained|pending|this=false|inh=false]
+  ZH: n.:经销商，商人 | :[经] 交易员，贩卖商
+  EN: n.:a firm engaged in trading | n.:a seller of illicit goods
+  EXT: col=car / art dealer(n.)=汽车经销商 / 艺术品商; authorized dealer(n.)=授权经销商 | ex=1 | anom=null
+hence [retained|pending|this=false|inh=false]
+  ZH: adv.:因此，从此
+  EN: adv.:from this place | adv.:from this time
+  EXT: col=hence the growing concern(adv.)=因此引发日益增长的担忧; five years hence(adv.)=五年之后 | ex=1 | anom=null
+bump [retained|reviewed|this=false|inh=false]
+  ZH: n.:撞击，肿块 | vt.:碰撞 | vi.:撞，颠簸而行
+  EN: n.:a lump on the body caused by a blow | v.:knock against with force or violence
+  EXT: col=bump into an old friend(v.)=偶遇老朋友; a bump in the road(n.)=前进路上的小波折 | ex=1 | anom=null
+nap [retained|pending|this=false|inh=false]
+  ZH: n.:小睡，稍睡，细毛，孤注一掷 | vi.:小睡，疏忽 | vt.:使拉毛，打盹度过，预测...为获胜马
+  EN: n.:a soft or fuzzy surface texture | n.:sleeping for a short period of time (usually not in bed)
+  EXT: col=take a brief afternoon nap(n.)=午间小睡片刻; power nap(n.)=快速恢复精力的短睡 | ex=1 | anom=null
+farmland [retained|reviewed|this=false|inh=false]
+  ZH: n.:农田
+  EN: n.:a rural area where farming is practiced
+  EXT: col=fertile farmland(n.)=肥沃农田; preserve arable farmland(n.)=保护可耕农田 | ex=1 | anom=null
+metaphor [retained|pending|this=false|inh=false]
+  ZH: n.:隐喻
+  EN: n.:a figure of speech in which an expression is used to refer to something that it does not literally denote in order to suggest a similarity
+  EXT: col=extended metaphor(n.)=延伸隐喻; a vivid metaphor for life(n.)=对人生的生动比喻 | ex=1 | anom=null
+peer [retained|reviewed|this=false|inh=false]
+  ZH: n.:同等的人，匹敌，贵族 | vi.:凝视，窥视，费力地看，隐现 | vt.:与...同等，封为贵族
+  EN: n.:a person who is of equal standing with another in a group | n.:a nobleman (duke or marquis or earl or viscount or baron) who is a member of the British peerage
+  EXT: col=peer review / pressure(n.)=同行评审 / 同辈压力; peer closely at the screen(v.)=仔细端详屏幕 | ex=1 | anom=null
+luxury [retained|pending|this=false|inh=false]
+  ZH: n.:奢侈，豪华 | adj.:奢侈的，豪华的
+  EN: n.:something that is an indulgence rather than a necessity | n.:wealth as evidenced by sumptuous living
+  EXT: col=luxury goods / hotel(n./adj.)=奢侈品 / 豪华酒店; cannot afford the luxury of waiting(n.)=负担不起等待的奢侈（没有时间可等） | ex=1 | anom=null
+humor [retained|pending|this=false|inh=false]
+  ZH: n.:幽默，诙谐，心情 | vt.:迎合，牵就，顺应
+  EN: n.:the trait of appreciating (and being able to express) the humorous | n.:the quality of being funny
+  EXT: col=sense of humor(n.)=幽默感; dark / dry humor(n.)=黑色幽默 / 冷幽默 | ex=1 | anom=null
+breed [retained|pending|this=false|inh=false]
+  ZH: n.:种类，品种 | v.:养育，引起，饲养，繁殖
+  EN: n.:a special variety of domesticated animals within a species | n.:a special type
+  EXT: col=breed distrust / resentment(v.)=滋生不信任 / 怨恨; a rare breed of(n.)=稀有品种；少见的一类人 | ex=1 | anom=null
+marvel [retained|reviewed|this=false|inh=false]
+  ZH: n.:奇异事物，罕见例子 | vt.:惊异于 | vi.:惊异
+  EN: v.:express astonishment or surprise about something
+  EXT: col=marvel at the view / engineering(v.)=惊叹于美景 / 工程奇迹; modern architectural marvel(n.)=现代建筑奇迹 | ex=1 | anom=null
+statistical [risk|pending|this=false|inh=true]
+  ZH: adj.:统计的，统计上的，统计学的 | :[经] 统计的，统计学的
+  EN: adj.:of or relating to statistics
+  EXT: col=statistical analysis / significance(adj.)=统计分析 / 统计显著性; statistical model(adj.)=统计模型 | ex=1 | anom=null
+foundation [risk|pending|this=false|inh=true]
+  ZH: n.:基础，根据，建立 | :[化] 地基
+  EN: n.:the basis on which something is grounded | n.:an institution supported by an endowment
+  EXT: col=lay a solid foundation(n.)=打下坚实基础; charitable foundation(n.)=慈善基金会 | ex=1 | anom=null
+insight [risk|pending|this=false|inh=true]
+  ZH: n.:察看，洞察力，见识 | :[医] 自知力，洞察，顿悟
+  EN: n.:a feeling of understanding | n.:the clear (and often sudden) understanding of a complex situation
+  EXT: col=gain valuable insight into(n.)=对……获得深刻洞察; a flash of insight(n.)=顿悟，灵光一闪 | ex=1 | anom=null
+confidence [risk|pending|this=false|inh=true]
+  ZH: n.:信心 | :[电] 可靠
+  EN: n.:a feeling of trust (in someone or something) | n.:a state of confident hopefulness that events will be favorable
+  EXT: col=boost self-confidence(n.)=增强自信心; consumer confidence(n.)=消费者信心 | ex=1 | anom=null
+location [risk|pending|this=false|inh=true]
+  ZH: n.:位置，场所，特定区域 | :[计] 位置
+  EN: n.:a point or extent in space | n.:a workplace away from a studio at which some or all of a movie may be made
+  EXT: col=prime / convenient location(n.)=黄金地段 / 便利位置; film on location(n.)=实地外景拍摄 | ex=1 | anom=null
+unity [risk|pending|this=false|inh=true]
+  ZH: n.:一致，联合，单一(性)，个体 | :[经] 统一
+  EN: n.:an undivided or unbroken completeness or totality with nothing wanting | n.:the smallest whole number or a numeral representing this number
+  EXT: col=national / social unity(n.)=民族团结 / 社会凝聚力; unity in diversity(n.)=多元一体，求同存异 | ex=1 | anom=null
+intersection [risk|pending|this=false|inh=true]
+  ZH: n.:交集，十字路口，交叉点 | :[计] 逻辑乘；与
+  EN: n.:a point where lines intersect | n.:a junction where one street or road crosses another
+  EXT: col=at the intersection of art and tech(n.)=在艺术与科技的交汇处; busy traffic intersection(n.)=繁忙的十字路口 | ex=1 | anom=null
+idle [risk|pending|this=false|inh=true]
+  ZH: adj.:懒惰的，闲散的，停顿的，空闲的，无用的 | vi.:无所事事，闲散，浪费，空转 | vt.:虚度，使闲散，使空转 | n.:空转，空闲时间 | :[计] 空闲时间
+  EN: n.:the state of an engine or other mechanism that is idling | v.:run disconnected or idle
+  EXT: col=sit idle(adj.)=无所事事，闲置; idle chatter / rumor(adj.)=闲聊 / 无端谣言 | ex=1 | anom=null
+individualism [risk|pending|this=false|inh=true]
+  ZH: n.:个人主义，个人特征 | :[经] 个人主义
+  EN: n.:a belief in the importance of the individual and the virtue of self-reliance and personal independence | n.:the doctrine that government should not interfere in commercial affairs
+  EXT: col=rugged individualism(n.)=个人主义 / 独立自主精神; balance individualism and teamwork(n.)=平衡个人主义与团队协作 | ex=1 | anom=null
+guideline [risk|pending|this=false|inh=true]
+  ZH: n.:指导路线，方针，指标 | :[经] 指导路线，方针，准则
+  EN: n.:a light line that is used in lettering to help align the letters
+  EXT: col=safety / ethical guidelines(n.)=安全守则 / 伦理准则; follow official guidelines(n.)=遵循官方指南 | ex=1 | anom=null
+===== J05 36-WORD SAMPLE (seed=accept-r5-j05-c74e19b2d806) =====
+bill [cet4-syllabus]
+  ZH: n.:帐单，清单，钞票，鸟嘴，广告，法案，票据 | vt.:开帐单，(用招贴)宣布
+  EN: n.:a statute in draft before it becomes law | n.:an itemized statement of money owed for goods shipped or services rendered
+  EXT: null
+then [cet4-syllabus]
+  ZH: adv.:然后，当时 | n.:那时
+  EN: n.:that time; that moment | adj.:at a specific prior time
+  EXT: null
+tender [cet4-syllabus]
+  ZH: adj.:嫩的，柔软的，脆弱的，温柔的，亲切的，未成熟的，微妙的，棘手的，审慎的 | vt.:使变嫩，提供，偿还 | vi.:变柔软，投标 | n.:照料，看管人，供应船，小船，提出，偿付，投标
+  EN: n.:something that can be used as an official medium of payment | n.:car attached to a locomotive to carry fuel and water
+  EXT: null
+hydrogen [cet4-syllabus]
+  ZH: n.:氢 | :[化] 氢H-2
+  EN: n.:a nonmetallic univalent element that is normally a colorless and odorless highly flammable diatomic gas; the simplest and lightest and most abundant element in the universe
+  EXT: null
+simulate [cet6-new]
+  ZH: vt.:模拟，假装，模仿 | :[法] 伪装的，模拟的；假装的，伪装的，冒充
+  EN: v.:make a pretence of
+  EXT: col= | anom=null
+inborn [cet6-new]
+  ZH: adj.:天生的；先天的
+  EN: adj.:present at birth but not necessarily hereditary; acquired during fetal development | adj.:normally existing at birth
+  EXT: null
+medieval [cet6-new]
+  ZH: adj.:中古的，中世纪的
+  EN: adj.:relating to or belonging to the Middle Ages | adj.:as if belonging to the Middle Ages; old-fashioned and unenlightened
+  EXT: null
+trench [cet6-new]
+  ZH: n.:渠，沟渠，战壕 | vt.:在...开沟，挖战壕于，用战壕围住 | vi.:挖战壕，开沟
+  EN: n.:a ditch dug as a fortification having a parapet of the excavated earth | n.:a long steep-sided depression in the ocean floor
+  EXT: null
+butter [cet6-full]
+  ZH: n.:奶油，黄油 | vt.:涂黄油于
+  EN: n.:an edible emulsion of fat globules made by churning milk or cream; for cooking and table use | n.:a fighter who strikes the opponent with his head
+  EXT: null
+horn [cet6-full]
+  ZH: n.:角，角质，喇叭，号角 | adj.:角制的 | vt.:用角触，长角于
+  EN: n.:a noisemaker (as at parties or games) that makes a loud noise when you blow through it | n.:one of the bony outgrowths on the heads of certain ungulates
+  EXT: null
+lass [cet6-full]
+  ZH: n.:少女，爱人，情妇
+  EN: n.:a girl or young woman who is unmarried
+  EXT: null
+scent [cet6-full]
+  ZH: n.:气味，香味，香水，踪迹，痕迹，线索，嗅觉 | vt.:闻出，嗅，发觉，使充满气味 | vi.:嗅猎，发出气味
+  EN: n.:an odor left in passing by which a person or animal can be traced | v.:catch the scent of; get wind of
+  EXT: null
+plea [kaoyan-frequency]
+  ZH: n.:恳求，辩解，抗辩，诉讼，请愿，托词 | :[法] 抗辩，申诉案件，答辩
+  EN: n.:(law) a defendant's answer by a factual matter (as distinguished from a demurrer) | n.:an answer indicating why a suit should be dismissed
+  EXT: null
+thanksgiving [kaoyan-frequency]
+  ZH: n.:感谢
+  EN: n.:fourth Thursday in November in the United States; second Monday in October in Canada; commemorates a feast held in 1621 by the Pilgrims and the Wampanoag
+  EXT: null
+likewise [kaoyan-frequency]
+  ZH: adv.:同样地，也
+  EN: adv.:in like or similar manner | adv.:in addition
+  EXT: null
+wrap [kaoyan-frequency]
+  ZH: v.:包，裹，缠绕 | n.:披肩；包装材料；卷饼
+  EN: n.:cloak that is folded or wrapped around a person | n.:a sandwich in which the filling is rolled up in a soft tortilla
+  EXT: null
+verb [kaoyan-syllabus]
+  ZH: n.:动词
+  EN: n.:the word class that serves as the predicate of a sentence | n.:a content word that denotes an action, occurrence, or state of existence
+  EXT: null
+force [kaoyan-syllabus]
+  ZH: n.:力量，武力，势力，影响力，军队，力，效力 | vt.:强迫，强夺，推动，提高 | :[计] 人工转移；强制
+  EN: n.:a powerful effect or influence | n.:(physics) the influence that produces a change in a physical quantity
+  EXT: null
+dormant [kaoyan-syllabus]
+  ZH: adj.:睡眠状态的，静止的 | :[医] 休眠的，不活动的，休止的
+  EN: adj.:in a condition of biological rest or suspended animation | adj.:(of e.g. volcanos) not erupting and not extinct
+  EXT: null
+publication [kaoyan-syllabus]
+  ZH: n.:出版物，出版，公布 | :[经] 发布
+  EN: n.:a copy of a printed work offered for distribution | n.:the communication of something to the public; making information generally known
+  EXT: col= | anom=null
+register [ielts-awl]
+  ZH: v.:登记，注册；显示，记录；表达 | n.:登记表，名册；语域；寄存器 | :[计] 寄存器
+  EN: n.:an official written record of names or events or transactions | n.:(music) the timbre that is characteristic of a certain range and manner of production of the human voice or of different pipe organ stops or of different musical instruments
+  EXT: col= | anom=null
+intervene [ielts-awl]
+  ZH: vi.:插入，调停，干涉 | :[经] 进场干预
+  EN: v.:get involved, so as to alter or hinder an action, or through force or threat of force | v.:be placed or located between other things or extend between spaces and events
+  EXT: null
+conceive [ielts-awl]
+  ZH: vt.:构思，认为 | vi.:怀孕
+  EN: v.:become pregnant; undergo conception
+  EXT: col= | anom=null
+abandon [ielts-awl]
+  ZH: vt.:放弃，抛弃，遗弃，使屈从，沉溺，放纵 | n.:放任，无拘束，狂热
+  EN: n.:the trait of lacking restraint or control; reckless freedom from inhibition or worry | v.:forsake, leave behind
+  EXT: null
+workshop [ielts-core]
+  ZH: n.:工场，车间，研讨会 | :[计] 讨论会；专题研究组
+  EN: n.:small workplace where handcrafts or manufacturing are done | n.:a brief intensive course for a small group; emphasizes problem solving
+  EXT: null
+cabinet [ielts-core]
+  ZH: n.:橱柜，内阁 | adj.:内阁的，细木工做的 | :[计] 机柜
+  EN: n.:a piece of furniture resembling a cupboard with doors and shelves and drawers; for storage or display | n.:persons appointed by a head of state to head executive departments of government and act as official advisers
+  EXT: null
+nasty [ielts-core]
+  ZH: adj.:污秽的，下流的，险恶的
+  EN: adj.:offensive or even (of persons) malicious | adj.:exasperatingly difficult to handle or circumvent
+  EXT: null
+subsidiary [ielts-core]
+  ZH: n.:子公司，附件，辅助者 | adj.:辅助的，次要的，津贴的
+  EN: adj.:less important than; secondary or auxiliary | n.:a company controlled by another company; a subsidiary thing
+  EXT: null
+stabilize [toefl-core]
+  ZH: vt.:使安定，使稳固 | vi.:稳定，安定
+  EN: v.:make stable and keep from fluctuating or put into an equilibrium | v.:become stable or more stable
+  EXT: col= | anom=null
+memorandum [toefl-core]
+  ZH: n.:备忘录，外交备忘录，交易备忘录 | :[经] 备忘录，便笺，便函
+  EN: n.:a written proposal or reminder
+  EXT: null
+entail [toefl-core]
+  ZH: vt.:使成为必需，需要，使承担，遗传给 | n.:限定继承
+  EN: n.:land received by fee tail | n.:the act of entailing property; the creation of a fee tail from a fee simple
+  EXT: null
+reformer [toefl-core]
+  ZH: n.:改革家，改革运动者 | :[化] 转化炉；转化器；重整器；重整炉
+  EN: n.:a disputant who advocates reform | n.:an apparatus that reforms the molecular structure of hydrocarbons to produce richer fuel
+  EXT: col= | anom=null
+elude [toefl-syllabus]
+  ZH: vt.:逃避，规避，把...难倒
+  EN: v.:escape, either physically or mentally | v.:be incomprehensible to; escape understanding by
+  EXT: null
+resin [toefl-syllabus]
+  ZH: n.:树脂 | vt.:涂树脂于
+  EN: n.:any of a class of solid or semisolid viscous substances obtained either as exudations from certain plants or prepared by polymerization of simple molecules
+  EXT: null
+helium [toefl-syllabus]
+  ZH: n.:氦
+  EN: n.:a very light colorless element that is one of the six inert gasses; the most difficult gas to liquefy; occurs in economically extractable amounts in certain natural gases (as those found in Texas and Kansas)
+  EXT: null
+flag [toefl-syllabus]
+  ZH: n.:标志，旗标，旗子，信号旗，菖蒲 | vt.:悬旗，打旗号，铺石板 | vi.:无力地下垂 | :[计] 标志；属性标记命令
+  EN: n.:emblem usually consisting of a rectangular piece of cloth of distinctive design | n.:a rectangular piece of fabric used as a signalling device
+  EXT: col= | anom=null

@@ -1,0 +1,278 @@
+{
+  "fast": {
+    "exitCode": 0,
+    "elapsedMs": 3011,
+    "requestCount": 1,
+    "optionsCount": 0,
+    "requests": [
+      {
+        "ts": "2026-12-21T17:38:08.442Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      }
+    ],
+    "hasSecretLeak": false,
+    "summary": {
+      "datasetVersion": "p01-v1",
+      "mode": "real",
+      "sampleCount": 1,
+      "passedCount": 1,
+      "completionRate": 1,
+      "firstOutputMsMedian": 10,
+      "firstOutputMsP95": 10,
+      "totalMsMedian": 273,
+      "totalMsP95": 273,
+      "totalModelCalls": 1,
+      "totalToolCalls": 0,
+      "usageKnownCount": 1,
+      "usage": {
+        "known": true,
+        "promptTokens": 10,
+        "completionTokens": 2,
+        "totalTokens": 12
+      },
+      "byCategory": {
+        "lesson": {
+          "total": 1,
+          "passed": 1
+        },
+        "exam": {
+          "total": 0,
+          "passed": 0
+        },
+        "cross_course": {
+          "total": 0,
+          "passed": 0
+        },
+        "english": {
+          "total": 0,
+          "passed": 0
+        },
+        "plan": {
+          "total": 0,
+          "passed": 0
+        },
+        "web": {
+          "total": 0,
+          "passed": 0
+        }
+      }
+    },
+    "failures": [],
+    "en1en2Metrics": []
+  },
+  "slow": {
+    "exitCode": 1,
+    "elapsedMs": 15064,
+    "requestCount": 2,
+    "optionsCount": 0,
+    "requests": [
+      {
+        "ts": "2026-12-21T17:38:11.467Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      },
+      {
+        "ts": "2026-12-21T17:38:17.505Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      }
+    ],
+    "hasSecretLeak": false,
+    "summary": {
+      "datasetVersion": "p01-v1",
+      "mode": "real",
+      "sampleCount": 2,
+      "passedCount": 1,
+      "completionRate": 0.5,
+      "firstOutputMsMedian": 6012,
+      "firstOutputMsP95": 6019,
+      "totalMsMedian": 6020,
+      "totalMsP95": 6260,
+      "totalModelCalls": 2,
+      "totalToolCalls": 0,
+      "usageKnownCount": 2,
+      "usage": {
+        "known": true,
+        "promptTokens": 20,
+        "completionTokens": 4,
+        "totalTokens": 24
+      },
+      "byCategory": {
+        "lesson": {
+          "total": 2,
+          "passed": 1
+        },
+        "exam": {
+          "total": 0,
+          "passed": 0
+        },
+        "cross_course": {
+          "total": 0,
+          "passed": 0
+        },
+        "english": {
+          "total": 0,
+          "passed": 0
+        },
+        "plan": {
+          "total": 0,
+          "passed": 0
+        },
+        "web": {
+          "total": 0,
+          "passed": 0
+        }
+      },
+      "failures": [
+        {
+          "id": "P01-L2",
+          "category": "lesson",
+          "reason": "未执行 inquiries 查询历史提问"
+        }
+      ]
+    },
+    "failures": [
+      {
+        "id": "P01-L2",
+        "category": "lesson",
+        "reason": "未执行 inquiries 查询历史提问"
+      }
+    ],
+    "en1en2Metrics": []
+  },
+  "english": {
+    "exitCode": 1,
+    "elapsedMs": 3043,
+    "requestCount": 5,
+    "optionsCount": 0,
+    "requests": [
+      {
+        "ts": "2026-12-21T17:38:26.423Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      },
+      {
+        "ts": "2026-12-21T17:38:26.438Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      },
+      {
+        "ts": "2026-12-21T17:38:26.539Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      },
+      {
+        "ts": "2026-12-21T17:38:26.559Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      },
+      {
+        "ts": "2026-12-21T17:38:26.572Z",
+        "method": "POST",
+        "url": "/v1/chat/completions"
+      }
+    ],
+    "hasSecretLeak": false,
+    "summary": {
+      "datasetVersion": "p01-v1",
+      "mode": "real",
+      "sampleCount": 4,
+      "passedCount": 3,
+      "completionRate": 0.75,
+      "firstOutputMsMedian": 2,
+      "firstOutputMsP95": 11,
+      "totalMsMedian": 21,
+      "totalMsP95": 155,
+      "totalModelCalls": 5,
+      "totalToolCalls": 0,
+      "usageKnownCount": 4,
+      "usage": {
+        "known": true,
+        "promptTokens": 50,
+        "completionTokens": 10,
+        "totalTokens": 60
+      },
+      "byCategory": {
+        "lesson": {
+          "total": 0,
+          "passed": 0
+        },
+        "exam": {
+          "total": 0,
+          "passed": 0
+        },
+        "cross_course": {
+          "total": 0,
+          "passed": 0
+        },
+        "english": {
+          "total": 4,
+          "passed": 3
+        },
+        "plan": {
+          "total": 0,
+          "passed": 0
+        },
+        "web": {
+          "total": 0,
+          "passed": 0
+        }
+      },
+      "failures": [
+        {
+          "id": "P01-EN3",
+          "category": "english",
+          "reason": "预期创建 1 个英语 Coach 会话，实际 dCoach=0"
+        }
+      ]
+    },
+    "failures": [
+      {
+        "id": "P01-EN3",
+        "category": "english",
+        "reason": "预期创建 1 个英语 Coach 会话，实际 dCoach=0"
+      }
+    ],
+    "en1en2Metrics": [
+      {
+        "id": "P01-EN1",
+        "passed": true,
+        "metrics": {
+          "firstOutputMs": 11,
+          "totalMs": 155,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "succeededTools": 0,
+          "failedTools": 0,
+          "cancelledTools": 0,
+          "usage": {
+            "known": true,
+            "promptTokens": 10,
+            "completionTokens": 2,
+            "totalTokens": 12
+          }
+        }
+      },
+      {
+        "id": "P01-EN2",
+        "passed": true,
+        "metrics": {
+          "firstOutputMs": 2,
+          "totalMs": 4,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "succeededTools": 0,
+          "failedTools": 0,
+          "cancelledTools": 0,
+          "usage": {
+            "known": true,
+            "promptTokens": 10,
+            "completionTokens": 2,
+            "totalTokens": 12
+          }
+        }
+      }
+    ]
+  }
+}

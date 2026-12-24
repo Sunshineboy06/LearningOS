@@ -1,0 +1,231 @@
+[
+  {
+    "id": "W5",
+    "title": "返修走查：模型误发合法调用、部分成功、消息保存失败重试、多课程考点归属与澄清草稿（1280×800，模拟模型）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "拒绝制卡：模型误发 make_card 后没有写入闪卡",
+        "pass": true,
+        "detail": "before=0 after=0"
+      },
+      {
+        "name": "拒绝制卡：界面显示「未执行」及清洗后的宿主原因",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"闪卡 已按你的要求不制作闪卡，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "拒绝制卡：不展示成功结果卡",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "未授权跨课：模型误发 search(course) 被宿主拦截且无外发",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false},{\"cat\":\"agent\",\"marker\":false}]"
+      },
+      {
+        "name": "未授权跨课：界面显示未执行原因且无成功结果卡/引用",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"检索 已按你的要求限定在当前学习范围，未检索也未向模型发送其他课程资料。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "部分成功：真实只新增 1 篇笔记，闪卡数量不变",
+        "pass": true,
+        "detail": "{\"notesBeforePartial\":0,\"notesAfterPartial\":1,\"cardsBeforePartial\":0,\"cardsAfterPartial\":0}"
+      },
+      {
+        "name": "部分成功：只显示已持久化笔记卡，不显示闪卡成功卡",
+        "pass": true,
+        "detail": "笔记 差商极限的定义 打开笔记"
+      },
+      {
+        "name": "部分成功：保留未完成步骤的明确说明",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-failed s-_nr94IMX9F9M\",\"text\":\"闪卡 工具参数包含未允许的字段，未执行该操作。 未完成\",\"state\":\"未完成\"}]"
+      },
+      {
+        "name": "消息保存失败：工具写入成功但本轮回复失败，给出中文提示而非原始英文错误",
+        "pass": true,
+        "detail": "cards=0->1 error=回复保存或发送失败，请重新发送；已经完成的学习动作不会重复保存。"
+      },
+      {
+        "name": "消息保存失败：已真实保存的闪卡结果仍可打开并注明不会重复写入",
+        "pass": true,
+        "detail": "笔记 差商极限的定义 打开笔记 | 闪卡 导数的定义 打开闪卡"
+      },
+      {
+        "name": "消息失败重试：同一张闪卡被复用，不重复写入",
+        "pass": true,
+        "detail": "cards after retry=1"
+      },
+      {
+        "name": "消息失败重试：只持久化 1 条带闪卡结果的助手消息，用户消息不重复",
+        "pass": true,
+        "detail": "{\"cardMsgs\":1,\"userMsgs\":1}"
+      },
+      {
+        "name": "消息失败重试：界面只展示一张可打开的闪卡结果卡",
+        "pass": true,
+        "detail": "笔记 差商极限的定义 打开笔记 | 闪卡 导数的定义 打开闪卡"
+      },
+      {
+        "name": "多课程种子考点仅保存在备考，不写入任一课程资料",
+        "pass": true,
+        "detail": "{\"mat\":null,\"outlines\":1,\"outlineArts\":[]}"
+      },
+      {
+        "name": "多课程页面说明默认仅保存在本次备考",
+        "pass": true,
+        "detail": "note shown"
+      },
+      {
+        "name": "多课程经伴学生成考点：版本保存到本次备考，未写第一门课",
+        "pass": true,
+        "detail": "{\"mat\":null,\"outlines\":2,\"outlineArts\":[],\"bodyNote\":true,\"bodySynced\":false}"
+      },
+      {
+        "name": "多课程默认生成结果卡标明仅本次备考并说明未写入资料",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理"
+      },
+      {
+        "name": "多课程默认生成只产生 1 次考点模型调用",
+        "pass": true,
+        "detail": "[\"agent\",\"outline-generation\"]"
+      },
+      {
+        "name": "打开多课程默认考点版本明确显示仅保存在本次备考",
+        "pass": true,
+        "detail": "footer honest"
+      },
+      {
+        "name": "明确指定课程后仅同步到数学分析资料，不写高数资料",
+        "pass": true,
+        "detail": "{\"mat\":{\"id\":\"a2fca30f-2a15-4423-9687-55b16c3cef2b\",\"spaceId\":\"46e812f4-bb50-4618-9fff-1eed84a31410\",\"title\":\"多课程联考（合成） · 考点梳理\"},\"outlines\":3,\"artsA\":[],\"artsB\":[{\"title\":\"多课程联考（合成） · 考点梳理\",\"spaceId\":\"46e812f4-bb50-4618-9fff-1eed84a31410\"}]}"
+      },
+      {
+        "name": "界面准确展示多课程真实同步目标与实际保存位置",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理 | 考点梳理 考点梳理 · 数学分析（合成） 查看这版考点梳理"
+      },
+      {
+        "name": "切换历史版本时明确说明该版仅保存在本次备考，不误导为已同步",
+        "pass": true,
+        "detail": "history footer honest"
+      },
+      {
+        "name": "旧映射在新增第二门课后仍如实显示原目标课程",
+        "pass": true,
+        "detail": "old mapping target shown"
+      },
+      {
+        "name": "旧映射不被迁移或覆盖，新版本留在本次备考",
+        "pass": true,
+        "detail": "{\"mat\":{\"id\":\"09bff3ff-0238-4244-85e5-3e32f53852c7\",\"spaceId\":\"2d5a2794-458c-4571-9ecd-36048f4241a5\"},\"outlines\":2,\"oldPlan\":{\"id\":\"e18c2f07-4faf-4b6e-a904-c431e3c73bf0\",\"matId\":\"09bff3ff-0238-4244-85e5-3e32f53852c7\",\"matSpace\":\"2d5a2794-458c-4571-9ecd-36048f4241a5\"}}"
+      },
+      {
+        "name": "打开新版本时不误显示已同步到原目标课程",
+        "pass": true,
+        "detail": "old mapping mismatch footer"
+      },
+      {
+        "name": "拒绝入库：备考中模型误发 questions 被宿主拒绝，题库数量不变",
+        "pass": true,
+        "detail": "3->3"
+      },
+      {
+        "name": "拒绝入库：界面显示「未执行」及清洗原因，不显示题组成功卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"出题 已按你的要求不将题目写入题库，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "只讨论不改稿：模型误发 outline 被拦截，不新增版本",
+        "pass": true,
+        "detail": "1->1"
+      },
+      {
+        "name": "只讨论不改稿：界面显示未执行原因且无考点结果卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"考点 已按你的要求不生成或修改考点梳理，本次没有写入。 未执行\",\"state\":\"未执行\"}]"
+      },
+      {
+        "name": "多课程未指定归属：先澄清且没有写入任何笔记",
+        "pass": true,
+        "detail": "0->0"
+      },
+      {
+        "name": "澄清状态显示「需要确认」，不显示内部指令、无弹窗、无成功卡",
+        "pass": true,
+        "detail": "[{\"cls\":\"tool-row is-failed is-tone-clarify s-_nr94IMX9F9M\",\"text\":\"笔记 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。 需要确认\",\"state\":\"需要确认\"}]"
+      },
+      {
+        "name": "澄清后保留原问题和输入中的新草稿",
+        "pass": true,
+        "detail": "input=\"我下一句想问别的内容\""
+      },
+      {
+        "name": "确认课程后仅写入指定课程资料，未写第一门课程",
+        "pass": true,
+        "detail": "{\"notesBeforeClarify\":0,\"notesAfterFollow\":1,\"notesAAfter\":0,\"notesBAfter\":1,\"followNote\":\"bad89c4d-2284-4be1-9f8d-da1e46b1916c\"}"
+      },
+      {
+        "name": "多课程确认后展示真实笔记结果卡且可打开",
+        "pass": true,
+        "detail": "笔记 请解释一下差商极限的定义。 打开笔记"
+      },
+      {
+        "name": "确认后保存的笔记卡可打开真实笔记页",
+        "pass": true,
+        "detail": "#/footprints?tab=notes&note=54d0cf69-aa02-4959-bbc8-5e25d91efe32"
+      },
+      {
+        "name": "消息保存失败（考点）：版本已真实保存但回复失败，给出中文提示",
+        "pass": true,
+        "detail": "{\"afterFailD\":{\"mat\":null,\"outlines\":1,\"arts\":0},\"errorTextD\":\"回复保存或发送失败，请重新发送；已经完成的学习动作不会重复保存。\"}"
+      },
+      {
+        "name": "消息保存失败（考点）：只展示已真实保存的考点卡并提示重试不重复写入",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理"
+      },
+      {
+        "name": "考点消息失败重试：复用已保存版本，不新增第二版、不重复生成",
+        "pass": true,
+        "detail": "{\"afterRetryD\":{\"mat\":null,\"outlines\":1,\"users\":1,\"assistants\":1},\"outlineGenLogsD\":1}"
+      },
+      {
+        "name": "考点消息失败重试：只显示一张可打开的考点结果卡",
+        "pass": true,
+        "detail": "考点梳理 考点梳理（仅本次备考） 查看这版考点梳理"
+      },
+      {
+        "name": "走查页面无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      }
+    ],
+    "shots": [
+      "W5-01-refuse-card.png",
+      "W5-02-refuse-cross-search.png",
+      "W5-04-partial-success.png",
+      "W5-05-save-failure-card.png",
+      "W5-06-save-retry-card.png",
+      "W5-07-multicourse-exam-only.png",
+      "W5-08-multicourse-explicit-target.png",
+      "W5-09-history-version-honest.png",
+      "W5-09b-old-mapping-honest.png",
+      "W5-10-refuse-questions.png",
+      "W5-11-refuse-outline.png",
+      "W5-11-multicourse-clarify-draft.png",
+      "W5-12-multicourse-followup-note.png",
+      "W5-13-save-failure-outline.png",
+      "W5-14-save-retry-outline.png"
+    ],
+    "notes": [
+      "CSS 视口=1280×800 dpr=1",
+      "followNote=54d0cf69-aa02-4959-bbc8-5e25d91efe32 followResultId=54d0cf69-aa02-4959-bbc8-5e25d91efe32",
+      "页面异常 A=无 B=无 C=无 D=无"
+    ]
+  }
+]

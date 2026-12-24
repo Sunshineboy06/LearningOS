@@ -1,0 +1,4020 @@
+{
+  "generatedAt": "2026-12-21",
+  "seed": "learningos-j05-r2-2026-12-21",
+  "scope": "remaining 9 logical wordbooks excluding cet4-frequency/cet6-frequency union, 8 per book, globally unique",
+  "samplingMethod": "sha256(seed + \"|\" + logicalBook + \"|\" + word) ascending; exclude high-frequency 889; 8 per logical book; globally deduplicated",
+  "total": 72,
+  "sample": [
+    {
+      "book": "cet4-syllabus",
+      "word": "employ",
+      "sampleHash": "000928b15cf6df06dab2f28a6a7afa84b585af4d789635469452ce4cb1f657b0",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ɪmˈplɔɪ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "雇用，聘请；使用，利用"
+          },
+          {
+            "pos": "n.",
+            "meaning": "雇用，使用（in employ）"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the state of being employed or having a job"
+          },
+          {
+            "pos": "v.",
+            "meaning": "put into service; make work or employ for a particular purpose or for its inherent or natural purpose"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：动词“雇用，聘请；使用，利用”前置，保留名词“雇用，使用”；词性顺序符合学习常用义。",
+        "basis": "2026-12-21 J05 分层抽查：原首义为名词“雇用”"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "prompt",
+      "sampleHash": "001500338e42b6c92077e4be53946bb2e5cfa3168b8ad627b09a4f9dbac5167e",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "prɒmpt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "迅速的，及时的，敏捷的；提示符"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "促使，激发；提示，提醒"
+          },
+          {
+            "pos": "n.",
+            "meaning": "提示，提词"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a cue given to a performer (usually the beginning of the next line to be spoken)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(computer science) a symbol that appears on the computer screen to indicate that the computer is ready to receive a command"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "secondarySenses"
+      ],
+      "extension": {
+        "word": "prompt",
+        "secondarySenses": [
+          {
+            "pos": "v. / adj.",
+            "meaning": "促使，引发，激起；及时的，迅速的（prompt action）",
+            "cue": "常见结构 prompt sb. to do sth.“促使某人做……”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "terrific",
+      "sampleHash": "001711fe0dc5871dbe176f4f7df79356663305bd04ff1b8da7657e341adb4914",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "təˈrɪfɪk",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "非常好的，极端的，可怕的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "very great or intense"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "causing extreme terror"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "five",
+      "sampleHash": "0019b817d73b4ca4efbad79ad21803cad909c9c021eeb2e29f91b5681e07f307",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "after": {
+        "ipa": "faɪv",
+        "senses": [
+          {
+            "pos": "num.",
+            "meaning": "五，五个"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the cardinal number that is the sum of four and one"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "being one more than four"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "dynamic",
+      "sampleHash": "004ae5b4c3868dcf68c89c5c798fd8506e14b598d24774728f5fd20dedfd9f99",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-awl",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "daɪˈnæmɪk",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "动态的，有活力的，有力的，动力的，不断变化的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "动力，动态"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "characterized by action or forcefulness or force of personality"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to dynamics"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "boom",
+      "sampleHash": "006765ead265c6b9f467eecf483be5ba98c1b0b5107b29dcefb7d66cda2e1578",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "buːm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "繁荣，隆隆声"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "急速发展，发隆隆声"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使兴旺，发隆隆声"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a deep prolonged loud noise"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a state of economic prosperity"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "argue",
+      "sampleHash": "0076313c2ca40613b8991347b8a4ea88e1e57cecf1627e52bc58820bd0f6d84b",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɑːɡju",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "提出理由，争论，辩论"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "主张，辩论，证明，说服"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "present reasons and arguments"
+          },
+          {
+            "pos": "v.",
+            "meaning": "have an argument about something"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "total",
+      "sampleHash": "00860fee0068d67c4881fa77621f48a16190992e610d81572b72f922e8b739c8",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈtəʊtl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "全体的，总的，全然的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "计算...的总和，共计为"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "合计"
+          },
+          {
+            "pos": "n.",
+            "meaning": "总数，全体，合计"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "统统"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "add up in number or quantity"
+          },
+          {
+            "pos": "v.",
+            "meaning": "determine the sum of"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 5,
+          "ordinarySenses": 5,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "underlie",
+      "sampleHash": "000bb12bf9976de926e02ad4adf0e2c370a28465ed7c2370ff9dafce68e686a0",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˌʌndəˈlaɪ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "位于...之下，成为...的基础"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "be or form the base for"
+          },
+          {
+            "pos": "v.",
+            "meaning": "lie underneath"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "tickle",
+      "sampleHash": "0032d41df319d5041ae622a007f89fc6fdbdb37670b4f40cb66002c13381843d",
+      "books": [
+        "cet6-full-2",
+        "cet6-new"
+      ],
+      "after": {
+        "ipa": "ˈtɪkl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "胳肢，痒"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "胳肢，使发痒，使快乐，逗乐"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "觉得痒，使人痒"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a cutaneous sensation often resulting from light stroking"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of tickling"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables"
+      ],
+      "extension": {
+        "word": "tickle",
+        "confusables": [
+          {
+            "word": "tackle",
+            "diff": "“处理，应对（难题）；抢断，拦截”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "cet6-new",
+      "word": "prototype",
+      "sampleHash": "005b132359c75feedb5c12353da355424c5c9f33a96d1de947f68d9bc1485d0e",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈprəʊtətaɪp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "原型；样机"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a standard or typical example"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "ceramic",
+      "sampleHash": "006cc7f1b826623c05290b34a05e8d0424bd00e3b1bacab74bf4b17e32bfecc3",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core"
+      ],
+      "after": {
+        "ipa": "sɪˈræmɪk",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "陶瓷的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "陶瓷制品"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an artifact made of hard brittle material produced from nonmetallic minerals by firing at high temperatures"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or made from a ceramic"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "courtesy",
+      "sampleHash": "00940a3f3d77328bace6e3cc6c505a829f4072ef80550101729fafc8487c574a",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈkɜːtɪsi",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "礼貌，谦恭，好意"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a courteous or respectful or considerate act"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a courteous or respectful or considerate remark"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "congregate",
+      "sampleHash": "00ce4ca340fc55873c4a1f94b740ca8481406a29e382056f5042edc83338a3e9",
+      "books": [
+        "cet6-full-3",
+        "cet6-new",
+        "toefl-syllabus-3"
+      ],
+      "after": {
+        "ipa": "ˈkɒŋɡrɪɡeɪt",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "(使)集合，(使)聚集"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "集合在一起的，集体的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "come together, usually for a purpose"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "erode",
+      "sampleHash": "01013293c48a120d14fae59e210403dc0fac0c11bd7f54bb80e8e44ee63343a4",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ɪˈrəʊd",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "腐蚀，侵蚀"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "受腐蚀"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "become ground down or deteriorate"
+          },
+          {
+            "pos": "v.",
+            "meaning": "remove soil or rock"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "chamber",
+      "sampleHash": "01205176212978977754e69bd0fbbdce4f837ed93bc10d9b03088d5c6fdaef9c",
+      "books": [
+        "cet6-full-1",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈtʃeɪmbə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "室，房间，枪膛"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "装(弹药)，把...关在室内"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "室内的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a natural or artificial enclosed space"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an enclosed volume in the body"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "electoral",
+      "sampleHash": "000f7b9d5351cee7e06ec3a8c9f2b0fdafbbe4ccc7a9978bd742dc155ca977fb",
+      "books": [
+        "cet6-full-2",
+        "cet6-new"
+      ],
+      "after": {
+        "ipa": "ɪˈlektərəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "选举人的，选举的，(有关)选举的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to elections"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "relating to or composed of electors"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "court",
+      "sampleHash": "000fd1586ace15ed8bcadba0960a4e22a6482e0ec3873a73bb6359d2643a1b22",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "kɔːt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "法庭，法院；球场；宫廷，庭院"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "招致，追求；向……献殷勤"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an assembly (including one or more judges) to conduct judicial business"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a room in which a lawcourt sits"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "secondarySenses"
+      ],
+      "extension": {
+        "word": "court",
+        "secondarySenses": [
+          {
+            "pos": "v.",
+            "meaning": "招致（失败、批评、危险）；争取，讨好（选民、投资者）",
+            "cue": "常见搭配 court disaster / court controversy / court voters",
+            "example": {
+              "en": "Ignoring safety warnings is simply courting disaster.",
+              "zh": "忽视安全警告无异于自招灾祸。"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "book": "cet6-full",
+      "word": "pity",
+      "sampleHash": "00172033ef0f895e508cbefbf605d4650b4cd07c8387ef702c0a10bc4fdedc1b",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2"
+      ],
+      "after": {
+        "ipa": "ˈpɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "遗憾，同情，怜悯，憾事，可惜"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "同情，怜悯"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "觉得可怜，有同情心"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an unfortunate development"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "brink",
+      "sampleHash": "00196cfdb04c0b2929d39eacac82ac9b4b3195a843335593dd8ba92bc7c4e420",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "brɪŋk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "边缘，陡岸"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a region marking a boundary"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the edge of a steep place"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "we",
+      "sampleHash": "001bd4980975c7d7a077e1e6a441f98ad3268e64f29020ddd0a375b5dd5f8d87",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "after": {
+        "ipa": "wiː",
+        "senses": [
+          {
+            "pos": "pron.",
+            "meaning": "我们"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "",
+            "meaning": "pl.  of I"
+          },
+          {
+            "pos": "",
+            "meaning": "obj. The plural nominative case of the pronoun of the first person; the word with which a person in speaking or writing denotes a number or company of which he is one, as the subject of an action expressed by a verb."
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "star",
+      "sampleHash": "002feb0f33a2b27513f9e740e6f2a353272e01e5f60a0198fa811f898d2cacd5",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "after": {
+        "ipa": "stɑː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "星，恒星，星形物，运气，明星"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "以星状物装饰，用星号标，使成为明星"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "变成明星"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(astronomy) a celestial body of hot gases that radiates energy derived from thermonuclear reactions in the interior"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any celestial body visible (as a point of light) from the Earth at night"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "idea",
+      "sampleHash": "0037238878f29d784ceaa085c4af2457a025372cd62be5b42e10bf9d1baed16a",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "after": {
+        "ipa": "aɪˈdiə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "主意，办法，理想，思想，概念，意见；观念"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the content of cognition; the main thing you are thinking about"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a personal view"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "cookie",
+      "sampleHash": "004d020abf89689b9bc06166edfb2b75c38a7616fad3bae86187ef2b8c252780",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-2"
+      ],
+      "after": {
+        "ipa": "ˈkʊki",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "饼干，小甜点"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any of various small flat sweet cakes ('biscuit' is the British term)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the cook on a ranch or at a camp"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "tribute",
+      "sampleHash": "008f03d4a4a2667f42d83e8de6429c931e41a24d128f37b1a3df2dfe9fad2879",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈtrɪbjuːt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "致敬，颂词；贡品，贡物；礼物"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something given or done as an expression of esteem"
+          },
+          {
+            "pos": "n.",
+            "meaning": "payment by one nation for protection by another"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“致敬，颂词；贡品，贡物；礼物”，补全常用“致敬/颂词”首义。",
+        "basis": "2026-12-21 J05 分层抽查：原首义仅“贡物，礼物，颂辞”"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "holder",
+      "sampleHash": "00b9f19c1efd3726b1f6befa2306fe82b261b4fc72176397bfbf16da9b2596ce",
+      "books": [
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈhəʊldə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "持有人，持有者；支架，容器"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a holding device"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a person who holds something"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“持有人，持有者；支架，容器”，移除重复/生硬的 [化] 夹具标签。",
+        "basis": "2026-12-21 J05 分层抽查：原释义“支持物”和 [化] 夹具不够自然"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "interface",
+      "sampleHash": "010e6f82e2e6925d87f90e80dc85bb7a9d2f006492c6121011a6596b5f551a86",
+      "books": [
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɪntəfeɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "界面，接触面；接口"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(chemistry) a surface forming a common boundary between two things (two objects or liquids or chemical phases)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(computer science) a program that controls a display for the user (usually on a computer monitor) and that allows the user to interact with the system"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：合并为“界面，接触面；接口”，去除重复 [计] 接口/界面标签。",
+        "basis": "2026-12-21 J05 分层抽查：原 [计] 标签与普通义重复"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "pitch",
+      "sampleHash": "0153f333a705a609edc2eaa68d87311f793bd7811d034617b7c9eb4e73f52abf",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "pɪtʃ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "球场；音高；推销说辞；程度"
+          },
+          {
+            "pos": "v.",
+            "meaning": "投，掷；搭（帐篷）；极力推销"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the property of sound that varies with variation in the frequency of vibration"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(baseball) the act of throwing a baseball by a pitcher to a batter"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "secondarySenses"
+      ],
+      "extension": {
+        "word": "pitch",
+        "secondarySenses": [
+          {
+            "pos": "n. / v.",
+            "meaning": "推销说辞（sales pitch）；音高；球场；极力推销，设定水平",
+            "cue": "商业文中 pitch an idea 指“推销/推介某个想法”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "copper",
+      "sampleHash": "01df56d6079b595fcbfbb61cac6b7ea51247379b13610d6c19501a7c323c9a46",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈkɒpə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "铜，警察"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a ductile malleable reddish-brown corrosion-resistant diamagnetic metallic element; occurs in various minerals but is the only metal that occurs abundantly in large masses; used as an electrical and thermal conductor"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a copper penny"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "scheme",
+      "sampleHash": "01fb2305e5b5f91ccee5e9d8383fa6fb59fa07d2d270cb93b3e5545d3c0dfaa5",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "skiːm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "方案，计划，组合，系统，图解，诡计，阴谋"
+          },
+          {
+            "pos": "v.",
+            "meaning": "计划，设计，图谋，策划"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an elaborate and systematic plan of action"
+          },
+          {
+            "pos": "v.",
+            "meaning": "form intrigues (for) in an underhand manner"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "magnificent",
+      "sampleHash": "0224f21fb9848218c12fe0d74071940e1c0f8040f865242abae1b108315e08b4",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "mæɡˈnɪfɪsnt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "壮丽的，宏伟的；极好的，华丽的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "characterized by grandeur"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义改为“壮丽的，宏伟的；极好的，华丽的”，更贴合常用义。",
+        "basis": "2026-12-21 J05 分层抽查：原首义“华丽的，高尚的”偏离常用"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "parameter",
+      "sampleHash": "04325c4e2a13a94119c3040c63f47b623f0136197b71361435c046aec64dfa2b",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "pəˈræmɪtə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "参变数，参变量，参数，参量"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a constant in the equation of a curve that can be varied to yield a family of similar curves"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any factor that defines a system and determines (or limits) its performance"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "brain",
+      "sampleHash": "0009c85d835a08381ec489dc0b05baa2d5425210eceb8d9c2b555b3489038157",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "breɪn",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "脑"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "打碎脑部"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "that part of the central nervous system that includes all the higher nervous centers; enclosed within the skull; continuous with the spinal cord"
+          },
+          {
+            "pos": "n.",
+            "meaning": "mental ability"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "stock",
+      "sampleHash": "00208e7e68aced8b6b02bd374ad67f3283ec5d98a428ab22079730ace78cb3aa",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "stɒk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "库存，存货；股票，股份；家畜；汤汁"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "储备，备有"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "常备的，陈腐的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the capital raised by a corporation through the issue of shares entitling holders to an ownership interest (equity)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the merchandise that a shop has on hand"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "secondarySenses"
+      ],
+      "extension": {
+        "word": "stock",
+        "secondarySenses": [
+          {
+            "pos": "adj. / n.",
+            "meaning": "陈词滥调的，常备的（stock phrase）；股票；库存",
+            "cue": "stock market / take stock of（评估形势）"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "brake",
+      "sampleHash": "00595e1bf0add47e19a9d82fef1cc3f56322fa160ab9f0ae7dde1198bb1aea07",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2"
+      ],
+      "after": {
+        "ipa": "breɪk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "刹车，阻碍，丛林"
+          },
+          {
+            "pos": "v.",
+            "meaning": "刹车"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a restraint used to slow or stop a vehicle"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any of various ferns of the genus Pteris having pinnately compound leaves and including several popular houseplants"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "mutter",
+      "sampleHash": "0060f192aaf16d115e767ec672f132c1ea6a9c1650e0f544361ad0cb98b552c5",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈmʌtə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "喃喃低语"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "喃喃自语，作低沉声"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "出怨言，抱怨地说"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a low continuous indistinct sound; often accompanied by movement of the lips without the production of articulate speech"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "vivid",
+      "sampleHash": "00658dbe412f4e7b885ca8e34f4486a8a1901c87934dac2f98cee31f33a9b8be",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈvɪvɪd",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "生动的，鲜明的，鲜艳的，活泼的，逼真的，清晰的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having the clarity and freshness of immediate experience"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables"
+      ],
+      "extension": {
+        "word": "vivid",
+        "confusables": [
+          {
+            "word": "valid",
+            "diff": "“有效的，有根据的，站得住脚的”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "organ",
+      "sampleHash": "00a18b0bcbd224edbb1d2b54a2870e1f843d5b2bdd6d838415e5a6cfb2c2565f",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈɔːɡən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "器官；风琴；机构，机关；元件"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a fully differentiated structural and functional unit in an animal that is specialized for some particular function"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a government agency or instrument devoted to the performance of some specific function"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：合并为“器官；风琴；机构，机关；元件”，移除重复 [电] 风琴标签。",
+        "basis": "2026-12-21 J05 分层抽查：原 [电] 风琴与首义重复"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "feudal",
+      "sampleHash": "00b391d92ec5b4b5e5dde3f1a5280052834f584b2c54ec6c3d4ebf6b4787e578",
+      "books": [
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈfjuːdəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "封建制度的，封地的，领地的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or characteristic of feudalism"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "utter",
+      "sampleHash": "00b6f08048543e67ecb9f05ddefabd56a4a919c05d1b11ae1e0ca9adce6d5c50",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈʌtə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "完全的，彻底的，十足的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "说出，发出（声音）；表达"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "express audibly; utter sounds (not necessarily words)"
+          },
+          {
+            "pos": "v.",
+            "meaning": "put into circulation"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：形容词“完全的，彻底的，十足的”与动词“说出，发出（声音）；表达”分开，删除动词中无关的“发射，流通”。",
+        "basis": "2026-12-21 J05 分层抽查：原动词义项含明显误义"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "require",
+      "sampleHash": "0119dcff8011bfaa88daf3814328fd1e67e64ff7818ab03850039cc8ef0f978b",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "rɪˈkwaɪə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "需要，命令，要求"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "require as useful, just, or proper"
+          },
+          {
+            "pos": "v.",
+            "meaning": "consider obligatory; request and expect"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables",
+        "derivations"
+      ],
+      "extension": {
+        "word": "require",
+        "confusables": [
+          {
+            "word": "acquire",
+            "diff": "“获得，学到，习得，收购”"
+          },
+          {
+            "word": "inquire",
+            "diff": "“询问，打听，调查”"
+          }
+        ],
+        "derivations": [
+          {
+            "word": "requirement",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "需求"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "so-called",
+      "sampleHash": "03c563bf67abb49144d18e01334f8e20d03594e1f178bfc5f95bcd8ae6dccf23",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-3",
+        "ielts-awl"
+      ],
+      "after": {
+        "ipa": "ˌsəʊˈkɔːld",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "所谓的，号称的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "doubtful or suspect"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "violate",
+      "sampleHash": "03e208696f048bc06736f34dd4d7e9247fe1f79b15be4b181f5521d465c798ae",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈvaɪəleɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "违犯，亵渎，违反，侵犯，妨碍"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "fail to agree with; be in violation of; as of rules or patterns"
+          },
+          {
+            "pos": "v.",
+            "meaning": "destroy"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "partner",
+      "sampleHash": "03f9aaba3a7946411079bca82722b2f29e1de096c09f30804428bb5cd7ee09a3",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈpɑːtnə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "合伙人，股东，伙伴，伴侣"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "与...合伙，组成一对"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "做伙伴，当助手"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who is a member of a partnership"
+          },
+          {
+            "pos": "v.",
+            "meaning": "provide with a partner"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "challenge",
+      "sampleHash": "04fb0e23408795c9466e2a0752859f2e16d5fa09ca795619bddf0b5cdfc2712b",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈtʃælɪndʒ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "挑战，盘问"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "向...挑战，要求，怀疑"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "挑战，对(证据等)表示异议"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a demanding or stimulating situation"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a call to engage in a contest or fight"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "mediate",
+      "sampleHash": "05de288ca5672709b43f6d1d70baa8e158b1b14ec64e02c8fa33b86da215c945",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "ielts-core",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈmiːdieɪt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "居间的，间接的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "斡旋，调停"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "处于中间，调解"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "occupy an intermediate or middle position or form a connecting link or stage between two others"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "acting through or dependent on an intervening agency"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "supervise",
+      "sampleHash": "06748c3e871171299735be5f4a0d6a97de8ce4975cfe3f72b6882e62d04643f8",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈsjuːpəvaɪz",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "监督，管理，指导"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "watch and direct"
+          },
+          {
+            "pos": "v.",
+            "meaning": "keep tabs on; keep an eye on; keep under surveillance"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "refine",
+      "sampleHash": "06e0843bb56b617ab0c50f33574d27a532b1a48709c9da1365af1e85e0f85cf9",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "rɪˈfaɪn",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "精炼，净化，使优雅，使精炼"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "被精炼，被净化"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "treat or prepare so as to put in a usable condition"
+          },
+          {
+            "pos": "v.",
+            "meaning": "reduce to a fine, unmixed, or pure state; separate from extraneous matter or cleanse from impurities"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "constrain",
+      "sampleHash": "0010499904d6625a809a71b30717c2bb007e9d892222300d85c9c4df7ba44b0f",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "kənˈstreɪn",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "强迫，限制，关押"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "hold back"
+          },
+          {
+            "pos": "v.",
+            "meaning": "restrict"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "patron",
+      "sampleHash": "00a4a0d92c6980f578dc61c6267fe006edee9d886151a2545c82af1eda7b8b25",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈpeɪtrən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "赞助人，顾客，保护人"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a regular customer"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the proprietor of an inn"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "equitable",
+      "sampleHash": "00ac53dd1ce6a178dc00cb1fec2896ab44a2e1621842f97d9ceda0dde83faeaf",
+      "books": [
+        "ielts-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈekwɪtəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "公平的，公正的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "fair to all parties as dictated by reason and conscience"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "speciality",
+      "sampleHash": "00dfaabf094cadc4208e58049636a6eb789e94b2a5f69b7e6d8d7f377f8514ef",
+      "books": [
+        "ielts-core",
+        "kaoyan-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˌspeʃɪˈælɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "专长，擅长，特种技能，详细说明，特性，特产，专业"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an asset of special worth or utility"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a distinguishing trait"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "dump",
+      "sampleHash": "0151f3014df13353cdbb71a95f2dcbfd238ad8246a0f9d16d2ea0fb02947ac52",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "dʌmp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "垃圾场；转储"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "倾倒，倾销"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "倒垃圾，倾销商品"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a piece of land where waste materials are dumped"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(computer science) a copy of the contents of a computer storage device; sometimes used in debugging programs"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "cute",
+      "sampleHash": "0161e98cb4370a235bb1da72f9442aa057f090a8c3d3d124f45162262359e161",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core"
+      ],
+      "after": {
+        "ipa": "kjuːt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "可爱的，漂亮的；聪明的，机灵的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "obviously contrived to charm"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“可爱的，漂亮的；聪明的，机灵的”，移除无关 [医] 品他病标签。",
+        "basis": "2026-12-21 J05 分层抽查：原 [医] 标签与 cute 常用义无关"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "definite",
+      "sampleHash": "026f4fbc7a4aa359626dfd052f334b6da4b651d0828c579ed6ce30a5a774a689",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈdefɪnɪt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "明确的，一定的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "precise; explicit and clearly defined"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "known for certain"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables"
+      ],
+      "extension": {
+        "word": "definite",
+        "confusables": [
+          {
+            "word": "infinite",
+            "diff": "“无限的，无穷的”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-core",
+      "word": "ballot",
+      "sampleHash": "02c9e35387b807077a763c8adc3a4d732908334ba80b5bb10d4897331546e7e6",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈbælət",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "投票，投票用纸，抽签"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "投票，抽签"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "投票选出，拉选票"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a document listing the alternatives that is used in voting"
+          },
+          {
+            "pos": "v.",
+            "meaning": "vote by ballot"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "mechanical",
+      "sampleHash": "000b055c75116e92bb84390f81db150b0246639e9ddfac3ad16df2bde91e9b04",
+      "books": [
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "mɪˈkænɪkəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "机械的，机械性的，力学的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "using (or as if using) mechanisms or tools or devices"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "relating to or concerned with machinery or tools"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "confession",
+      "sampleHash": "006e6de392554ffde4ad1476386d3f2e5a4098f474503284202a53a56d0c1fae",
+      "books": [
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "kənˈfeʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "承认，坦白，招供"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an admission of misdeeds or faults"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a written document acknowledging an offense and signed by the guilty party"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "derivations"
+      ],
+      "extension": {
+        "word": "confession",
+        "derivations": [
+          {
+            "word": "confess",
+            "pos": "v.",
+            "relation": "同根派生（v.）",
+            "meaning": "承认"
+          }
+        ]
+      }
+    },
+    {
+      "book": "toefl-core",
+      "word": "diversion",
+      "sampleHash": "007347db3e2cdb70718cc1c8172671cad6cf2fdb9076585e06ac20e5d801a45b",
+      "books": [
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "daɪˈvɜːʒən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "转移，改道；分散注意力；消遣，娱乐"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an activity that diverts or amuses or stimulates"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a turning aside (of your course or attention or concern)"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“转移，改道；分散注意力；消遣，娱乐”，保留 [医] 转向；补全高频消遣/分心义。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 分层抽查：原仅“转移”且 [医] 转向，缺常用“消遣/分散注意力”"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "inclination",
+      "sampleHash": "009b3dd037170353de0c0f51d32c25ba6ee1dc2e2e44e837fb3a6a9fe1a44fb5",
+      "books": [
+        "ielts-core",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˌɪnklɪˈneɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "倾向，趋向，倾斜度，点头"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an attitude of mind especially one that favors one alternative over others"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(astronomy) the angle between the plane of the orbit and the plane of the ecliptic stated in degrees"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "comparable",
+      "sampleHash": "00a09322572272339f9d264c7f282db771e97c15d64c984fd87c8aca45e7e3e9",
+      "books": [
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈkɒmpərəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "可比较的，比得上的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "able to be compared or worthy of comparison"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "conforming in every respect"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "derivations"
+      ],
+      "extension": {
+        "word": "comparable",
+        "derivations": [
+          {
+            "word": "compare",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "比较"
+          },
+          {
+            "word": "comparison",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "比较"
+          },
+          {
+            "word": "comparative",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "比较的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "toefl-core",
+      "word": "largely",
+      "sampleHash": "00cb8bc192f7ec1d02ca755ec34ceb6728407f54ff1797e2bdb33f6e44251ecb",
+      "books": [
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈlɑːdʒli",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "主要地，大体上；大量地，很大程度上"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in large part; mainly or chiefly"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "on a large scale"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：改为“主要地，大体上；大量地，很大程度上”，修正首义“大量地”不够常用的问题。",
+        "basis": "2026-12-21 J05 分层抽查：学术语篇 largely 多作“主要地/大体上”"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "cult",
+      "sampleHash": "011cd8b3613464b79a377f6b28eb6f53cf489954a9012c82b9a8530ce6ec3061",
+      "books": [
+        "cet6-full-2",
+        "cet6-new",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "kʌlt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "膜拜，礼拜式，祭仪，一群信徒"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "followers of an exclusive system of religious beliefs and practices"
+          },
+          {
+            "pos": "n.",
+            "meaning": "followers of an unorthodox, extremist, or false religion or sect who often live outside of conventional society under the direction of a charismatic leader"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "naked",
+      "sampleHash": "0163c3caafc14529e6b3df72da8cbd092004bf336ed8b81d8f6e433c158556e0",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "ˈneɪkɪd",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "裸体的，无装饰的，无保护的，赤贫的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having no protecting or concealing cover"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "(of the eye or ear e.g.) without the aid of an optical or acoustical device or instrument"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "desalination",
+      "sampleHash": "0015a5731765714d8f8afc041588443e94ead47bde2106331f27cc2fb68d958f",
+      "books": [
+        "toefl-syllabus-3"
+      ],
+      "after": {
+        "ipa": "diːˌsælɪˈneɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "海水淡化，脱盐"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the removal of salt (especially from sea water)"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "lipid",
+      "sampleHash": "001733e1a1c64b412d26726bf73eb0e48f32dae0667b39cc32bc02dad9e4c632",
+      "books": [
+        "toefl-syllabus-3"
+      ],
+      "after": {
+        "ipa": "ˈlɪpɪd, ˈlaɪpɪd",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "脂类，类脂物，脂质"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an oily organic compound insoluble in water but soluble in organic solvents; essential structural component of living cells (along with proteins and carbohydrates)"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "irreparable",
+      "sampleHash": "00243da8a6e162e4cc4919fb4a6e830eb005e5fc699d330b8c4dfefc83b42488",
+      "books": [
+        "toefl-syllabus-3"
+      ],
+      "after": {
+        "ipa": "ɪˈrepərəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "不能修补的，不能挽回的；不可挽回的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "impossible to repair, rectify, or amend"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "derivations"
+      ],
+      "extension": {
+        "word": "irreparable",
+        "derivations": [
+          {
+            "word": "repair",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "修理"
+          },
+          {
+            "word": "reparable",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "可修缮的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "vibrant",
+      "sampleHash": "002d75b95c94d775d3cc5e131cba9d025cd578c51ec9e7dc6d1739881deedb70",
+      "books": [
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "after": {
+        "ipa": "ˈvaɪbrənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "充满活力的，生机勃勃的；鲜艳的，醒目的；振动的，响亮的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "vigorous and animated"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of sounds that are strong and resonating"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "修订：首义改为“充满活力的，生机勃勃的”，补充“鲜艳的，醒目的”，保留振动/响亮义。",
+        "basis": "2026-12-21 J05 分层抽查：原首义“振动的，战栗的”偏离现代常用义"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "aloft",
+      "sampleHash": "0039e4ef369d66f7696bcf48e47ee9414a61d614d0d482d91cedddda8f77a730",
+      "books": [
+        "cet6-full-3",
+        "cet6-new",
+        "toefl-syllabus-3"
+      ],
+      "after": {
+        "ipa": "əˈlɒft",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "在高处，在上"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "at or on or to the masthead or upper rigging of a ship"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "upward"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "本轮复核保留",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "strict",
+      "sampleHash": "003c5909e2fc3176f97651259c034079764d554b939fe6d6595ae26b600d6062",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "strikt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "严厉的，绝对的，详尽的，严格的，精确的"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "rigidly accurate; allowing no deviation from a standard"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "(of rules) stringently enforced"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 1,
+          "ordinarySenses": 1,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables"
+      ],
+      "extension": {
+        "word": "strict",
+        "confusables": [
+          {
+            "word": "restrict",
+            "diff": "“限制，限定，约束”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "reduce",
+      "sampleHash": "004198e3f2c6e2c07e120773b2165e685a067e828f5ab8e9be24ef8fb62ce48e",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "rɪˈdjuːs",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "减少，分解，降低，使衰退，把...分解，把...归纳"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "减少，减肥，缩小"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "cut down on; make a reduction in"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make less complex"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 2,
+          "ordinarySenses": 2,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。 R3 补充：清理误挂/重复领域行并保留普通义项。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [
+        "confusables",
+        "derivations"
+      ],
+      "extension": {
+        "word": "reduce",
+        "confusables": [
+          {
+            "word": "deduce",
+            "diff": "“演绎，推断（根据已知事实推理）”"
+          },
+          {
+            "word": "induce",
+            "diff": "“诱导，引起，促使”"
+          }
+        ],
+        "derivations": [
+          {
+            "word": "reduction",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "减少"
+          }
+        ]
+      }
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "pace",
+      "sampleHash": "0048a7d912da06f7d68b0b8147707f4a1d24f4a7143b4017e8949261bd2fb5aa",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "after": {
+        "ipa": "peɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "速度，步调，步法"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "踱步，缓慢走"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用步测，踱步于"
+          }
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the rate of moving (especially walking or running)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the relative speed of progress or change"
+          }
+        ]
+      },
+      "structure": {
+        "pass": true,
+        "issues": [],
+        "counts": {
+          "senses": 3,
+          "ordinarySenses": 3,
+          "missingIpa": false,
+          "abnormalIpa": false,
+          "domainOnly": false,
+          "noPos": false,
+          "duplicateMeaning": false
+        }
+      },
+      "semanticReview": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "J05 分层抽查通过：词头、词性、首义、音标与扩展内容语境一致；未发现阻断问题（局部领域标签冗余或措辞建议另列，不阻断）。",
+        "basis": "2026-12-21 J05 其余词书分层抽查（seed learningos-j05-r2-2026-12-21）"
+      },
+      "extensionFields": [],
+      "extension": null
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "records": [
+    {
+      "id": "R2-B2-POSITIVE",
+      "expected": "multi-course explicit target and single-course bound target create exactly one task each",
+      "actual": "multiExplicit=1, singleBound=1",
+      "pass": true
+    }
+  ]
+}

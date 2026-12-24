@@ -1,0 +1,1514 @@
+{
+  "seed": "accept-r2-j05-a028ad433c2c",
+  "sample": [
+    {
+      "book": "cet4-syllabus",
+      "word": "deliver",
+      "sampleHash": "0004174e2d85748f23161ff87dfe090ac42b6da8237c38490b4b4a9e96413856",
+      "base": {
+        "ipa": "diˈlivə",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "递送，交付；发表（演讲）；接生；履行（诺言）"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "delivered",
+          "delivering",
+          "delivers"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "deliver (a speech, oration, or idea)"
+          },
+          {
+            "pos": "v.",
+            "meaning": "bring to a destination, make a delivery"
+          }
+        ]
+      },
+      "ext": {
+        "word": "deliver",
+        "secondarySenses": [
+          {
+            "pos": "v.",
+            "meaning": "发表（演讲）；兑现，实现（承诺、成果）；接生",
+            "cue": "deliver a speech / deliver on a promise / deliver results"
+          }
+        ]
+      }
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "party",
+      "sampleHash": "002429a4a3be462d3ecc30632b87499bc3c00a1bf28dd3e1af2a4507009ea742",
+      "base": {
+        "ipa": "ˈpɑːti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "宴会，党，政党，团体，当事人，聚会"
+          },
+          {
+            "pos": "v.",
+            "meaning": "举办聚会"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 13,
+        "forms": [
+          "parties",
+          "partying",
+          "partied"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an organization to gain political power"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a group of people gathered together for pleasure"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "theory",
+      "sampleHash": "00561e6c66fe1e561c8d798aa6eea4bfc354f89fae76023c0eced297ab05d2a7",
+      "base": {
+        "ipa": "ˈθiəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "理论，学说，原理，意见，推测"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 理论"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "theories"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a well-substantiated explanation of some aspect of the natural world; an organized system of accepted knowledge that applies in a variety of circumstances to explain a specific set of phenomena"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a belief that can guide behavior"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "whistle",
+      "sampleHash": "00601b2db1e79503c8d67005ce10473f91b68b69ef4746a40076df164a1f9f1d",
+      "base": {
+        "ipa": "ˈhwisl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "口哨，汽笛，啸啸声，口哨声"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "吹口哨，鸣汽笛，发嘘嘘声"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用口哨或吹哨传意，用口哨演奏"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "whistled",
+          "whistling",
+          "whistles"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the sound made by something moving rapidly or by steam coming out of a small aperture"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of signalling (e.g., summoning) by whistling or blowing a whistle"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "coincide",
+      "sampleHash": "001ac096d21d1127bdd3340a59d0cef0e2a42b1678515c69d2ffeb42bcfeb64b",
+      "base": {
+        "ipa": "ˌkəuinˈsaid",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "一致，符合"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 重合"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "coincided",
+          "coincides",
+          "coinciding"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "go with, fall together"
+          },
+          {
+            "pos": "v.",
+            "meaning": "be the same"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "devastate",
+      "sampleHash": "001d8a35b8bc82aa3d6737ef908ca91a912631104b9ca5bcaf199c62c82af9a9",
+      "base": {
+        "ipa": "ˈdevəsteit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "毁坏"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 使荒废，毁灭，掠夺"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "devastated",
+          "devastating",
+          "devastates"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "overwhelm or overpower"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "emigrate",
+      "sampleHash": "007a104deec3f3da413d12eba331f0a17e850921b8e3b81420ebef0034e79f82",
+      "base": {
+        "ipa": "ˈemiɡreit",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "(使)移居，(使)移民"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "emigrated",
+          "emigrating",
+          "emigrates"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "leave one's country of residence for a new one"
+          }
+        ]
+      },
+      "ext": {
+        "word": "emigrate",
+        "confusables": [
+          {
+            "word": "immigrate",
+            "diff": "“移居入境，迁入（immigrate to ...）”"
+          },
+          {
+            "word": "migrate",
+            "diff": "“迁移，迁徙（人口、候鸟或数据迁移）”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "cet6-new",
+      "word": "pudding",
+      "sampleHash": "00fd5c7c2be7949bb145516e6e85b3a24562c2dbc496dc59443a8e702e300a00",
+      "base": {
+        "ipa": "ˈpudiŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "布丁"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6"
+        ],
+        "flags": 2,
+        "forms": [
+          "puddings"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any of various soft thick unsweetened baked dishes"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(British) the dessert course of a meal ('pud' is used informally)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "total",
+      "sampleHash": "00002c95471685379a82e75e9c7f26344d973b55295b65399b3176421ee472ca",
+      "base": {
+        "ipa": "ˈtəutl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "全体的，总的，全然的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "计算...的总和，共计为"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "合计"
+          },
+          {
+            "pos": "n.",
+            "meaning": "总数，全体，合计"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "统统"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 13,
+        "forms": [
+          "totalling",
+          "totalled",
+          "totals"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "add up in number or quantity"
+          },
+          {
+            "pos": "v.",
+            "meaning": "determine the sum of"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "jury",
+      "sampleHash": "000a366baa3d23b491fb7cf3d8c33a466e0c418bb0e9abbc7512e2ccae9acc1d",
+      "base": {
+        "ipa": "ˈdʒuəri",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "陪审团，评判委员会"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "应急的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 3,
+        "forms": [
+          "juries"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a body of citizens sworn to give a true verdict according to the evidence presented in a court of law"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a committee appointed to judge a competition"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "awful",
+      "sampleHash": "000ee077c299c1504bff7de93bde97d2f92681303c8f24689fad20ef05157f15",
+      "base": {
+        "ipa": "ˈɒːful",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "可怕的，庄严的，虔敬的"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "causing fear or dread or terror"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "bath",
+      "sampleHash": "001bbdf7b89497edb1dd10f1496399af490a4bf664bdf63b5b93d4d63def75dd",
+      "base": {
+        "ipa": "bæθ; bɑːθ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "沐浴，浴室"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 浴"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "baths",
+          "bathed"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a vessel containing liquid in which something is immersed (as to process it or to maintain it at a constant temperature or to lubricate it)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "you soak and wash your body in a bathtub"
+          }
+        ]
+      },
+      "ext": {
+        "word": "bath",
+        "pronunciations": [
+          {
+            "pos": "n. (英)",
+            "ipa": "bɑːθ",
+            "note": "英式读音为长元音 ɑː"
+          },
+          {
+            "pos": "n. (美)",
+            "ipa": "bæθ",
+            "note": "美式读音为前元音 æ"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "stir",
+      "sampleHash": "00df4d7ee021fb8d9283805589445b07782d22b3cbef59a226f3d6b6cb076b85",
+      "base": {
+        "ipa": "stəː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "骚动，轰动，搅动，监狱"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "移动，摇动，激起，惹起，搅拌"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "走动，传播，搅拌"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "stirred",
+          "stirring",
+          "stirs"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a prominent or sensational but short-lived news event"
+          },
+          {
+            "pos": "n.",
+            "meaning": "emotional agitation and excitement"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "hostile",
+      "sampleHash": "014de528791c97276d17c31938c903c52ee72a12c572d609eac16bbb5e19e90f",
+      "base": {
+        "ipa": "ˈhɒstail",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "敌人的，怀敌意的，敌对的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "敌对分子"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "hostiles"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "troops belonging to the enemy's military forces"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "characterized by enmity or ill will"
+          }
+        ]
+      },
+      "ext": {
+        "word": "hostile",
+        "derivations": [
+          {
+            "word": "hostility",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "敌意"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "erect",
+      "sampleHash": "01c579ea45f53aa371012c217fa492954f7ec417cda95d7db6f619d476ee0096",
+      "base": {
+        "ipa": "iˈrekt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "直立的，竖立的，笔直的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使竖立，使直立，树立，建立"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "勃起"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "erected",
+          "erecting",
+          "erects"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "upright in position or posture"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "patrol",
+      "sampleHash": "021849fdd53d4e9800c19be64da91b46795fea06f2edcecf7267d611317c4a07",
+      "base": {
+        "ipa": "pəˈtrəul",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "巡逻，巡逻员，侦察队"
+          },
+          {
+            "pos": "v.",
+            "meaning": "巡逻，巡视"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "patrols",
+          "patrolling",
+          "patrolled"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a detachment used for security or reconnaissance"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the activity of going around or through an area at regular intervals for security purposes"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "create",
+      "sampleHash": "0013bc7c63e590d0333e8ad731d38702fc597a6aeae5946135bf9aec6e0e3ed4",
+      "base": {
+        "ipa": "kriːˈeit",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "创造，建造，引起，任命"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 13,
+        "forms": [
+          "created",
+          "creating",
+          "creates"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "bring into existence"
+          },
+          {
+            "pos": "v.",
+            "meaning": "pursue a creative activity; be engaged in a creative activity"
+          }
+        ]
+      },
+      "ext": {
+        "word": "create",
+        "derivations": [
+          {
+            "word": "creation",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "创造"
+          },
+          {
+            "word": "creative",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "有创造力的"
+          },
+          {
+            "word": "creativity",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "创造力"
+          },
+          {
+            "word": "Creator",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "上帝"
+          },
+          {
+            "word": "creature",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "人"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "establishment",
+      "sampleHash": "0031d70019652d529f586e1c9b3de0635627713d21d191efe6e274f7cfb37957",
+      "base": {
+        "ipa": "iˈstæbliʃmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "确立，制定，设施"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 企业，公司，商店"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 3,
+        "forms": [
+          "establishments"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a public or private structure (business or governmental or educational) including buildings and equipment for business or residence"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any large organization"
+          }
+        ]
+      },
+      "ext": {
+        "word": "establishment",
+        "derivations": [
+          {
+            "word": "establish",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "建立"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "supervise",
+      "sampleHash": "005def58d419d4c812463cab26e2682384847625dbc6e1a07fdad386929a4e8f",
+      "base": {
+        "ipa": "ˈsjuːpəvaiz",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "监督，管理，指导"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "supervised",
+          "supervising",
+          "supervises"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "watch and direct"
+          },
+          {
+            "pos": "v.",
+            "meaning": "keep tabs on; keep an eye on; keep under surveillance"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "recipient",
+      "sampleHash": "0064096ddc14f1c5121ba791d0ec7a9bf16217a32adbb24ebc33cd1d78ecebb1",
+      "base": {
+        "ipa": "riˈsipiənt",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "领受的，容易接受的，感受性强的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "领受者，容纳者，容器"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "recipients"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who receives something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "recipient",
+        "derivations": [
+          {
+            "word": "receive",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "收到"
+          },
+          {
+            "word": "reception",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "接待"
+          },
+          {
+            "word": "receptive",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "能接纳的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "discrepancy",
+      "sampleHash": "0068f3f2d0b91dc844feaf89cca31eb9edb821ba4d1ae137b06f14b84f3fd211",
+      "base": {
+        "ipa": "disˈkrepənsi",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "不符合，差异，不相符之处"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 不符值；偏差值"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "discrepancies"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a difference between conflicting facts or claims or opinions"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an event that departs from expectations"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "temporary",
+      "sampleHash": "01158ddc8580f2bbe9fe881a81c4929281240ff7522f5c446a0edfe816c5f763",
+      "base": {
+        "ipa": "ˈtempərəri",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "暂时的，临时的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "临时工，临时雇员"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 临时"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "temporaries"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a worker (especially in an office) hired on a temporary basis"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not permanent; not lasting"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "annual",
+      "sampleHash": "0139d7d59c6f657c82546bc554ec62039947875abeeff7df6939339551bb899c",
+      "base": {
+        "ipa": "ˈænjuəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "年刊，年报"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "每年的，一年一次的，全年的，一年生的"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "annuals"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(botany) a plant that completes its entire life cycle within the space of a year"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a reference book that is published regularly once every year"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "sex",
+      "sampleHash": "02661bbca80d94a5fe73dc0d3ff5e92112b29a7fed8e89500f86c6098607f737",
+      "base": {
+        "ipa": "seks",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "性别，性欲"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "区别...的性别，引起...的性欲"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "sexes",
+          "sexing",
+          "sexed"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "either of the two categories (male or female) into which most organisms are divided"
+          },
+          {
+            "pos": "n.",
+            "meaning": "all of the feelings resulting from the urge to gratify sexual impulses"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "corporate",
+      "sampleHash": "00003002b6bcb1c0048a705dc8e015fc840c090cbb1a5f9327e5fc633ff0abd4",
+      "base": {
+        "ipa": "ˈkɒːpərit",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "社团的，合伙的，公司的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 团体的，法人的，社团的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ielts",
+          "gre"
+        ],
+        "flags": 3,
+        "forms": [
+          "corporates"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or belonging to a corporation"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "done by or characteristic of individuals acting together"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "somehow",
+      "sampleHash": "0009767d52a6dd8ccf58056f63e4932d481e3785912aeea7112565b984af7deb",
+      "base": {
+        "ipa": "ˈsʌmhau",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "不知何故"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in some unspecified way or manner; or by some unspecified means"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "for some unspecified reason"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "chancellor",
+      "sampleHash": "004ab782282187cb2d3b82886b532ca37a661b45692bf0e29517fe0bffd65cde",
+      "base": {
+        "ipa": "ˈtʃɑːnsələ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "大臣，总理，首相，大使馆/领事馆的一等秘书，司法官，大学校长"
+          }
+        ],
+        "tags": [
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [
+          "chancellors"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the person who is head of state (in several countries)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the honorary or titular head of a university"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "hurl",
+      "sampleHash": "006eb16c17f27348d3dadc44a31c417992f91bc9fc216995747da3d1960a454f",
+      "base": {
+        "ipa": "həːl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "用力的投掷"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用力投掷，发射，愤慨地说出，丢下"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "猛投，猛掷"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "hurled",
+          "hurling",
+          "hurls"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a violent throw"
+          },
+          {
+            "pos": "v.",
+            "meaning": "throw forcefully"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "temporal",
+      "sampleHash": "00c3af538479375631487055c251167123516404f0b8e44d8366ac1c7e2916c5",
+      "base": {
+        "ipa": "ˈtempərəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "时间的，暂时的，现世的，世俗的，颞的，太阳穴的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "世间万物，教会财产"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not eternal"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or limited by time"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "circular",
+      "sampleHash": "00fddb008bca45c8ff291cae32c21b4b63f7019bbb923b5ddc352f0b090ac378",
+      "base": {
+        "ipa": "ˈsəːkjulə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "圆形的，循环的，间接的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 环状的，循环的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "circulars"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an advertisement (usually printed on a page or in a leaflet) intended for wide distribution"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "describing a circle; moving in a circle"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "famine",
+      "sampleHash": "013a25d75f84f1fd8a93954bdb1eb95640dcc314d0c31650a15f2e402cfe581e",
+      "base": {
+        "ipa": "ˈfæmin",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "饥荒，缺乏，饥饿"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "famines"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a severe shortage of food (as through crop failure) resulting in violent hunger and starvation and death"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "financing",
+      "sampleHash": "015623ab76e89f09faf8c63b95eef236e241490fd028d5248f372b3d151f0aa2",
+      "base": {
+        "ipa": "faiˈnænsiŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "融资，理财，筹集的资金"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 筹措资金，理财"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [
+          "finance",
+          "financings"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of financing"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "adhesive",
+      "sampleHash": "0000218d0bd5e38697e5800bfd379881b9c7d2cffc83ad151018e41674b34551",
+      "base": {
+        "ipa": "ədˈhiːsiv",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "粘着的，涂有粘性物质的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "粘合剂，橡皮膏"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "adhesives"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "tending to adhere"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "grain",
+      "sampleHash": "0003bb184a5e70a9fe141ccd05478fe33ca941b071a8f47f1470e5ff83e13af1",
+      "base": {
+        "ipa": "ɡrein",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "谷粒，颗粒，谷类，纹理，本质"
+          },
+          {
+            "pos": "v.",
+            "meaning": "(使)成谷粒"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "grains",
+          "grained",
+          "graining"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a relatively small granular particle of a substance"
+          },
+          {
+            "pos": "n.",
+            "meaning": "foodstuff prepared from the starchy grains of cereal grasses"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "juncture",
+      "sampleHash": "00050ae221ce900a0c20de6b2f0777f48f35423fe8caa2885fdfd6a910a573e2",
+      "base": {
+        "ipa": "ˈdʒʌŋktʃə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "接合，连接，接缝"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [
+          "junctures"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an event that occurs at a critical time"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a crisis situation or point in time when a critical decision must be made"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "marital",
+      "sampleHash": "0008c793d6615487e8d3e96e894d8073b401929987c0a609550dd59f2e315308",
+      "base": {
+        "ipa": "ˈmæritəl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "丈夫的，婚姻的，夫妇间的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 婚姻的"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to the state of marriage"
+          }
+        ]
+      },
+      "ext": null
+    }
+  ]
+}

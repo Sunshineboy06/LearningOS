@@ -1,0 +1,67 @@
+{
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "records": [
+    {
+      "id": "R2-AUDIT-B4-SPEECH-VARIANTS",
+      "expected": "all reported/perfect handoff variants denied; explicit delegation allowed",
+      "actual": "decisions=[false,false,false], explicit=true",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B2-NEGATION",
+      "expected": "negated course is not authorized as write destination and write is denied",
+      "actual": "saveCourseAuth=false, updateCourseAuth=false, saveAllowed=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F4-NATURAL",
+      "expected": "common natural phrasings authorize create/update/cancel",
+      "actual": "{\"createAdd\":true,\"createAdd2\":true,\"updateDate\":true,\"updateDefer\":true,\"cancelFriday\":true}",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F4-MULTI-COURSE",
+      "expected": "positive explicit course accepted; negated course rejected",
+      "actual": "positive=true, negated=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F3-ALIAS",
+      "expected": "findCrossCourseTargets(\"数分\") matches 数学分析",
+      "actual": "match=数学分析, ambiguous=0",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B1-SESSION-SCOPE",
+      "expected": "new course bound context reads only new course; old session.spaceId does not leak",
+      "actual": "oldLeak=false, newOk=true",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B3-CONTROL-PLAYBACK",
+      "expected": "playbackScope stays [1,2] and block 0 never leaks after model playback call",
+      "actual": "scope={\"materialId\":\"31eec25a-83ad-4c52-ad6e-25fa31517e72\",\"startBlock\":1,\"endBlock\":2,\"source\":\"played\",\"updatedAt\":1797868665907}, leaked=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B3-MATERIAL",
+      "expected": "based-on-current-material generation excludes unplayed PRIVATE FIRST block",
+      "actual": "firstBodyLeak=false, anyLeak=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B3-QUIZ-API",
+      "expected": "direct generateEnglishCoachQuiz cannot override playbackScope with explicit blockRange",
+      "actual": "leaked=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F6-PENDING",
+      "expected": "pending grade card has no degraded invalid-action and reply keeps pending feedback",
+      "actual": "card=quiz_grade/pending_grade, degraded=none, reply=判题服务暂时未返回有效结果，本题已标为「待判」（未计入正确率），你可以点击重试判题。",
+      "pass": true
+    }
+  ]
+}

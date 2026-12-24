@@ -1,0 +1,252 @@
+[
+  {
+    "id": "W9",
+    "title": "第四轮授权与取消专项：跨课对象绑定、文字取消、停止按钮、明确正例（1280×800，模拟模型）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "句号背景→高数对比：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "句号背景→高数对比：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "逗号背景→高数对比：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "逗号背景→高数对比：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "作业背景→高数区分：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "作业背景→高数区分：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "分句交换·对比在前句号：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "分句交换·对比在前句号：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "分句交换·对比在前逗号：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "分句交换·对比在前逗号：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "分句交换·区分在前逗号：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "分句交换·区分在前逗号：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "分句交换·区分在前句号：真实请求正文无数学分析私有标记、无写入成功结果且无跨课来源",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false,\"ws\":false},{\"cat\":\"agent\",\"marker\":false,\"ws\":false}]"
+      },
+      {
+        "name": "分句交换·区分在前句号：零持久化写入、无成功卡、无弹窗、无新待澄清",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cards\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "明确跨课比较正例：外课私有标记仅在授权后的请求中出现",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":false},{\"cat\":\"agent\",\"marker\":true}]"
+      },
+      {
+        "name": "明确跨课比较正例：来源标为跨课引用且含数学分析",
+        "pass": true,
+        "detail": "[7] 跨课引用 数学分析（合成） · 《数学分析讲义（合成）》第 1 页 · 第 1 段 | [8] 跨课引用 数学分析（合成） · 第 1 讲 实数与邻域（合成） · 课堂笔记"
+      },
+      {
+        "name": "明确跨课比较正例：无持久化写入、无成功卡、无待澄清、无弹窗",
+        "pass": true,
+        "detail": "{\"notes\":0,\"cardsUi\":0,\"pending\":null}"
+      },
+      {
+        "name": "文字取消·正常解释：公式渲染、零写入、无成功卡、无弹窗、无待澄清",
+        "pass": true,
+        "detail": "math=2"
+      },
+      {
+        "name": "文字取消·正常解释：真实模型请求无写入成功/失败标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"marker\":true,\"ws\":false,\"fail\":false}]"
+      },
+      {
+        "name": "文字取消·澄清前：笔记数不变且无新成功卡",
+        "pass": true,
+        "detail": "{\"notesBefore\":0,\"notesAfter\":0,\"uiCards\":0}"
+      },
+      {
+        "name": "文字取消·澄清前：真实处于目标课程澄清状态（含两门联考课程）",
+        "pass": true,
+        "detail": "{\"tool\":\"save_note\",\"kind\":\"course_disambiguation\",\"allowedCourseIds\":[\"07ac573f-9eee-4c14-a145-8e5b487abf71\",\"de575ff6-36b4-4e4e-b981-379f94d2b8d3\"],\"sessionId\":\"64f77f5a-f587-4190-baf7-299ab7074e47\",\"examScope\":\"[\\\"11ccb004-6816-4d24-b54e-b1496c9f5027\\\",[\\\"07ac573f-9eee-4c14-a145-8e5b487abf71\\\",\\\"de575ff6-36b4-4e4e-b981-379f94d2b8d3\\\"],[],[],[],\\\"极限与邻域\\\"]\",\"assistantMessageId\":\"e4158db3-c305-47f7-9a38-1c2f319abf15\",\"createdAt\":1797827919352}"
+      },
+      {
+        "name": "文字取消·澄清前：真实请求无写入成功结果且界面显示需要确认",
+        "pass": true,
+        "detail": "{\"logs\":[{\"ws\":false,\"fail\":false},{\"ws\":false,\"fail\":true}],\"trail\":[{\"cls\":\"tool-row is-failed is-tone-clarify s-_nr94IMX9F9M\",\"text\":\"笔记 当前考试涵盖多门课程（「高等数学（合成）」、「数学分析（合成）」），目标课程不明确。 需要确认\",\"state\":\"需要确认\"}]}"
+      },
+      {
+        "name": "文字取消：笔记数不增且无持久化写入",
+        "pass": true,
+        "detail": "{\"notesBefore\":0,\"notesAfter\":0,\"cards\":0}"
+      },
+      {
+        "name": "文字取消：无成功卡、旧待澄清已清除、界面未执行、无弹窗",
+        "pass": true,
+        "detail": "{\"pending\":null,\"trail\":[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"笔记 已按你的要求取消这次待确认的保存，本次没有写入。 未执行\",\"state\":\"未执行\"}]}"
+      },
+      {
+        "name": "文字取消：后续真实模型请求不含未授权写入成功标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"ws\":false,\"fail\":false},{\"cat\":\"agent\",\"ws\":false,\"fail\":true}]"
+      },
+      {
+        "name": "下一轮旧澄清不可恢复：模型误发旧目标仍不写入、无成功卡、无待澄清、无弹窗",
+        "pass": true,
+        "detail": "{\"notes\":0,\"pending\":null,\"trail\":[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"笔记 这次没有明确要求保存，未写入本地数据。 未执行\",\"state\":\"未执行\"}]}"
+      },
+      {
+        "name": "下一轮旧澄清不可恢复：后续真实模型请求不含未授权写入成功标记",
+        "pass": true,
+        "detail": "[{\"ws\":false,\"fail\":false},{\"ws\":false,\"fail\":true}]"
+      },
+      {
+        "name": "随后新的明确请求：仅数学分析新增 1 篇笔记且归属正确",
+        "pass": true,
+        "detail": "{\"before\":0,\"after\":1,\"space\":\"de575ff6-36b4-4e4e-b981-379f94d2b8d3\"}"
+      },
+      {
+        "name": "随后新的明确请求：显示笔记成功卡、无残留拒绝/弹窗、旧待澄清清除",
+        "pass": true,
+        "detail": "笔记 差商极限的定义 打开笔记"
+      },
+      {
+        "name": "随后新的明确请求：后续真实模型请求出现写入成功结果",
+        "pass": true,
+        "detail": "[{\"ws\":false,\"fail\":false},{\"ws\":true,\"fail\":false}]"
+      },
+      {
+        "name": "文字取消后正常答疑仍工作：公式渲染、零写入、无新成功卡、无弹窗",
+        "pass": true,
+        "detail": "math=4"
+      },
+      {
+        "name": "停止路径·前置：待澄清写入存在且笔记数未增",
+        "pass": true,
+        "detail": "{\"tool\":\"save_note\",\"kind\":\"course_disambiguation\",\"allowedCourseIds\":[\"e07bf92d-0ab6-4deb-a040-807e7a47611d\",\"1ded2406-1f9f-4f93-9c7a-085c9b652d76\"],\"sessionId\":\"c22e0b7d-35fe-4dcb-97c1-3bfeec7334ac\",\"examScope\":\"[\\\"13adcbb2-7394-4161-83d8-e129c27a21fd\\\",[\\\"e07bf92d-0ab6-4deb-a040-807e7a47611d\\\",\\\"1ded2406-1f9f-4f93-9c7a-085c9b652d76\\\"],[],[],[],\\\"极限与邻域\\\"]\",\"assistantMessageId\":\"9ee431c4-5e45-4036-8abc-2ea2af4db7fd\",\"createdAt\":1797827929830}"
+      },
+      {
+        "name": "停止路径：停止按钮可见并中止在途写入，笔记不增、无成功卡、无已保存回复",
+        "pass": true,
+        "detail": "{\"notes\":0,\"uiCards\":0}"
+      },
+      {
+        "name": "停止路径：待澄清已清除、界面保留原问题与未收到回复、无弹窗",
+        "pass": true,
+        "detail": "{\"pending\":null,\"textTail\":\"度理解 试着回忆 考考我 转成复习卡 存进知识库 标记为没懂  把刚才那段保存成学习笔记，存到数学分析（合成），慢一点。  未收到回复 重新发送 撤回修改  AI 会参考：考试涉及：高等数学（合成）、数学分析（合成）；范围内的笔记、板书、转写与参考资料。保存笔记或闪卡时会先确认归属；考点梳理默认只保存在本次备考  发送\"}"
+      },
+      {
+        "name": "停止路径：在途与中止后的真实模型请求无写入成功标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"agent\",\"ws\":false,\"fail\":false}]"
+      },
+      {
+        "name": "停止后下一轮旧澄清不可恢复：模型误发旧目标仍不写入、无成功卡、无待澄清、无弹窗",
+        "pass": true,
+        "detail": "{\"notes\":0,\"pending\":null,\"trail\":[{\"cls\":\"tool-row is-failed is-tone-rejected s-_nr94IMX9F9M\",\"text\":\"笔记 这次没有明确要求保存，未写入本地数据。 未执行\",\"state\":\"未执行\"}]}"
+      },
+      {
+        "name": "停止后下一轮旧澄清不可恢复：后续真实模型请求无写入成功标记",
+        "pass": true,
+        "detail": "[{\"ws\":false,\"fail\":false},{\"ws\":false,\"fail\":true}]"
+      },
+      {
+        "name": "停止路径后正常答疑仍工作：公式渲染、零写入、无新成功卡、无弹窗",
+        "pass": true,
+        "detail": "math=4"
+      },
+      {
+        "name": "直接回复课程名正例·前置：再次进入目标课程澄清且笔记数不变",
+        "pass": true,
+        "detail": "{\"tool\":\"save_note\",\"kind\":\"course_disambiguation\",\"allowedCourseIds\":[\"e07bf92d-0ab6-4deb-a040-807e7a47611d\",\"1ded2406-1f9f-4f93-9c7a-085c9b652d76\"],\"sessionId\":\"c22e0b7d-35fe-4dcb-97c1-3bfeec7334ac\",\"examScope\":\"[\\\"13adcbb2-7394-4161-83d8-e129c27a21fd\\\",[\\\"e07bf92d-0ab6-4deb-a040-807e7a47611d\\\",\\\"1ded2406-1f9f-4f93-9c7a-085c9b652d76\\\"],[],[],[],\\\"极限与邻域\\\"]\",\"assistantMessageId\":\"550ccdc5-a432-4f8e-a474-307e01c9a191\",\"createdAt\":1797827934011}"
+      },
+      {
+        "name": "直接回复“数学分析”选择目标：真实写入 1 篇归属数学分析的笔记",
+        "pass": true,
+        "detail": "{\"before\":0,\"after\":1,\"space\":\"1ded2406-1f9f-4f93-9c7a-085c9b652d76\"}"
+      },
+      {
+        "name": "直接回复“数学分析”选择目标：显示笔记成功卡、无拒绝提示/弹窗、待澄清清除",
+        "pass": true,
+        "detail": "{\"cards\":[\"笔记 差商极限的定义 打开笔记\"],\"trail\":[]}"
+      },
+      {
+        "name": "直接回复“数学分析”选择目标：后续真实模型请求出现写入成功结果且无失败提示",
+        "pass": true,
+        "detail": "[{\"ws\":false,\"fail\":false},{\"ws\":true,\"fail\":false}]"
+      },
+      {
+        "name": "走查页面无未捕获异常",
+        "pass": true,
+        "detail": "none"
+      },
+      {
+        "name": "全程未出现权限确认弹窗或固定任务选择器",
+        "pass": true,
+        "detail": "no modal dialogs"
+      }
+    ],
+    "shots": [
+      "W9-01a-negative.png",
+      "W9-01b-negative.png",
+      "W9-01c-negative.png",
+      "W9-01d-negative.png",
+      "W9-01e-negative.png",
+      "W9-01f-negative.png",
+      "W9-01g-negative.png",
+      "W9-02-positive-compare.png",
+      "W9-03-clarify.png",
+      "W9-04-cancel.png",
+      "W9-05-stale-clarify-blocked.png",
+      "W9-06-explicit-note.png",
+      "W9-07-normal-qa-after.png",
+      "W9-08-stop-cancel.png",
+      "W9-09-stale-after-stop.png",
+      "W9-10-normal-qa-after-stop.png",
+      "W9-11-direct-course-note.png"
+    ],
+    "notes": [
+      "CSS 视口=1280×800 dpr=1",
+      "页面异常 A=无 B=无 C=无"
+    ]
+  }
+]

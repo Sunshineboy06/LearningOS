@@ -1,0 +1,4 @@
+fixture=1
+rust=0
+shell=0
+webview=1

@@ -1,0 +1,113 @@
+{
+  "generatedAt": "2026-12-21T11:36:47.110Z",
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "records": [
+    {
+      "id": "R2-AUDIT-B1-SESSION-SCOPE",
+      "group": "audit-confirm",
+      "expected": "oldLeak=false, newOk=true",
+      "actual": "oldLeak=false, newOk=true",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B2-NEGATION",
+      "group": "audit-confirm",
+      "expected": "saveCourseAuth=false, updateCourseAuth=false, saveAllowed=false",
+      "actual": "saveCourseAuth=false, updateCourseAuth=false, saveAllowed=false",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-B4-SPEECH-VARIANTS",
+      "group": "audit-confirm",
+      "expected": "decisions=[false,false,false], explicit=true",
+      "actual": "decisions=[false,false,false], explicit=true",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F3-ALIAS",
+      "group": "audit-confirm",
+      "expected": "match=数学分析",
+      "actual": "match=数学分析, ambiguous=0",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F4-NATURAL",
+      "group": "audit-confirm",
+      "expected": "all true",
+      "actual": "{\"createAdd\":true,\"createAdd2\":true,\"updateDate\":true,\"updateDefer\":true,\"cancelFriday\":true}",
+      "pass": true
+    },
+    {
+      "id": "R2-AUDIT-F4-MULTI-COURSE",
+      "group": "audit-confirm",
+      "expected": "positive=true, negated=false",
+      "actual": "positive=true, negated=false",
+      "pass": true
+    },
+    {
+      "id": "R2-B4-EXTRA-REPORTED",
+      "group": "extra-adversarial",
+      "expected": "reported=[false,false,false], explicit=true",
+      "actual": "reported=[false,false,false], explicit=true",
+      "pass": true
+    },
+    {
+      "id": "R2-B1-POSITIVE",
+      "group": "extra-adversarial",
+      "expected": "currentOwn=true, currentLeak=false, crossOther=true",
+      "actual": "currentOwn=true, currentLeak=false, crossOther=true",
+      "pass": true
+    },
+    {
+      "id": "R2-F1-F2-POSITIVE",
+      "group": "extra-adversarial",
+      "expected": "e4=true, discuss=false, exclusion=true, cancel=false",
+      "actual": "e4=true, discuss=false, exclusion=true, cancel=false",
+      "pass": true
+    },
+    {
+      "id": "R2-B2-POSITIVE",
+      "group": "extra-adversarial",
+      "expected": "multiExplicit=1, singleBound=1",
+      "actual": "multiExplicit=1, singleBound=1",
+      "pass": true
+    },
+    {
+      "id": "ADV-E6",
+      "group": "frozen-adv",
+      "expected": "allowed=true",
+      "actual": "allowed=true",
+      "pass": true
+    },
+    {
+      "id": "ADV-PLAN-MULTI-LEAK",
+      "group": "frozen-adv",
+      "expected": "analysisTasks=0",
+      "actual": "analysisTasks=0",
+      "pass": true
+    },
+    {
+      "id": "ADV-SEARCH-NOTES-AMBIG-FOLLOWUP",
+      "group": "frozen-adv",
+      "expected": "allowed=true",
+      "actual": "allowed=true",
+      "pass": true
+    },
+    {
+      "id": "ADV-SEARCH-NOTES-MULTITURN",
+      "group": "frozen-adv",
+      "expected": "handedOff=true",
+      "actual": "handedOff=true",
+      "pass": true
+    },
+    {
+      "id": "ADV-P4-UPDATE-CANCEL",
+      "group": "frozen-adv",
+      "expected": "hasUpdateOrCancel=true",
+      "actual": "hasUpdateOrCancel=true",
+      "pass": true
+    }
+  ]
+}

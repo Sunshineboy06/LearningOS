@@ -1,0 +1,102 @@
+{
+  "entries": 58226,
+  "structure": {
+    "danglingEn": 69,
+    "oddQuotes": 0,
+    "parenIssues": 15,
+    "emptyEnPos": 852,
+    "seeOnly": 51,
+    "seeOnlyEntries": 50,
+    "bareALeakCount": 30,
+    "bareALeakCandidates": 30,
+    "bareALeakSampleHashes": [
+      "2b327541ac",
+      "b0fa1bce87",
+      "59803041f0",
+      "11eca344d8",
+      "d2912f8627",
+      "6e55652b22",
+      "3b9c2144cc",
+      "b4b3e80b5c",
+      "71eea110dd",
+      "80d554e7f5"
+    ]
+  },
+  "ipa": {
+    "legacyPatternCounts": {
+      "schwaLong": 1783,
+      "lotLong": 1849,
+      "ei": 5573,
+      "ai": 4805,
+      "au": 914,
+      "schwaU": 4325,
+      "ou": 19,
+      "choiceOi": 149,
+      "choiceLotI": 289,
+      "wh": 153
+    },
+    "modernIpaEntries": 3367,
+    "legacyWordSampleHashes": []
+  },
+  "checks": {
+    "justifyNoBadColloc": false,
+    "justifyCollocFixed": false,
+    "instanceFirstNotAdvice": false,
+    "instanceCollocFixed": false,
+    "botherNoConfuse": false,
+    "botherHasTrouble": false,
+    "saferEnPos": false,
+    "saferEnNoBareA": false,
+    "saferCollocFixed": false,
+    "prospectViNoFuture": false,
+    "boastEnHasPossess": false,
+    "awfulCommon": false,
+    "coincideSameTime": false,
+    "devastateShock": false,
+    "junctureCritical": false,
+    "somehowWay": false,
+    "circularNoun": false,
+    "maritalNoHusband": false,
+    "whistleNoTypo": false,
+    "lunarNoSilver": false,
+    "productiveNoDomain": false,
+    "employmentNoAwkward": false,
+    "hijackNoDomain": false,
+    "onlineNoDomain": false,
+    "codeNoDomain": false,
+    "currentNoDomain": false,
+    "deviceNoDomain": false,
+    "modeNoDomain": false,
+    "negativeNoDomain": false
+  },
+  "checksAllPass": false,
+  "meta": {
+    "buildDate": "2026-12-21",
+    "rankLimit": 60000,
+    "entryCount": 58226,
+    "baseShardBytes": 10974160,
+    "baseTotalBytes": 10977689,
+    "baseMaxShardBytes": 1225298,
+    "baseHashBad": 0,
+    "baseMetaSha256": "81856dbc840870461bfa6e28fad96f3f8aa3d0c7345a83f07da34b39a2332975",
+    "extVersion": "ext-625a6cfe2853",
+    "extBuildDate": "2026-12-21",
+    "extEntryCount": 2144,
+    "extShardBytes": 746036,
+    "extMaxShardBytes": 100922,
+    "extHashBad": 0,
+    "rankedLines": 58226,
+    "rankedSha256": "f0b6766b52c20ffe232a8d050a4fc9408e4b480082f37fadc1237f4c63c183f1",
+    "budgetOk": true
+  },
+  "a6": {
+    "totalDerivLinks": 2280,
+    "nonCurated": 0,
+    "danglingTargets": 0,
+    "negativeClean": true,
+    "positivePresent": true
+  },
+  "collocPos": {
+    "collocPosOk": true
+  }
+}

@@ -1,0 +1,2 @@
+BLIND_SEED=accept-r2-422e2ab9a0fd
+J05_SEED=accept-r2-j05-a028ad433c2c

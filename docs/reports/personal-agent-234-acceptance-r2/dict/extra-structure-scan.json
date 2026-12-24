@@ -1,0 +1,83 @@
+{
+  "total": 58226,
+  "bareA": {
+    "count": 14645,
+    "sample": [
+      "and: A particle which expresses the relation of connection or",
+      "as: a very poisonous metallic element that has three allotropic forms; arsenic and arsenic compounds are used as herbicides and insecticides and various alloys; found in arsenopyrite and orpiment and realgar",
+      "as: a United States territory on the eastern part of the island of Samoa",
+      "area: a particular geographical region of indefinite boundary (usually serving some special purpose or distinguished by its people or culture or geography)",
+      "area: a subject of study",
+      "American: a native or inhabitant of the United States",
+      "American: a native or inhabitant of a North American or Central American or South American country",
+      "age: a time of life (usually defined in years) at which some particular qualification or power arises",
+      "air: a mixture of gases (especially oxygen) required for breathing; the stuff that the wind consists of",
+      "act: a legal document codifying the result of deliberations of a committee or society or legislative body",
+      "arm: a human limb; technically the part of the superior limb between the shoulder and the elbow but commonly used to refer to the whole superior limb",
+      "account: a formal contractual relationship established to provide for regular banking or brokerage or business services",
+      "award: a grant made by a law court",
+      "award: a tangible symbol signifying approval or distinction",
+      "attention: a general interest that leads people to want to know more",
+      "application: a verbal or written request for assistance or employment or admission to a school",
+      "administration: a method of tending to or managing the affairs of a some group of people (especially the group's business affairs)",
+      "animal: a living organism characterized by voluntary movement",
+      "agency: a business that serves other businesses",
+      "artist: a person whose creative work shows sensitivity and imagination",
+      "association: a formal organization of people or groups of people",
+      "answer: a statement (either spoken or written) that is made to reply to a question or request or criticism or accusation",
+      "army: a permanent organization of the military land forces of a nation or state",
+      "army: a large number of people united for some specific purpose",
+      "argument: a fact or assertion offered as evidence that something is true",
+      "argument: a discussion in which reasons are advanced for and against some proposition or proposal",
+      "aspect: a distinct feature or element in a problem",
+      "aspect: a characteristic to be considered",
+      "attitude: a complex mental state involving beliefs and feelings and values and dispositions to act in certain ways",
+      "attitude: a theatrical pose created for effect"
+    ]
+  },
+  "parenUnbalanced": {
+    "count": 15,
+    "sample": [
+      "carbolic: tar and other sources; as, carbolic acid (called also phenic acid, and",
+      "gloria: A doxology (beginning Gloria Patri, Glory be to the",
+      "gloria: Father), sung or said at the end of the Psalms in the service of the",
+      "hearted: Having a heart; having (such) a heart (regarded as the",
+      "hearted: seat of the affections, disposition, or character).",
+      "mira: A remarkable variable star in the constellation Cetus (/",
+      "mira: Ceti).",
+      "marram: A coarse grass found on sandy beaches (Ammophila",
+      "marram: arundinacea). See Beach grass, under Beach.",
+      "Tait: A small nocturnal and arboreal Australian marsupial (Tarsipes",
+      "Tait: rostratus) about the size of a mouse. It has a long muzzle, a long",
+      "unless: Upon any less condition than (the fact or thing stated",
+      "unless: in the sentence or clause which follows); if not; supposing that not",
+      "ursula: A beautiful North American butterfly (Basilarchia, /",
+      "ursula: Limenitis, astyanax). Its wings are nearly black with red and blue"
+    ]
+  },
+  "seeOnly": {
+    "count": 50,
+    "sample": [
+      "amid: See Amidst.",
+      "annal: See Annals.",
+      "axeman: See Ax, Axman.",
+      "behold: see with attention",
+      "Bartram: See Bertram.",
+      "beheld: see with attention",
+      "Besant: See Bezant.",
+      "castanet: See Castanets.",
+      "Colley: See Collie.",
+      "cyclop: See Note under Cyclops, 1.",
+      "Demi: See Demy, n.",
+      "ernest: See Earnest.",
+      "emmanuel: See Immanuel.",
+      "ey: See Egg.",
+      "fetishistic: See Fetich, n., Fetichism, n., Fetichistic, a.",
+      "gre: See Gree, a step.",
+      "gre: See Gree, good will.",
+      "Germain: See Germane.",
+      "hers: See the Note under Her, pron.",
+      "hir: See Here, pron."
+    ]
+  }
+}

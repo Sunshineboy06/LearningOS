@@ -1,0 +1,31 @@
+[
+  {
+    "id": "F4CANCEL",
+    "title": "F4 取消学习任务结果持久化：刷新会话后仍显示取消卡且无查看计划按钮",
+    "pass": true,
+    "checks": [
+      {
+        "name": "取消后消息已持久化 cancelled 结果（studyResults）",
+        "pass": true,
+        "detail": "{\"result\":{\"kind\":\"study_task\",\"id\":\"43c701b0-d453-4d41-8169-4b65ea9160e3\",\"spaceId\":\"1b36a735-68c2-4972-aa3e-db33f03fa33a\",\"dueDate\":\"2026-12-23\",\"action\":\"cancelled\",\"label\":\"已取消 · 复习极限证明\",\"returnContext\":{\"route\":\"#/spaces/1b36a735-68c2-4972-aa3e-db33f03fa33a?lesson=8901b094-c560-4551-9bf5-f7c9a54325b3\",\"spaceId\":\"1b36a735-68c2-4972-aa3e-db33f03fa33a\",\"lessonId\":\"8901b094-c560-4551-9bf5-f7c9a54325b3\",\"sessionId\":\"0de20338-2a90-43a5-b082-abb35c780c54\",\"label\":\"高等数学（合成）\"}},\"cards\":[{\"text\":\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\",\"hasButton\":true},{\"text\":\"学习任务 已取消 · 复习极限证明 已移入可恢复回收站\",\"hasButton\":false}]}"
+      },
+      {
+        "name": "刷新会话后仍显示已取消结果卡（含回收站说明、无查看计划按钮）",
+        "pass": true,
+        "detail": "{\"cards\":[{\"text\":\"学习任务 2026-12-23 · 复习极限证明 打开课程计划查看 查看计划\",\"hasButton\":true},{\"text\":\"学习任务 已取消 · 复习极限证明 已移入可恢复回收站\",\"hasButton\":false}],\"hasPersistedUserText\":true}"
+      },
+      {
+        "name": "走查期间无未捕获页面异常",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "shots": [
+      "F4CANCEL-before-refresh.png",
+      "F4CANCEL-after-refresh.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  }
+]

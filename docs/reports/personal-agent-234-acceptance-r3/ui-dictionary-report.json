@@ -1,0 +1,164 @@
+{
+  "generatedAt": "2026-12-21T12:40:19.274Z",
+  "seeded": {
+    "articleId": "06faa8ad-1264-442c-b69b-11432b608ca0",
+    "saved": [
+      "address",
+      "judgment",
+      "wil",
+      "APP",
+      "record"
+    ],
+    "due": [
+      "address",
+      "judgment",
+      "wil",
+      "app",
+      "record"
+    ]
+  },
+  "checks": [
+    {
+      "name": "合成阅读与词本/词书种子创建成功",
+      "pass": true,
+      "detail": "{\"articleId\":\"06faa8ad-1264-442c-b69b-11432b608ca0\",\"saved\":[\"address\",\"judgment\",\"wil\",\"APP\",\"record\"],\"due\":[\"address\",\"judgment\",\"wil\",\"app\",\"record\"]}"
+    },
+    {
+      "name": "Q04 wil 查词不伪造音标，异常说明指向 willing",
+      "pass": true,
+      "detail": "{\"word\":\"wil\",\"phonetic\":\"\",\"senses\":[{\"pos\":\"abbr.\",\"meaning\":\"减轻颈部伤害（Whiplash Injury Lessening）\"}],\"anomaly\":{\"kind\":\"fragment\",\"note\":\"六级高频词表源数据中 “wil” 的真题例句实为 “…less willing to pay…”，系上游词形切分将 willing 误截断为 wil；词典中 wil 原指汽车防甩鞭伤安全装置缩写。不删除词书主键以保护学习记录，也不编造音标。\",\"suggestedHeadword\":\"willing\"}}"
+    },
+    {
+      "name": "Q04 wil 音标为空时 phoneticText 规则不显示空斜线",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Q05 词库列表 address 摘要先显示地址与处理应对，不露空音标",
+      "pass": true,
+      "detail": "{\"summary\":\"n. 地址；演说\\nv. 处理，应对；向……讲话\",\"phonetic\":\"/əˈdres/\"}"
+    },
+    {
+      "name": "Q05 address 详情含常用义、专业释义折叠与英文释义分离、扩展搭配",
+      "pass": true,
+      "detail": "{\"text\":\"/əˈdres/\\n发音\\n中考\\n高考\\n四级\\n六级\\n考研\\n托福\\n雅思\\nGRE\\nOxford 3000·Collins 4★\\n中文释义 3 义\\nn.\\n地址；演说\\nv.\\n处理，应对；向……讲话；写地址\\n专业释义 · 1\\n分词性读音\\nn. / v. (英式)\\n/əˈdres/\\n英式名词与动词均常读 əˈdres\\nn. (美式)\\n/ˈædres/\\n美式作名词“地址”常重读首音节\\n常见搭配\\naddress a problem\\nv.\\n处理或着手解决问题\\ndeliver a keynote address\\nn.\\n发表主旨演讲\\nemail / postal address\\nn.\\n电子邮箱 / 通讯地址\\n双语例句\\n\\nCampus officials pledged to address dining-hall overcrowding this semester.\\n\\n校方承诺本学期着力解决食堂拥挤问题。\\n\\nv.\\n\\nPlease confirm your email address before submit"
+    },
+    {
+      "name": "Q05/Q07 长单词详情可完整展开且 1280 无横向溢出",
+      "pass": true,
+      "detail": "{\"overflow\":{\"sw\":1280,\"bw\":1280,\"iw\":1280,\"ok\":true},\"len\":120}"
+    },
+    {
+      "name": "Q06 词库点击收藏真实写入词本并更新按钮状态",
+      "pass": true,
+      "detail": "{\"clickedSave\":true,\"savedNow\":true}"
+    },
+    {
+      "name": "Q06 词库分组与上一页/下一页翻页可用",
+      "pass": true,
+      "detail": "{\"grouped\":{\"clusters\":3,\"rows\":18,\"info\":\"共 58226 词· 第 1 / 2967 页\"},\"page2\":\"共 58226 词· 第 2 / 2967 页\"}"
+    },
+    {
+      "name": "Q07 1024×768 长单词详情无横向溢出",
+      "pass": true,
+      "detail": "{\"sw\":1024,\"bw\":1024,\"iw\":1024,\"ok\":true}"
+    },
+    {
+      "name": "Q07 125% 等效缩放（819×614@1.25）长单词详情无横向溢出",
+      "pass": true,
+      "detail": "{\"sw\":819,\"bw\":819,\"iw\":819,\"ok\":true}"
+    },
+    {
+      "name": "Q07 词条折叠摘要可键盘聚焦并用 Enter 展开",
+      "pass": true,
+      "detail": "{\"summaryToggle\":{\"ok\":true,\"tag\":\"SUMMARY\",\"tabIndex\":0,\"before\":false},\"afterOpen\":true}"
+    },
+    {
+      "name": "Q07 列表展开按钮存在 focus-visible 焦点样式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Q06 今日复习进入卡片模式",
+      "pass": true,
+      "detail": "Learning OS\n快速跳转\nCtrl K\n今天\n课程\n英语\n6\n备考\n足迹\n检索\n消息提醒\n1\n设置\n读\n词\n练\n词本\n背单词\n背单词 \n?\n怎么用\n今日复习\n学新词\n我的词书\n今日复习\n剩余 6 词\n卡片背诵\n列表背诵\naddress\n/əˈdres/\n\nWe should ______ the urgent "
+    },
+    {
+      "name": "Q06 揭示前不显示中文释义答案",
+      "pass": true,
+      "detail": "{\"hw\":\"address\",\"hasAnswer\":false,\"hasSenses\":false}"
+    },
+    {
+      "name": "Q06 Space 揭示当前词中文释义与评分/发音入口",
+      "pass": true,
+      "detail": "n.\n地址；演说\nv.\n处理，应对；向……讲话；写地址\n专业释义 · 1\n在当前语境中\n匹配度 高\n\nv. 处理，应对；向……讲话；写地址\n\n结合熟词僻义线索（issue）定位「v. 解决，处理，应对；向……发表讲话」\n\n分词性读音\nn. / v. (英式)\n/əˈdres/\n英式名词与动词均常读 əˈdres\nn. (美式)\n/ˈædres/\n美式作名词“地址”常重读首音节\n常见搭配\naddre"
+    },
+    {
+      "name": "Q06 数字键 3 评分推进卡片并保留词条/累计复习次数",
+      "pass": true,
+      "detail": "{\"before\":{\"all\":6,\"due\":6,\"reps\":0},\"after\":{\"all\":6,\"due\":5,\"reps\":1},\"hwBefore\":\"address\",\"hwAfter\":\"judgment\"}"
+    },
+    {
+      "name": "Q06 列表背诵初始不显示释义/音标/发音按钮",
+      "pass": true,
+      "detail": "{\"hasReveal\":true,\"hasSpeak\":false,\"hasIpa\":false,\"text\":\"只显示英文\\n只显示中文\\n已显示 0 / 5\\n\\n点单词显示中文释义，揭示后可试听发音。\\n\\njudgment\\nwil\\nAPP\\nrecord\\ncharacteristically\"}"
+    },
+    {
+      "name": "Q06 双向盲背中文侧隐藏英文/音标/发音，提示与 aria-label 不泄露答案",
+      "pass": true,
+      "detail": "{\"hasSpeak\":false,\"hasIpa\":false,\"prompt\":\"判断，判断力；看法，评价；判决，裁决\",\"label\":\"显示这个中文释义对应的英文单词\",\"text\":\"只显示英文\\n只显示中文\\n已显示 0 / 5\\n\\n点中文释义显示英文单词，揭示后可试听发音。\\n\\n判断，判断力；看法，评价；判决，裁决\\n减轻颈部伤害\\n应用程序，手机软件\\n记录，记载；最高纪录；唱片；履历；记录，记载；录音，录像；创纪录的\\n表示特性地\"}"
+    },
+    {
+      "name": "Q06 列表行可键盘 Enter 揭示并出现发音按钮",
+      "pass": true,
+      "detail": "{\"open\":1,\"speak\":true}"
+    },
+    {
+      "name": "Q06 重开后评分进度保留且已复习词不再到期",
+      "pass": true,
+      "detail": "{\"reps\":1,\"stillDue\":false,\"saved\":true}"
+    },
+    {
+      "name": "Q05 新词学习页可选择或显示词书学习卡",
+      "pass": true,
+      "detail": "{\"hasStudy\":true,\"hasGoals\":false}"
+    },
+    {
+      "name": "Q05 新词卡片揭示前不显示释义",
+      "pass": true,
+      "detail": "online"
+    },
+    {
+      "name": "Q05 新词卡片展开后显示完整释义与评分",
+      "pass": true,
+      "detail": "adj.\n在线的，联网的\nadv.\n在网上\n常见搭配\nonline learning / banking\nadj.\n在线学习 / 网上银行\nshop online\nadv.\n网购\n双语例句\n\nKeep core dictionaries available offline even when you check news articles online.\n\n"
+    },
+    {
+      "name": "Q05 新词可切换列表背诵模式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Q05 阅读页合成文章可定位 address 文本坐标",
+      "pass": true,
+      "detail": "{\"x\":424.484375,\"y\":223.546875}"
+    },
+    {
+      "name": "Q05 阅读查词卡展示 address 释义、扩展与关闭入口",
+      "pass": true,
+      "detail": "address\n/əˈdres/\nn.\n地址；演说\nv.\n处理，应对；向……讲话；写地址\n专业释义 · 1\n英文释义\n词典\n隐藏\nn. (computer science) the code that identifies where a piece of information is stored\nn. the place where a person or organization can be found or communicated with\n在当前语境中\n匹配度 高\n\nv. 处理，应对；向……讲话；写地"
+    },
+    {
+      "name": "Q07 复习页 1024×768 无横向溢出",
+      "pass": true,
+      "detail": "{\"sw\":1024,\"bw\":1024,\"iw\":1024,\"ok\":true}"
+    },
+    {
+      "name": "Q04–Q07 走查期间无未捕获页面异常",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "pageErrors": []
+}

@@ -1,0 +1,193 @@
+{
+  "generatedAt": "2026-12-21T08:37:34.860Z",
+  "suites": [
+    {
+      "file": "adversarial-results.json",
+      "total": 18,
+      "passed": 8,
+      "failed": 10,
+      "failedItems": [
+        {
+          "id": "ADV-K3",
+          "pass": false,
+          "detail": "allowed=false, kind=denied, reason=当前提问未包含对应的持久化写入授权，宿主已阻止修改本地数据。"
+        },
+        {
+          "id": "ADV-E6",
+          "pass": false,
+          "detail": "allowed=false, kind=denied, reason=用户已明确要求不保存笔记，宿主已拦截写入并保留原状。"
+        },
+        {
+          "id": "ADV-PLAN-MULTI-LEAK",
+          "pass": false,
+          "detail": "analysisTasks=1, calcTasks=0"
+        },
+        {
+          "id": "ADV-PLAN-ALIAS",
+          "pass": false,
+          "detail": "tasks=0, fail=未能唯一匹配目标课程「高数」，请先向学生确认任务归属课程。"
+        },
+        {
+          "id": "ADV-SEARCH-NOTES-EMPTY-SCOPE",
+          "pass": false,
+          "detail": "LEAKED PRIVATE_OTHER_COURSE_NOTE_MARKER"
+        },
+        {
+          "id": "ADV-SEARCH-NOTES-MULTITURN",
+          "pass": false,
+          "detail": "handedOff=false, fail=该笔记不属于当前课程且本轮未授权读取，已阻止转交英语 Coach。"
+        },
+        {
+          "id": "ADV-SEARCH-NOTES-AMBIG-FOLLOWUP",
+          "pass": false,
+          "detail": "allowed=false, kind=denied, reason=你在本轮未要求对照或读取「数学分析（上）」的资料，宿主已阻止跨课程外发。"
+        },
+        {
+          "id": "ADV-P4-UPDATE-CANCEL",
+          "pass": false,
+          "detail": "tools=[search, inquiries, save_note, make_card, outline, exam_overview, drill, questions, search_notes, handoff_english_coach, create_study_plan, web_browse], hasUpdateOrCancel=false"
+        },
+        {
+          "id": "ADV-UNSEEN-NL",
+          "pass": false,
+          "detail": "qNote=false, qPlan=false, rCoach=true, hPlan=false, mixNote=false, mixCross=false, regCancel=false, leakedAnalysis=false"
+        },
+        {
+          "id": "ADV-A5-SCOPE-LEAK",
+          "pass": false,
+          "detail": "scopeKept=true, normalClean=true, leakedViaReadRange=true, leakedViaQuizArgs=true, clearedOnSwitch=true"
+        }
+      ]
+    },
+    {
+      "file": "d2-independent.json",
+      "total": 11,
+      "passed": 11,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-d1.json",
+      "total": 11,
+      "passed": 11,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-independent-extra.json",
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-p234.json",
+      "total": 58,
+      "passed": 57,
+      "failed": 1,
+      "failedItems": [
+        {
+          "id": "[PEXAM] K3 冻结原话自然改稿：保留前两节/把条件与反例放在一起被识别为改稿",
+          "pass": false,
+          "detail": "核心授权未识别该自然改稿说法：笔记 [5] 《考点讲义（合成）》第 3 段 深度理解 试着回忆 考考我 转成复习卡 存进知识库 标记为没懂 考点 这次没有明确要求保存，未写入本地数据。 未执行  AI 会参考：考试范围内的笔记、板书、转写与参考资料，回答会标出处  发送"
+        }
+      ]
+    },
+    {
+      "file": "results-walk-coach.json",
+      "total": 35,
+      "passed": 35,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk1.json",
+      "total": 28,
+      "passed": 28,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk2.json",
+      "total": 37,
+      "passed": 37,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk3.json",
+      "total": 7,
+      "passed": 7,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk4.json",
+      "total": 11,
+      "passed": 11,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk5.json",
+      "total": 40,
+      "passed": 40,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk6.json",
+      "total": 39,
+      "passed": 39,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk7.json",
+      "total": 38,
+      "passed": 38,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk8.json",
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk9-r4.json",
+      "total": 63,
+      "passed": 63,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk9-r5.json",
+      "total": 18,
+      "passed": 18,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "results-walk9.json",
+      "total": 44,
+      "passed": 44,
+      "failed": 0,
+      "failedItems": []
+    },
+    {
+      "file": "ui-dictionary-report.json",
+      "total": 28,
+      "passed": 28,
+      "failed": 0,
+      "failedItems": []
+    }
+  ],
+  "grandTotalChecks": {
+    "total": 505,
+    "passed": 494,
+    "failed": 11
+  }
+}

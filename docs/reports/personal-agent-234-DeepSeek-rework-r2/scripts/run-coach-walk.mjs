@@ -1,0 +1,103 @@
+// Runs the copied Coach B01–B10 walk against an isolated Vite dev server (5580), fake AI (5581)
+// and isolated Chromium CDP (5582). Cleans up only processes it starts.
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const REPO = process.cwd();
+const SERVE_ROOT = process.env.LO_SERVE_ROOT ? path.resolve(process.env.LO_SERVE_ROOT) : REPO;
+const EV = path.join(REPO, 'docs/reports/personal-agent-234-DeepSeek-rework-r2');
+const LOGS = path.join(EV, 'logs');
+const TMP = path.join(os.tmpdir(), 'lo-deepseek-r2-coach');
+const CHROME = path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright', 'chromium-1248', 'chrome-win64', 'chrome.exe');
+const PORTS = { vite: 5580, fake: 5581, cdp: 5582, data: 5588, gateway: 5589 };
+fs.mkdirSync(LOGS, { recursive: true });
+fs.mkdirSync(TMP, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function portOpen(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: '127.0.0.1' });
+    const done = (v) => { socket.destroy(); resolve(v); };
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+    socket.setTimeout(800, () => done(false));
+  });
+}
+async function waitPort(port, wantOpen, timeout = 20000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if ((await portOpen(port)) === wantOpen) return true;
+    await sleep(150);
+  }
+  return false;
+}
+function killTree(proc) {
+  return new Promise((resolve) => {
+    if (!proc || !proc.pid) return resolve();
+    const k = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    k.once('exit', () => resolve());
+    k.once('error', () => resolve());
+  });
+}
+function startDaemon(cmd, args, env, logStream, cwd = REPO) {
+  const proc = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  proc.stdout.on('data', (d) => logStream.write(d));
+  proc.stderr.on('data', (d) => logStream.write(d));
+  return proc;
+}
+function runScript(scriptRel, env, logStream, timeoutMs = 420000) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    logStream.write(`\n===== RUN ${scriptRel} (${new Date().toISOString()}) =====\n`);
+    console.log(`START ${scriptRel}`);
+    const proc = spawn(process.execPath, [path.join(REPO, scriptRel)], { cwd: REPO, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    proc.stdout.on('data', (d) => logStream.write(d));
+    proc.stderr.on('data', (d) => logStream.write(d));
+    const timer = setTimeout(async () => { logStream.write(`\n[TIMEOUT after ${timeoutMs}ms]\n`); await killTree(proc); }, timeoutMs);
+    proc.once('exit', (code, signal) => {
+      clearTimeout(timer);
+      const summary = { script: scriptRel, exitCode: code, signal, ms: Date.now() - started };
+      logStream.write(`===== END ${scriptRel} exit=${code} ms=${summary.ms} =====\n`);
+      console.log(`END ${scriptRel} exit=${code} ms=${summary.ms}`);
+      resolve(summary);
+    });
+  });
+}
+
+const logStream = fs.createWriteStream(path.join(LOGS, 'coach-walk.log'), { flags: 'w' });
+const env = {
+  LO_DATA_PORT: String(PORTS.data),
+  LO_GATEWAY_PORT: String(PORTS.gateway),
+  LO_FAKE_AI_PORT: String(PORTS.fake),
+  LO_FAKE_AI_LOG: path.join(TMP, 'fake-ai-coach.jsonl')
+};
+let vite, chrome, fakeAi;
+try {
+  if (!fs.existsSync(CHROME)) throw new Error(`chromium missing: ${CHROME}`);
+  for (const p of Object.values(PORTS)) if (await portOpen(p)) throw new Error(`port ${p} busy`);
+  const profileDir = path.join(TMP, 'profile-coach');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.rmSync(env.LO_FAKE_AI_LOG, { force: true });
+  vite = startDaemon(process.execPath, [path.join(SERVE_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', String(PORTS.vite), '--mode', 'development', '--strictPort'], env, logStream, SERVE_ROOT);
+  fakeAi = startDaemon(process.execPath, [path.join(EV, 'walk-coach/fake-ai.mjs')], env, logStream);
+  chrome = startDaemon(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${PORTS.cdp}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${profileDir}`, '--window-size=1280,800', 'about:blank'], env, logStream);
+  const [vOk, fOk, cOk] = await Promise.all([waitPort(PORTS.vite, true, 30000), waitPort(PORTS.fake, true, 15000), waitPort(PORTS.cdp, true, 20000)]);
+  if (!vOk || !fOk || !cOk) throw new Error(`coach daemons vite=${vOk} fake=${fOk} chrome=${cOk}`);
+  await sleep(1800);
+  const summary = await runScript('docs/reports/personal-agent-234-DeepSeek-rework-r2/walk-coach/walk-coach.mjs', env, logStream);
+  fs.writeFileSync(path.join(EV, 'coach-walk-summary.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...summary }, null, 2) + '\n');
+  process.exitCode = summary.exitCode === 0 ? 0 : 1;
+} catch (err) {
+  logStream.write(`\nORCHESTRATOR ERROR: ${String(err?.stack || err)}\n`);
+  console.error('ORCHESTRATOR ERROR:', err);
+  fs.writeFileSync(path.join(EV, 'coach-walk-summary.json'), JSON.stringify({ generatedAt: new Date().toISOString(), error: String(err) }, null, 2) + '\n');
+  process.exitCode = 1;
+} finally {
+  await Promise.all([killTree(chrome), killTree(fakeAi), killTree(vite)]);
+  await Promise.all(Object.values(PORTS).map((p) => waitPort(p, false, 8000)));
+  await new Promise((r) => logStream.end(r));
+}

@@ -1,0 +1,1380 @@
+{
+  "seed": "claude-r3-final-j05-7389478d20",
+  "sample": [
+    {
+      "book": "cet4-syllabus",
+      "word": "peanut",
+      "sampleHash": "0005d4e2c921a2be3db19f7cacc6baf7484ba541afe024d207028fe8e5f3b17d",
+      "base": {
+        "ipa": "ˈpiːnʌt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "花生，小人物，极小的数额"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "渺小的，微不足道的"
+          }
+        ],
+        "tags": [
+          "ky"
+        ],
+        "flags": 1,
+        "forms": [
+          "peanuts"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "underground pod of the peanut vine"
+          },
+          {
+            "pos": "n.",
+            "meaning": "widely cultivated American plant cultivated in tropical and warm regions; showy yellow flowers on stalks that bend over to the soil so that seed pods ripen underground"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "rug",
+      "sampleHash": "001543709af26f0f6f3a33a4dec87e63901f9972631fe2d30dd508fe202e1de3",
+      "base": {
+        "ipa": "rʌɡ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "小块地毯，揭露某人"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 2,
+        "forms": [
+          "rugs"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "floor covering consisting of a piece of thick heavy fabric (usually with nap or pile)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "scent",
+      "sampleHash": "00291918b66e77a5f1340a6f6a2c52947ad0bc7790cd52095dc56e005e1fd1c9",
+      "base": {
+        "ipa": "sent",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "气味，香味，香水，踪迹，痕迹，线索，嗅觉"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "闻出，嗅，发觉，使充满气味"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "嗅猎，发出气味"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "scents",
+          "scented",
+          "scenting"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an odor left in passing by which a person or animal can be traced"
+          },
+          {
+            "pos": "v.",
+            "meaning": "catch the scent of; get wind of"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "percent",
+      "sampleHash": "0034eb9f875f95f4ecbbd3280d99487d31c987e9341e2ef33091f5eab422f2db",
+      "base": {
+        "ipa": "pəˈsent",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "百分比，百分数，部分"
+          },
+          {
+            "pos": "",
+            "meaning": "[机] 百分率"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 5,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a proportion in relation to a whole (which is usually the amount per hundred)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "scrutiny",
+      "sampleHash": "00122d180d3803552abdf2050984d3a8632b58920e9e8dd2865fd354673d091d",
+      "base": {
+        "ipa": "ˈskruːtɪni",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "细看，仔细检查，监视，选票检查"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 复查，评核，仔细检查"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "scrutinies"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a prolonged intense look"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "numerical",
+      "sampleHash": "0015379dfeacf15ce552bc62033d99d0663342aaebc31b5bf90d7bf36031032a",
+      "base": {
+        "ipa": "njuːˈmerɪkl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "数字的，数值的，以数字表示的，擅长于计数的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 数字的，用数字表示的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "relating to or having ability to think in or work with numbers"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "chamber",
+      "sampleHash": "0016404a94fbea2da16c90e92eea8faee7e0fd9d32025957de0292ffe0c778e0",
+      "base": {
+        "ipa": "ˈtʃeɪmbə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "室，房间，枪膛"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "装(弹药)，把...关在室内"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "室内的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "chambers",
+          "chambering",
+          "chambered"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a natural or artificial enclosed space"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an enclosed volume in the body"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "meadow",
+      "sampleHash": "0065ae39d401a42b2555756e9d57b9f9be173f4ce601780c4c2504eaa56b4041",
+      "base": {
+        "ipa": "ˈmedəʊ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "草地，牧场"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "meadows"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a field where grass or alfalfa are grown to be made into hay"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "loom",
+      "sampleHash": "00013bd68a179f7134d828e047cf4c73f499802351852feae454ef18bff3cf54",
+      "base": {
+        "ipa": "luːm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "织布机，若隐若现的景象"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "朦胧地出现，隐约可见，可怕地出现"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "loomed",
+          "looms",
+          "looming"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a textile machine for weaving yarn into a textile"
+          },
+          {
+            "pos": "v.",
+            "meaning": "come into view indistinctly, often threateningly"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "soon",
+      "sampleHash": "0004bf5d96127e0cb928867f6761cf7cecc078532ea54e796d2d0c8e912927ec",
+      "base": {
+        "ipa": "suːn",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "不久，早，快，宁可"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk"
+        ],
+        "flags": 13,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in the near future"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "differentiate",
+      "sampleHash": "0007b8bac0586bb95f4eddd156b0ca03a2c8295fe4012a2bcac2222d940fd687",
+      "base": {
+        "ipa": "ˌdɪfəˈrenʃieɪt",
+        "senses": [
+          {
+            "pos": "v.",
+            "meaning": "区别，区分"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "differentiated",
+          "differentiates",
+          "differentiating"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "calculate a derivative; take the derivative"
+          },
+          {
+            "pos": "v.",
+            "meaning": "become different during development"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "empty",
+      "sampleHash": "001adaea2991262c4ebed012c9eccf44e5cc6c0f8f670618dce990acf4620c99",
+      "base": {
+        "ipa": "ˈempti",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "空的，空虚的，空腹的，空洞的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "空的东西，空车"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "倒空，使变空，使排出"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "流空"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 空"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "emptied",
+          "emptying",
+          "empties",
+          "emptier",
+          "emptiest"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a container that has been emptied"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make void or empty of contents"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "curiosity",
+      "sampleHash": "01e741a25860b67c28e17294c7c7ecb49d85170ad2adebe14ffb2c8ca5be5786",
+      "base": {
+        "ipa": "ˌkjuərɪˈɒsɪti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "好奇心，新奇的事物，珍品"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "curiosities"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a state in which you want to learn more about something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "curiosity",
+        "derivations": [
+          {
+            "word": "curious",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "好奇的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "stroke",
+      "sampleHash": "01f8d9a6996f7c61018cb651f35af1315c74395f7c3ebde657756f8aa929bc08",
+      "base": {
+        "ipa": "strəʊk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "中风；一击，一笔；划水；抚摸"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "轻抚，抚摸"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 笔划"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "strokes",
+          "stroked",
+          "stroking"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(sports) the act of swinging or striking at a ball with a club or racket or bat or cue or hand"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a sudden loss of consciousness resulting when the rupture or occlusion of a blood vessel leads to oxygen lack in the brain"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "chop",
+      "sampleHash": "02bded0a6418eb18618c78b4b2b982f42a49aa06fd64be2ee36b1dd8c5571ee5",
+      "base": {
+        "ipa": "tʃɒp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "肋条肉，排骨，砍，戳记，商标"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "剁碎，砍，切击，割断"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "砍，突然转向"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "chopped",
+          "chops",
+          "chopping"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the irregular motion of waves (usually caused by wind blowing in a direction opposite to the tide)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a small cut of meat including part of a rib"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "infection",
+      "sampleHash": "032fc852b7cd858cd8515116d5b274a91d5c62b598f19c5661413d1da3057e23",
+      "base": {
+        "ipa": "ɪnˈfekʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "传染，影响，传染病"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 传染，感染"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [
+          "infections"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the pathological state resulting from the invasion of the body by pathogenic microorganisms"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(phonetics) the alteration of a speech sound under the influence of a neighboring sound"
+          }
+        ]
+      },
+      "ext": {
+        "word": "infection",
+        "derivations": [
+          {
+            "word": "infect",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "传染"
+          },
+          {
+            "word": "infectious",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "有传染性的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "obedience",
+      "sampleHash": "00054b5f2db52abc8c24266522a9cb7658d061d3b47c8544e4ee41df21a0a6cc",
+      "base": {
+        "ipa": "əˈbiːdjəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "服从，顺从，忠实"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 服从，顺从，遵从"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [
+          "obediences"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of obeying; dutiful or submissive behavior with respect to another person"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the trait of being willing to obey"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "apart",
+      "sampleHash": "000aaa9263c4c784882aa9469d4bda9dacbaa32f51e5b60a124387d57cfc2e03",
+      "base": {
+        "ipa": "əˈpɑːt",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "成零碎，成距离，分别地，分离着"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "分离的"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "remote and separate physically or socially"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "having characteristics not shared by others"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "christmas",
+      "sampleHash": "001d4ad708b8a436a264f370c812b1fb528121df024fb3dbe08b9b425c62136c",
+      "base": {
+        "ipa": "ˈkrɪsməs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "圣诞节"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "ky"
+        ],
+        "flags": 4,
+        "forms": [
+          "christmases"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "period extending from Dec. 24 to Jan. 6"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a Christian holiday celebrating the birth of Christ; a quarter day in England, Wales, and Ireland"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "precise",
+      "sampleHash": "00240ead2c473cb076c91ce319431a698e68ea31c6fd3f9a956c33310eaf73da",
+      "base": {
+        "ipa": "prɪˈsaɪs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "精确的，严谨的，明确的"
+          },
+          {
+            "pos": "",
+            "meaning": "[机] 精密的，正确的"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "sharply exact or accurate or delimited"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "integral",
+      "sampleHash": "0038a43f7854191d6015acdb8d2ec5a774c0ffc366a1714d44e59f3eaf5d4024",
+      "base": {
+        "ipa": "ˈɪntɪɡrəl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "整体，积分，整数"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "固有的，整体的，整数的，积分的"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 积分"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "integrals"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the result of a mathematical integration; F(x) is the integral of f(x) if dF/dx = f(x)"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "constituting the undiminished entirety; lacking nothing essential especially not damaged"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "status",
+      "sampleHash": "00cdbf23f22ce74a69daa83086546b89bab85242a74e0fa83e5ce5bba405f3d1",
+      "base": {
+        "ipa": "ˈsteɪtəs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "状态，情形，地位，要人身份"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 状态"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 12,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the relative position or standing of things or especially persons in a society"
+          }
+        ]
+      },
+      "ext": {
+        "word": "status",
+        "confusables": [
+          {
+            "word": "statue",
+            "diff": "“雕像，塑像”"
+          },
+          {
+            "word": "statute",
+            "diff": "“法令，法规，成文法”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "minimum",
+      "sampleHash": "012290845e0a8db81dcd95e992c62f1e624900a851aec33dfa72872c03e50da2",
+      "base": {
+        "ipa": "ˈmɪnɪməm",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "最小的，最低的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "最小值"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 11,
+        "forms": [
+          "minima"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the smallest possible quantity"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the point on a curve where the tangent changes from negative on the left to positive on the right"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "implicate",
+      "sampleHash": "018c1f7dfc49206307f37b580a39a5b72b77d48fc2b060b1107628b1662fdf13",
+      "base": {
+        "ipa": "ˈɪmplɪkeɪt",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "涉及，含意，暗示，牵连"
+          },
+          {
+            "pos": "n.",
+            "meaning": "包含的东西"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "implicated",
+          "implicating",
+          "implicates"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "bring into intimate and incriminating connection"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "sponge",
+      "sampleHash": "000baadb69d68cd1fc7c76f061bb676322b4289a3537e50b471f4f702aeeaee1",
+      "base": {
+        "ipa": "spʌndʒ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "海绵，海绵状的东西"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用海绵擦拭，吸收掉，抹掉"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "采集海绵，海绵般吸收"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "sponges",
+          "sponged",
+          "sponging"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a porous mass of interlacing fibers that forms the internal skeleton of various marine animals and usable to absorb water or any porous rubber or cellulose product similarly used"
+          },
+          {
+            "pos": "n.",
+            "meaning": "primitive multicellular marine animal whose porous body is supported by a fibrous skeletal framework; usually occurs in sessile colonies"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "millennium",
+      "sampleHash": "00311198426e9d3fd0ad9673fdcfa8516cc4747a5197b13e0325d7c072f9c237",
+      "base": {
+        "ipa": "mɪˈleniəm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "千禧年，一千年"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "millenniums"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a span of 1000 years"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(New Testament) in Revelations it is foretold that those faithful to Jesus will reign with Jesus over the earth for a thousand years; the meaning of these words have been much debated; some denominations (e.g. Jehovah's Witnesses) expect it to be a thousand years of justice and peace and happiness"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "illusion",
+      "sampleHash": "00333de563948fe406130d3b100c2fbce77bb887677f5f1e6a8ff265163e885f",
+      "base": {
+        "ipa": "ɪˈljuːʒən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "幻影，错觉，幻想"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 错觉"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "illusions"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an erroneous mental representation"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something many people believe that is false"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "thrust",
+      "sampleHash": "0051923559d09228a39353805a23fc65bf4efc910905c5157ec91202a27f7456",
+      "base": {
+        "ipa": "θrʌst",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "插，戳，刺，猛推，口头攻击，推力"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "插入，猛推，刺，戳，强加，延伸"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "插，刺，戳，延伸，(用力)推"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "thrusting",
+          "thrusts"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "verbal criticism"
+          },
+          {
+            "pos": "v.",
+            "meaning": "push forcefully"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "routinely",
+      "sampleHash": "001ef8bdc56e56623fda090254885b5e89f48f6aba2dca8c14fed217aab17322",
+      "base": {
+        "ipa": "ruːˈtiːnli",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "日常，乏味，常规，例行"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "according to routine or established practice"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "utterly",
+      "sampleHash": "006cfa1515ef540ac02d00cd6a2b4e69c2226f2e29c1064c38993f9b2edb49da",
+      "base": {
+        "ipa": "ˈʌtəli",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "完全地，全然，绝对"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "completely and without qualification; used informally as intensifiers"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "combination",
+      "sampleHash": "00724e783b8e3e9ef97d51d1a0701aa5c2e3dd8f4684cbd1c307fdf899d96361",
+      "base": {
+        "ipa": "ˌkɒmbɪˈneɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "组合，合并，联合"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 组合图"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 11,
+        "forms": [
+          "combinations"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a collection of things that have been combined; an assemblage of separate parts or qualities"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a coordinated sequence of chess moves"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "immense",
+      "sampleHash": "007407638150869398d871dff8490ce73b62bd8e5cf4ef29466c0192cf4e54b5",
+      "base": {
+        "ipa": "ɪˈmens",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "极广大的，无边的，非常好的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "unusually great in size or amount or degree or especially extent or scope"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "toed",
+      "sampleHash": "00015c80933ec27265d22e4950c3afadd500522402980902a02bdfb20c6f1f40",
+      "base": {
+        "ipa": "təjd",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "有趾的，斜着钉进去的"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [
+          "toe"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having a toe or toes of a specified kind; often used in combination"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "mesozoic",
+      "sampleHash": "00061763cfcbe02a9921f1a417c45b1bd6e12d09bb7ffa52f97abc85462fb15d",
+      "base": {
+        "ipa": "ˌmesəʊˈzəʊɪk",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "中生代"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "中生代的"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "from 230 million to 63 million years ago"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "of or relating to or denoting the Mesozoic era"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "penalty",
+      "sampleHash": "000a70091f003300ede7c0454bbce3dd00a29a65c27882909a2447e8d3af9444",
+      "base": {
+        "ipa": "ˈpenəlti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "处罚，刑罚，罚款，罚球，报应，不利结果，妨碍"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 罚金(款)，违约金"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 3,
+        "forms": [
+          "penalties"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a payment required for not fulfilling a contract"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the disadvantage or painful consequences of an action or condition"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "beneath",
+      "sampleHash": "0012037ef8efb393bd95f5da7bbf3bd64fada1f251787b4edf4e08192e11e2ca",
+      "base": {
+        "ipa": "bɪˈniːθ",
+        "senses": [
+          {
+            "pos": "prep.",
+            "meaning": "在...下方"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky",
+          "toefl"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "in or to a place that is lower"
+          }
+        ]
+      },
+      "ext": null
+    }
+  ]
+}

@@ -1,0 +1,1332 @@
+{
+  "generatedAt": "2026-12-21T10:09:57.828Z",
+  "base": {
+    "entryCount": 58226,
+    "metaEntryCount": 58226,
+    "buildDate": "2026-12-21",
+    "shardBytes": 10974160,
+    "totalBudgetBytes": 10977689,
+    "budgetOk": true,
+    "maxShardBytes": 1225298,
+    "maxShardOk": true,
+    "hashMismatches": [],
+    "rankedRows": 58226,
+    "rankedBytes": 658255,
+    "rankedSha256": "f0b6766b52c20ffe232a8d050a4fc9408e4b480082f37fadc1237f4c63c183f1"
+  },
+  "ext": {
+    "version": "ext-625a6cfe2853",
+    "entryCount": 2144,
+    "metaEntryCount": 2144,
+    "buildDate": "2026-12-21",
+    "totalBytes": 746036,
+    "metaTotalBytes": 746036,
+    "maxShardBytes": 100922,
+    "hashMismatches": []
+  },
+  "a6": {
+    "totalDerivLinks": 2280,
+    "nonCuratedRelationsCount": 0,
+    "nonCuratedRelations": [],
+    "danglingTargetsCount": 0,
+    "danglingTargets": [],
+    "negativeResults": [
+      {
+        "pair": "career <-> care",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "display <-> play",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "floor <-> flo",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "tense <-> intense",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "record <-> cord",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "present <-> represent",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "discover <-> cover",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "income <-> come",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "mistake <-> take",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "return <-> turn",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "understand <-> stand",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      },
+      {
+        "pair": "career <-> careerism",
+        "aToB": false,
+        "bToA": false,
+        "clean": true
+      }
+    ],
+    "allNegativeClean": true,
+    "positiveResults": [
+      {
+        "pair": "care -> careful",
+        "present": true
+      },
+      {
+        "pair": "care -> careless",
+        "present": true
+      },
+      {
+        "pair": "produce -> product",
+        "present": true
+      },
+      {
+        "pair": "decide -> decision",
+        "present": true
+      },
+      {
+        "pair": "judge -> judgment",
+        "present": true
+      },
+      {
+        "pair": "intense -> intensity",
+        "present": true
+      },
+      {
+        "pair": "intense -> intensify",
+        "present": true
+      }
+    ],
+    "allPositivePresent": true
+  },
+  "q01": {
+    "hfCoverage": {
+      "total": 889,
+      "anyExt": 873,
+      "collocations": 865,
+      "examples": 866,
+      "secondarySenses": 11,
+      "confusables": 69,
+      "derivations": 189,
+      "pronunciations": 17,
+      "anomaly": 5,
+      "missingIpa": 1
+    },
+    "bookCoverage": {
+      "total": 10180,
+      "anyExt": 1992,
+      "collocations": 901,
+      "examples": 902,
+      "secondarySenses": 136,
+      "confusables": 365,
+      "derivations": 912,
+      "pronunciations": 104,
+      "anomaly": 9,
+      "missingIpa": 1
+    },
+    "hasRetainedVerified": false,
+    "cMetaHf": {
+      "reviewed": 325,
+      "pending": 564,
+      "conclusions": {
+        "本轮复核保留": 137,
+        "本轮修订并审校": 148,
+        "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）": 151,
+        "待逐词语义核实（结构通过，保留原词典）": 439,
+        "本轮修订（尚待语义复核）": 9,
+        "异常标记（保留词书主键并说明）": 5
+      }
+    },
+    "cMetaBooks": {
+      "reviewed": 412,
+      "pending": 9768,
+      "conclusions": {
+        "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）": 961,
+        "待逐词语义核实（结构通过，保留原词典）": 8734,
+        "本轮复核保留": 193,
+        "本轮修订并审校": 169,
+        "本轮修订（尚待语义复核）": 114,
+        "异常标记（保留词书主键并说明）": 9
+      }
+    },
+    "cMetaFull": {
+      "reviewed": 0,
+      "pending": 58226,
+      "conclusions": {
+        "全库仅做结构与回归统计，不申报逐词语义审校": 58226
+      }
+    }
+  },
+  "blindSampleMeta": {
+    "seed": "accept-r2-422e2ab9a0fd",
+    "total": 60,
+    "groups": {
+      "revised": 30,
+      "retained": 20,
+      "risk": 10
+    }
+  },
+  "j05SampleMeta": {
+    "seed": "accept-r2-j05-a028ad433c2c",
+    "total": 36,
+    "books": 9
+  },
+  "controlEntries": {
+    "judgment": {
+      "headword": "judgment",
+      "base": {
+        "ipa": "ˈdʒʌdʒmənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "判断，判断力；看法，评价；判决，裁决"
+          }
+        ],
+        "tags": [],
+        "flags": 3,
+        "forms": [
+          "judgments"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an opinion formed by judging something"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of judging or assessing a person or situation or event"
+          }
+        ]
+      },
+      "ext": {
+        "word": "judgment",
+        "collocations": [
+          {
+            "phrase": "exercise sound judgment",
+            "meaning": "作出明智判断",
+            "pos": "n."
+          },
+          {
+            "phrase": "pass judgment on",
+            "meaning": "对……下评判",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Good judgment comes from checking evidence carefully rather than rushing to agree.",
+            "zh": "明智的判断源自仔细核实证据，而非急于附和。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "judge",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "法官"
+          },
+          {
+            "word": "judgement",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "审判"
+          },
+          {
+            "word": "judicial",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "法庭的"
+          },
+          {
+            "word": "judicious",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "头脑精明的"
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：首义改为“判断，判断力”，移除误置的 [医] 领域标签，保留法律“判决，裁决”义；与 Good judgment / pass judgment on / exercise sound judgment 例句与搭配一致。",
+        "basis": "原 ECDICT 释义（裁判/宣告/判决书 + [医] 判断）、扩展搭配与原创例句逐项对照"
+      }
+    },
+    "enrich": {
+      "headword": "enrich",
+      "base": {
+        "ipa": "inˈritʃ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "丰富，充实；使富裕，使富足；使肥沃"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "enriched",
+          "enriching",
+          "enriches"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "make better or improve in quality"
+          },
+          {
+            "pos": "v.",
+            "meaning": "make wealthy or richer"
+          }
+        ]
+      },
+      "ext": {
+        "word": "enrich",
+        "collocations": [
+          {
+            "phrase": "enrich vocabulary / life",
+            "meaning": "丰富词汇量 / 充实生活",
+            "pos": "v."
+          },
+          {
+            "phrase": "culturally enriching experience",
+            "meaning": "丰富文化体验的经历",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Reading diverse essays can quietly enrich your active vocabulary for writing.",
+            "zh": "阅读不同题材的文章能在潜移默化中丰富你的写作活用词汇。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "rich",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "富裕的"
+          },
+          {
+            "word": "enrichment",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "丰富"
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：首义改为“丰富，充实”，保留“使富裕/使富足/使肥沃”；与 enrich vocabulary / life 搭配及例句一致。",
+        "basis": "原 ECDICT 仅列使富足/使肥沃，扩展例句为丰富词汇量"
+      }
+    },
+    "turnover": {
+      "headword": "turnover",
+      "base": {
+        "ipa": "ˈtəːnəuvə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "营业额，成交额；人员流动率，更替率；周转，流通；翻倒，翻转；半圆酥饼"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "可翻转的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "turnovers"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a dish made by folding a piece of pastry over a filling"
+          }
+        ]
+      },
+      "ext": {
+        "word": "turnover",
+        "collocations": [
+          {
+            "phrase": "annual turnover / staff turnover",
+            "meaning": "年营业额 / 员工流动率",
+            "pos": "n."
+          },
+          {
+            "phrase": "turnover rate / inventory turnover",
+            "meaning": "流动率 / 库存周转",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "The campus café doubled its daily turnover after adding evening study hours.",
+            "zh": "增设晚间学习时段后，校园咖啡馆的日营业额翻了一番。",
+            "source": "original",
+            "sensePos": "n."
+          },
+          {
+            "en": "High seasonal staff turnover forced the bookstore to simplify its training checklist.",
+            "zh": "季节性的员工高流动率迫使书店简化了培训清单。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": null
+    },
+    "address": {
+      "headword": "address",
+      "base": {
+        "ipa": "əˈdres",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "地址；演说"
+          },
+          {
+            "pos": "v.",
+            "meaning": "处理，应对；向……讲话；写地址"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 地址，寻址"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 12,
+        "forms": [
+          "addressed",
+          "addressing",
+          "addresses"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "(computer science) the code that identifies where a piece of information is stored"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the place where a person or organization can be found or communicated with"
+          }
+        ]
+      },
+      "ext": {
+        "word": "address",
+        "pronunciations": [
+          {
+            "pos": "n. / v. (英式)",
+            "ipa": "əˈdres",
+            "note": "英式名词与动词均常读 əˈdres"
+          },
+          {
+            "pos": "n. (美式)",
+            "ipa": "ˈædres",
+            "note": "美式作名词“地址”常重读首音节"
+          }
+        ],
+        "collocations": [
+          {
+            "phrase": "address a problem",
+            "meaning": "处理或着手解决问题",
+            "pos": "v."
+          },
+          {
+            "phrase": "deliver a keynote address",
+            "meaning": "发表主旨演讲",
+            "pos": "n."
+          },
+          {
+            "phrase": "email / postal address",
+            "meaning": "电子邮箱 / 通讯地址",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Campus officials pledged to address dining-hall overcrowding this semester.",
+            "zh": "校方承诺本学期着力解决食堂拥挤问题。",
+            "source": "original",
+            "sensePos": "v."
+          },
+          {
+            "en": "Please confirm your email address before submitting the scholarship form.",
+            "zh": "提交奖学金申请表前请核对你的电子邮箱地址。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ],
+        "secondarySenses": [
+          {
+            "pos": "v.",
+            "meaning": "解决，处理，应对；向……发表讲话",
+            "cue": "常与 issue / concern / problem / inequality 搭配，或接 audience（向听众致辞）",
+            "example": {
+              "en": "The university plans to address the housing shortage this semester.",
+              "zh": "学校计划本学期解决住房短缺问题。"
+            }
+          }
+        ]
+      },
+      "ledgerStatus": null
+    },
+    "approach": {
+      "headword": "approach",
+      "base": {
+        "ipa": "əˈprəutʃ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "方法，途径；接近"
+          },
+          {
+            "pos": "v.",
+            "meaning": "靠近；着手处理；与……接洽"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 12,
+        "forms": [
+          "approaches",
+          "approached",
+          "approaching"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "ideas or actions intended to deal with a problem or situation"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the act of drawing spatially closer to something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "approach",
+        "collocations": [
+          {
+            "phrase": "take a systematic approach",
+            "meaning": "采取系统的方法",
+            "pos": "n."
+          },
+          {
+            "phrase": "approach a deadline / problem",
+            "meaning": "临近截止日期 / 着手处理问题",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Taking a step-by-step approach makes complex physics problems far less intimidating.",
+            "zh": "采取循序渐进的方法会让复杂的物理题显得没那么吓人。",
+            "source": "original",
+            "sensePos": "n."
+          },
+          {
+            "en": "As final exams approach, quiet seats in the reading room fill up before eight.",
+            "zh": "随着期末临近，阅览室的安静座位八点前就被占满了。",
+            "source": "original",
+            "sensePos": "v."
+          }
+        ],
+        "secondarySenses": [
+          {
+            "pos": "v.",
+            "meaning": "着手处理，应对（问题或任务）",
+            "cue": "宾语为 problem / task / challenge / issue 时不再译为“走近”，而译为“处理，着手应对”",
+            "example": {
+              "en": "We need a new way to approach this complex problem.",
+              "zh": "我们需要一种新方法来着手处理这个复杂的问题。"
+            }
+          }
+        ]
+      },
+      "ledgerStatus": null
+    },
+    "career": {
+      "headword": "career",
+      "base": {
+        "ipa": "kəˈriə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "职业，生涯，事业"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "careers",
+          "careered",
+          "careering"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the particular occupation for which you are trained"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the general progression of your working or professional life"
+          }
+        ]
+      },
+      "ext": {
+        "word": "career",
+        "collocations": [
+          {
+            "phrase": "pursue a career in science",
+            "meaning": "从事科学事业",
+            "pos": "n."
+          },
+          {
+            "phrase": "career path / planning",
+            "meaning": "职业道路 / 职业规划",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Internships allow undergraduates to explore a potential career before graduation.",
+            "zh": "实习让本科生有机会在毕业前体验潜在的职业方向。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "保留并复核：n. 职业，生涯，事业；扩展例句与搭配一致；不再关联 care/careerism 等拼写误连派生。",
+        "basis": "对照扩展搭配与例句，核对派生词关系"
+      }
+    },
+    "display": {
+      "headword": "display",
+      "base": {
+        "ipa": "disˈplei",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "展示，陈列，显示"
+          },
+          {
+            "pos": "n.",
+            "meaning": "展示，陈列；显示器"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "displayed",
+          "displays",
+          "displaying"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "something intended to communicate a particular impression"
+          },
+          {
+            "pos": "n.",
+            "meaning": "something shown to the public"
+          }
+        ]
+      },
+      "ext": {
+        "word": "display",
+        "collocations": [
+          {
+            "phrase": "on display",
+            "meaning": "正在展出，公开展览",
+            "pos": "n."
+          },
+          {
+            "phrase": "display extraordinary courage",
+            "meaning": "展现出非凡的勇气",
+            "pos": "v."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Rare botanical sketches are on display at the university museum until Friday.",
+            "zh": "珍稀植物手稿正在校博物馆展出，展期至本周五。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "既有修订（接手工作树继承，不计本轮新增；语义复核状态单列）",
+        "reviewConclusion": "保留并复核：vt. 展示，陈列，显示；n. 展示，陈列；显示器；扩展搭配与例句一致；不再关联 play。",
+        "basis": "对照扩展搭配与例句，核对派生词关系"
+      }
+    },
+    "floor": {
+      "headword": "floor",
+      "base": {
+        "ipa": "flɒː",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "地板，楼层，底部，底价，地面，基底"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "铺地板，打倒"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 基底"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk"
+        ],
+        "flags": 12,
+        "forms": [
+          "floors",
+          "floored",
+          "flooring"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the inside lower horizontal surface (as of a room, hallway, tent, or other structure)"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a structure consisting of a room or set of rooms at a single position along a vertical scale"
+          }
+        ]
+      },
+      "ext": null,
+      "ledgerStatus": null
+    },
+    "tense": {
+      "headword": "tense",
+      "base": {
+        "ipa": "tens",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "紧张的，拉紧的"
+          },
+          {
+            "pos": "v.",
+            "meaning": "(使)紧张，(使)拉紧"
+          },
+          {
+            "pos": "n.",
+            "meaning": "时态"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "tensed",
+          "tensing",
+          "tenses"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a grammatical category of verbs used to express distinctions of time"
+          },
+          {
+            "pos": "v.",
+            "meaning": "increase the tension on"
+          }
+        ]
+      },
+      "ext": {
+        "word": "tense",
+        "confusables": [
+          {
+            "word": "sense",
+            "diff": "“感觉，意识；意义，道理”"
+          }
+        ]
+      },
+      "ledgerStatus": null
+    },
+    "wil": {
+      "headword": "wil",
+      "base": {
+        "ipa": "",
+        "senses": [
+          {
+            "pos": "abbr.",
+            "meaning": "减轻颈部伤害（Whiplash Injury Lessening）"
+          }
+        ],
+        "tags": [],
+        "flags": 0,
+        "forms": [
+          "wils"
+        ],
+        "enSenses": []
+      },
+      "ext": {
+        "word": "wil",
+        "anomaly": {
+          "kind": "fragment",
+          "note": "六级高频词表源数据中 “wil” 的真题例句实为 “…less willing to pay…”，系上游词形切分将 willing 误截断为 wil；词典中 wil 原指汽车防甩鞭伤安全装置缩写。不删除词书主键以保护学习记录，也不编造音标。",
+          "suggestedHeadword": "willing"
+        }
+      },
+      "ledgerStatus": {
+        "status": "pending",
+        "conclusion": "异常标记（保留词书主键并说明）",
+        "reviewConclusion": "",
+        "basis": ""
+      }
+    },
+    "reservior": {
+      "headword": "reservior",
+      "base": {
+        "ipa": "",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "水库，蓄水池，贮藏处（常见误拼，标准拼写为 reservoir）"
+          }
+        ],
+        "tags": [
+          "cet4"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": []
+      },
+      "ext": {
+        "word": "reservior",
+        "confusables": [
+          {
+            "word": "reservoir",
+            "diff": "“水库，蓄水池；储备”（标准拼写）"
+          }
+        ],
+        "anomaly": {
+          "kind": "misspelling",
+          "note": "reservior 是 reservoir（水库，贮藏处）的常见拼写错误；保留该词条以便拼写容错查词，不编造音标，请以标准拼写 reservoir 为准。",
+          "suggestedHeadword": "reservoir"
+        }
+      },
+      "ledgerStatus": null
+    },
+    "longer": {
+      "headword": "longer",
+      "base": {
+        "ipa": "ˈlɒŋɡə(r)",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "更长的；更久的（long 的比较级）"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "更久地；更长时间地"
+          }
+        ],
+        "tags": [],
+        "flags": 0,
+        "forms": [
+          "long"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person with a strong desire for something"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "for more time"
+          }
+        ]
+      },
+      "ext": {
+        "word": "longer",
+        "collocations": [
+          {
+            "phrase": "no longer available",
+            "meaning": "不再提供 / 已过期",
+            "pos": "adv."
+          },
+          {
+            "phrase": "longer life expectancy",
+            "meaning": "更长的预期寿命",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Once definitions are clean and clear, lookups no longer pull you out of reading.",
+            "zh": "一旦释义准确清晰，查词就不再会把你从阅读心流里拉走。",
+            "source": "original",
+            "sensePos": "adv."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：补全“更长的；更久的”形容词义，音标由异常拼接的“ˈlɔŋɡə ˈlɔːŋ-”改为标准比较级读音；扩展 no longer 例句正确。",
+        "basis": "2026-12-21 盲抽复核：原 ECDICT 音标含悬空连字符，且仅列 adv. 比较久"
+      }
+    },
+    "cafe": {
+      "headword": "cafe",
+      "base": {
+        "ipa": "ˈkæfeɪ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "咖啡馆，小餐馆"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "cafes"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a small restaurant where drinks and snacks are sold"
+          }
+        ]
+      },
+      "ext": {
+        "word": "cafe",
+        "collocations": [
+          {
+            "phrase": "sidewalk cafe",
+            "meaning": "露天咖啡馆",
+            "pos": "n."
+          },
+          {
+            "phrase": "grab coffee at a nearby cafe",
+            "meaning": "在附近咖啡店买杯咖啡",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "We met at a quiet corner cafe near the university gate to practice spoken English.",
+            "zh": "我们在校门附近一家安静的街角咖啡馆碰面练习英语口语。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：释义改为“咖啡馆，小餐馆”，音标更正为 ˈkæfeɪ（原重音误置末音节）；与 corner cafe 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原音标 kɑːˈfei 重音与元音有误"
+      }
+    },
+    "celebrity": {
+      "headword": "celebrity",
+      "base": {
+        "ipa": "səˈlebrəti",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "名人，名流；名声，名气"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "celebrities"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a widely known person"
+          }
+        ]
+      },
+      "ext": {
+        "word": "celebrity",
+        "collocations": [
+          {
+            "phrase": "celebrity endorsement",
+            "meaning": "名人代言",
+            "pos": "n."
+          },
+          {
+            "phrase": "internet celebrity",
+            "meaning": "网红",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Young buyers increasingly check product reviews rather than relying on celebrity ads.",
+            "zh": "年轻消费者越来越看重真实评测，而不轻信名人代言广告。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：首义改为“名人，名流；名声，名气”，音标更正为 səˈlebrəti（原缺弱读元音）；与 celebrity ads/endorsement 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原音标 siˈlebrti 缺音节且首义偏抽象名声"
+      }
+    },
+    "oven": {
+      "headword": "oven",
+      "base": {
+        "ipa": "ˈʌvən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "烤箱，炉灶"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 烘箱"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [
+          "ovens"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "kitchen appliance used for baking or roasting"
+          }
+        ]
+      },
+      "ext": {
+        "word": "oven",
+        "collocations": [
+          {
+            "phrase": "microwave / baking oven",
+            "meaning": "微波炉 / 烤箱",
+            "pos": "n."
+          },
+          {
+            "phrase": "preheat the oven",
+            "meaning": "预热烤箱",
+            "pos": "n."
+          }
+        ],
+        "examples": [
+          {
+            "en": "The scent of bread baking in the dorm kitchen oven filled the hallway.",
+            "zh": "宿舍公用厨房烤箱里飘出的面包香气弥漫了整条走廊。",
+            "source": "original",
+            "sensePos": "n."
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：改为“烤箱，炉灶”并保留 [化] 烘箱，删除错误/生僻的“子宫”义；与 kitchen oven 例句一致。",
+        "basis": "2026-12-21 盲抽复核：原释义混入与烤箱无关的“子宫”"
+      }
+    },
+    "invalid": {
+      "headword": "invalid",
+      "base": {
+        "ipa": "ɪnˈvælɪd",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "无效的，作废的；站不住脚的，不合逻辑的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "病人，病弱者，伤残者"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "invalids",
+          "invaliding",
+          "invalided"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone who is incapacitated by a chronic illness or injury"
+          },
+          {
+            "pos": "v.",
+            "meaning": "force to retire, remove from active duty, as of firemen"
+          }
+        ]
+      },
+      "ext": {
+        "word": "invalid",
+        "pronunciations": [
+          {
+            "pos": "adj.",
+            "ipa": "ɪnˈvælɪd",
+            "note": "形容词“无效的，作废的”重音在第二音节"
+          },
+          {
+            "pos": "n. / adj.",
+            "ipa": "ˈɪnvəlɪd",
+            "note": "名词“病弱者，伤残人”重音在首音节"
+          }
+        ],
+        "collocations": [
+          {
+            "phrase": "invalid password / argument",
+            "meaning": "无效密码 / 站不住脚的论点",
+            "pos": "adj."
+          },
+          {
+            "phrase": "declare the contract invalid",
+            "meaning": "宣布合同无效",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "Double-check date formatting before uploading so the system won’t flag an invalid entry.",
+            "zh": "上传前仔细核对日期格式，以免系统判定为无效条目。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "valid",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "有效的"
+          },
+          {
+            "word": "validity",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "有效性"
+          },
+          {
+            "word": "invalidate",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "使无效"
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：首义改为形容词“无效的，作废的；站不住脚的”，保留名词“病人，病弱者”；主音标改为形容词读音，扩展保留名词异读。",
+        "basis": "原 ECDICT 将名词“病人”置前且单音标与形容词义不符；扩展 pronunciation/例句按形容词“无效的”使用"
+      }
+    },
+    "odd": {
+      "headword": "odd",
+      "base": {
+        "ipa": "ɒd",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "奇怪的，古怪的；奇数的；零散的，剩余的；临时的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "奇特的事物，怪人"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 奇数，奇校验"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "not divisible by two"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not easily explained"
+          }
+        ]
+      },
+      "ext": {
+        "word": "odd",
+        "collocations": [
+          {
+            "phrase": "it seems odd that...",
+            "meaning": "……似乎很奇怪",
+            "pos": "adj."
+          },
+          {
+            "phrase": "odd jobs / odd numbers",
+            "meaning": "零工 / 奇数",
+            "pos": "adj."
+          }
+        ],
+        "examples": [
+          {
+            "en": "It seemed odd that the reading room stayed empty during the busiest exam week.",
+            "zh": "最忙碌的考试周里阅览室竟然空无一人，这看起来很奇怪。",
+            "source": "original",
+            "sensePos": "adj."
+          }
+        ],
+        "derivations": [
+          {
+            "word": "oddly",
+            "pos": "adv.",
+            "relation": "同根派生（adv.）",
+            "meaning": "奇怪地"
+          },
+          {
+            "word": "oddity",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "奇异"
+          },
+          {
+            "word": "odds",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "可能性"
+          }
+        ]
+      },
+      "ledgerStatus": {
+        "status": "reviewed",
+        "conclusion": "本轮修订并审校",
+        "reviewConclusion": "修订：常用义“奇怪的，古怪的”前置，保留奇数/零散等义；移除“against all odds”误作本词条例句，改为含 odd 的形容词例句。",
+        "basis": "原 ECDICT 首义为奇数且扩展例句实际使用名词 odds"
+      }
+    }
+  }
+}

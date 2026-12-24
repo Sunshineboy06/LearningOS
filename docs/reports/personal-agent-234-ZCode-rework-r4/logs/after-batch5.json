@@ -1,0 +1,662 @@
+{
+  "hacker": {
+    "key": "hacker",
+    "ipa": "ˈhækə",
+    "senses": [
+      [
+        "n.",
+        "黑客；计算机技术高手"
+      ]
+    ],
+    "tags": [],
+    "flags": 0,
+    "forms": [
+      "hackers"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a person who uses computers to gain unauthorized access to data; an expert computer programmer"
+      ]
+    ],
+    "ext": {
+      "word": "hacker",
+      "collocations": [
+        {
+          "phrase": "ethical / malicious hacker",
+          "meaning": "白帽黑客 / 恶意黑客",
+          "pos": "n."
+        },
+        {
+          "phrase": "guard against hackers",
+          "meaning": "防范黑客攻击",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Strong passphrases protect student portals far better than simple birthdates against hackers.",
+          "zh": "高强度密码短语比简单生日日期更能有效防范黑客入侵学生门户。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  },
+  "joint": {
+    "key": "joint",
+    "ipa": "dʒɔɪnt",
+    "senses": [
+      [
+        "n.",
+        "连接处，接合，关节"
+      ],
+      [
+        "adj.",
+        "共同的，联合的，连接的，合办的"
+      ],
+      [
+        "v.",
+        "连接，接合，使有接头"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky"
+    ],
+    "flags": 12,
+    "forms": [
+      "joints",
+      "jointed",
+      "jointing"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a point where two parts are joined, especially a place where bones meet; a place of low-cost food and entertainment"
+      ],
+      [
+        "adj.",
+        "shared, held, or done by two or more people or things together"
+      ]
+    ],
+    "ext": {
+      "word": "joint",
+      "collocations": [
+        {
+          "phrase": "joint effort / venture",
+          "meaning": "共同努力 / 合资企业",
+          "pos": "adj."
+        },
+        {
+          "phrase": "knee joint",
+          "meaning": "膝关节",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "A joint engineering and design team built the low-glare reading lamp.",
+          "zh": "工程与设计联合团队共同打造了这款低眩光护眼台灯。",
+          "source": "original",
+          "sensePos": "adj."
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "key": "invalid",
+    "ipa": "ɪnˈvælɪd",
+    "senses": [
+      [
+        "adj.",
+        "无效的，作废的；站不住脚的，不合逻辑的"
+      ],
+      [
+        "n.",
+        "病人，病弱者，伤残者"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "flags": 1,
+    "forms": [
+      "invalids",
+      "invaliding",
+      "invalided"
+    ],
+    "enSenses": [
+      [
+        "adj.",
+        "not valid or legally acceptable; not able to be used or accepted"
+      ],
+      [
+        "n.",
+        "a person made weak or disabled by illness or injury"
+      ]
+    ],
+    "ext": {
+      "word": "invalid",
+      "pronunciations": [
+        {
+          "pos": "adj.",
+          "ipa": "ɪnˈvælɪd",
+          "note": "形容词“无效的，作废的”重音在第二音节"
+        },
+        {
+          "pos": "n. / adj.",
+          "ipa": "ˈɪnvəlɪd",
+          "note": "名词“病弱者，伤残人”重音在首音节"
+        }
+      ],
+      "collocations": [
+        {
+          "phrase": "invalid password / argument",
+          "meaning": "无效密码 / 站不住脚的论点",
+          "pos": "adj."
+        },
+        {
+          "phrase": "declare the contract invalid",
+          "meaning": "宣布合同无效",
+          "pos": "adj."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Double-check date formatting before uploading so the system won’t flag an invalid entry.",
+          "zh": "上传前仔细核对日期格式，以免系统判定为无效条目。",
+          "source": "original",
+          "sensePos": "adj."
+        }
+      ],
+      "derivations": [
+        {
+          "word": "valid",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "有效的"
+        },
+        {
+          "word": "validity",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "有效性"
+        },
+        {
+          "word": "invalidate",
+          "pos": "vt.",
+          "relation": "同根派生（vt.）",
+          "meaning": "使无效"
+        }
+      ]
+    }
+  },
+  "peter": {
+    "key": "peter",
+    "ipa": "ˈpiːtə",
+    "senses": [
+      [
+        "vi.",
+        "逐渐消失，逐渐减少；耗尽（常与 out 连用）"
+      ],
+      [
+        "n.",
+        "彼得（男子名）"
+      ]
+    ],
+    "tags": [],
+    "flags": 1,
+    "forms": [
+      "peters",
+      "petered"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "diminish or fade gradually until it stops (often peter out)"
+      ],
+      [
+        "n.",
+        "a male given name; a leading disciple of Jesus in the New Testament"
+      ]
+    ],
+    "ext": null
+  },
+  "fil": {
+    "key": "fil",
+    "ipa": "fil",
+    "senses": [
+      [
+        "n.",
+        "费尔（伊拉克辅币，1/1000 第纳尔）"
+      ]
+    ],
+    "tags": [],
+    "flags": 0,
+    "forms": [
+      "fils"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "a monetary unit of Iraq, equal to one thousandth of a dinar"
+      ]
+    ],
+    "ext": null
+  },
+  "heal": {
+    "key": "heal",
+    "ipa": "hiːl",
+    "senses": [
+      [
+        "vt.",
+        "治愈，使复原；使和解，调停"
+      ],
+      [
+        "vi.",
+        "痊愈，愈合"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "flags": 11,
+    "forms": [
+      "healed",
+      "healing",
+      "heals"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "become healthy or whole again; cure or restore to health"
+      ],
+      [
+        "v.",
+        "settle or repair a dispute or relationship"
+      ]
+    ],
+    "ext": {
+      "word": "heal",
+      "collocations": [
+        {
+          "phrase": "heal wounds / divisions",
+          "meaning": "治愈伤口 / 弥合分歧",
+          "pos": "v."
+        },
+        {
+          "phrase": "time heals all",
+          "meaning": "时间能抚平一切",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Honest conversation can heal misunderstandings that silence only deepens.",
+          "zh": "坦诚沟通能化解那些在沉默中不断加深的误解。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "contaminate": {
+    "key": "contaminate",
+    "ipa": "kənˈtæmɪneɪt",
+    "senses": [
+      [
+        "vt.",
+        "弄污，弄脏；污染，毒害；使受放射性污染"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "flags": 2,
+    "forms": [
+      "contaminated",
+      "contaminating",
+      "contaminates"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "make impure or harmful by adding a polluting or poisonous substance"
+      ],
+      [
+        "v.",
+        "make radioactive by adding radioactive material"
+      ]
+    ],
+    "ext": {
+      "word": "contaminate",
+      "collocations": [
+        {
+          "phrase": "contaminate drinking water",
+          "meaning": "污染饮用水",
+          "pos": "v."
+        },
+        {
+          "phrase": "soil contaminated by chemicals",
+          "meaning": "被化学品污染的土壤",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Improper chemical runoff can contaminate downstream groundwater for years.",
+          "zh": "不当的化学品排放会污染下游地下水长达数年。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "provided": {
+    "key": "provided",
+    "ipa": "prəˈvaɪdɪd",
+    "senses": [
+      [
+        "conj.",
+        "倘若，以……为条件；只要"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "ielts"
+    ],
+    "flags": 10,
+    "forms": [
+      "provide"
+    ],
+    "enSenses": [
+      [
+        "conj.",
+        "on the condition or understanding that; if; as long as"
+      ]
+    ],
+    "ext": null
+  },
+  "apt": {
+    "key": "apt",
+    "ipa": "æpt",
+    "senses": [
+      [
+        "adj.",
+        "有……倾向的，易于……的；恰当的，合适的；聪明的，机灵的"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "flags": 2,
+    "forms": [
+      "apts",
+      "apter",
+      "aptest"
+    ],
+    "enSenses": [
+      [
+        "adj.",
+        "naturally disposed or likely to do something (apt to); suitable or appropriate"
+      ],
+      [
+        "adj.",
+        "quick to learn or understand; clever"
+      ]
+    ],
+    "ext": null
+  },
+  "awesome": {
+    "key": "awesome",
+    "ipa": "ˈɔːsəm",
+    "senses": [
+      [
+        "adj.",
+        "引起敬畏的，令人惊叹的；极好的，了不起的（口语）"
+      ]
+    ],
+    "tags": [
+      "gk"
+    ],
+    "flags": 1,
+    "forms": [],
+    "enSenses": [
+      [
+        "adj.",
+        "inspiring awe or admiration; excellent or very impressive"
+      ]
+    ],
+    "ext": null
+  },
+  "adjacent": {
+    "key": "adjacent",
+    "ipa": "əˈdʒeɪsənt",
+    "senses": [
+      [
+        "adj.",
+        "毗连的，邻近的，连接的"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "flags": 1,
+    "forms": [],
+    "enSenses": [
+      [
+        "adj.",
+        "next to or adjoining something else; having a common boundary"
+      ],
+      [
+        "adj.",
+        "neighboring in space or position; close or nearby"
+      ]
+    ],
+    "ext": null
+  },
+  "flirt": {
+    "key": "flirt",
+    "ipa": "flɜːt",
+    "senses": [
+      [
+        "v.",
+        "调情，打情骂俏；轻率对待，玩弄；摆动"
+      ],
+      [
+        "n.",
+        "卖弄风骚的人；调情者"
+      ]
+    ],
+    "tags": [
+      "ielts",
+      "gre"
+    ],
+    "flags": 1,
+    "forms": [
+      "flirting",
+      "flirted",
+      "flirts"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "behave in a playful or romantic way with someone; consider or treat something casually (flirt with)"
+      ],
+      [
+        "n.",
+        "a person who flirts; an act of flirting"
+      ]
+    ],
+    "ext": null
+  },
+  "pity": {
+    "key": "pity",
+    "ipa": "ˈpɪti",
+    "senses": [
+      [
+        "n.",
+        "遗憾，同情，怜悯，憾事，可惜"
+      ],
+      [
+        "vt.",
+        "同情，怜悯"
+      ],
+      [
+        "vi.",
+        "觉得可怜，有同情心"
+      ]
+    ],
+    "tags": [
+      "zk",
+      "gk"
+    ],
+    "flags": 10,
+    "forms": [
+      "pitied",
+      "pitying",
+      "pities"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "sympathy and sorrow for someone else's suffering; an unfortunate event or situation"
+      ],
+      [
+        "v.",
+        "feel sorrow or sympathy for"
+      ]
+    ],
+    "ext": null
+  },
+  "frustrate": {
+    "key": "frustrate",
+    "ipa": "ˈfrʌstreɪt",
+    "senses": [
+      [
+        "vt.",
+        "挫败，阻止，使受挫；使沮丧，使灰心"
+      ]
+    ],
+    "tags": [
+      "cet4",
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts",
+      "gre"
+    ],
+    "flags": 3,
+    "forms": [
+      "frustrated",
+      "frustrates",
+      "frustrating"
+    ],
+    "enSenses": [
+      [
+        "v.",
+        "hinder or prevent (the efforts, plans, or desires) of"
+      ],
+      [
+        "v.",
+        "cause someone to feel disappointed or discouraged"
+      ]
+    ],
+    "ext": {
+      "word": "frustrate",
+      "collocations": [
+        {
+          "phrase": "feel frustrated by delays",
+          "meaning": "因延误感到沮丧",
+          "pos": "v."
+        },
+        {
+          "phrase": "frustrate someone’s plans",
+          "meaning": "挫败某人的计划",
+          "pos": "v."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Broken links and missing audio files can quickly frustrate eager self-learners.",
+          "zh": "失效链接和缺失音频很容易让充满热情的自学者感到挫败。",
+          "source": "original",
+          "sensePos": "v."
+        }
+      ]
+    }
+  },
+  "heritage": {
+    "key": "heritage",
+    "ipa": "ˈherɪtɪdʒ",
+    "senses": [
+      [
+        "n.",
+        "遗产，祖先遗留物，继承物；传统"
+      ]
+    ],
+    "tags": [
+      "cet6",
+      "ky",
+      "toefl",
+      "ielts"
+    ],
+    "flags": 2,
+    "forms": [
+      "heritages"
+    ],
+    "enSenses": [
+      [
+        "n.",
+        "property, traditions, or culture handed down from previous generations"
+      ]
+    ],
+    "ext": {
+      "word": "heritage",
+      "collocations": [
+        {
+          "phrase": "cultural / world heritage",
+          "meaning": "文化遗产 / 世界遗产",
+          "pos": "n."
+        },
+        {
+          "phrase": "preserve intangible heritage",
+          "meaning": "保护非物质文化遗产",
+          "pos": "n."
+        }
+      ],
+      "examples": [
+        {
+          "en": "Stone-bridge artisans pass practical heritage skills down to young apprentices.",
+          "zh": "石桥工匠将实用的非遗技艺代代传授给年轻学徒。",
+          "source": "original",
+          "sensePos": "n."
+        }
+      ]
+    }
+  }
+}

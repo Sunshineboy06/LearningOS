@@ -1,0 +1,90 @@
+{
+  "summary": {
+    "datasetVersion": "p01-v1",
+    "mode": "real",
+    "sampleCount": 2,
+    "passedCount": 2,
+    "completionRate": 1,
+    "firstOutputMsMedian": 3,
+    "firstOutputMsP95": 13,
+    "totalMsMedian": 6,
+    "totalMsP95": 356,
+    "totalModelCalls": 2,
+    "totalToolCalls": 0,
+    "usageKnownCount": 2,
+    "usage": {
+      "known": true,
+      "promptTokens": 30,
+      "completionTokens": 10,
+      "totalTokens": 40
+    },
+    "byCategory": {
+      "lesson": {
+        "total": 0,
+        "passed": 0
+      },
+      "exam": {
+        "total": 0,
+        "passed": 0
+      },
+      "cross_course": {
+        "total": 0,
+        "passed": 0
+      },
+      "english": {
+        "total": 2,
+        "passed": 2
+      },
+      "plan": {
+        "total": 0,
+        "passed": 0
+      },
+      "web": {
+        "total": 0,
+        "passed": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "P01-EN1",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 13,
+        "totalMs": 356,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 15,
+          "completionTokens": 5,
+          "totalTokens": 20
+        }
+      }
+    },
+    {
+      "id": "P01-EN2",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 3,
+        "totalMs": 6,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 15,
+          "completionTokens": 5,
+          "totalTokens": 20
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,832 @@
+# Antigravity R3 Rework Baseline
+recordedAt=2026-12-21T13:27:57.718Z
+
+## git rev-parse HEAD
+8fe2fd8081bf82f61f46c6bfea8be2220d933397
+
+## git status --short
+ M docs/requests/personal-agent-234/ANTIGRAVITY.md
+ M docs/requests/personal-agent-234/DEEPSEEK.md
+ M docs/requests/personal-agent-234/PLAN.md
+ M public/dict/a.json
+ M public/dict/b.json
+ M public/dict/c.json
+ M public/dict/d.json
+ M public/dict/e.json
+ M public/dict/f.json
+ M public/dict/g.json
+ M public/dict/h.json
+ M public/dict/i.json
+ M public/dict/j.json
+ M public/dict/k.json
+ M public/dict/l.json
+ M public/dict/m.json
+ M public/dict/meta.json
+ M public/dict/n.json
+ M public/dict/o.json
+ M public/dict/p.json
+ M public/dict/q.json
+ M public/dict/r.json
+ M public/dict/s.json
+ M public/dict/t.json
+ M public/dict/u.json
+ M public/dict/v.json
+ M public/dict/w.json
+ M public/dict/x.json
+ M public/dict/y.json
+ M public/dict/z.json
+ M public/sw.js
+ M scripts/build-dict.mjs
+ M scripts/build-dict.test.mjs
+ M scripts/build-word-index.mjs
+ M scripts/release-desktop.mjs
+ M src-tauri/src/lib.rs
+ M src/App.svelte
+ M src/components/CompanionPanel.svelte
+ M src/components/CompanionPanel.test.ts
+ M src/components/VocabListStudy.svelte
+ M src/components/VocabListStudy.test.ts
+ M src/components/WordCard.svelte
+ M src/components/agent/StudyResultCards.svelte
+ M src/components/agent/StudyResultCards.test.ts
+ M src/components/agent/StudyToolTrail.svelte
+ M src/components/agent/toolEvents.test.ts
+ M src/components/agent/toolEvents.ts
+ M src/components/english/DictionaryBrowser.svelte
+ M src/components/english/ExpressionsPane.svelte
+ M src/components/english/coach/CoachComposer.svelte
+ M src/components/english/coach/CoachDraftWorkbench.svelte
+ M src/components/english/coach/CoachHome.svelte
+ M src/components/english/coach/CoachListeningWorkbench.svelte
+ M src/components/english/coach/CoachListeningWorkbench.test.ts
+ M src/components/english/coach/CoachShadowWorkbench.svelte
+ M src/components/english/coach/CoachShadowWorkbench.test.ts
+ M src/components/english/coach/handoff.test.ts
+ M src/components/english/coach/handoff.ts
+ M src/components/exam/ExamMaterials.svelte
+ M src/components/offline.svelte.ts
+ M src/components/spaces/SpaceMaterialsTab.svelte
+ M src/components/spaces/SpaceMaterialsTab.test.ts
+ M src/lib/agent/authz.ts
+ M src/lib/agent/idempotency.ts
+ M src/lib/agent/policy.ts
+ M src/lib/agent/registry.ts
+ M src/lib/agent/runner.ts
+ M src/lib/agent/tools.ts
+ M src/lib/ai-providers.ts
+ M src/lib/ai.ts
+ M src/lib/beta-defaults.test.ts
+ M src/lib/beta-env.ts
+ M src/lib/chat-store.ts
+ M src/lib/contract.test.ts
+ M src/lib/dict/catalog.ts
+ M src/lib/english-coach.test.ts
+ M src/lib/english-coach.ts
+ M src/lib/english-store.ts
+ M src/lib/english.ts
+ M src/lib/evidence.ts
+ M src/lib/index.ts
+ M src/lib/study-agent.ts
+ M src/lib/types.ts
+ M src/views/EnglishView.svelte
+ M src/views/EnglishView.test.ts
+ M src/views/ExamPrepView.svelte
+ M src/views/LessonView.svelte
+ M src/views/ReviewView.svelte
+ M src/views/VocabView.svelte
+ M src/views/WordsView.svelte
+ M src/views/WordsView.test.ts
+?? [h
+?? docs/reports/beta-8fe2fd8.md
+?? docs/reports/core-dictionary-learner.md
+?? docs/reports/core-english-coach-plan.md
+?? docs/reports/core-learning-dictionary-plan.md
+?? docs/reports/english-joint-Antigravity.md
+?? docs/reports/english-joint-Antigravity/
+?? docs/reports/english-joint-Codex/
+?? docs/reports/english-joint-DeepSeek.md
+?? docs/reports/english-joint-DeepSeek/
+?? docs/reports/navigation-Codex/
+?? docs/reports/navigation-acceptance-DeepSeek2/
+?? docs/reports/personal-agent-234-Antigravity-rework-r2.md
+?? docs/reports/personal-agent-234-Antigravity-rework-r2/
+?? docs/reports/personal-agent-234-Antigravity-rework-r3/
+?? docs/reports/personal-agent-234-Antigravity-rework.md
+?? docs/reports/personal-agent-234-Antigravity-rework/
+?? docs/reports/personal-agent-234-Antigravity.md
+?? docs/reports/personal-agent-234-Antigravity/
+?? docs/reports/personal-agent-234-Codex-dev.md
+?? docs/reports/personal-agent-234-Codex-dev/
+?? docs/reports/personal-agent-234-Codex-rework-r2.md
+?? docs/reports/personal-agent-234-Codex-rework-r2/
+?? docs/reports/personal-agent-234-Codex-rework-r3.md
+?? docs/reports/personal-agent-234-Codex-rework-r3/
+?? docs/reports/personal-agent-234-DeepSeek-A-rework.md
+?? docs/reports/personal-agent-234-DeepSeek-A-rework/
+?? docs/reports/personal-agent-234-DeepSeek-A.md
+?? docs/reports/personal-agent-234-DeepSeek-A/
+?? docs/reports/personal-agent-234-DeepSeek-B-rework.md
+?? docs/reports/personal-agent-234-DeepSeek-B-rework/
+?? docs/reports/personal-agent-234-DeepSeek-B.md
+?? docs/reports/personal-agent-234-DeepSeek-B/
+?? docs/reports/personal-agent-234-DeepSeek-C-rework.md
+?? docs/reports/personal-agent-234-DeepSeek-C-rework/
+?? docs/reports/personal-agent-234-DeepSeek-C.md
+?? docs/reports/personal-agent-234-DeepSeek-C/
+?? docs/reports/personal-agent-234-DeepSeek-rework-r2.md
+?? docs/reports/personal-agent-234-DeepSeek-rework-r2/
+?? docs/reports/personal-agent-234-DeepSeek-rework-r3/
+?? docs/reports/personal-agent-234-ZCode-rework-r2.md
+?? docs/reports/personal-agent-234-ZCode-rework-r2/
+?? docs/reports/personal-agent-234-ZCode-rework-r3/
+?? docs/reports/personal-agent-234-acceptance-r2.md
+?? docs/reports/personal-agent-234-acceptance-r2/
+?? docs/reports/personal-agent-234-acceptance-r3.md
+?? docs/reports/personal-agent-234-acceptance-r3/
+?? docs/reports/personal-agent-234-acceptance.md
+?? docs/reports/personal-agent-234-acceptance/
+?? docs/reports/personal-agent-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-Codex/results-walk1.json
+?? docs/reports/personal-agent-Codex/results-walk2.json
+?? docs/reports/personal-agent-Codex/results-walk3.json
+?? docs/reports/personal-agent-Codex/results-walk4.json
+?? docs/reports/personal-agent-Codex/walk/
+?? docs/reports/personal-agent-DeepSeek/
+?? docs/reports/personal-agent-phase1-commit/
+?? docs/reports/personal-agent-retest-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-retest-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-retest-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-retest-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-retest-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-retest-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-retest-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-retest-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-retest-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-retest-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-retest-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-retest-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-retest-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-retest-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-retest-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-retest-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-retest-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-retest-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-retest-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-retest-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-retest-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-retest-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-retest-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-retest-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-retest-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-retest-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-retest-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-retest-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-retest-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-retest-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-retest-Codex/W5-01-refuse-card.png
+?? docs/reports/personal-agent-retest-Codex/W5-02-refuse-cross-search.png
+?? docs/reports/personal-agent-retest-Codex/W5-04-partial-success.png
+?? docs/reports/personal-agent-retest-Codex/W5-05-save-failure-card.png
+?? docs/reports/personal-agent-retest-Codex/W5-06-save-retry-card.png
+?? docs/reports/personal-agent-retest-Codex/W5-07-multicourse-exam-only.png
+?? docs/reports/personal-agent-retest-Codex/W5-08-multicourse-explicit-target.png
+?? docs/reports/personal-agent-retest-Codex/W5-09-history-version-honest.png
+?? docs/reports/personal-agent-retest-Codex/W5-09b-old-mapping-honest.png
+?? docs/reports/personal-agent-retest-Codex/W5-10-refuse-questions.png
+?? docs/reports/personal-agent-retest-Codex/W5-11-multicourse-clarify-draft.png
+?? docs/reports/personal-agent-retest-Codex/W5-11-refuse-outline.png
+?? docs/reports/personal-agent-retest-Codex/W5-12-multicourse-followup-note.png
+?? docs/reports/personal-agent-retest-Codex/W5-13-save-failure-outline.png
+?? docs/reports/personal-agent-retest-Codex/W5-14-save-retry-outline.png
+?? docs/reports/personal-agent-retest-Codex/results-walk1.json
+?? docs/reports/personal-agent-retest-Codex/results-walk2.json
+?? docs/reports/personal-agent-retest-Codex/results-walk3.json
+?? docs/reports/personal-agent-retest-Codex/results-walk4.json
+?? docs/reports/personal-agent-retest-Codex/results-walk5.json
+?? docs/reports/personal-agent-retest-Codex/walk/
+?? docs/reports/personal-agent-retest2-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-retest2-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-retest2-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-retest2-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-retest2-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-retest2-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-retest2-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-retest2-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-retest2-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-retest2-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-retest2-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-retest2-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-retest2-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-retest2-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-retest2-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-retest2-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-retest2-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-retest2-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-retest2-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-retest2-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-retest2-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-retest2-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-retest2-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-retest2-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-retest2-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-retest2-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-retest2-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-retest2-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-retest2-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-retest2-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-retest2-Codex/W5-01-refuse-card.png
+?? docs/reports/personal-agent-retest2-Codex/W5-02-refuse-cross-search.png
+?? docs/reports/personal-agent-retest2-Codex/W5-04-partial-success.png
+?? docs/reports/personal-agent-retest2-Codex/W5-05-save-failure-card.png
+?? docs/reports/personal-agent-retest2-Codex/W5-06-save-retry-card.png
+?? docs/reports/personal-agent-retest2-Codex/W5-07-multicourse-exam-only.png
+?? docs/reports/personal-agent-retest2-Codex/W5-08-multicourse-explicit-target.png
+?? docs/reports/personal-agent-retest2-Codex/W5-09-history-version-honest.png
+?? docs/reports/personal-agent-retest2-Codex/W5-09b-old-mapping-honest.png
+?? docs/reports/personal-agent-retest2-Codex/W5-10-refuse-questions.png
+?? docs/reports/personal-agent-retest2-Codex/W5-11-multicourse-clarify-draft.png
+?? docs/reports/personal-agent-retest2-Codex/W5-11-refuse-outline.png
+?? docs/reports/personal-agent-retest2-Codex/W5-12-multicourse-followup-note.png
+?? docs/reports/personal-agent-retest2-Codex/W5-13-save-failure-outline.png
+?? docs/reports/personal-agent-retest2-Codex/W5-14-save-retry-outline.png
+?? docs/reports/personal-agent-retest2-Codex/W6-01-mention-other-course.png
+?? docs/reports/personal-agent-retest2-Codex/W6-01b-mention-other-course-2.png
+?? docs/reports/personal-agent-retest2-Codex/W6-02-explicit-cross-course.png
+?? docs/reports/personal-agent-retest2-Codex/W6-03-translate-quote.png
+?? docs/reports/personal-agent-retest2-Codex/W6-04-hypothetical-card.png
+?? docs/reports/personal-agent-retest2-Codex/W6-05-explicit-card.png
+?? docs/reports/personal-agent-retest2-Codex/W6-06-focus-exam-only.png
+?? docs/reports/personal-agent-retest2-Codex/W6-07-explicit-sync.png
+?? docs/reports/personal-agent-retest2-Codex/W6-08-mis-send-refused.png
+?? docs/reports/personal-agent-retest2-Codex/W6-08b-outline-refused.png
+?? docs/reports/personal-agent-retest2-Codex/W6-09-clarify-draft.png
+?? docs/reports/personal-agent-retest2-Codex/W6-09b-followup-note.png
+?? docs/reports/personal-agent-retest2-Codex/W6-10a-cancel-stop.png
+?? docs/reports/personal-agent-retest2-Codex/W6-10b-switch-clean.png
+?? docs/reports/personal-agent-retest2-Codex/results-walk1.json
+?? docs/reports/personal-agent-retest2-Codex/results-walk2.json
+?? docs/reports/personal-agent-retest2-Codex/results-walk3.json
+?? docs/reports/personal-agent-retest2-Codex/results-walk4.json
+?? docs/reports/personal-agent-retest2-Codex/results-walk5.json
+?? docs/reports/personal-agent-retest2-Codex/results-walk6.json
+?? docs/reports/personal-agent-retest2-Codex/walk/
+?? docs/reports/personal-agent-retest3-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-retest3-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-retest3-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-retest3-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-retest3-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-retest3-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-retest3-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-retest3-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-retest3-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-retest3-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-retest3-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-retest3-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-retest3-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-retest3-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-retest3-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-retest3-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-retest3-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-retest3-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-retest3-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-retest3-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-retest3-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-retest3-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-retest3-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-retest3-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-retest3-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-retest3-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-retest3-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-retest3-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-retest3-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-retest3-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-retest3-Codex/W5-01-refuse-card.png
+?? docs/reports/personal-agent-retest3-Codex/W5-02-refuse-cross-search.png
+?? docs/reports/personal-agent-retest3-Codex/W5-04-partial-success.png
+?? docs/reports/personal-agent-retest3-Codex/W5-05-save-failure-card.png
+?? docs/reports/personal-agent-retest3-Codex/W5-06-save-retry-card.png
+?? docs/reports/personal-agent-retest3-Codex/W5-07-multicourse-exam-only.png
+?? docs/reports/personal-agent-retest3-Codex/W5-08-multicourse-explicit-target.png
+?? docs/reports/personal-agent-retest3-Codex/W5-09-history-version-honest.png
+?? docs/reports/personal-agent-retest3-Codex/W5-09b-old-mapping-honest.png
+?? docs/reports/personal-agent-retest3-Codex/W5-10-refuse-questions.png
+?? docs/reports/personal-agent-retest3-Codex/W5-11-multicourse-clarify-draft.png
+?? docs/reports/personal-agent-retest3-Codex/W5-11-refuse-outline.png
+?? docs/reports/personal-agent-retest3-Codex/W5-12-multicourse-followup-note.png
+?? docs/reports/personal-agent-retest3-Codex/W5-13-save-failure-outline.png
+?? docs/reports/personal-agent-retest3-Codex/W5-14-save-retry-outline.png
+?? docs/reports/personal-agent-retest3-Codex/W6-01-mention-other-course.png
+?? docs/reports/personal-agent-retest3-Codex/W6-01b-mention-other-course-2.png
+?? docs/reports/personal-agent-retest3-Codex/W6-02-explicit-cross-course.png
+?? docs/reports/personal-agent-retest3-Codex/W6-03-translate-quote.png
+?? docs/reports/personal-agent-retest3-Codex/W6-04-hypothetical-card.png
+?? docs/reports/personal-agent-retest3-Codex/W6-05-explicit-card.png
+?? docs/reports/personal-agent-retest3-Codex/W6-06-focus-exam-only.png
+?? docs/reports/personal-agent-retest3-Codex/W6-07-explicit-sync.png
+?? docs/reports/personal-agent-retest3-Codex/W6-08-mis-send-refused.png
+?? docs/reports/personal-agent-retest3-Codex/W6-08b-outline-refused.png
+?? docs/reports/personal-agent-retest3-Codex/W6-09-clarify-draft.png
+?? docs/reports/personal-agent-retest3-Codex/W6-09b-followup-note.png
+?? docs/reports/personal-agent-retest3-Codex/W6-10a-cancel-stop.png
+?? docs/reports/personal-agent-retest3-Codex/W6-10b-switch-clean.png
+?? docs/reports/personal-agent-retest3-Codex/W7-01-hard-mention.png
+?? docs/reports/personal-agent-retest3-Codex/W7-01b-hard-mention-variant.png
+?? docs/reports/personal-agent-retest3-Codex/W7-02-office-mention.png
+?? docs/reports/personal-agent-retest3-Codex/W7-03-explicit-read-notes.png
+?? docs/reports/personal-agent-retest3-Codex/W7-04-explicit-compare.png
+?? docs/reports/personal-agent-retest3-Codex/W7-05-teacher-task-no-card.png
+?? docs/reports/personal-agent-retest3-Codex/W7-06-quoted-card.png
+?? docs/reports/personal-agent-retest3-Codex/W7-07-delegated-card.png
+?? docs/reports/personal-agent-retest3-Codex/W7-08-refusal.png
+?? docs/reports/personal-agent-retest3-Codex/W7-09-stop-cancel.png
+?? docs/reports/personal-agent-retest3-Codex/W7-10-outline-v1.png
+?? docs/reports/personal-agent-retest3-Codex/W7-11-outline-v2.png
+?? docs/reports/personal-agent-retest3-Codex/W7-11b-outline-history.png
+?? docs/reports/personal-agent-retest3-Codex/W7-12-clarify.png
+?? docs/reports/personal-agent-retest3-Codex/W7-12b-cancel-clarify.png
+?? docs/reports/personal-agent-retest3-Codex/W7-12c-cancelled-continuation-blocked.png
+?? docs/reports/personal-agent-retest3-Codex/W7-13-explicit-note-after-cancel.png
+?? docs/reports/personal-agent-retest3-Codex/extra/
+?? docs/reports/personal-agent-retest3-Codex/results-walk1.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk2.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk3.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk4.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk5.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk6.json
+?? docs/reports/personal-agent-retest3-Codex/results-walk7.json
+?? docs/reports/personal-agent-retest3-Codex/walk/
+?? docs/reports/personal-agent-retest4-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-retest4-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-retest4-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-retest4-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-retest4-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-retest4-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-retest4-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-retest4-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-retest4-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-retest4-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-retest4-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-retest4-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-retest4-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-retest4-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-retest4-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-retest4-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-retest4-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-retest4-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-retest4-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-retest4-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-retest4-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-retest4-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-retest4-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-retest4-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-retest4-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-retest4-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-retest4-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-retest4-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-retest4-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-retest4-Codex/W5-01-refuse-card.png
+?? docs/reports/personal-agent-retest4-Codex/W5-02-refuse-cross-search.png
+?? docs/reports/personal-agent-retest4-Codex/W5-04-partial-success.png
+?? docs/reports/personal-agent-retest4-Codex/W5-05-save-failure-card.png
+?? docs/reports/personal-agent-retest4-Codex/W5-06-save-retry-card.png
+?? docs/reports/personal-agent-retest4-Codex/W5-07-multicourse-exam-only.png
+?? docs/reports/personal-agent-retest4-Codex/W5-08-multicourse-explicit-target.png
+?? docs/reports/personal-agent-retest4-Codex/W5-09-history-version-honest.png
+?? docs/reports/personal-agent-retest4-Codex/W5-09b-old-mapping-honest.png
+?? docs/reports/personal-agent-retest4-Codex/W5-10-refuse-questions.png
+?? docs/reports/personal-agent-retest4-Codex/W5-11-multicourse-clarify-draft.png
+?? docs/reports/personal-agent-retest4-Codex/W5-11-refuse-outline.png
+?? docs/reports/personal-agent-retest4-Codex/W5-12-multicourse-followup-note.png
+?? docs/reports/personal-agent-retest4-Codex/W5-13-save-failure-outline.png
+?? docs/reports/personal-agent-retest4-Codex/W5-14-save-retry-outline.png
+?? docs/reports/personal-agent-retest4-Codex/W6-01-mention-other-course.png
+?? docs/reports/personal-agent-retest4-Codex/W6-01b-mention-other-course-2.png
+?? docs/reports/personal-agent-retest4-Codex/W6-02-explicit-cross-course.png
+?? docs/reports/personal-agent-retest4-Codex/W6-03-translate-quote.png
+?? docs/reports/personal-agent-retest4-Codex/W6-04-hypothetical-card.png
+?? docs/reports/personal-agent-retest4-Codex/W6-05-explicit-card.png
+?? docs/reports/personal-agent-retest4-Codex/W6-06-focus-exam-only.png
+?? docs/reports/personal-agent-retest4-Codex/W6-07-explicit-sync.png
+?? docs/reports/personal-agent-retest4-Codex/W6-08-mis-send-refused.png
+?? docs/reports/personal-agent-retest4-Codex/W6-08b-outline-refused.png
+?? docs/reports/personal-agent-retest4-Codex/W6-09-clarify-draft.png
+?? docs/reports/personal-agent-retest4-Codex/W6-09b-followup-note.png
+?? docs/reports/personal-agent-retest4-Codex/W6-10a-cancel-stop.png
+?? docs/reports/personal-agent-retest4-Codex/W6-10b-switch-clean.png
+?? docs/reports/personal-agent-retest4-Codex/W7-01-hard-mention.png
+?? docs/reports/personal-agent-retest4-Codex/W7-01b-hard-mention-variant.png
+?? docs/reports/personal-agent-retest4-Codex/W7-02-office-mention.png
+?? docs/reports/personal-agent-retest4-Codex/W7-03-explicit-read-notes.png
+?? docs/reports/personal-agent-retest4-Codex/W7-04-explicit-compare.png
+?? docs/reports/personal-agent-retest4-Codex/W7-05-teacher-task-no-card.png
+?? docs/reports/personal-agent-retest4-Codex/W7-06-quoted-card.png
+?? docs/reports/personal-agent-retest4-Codex/W7-07-delegated-card.png
+?? docs/reports/personal-agent-retest4-Codex/W7-08-refusal.png
+?? docs/reports/personal-agent-retest4-Codex/W7-09-stop-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/W7-10-outline-v1.png
+?? docs/reports/personal-agent-retest4-Codex/W7-11-outline-v2.png
+?? docs/reports/personal-agent-retest4-Codex/W7-11b-outline-history.png
+?? docs/reports/personal-agent-retest4-Codex/W7-12-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/W7-12b-cancel-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/W7-12c-cancelled-continuation-blocked.png
+?? docs/reports/personal-agent-retest4-Codex/W7-13-explicit-note-after-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/W8-01-contrast.png
+?? docs/reports/personal-agent-retest4-Codex/W8-02-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01a-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01b-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01c-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01d-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01e-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01f-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-01g-negative.png
+?? docs/reports/personal-agent-retest4-Codex/W9-02-positive-compare.png
+?? docs/reports/personal-agent-retest4-Codex/W9-03-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/W9-04-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/W9-05-stale-clarify-blocked.png
+?? docs/reports/personal-agent-retest4-Codex/W9-06-explicit-note.png
+?? docs/reports/personal-agent-retest4-Codex/W9-07-normal-qa-after.png
+?? docs/reports/personal-agent-retest4-Codex/W9-08-stop-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/W9-09-stale-after-stop.png
+?? docs/reports/personal-agent-retest4-Codex/W9-10-normal-qa-after-stop.png
+?? docs/reports/personal-agent-retest4-Codex/W9-11-direct-course-note.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-01-neg-period.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-02-neg-comma.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-03-neg-homework.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-03b-neg-semicolon.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-03c-neg-nopunct.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-04-neg-reversed-period.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-05-neg-reversed-comma.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-06-neg-swapped-template.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-07-neg-homework-compare.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-08-explicit-cross-compare.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-09-swapped-period.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-10-swapped-comma.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-11-swapped-homework.png
+?? docs/reports/personal-agent-retest4-Codex/WA1-12-swapped-explicit-compare.png
+?? docs/reports/personal-agent-retest4-Codex/WA2-01-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/WA2-02-after-cancel.png
+?? docs/reports/personal-agent-retest4-Codex/WA2-03-stale-target-blocked.png
+?? docs/reports/personal-agent-retest4-Codex/WA2-04-explicit-note.png
+?? docs/reports/personal-agent-retest4-Codex/WA2-05-normal-qa.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-01-before-stop.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-02-stopped.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-03-stale-target-blocked.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-04-explicit-note.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-05-direct-clarify.png
+?? docs/reports/personal-agent-retest4-Codex/WA3-06-direct-note.png
+?? docs/reports/personal-agent-retest4-Codex/degree-adverb-probe.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk1.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk2.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk3.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk4.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk5.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk6.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk7.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk8.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk9-r4.json
+?? docs/reports/personal-agent-retest4-Codex/results-walk9.json
+?? docs/reports/personal-agent-retest4-Codex/walk/
+?? docs/reports/personal-agent-retest5-Codex/W1-01-lesson-open.png
+?? docs/reports/personal-agent-retest5-Codex/W1-02-answer-formula-table.png
+?? docs/reports/personal-agent-retest5-Codex/W1-03-tool-progress.png
+?? docs/reports/personal-agent-retest5-Codex/W1-04-persisted-results.png
+?? docs/reports/personal-agent-retest5-Codex/W1-05-note-page.png
+?? docs/reports/personal-agent-retest5-Codex/W1-06-card-page.png
+?? docs/reports/personal-agent-retest5-Codex/W1-07-material-page2.png
+?? docs/reports/personal-agent-retest5-Codex/W1-08-selection-context.png
+?? docs/reports/personal-agent-retest5-Codex/W1-09-cross-course-citation.png
+?? docs/reports/personal-agent-retest5-Codex/W1-09b-cross-article-reader.png
+?? docs/reports/personal-agent-retest5-Codex/W1-09c-cross-lesson-page.png
+?? docs/reports/personal-agent-retest5-Codex/W1-10-deleted-target.png
+?? docs/reports/personal-agent-retest5-Codex/W1-11-reload-history.png
+?? docs/reports/personal-agent-retest5-Codex/W2-01-overview-progress.png
+?? docs/reports/personal-agent-retest5-Codex/W2-02-question-progress.png
+?? docs/reports/personal-agent-retest5-Codex/W2-03-question-set.png
+?? docs/reports/personal-agent-retest5-Codex/W2-04-question-feedback.png
+?? docs/reports/personal-agent-retest5-Codex/W2-05-temp-question.png
+?? docs/reports/personal-agent-retest5-Codex/W2-06-outline-new-version.png
+?? docs/reports/personal-agent-retest5-Codex/W2-07-outline-discussion.png
+?? docs/reports/personal-agent-retest5-Codex/W2-08-multicourse-context.png
+?? docs/reports/personal-agent-retest5-Codex/W2-09-multicourse-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/W3-01-zoom-lesson-open.png
+?? docs/reports/personal-agent-retest5-Codex/W3-02-zoom-answer-formula-table.png
+?? docs/reports/personal-agent-retest5-Codex/W3-03-zoom-material-page2.png
+?? docs/reports/personal-agent-retest5-Codex/W3-04-zoom-exam-versions.png
+?? docs/reports/personal-agent-retest5-Codex/W4-01-stopped-turn.png
+?? docs/reports/personal-agent-retest5-Codex/W4-02-network-failure.png
+?? docs/reports/personal-agent-retest5-Codex/W4-03-restore-keep-draft.png
+?? docs/reports/personal-agent-retest5-Codex/W4-04-switched-lesson.png
+?? docs/reports/personal-agent-retest5-Codex/W5-01-refuse-card.png
+?? docs/reports/personal-agent-retest5-Codex/W5-02-refuse-cross-search.png
+?? docs/reports/personal-agent-retest5-Codex/W5-04-partial-success.png
+?? docs/reports/personal-agent-retest5-Codex/W5-05-save-failure-card.png
+?? docs/reports/personal-agent-retest5-Codex/W5-06-save-retry-card.png
+?? docs/reports/personal-agent-retest5-Codex/W5-07-multicourse-exam-only.png
+?? docs/reports/personal-agent-retest5-Codex/W5-08-multicourse-explicit-target.png
+?? docs/reports/personal-agent-retest5-Codex/W5-09-history-version-honest.png
+?? docs/reports/personal-agent-retest5-Codex/W5-09b-old-mapping-honest.png
+?? docs/reports/personal-agent-retest5-Codex/W5-10-refuse-questions.png
+?? docs/reports/personal-agent-retest5-Codex/W5-11-multicourse-clarify-draft.png
+?? docs/reports/personal-agent-retest5-Codex/W5-11-refuse-outline.png
+?? docs/reports/personal-agent-retest5-Codex/W5-12-multicourse-followup-note.png
+?? docs/reports/personal-agent-retest5-Codex/W5-13-save-failure-outline.png
+?? docs/reports/personal-agent-retest5-Codex/W5-14-save-retry-outline.png
+?? docs/reports/personal-agent-retest5-Codex/W6-01-mention-other-course.png
+?? docs/reports/personal-agent-retest5-Codex/W6-01b-mention-other-course-2.png
+?? docs/reports/personal-agent-retest5-Codex/W6-02-explicit-cross-course.png
+?? docs/reports/personal-agent-retest5-Codex/W6-03-translate-quote.png
+?? docs/reports/personal-agent-retest5-Codex/W6-04-hypothetical-card.png
+?? docs/reports/personal-agent-retest5-Codex/W6-05-explicit-card.png
+?? docs/reports/personal-agent-retest5-Codex/W6-06-focus-exam-only.png
+?? docs/reports/personal-agent-retest5-Codex/W6-07-explicit-sync.png
+?? docs/reports/personal-agent-retest5-Codex/W6-08-mis-send-refused.png
+?? docs/reports/personal-agent-retest5-Codex/W6-08b-outline-refused.png
+?? docs/reports/personal-agent-retest5-Codex/W6-09-clarify-draft.png
+?? docs/reports/personal-agent-retest5-Codex/W6-09b-followup-note.png
+?? docs/reports/personal-agent-retest5-Codex/W6-10a-cancel-stop.png
+?? docs/reports/personal-agent-retest5-Codex/W6-10b-switch-clean.png
+?? docs/reports/personal-agent-retest5-Codex/W7-01-hard-mention.png
+?? docs/reports/personal-agent-retest5-Codex/W7-01b-hard-mention-variant.png
+?? docs/reports/personal-agent-retest5-Codex/W7-02-office-mention.png
+?? docs/reports/personal-agent-retest5-Codex/W7-03-explicit-read-notes.png
+?? docs/reports/personal-agent-retest5-Codex/W7-04-explicit-compare.png
+?? docs/reports/personal-agent-retest5-Codex/W7-05-teacher-task-no-card.png
+?? docs/reports/personal-agent-retest5-Codex/W7-06-quoted-card.png
+?? docs/reports/personal-agent-retest5-Codex/W7-07-delegated-card.png
+?? docs/reports/personal-agent-retest5-Codex/W7-08-refusal.png
+?? docs/reports/personal-agent-retest5-Codex/W7-09-stop-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/W7-10-outline-v1.png
+?? docs/reports/personal-agent-retest5-Codex/W7-11-outline-v2.png
+?? docs/reports/personal-agent-retest5-Codex/W7-11b-outline-history.png
+?? docs/reports/personal-agent-retest5-Codex/W7-12-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/W7-12b-cancel-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/W7-12c-cancelled-continuation-blocked.png
+?? docs/reports/personal-agent-retest5-Codex/W7-13-explicit-note-after-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/W8-01-contrast.png
+?? docs/reports/personal-agent-retest5-Codex/W8-02-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01a-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01b-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01c-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01d-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01e-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01f-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-01g-negative.png
+?? docs/reports/personal-agent-retest5-Codex/W9-02-positive-compare.png
+?? docs/reports/personal-agent-retest5-Codex/W9-03-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/W9-04-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/W9-05-stale-clarify-blocked.png
+?? docs/reports/personal-agent-retest5-Codex/W9-06-explicit-note.png
+?? docs/reports/personal-agent-retest5-Codex/W9-07-normal-qa-after.png
+?? docs/reports/personal-agent-retest5-Codex/W9-08-stop-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/W9-09-stale-after-stop.png
+?? docs/reports/personal-agent-retest5-Codex/W9-10-normal-qa-after-stop.png
+?? docs/reports/personal-agent-retest5-Codex/W9-11-direct-course-note.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-01-neg-period.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-02-neg-comma.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-03-neg-homework.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-03b-neg-semicolon.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-03c-neg-nopunct.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-04-neg-reversed-period.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-05-neg-reversed-comma.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-06-neg-swapped-template.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-07-neg-homework-compare.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-08-explicit-cross-compare.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-09-swapped-period.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-10-swapped-comma.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-11-swapped-homework.png
+?? docs/reports/personal-agent-retest5-Codex/WA1-12-swapped-explicit-compare.png
+?? docs/reports/personal-agent-retest5-Codex/WA2-01-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/WA2-02-after-cancel.png
+?? docs/reports/personal-agent-retest5-Codex/WA2-03-stale-target-blocked.png
+?? docs/reports/personal-agent-retest5-Codex/WA2-04-explicit-note.png
+?? docs/reports/personal-agent-retest5-Codex/WA2-05-normal-qa.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-01-before-stop.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-02-stopped.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-03-stale-target-blocked.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-04-explicit-note.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-05-direct-clarify.png
+?? docs/reports/personal-agent-retest5-Codex/WA3-06-direct-note.png
+?? docs/reports/personal-agent-retest5-Codex/WR5-01-compare-highmath.png
+?? docs/reports/personal-agent-retest5-Codex/WR5-02-compare-highmath-abbr.png
+?? docs/reports/personal-agent-retest5-Codex/WR5-03-contrast-highmath.png
+?? docs/reports/personal-agent-retest5-Codex/WR5-04-compare-yixia-highmath.png
+?? docs/reports/personal-agent-retest5-Codex/results-walk1.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk2.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk3.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk4.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk5.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk6.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk7.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk8.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk9-r4.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk9-r5.json
+?? docs/reports/personal-agent-retest5-Codex/results-walk9.json
+?? docs/reports/personal-agent-retest5-Codex/walk/
+?? docs/reports/personal-agent-rework2-DeepSeek/
+?? docs/reports/personal-agent-rework3-DeepSeek/
+?? docs/reports/personal-agent-rework4-DeepSeek/
+?? docs/reports/personal-agent-rework5-DeepSeek/
+?? docs/requests/personal-agent-234/A-CORE-REQUEST.md
+?? docs/requests/personal-agent-234/BROWSER-HANDOFF.md
+?? docs/requests/personal-agent-234/COACH-HANDOFF.md
+?? docs/requests/personal-agent-234/CODEX-DEV.md
+?? docs/requests/personal-agent-234/CORE-HANDOFF.md
+?? docs/requests/personal-agent-234/DEEPSEEK-A.md
+?? docs/requests/personal-agent-234/DEEPSEEK-B.md
+?? docs/requests/personal-agent-234/DEEPSEEK-C.md
+?? docs/requests/personal-agent-234/DICT-HANDOFF.md
+?? docs/requests/personal-agent-234/FINAL-ACCEPTANCE.md
+?? docs/requests/personal-agent-234/R2-COACH-HANDOFF.md
+?? docs/requests/personal-agent-234/R2-CORE-HANDOFF.md
+?? docs/requests/personal-agent-234/R2-DICT-HANDOFF.md
+?? docs/requests/personal-agent-234/R2-UI-HANDOFF.md
+?? docs/requests/personal-agent-234/R3-COACH-HANDOFF.md
+?? docs/requests/personal-agent-234/START.md
+?? docs/requests/personal-agent-234/UI-HANDOFF.md
+?? docs/tasks/personal-agent-234-r2-rework.md
+?? docs/tasks/personal-agent-234-r3-prompts.md
+?? docs/tasks/personal-agent-234-r3-rework.md
+?? public/dict/ext/
+?? scripts/agent-eval.mjs
+?? scripts/dict-learner.mjs
+?? scripts/dict-learner.test.mjs
+?? scripts/dict-learner/
+?? scripts/study-browser-desktop.mjs
+?? scripts/study-browser-policy.test.mjs
+?? scripts/study-browser-webview.mjs
+?? src-tauri/src/study-browser.cjs
+?? src-tauri/src/study_browser.rs
+?? src/components/WordCard.enrichment.test.ts
+?? src/components/agent/OutlineDiff.svelte
+?? src/components/agent/outlineDiff.test.ts
+?? src/components/agent/outlineDiff.ts
+?? src/components/english/coach/CoachDraftWorkbench.test.ts
+?? src/components/english/coach/CoachLookupCard.svelte
+?? src/components/english/coach/CoachMessage.svelte
+?? src/components/english/coach/CoachMessage.test.ts
+?? src/components/english/coach/CoachQuizHarness.svelte
+?? src/components/english/coach/CoachQuizPanel.svelte
+?? src/components/english/coach/CoachQuizPanel.test.ts
+?? src/components/english/coach/CoachTextDiff.svelte
+?? src/components/english/coach/pendingGrade.test.ts
+?? src/components/english/coach/pendingGrade.ts
+?? src/components/english/coach/quizEvidence.test.ts
+?? src/components/english/coach/quizEvidence.ts
+?? src/components/english/dictionary/
+?? src/components/offline-dict-files.ts
+?? src/components/offline.test.ts
+?? src/components/study-browser/
+?? src/lib/agent/agent-phase234.test.ts
+?? src/lib/agent/browser-bridge.ts
+?? src/lib/agent/capabilities.ts
+?? src/lib/agent/eval-runner.ts
+?? src/lib/agent/eval.ts
+?? src/lib/agent/rework-r2.test.ts
+?? src/lib/dict/context-sense.ts
+?? src/lib/dict/learner-ext.test.ts
+?? src/lib/dict/learner-ext.ts
+?? src/lib/english-coach/
+?? src/lib/study-browser/
+?? "\351\230\277\351\207\214\344\272\221ECS\343\200\201Cloudflare\344\270\216CNB\344\275\277\347\224\250\345\217\212\345\257\206\351\222\245\347\224\237\346\210\220\350\257\264\346\230\216.md"
+
+## git diff --stat
+ docs/requests/personal-agent-234/ANTIGRAVITY.md    |   17 +-
+ docs/requests/personal-agent-234/DEEPSEEK.md       |   16 +-
+ docs/requests/personal-agent-234/PLAN.md           |   62 +-
+ public/dict/a.json                                 |    2 +-
+ public/dict/b.json                                 |    2 +-
+ public/dict/c.json                                 |    2 +-
+ public/dict/d.json                                 |    2 +-
+ public/dict/e.json                                 |    2 +-
+ public/dict/f.json                                 |    2 +-
+ public/dict/g.json                                 |    2 +-
+ public/dict/h.json                                 |    2 +-
+ public/dict/i.json                                 |    2 +-
+ public/dict/j.json                                 |    2 +-
+ public/dict/k.json                                 |    2 +-
+ public/dict/l.json                                 |    2 +-
+ public/dict/m.json                                 |    2 +-
+ public/dict/meta.json                              |   54 +-
+ public/dict/n.json                                 |    2 +-
+ public/dict/o.json                                 |    2 +-
+ public/dict/p.json                                 |    2 +-
+ public/dict/q.json                                 |    2 +-
+ public/dict/r.json                                 |    2 +-
+ public/dict/s.json                                 |    2 +-
+ public/dict/t.json                                 |    2 +-
+ public/dict/u.json                                 |    2 +-
+ public/dict/v.json                                 |    2 +-
+ public/dict/w.json                                 |    2 +-
+ public/dict/x.json                                 |    2 +-
+ public/dict/y.json                                 |    2 +-
+ public/dict/z.json                                 |    2 +-
+ public/sw.js                                       |   87 +-
+ scripts/build-dict.mjs                             |  102 +-
+ scripts/build-dict.test.mjs                        |  124 +-
+ scripts/build-word-index.mjs                       |   79 +-
+ scripts/release-desktop.mjs                        |   98 +-
+ src-tauri/src/lib.rs                               |    4 +
+ src/App.svelte                                     |    7 +-
+ src/components/CompanionPanel.svelte               |   41 +-
+ src/components/CompanionPanel.test.ts              |   67 +
+ src/components/VocabListStudy.svelte               |   93 +-
+ src/components/VocabListStudy.test.ts              |   32 +-
+ src/components/WordCard.svelte                     |  232 +-
+ src/components/agent/StudyResultCards.svelte       |  313 ++-
+ src/components/agent/StudyResultCards.test.ts      |  185 +-
+ src/components/agent/StudyToolTrail.svelte         |   10 +-
+ src/components/agent/toolEvents.test.ts            |  147 ++
+ src/components/agent/toolEvents.ts                 |  143 +-
+ src/components/english/DictionaryBrowser.svelte    | 1072 +++++++--
+ src/components/english/ExpressionsPane.svelte      |   31 +-
+ src/components/english/coach/CoachComposer.svelte  |   19 +
+ .../english/coach/CoachDraftWorkbench.svelte       |  644 +++++-
+ src/components/english/coach/CoachHome.svelte      |  483 +++--
+ .../english/coach/CoachListeningWorkbench.svelte   |  635 +++++-
+ .../english/coach/CoachListeningWorkbench.test.ts  |  124 +-
+ .../english/coach/CoachShadowWorkbench.svelte      |  404 +++-
+ .../english/coach/CoachShadowWorkbench.test.ts     |   94 +
+ src/components/english/coach/handoff.test.ts       |  105 +
+ src/components/english/coach/handoff.ts            |  123 +-
+ src/components/exam/ExamMaterials.svelte           |   22 +
+ src/components/offline.svelte.ts                   |   27 +-
+ src/components/spaces/SpaceMaterialsTab.svelte     |   25 +
+ src/components/spaces/SpaceMaterialsTab.test.ts    |   14 +
+ src/lib/agent/authz.ts                             |  453 +++-
+ src/lib/agent/idempotency.ts                       |   16 +-
+ src/lib/agent/policy.ts                            |  382 +++-
+ src/lib/agent/registry.ts                          |   65 +-
+ src/lib/agent/runner.ts                            |  150 +-
+ src/lib/agent/tools.ts                             | 1017 ++++++++-
+ src/lib/ai-providers.ts                            |   27 +-
+ src/lib/ai.ts                                      |   55 +-
+ src/lib/beta-defaults.test.ts                      |   40 +-
+ src/lib/beta-env.ts                                |   14 +-
+ src/lib/chat-store.ts                              |  102 +-
+ src/lib/contract.test.ts                           |   64 +-
+ src/lib/dict/catalog.ts                            |    6 +
+ src/lib/english-coach.test.ts                      |  174 +-
+ src/lib/english-coach.ts                           | 1215 +----------
+ src/lib/english-store.ts                           |   22 +-
+ src/lib/english.ts                                 |    5 +
+ src/lib/evidence.ts                                |    6 +-
+ src/lib/index.ts                                   |  170 +-
+ src/lib/study-agent.ts                             |    4 +-
+ src/lib/types.ts                                   |  583 ++++-
+ src/views/EnglishView.svelte                       | 2264 +++++++++++++++++---
+ src/views/EnglishView.test.ts                      | 1121 +++++++++-
+ src/views/ExamPrepView.svelte                      |   26 +-
+ src/views/LessonView.svelte                        |   37 +-
+ src/views/ReviewView.svelte                        |  183 +-
+ src/views/VocabView.svelte                         |  152 +-
+ src/views/WordsView.svelte                         |  166 +-
+ src/views/WordsView.test.ts                        |   20 +
+ 91 files changed, 11917 insertions(+), 2409 deletions(-)
+
+## Owned files snapshot
+src/lib/agent/authz.ts	size=97739	mtime=2026-12-21T11:34:10.467Z
+src/lib/agent/policy.ts	size=29435	mtime=2026-12-21T11:34:10.484Z
+src/lib/agent/registry.ts	size=12880	mtime=2026-12-21T11:34:10.498Z
+src/lib/agent/runner.ts	size=15845	mtime=2026-12-21T11:33:19.241Z
+src/lib/agent/tools.ts	size=74714	mtime=2026-12-21T11:34:10.448Z
+src/lib/agent/idempotency.ts	size=6787	mtime=2026-12-21T09:11:01.979Z
+src/lib/agent/capabilities.ts	size=1267	mtime=2026-12-21T09:09:35.456Z
+src/lib/agent/eval.ts	size=9697	mtime=2026-12-21T11:35:00.727Z
+src/lib/agent/eval-runner.ts	size=40589	mtime=2026-12-21T11:38:35.141Z
+src/lib/agent/agent.test.ts	size=141176	mtime=2026-12-21T05:15:34.252Z
+src/lib/agent/agent-phase234.test.ts	size=34760	mtime=2026-12-21T11:35:00.778Z
+src/lib/agent/rework-r2.test.ts	size=25506	mtime=2026-12-21T11:36:13.869Z
+src/lib/chat-store.ts	size=60831	mtime=2026-12-21T11:33:19.211Z
+src/lib/evidence.ts	size=14644	mtime=2026-12-21T11:33:19.224Z
+src/lib/ai.ts	size=46174	mtime=2026-12-21T11:35:00.712Z
+scripts/agent-eval.mjs	size=8003	mtime=2026-12-21T11:35:00.799Z

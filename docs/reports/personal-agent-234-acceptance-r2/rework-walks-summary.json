@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2026-12-21T10:30:04.202Z",
+  "results": [
+    {
+      "batch": "p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r2/walk-p234/walk-p234.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 108224
+    },
+    {
+      "batch": "p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r2/walk-p234/walk-d1.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 19672
+    },
+    {
+      "batch": "p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r2/scripts/walk-independent-extra.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 13525
+    },
+    {
+      "batch": "coach",
+      "script": "docs/reports/personal-agent-234-acceptance-r2/walk-coach/walk-coach.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 60440
+    },
+    {
+      "batch": "dict-ui",
+      "script": "docs/reports/personal-agent-234-acceptance-r2/walk-dict-ui/verify-dictionary-ui.mjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "ms": 63839
+    }
+  ]
+}

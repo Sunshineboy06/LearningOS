@@ -1,0 +1,287 @@
+[
+  {
+    "id": "B01",
+    "title": "J01 阅读选词→语境解释→表达收藏确认/取消→个人表达出题→作答（A1）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "J01 阅读选词交接带真实语境并自动提问",
+        "pass": true,
+        "detail": "[{\"cat\":\"coach\",\"markers\":[\"J01_READ_SENTENCE\"],\"user\":\"请结合当前句子解释「address」在这里的意思和用法，并给出一个可以马上用起来\"}]"
+      },
+      {
+        "name": "A1 未请求保存：模型误发 save 被拒且不写入、不生成待确认",
+        "pass": true,
+        "detail": "{\"exprs\":[],\"pendingCount\":0,\"logs\":[\"这句话里的时态有问题吗？\"]}"
+      },
+      {
+        "name": "A1 明确请求收藏：先显示待确认卡片且尚未写入表达库",
+        "pass": true,
+        "detail": "{\"pendingText\":\"收藏表达「take a break」\\n\\ntake a break：休息一下\\n\\n暂不\\n确认\",\"exprs\":[]}"
+      },
+      {
+        "name": "A1 拒绝保存：表达库零增量、待确认清除并提示取消",
+        "pass": true,
+        "detail": "{\"exprs\":[],\"pendingCount\":0}"
+      },
+      {
+        "name": "A1 待确认提案绑定会话与内容哈希",
+        "pass": true,
+        "detail": "{\"sessionId\":\"bfeb9a34-fa79-4cde-b3b4-6daf5a70da41\",\"proposalId\":\"0ba4d456-6649-45f2-a5a6-4b70983976f5\",\"contentHash\":\"ac101d7f0e2e3c4d149ad35a8c7798ab93595e812d99e149b50a85226f481bbb\"}"
+      },
+      {
+        "name": "A1 确认收藏：真实新增 1 条表达、清除待确认并显示成功提示",
+        "pass": true,
+        "detail": "{\"exprs\":[\"take a break\"],\"pendingCount\":0}"
+      },
+      {
+        "name": "A1 重复确认幂等：不重复写入",
+        "pass": true,
+        "detail": "{\"applied\":false,\"reason\":\"already_handled\",\"count\":1}"
+      },
+      {
+        "name": "J01 用个人表达出题：展示表达输出练习卡片",
+        "pass": true,
+        "detail": "表达输出练习\n\n请试着用下面收藏的表达写 1–2 句英文句子（可结合当前材料话题）：\n1. take a break（休息一下）\n\ntake a break\n休息一下\nTake a break when you feel tired.\n试着"
+      },
+      {
+        "name": "J01 作答与复盘：命中个人表达并给出反馈，表达库不变",
+        "pass": true,
+        "detail": "[\"take a break\"]"
+      }
+    ],
+    "shots": [
+      "B01-j01-expression.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B02",
+    "title": "EN1 精读草稿学术改写对比与说明",
+    "pass": true,
+    "checks": [
+      {
+        "name": "EN1 学术改写：真实请求包含草稿与第二段，生成批改记录",
+        "pass": true,
+        "detail": "{\"logs\":[\"coach\",\"writing-grade\"],\"attempts\":[{\"score\":12,\"model\":\"fake-coach\",\"issues\":1,\"improved\":true}]}"
+      },
+      {
+        "name": "EN1 展示修改对比与说明：保留原稿不自动覆盖、材料/任务归属正确",
+        "pass": true,
+        "detail": "{\"draftUnchanged\":\"Students always study every day.\\n\\nStuden\",\"diff\":{\"ins\":11,\"del\":11},\"db\":[{\"content\":\"Students always study every day.\\n\\nStudents now study in a very good way which is useful.\\n\\nThis is the conclusion.\",\"materialId\":\"f35a2804-638d-4a17-98e0-c2b5d29468e8\",\"taskId\":\"55677cda-26c1-4344-a0c1-4e85bbb3a649\",\"version\":1}]}"
+      }
+    ],
+    "shots": [
+      "B02-en1-academic-rewrite.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B03",
+    "title": "J02/EN2/A5/A3 末两段盲听→重播→六级题→提示→判题→证据定位→换材料（含待判重试）",
+    "pass": true,
+    "checks": [
+      {
+        "name": "A5/EN2 只听末两段：真实模型请求不含首段私有标记",
+        "pass": true,
+        "detail": "[{\"cat\":\"coach\",\"markers\":[\"SCOPE_SECOND\",\"SCOPE_THIRD\"],\"user\":\"我只听了最后两段，重播这一句，然后按六级出两道题。\"}]"
+      },
+      {
+        "name": "A5 持久化实际播放范围 [1,2]",
+        "pass": true,
+        "detail": "{\"materialId\":\"f23b0552-eeb8-4094-a604-11b2dcac2764\",\"startBlock\":1,\"endBlock\":2,\"source\":\"command\",\"updatedAt\":1797839095318}"
+      },
+      {
+        "name": "EN2 重播后按六级出两题：出题请求只含已听范围",
+        "pass": true,
+        "detail": "[{\"markers\":[\"SCOPE_SECOND\",\"SCOPE_THIRD\"],\"title\":\"Long talk\"}]"
+      },
+      {
+        "name": "EN2 两题一次一题且证据均在已听范围",
+        "pass": true,
+        "detail": "{\"examStyle\":\"cet6\",\"blockRange\":{\"startBlock\":1,\"endBlock\":2},\"count\":2,\"questions\":[{\"kind\":\"choice\",\"options\":[\"A. A minor detail unrelated to the passage\",\"B. The key point stated in the passage\",\"C. A totally invented statement\",\"D. An opposite opinion not in the text\"],\"evidence\":{\"blockIndex\":1,\"quote\":\"SCOPE_SECOND The launch was postponed for a safety review.\",\"sentenceIndex\":0,\"charStart\":0,\"charEnd\":58,\"verified\":true}},{\"kind\":\"choice\",\"options\":[\"A. A minor detail unrelated to the passage\",\"B. The key point stated in the passage\",\"C. A totally invented statement\",\"D. An opposite opinion not in the text\"],\"evidence\":{\"blockIndex\":2,\"quote\":\"SCOPE_THIRD Volunteers later explained the new plan to students.\",\"sentenceIndex\":0,\"charStart\":0,\"charEnd\":64,\"verified\":true}}]}"
+      },
+      {
+        "name": "A5 单句重播不改变整场范围",
+        "pass": true,
+        "detail": "{\"materialId\":\"f23b0552-eeb8-4094-a604-11b2dcac2764\",\"startBlock\":1,\"endBlock\":2,\"source\":\"command\",\"updatedAt\":1797839096944,\"replayBlockIndex\":2,\"replaySentenceIndex\":0}"
+      },
+      {
+        "name": "J02 提示只给线索不泄露答案与解析",
+        "pass": true,
+        "detail": "before=255 after=278"
+      },
+      {
+        "name": "J02 判题后展示解析与原文证据，且证据在已听范围",
+        "pass": true,
+        "detail": "{\"blockIndex\":1,\"quote\":\"SCOPE_SECOND The launch was postponed for a safety review.\",\"sentenceIndex\":0,\"charStart\":0,\"charEnd\":58,\"verified\":true}"
+      },
+      {
+        "name": "J02 定位原文高亮正确段落并展开字幕",
+        "pass": true,
+        "detail": "{\"block\":\"1\",\"text\":\"第 2 段\\n题目依据\\n\\nSCOPE_SECOND The launch was postponed for a safety review.The team w\"}"
+      },
+      {
+        "name": "A3 开放题空对象判题：显示待判且不计正确率",
+        "pass": true,
+        "detail": "{\"ui\":\"理解题\\n自由理解 · 共 1 题\\n已判 0 / 1 · 答对 0 · 待判 1\\n第 1 题\\n简答题\\n待判\\n\\nIn your own words, what does paragraph 2 say about SCOPE_SECOND The?\\n\\n第 1 题作答\\n待判\\n\\n判题服务暂时未返回有效结果，本题已标为「待判」（\",\"db\":{\"status\":\"pending_grade\",\"gradeStatus\":\"pending_grade\",\"attempts\":[{\"answer\":\"Because of the long delay.\",\"status\":\"pending_grade\",\"countedInScore\":false,\"correct\":false}],\"gradedCount\":0,\"correctCount\":0,\"pendingGradeCount\":1}}"
+      },
+      {
+        "name": "A3 重试后仅计一次：尝试被替换且正确率分母为 1",
+        "pass": true,
+        "detail": "{\"status\":\"correct\",\"gradeStatus\":\"graded\",\"attempts\":[{\"answer\":\"Because of the long delay.\",\"status\":\"graded\",\"countedInScore\":true,\"correct\":true,\"retried\":true}],\"gradedCount\":1,\"correctCount\":1,\"pendingGradeCount\":0}"
+      },
+      {
+        "name": "EN2 换材料再出题：旧范围清空、新素材重新出题",
+        "pass": true,
+        "detail": "{\"materialId\":\"62dc7727-af76-4916-aab0-a7b63a093770\",\"materialTitle\":\"校园环保周（合成）\",\"scope\":null,\"focusRange\":null,\"quizCount\":2,\"quizRange\":null,\"evidenceBlocks\":[0,1]}"
+      },
+      {
+        "name": "EN2 换材料后的出题请求不含旧材料标记，含新素材段落",
+        "pass": true,
+        "detail": "[{\"markers\":[\"EN2_NEW_A\",\"EN2_NEW_B\"],\"title\":\"校园环保周（合成）\"}]"
+      }
+    ],
+    "shots": [
+      "B03-j02-range-prompt.png",
+      "B03-j02-quiz-evidence.png",
+      "B03-j02-a3-retry.png",
+      "B03-en2-new-material.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B04",
+    "title": "A2 切换材料后旧出题结果迟到不得覆盖",
+    "pass": true,
+    "checks": [
+      {
+        "name": "A2 迟到出题结果丢弃：数据库与页面均停在材料 B",
+        "pass": true,
+        "detail": "{\"raceReqArrived\":true,\"switched\":true,\"materialId\":\"2a59cf18-019e-4f49-b297-d032ff2e4f18\",\"materialTitle\":\"RACE_B material\",\"quiz\":null,\"quizVisible\":false,\"bodyHasRaceAQuestion\":false}"
+      }
+    ],
+    "shots": [
+      "B04-a2-material-switch.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B05",
+    "title": "A4 部分成功/重试与长段落 1400 字符后证据定位",
+    "pass": true,
+    "checks": [
+      {
+        "name": "A4 请求 4 题只返回 1 题有效：如实部分成功并可重试",
+        "pass": true,
+        "detail": "{\"ui\":\"听这段材料\\n\\n先盲听整段，再按需显示字幕；可以点击任意句子重听。听完再决定要不要做题。\\n\\n播放整段\\n暂停\\n停止\\n重播当前句\\n显示文字对照\\n\\n整段已听完。可以回听任意句子，或试着做几道理解题。\\n\\n第 1 段\\n\\n盲听模式 · 字幕已隐藏，点击右侧按钮重播这一段\\n\\n播放本段\\n第 2 段\\n\\n盲听模式 · 字幕已隐藏，点击右侧按钮重播这一段\\n\\n播放本段\\n第 3 段\\n\\n\",\"db\":{\"requestedCount\":4,\"actualCount\":1,\"missingCount\":3,\"partial\":true,\"rejected\":3,\"count\":1,\"first\":{\"stem\":\"Which unique fact appears near the end of the long paragraph?\",\"evidence\":{\"blockIndex\":1,\"quote\":\"e routine steady. UNIQUE_LONG_FACT_1400 the key was\",\"sentenceIndex\":34,\"charStart\":1723,\"charEnd\":1774,\"verified\":true},\"options\":4}}}"
+      },
+      {
+        "name": "A4 长段 1400 字符后的事实进入出题请求，无效题与越界证据被拒收",
+        "pass": true,
+        "detail": "{\"logs\":[{\"hasLongFact\":true,\"markers\":[\"UNIQUE_LONG_FACT_1400\",\"PARTIAL_INTRO\"]}],\"first\":{\"stem\":\"Which unique fact appears near the end of the long paragraph?\",\"evidence\":{\"blockIndex\":1,\"quote\":\"e routine steady. UNIQUE_LONG_FACT_1400 the key was\",\"sentenceIndex\":34,\"charStart\":1723,\"charEnd\":1774,\"verified\":true},\"options\":4}}"
+      },
+      {
+        "name": "A4 长段落证据可定位并回跳原句",
+        "pass": true,
+        "detail": "{\"block\":\"1\",\"hasFact\":true}"
+      },
+      {
+        "name": "A4 重新出题后补齐 4 题并清除部分成功提示",
+        "pass": true,
+        "detail": "{\"count\":4,\"partial\":false,\"missingCount\":0}"
+      }
+    ],
+    "shots": [
+      "B05-a4-partial-long.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B06",
+    "title": "EN3/J03 无发音评分包时不伪造分数并给出可操作替代",
+    "pass": true,
+    "checks": [
+      {
+        "name": "EN3 无评分包：提示安装本地发音评分包且不显示虚构分数",
+        "pass": true,
+        "detail": "跟读这段\n\n先听示范，再录下自己的声音对照；只在本页回放，不保存原始录音。\n\n读整段\n暂停\n停止\n评分文本\nA calm and deliberate review routine.\n读这段\n录音与发音评分\n\n录音只在本页回放，不会上传或保存原始录音；评分只在本机计算。\n\n开始录音\n\n当前评分文本：第 1 段\n\n安装英语发音评分功能包后可评测发音（约 76 MB）\n\n去设置安装\n外部口语陪练与口语复盘（原工具）"
+      }
+    ],
+    "shots": [
+      "B06-en3-speaking-unavailable.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B07",
+    "title": "EN4 从课堂选段进入指定 Coach 任务并返回原上下文",
+    "pass": true,
+    "checks": [
+      {
+        "name": "EN4 打开已有 Coach 任务与选段并自动带语境提问（不重复创建）",
+        "pass": true,
+        "detail": "[{\"cat\":\"coach\",\"user\":\"请结合当前句子解释「selected」在这里的用法。\"}]"
+      },
+      {
+        "name": "EN4 返回课堂原上下文路由",
+        "pass": true,
+        "detail": "#/lessons/lesson-jia?session=chat-jia"
+      }
+    ],
+    "shots": [
+      "B07-en4-coach-before-return.png",
+      "B07-en4-returned.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  },
+  {
+    "id": "B08",
+    "title": "J04 中文材料汉译英→中途查搭配→改练六级写作→恢复原译稿",
+    "pass": true,
+    "checks": [
+      {
+        "name": "J04 汉译英中途查搭配：真实工具返回并显示搭配，草稿不变",
+        "pass": true,
+        "detail": "{\"draft\":\"我们必须处理这个地址。\",\"feed\":\"查一下 address 的常见搭配\\nCoach\\n\\naddress 在这里作动词，常用搭配是 address the issue / address a problem（处理问题）。\\n\\n1 项工具记录\\naddress\\n/əˈdres/\\n收入词本\\nn.\\n地址；演说\\nv.\\n处理，应对；向……讲话\\n分词性读音\\nn. / v. (英式)\\n/əˈdres/\\"
+      },
+      {
+        "name": "J04 改练写作：草稿隔离（写作草稿为空，不串译稿）",
+        "pass": true,
+        "detail": "\"\""
+      },
+      {
+        "name": "J04 恢复原译稿：文本/光标/材料归属恢复，写作草稿独立存在",
+        "pass": true,
+        "detail": "{\"text\":\"我们必须处理这个地址。\",\"cursor\":{\"start\":4,\"end\":4},\"drafts\":[{\"mode\":\"translation\",\"content\":\"我们必须处理这个地址。\",\"cursor\":4,\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\",\"taskId\":\"efe8c9cc-19a7-48a7-9e02-32a861b9ea53\",\"version\":1},{\"mode\":\"writing\",\"content\":\"Students should review their notes every day.\",\"cursor\":12,\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\",\"taskId\":\"664aae2a-ae9d-47c4-9870-4c40d83cea4a\",\"version\":1}],\"tasks\":[{\"mode\":\"translation\",\"status\":\"active\",\"level\":null,\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\"},{\"mode\":\"writing\",\"status\":\"paused\",\"level\":\"cet6\",\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\"}]}"
+      },
+      {
+        "name": "J04 写作难度已设为六级并归属同一素材任务",
+        "pass": true,
+        "detail": "[{\"mode\":\"translation\",\"status\":\"active\",\"level\":null,\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\"},{\"mode\":\"writing\",\"status\":\"paused\",\"level\":\"cet6\",\"materialId\":\"043a0027-db1e-4f59-9352-0a30c51b510a\"}]"
+      }
+    ],
+    "shots": [
+      "B08-j04-translation-lookup.png",
+      "B08-j04-writing-mode.png",
+      "B08-j04-restored-translation.png"
+    ],
+    "notes": [
+      "页面异常：无"
+    ]
+  }
+]

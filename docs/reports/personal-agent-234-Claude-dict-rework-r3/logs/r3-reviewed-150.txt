@@ -1,0 +1,450 @@
+1. invisible [DEF] 修订：删除误挂 [经] 领域行，改为“看不见的，无形的；不易察觉的”常见义，英文释义保持一致。
+   ZH: adj. 看不见的，无形的；不易察觉的
+   EN: adj. impossible or nearly impossible to see; imperceptible by the eye
+2. intimate [+EN] 修订：英文释义按常用形容词“亲密的，私密的”前置，并保留动词“暗示”义，与中文三行一致。
+   ZH: adj. 亲密的，私人的，秘密的 | vt. 暗示，通知，告诉 | n. 至交
+   EN: adj. closely acquainted or familiar; private and personal | v. make known indirectly; hint
+3. protein [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 蛋白质 | adj. 蛋白质的
+   EN: n. any of a large group of nitrogenous organic compounds that are essential constituents of living cells; consist of polymers of amino acids; essential in the diet of ani
+4. overall [+EN] 修订：英文释义补齐常见形容词/副词主义（全面的；总体上），不再只列工装裤名词义。
+   ZH: adj. 总体的，全面的，综合的 | adv. 总体上，大体上 | n. 罩衫，工装裤
+   EN: adj. including everything; considering all parts as a whole | adv. generally; for the most part
+5. extensive [DEF] 修订：删除误挂 [经] 领域行，保留“广泛的，广阔的；大量的”形容词义。
+   ZH: adj. 广泛的，广阔的；大量的，大规模的
+   EN: adj. large in spatial extent or range or scope or quantity | adj. of agriculture; increasing productivity by using large areas with minimal outlay and labor
+6. proportion [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 比例，比率，均衡，部分，面积 | vt. 使成比例，使均衡
+   EN: n. the quotient obtained when the magnitude of a part is divided by the magnitude of the whole | n. magnitude or extent
+7. ethical [DEF+EN] 修订：删除错误义项“民族的，民族特有的”与误挂 [医] 行，统一为“伦理的，道德的；合乎道德的”，英文释义补齐道德原则义。
+   ZH: adj. 伦理的，道德的；合乎道德（或职业道德）的
+   EN: adj. of or relating to moral principles or the branch of knowledge that deals with them | adj. conforming to accepted standards of social or professional behavior
+8. fate [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 命运，运气 | vt. 注定
+   EN: n. an event (or a course of events) that will inevitably happen in the future | n. the ultimate agency regarded as predetermining the course of events (often personified 
+9. deceive [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: v. 欺骗，行骗
+   EN: v. be false to; be dishonest with | v. cause someone to believe an untruth
+10. emotion [DEF] 修订：删除误挂 [医] 领域行，保留“情绪，情感；激动”常用义。
+   ZH: n. 情绪，情感；激动
+   EN: n. any strong feeling
+11. particle [DEF] 修订：删除误挂 [化] 领域行，保留微粒/粒子/小品词常用义。
+   ZH: n. 微粒，颗粒；粒子，质点；小品词，虚词
+   EN: n. a body having finite mass and internal structure but negligible dimensions | n. a function word that can be used in English to form phrasal verbs
+12. popularity [DEF] 修订：中文义项整理为“普及，流行；受欢迎，名气”，与英文释义及搭配一致。
+   ZH: n. 普及，流行；受欢迎，名气
+   EN: n. the quality of being widely admired or accepted or sought after
+13. elsewhere [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adv. 在别处
+   EN: adv. in or to another place
+14. ounce [DEF+EN] 修订：删除“雪豹”错误义项与 [医] 损坏行，改为“盎司；少量，一点点”，英文释义去掉乱码并保留英制/药衡盎司两义。
+   ZH: n. 盎司；少量，一点点
+   EN: n. a unit of weight equal to one sixteenth of a pound or 28.349 grams | n. a unit of apothecary weight equal to one twelfth of a pound or 480 grains
+15. labor [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 劳动，劳工；努力；分娩 | vi. 劳动，苦干
+   EN: n. a social class comprising those who do manual labor or work for wages | n. productive work (especially physical work done for wages)
+16. domestic [DEF+EN] 修订：删除误挂 [医] 行，补齐“家庭的，家用的；国内的，本国的；驯养的”及名词“家庭佣人”，英文释义按形容词优先重排。
+   ZH: adj. 家庭的，家用的；国内的，本国的；驯养的 | n. 家庭佣人
+   EN: adj. relating to the home or family; relating to one's own country; tame | n. a household servant
+17. historical [DEF] 修订：删除误挂 [法] 领域行，保留历史/历史学常用义。
+   ZH: adj. 历史的，历史上的；历史学的，史实的
+   EN: adj. of or relating to the study of history | adj. having once lived or existed or taken place in the real world as distinct from being legendary
+18. decent [DEF+EN] 修订：补齐全“得体的，有分寸的；像样的，过得去的；正派的，体面的”，英文释义去掉生硬的性规范表述，改为品行/质量两义。
+   ZH: adj. 得体的，有分寸的；像样的，过得去的；正派的，体面的
+   EN: adj. conforming to accepted standards of morality or respectability; proper and polite | adj. of an acceptable or satisfactory quality; reasonably good
+19. mule [DEF+EN] 修订：明确动物“骡”的英文主义并保留倔强的人/无后跟拖鞋义，中文补“倔强的人”。
+   ZH: n. 骡；倔强的人；无后跟拖鞋
+   EN: n. the offspring of a male donkey and a female horse, usually sterile | n. a stubborn person; a backless slipper or shoe
+20. farmland [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 农田
+   EN: n. a rural area where farming is practiced
+21. hazard [DEF+EN] 修订：删除误挂 [计] 行，整理为“危险，隐患；风险”与动词“冒……危险；斗胆提出”，英文补齐动词义。
+   ZH: n. 危险，隐患；风险 | vt. 冒……的危险；斗胆提出
+   EN: n. a source of danger; a possibility of loss or misfortune | v. venture to say or do; take a risk with
+22. faculty [DEF+EN] 修订：删除误挂 [医] 行，合并能力/官能、院系、全体教员三义，英文补充院系/教员义。
+   ZH: n. 能力，才能，官能；院系；（大学的）全体教员
+   EN: n. an inherent mental or physical power or ability | n. a department or the teaching staff of a university or school
+23. palm [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 手掌，棕榈，胜利 | vt. 与...握手，藏...于掌中
+   EN: n. the inner surface of the hand from the wrist to the base of the fingers | n. a linear unit based on the length or width of the human hand
+24. york [DEF+EN] 修订：补充“约克（英格兰城市）”常见义并保留约克王朝，英文释义对应补齐城市义。
+   ZH: n. 约克（英格兰城市）；约克王朝
+   EN: n. a historic city in northern England | n. the English royal house that reigned from 1461 to 1485
+25. threaten [+EN] 修订：清理英文释义中的内嵌引号残句，改为直接表述威胁/预示两义，中文保持一致。
+   ZH: vt. 恐吓，威胁，预示...的凶兆 | vi. 威胁，恫吓，可能来临
+   EN: v. state one's intention to harm or punish someone | v. be a menacing indication of something; portend
+26. poverty [DEF] 修订：删除误挂 [医] 行，保留“贫穷，贫困；缺乏，不足”。
+   ZH: n. 贫穷，贫困；缺乏，不足
+   EN: n. the state of having little or no money and few or no material possessions
+27. honor [DEF+EN] 修订：中文整理名誉、敬意、光荣、尊称与动词信守/承兑义，英文补齐动词 honor 的“尊敬/履行”义。
+   ZH: n. 荣誉，名誉；敬意；光荣的事；阁下（尊称） | vt. 尊敬，向……致敬；信守（承诺），履行；承兑
+   EN: n. high respect or esteem; a source of pride; a title of respect | v. regard with great respect; fulfill an obligation or keep an agreement
+28. anew [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adv. 重新，再
+   EN: adv. again but in a new or different way
+29. solution [DEF+EN] 修订：删除误挂 [化] 行并把“溶液”并入普通名词义，保留解决办法/解答/溶液，英文对应两义。
+   ZH: n. 解决办法，解答；溶液；溶解
+   EN: n. a means of solving a problem or dealing with a difficult situation | n. a homogeneous mixture of two or more substances; a liquid mixture
+30. option [DEF+EN] 修订：删除误挂 [计] 行，补齐“选择，选项；选择权；期权”，英文保留选择权与期权两义。
+   ZH: n. 选择，选项；选择权；期权
+   EN: n. a thing that may be chosen or done; the right or power to choose | n. the right to buy or sell property at an agreed price within a set period
+31. client [DEF+EN] 修订：把 [计] 客户机/客户端并入普通名词义并删除领域行，保留客户、委托人及计算机客户端义。
+   ZH: n. 客户，顾客，委托人；（计算机）客户端，客户机
+   EN: n. a person or organization using the services of a professional person or company | n. a computer or program that requests services from a server
+32. creation [DEF+EN] 修订：删除误挂 [化] 行，整理为“创造，创作；创作物，作品；创世”。
+   ZH: n. 创造，创作；创作物，作品；创世
+   EN: n. the action or process of creating something | n. a thing that has been created, especially a work of art
+33. finding [DEF+EN] 修订：删除误挂 [法] 行并把法律裁决义并入普通名词义，英文按研究结论/法庭认定重排。
+   ZH: n. 发现，研究结果；调查结果；（法律的）裁决，事实认定
+   EN: n. a conclusion reached as a result of an inquiry or investigation | n. something that is found; a formal decision by a court
+34. trustworthy [DEF+EN] 修订：删除误挂 [法] 领域行，统一为“值得信赖的，可靠的，可信的”。
+   ZH: adj. 值得信赖的，可靠的，可信的
+   EN: adj. able to be relied on as honest or truthful; reliable | adj. taking responsibility for one's conduct and obligations
+35. genetic [DEF+EN] 修订：删除误挂 [医] 行，保留遗传/基因/遗传学与起源义。
+   ZH: adj. 遗传的，基因的；遗传学的；起源的
+   EN: adj. relating to genes or heredity; relating to the study of genetics | adj. relating to origin or genesis
+36. commodity [DEF+EN] 修订：删除误挂 [经] 行，统一为“商品，货物；有用的物品，日用品”，英文补充初级商品/有用之物两义。
+   ZH: n. 商品，货物；有用的物品，日用品
+   EN: n. a raw material or primary agricultural product that can be bought and sold | n. something useful or valuable; an article of commerce
+37. private [DEF+EN] 修订：删除误挂 [计] 行与生硬义项，保留形容词“私人的，秘密的，私立的”及名词“二等兵”。
+   ZH: adj. 私人的，私有的；秘密的，私下的；私立的 | n. 二等兵，列兵
+   EN: adj. belonging to or for the use of one particular person or group; not public | n. an enlisted man of the lowest rank in the army or marines
+38. supreme [DEF+EN] 修订：整理形容词最高/极度义与名词至高权力，英文按地位/成就两义重排。
+   ZH: adj. 最高的，至高的；极度的，最大的；至上的 | n. 至高权力（者）
+   EN: adj. highest in rank, authority, or importance | adj. highest in excellence or achievement; greatest or utmost
+39. video [DEF+EN] 修订：中文补充“视频，录像”常用义，英文补充视频录像与视频的形容词义。
+   ZH: n. 视频，录像；录像机，录像带 | adj. 视频的，录像的
+   EN: n. a recording of moving visual images made digitally or on videotape | adj. relating to or using video images
+40. accuse [DEF+EN] 修订：整理及物/不及物两行，英文补齐“指控/指责”完整释义。
+   ZH: vt. 指责，控告，谴责 | vi. 指责，控告
+   EN: v. charge someone with an offense or crime; claim that someone has done wrong
+41. scrap [DEF+EN] 修订：整理名词碎片/废料、动词废弃/拆毁、不及物打架与形容词义，英文补 discard/abolish 义。
+   ZH: n. 碎片，小块；废料，残余物；些微 | vt. 废弃，取消；拆毁，敲碎 | vi. 打架，争吵 | adj. 废弃的，零碎拼凑的
+   EN: n. a small piece left over; discarded metal or other material | v. discard or abolish; make into scrap; fight briefly
+42. magistrate [DEF+EN] 修订：删除误挂 [法] 行，保留“地方法官，治安法官；司法行政官”。
+   ZH: n. 地方法官，治安法官；司法行政官
+   EN: n. a civil officer who administers the law, especially a lay judge dealing with minor cases
+43. relic [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 遗物，遗迹，纪念物，遗风，残留物
+   EN: n. an antiquity that has survived from the distant past
+44. canvas [DEF+EN] 修订：删除误挂 [化] 帆布行，保留“帆布，画布；油画”及英文织物/油画两义。
+   ZH: n. 帆布，画布；油画
+   EN: n. a heavy, closely woven fabric used for tents, sails, or painting | n. an oil painting on canvas; a piece of canvas used for painting
+45. humane [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 有人情的，人道的，仁慈的
+   EN: adj. marked or motivated by concern with the alleviation of suffering | adj. showing evidence of moral and intellectual advancement
+46. everybody [DEF+EN] 修订：英文词性由 n. 改为 pron.，释义改为 every person; everyone，与中文 pron. 一致。
+   ZH: pron. 每个人，人人
+   EN: pron. every person; everyone
+47. lump [DEF+EN] 修订：英文补齐名词“块，肿块”与动词“混在一起”主义，中文整理名词/动词/不及物三行。
+   ZH: n. 块，团；肿块，瘤；笨人 | vt. 把……归并在一起，混在一起；使成块状 | vi. 结块
+   EN: n. a compact mass of a substance, especially one without a regular shape; a swelling | v. put together indiscriminately; treat as a single unit
+48. bankrupt [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 破产者 | adj. 破产的 | vt. 使破产
+   EN: n. someone who has insufficient assets to cover their debts | v. reduce to bankruptcy
+49. stir [DEF+EN] 修订：英文补齐动词“搅拌，搅动；微动”与名词“骚动，搅动”主义，中文对应整理。
+   ZH: vt. 搅拌，搅动；使微动；激起，唤起 | vi. 微动；活动，走动；传播 | n. 搅拌；骚动，轰动
+   EN: v. move a spoon or other implement around in a liquid to mix it; move slightly | n. a commotion or excitement; the act of stirring
+50. certainty [DEF+EN] 修订：删除误挂 [法] 领域行，保留“确定，确定性；必然的事，确实的事”。
+   ZH: n. 确定，确定性；必然的事，确实的事
+   EN: n. the state of being certain; something that is certain
+51. verse [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 诗，韵文，诗句 | vt. 用诗表达 | vi. 作诗
+   EN: n. a piece of poetry | n. a line of metrical text
+52. illustration [DEF+EN] 修订：删除误挂 [化] 插图行，保留“插图，图解；例证，实例；说明”，英文对应两义。
+   ZH: n. 插图，图解；例证，实例；说明
+   EN: n. a picture, drawing, or diagram that explains or decorates something | n. an example or fact that makes an idea clear
+53. imitation [DEF+EN] 修订：删除误挂 [医] 行并删除生硬的“再现论”英文释义，改为模仿/仿制品两义。
+   ZH: n. 模仿，效法；仿制品，赝品；冒充
+   EN: n. the action of imitating someone or something; a copy or counterfeit | n. something copied or derived from an original
+54. refugee [DEF+EN] 修订：删除误挂 [法] 领域行，保留“难民，避难者，流亡者”。
+   ZH: n. 难民，避难者，流亡者
+   EN: n. a person who has been forced to leave their country or home in order to escape danger
+55. reclaim [DEF+EN] 修订：删除不准确的 vi. 喊叫/抗议义，改为取回/开垦/回收/感化，英文对应取回与开垦回收。
+   ZH: vt. 取回，收回；开垦，改良；回收利用；使悔改
+   EN: v. retrieve or recover something previously lost, given, or paid | v. bring waste or submerged land under cultivation; recycle waste materials
+56. wicked [DEF+EN] 修订：中文义项去重整理为“邪恶的，坏的；缺德的；恶劣的；淘气的”，英文补第二义。
+   ZH: adj. 邪恶的，坏的；缺德的；恶劣的；淘气的
+   EN: adj. morally bad in principle or practice; evil or sinful | adj. mischievous or roguish; unpleasant or severe
+57. potential [DEF+EN] 修订：整理形容词“潜在的，可能的”与名词“潜力，潜能；可能性”，英文对应两义。
+   ZH: adj. 潜在的，可能的；有潜力的 | n. 潜力，潜能；可能性
+   EN: adj. having or showing the capacity to develop into something in the future | n. latent qualities or abilities that may be developed; capacity for future success
+58. append [DEF+EN] 修订：删除 DOS 程序说明污染义项，保留“附加，增补；在……末尾添加”，英文保留添加末尾/附上两义。
+   ZH: vt. 附加，增补；在……末尾添加
+   EN: v. add something to the end of a written text or document | v. fix to; attach
+59. vehicle [DEF+EN] 修订：删除误挂 [化] 载体/漆料行，保留“车辆，交通工具；传播媒介，手段，工具”。
+   ZH: n. 车辆，交通工具；传播媒介，手段，工具
+   EN: n. a machine used for transporting people or goods, such as a car or truck | n. a medium for expressing or achieving something
+60. accompany [DEF+EN] 修订：英文补齐“伴奏”义，中文保留陪伴/伴随/补充及伴奏。
+   ZH: vt. 陪伴，伴随；为……伴奏；补充 | vi. 伴奏，伴唱
+   EN: v. go or travel along with someone or something | v. play music to support a singer or another instrument
+61. conquest [DEF+EN] 修订：删除误挂 [法] 领域行，保留“征服，战胜；战利品；俘获”。
+   ZH: n. 征服，战胜；战利品；（爱情等的）俘获
+   EN: n. the subjugation and assumption of control of a place or people by military force | n. a person whose affection or favour has been won; something acquired by effort
+62. practitioner [DEF+EN] 修订：删除误挂 [医] 行，统一为“从业者，执业者；开业医生（或律师等）”，英文补两义。
+   ZH: n. 从业者，执业者；开业医生（或律师等）
+   EN: n. a person actively engaged in an art, discipline, or profession | n. a person who practices medicine or law
+63. curb [+EN] 修订：英文补齐动词“restrain or check; control or limit”主义，中文保留控制/抑制与路缘义。
+   ZH: vt. 控制，抑制，遏制 | n. 控制，约束；路缘，马路牙子
+   EN: v. restrain or check; control or limit | n. a stone or concrete edge along a street; a check or restraint
+64. vigorous [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 精力充沛的，元气旺盛的，茁壮的，有力的
+   EN: adj. characterized by forceful and energetic action or activity | adj. strong and active physically or mentally
+65. corruption [DEF+EN] 修订：删除 [计] 论误乱码行，中文改为“腐败，贪污，贿赂；堕落；讹误，损坏”，英文按贪污/腐化两义重写。
+   ZH: n. 腐败，贪污，贿赂；堕落；（文本或数据的）讹误，损坏
+   EN: n. dishonest or fraudulent conduct by those in power, typically involving bribery | n. the process of becoming morally depraved or physically decayed
+66. vocal [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 嗓音的，声音的，有声的，歌唱的 | n. 元音，声乐作品
+   EN: adj. relating to or designed for or using the singing voice | adj. having or using the power to produce speech or sound
+67. tag [DEF+EN] 修订：删除误挂 [计] 行并精简中文义项，保留标签/标牌/绰号及贴标签/尾随动词义。
+   ZH: n. 标签，标牌；称号，绰号；附属物 | vt. 给……贴标签；把……称作；尾随 | vi. 紧紧跟随
+   EN: n. a label attached to something for identification or information | v. attach a tag to; label or name; follow closely behind
+68. consequently [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adv. 所以
+   EN: adv. (sentence connectors) because of the reason given | adv. as a consequence
+69. tournament [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 比赛，竞赛，锦标赛，联赛
+   EN: n. a sporting competition in which contestants play a series of games to decide the winner | n. a series of jousts between knights contesting for a prize
+70. tapeworm [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 绦虫
+   EN: n. ribbonlike flatworms that are parasitic in the intestines of humans and other vertebrates
+71. damp [DEF+EN] 修订：英文补齐形容词“slightly wet; moist”主义并保留动词抑制义，中文保留形容词/名词/动词/不及物四行。
+   ZH: adj. 潮湿的，微湿的 | n. 潮湿，湿气 | vt. 使潮湿；抑制，减弱 | vi. 变潮湿；衰减
+   EN: adj. slightly wet; moist | v. restrain or discourage; make damp
+72. container [DEF+EN] 修订：删除误挂 [化] 领域行，保留“容器；集装箱，货柜”及英文容器/集装箱两义。
+   ZH: n. 容器；集装箱，货柜
+   EN: n. an object that can hold things, such as a box, jar, or tin | n. a large metal box of standard size used for transporting goods
+73. controversy [DEF] 修订（R3 补充）：删除误挂 [法] 行，保留“争议，争论，论战，辩论”。
+   ZH: n. 争议，争论，论战，辩论
+   EN: n. a contentious speech act; a dispute where there is strong disagreement
+74. badge [DEF] 修订（R3 补充）：删除误挂 [计] 标记行，保留徽章、证章与标记/象征。
+   ZH: n. 徽章，证章；标记，象征
+   EN: n. an emblem (a small piece of plastic or cloth or metal) that signifies your status (rank or membership or affiliation etc.) | n. any feature that is regarded as a sign 
+75. exclusive [DEF+EN] 修订（R3 补充）：删除误挂 [计] 独占的行，整理形容词“独有的，专用的；排他的”与名词“独家新闻”，英文对应两义。
+   ZH: adj. 独有的，专用的；排他的；独占的 | n. 独家新闻，独家报道
+   EN: adj. not divided or shared with others; restricted to one person or group | n. a news report published by only one news organization
+76. scale [DEF] 修订（R3 补充）：删除误挂 [计] 刻度行并把刻度并入普通名词义，保留规模/比例尺/等级/天平/鳞片与动词义。
+   ZH: n. 规模，范围；比例尺；等级；刻度；天平；鳞片 | vt. 攀登，爬越；按比例调整
+   EN: n. an ordered reference standard | n. relative magnitude
+77. coverage [DEF+EN] 修订（R3 补充）：删除误挂 [化] 可达范围行，整理为“覆盖范围；覆盖率；保险范围；新闻报道”，英文对应两义。
+   ZH: n. 覆盖范围；覆盖率；保险范围；新闻报道
+   EN: n. the extent to which something is covered or included | n. the treatment of an issue in the media; protection provided by insurance
+78. accord [] 修订：英文补齐动词“给予；一致”义，与中文名词/动词两行对应。
+   ZH: n. 协议，条约；一致，符合 | v. 给予，授予；一致，符合
+   EN: n. concurrence of opinion | n. sympathetic compatibility
+79. factor [DEF] 修订：中文补充动词“把……作为因素计入”义，与搭配 factor in 一致。
+   ZH: n. 因素，要素；因数，系数 | v. 把……作为因素计入，考虑在内
+   EN: n. anything that contributes causally to a result | n. any of the numbers (or symbols) that form a product when multiplied together
+80. gender [DEF+EN] 修订：中文补充“（语法中的）性”，英文按性别/语法性重排。
+   ZH: n. 性别；（语法中的）性
+   EN: n. the state of being male or female, especially in social or cultural terms | n. a grammatical category governing agreement between words in some languages
+81. maintain [+EN] 修订：英文补齐“维持，保养”与“坚持认为”两义，不再只列断言义。
+   ZH: vt. 维持，保持；维修，保养；坚持认为；供养
+   EN: v. cause or enable a condition or state of affairs to continue; keep in good repair | v. state or assert something strongly
+82. image [DEF] 修订：删除误挂 [计] 图象行，英文改为形象/印象与图像两义。
+   ZH: n. 形象，印象；图像，影像；肖像 | vt. 描绘，反映，想象
+   EN: n. an iconic mental representation | n. (mathematics) the set of values of the dependent variable for which a function is defined
+83. detail [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 细节，详情 | vt. 详述，细说
+   EN: n. an isolated fact that is considered separately from the whole | n. a small part that can be considered separately from the whole
+84. contact [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 联系，接触；联系人 | v. 联系，接触
+   EN: n. close interaction | n. the act of touching physically
+85. bacteria [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 细菌（bacterium 的复数）
+   EN: n. (microbiology) single-celled or noncellular spherical or spiral or rod-shaped organisms lacking chlorophyll that reproduce by fission; important as pathogens and for b
+86. motivate [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: vt. 激励，激发，促使
+   EN: v. give an incentive for action
+87. gap [DEF] 修订：删除误挂 [计] 通用汇编程序/图形应用程序行，保留缺口、差距、间隔义。
+   ZH: n. 缺口，差距，鸿沟；间隔，间隙 | vt. 打开缺口
+   EN: n. a conspicuous disparity or difference as between two figures | n. a narrow opening
+88. organic [+EN] 修订：英文按形容词“有机的/含碳的”重排并删除名词肥料首义，与中文形容词义一致。
+   ZH: adj. 有机的；器官的；有组织的，系统的
+   EN: adj. relating to or derived from living matter; produced without artificial chemicals | adj. relating to chemical compounds containing carbon
+89. disgust [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 厌恶，反感 | vt. 使厌恶，使作呕
+   EN: n. strong feelings of dislike | v. fill with distaste
+90. crucial [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 至关重要的，决定性的
+   EN: adj. of extreme importance; vital to the resolution of a crisis | adj. having crucial relevance
+91. bias [DEF+EN] 修订：删除误挂 [计] 偏流/偏压/偏磁行，保留偏见、倾向、偏差及动词使有偏见义。
+   ZH: n. 偏见，成见；倾向，偏差 | vt. 使有偏见，使倾向于
+   EN: n. prejudice in favour of or against a person or thing; a deviation from the truth | v. cause to feel or show inclination or prejudice for or against someone or something
+92. estimate [+EN] 修订：英文补齐动词“估计，估算”义并保留名词估计，与中文两行一致。
+   ZH: vt. 估计，估算，评价 | n. 估计，估价，判断
+   EN: v. roughly calculate or judge the value, number, quantity, or extent of | n. an approximate calculation or judgment of value, number, or quantity
+93. attribute [DEF+EN] 修订：删除误挂 [计] 属性行，英文补齐动词“把……归因于”义。
+   ZH: vt. 把……归因于，认为……属于 | n. 属性，特征，品质
+   EN: v. regard something as being caused by or belonging to someone or something | n. a quality or feature regarded as a characteristic of someone or something
+94. estate [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 房地产，庄园；财产，遗产；阶层
+   EN: n. everything you own; all of your assets (whether real property or personal property) and liabilities | n. extensive landed property (especially in the country) retained
+95. federal [+EN] 修订：英文改为形容词“联邦的”首义并保留联邦执法人员/北军士兵名词义，与中文对应。
+   ZH: adj. 联邦的，联邦制的，联合的
+   EN: adj. relating to a federation or a central government | n. (US) a federal law-enforcement officer or soldier of the Union Army
+96. hinder [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: v. 阻碍，妨碍，延误 | adj. 后面的，后部的
+   EN: v. be a hindrance or obstacle to | v. hinder or prevent the progress or accomplishment of
+97. capable [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 有能力的，能胜任的，能干的
+   EN: adj. (usually followed by 'of') having capacity or ability | adj. possibly accepting or permitting
+98. efficient [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 高效的，有效率的，能干的
+   EN: adj. being effective without wasting time or effort or expense
+99. formal [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 正式的，正规的；形式上的；拘谨的
+   EN: adj. being in accord with established forms and conventions and requirements (as e.g. of formal dress) | adj. characteristic of or befitting a person in authority
+100. numerous [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 众多的，许多的
+   EN: adj. amounting to a large indefinite number
+101. contrast [DEF] 修订：删除误挂 [计] 反差/对比度行并把反差并入普通名词义，保留对比/差异与动词义。
+   ZH: n. 对比，对照；差异；反差 | v. 对比，对照；形成对比
+   EN: n. the opposition or dissimilarity of things that are compared | n. the act of distinguishing by comparing differences
+102. label [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 标签，标记；称号 | vt. 贴标签于，把……归类
+   EN: n. a brief description given for purposes of identification | n. trade name of a company that produces musical recordings
+103. automate [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: v. （使）自动化，实现自动化
+   EN: v. make automatic or control or operate automatically
+104. contract [+EN] 修订：英文补齐动词“订立合同；收缩；感染疾病”义，与中文名词/动词两行一致。
+   ZH: n. 合同，契约 | v. 订立合同；收缩，缩小；感染（疾病）
+   EN: n. a written or spoken agreement enforceable by law | v. enter into a formal agreement; decrease in size; catch an illness
+105. context [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 语境，上下文；背景，来龙去脉
+   EN: n. discourse that surrounds a language unit and helps to determine its interpretation | n. the set of facts or circumstances that surround a situation or event
+106. CORE [DEF] 修订：删除误挂 [计] 内核/核心网行，中文补充形容词“核心的”并保留核心/果心/地核义。
+   ZH: n. 核心，要点；果心；（地球的）地核 | vt. 去掉……的核 | adj. 核心的，最重要的
+   EN: n. a small group of indispensable persons or things | n. the center of an object
+107. moderate [+EN] 修订：英文补齐形容词“适度的，中等的”义，与中文形容词/动词两行一致。
+   ZH: adj. 适度的，中等的，温和的 | v. 缓和，节制；主持（会议或讨论）
+   EN: adj. average in amount, intensity, or degree; not extreme | v. make less intense or extreme; preside over a discussion or debate
+108. overtime [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adv. 加班地；超时地 | n. 加班；加班时间；加时赛 | adj. 加班的，超时的
+   EN: n. work done in addition to regular working hours | n. playing time beyond regulation, to break a tie
+109. erase [DEF] 修订：删除误挂 [计] 清洗/擦除/抹除行，保留“擦除，抹去，消除”。
+   ZH: vt. 擦除，抹去，消除
+   EN: v. remove from memory or existence | v. remove by or as if by rubbing or erasing
+110. filter [DEF] 修订：删除误挂 [计] 重复行并把筛选程序并入普通名词义，英文保留过滤器与信号滤波器两义。
+   ZH: n. 过滤器，滤芯；滤镜；（计算机）筛选程序 | v. 过滤，筛选；渗入
+   EN: n. device that removes something from whatever passes through it | n. an electrical device that alters the frequency spectrum of signals passing through it
+111. fleet [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 舰队，船队，车队 | adj. 快速的，敏捷的
+   EN: n. group of aircraft operating together under the same ownership | n. group of motor vehicles operating together under the same ownership
+112. frank [DEF+EN] 修订：英文删除日耳曼部族/香肠首义，改为形容词“坦白的，直率的”与香肠名词义，中文保留直率与邮资戳记义。
+   ZH: adj. 坦白的，直率的，真诚的 | vt. 在（邮件）上盖邮资已付戳记
+   EN: adj. open, honest, and direct in speech or writing | n. (US, informal) a frankfurter; a smoked sausage
+113. behavior [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 行为，举止，表现
+   EN: n. manner of acting or controlling yourself | n. the action or reaction of something (as a machine or substance) under specified circumstances
+114. recording [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 录音，录像；记录 | adj. 记录的，录音用的
+   EN: n. a signal that encodes something (e.g., picture or sound) that has been recorded | n. the act of making a record (especially an audio record)
+115. economic [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 经济的，经济学的；合算的
+   EN: adj. of or relating to an economy, the system of production and management of material wealth | adj. of or relating to the science of economics
+116. cultural [DEF] 修订：中文补充“具有文化修养的”义，英文保持一致。
+   ZH: adj. 文化的，文化上的；具有文化修养的
+   EN: adj. of or relating to the arts and manners that a group favors | adj. denoting or deriving from or distinctive of the ways of living built up by a group of people
+117. effective [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 有效的，起作用的；实际的
+   EN: adj. producing or capable of producing an intended result or having a striking effect | adj. able to accomplish a purpose; functioning effectively
+118. financial [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 金融的，财政的，财务的
+   EN: adj. involving financial matters
+119. global [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 全球的，全世界的；全面的，总体的
+   EN: adj. involving the entire earth; not limited or provincial in scope
+120. emission [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 排放，排放物；发射，散发
+   EN: n. the act of emitting; causing to flow forth | n. the release of electrons from parent atoms
+121. cognitive [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 认知的，认识的
+   EN: adj. of or being or relating to or involving cognition
+122. significant [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 重要的，显著的；意味深长的
+   EN: adj. important in effect or meaning | adj. fairly large
+123. strategy [+EN] 修订：英文补齐通用名词“策略，战略”义，不再只列军事科学义。
+   ZH: n. 策略，战略，规划
+   EN: n. a plan of action or policy designed to achieve a major or overall aim | n. the art of planning and directing overall military operations
+124. emotional [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 情绪的，情感的；易动感情的
+   EN: adj. determined or actuated by emotion rather than reason | adj. of more than usual emotion
+125. positive [+EN] 修订：英文改为形容词“积极的，正面的”与“检测呈阳性的”两义，不再只列语法/摄影名词义。
+   ZH: adj. 积极的，正面的；肯定的，确信的；阳性的
+   EN: adj. expressing or showing approval, optimism, or a constructive attitude | adj. indicating the presence of a particular substance or condition in a test
+126. program [DEF+EN] 修订：删除误挂 [计] 程序领域行并把程序义并入普通名词义，英文按项目/程序两义重写。
+   ZH: n. 项目，计划，纲领；节目；（计算机）程序 | v. 编写程序；规划，安排
+   EN: n. a planned series of activities or a system of projects intended to achieve an aim | v. write computer code; arrange or plan according to a schedule
+127. inequality [DEF] 修订：删除误挂 [计] 不等式行，保留“不平等，不均等；不等式”。
+   ZH: n. 不平等，不均等；不等式
+   EN: n. lack of equality
+128. virtual [DEF] 修订：删除误挂 [计] 虚拟行，保留“虚拟的；实质上的，事实上的”。
+   ZH: adj. 虚拟的；实质上的，事实上的
+   EN: adj. being actually such in almost every respect | adj. existing in essence or effect though not in actual fact
+129. rural [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 农村的，乡村的，田园的
+   EN: adj. living in or characteristic of farming or country life | adj. of or relating to the countryside as opposed to the city
+130. adverse [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 不利的，有害的；相反的，敌对的
+   EN: adj. contrary to your interests or welfare | adj. in an opposing direction
+131. renewable [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 可再生的，可更新的，可续期的
+   EN: adj. that can be renewed or extended | adj. capable of being renewed; replaceable
+132. conducive [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 有助于……的，有益于……的
+   EN: adj. tending to bring about; being partly responsible for
+133. foster [+EN] 修订：英文删除美国作曲家专名义，改为动词“培养，促进”与形容词“寄养（照料）的”。
+   ZH: vt. 培养，促进，助长；养育，收养 | adj. 收养的，代养的
+   EN: v. encourage or promote the development of something | adj. relating to or involving the temporary care of a child
+134. quote [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: v. 引用，引述；报价 | n. 引文，引语；报价
+   EN: v. repeat a passage from | v. name the price of
+135. aesthetic [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: adj. 审美的，美学的，有美感的 | n. 美学，审美标准
+   EN: n. (philosophy) a philosophical theory as to what is beautiful | adj. relating to or dealing with the subject of aesthetics
+136. sustain [+EN] 修订：英文改为“维持，支撑”与“遭受（伤害）”两义，删除不符的“视为有效”义。
+   ZH: vt. 维持，保持；支撑，承受；遭受（损失、伤害）
+   EN: v. strengthen or support physically or mentally; keep going over a period | v. undergo or suffer something unpleasant, especially an injury
+137. Conservative [DEF+EN] 修订：英文改为形容词“保守的”首义并保留保守派/保守党名词义，中文统一大小写标签。
+   ZH: adj. 保守的，守旧的；（Conservative）保守党的 | n. 保守派，保守的人；（Conservative）保守党党员
+   EN: adj. holding to traditional attitudes and values and cautious about change or innovation | n. a person who is conservative in attitudes; (Conservative) a member or suppor
+138. pool [+EN] 修订：英文补齐动词“集中，共享（资源）”义，与中文名词/动词两行一致。
+   ZH: n. 水池，游泳池；共用资源，资金池 | v. 集中，共享（资金、资源、信息）
+   EN: n. a small area of still water, especially one that is artificial or natural | v. combine resources, money, or information for shared use
+139. transfer [DEF+EN] 修订：删除误挂 [计] 传送行并修正英文拼写/补齐动词义，中文保留转移/调动/转账义。
+   ZH: v. 转移，迁移；调动；转学，转乘；转让 | n. 转移，调动；转账；转让
+   EN: v. move from one place, person, or job to another | n. the act or process of moving someone or something to another place or position
+140. weather [+EN] 修订：英文改为天气名词与“经受住/风化”动词两义，与中文对应。
+   ZH: n. 天气，气象 | vt. 经受住，平安度过（困难、危机）；使风化
+   EN: n. the state of the atmosphere with respect to heat, cold, wind, rain, and sunshine | v. endure or withstand a difficult situation safely; wear away by exposure to the at
+141. channel [DEF+EN] 修订：删除误挂 [计] 信道/通道行并把通道义并入普通名词义，英文补齐动词“引导”义。
+   ZH: n. 渠道，途径；频道；海峡，水道 | vt. 引导，把（资金、精力等）投入
+   EN: n. a band of radio or television frequencies; a route through which something is conveyed | v. direct or guide along a particular route or toward a particular end
+142. pocket [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 口袋，衣袋；钱，财力 | vt. 把……装入口袋；私吞 | adj. 袖珍的，小型的
+   EN: n. a small pouch inside a garment for carrying small articles | n. a supply of money
+143. novel [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. （长篇）小说 | adj. 新颖的，新奇的，异常的
+   EN: n. an extended fictional work in prose; usually in the form of a story | n. a printed and bound book that is an extended work of fiction
+144. being [DEF+EN] 修订：英文补齐“be 的现在分词”义，与中文名词/动词两行一致。
+   ZH: n. 存在；生命，人，生物 | v. 是，正在（be 的现在分词）
+   EN: n. existence or the state of existing | v. present participle of be
+145. stress [DEF+EN] 修订：英文补齐“压力，紧张”名词义与“强调/施压”动词义，与中文一致。
+   ZH: n. 压力，紧张；重点，强调；重音 | vt. 强调，着重；使承受压力
+   EN: n. a state of mental or emotional strain or tension | v. give emphasis or importance to; subject to pressure or stress
+146. root [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 根，根部；根源，原因；词根 | v. 生根，扎根；搜寻
+   EN: n. (botany) the usually underground organ that lacks buds or leaves or nodes; absorbs water and mineral salts; usually it anchors the plant to the ground | n. (linguistic
+147. wake [DEF+EN] 修订：英文补齐动词“醒来，唤醒”义并保留尾流/守夜名词义，与中文一致。
+   ZH: v. 醒来，唤醒；激发，唤起 | n. 尾流，航迹；守夜（in the wake of 随着……而来）
+   EN: v. emerge or cause to emerge from sleep; rouse | n. a trail of disturbed water left by a moving boat; the aftermath of an event
+148. slip [DEF+EN] 修订：英文补齐动词“滑倒，滑落；悄悄溜走”义，与中文动词行一致。
+   ZH: v. 滑倒，滑落；悄悄溜走；下降，退步 | n. 疏忽，小错；纸条；滑倒
+   EN: v. lose one's footing or slide unintentionally | n. a minor error or omission, especially in speech or writing; a small piece of paper
+149. square [DEF+EN] 修订：英文补充形容词“正方形的；平方的”义，与中文三行一致。
+   ZH: n. 正方形；广场；平方 | adj. 正方形的；平方的；公平的 | v. 使成平方；打成平局；结清
+   EN: n. a plane figure with four equal straight sides and four right angles | adj. having the shape of a square; (of a number) equal to the product of a number multiplied by i
+150. mirror [] 复核通过：中英文义项、词性、搭配与例句一致，无需改动。
+   ZH: n. 镜子；写照 | vt. 反映，体现，映射
+   EN: n. polished surface that forms images by reflecting light | n. a faithful depiction or reflection

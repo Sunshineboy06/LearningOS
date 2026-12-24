@@ -1,0 +1,7 @@
+{"at":"2026-12-21T03:34:25.674Z","category":"agent","model":"fake-model","messageCount":6,"hasMathBMarker":true}
+{"at":"2026-12-21T03:34:26.107Z","category":"outline-generation","model":"fake-model","messageCount":2,"hasBaseV1":false,"hasBaseV2":false,"isRevision":true,"hasMathBMarker":true}
+{"at":"2026-12-21T03:34:27.779Z","category":"agent","model":"fake-model","messageCount":8,"hasMathBMarker":true}
+{"at":"2026-12-21T03:34:28.442Z","category":"agent","model":"fake-model","messageCount":10,"hasMathBMarker":false}
+{"at":"2026-12-21T03:34:29.115Z","category":"agent","model":"fake-model","messageCount":12,"hasMathBMarker":false}
+{"at":"2026-12-21T03:34:29.883Z","category":"agent","model":"fake-model","messageCount":12,"hasMathBMarker":true}
+{"at":"2026-12-21T03:34:30.400Z","category":"agent","model":"fake-model","messageCount":14,"hasMathBMarker":true}

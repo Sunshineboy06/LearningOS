@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-12-21T12:40:20.751Z",
+  "results": [
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk1-lesson.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 54404
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk2-exam.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 33179
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk3-scale.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 7809
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk4-errors.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 15976
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk5-rework.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 41721
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk6-intent.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 32306
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk7-context.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 34987
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk8-scope.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 12662
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk9-authz-r4.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 35660
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk9-r4-scope.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 52206
+    },
+    {
+      "batch": "5a-phase1",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk/walk9-r5-compare.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 21035
+    },
+    {
+      "batch": "5b-p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk-p234/walk-p234.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 131451
+    },
+    {
+      "batch": "5b-p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk-p234/walk-d1.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 18345
+    },
+    {
+      "batch": "5b-p234",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/scripts/walk-independent-extra.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 12557
+    },
+    {
+      "batch": "5c-coach",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk-coach/walk-coach.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 83119
+    },
+    {
+      "batch": "5d-dict-ui",
+      "script": "docs/reports/personal-agent-234-acceptance-r3/walk-dict-ui/verify-dictionary-ui.mjs",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "ms": 56902
+    }
+  ]
+}

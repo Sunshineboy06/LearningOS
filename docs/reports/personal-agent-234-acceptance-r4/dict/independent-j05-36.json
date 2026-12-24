@@ -1,0 +1,1480 @@
+{
+  "seed": "accept-r4-j05-0703e84b061d",
+  "sample": [
+    {
+      "book": "cet4-syllabus",
+      "word": "become",
+      "sampleHash": "00058cd25a97d2225f78a24ca5922e18d9afa18dfd42874b436d334fadbd5458",
+      "base": {
+        "ipa": "bɪˈkʌm",
+        "senses": [
+          {
+            "pos": "vi.",
+            "meaning": "变成，变得"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "适合"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "ielts"
+        ],
+        "flags": 13,
+        "forms": [
+          "became",
+          "becomes",
+          "becoming"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "enter or assume a certain state or condition"
+          },
+          {
+            "pos": "v.",
+            "meaning": "undergo a change or development"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "highway",
+      "sampleHash": "00156aa32192c88e628cc82c814e8fbfa6dae261107a061825938e34ea9117f0",
+      "base": {
+        "ipa": "ˈhaɪweɪ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "公路，大道，捷径"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 公路，大路"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 10,
+        "forms": [
+          "highways"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a major road for any form of motor transport"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "sour",
+      "sampleHash": "0019138e5e9cc527db6e35bbb25ba75077bc8ebec6fad6099462790efae2e1b8",
+      "base": {
+        "ipa": "ˈsaʊə",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "酸的，酸臭的，发酵的，愠怒的，讨厌的，拙劣的，不健全的"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "变酸，发酵，厌烦，变坏"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "使变酸，使失望"
+          },
+          {
+            "pos": "n.",
+            "meaning": "酸味，酸饮料"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 10,
+        "forms": [
+          "soured",
+          "sours",
+          "souring",
+          "sourer",
+          "sourest"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a cocktail made of a liquor (especially whiskey or gin) mixed with lemon or lime juice and sugar"
+          },
+          {
+            "pos": "n.",
+            "meaning": "the taste experience when vinegar or lemon juice is taken into the mouth"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet4-syllabus",
+      "word": "pearl",
+      "sampleHash": "00276761e33871b0e7eab8c8bae51d38b42beb37231bb3f96c4d4b00b41bb514",
+      "base": {
+        "ipa": "pɜːl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "珍珠，珠灰色，杰出者，珍贵之物"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用珍珠镶，使成珠状"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "成珠子状，采珍珠，用珍珠做"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "pearls",
+          "pearling",
+          "pearled"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a smooth lustrous round structure inside the shell of a clam or oyster; much valued as a jewel"
+          },
+          {
+            "pos": "v.",
+            "meaning": "gather pearls, from oysters in the ocean"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "notorious",
+      "sampleHash": "0007ba786d898e65e5dd28f2f7503afe6a99dabffb626214962bf12a1c650ff9",
+      "base": {
+        "ipa": "nəʊˈtɔːriəs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "声名狼藉的，臭名昭著的，众人皆知的"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "known widely and usually unfavorably"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "etiquette",
+      "sampleHash": "00a051967e0918ecc1af2ec4a18242182e5285277701d1d98ea5dd6f381352ab",
+      "base": {
+        "ipa": "etɪˈket",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "礼仪，礼节，成规"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 规则，成规，礼节"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "etiquettes"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "rules governing socially acceptable behavior"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "crust",
+      "sampleHash": "00c1d13995a948913f2d64b99cc15c90c22bf2cd2bb8c1bb5d100821f276bdd8",
+      "base": {
+        "ipa": "krʌst",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "外壳，坚硬外皮，面包皮"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "盖以硬皮"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "结硬皮"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "crusts",
+          "crusted",
+          "crusting"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the outer layer of the Earth"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a hard outer layer that covers something"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-new",
+      "word": "antonym",
+      "sampleHash": "00e5b2cd841f29119247e2ea0c70d520ed62e760e8f8e6db45cabaad15040da9",
+      "base": {
+        "ipa": "ˈæntəʊnɪm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "反义词"
+          }
+        ],
+        "tags": [
+          "ielts"
+        ],
+        "flags": 0,
+        "forms": [
+          "antonyms"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a word that expresses a meaning opposed to the meaning of another word, in which case the two words are antonyms of each other"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "astray",
+      "sampleHash": "0003ed81dc80909c9bf415f6801798aa637361523d20f67c0b9ca04d9e7f26a4",
+      "base": {
+        "ipa": "əˈstreɪ",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "迷途地，入歧途地"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 误入歧途地，离开正道地"
+          }
+        ],
+        "tags": [
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "away from the right path or direction"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "race",
+      "sampleHash": "000d7a9dde209e5c00deadaed52015234fa2083c5a70f60beb16ae264ed1b55e",
+      "base": {
+        "ipa": "reɪs",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "种族，人种，赛跑，比赛，急流，人类，同道，姜根"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "赛跑，竞赛，疾走"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "与...赛跑，使疾走，使猛转"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 竞争；追赶；欧州高级通信研究开发计划"
+          }
+        ],
+        "tags": [
+          "zk",
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 13,
+        "forms": [
+          "races",
+          "racing",
+          "raced"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "any competition"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a contest of speed"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "skull",
+      "sampleHash": "001a9ea2d60c05993ce7aca53fa5b0fe408036f0b5814ceee88e2bdacb92849a",
+      "base": {
+        "ipa": "skʌl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "头盖骨，头脑，好学生"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 头颅"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl"
+        ],
+        "flags": 2,
+        "forms": [
+          "skulls"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the bony skeleton of the head of vertebrates"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "cet6-full",
+      "word": "patience",
+      "sampleHash": "0045f7e65cd1ad8435a0a83622f6beab828b65476a29da18ff8faadf3d3a57d4",
+      "base": {
+        "ipa": "ˈpeɪʃəns",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "耐性，忍耐"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl"
+        ],
+        "flags": 10,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "good-natured tolerance of delay or incompetence"
+          }
+        ]
+      },
+      "ext": {
+        "word": "patience",
+        "derivations": [
+          {
+            "word": "patient",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "病人"
+          },
+          {
+            "word": "impatient",
+            "pos": "adj.",
+            "relation": "同根派生（adj.）",
+            "meaning": "不耐烦的"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "trash",
+      "sampleHash": "00078bb34c47b91bfa4eb62c51acd2ac8030de71a2630d23304c8b3dc2ab7ae9",
+      "base": {
+        "ipa": "træʃ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "垃圾，废物"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "丢弃"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl"
+        ],
+        "flags": 1,
+        "forms": [
+          "trashed",
+          "trashing",
+          "trashes"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "worthless people"
+          },
+          {
+            "pos": "v.",
+            "meaning": "dispose of (something useless or old)"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "rifle",
+      "sampleHash": "01cacaa09888f2e6868a04ea8527d699c16696f92e29ccdbbfeaf03ed43ebcd0",
+      "base": {
+        "ipa": "ˈraɪfl",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "来复枪，步枪"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用步枪射击，抢夺"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "(抱有不良意图)迅速翻查"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "rifles",
+          "rifled",
+          "rifling"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a shoulder firearm with a long barrel and a rifled bore"
+          },
+          {
+            "pos": "v.",
+            "meaning": "go through in search of something; search through someone's belongings in an unauthorized way"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "immense",
+      "sampleHash": "01e315aa879805ceea2a02ff97c874b22b5a26ff2902758590d1ae00c9782935",
+      "base": {
+        "ipa": "ɪˈmens",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "极广大的，无边的，非常好的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "unusually great in size or amount or degree or especially extent or scope"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-frequency",
+      "word": "sensible",
+      "sampleHash": "0277b908e6eb90c76262c73677dc0d58984a80c2828aba11a1ebcfa01cfb243f",
+      "base": {
+        "ipa": "ˈsensəbl",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "有感觉的，敏感的，明智的"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 可感觉的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 11,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "able to feel or perceive"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "readily perceived by the senses"
+          }
+        ]
+      },
+      "ext": {
+        "word": "sensible",
+        "confusables": [
+          {
+            "word": "sensitive",
+            "diff": "“敏感的，体贴的，易受影响的”"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "admission",
+      "sampleHash": "000b436fd946be8ee9d970eaf935fb3a2489ff99e31e741de049f1fae59fe9a4",
+      "base": {
+        "ipa": "ədˈmɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "准许进入，入场费，录用，承认"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 加入，入股"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [
+          "admissions"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the act of admitting someone to enter"
+          },
+          {
+            "pos": "n.",
+            "meaning": "an acknowledgment of the truth of something"
+          }
+        ]
+      },
+      "ext": {
+        "word": "admission",
+        "derivations": [
+          {
+            "word": "admit",
+            "pos": "vt.",
+            "relation": "同根派生（vt.）",
+            "meaning": "承认"
+          },
+          {
+            "word": "admittance",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "进入"
+          }
+        ]
+      }
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "fuse",
+      "sampleHash": "001d27e49fa5766d55af857dac6f053d777f0412c459e215f3dc1246953d3aa2",
+      "base": {
+        "ipa": "fjuːz",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "保险丝，导火线"
+          },
+          {
+            "pos": "v.",
+            "meaning": "熔化，融合"
+          }
+        ],
+        "tags": [
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 1,
+        "forms": [
+          "fused",
+          "fuses",
+          "fusing"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an electrical device that can interrupt the flow of electrical current when it is overloaded"
+          },
+          {
+            "pos": "n.",
+            "meaning": "any igniter that is used to initiate the burning of a propellant"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "plus",
+      "sampleHash": "0059636f5346257617eb63d0f3dc7e85c71b0b759cd25100509c33bb2034ece8",
+      "base": {
+        "ipa": "plʌs",
+        "senses": [
+          {
+            "pos": "prep.",
+            "meaning": "加上，加，外加"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "正的，附加的"
+          },
+          {
+            "pos": "n.",
+            "meaning": "正号，加号，附加额，正数，增益"
+          },
+          {
+            "pos": "",
+            "meaning": "[计] 正差"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "pluses"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "on the positive side or higher end of a scale"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "involving advantage or good"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "kaoyan-syllabus",
+      "word": "literate",
+      "sampleHash": "005c328593cd49db66982a1f28d7a46206583b6809438fd9acc20da28df50a99",
+      "base": {
+        "ipa": "ˈlɪtərɪt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "学者"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "有读写能力的，精通文学的，受过教育的"
+          }
+        ],
+        "tags": [
+          "ky",
+          "toefl",
+          "gre"
+        ],
+        "flags": 1,
+        "forms": [
+          "literates"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who can read and write"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "able to read and write"
+          }
+        ]
+      },
+      "ext": {
+        "word": "literate",
+        "confusables": [
+          {
+            "word": "literally",
+            "diff": "“照字面地；确实地，简直”"
+          },
+          {
+            "word": "literary",
+            "diff": "“文学的，文艺的”"
+          }
+        ],
+        "derivations": [
+          {
+            "word": "literacy",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "读写能力"
+          },
+          {
+            "word": "literature",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "文学"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "publish",
+      "sampleHash": "00805a9765629d8b1a3e8af6c0fdcd0650887c6f3cd77cd5189fe7f9b87ae458",
+      "base": {
+        "ipa": "ˈpʌblɪʃ",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "出版，发行，公开，发表，宣传，公布"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "出版，发行"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet4",
+          "cet6",
+          "ky"
+        ],
+        "flags": 12,
+        "forms": [
+          "published",
+          "publishing",
+          "publishes"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "prepare and issue for public distribution or sale"
+          },
+          {
+            "pos": "v.",
+            "meaning": "have (one's written work) issued for publication"
+          }
+        ]
+      },
+      "ext": {
+        "word": "publish",
+        "confusables": [
+          {
+            "word": "punish",
+            "diff": "“惩罚，处罚”"
+          }
+        ],
+        "derivations": [
+          {
+            "word": "publication",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "出版物"
+          },
+          {
+            "word": "publisher",
+            "pos": "n.",
+            "relation": "同根派生（n.）",
+            "meaning": "出版者"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "approximate",
+      "sampleHash": "010168e28afcc843e6b92a3baedd09b5c9221725dda187f536eae13cc9053d02",
+      "base": {
+        "ipa": "əˈprɒksɪmət",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "大约的，接近的，近似的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "接近，使接近，粗略估计"
+          },
+          {
+            "pos": "vi.",
+            "meaning": "接近于"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 10,
+        "forms": [
+          "approximating",
+          "approximates",
+          "approximated"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "be close or similar"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "not quite exact or correct"
+          }
+        ]
+      },
+      "ext": {
+        "word": "approximate",
+        "pronunciations": [
+          {
+            "pos": "adj.",
+            "ipa": "əˈprɒksɪmət",
+            "note": "形容词“大概的，近似的”尾音节弱读 /-mət/"
+          },
+          {
+            "pos": "v.",
+            "ipa": "əˈprɒksɪmeɪt",
+            "note": "动词“接近，近似”尾音节读 /-meɪt/"
+          }
+        ]
+      }
+    },
+    {
+      "book": "ielts-awl",
+      "word": "append",
+      "sampleHash": "017d2dd51a0f468abdbb7b78c7e43542bbb72759dfa8233744d4603ab18775f6",
+      "base": {
+        "ipa": "əˈpend",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "附加，增补；在……末尾添加"
+          }
+        ],
+        "tags": [],
+        "flags": 0,
+        "forms": [
+          "appended",
+          "appending",
+          "appends"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "add something to the end of a written text or document"
+          },
+          {
+            "pos": "v.",
+            "meaning": "fix to; attach"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-awl",
+      "word": "ambiguous",
+      "sampleHash": "029c7c4716ac59364489f62fd8ef10d18079d3156e90d37d3d91342544b28632",
+      "base": {
+        "ipa": "æmˈbɪɡjuəs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "不明确的，模棱两可的"
+          },
+          {
+            "pos": "",
+            "meaning": "[法] 意思含糊的，模棱两可的，暧昧的"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts",
+          "gre"
+        ],
+        "flags": 2,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "having more than one possible meaning"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "having no intrinsic or objective meaning; not organized in conventional patterns"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "correspondent",
+      "sampleHash": "009a2dbea1c5eb3364b3c422fe5bc01ba2d5618567bf4e964602ae90d9902c4c",
+      "base": {
+        "ipa": "ˌkɒrɪˈspɒndənt",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "通讯记者，通信者"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 客户，代理商行，代理银行"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "ielts",
+          "gre"
+        ],
+        "flags": 4,
+        "forms": [
+          "correspondents"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "someone who communicates by means of letters"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a journalist employed to provide news stories for newspapers or broadcast media"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "guardian",
+      "sampleHash": "00b18d76b5a51e25b35ba7df05b0ea53da7883d238261a2965b2beff80454589",
+      "base": {
+        "ipa": "ˈɡɑːdiən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "看守者，监护人，保护人"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "保护的"
+          }
+        ],
+        "tags": [
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "guardians"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "a person who cares for persons or property"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "sketch",
+      "sampleHash": "00c01e95faeea77d064ec2bb4d1713c8020d7210e6dbb513b45ba535476024a7",
+      "base": {
+        "ipa": "sketʃ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "素描，草图，小品"
+          },
+          {
+            "pos": "v.",
+            "meaning": "描绘略图，画素描或速写"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "sketches",
+          "sketched",
+          "sketching"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "preliminary drawing for later elaboration"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a brief literary description"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "ielts-core",
+      "word": "housing",
+      "sampleHash": "00c1b6eaf6c36307d4d55581948a0490eaf19307aebe86b77b8055e058443c7f",
+      "base": {
+        "ipa": "ˈhaʊsɪŋ",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "遮盖，住房供给，居留(处)，房屋，装饰"
+          },
+          {
+            "pos": "",
+            "meaning": "[化] 外壳"
+          }
+        ],
+        "tags": [
+          "ky",
+          "ielts"
+        ],
+        "flags": 12,
+        "forms": [
+          "house",
+          "housings"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "structures collectively in which people are housed"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a protective cover designed to contain or support a mechanical component"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "vacuum",
+      "sampleHash": "001e9f3f77b6b0ca5c75a323b46c61f78d82241026a94113534228f845452bc9",
+      "base": {
+        "ipa": "ˈvækjuəm",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "真空，空间，真空吸尘器"
+          },
+          {
+            "pos": "adj.",
+            "meaning": "真空的，产生真空的，利用真空的"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "用吸尘器打扫"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "vacuums",
+          "vacuuming",
+          "vacuumed"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "the absence of matter"
+          },
+          {
+            "pos": "n.",
+            "meaning": "a region that is devoid of matter"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "promising",
+      "sampleHash": "003f1841b30fe52a782ed6232739e3dd34497909c03c9631c88f8e5d308238b7",
+      "base": {
+        "ipa": "ˈprɒmɪsɪŋ",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "有希望的，前途有望的"
+          },
+          {
+            "pos": "",
+            "meaning": "[经] 有希望的"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "promise"
+        ],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "showing possibility of achievement or excellence"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "strap",
+      "sampleHash": "004abd5e869ed1a582879e49326e37129d23150f49c0fcd90e1225843760cd2f",
+      "base": {
+        "ipa": "stræp",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "带，皮带"
+          },
+          {
+            "pos": "vt.",
+            "meaning": "(用皮带)捆扎"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "ky",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 2,
+        "forms": [
+          "straps",
+          "strapped",
+          "strapping"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an elongated leather strip (or a strip of similar material) for binding things together or holding something in position"
+          },
+          {
+            "pos": "n.",
+            "meaning": "hanger consisting of a loop of leather suspended from the ceiling of a bus or train; passengers hold onto it"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-core",
+      "word": "smoothly",
+      "sampleHash": "006082335a04092d51fa8c62d04d361fd49dbb1eebba2f24a2193f91b4b4cfa5",
+      "base": {
+        "ipa": "ˈsmuːðli",
+        "senses": [
+          {
+            "pos": "adv.",
+            "meaning": "平滑地，流畅地，流利地"
+          }
+        ],
+        "tags": [
+          "cet4",
+          "cet6",
+          "toefl"
+        ],
+        "flags": 8,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adv.",
+            "meaning": "with no problems or difficulties"
+          },
+          {
+            "pos": "adv.",
+            "meaning": "in a smooth and diplomatic manner"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "embalm",
+      "sampleHash": "0002dc5ed8342ed1cd74eade3ab78652807804c3216f89db5322538cc4525e7a",
+      "base": {
+        "ipa": "ɪmˈbɑːm",
+        "senses": [
+          {
+            "pos": "vt.",
+            "meaning": "以药物防腐，铭记于心，使不朽"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [
+          "embalming",
+          "embalmed",
+          "embalms"
+        ],
+        "enSenses": [
+          {
+            "pos": "v.",
+            "meaning": "preserve a dead body"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "irrigation",
+      "sampleHash": "0003db2ea1d59e4dfe5a5e662a44bd5ad1035faccf5d36611fe47947f491c179",
+      "base": {
+        "ipa": "ˌɪrɪˈɡeɪʃən",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "灌溉，冲洗"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 冲洗法，灌溉"
+          }
+        ],
+        "tags": [
+          "gk",
+          "cet6",
+          "toefl",
+          "ielts"
+        ],
+        "flags": 0,
+        "forms": [
+          "irrigations"
+        ],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "supplying dry land with water by means of ditches etc"
+          },
+          {
+            "pos": "n.",
+            "meaning": "(medicine) cleaning a wound or body organ by flushing or washing out with water or a medicated solution"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "ceremonious",
+      "sampleHash": "00385607a74958f1468c3a2641f08610f7cd2fbf84bb2840b85983b444417402",
+      "base": {
+        "ipa": "ˌserɪˈməʊnjəs",
+        "senses": [
+          {
+            "pos": "adj.",
+            "meaning": "讲究仪式的，隆重的"
+          }
+        ],
+        "tags": [
+          "toefl",
+          "gre"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "adj.",
+            "meaning": "rigidly formal or bound by convention"
+          }
+        ]
+      },
+      "ext": null
+    },
+    {
+      "book": "toefl-syllabus",
+      "word": "influenza",
+      "sampleHash": "004c18d4c17e06b2742c8567640781efd6e99e2cf5891b285cfb65acf2370a7e",
+      "base": {
+        "ipa": "ˌɪnflʊˈenzə",
+        "senses": [
+          {
+            "pos": "n.",
+            "meaning": "流行性感冒"
+          },
+          {
+            "pos": "",
+            "meaning": "[医] 流行性感冒，流感"
+          }
+        ],
+        "tags": [
+          "toefl"
+        ],
+        "flags": 0,
+        "forms": [],
+        "enSenses": [
+          {
+            "pos": "n.",
+            "meaning": "an acute febrile highly contagious viral disease"
+          }
+        ]
+      },
+      "ext": null
+    }
+  ]
+}

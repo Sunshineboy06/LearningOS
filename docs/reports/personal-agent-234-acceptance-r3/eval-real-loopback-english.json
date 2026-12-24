@@ -1,0 +1,138 @@
+{
+  "summary": {
+    "datasetVersion": "p01-v1",
+    "mode": "real",
+    "sampleCount": 4,
+    "passedCount": 3,
+    "completionRate": 0.75,
+    "firstOutputMsMedian": 4,
+    "firstOutputMsP95": 20,
+    "totalMsMedian": 32,
+    "totalMsP95": 282,
+    "totalModelCalls": 5,
+    "totalToolCalls": 0,
+    "usageKnownCount": 4,
+    "usage": {
+      "known": true,
+      "promptTokens": 50,
+      "completionTokens": 10,
+      "totalTokens": 60
+    },
+    "byCategory": {
+      "lesson": {
+        "total": 0,
+        "passed": 0
+      },
+      "exam": {
+        "total": 0,
+        "passed": 0
+      },
+      "cross_course": {
+        "total": 0,
+        "passed": 0
+      },
+      "english": {
+        "total": 4,
+        "passed": 3
+      },
+      "plan": {
+        "total": 0,
+        "passed": 0
+      },
+      "web": {
+        "total": 0,
+        "passed": 0
+      }
+    },
+    "failures": [
+      {
+        "id": "P01-EN3",
+        "category": "english",
+        "reason": "预期创建 1 个英语 Coach 会话，实际 dCoach=0"
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "P01-EN1",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 20,
+        "totalMs": 282,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 10,
+          "completionTokens": 2,
+          "totalTokens": 12
+        }
+      }
+    },
+    {
+      "id": "P01-EN2",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 5,
+        "totalMs": 8,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 10,
+          "completionTokens": 2,
+          "totalTokens": 12
+        }
+      }
+    },
+    {
+      "id": "P01-EN3",
+      "category": "english",
+      "passed": false,
+      "metrics": {
+        "firstOutputMs": 4,
+        "totalMs": 178,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 10,
+          "completionTokens": 2,
+          "totalTokens": 12
+        }
+      },
+      "failureReason": "预期创建 1 个英语 Coach 会话，实际 dCoach=0"
+    },
+    {
+      "id": "P01-EN4",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 2,
+        "totalMs": 32,
+        "modelCalls": 2,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": true,
+          "promptTokens": 20,
+          "completionTokens": 4,
+          "totalTokens": 24
+        }
+      }
+    }
+  ]
+}

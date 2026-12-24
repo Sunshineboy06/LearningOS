@@ -1,0 +1,20 @@
+[
+  {
+    "id": "W7",
+    "title": "第三轮语境授权专项：难度提及/找办公室、明确查讲义与跨课比较、转述/委托制卡、考点连续改稿两版、澄清取消（1280×800，模拟模型）",
+    "pass": false,
+    "checks": [
+      {
+        "name": "走查脚本异常",
+        "pass": false,
+        "detail": "Error: waitFor timeout companion text 只基于当前课堂的高数笔记: \n    at Page.waitFor (file:///C:/Users/21715/Desktop/learningosNext/docs/reports/personal-agent-234-Codex-rework-r4/walk/cdp.mjs:169:11)\n    at async waitCompanion (file:///C:/Users/21715/Desktop/learningosNext/docs/reports/personal-agent-234-Codex-rework-r4/walk/walk-lib.mjs:181:3)\n    at async sendAndWait (file:///C:/Users/21715/Desktop/learningosNext/docs/reports/personal-agent-234-Codex-rework-r4/walk/walk7-context.mjs:33:17)\n    at async file:///C:/Users/21715/Desktop/learningosNext/docs/reports/personal-agent-234-Codex-rework-r4/walk/walk7-context.mjs:87:3"
+      }
+    ],
+    "shots": [
+      "W7-zz-error-A.png"
+    ],
+    "notes": [
+      "CSS 视口=1280×800 dpr=1"
+    ]
+  }
+]

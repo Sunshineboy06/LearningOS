@@ -1,0 +1,456 @@
+{
+  "summary": {
+    "datasetVersion": "p01-v1",
+    "mode": "mock",
+    "sampleCount": 24,
+    "passedCount": 24,
+    "completionRate": 1,
+    "firstOutputMsMedian": 0,
+    "firstOutputMsP95": 1,
+    "totalMsMedian": 11,
+    "totalMsP95": 24,
+    "totalModelCalls": 61,
+    "totalToolCalls": 33,
+    "usageKnownCount": 0,
+    "usage": {
+      "known": false,
+      "label": "未知"
+    },
+    "byCategory": {
+      "lesson": {
+        "total": 4,
+        "passed": 4
+      },
+      "exam": {
+        "total": 4,
+        "passed": 4
+      },
+      "cross_course": {
+        "total": 4,
+        "passed": 4
+      },
+      "english": {
+        "total": 4,
+        "passed": 4
+      },
+      "plan": {
+        "total": 4,
+        "passed": 4
+      },
+      "web": {
+        "total": 4,
+        "passed": 4
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "P01-L1",
+      "category": "lesson",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 8,
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "succeededTools": 0,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-L2",
+      "category": "lesson",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 12,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-L3",
+      "category": "lesson",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 15,
+        "modelCalls": 3,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-L4",
+      "category": "lesson",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 8,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-E1",
+      "category": "exam",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 19,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-E2",
+      "category": "exam",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 29,
+        "modelCalls": 4,
+        "toolCalls": 2,
+        "succeededTools": 2,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-E3",
+      "category": "exam",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 5,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-E4",
+      "category": "exam",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 6,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-C1",
+      "category": "cross_course",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 12,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-C2",
+      "category": "cross_course",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 8,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-C3",
+      "category": "cross_course",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 10,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-C4",
+      "category": "cross_course",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 15,
+        "modelCalls": 4,
+        "toolCalls": 2,
+        "succeededTools": 2,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-EN1",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 2,
+        "totalMs": 8,
+        "modelCalls": 1,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-EN2",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 11,
+        "modelCalls": 1,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-EN3",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 16,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-EN4",
+      "category": "english",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 23,
+        "modelCalls": 4,
+        "toolCalls": 2,
+        "succeededTools": 1,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-P1",
+      "category": "plan",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 24,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 1,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-P2",
+      "category": "plan",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 16,
+        "modelCalls": 4,
+        "toolCalls": 3,
+        "succeededTools": 2,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-P3",
+      "category": "plan",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 20,
+        "modelCalls": 4,
+        "toolCalls": 2,
+        "succeededTools": 0,
+        "failedTools": 2,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-P4",
+      "category": "plan",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 9,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-W1",
+      "category": "web",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 1,
+        "totalMs": 11,
+        "modelCalls": 3,
+        "toolCalls": 2,
+        "succeededTools": 2,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-W2",
+      "category": "web",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 17,
+        "modelCalls": 4,
+        "toolCalls": 2,
+        "succeededTools": 2,
+        "failedTools": 0,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-W3",
+      "category": "web",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 8,
+        "modelCalls": 4,
+        "toolCalls": 3,
+        "succeededTools": 1,
+        "failedTools": 2,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    },
+    {
+      "id": "P01-W4",
+      "category": "web",
+      "passed": true,
+      "metrics": {
+        "firstOutputMs": 0,
+        "totalMs": 6,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "succeededTools": 0,
+        "failedTools": 1,
+        "cancelledTools": 0,
+        "usage": {
+          "known": false
+        }
+      }
+    }
+  ]
+}

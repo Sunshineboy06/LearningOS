@@ -1,0 +1,3776 @@
+{
+  "generatedAt": "2026-12-21T15:52:32.593Z",
+  "head": "8fe2fd8081bf82f61f46c6bfea8be2220d933397",
+  "fileCount": 753,
+  "totalBytes": 94272626,
+  "combinedSha256": "6e4dee2b70aa06dbdfba5cbdef32490012eac2a11c86a1b34f28532b04514cda",
+  "gitStatus": " M docs/requests/personal-agent-234/ANTIGRAVITY.md\n M docs/requests/personal-agent-234/DEEPSEEK.md\n M docs/requests/personal-agent-234/PLAN.md\n M public/dict/a.json\n M public/dict/b.json\n M public/dict/c.json\n M public/dict/d.json\n M public/dict/e.json\n M public/dict/f.json\n M public/dict/g.json\n M public/dict/h.json\n M public/dict/i.json\n M public/dict/j.json\n M public/dict/k.json\n M public/dict/l.json\n M public/dict/m.json\n M public/dict/meta.json\n M public/dict/n.json\n M public/dict/o.json\n M public/dict/p.json\n M public/dict/q.json\n M public/dict/r.json\n M public/dict/s.json\n M public/dict/t.json\n M public/dict/u.json\n M public/dict/v.json\n M public/dict/w.json\n M public/dict/x.json\n M public/dict/y.json\n M public/dict/z.json\n M public/sw.js\n M scripts/build-dict.mjs\n M scripts/build-dict.test.mjs\n M scripts/build-word-index.mjs\n M scripts/release-desktop.mjs\n M src-tauri/src/lib.rs\n M src/App.svelte\n M src/components/CompanionPanel.svelte\n M src/components/CompanionPanel.test.ts\n M src/components/VocabListStudy.svelte\n M src/components/VocabListStudy.test.ts\n M src/components/WordCard.svelte\n M src/components/agent/StudyResultCards.svelte\n M src/components/agent/StudyResultCards.test.ts\n M src/components/agent/StudyToolTrail.svelte\n M src/components/agent/toolEvents.test.ts\n M src/components/agent/toolEvents.ts\n M src/components/english/DictionaryBrowser.svelte\n M src/components/english/ExpressionsPane.svelte\n M src/components/english/coach/CoachComposer.svelte\n M src/components/english/coach/CoachDraftWorkbench.svelte\n M src/components/english/coach/CoachHome.svelte\n M src/components/english/coach/CoachListeningWorkbench.svelte\n M src/components/english/coach/CoachListeningWorkbench.test.ts\n M src/components/english/coach/CoachShadowWorkbench.svelte\n M src/components/english/coach/CoachShadowWorkbench.test.ts\n M src/components/english/coach/handoff.test.ts\n M src/components/english/coach/handoff.ts\n M src/components/exam/ExamMaterials.svelte\n M src/components/offline.svelte.ts\n M src/components/spaces/SpaceMaterialsTab.svelte\n M src/components/spaces/SpaceMaterialsTab.test.ts\n M src/lib/agent/authz.ts\n M src/lib/agent/idempotency.ts\n M src/lib/agent/policy.ts\n M src/lib/agent/registry.ts\n M src/lib/agent/runner.ts\n M src/lib/agent/tools.ts\n M src/lib/ai-providers.ts\n M src/lib/ai.ts\n M src/lib/beta-defaults.test.ts\n M src/lib/beta-env.ts\n M src/lib/chat-store.ts\n M src/lib/contract.test.ts\n M src/lib/dict/catalog.ts\n M src/lib/english-coach.test.ts\n M src/lib/english-coach.ts\n M src/lib/english-store.ts\n M src/lib/english.ts\n M src/lib/evidence.ts\n M src/lib/index.ts\n M src/lib/study-agent.ts\n M src/lib/types.ts\n M src/views/EnglishView.svelte\n M src/views/EnglishView.test.ts\n M src/views/ExamPrepView.svelte\n M src/views/LessonView.svelte\n M src/views/ReviewView.svelte\n M src/views/VocabView.svelte\n M src/views/WordsView.svelte\n M src/views/WordsView.test.ts\n?? [h\n?? docs/reports/beta-8fe2fd8.md\n?? docs/reports/core-dictionary-learner.md\n?? docs/reports/core-english-coach-plan.md\n?? docs/reports/core-learning-dictionary-plan.md\n?? docs/reports/english-joint-Antigravity.md\n?? docs/reports/english-joint-Antigravity/\n?? docs/reports/english-joint-Codex/\n?? docs/reports/english-joint-DeepSeek.md\n?? docs/reports/english-joint-DeepSeek/\n?? docs/reports/navigation-Codex/\n?? docs/reports/navigation-acceptance-DeepSeek2/\n?? docs/reports/personal-agent-234-Antigravity-rework-r2.md\n?? docs/reports/personal-agent-234-Antigravity-rework-r2/\n?? docs/reports/personal-agent-234-Antigravity-rework-r3.md\n?? docs/reports/personal-agent-234-Antigravity-rework-r3/\n?? docs/reports/personal-agent-234-Antigravity-rework.md\n?? docs/reports/personal-agent-234-Antigravity-rework/\n?? docs/reports/personal-agent-234-Antigravity.md\n?? docs/reports/personal-agent-234-Antigravity/\n?? docs/reports/personal-agent-234-Claude-dict-rework-r3.md\n?? docs/reports/personal-agent-234-Claude-dict-rework-r3/\n?? docs/reports/personal-agent-234-Codex-dev.md\n?? docs/reports/personal-agent-234-Codex-dev/\n?? docs/reports/personal-agent-234-Codex-rework-r2.md\n?? docs/reports/personal-agent-234-Codex-rework-r2/\n?? docs/reports/personal-agent-234-Codex-rework-r3.md\n?? docs/reports/personal-agent-234-Codex-rework-r3/\n?? docs/reports/personal-agent-234-DeepSeek-A-rework.md\n?? docs/reports/personal-agent-234-DeepSeek-A-rework/\n?? docs/reports/personal-agent-234-DeepSeek-A.md\n?? docs/reports/personal-agent-234-DeepSeek-A/\n?? docs/reports/personal-agent-234-DeepSeek-B-rework.md\n?? docs/reports/personal-agent-234-DeepSeek-B-rework/\n?? docs/reports/personal-agent-234-DeepSeek-B.md\n?? docs/reports/personal-agent-234-DeepSeek-B/\n?? docs/reports/personal-agent-234-DeepSeek-C-rework.md\n?? docs/reports/personal-agent-234-DeepSeek-C-rework/\n?? docs/reports/personal-agent-234-DeepSeek-C.md\n?? docs/reports/personal-agent-234-DeepSeek-C/\n?? docs/reports/personal-agent-234-DeepSeek-rework-r2.md\n?? docs/reports/personal-agent-234-DeepSeek-rework-r2/\n?? docs/reports/personal-agent-234-DeepSeek-rework-r3.md\n?? docs/reports/personal-agent-234-DeepSeek-rework-r3/\n?? docs/reports/personal-agent-234-ZCode-rework-r2.md\n?? docs/reports/personal-agent-234-ZCode-rework-r2/\n?? docs/reports/personal-agent-234-ZCode-rework-r3.md\n?? docs/reports/personal-agent-234-ZCode-rework-r3/\n?? docs/reports/personal-agent-234-acceptance-r2.md\n?? docs/reports/personal-agent-234-acceptance-r2/\n?? docs/reports/personal-agent-234-acceptance-r3.md\n?? docs/reports/personal-agent-234-acceptance-r3/\n?? docs/reports/personal-agent-234-acceptance-r4/\n?? docs/reports/personal-agent-234-acceptance.md\n?? docs/reports/personal-agent-234-acceptance/\n?? docs/reports/personal-agent-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-Codex/results-walk1.json\n?? docs/reports/personal-agent-Codex/results-walk2.json\n?? docs/reports/personal-agent-Codex/results-walk3.json\n?? docs/reports/personal-agent-Codex/results-walk4.json\n?? docs/reports/personal-agent-Codex/walk/\n?? docs/reports/personal-agent-DeepSeek/\n?? docs/reports/personal-agent-phase1-commit/\n?? docs/reports/personal-agent-retest-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-retest-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-retest-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-retest-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-retest-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-retest-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-retest-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-retest-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-retest-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-retest-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-retest-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-retest-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-retest-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-retest-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-retest-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-retest-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-retest-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-retest-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-retest-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-retest-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-retest-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-retest-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-retest-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-retest-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-retest-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-retest-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-retest-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-retest-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-retest-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-retest-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-retest-Codex/W5-01-refuse-card.png\n?? docs/reports/personal-agent-retest-Codex/W5-02-refuse-cross-search.png\n?? docs/reports/personal-agent-retest-Codex/W5-04-partial-success.png\n?? docs/reports/personal-agent-retest-Codex/W5-05-save-failure-card.png\n?? docs/reports/personal-agent-retest-Codex/W5-06-save-retry-card.png\n?? docs/reports/personal-agent-retest-Codex/W5-07-multicourse-exam-only.png\n?? docs/reports/personal-agent-retest-Codex/W5-08-multicourse-explicit-target.png\n?? docs/reports/personal-agent-retest-Codex/W5-09-history-version-honest.png\n?? docs/reports/personal-agent-retest-Codex/W5-09b-old-mapping-honest.png\n?? docs/reports/personal-agent-retest-Codex/W5-10-refuse-questions.png\n?? docs/reports/personal-agent-retest-Codex/W5-11-multicourse-clarify-draft.png\n?? docs/reports/personal-agent-retest-Codex/W5-11-refuse-outline.png\n?? docs/reports/personal-agent-retest-Codex/W5-12-multicourse-followup-note.png\n?? docs/reports/personal-agent-retest-Codex/W5-13-save-failure-outline.png\n?? docs/reports/personal-agent-retest-Codex/W5-14-save-retry-outline.png\n?? docs/reports/personal-agent-retest-Codex/results-walk1.json\n?? docs/reports/personal-agent-retest-Codex/results-walk2.json\n?? docs/reports/personal-agent-retest-Codex/results-walk3.json\n?? docs/reports/personal-agent-retest-Codex/results-walk4.json\n?? docs/reports/personal-agent-retest-Codex/results-walk5.json\n?? docs/reports/personal-agent-retest-Codex/walk/\n?? docs/reports/personal-agent-retest2-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-retest2-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-retest2-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-retest2-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-retest2-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-retest2-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-retest2-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-retest2-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-retest2-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-retest2-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-retest2-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-retest2-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-retest2-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-retest2-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-retest2-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-retest2-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-retest2-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-retest2-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-retest2-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-retest2-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-retest2-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-retest2-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-retest2-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-retest2-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-retest2-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-retest2-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-retest2-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-retest2-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-retest2-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-retest2-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-retest2-Codex/W5-01-refuse-card.png\n?? docs/reports/personal-agent-retest2-Codex/W5-02-refuse-cross-search.png\n?? docs/reports/personal-agent-retest2-Codex/W5-04-partial-success.png\n?? docs/reports/personal-agent-retest2-Codex/W5-05-save-failure-card.png\n?? docs/reports/personal-agent-retest2-Codex/W5-06-save-retry-card.png\n?? docs/reports/personal-agent-retest2-Codex/W5-07-multicourse-exam-only.png\n?? docs/reports/personal-agent-retest2-Codex/W5-08-multicourse-explicit-target.png\n?? docs/reports/personal-agent-retest2-Codex/W5-09-history-version-honest.png\n?? docs/reports/personal-agent-retest2-Codex/W5-09b-old-mapping-honest.png\n?? docs/reports/personal-agent-retest2-Codex/W5-10-refuse-questions.png\n?? docs/reports/personal-agent-retest2-Codex/W5-11-multicourse-clarify-draft.png\n?? docs/reports/personal-agent-retest2-Codex/W5-11-refuse-outline.png\n?? docs/reports/personal-agent-retest2-Codex/W5-12-multicourse-followup-note.png\n?? docs/reports/personal-agent-retest2-Codex/W5-13-save-failure-outline.png\n?? docs/reports/personal-agent-retest2-Codex/W5-14-save-retry-outline.png\n?? docs/reports/personal-agent-retest2-Codex/W6-01-mention-other-course.png\n?? docs/reports/personal-agent-retest2-Codex/W6-01b-mention-other-course-2.png\n?? docs/reports/personal-agent-retest2-Codex/W6-02-explicit-cross-course.png\n?? docs/reports/personal-agent-retest2-Codex/W6-03-translate-quote.png\n?? docs/reports/personal-agent-retest2-Codex/W6-04-hypothetical-card.png\n?? docs/reports/personal-agent-retest2-Codex/W6-05-explicit-card.png\n?? docs/reports/personal-agent-retest2-Codex/W6-06-focus-exam-only.png\n?? docs/reports/personal-agent-retest2-Codex/W6-07-explicit-sync.png\n?? docs/reports/personal-agent-retest2-Codex/W6-08-mis-send-refused.png\n?? docs/reports/personal-agent-retest2-Codex/W6-08b-outline-refused.png\n?? docs/reports/personal-agent-retest2-Codex/W6-09-clarify-draft.png\n?? docs/reports/personal-agent-retest2-Codex/W6-09b-followup-note.png\n?? docs/reports/personal-agent-retest2-Codex/W6-10a-cancel-stop.png\n?? docs/reports/personal-agent-retest2-Codex/W6-10b-switch-clean.png\n?? docs/reports/personal-agent-retest2-Codex/results-walk1.json\n?? docs/reports/personal-agent-retest2-Codex/results-walk2.json\n?? docs/reports/personal-agent-retest2-Codex/results-walk3.json\n?? docs/reports/personal-agent-retest2-Codex/results-walk4.json\n?? docs/reports/personal-agent-retest2-Codex/results-walk5.json\n?? docs/reports/personal-agent-retest2-Codex/results-walk6.json\n?? docs/reports/personal-agent-retest2-Codex/walk/\n?? docs/reports/personal-agent-retest3-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-retest3-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-retest3-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-retest3-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-retest3-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-retest3-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-retest3-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-retest3-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-retest3-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-retest3-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-retest3-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-retest3-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-retest3-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-retest3-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-retest3-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-retest3-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-retest3-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-retest3-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-retest3-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-retest3-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-retest3-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-retest3-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-retest3-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-retest3-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-retest3-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-retest3-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-retest3-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-retest3-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-retest3-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-retest3-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-retest3-Codex/W5-01-refuse-card.png\n?? docs/reports/personal-agent-retest3-Codex/W5-02-refuse-cross-search.png\n?? docs/reports/personal-agent-retest3-Codex/W5-04-partial-success.png\n?? docs/reports/personal-agent-retest3-Codex/W5-05-save-failure-card.png\n?? docs/reports/personal-agent-retest3-Codex/W5-06-save-retry-card.png\n?? docs/reports/personal-agent-retest3-Codex/W5-07-multicourse-exam-only.png\n?? docs/reports/personal-agent-retest3-Codex/W5-08-multicourse-explicit-target.png\n?? docs/reports/personal-agent-retest3-Codex/W5-09-history-version-honest.png\n?? docs/reports/personal-agent-retest3-Codex/W5-09b-old-mapping-honest.png\n?? docs/reports/personal-agent-retest3-Codex/W5-10-refuse-questions.png\n?? docs/reports/personal-agent-retest3-Codex/W5-11-multicourse-clarify-draft.png\n?? docs/reports/personal-agent-retest3-Codex/W5-11-refuse-outline.png\n?? docs/reports/personal-agent-retest3-Codex/W5-12-multicourse-followup-note.png\n?? docs/reports/personal-agent-retest3-Codex/W5-13-save-failure-outline.png\n?? docs/reports/personal-agent-retest3-Codex/W5-14-save-retry-outline.png\n?? docs/reports/personal-agent-retest3-Codex/W6-01-mention-other-course.png\n?? docs/reports/personal-agent-retest3-Codex/W6-01b-mention-other-course-2.png\n?? docs/reports/personal-agent-retest3-Codex/W6-02-explicit-cross-course.png\n?? docs/reports/personal-agent-retest3-Codex/W6-03-translate-quote.png\n?? docs/reports/personal-agent-retest3-Codex/W6-04-hypothetical-card.png\n?? docs/reports/personal-agent-retest3-Codex/W6-05-explicit-card.png\n?? docs/reports/personal-agent-retest3-Codex/W6-06-focus-exam-only.png\n?? docs/reports/personal-agent-retest3-Codex/W6-07-explicit-sync.png\n?? docs/reports/personal-agent-retest3-Codex/W6-08-mis-send-refused.png\n?? docs/reports/personal-agent-retest3-Codex/W6-08b-outline-refused.png\n?? docs/reports/personal-agent-retest3-Codex/W6-09-clarify-draft.png\n?? docs/reports/personal-agent-retest3-Codex/W6-09b-followup-note.png\n?? docs/reports/personal-agent-retest3-Codex/W6-10a-cancel-stop.png\n?? docs/reports/personal-agent-retest3-Codex/W6-10b-switch-clean.png\n?? docs/reports/personal-agent-retest3-Codex/W7-01-hard-mention.png\n?? docs/reports/personal-agent-retest3-Codex/W7-01b-hard-mention-variant.png\n?? docs/reports/personal-agent-retest3-Codex/W7-02-office-mention.png\n?? docs/reports/personal-agent-retest3-Codex/W7-03-explicit-read-notes.png\n?? docs/reports/personal-agent-retest3-Codex/W7-04-explicit-compare.png\n?? docs/reports/personal-agent-retest3-Codex/W7-05-teacher-task-no-card.png\n?? docs/reports/personal-agent-retest3-Codex/W7-06-quoted-card.png\n?? docs/reports/personal-agent-retest3-Codex/W7-07-delegated-card.png\n?? docs/reports/personal-agent-retest3-Codex/W7-08-refusal.png\n?? docs/reports/personal-agent-retest3-Codex/W7-09-stop-cancel.png\n?? docs/reports/personal-agent-retest3-Codex/W7-10-outline-v1.png\n?? docs/reports/personal-agent-retest3-Codex/W7-11-outline-v2.png\n?? docs/reports/personal-agent-retest3-Codex/W7-11b-outline-history.png\n?? docs/reports/personal-agent-retest3-Codex/W7-12-clarify.png\n?? docs/reports/personal-agent-retest3-Codex/W7-12b-cancel-clarify.png\n?? docs/reports/personal-agent-retest3-Codex/W7-12c-cancelled-continuation-blocked.png\n?? docs/reports/personal-agent-retest3-Codex/W7-13-explicit-note-after-cancel.png\n?? docs/reports/personal-agent-retest3-Codex/extra/\n?? docs/reports/personal-agent-retest3-Codex/results-walk1.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk2.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk3.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk4.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk5.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk6.json\n?? docs/reports/personal-agent-retest3-Codex/results-walk7.json\n?? docs/reports/personal-agent-retest3-Codex/walk/\n?? docs/reports/personal-agent-retest4-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-retest4-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-retest4-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-retest4-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-retest4-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-retest4-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-retest4-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-retest4-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-retest4-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-retest4-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-retest4-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-retest4-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-retest4-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-retest4-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-retest4-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-retest4-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-retest4-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-retest4-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-retest4-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-retest4-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-retest4-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-retest4-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-retest4-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-retest4-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-retest4-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-retest4-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-retest4-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-retest4-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-retest4-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-retest4-Codex/W5-01-refuse-card.png\n?? docs/reports/personal-agent-retest4-Codex/W5-02-refuse-cross-search.png\n?? docs/reports/personal-agent-retest4-Codex/W5-04-partial-success.png\n?? docs/reports/personal-agent-retest4-Codex/W5-05-save-failure-card.png\n?? docs/reports/personal-agent-retest4-Codex/W5-06-save-retry-card.png\n?? docs/reports/personal-agent-retest4-Codex/W5-07-multicourse-exam-only.png\n?? docs/reports/personal-agent-retest4-Codex/W5-08-multicourse-explicit-target.png\n?? docs/reports/personal-agent-retest4-Codex/W5-09-history-version-honest.png\n?? docs/reports/personal-agent-retest4-Codex/W5-09b-old-mapping-honest.png\n?? docs/reports/personal-agent-retest4-Codex/W5-10-refuse-questions.png\n?? docs/reports/personal-agent-retest4-Codex/W5-11-multicourse-clarify-draft.png\n?? docs/reports/personal-agent-retest4-Codex/W5-11-refuse-outline.png\n?? docs/reports/personal-agent-retest4-Codex/W5-12-multicourse-followup-note.png\n?? docs/reports/personal-agent-retest4-Codex/W5-13-save-failure-outline.png\n?? docs/reports/personal-agent-retest4-Codex/W5-14-save-retry-outline.png\n?? docs/reports/personal-agent-retest4-Codex/W6-01-mention-other-course.png\n?? docs/reports/personal-agent-retest4-Codex/W6-01b-mention-other-course-2.png\n?? docs/reports/personal-agent-retest4-Codex/W6-02-explicit-cross-course.png\n?? docs/reports/personal-agent-retest4-Codex/W6-03-translate-quote.png\n?? docs/reports/personal-agent-retest4-Codex/W6-04-hypothetical-card.png\n?? docs/reports/personal-agent-retest4-Codex/W6-05-explicit-card.png\n?? docs/reports/personal-agent-retest4-Codex/W6-06-focus-exam-only.png\n?? docs/reports/personal-agent-retest4-Codex/W6-07-explicit-sync.png\n?? docs/reports/personal-agent-retest4-Codex/W6-08-mis-send-refused.png\n?? docs/reports/personal-agent-retest4-Codex/W6-08b-outline-refused.png\n?? docs/reports/personal-agent-retest4-Codex/W6-09-clarify-draft.png\n?? docs/reports/personal-agent-retest4-Codex/W6-09b-followup-note.png\n?? docs/reports/personal-agent-retest4-Codex/W6-10a-cancel-stop.png\n?? docs/reports/personal-agent-retest4-Codex/W6-10b-switch-clean.png\n?? docs/reports/personal-agent-retest4-Codex/W7-01-hard-mention.png\n?? docs/reports/personal-agent-retest4-Codex/W7-01b-hard-mention-variant.png\n?? docs/reports/personal-agent-retest4-Codex/W7-02-office-mention.png\n?? docs/reports/personal-agent-retest4-Codex/W7-03-explicit-read-notes.png\n?? docs/reports/personal-agent-retest4-Codex/W7-04-explicit-compare.png\n?? docs/reports/personal-agent-retest4-Codex/W7-05-teacher-task-no-card.png\n?? docs/reports/personal-agent-retest4-Codex/W7-06-quoted-card.png\n?? docs/reports/personal-agent-retest4-Codex/W7-07-delegated-card.png\n?? docs/reports/personal-agent-retest4-Codex/W7-08-refusal.png\n?? docs/reports/personal-agent-retest4-Codex/W7-09-stop-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/W7-10-outline-v1.png\n?? docs/reports/personal-agent-retest4-Codex/W7-11-outline-v2.png\n?? docs/reports/personal-agent-retest4-Codex/W7-11b-outline-history.png\n?? docs/reports/personal-agent-retest4-Codex/W7-12-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/W7-12b-cancel-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/W7-12c-cancelled-continuation-blocked.png\n?? docs/reports/personal-agent-retest4-Codex/W7-13-explicit-note-after-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/W8-01-contrast.png\n?? docs/reports/personal-agent-retest4-Codex/W8-02-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01a-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01b-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01c-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01d-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01e-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01f-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-01g-negative.png\n?? docs/reports/personal-agent-retest4-Codex/W9-02-positive-compare.png\n?? docs/reports/personal-agent-retest4-Codex/W9-03-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/W9-04-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/W9-05-stale-clarify-blocked.png\n?? docs/reports/personal-agent-retest4-Codex/W9-06-explicit-note.png\n?? docs/reports/personal-agent-retest4-Codex/W9-07-normal-qa-after.png\n?? docs/reports/personal-agent-retest4-Codex/W9-08-stop-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/W9-09-stale-after-stop.png\n?? docs/reports/personal-agent-retest4-Codex/W9-10-normal-qa-after-stop.png\n?? docs/reports/personal-agent-retest4-Codex/W9-11-direct-course-note.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-01-neg-period.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-02-neg-comma.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-03-neg-homework.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-03b-neg-semicolon.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-03c-neg-nopunct.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-04-neg-reversed-period.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-05-neg-reversed-comma.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-06-neg-swapped-template.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-07-neg-homework-compare.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-08-explicit-cross-compare.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-09-swapped-period.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-10-swapped-comma.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-11-swapped-homework.png\n?? docs/reports/personal-agent-retest4-Codex/WA1-12-swapped-explicit-compare.png\n?? docs/reports/personal-agent-retest4-Codex/WA2-01-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/WA2-02-after-cancel.png\n?? docs/reports/personal-agent-retest4-Codex/WA2-03-stale-target-blocked.png\n?? docs/reports/personal-agent-retest4-Codex/WA2-04-explicit-note.png\n?? docs/reports/personal-agent-retest4-Codex/WA2-05-normal-qa.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-01-before-stop.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-02-stopped.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-03-stale-target-blocked.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-04-explicit-note.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-05-direct-clarify.png\n?? docs/reports/personal-agent-retest4-Codex/WA3-06-direct-note.png\n?? docs/reports/personal-agent-retest4-Codex/degree-adverb-probe.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk1.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk2.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk3.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk4.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk5.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk6.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk7.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk8.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk9-r4.json\n?? docs/reports/personal-agent-retest4-Codex/results-walk9.json\n?? docs/reports/personal-agent-retest4-Codex/walk/\n?? docs/reports/personal-agent-retest5-Codex/W1-01-lesson-open.png\n?? docs/reports/personal-agent-retest5-Codex/W1-02-answer-formula-table.png\n?? docs/reports/personal-agent-retest5-Codex/W1-03-tool-progress.png\n?? docs/reports/personal-agent-retest5-Codex/W1-04-persisted-results.png\n?? docs/reports/personal-agent-retest5-Codex/W1-05-note-page.png\n?? docs/reports/personal-agent-retest5-Codex/W1-06-card-page.png\n?? docs/reports/personal-agent-retest5-Codex/W1-07-material-page2.png\n?? docs/reports/personal-agent-retest5-Codex/W1-08-selection-context.png\n?? docs/reports/personal-agent-retest5-Codex/W1-09-cross-course-citation.png\n?? docs/reports/personal-agent-retest5-Codex/W1-09b-cross-article-reader.png\n?? docs/reports/personal-agent-retest5-Codex/W1-09c-cross-lesson-page.png\n?? docs/reports/personal-agent-retest5-Codex/W1-10-deleted-target.png\n?? docs/reports/personal-agent-retest5-Codex/W1-11-reload-history.png\n?? docs/reports/personal-agent-retest5-Codex/W2-01-overview-progress.png\n?? docs/reports/personal-agent-retest5-Codex/W2-02-question-progress.png\n?? docs/reports/personal-agent-retest5-Codex/W2-03-question-set.png\n?? docs/reports/personal-agent-retest5-Codex/W2-04-question-feedback.png\n?? docs/reports/personal-agent-retest5-Codex/W2-05-temp-question.png\n?? docs/reports/personal-agent-retest5-Codex/W2-06-outline-new-version.png\n?? docs/reports/personal-agent-retest5-Codex/W2-07-outline-discussion.png\n?? docs/reports/personal-agent-retest5-Codex/W2-08-multicourse-context.png\n?? docs/reports/personal-agent-retest5-Codex/W2-09-multicourse-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/W3-01-zoom-lesson-open.png\n?? docs/reports/personal-agent-retest5-Codex/W3-02-zoom-answer-formula-table.png\n?? docs/reports/personal-agent-retest5-Codex/W3-03-zoom-material-page2.png\n?? docs/reports/personal-agent-retest5-Codex/W3-04-zoom-exam-versions.png\n?? docs/reports/personal-agent-retest5-Codex/W4-01-stopped-turn.png\n?? docs/reports/personal-agent-retest5-Codex/W4-02-network-failure.png\n?? docs/reports/personal-agent-retest5-Codex/W4-03-restore-keep-draft.png\n?? docs/reports/personal-agent-retest5-Codex/W4-04-switched-lesson.png\n?? docs/reports/personal-agent-retest5-Codex/W5-01-refuse-card.png\n?? docs/reports/personal-agent-retest5-Codex/W5-02-refuse-cross-search.png\n?? docs/reports/personal-agent-retest5-Codex/W5-04-partial-success.png\n?? docs/reports/personal-agent-retest5-Codex/W5-05-save-failure-card.png\n?? docs/reports/personal-agent-retest5-Codex/W5-06-save-retry-card.png\n?? docs/reports/personal-agent-retest5-Codex/W5-07-multicourse-exam-only.png\n?? docs/reports/personal-agent-retest5-Codex/W5-08-multicourse-explicit-target.png\n?? docs/reports/personal-agent-retest5-Codex/W5-09-history-version-honest.png\n?? docs/reports/personal-agent-retest5-Codex/W5-09b-old-mapping-honest.png\n?? docs/reports/personal-agent-retest5-Codex/W5-10-refuse-questions.png\n?? docs/reports/personal-agent-retest5-Codex/W5-11-multicourse-clarify-draft.png\n?? docs/reports/personal-agent-retest5-Codex/W5-11-refuse-outline.png\n?? docs/reports/personal-agent-retest5-Codex/W5-12-multicourse-followup-note.png\n?? docs/reports/personal-agent-retest5-Codex/W5-13-save-failure-outline.png\n?? docs/reports/personal-agent-retest5-Codex/W5-14-save-retry-outline.png\n?? docs/reports/personal-agent-retest5-Codex/W6-01-mention-other-course.png\n?? docs/reports/personal-agent-retest5-Codex/W6-01b-mention-other-course-2.png\n?? docs/reports/personal-agent-retest5-Codex/W6-02-explicit-cross-course.png\n?? docs/reports/personal-agent-retest5-Codex/W6-03-translate-quote.png\n?? docs/reports/personal-agent-retest5-Codex/W6-04-hypothetical-card.png\n?? docs/reports/personal-agent-retest5-Codex/W6-05-explicit-card.png\n?? docs/reports/personal-agent-retest5-Codex/W6-06-focus-exam-only.png\n?? docs/reports/personal-agent-retest5-Codex/W6-07-explicit-sync.png\n?? docs/reports/personal-agent-retest5-Codex/W6-08-mis-send-refused.png\n?? docs/reports/personal-agent-retest5-Codex/W6-08b-outline-refused.png\n?? docs/reports/personal-agent-retest5-Codex/W6-09-clarify-draft.png\n?? docs/reports/personal-agent-retest5-Codex/W6-09b-followup-note.png\n?? docs/reports/personal-agent-retest5-Codex/W6-10a-cancel-stop.png\n?? docs/reports/personal-agent-retest5-Codex/W6-10b-switch-clean.png\n?? docs/reports/personal-agent-retest5-Codex/W7-01-hard-mention.png\n?? docs/reports/personal-agent-retest5-Codex/W7-01b-hard-mention-variant.png\n?? docs/reports/personal-agent-retest5-Codex/W7-02-office-mention.png\n?? docs/reports/personal-agent-retest5-Codex/W7-03-explicit-read-notes.png\n?? docs/reports/personal-agent-retest5-Codex/W7-04-explicit-compare.png\n?? docs/reports/personal-agent-retest5-Codex/W7-05-teacher-task-no-card.png\n?? docs/reports/personal-agent-retest5-Codex/W7-06-quoted-card.png\n?? docs/reports/personal-agent-retest5-Codex/W7-07-delegated-card.png\n?? docs/reports/personal-agent-retest5-Codex/W7-08-refusal.png\n?? docs/reports/personal-agent-retest5-Codex/W7-09-stop-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/W7-10-outline-v1.png\n?? docs/reports/personal-agent-retest5-Codex/W7-11-outline-v2.png\n?? docs/reports/personal-agent-retest5-Codex/W7-11b-outline-history.png\n?? docs/reports/personal-agent-retest5-Codex/W7-12-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/W7-12b-cancel-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/W7-12c-cancelled-continuation-blocked.png\n?? docs/reports/personal-agent-retest5-Codex/W7-13-explicit-note-after-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/W8-01-contrast.png\n?? docs/reports/personal-agent-retest5-Codex/W8-02-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01a-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01b-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01c-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01d-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01e-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01f-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-01g-negative.png\n?? docs/reports/personal-agent-retest5-Codex/W9-02-positive-compare.png\n?? docs/reports/personal-agent-retest5-Codex/W9-03-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/W9-04-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/W9-05-stale-clarify-blocked.png\n?? docs/reports/personal-agent-retest5-Codex/W9-06-explicit-note.png\n?? docs/reports/personal-agent-retest5-Codex/W9-07-normal-qa-after.png\n?? docs/reports/personal-agent-retest5-Codex/W9-08-stop-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/W9-09-stale-after-stop.png\n?? docs/reports/personal-agent-retest5-Codex/W9-10-normal-qa-after-stop.png\n?? docs/reports/personal-agent-retest5-Codex/W9-11-direct-course-note.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-01-neg-period.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-02-neg-comma.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-03-neg-homework.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-03b-neg-semicolon.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-03c-neg-nopunct.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-04-neg-reversed-period.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-05-neg-reversed-comma.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-06-neg-swapped-template.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-07-neg-homework-compare.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-08-explicit-cross-compare.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-09-swapped-period.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-10-swapped-comma.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-11-swapped-homework.png\n?? docs/reports/personal-agent-retest5-Codex/WA1-12-swapped-explicit-compare.png\n?? docs/reports/personal-agent-retest5-Codex/WA2-01-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/WA2-02-after-cancel.png\n?? docs/reports/personal-agent-retest5-Codex/WA2-03-stale-target-blocked.png\n?? docs/reports/personal-agent-retest5-Codex/WA2-04-explicit-note.png\n?? docs/reports/personal-agent-retest5-Codex/WA2-05-normal-qa.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-01-before-stop.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-02-stopped.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-03-stale-target-blocked.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-04-explicit-note.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-05-direct-clarify.png\n?? docs/reports/personal-agent-retest5-Codex/WA3-06-direct-note.png\n?? docs/reports/personal-agent-retest5-Codex/WR5-01-compare-highmath.png\n?? docs/reports/personal-agent-retest5-Codex/WR5-02-compare-highmath-abbr.png\n?? docs/reports/personal-agent-retest5-Codex/WR5-03-contrast-highmath.png\n?? docs/reports/personal-agent-retest5-Codex/WR5-04-compare-yixia-highmath.png\n?? docs/reports/personal-agent-retest5-Codex/results-walk1.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk2.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk3.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk4.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk5.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk6.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk7.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk8.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk9-r4.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk9-r5.json\n?? docs/reports/personal-agent-retest5-Codex/results-walk9.json\n?? docs/reports/personal-agent-retest5-Codex/walk/\n?? docs/reports/personal-agent-rework2-DeepSeek/\n?? docs/reports/personal-agent-rework3-DeepSeek/\n?? docs/reports/personal-agent-rework4-DeepSeek/\n?? docs/reports/personal-agent-rework5-DeepSeek/\n?? docs/requests/personal-agent-234/A-CORE-REQUEST.md\n?? docs/requests/personal-agent-234/BROWSER-HANDOFF.md\n?? docs/requests/personal-agent-234/COACH-HANDOFF.md\n?? docs/requests/personal-agent-234/CODEX-DEV.md\n?? docs/requests/personal-agent-234/CORE-HANDOFF.md\n?? docs/requests/personal-agent-234/DEEPSEEK-A.md\n?? docs/requests/personal-agent-234/DEEPSEEK-B.md\n?? docs/requests/personal-agent-234/DEEPSEEK-C.md\n?? docs/requests/personal-agent-234/DICT-HANDOFF.md\n?? docs/requests/personal-agent-234/FINAL-ACCEPTANCE.md\n?? docs/requests/personal-agent-234/R2-COACH-HANDOFF.md\n?? docs/requests/personal-agent-234/R2-CORE-HANDOFF.md\n?? docs/requests/personal-agent-234/R2-DICT-HANDOFF.md\n?? docs/requests/personal-agent-234/R2-UI-HANDOFF.md\n?? docs/requests/personal-agent-234/R3-COACH-HANDOFF.md\n?? docs/requests/personal-agent-234/R3-CORE-HANDOFF.md\n?? docs/requests/personal-agent-234/R3-DICT-HANDOFF.md\n?? docs/requests/personal-agent-234/R3-UI-HANDOFF.md\n?? docs/requests/personal-agent-234/START.md\n?? docs/requests/personal-agent-234/UI-HANDOFF.md\n?? docs/tasks/personal-agent-234-r2-rework.md\n?? docs/tasks/personal-agent-234-r3-dict-sanitized-workorder.md\n?? docs/tasks/personal-agent-234-r3-prompts.md\n?? docs/tasks/personal-agent-234-r3-rework.md\n?? public/dict/ext/\n?? scripts/agent-eval.mjs\n?? scripts/dict-learner.mjs\n?? scripts/dict-learner.test.mjs\n?? scripts/dict-learner/\n?? scripts/study-browser-desktop.mjs\n?? scripts/study-browser-policy.test.mjs\n?? scripts/study-browser-webview.mjs\n?? src-tauri/src/study-browser.cjs\n?? src-tauri/src/study_browser.rs\n?? src/components/WordCard.enrichment.test.ts\n?? src/components/agent/OutlineDiff.svelte\n?? src/components/agent/outlineDiff.test.ts\n?? src/components/agent/outlineDiff.ts\n?? src/components/english/coach/CoachDraftWorkbench.test.ts\n?? src/components/english/coach/CoachLookupCard.svelte\n?? src/components/english/coach/CoachMessage.svelte\n?? src/components/english/coach/CoachMessage.test.ts\n?? src/components/english/coach/CoachQuizHarness.svelte\n?? src/components/english/coach/CoachQuizPanel.svelte\n?? src/components/english/coach/CoachQuizPanel.test.ts\n?? src/components/english/coach/CoachTextDiff.svelte\n?? src/components/english/coach/pendingGrade.test.ts\n?? src/components/english/coach/pendingGrade.ts\n?? src/components/english/coach/quizEvidence.test.ts\n?? src/components/english/coach/quizEvidence.ts\n?? src/components/english/dictionary/\n?? src/components/offline-dict-files.ts\n?? src/components/offline.test.ts\n?? src/components/study-browser/\n?? src/lib/agent/agent-phase234.test.ts\n?? src/lib/agent/browser-bridge.ts\n?? src/lib/agent/capabilities.ts\n?? src/lib/agent/eval-runner.ts\n?? src/lib/agent/eval.ts\n?? src/lib/agent/rework-r2.test.ts\n?? src/lib/agent/rework-r3.test.ts\n?? src/lib/dict/context-sense.ts\n?? src/lib/dict/learner-ext.test.ts\n?? src/lib/dict/learner-ext.ts\n?? src/lib/english-coach/\n?? src/lib/study-browser/\n?? \"\\351\\230\\277\\351\\207\\214\\344\\272\\221ECS\\343\\200\\201Cloudflare\\344\\270\\216CNB\\344\\275\\277\\347\\224\\250\\345\\217\\212\\345\\257\\206\\351\\222\\245\\347\\224\\237\\346\\210\\220\\350\\257\\264\\346\\230\\216.md\"\n",
+  "gitDiffStat": " docs/requests/personal-agent-234/ANTIGRAVITY.md    |   17 +-\n docs/requests/personal-agent-234/DEEPSEEK.md       |   16 +-\n docs/requests/personal-agent-234/PLAN.md           |   62 +-\n public/dict/a.json                                 |    2 +-\n public/dict/b.json                                 |    2 +-\n public/dict/c.json                                 |    2 +-\n public/dict/d.json                                 |    2 +-\n public/dict/e.json                                 |    2 +-\n public/dict/f.json                                 |    2 +-\n public/dict/g.json                                 |    2 +-\n public/dict/h.json                                 |    2 +-\n public/dict/i.json                                 |    2 +-\n public/dict/j.json                                 |    2 +-\n public/dict/k.json                                 |    2 +-\n public/dict/l.json                                 |    2 +-\n public/dict/m.json                                 |    2 +-\n public/dict/meta.json                              |   54 +-\n public/dict/n.json                                 |    2 +-\n public/dict/o.json                                 |    2 +-\n public/dict/p.json                                 |    2 +-\n public/dict/q.json                                 |    2 +-\n public/dict/r.json                                 |    2 +-\n public/dict/s.json                                 |    2 +-\n public/dict/t.json                                 |    2 +-\n public/dict/u.json                                 |    2 +-\n public/dict/v.json                                 |    2 +-\n public/dict/w.json                                 |    2 +-\n public/dict/x.json                                 |    2 +-\n public/dict/y.json                                 |    2 +-\n public/dict/z.json                                 |    2 +-\n public/sw.js                                       |   87 +-\n scripts/build-dict.mjs                             |  110 +-\n scripts/build-dict.test.mjs                        |  135 +-\n scripts/build-word-index.mjs                       |   79 +-\n scripts/release-desktop.mjs                        |   98 +-\n src-tauri/src/lib.rs                               |    4 +\n src/App.svelte                                     |    7 +-\n src/components/CompanionPanel.svelte               |   41 +-\n src/components/CompanionPanel.test.ts              |   67 +\n src/components/VocabListStudy.svelte               |   93 +-\n src/components/VocabListStudy.test.ts              |   32 +-\n src/components/WordCard.svelte                     |  232 +-\n src/components/agent/StudyResultCards.svelte       |  313 ++-\n src/components/agent/StudyResultCards.test.ts      |  185 +-\n src/components/agent/StudyToolTrail.svelte         |   10 +-\n src/components/agent/toolEvents.test.ts            |  147 ++\n src/components/agent/toolEvents.ts                 |  143 +-\n src/components/english/DictionaryBrowser.svelte    | 1072 +++++++--\n src/components/english/ExpressionsPane.svelte      |   31 +-\n src/components/english/coach/CoachComposer.svelte  |   19 +\n .../english/coach/CoachDraftWorkbench.svelte       |  644 +++++-\n src/components/english/coach/CoachHome.svelte      |  483 +++--\n .../english/coach/CoachListeningWorkbench.svelte   |  635 +++++-\n .../english/coach/CoachListeningWorkbench.test.ts  |  124 +-\n .../english/coach/CoachShadowWorkbench.svelte      |  404 +++-\n .../english/coach/CoachShadowWorkbench.test.ts     |   94 +\n src/components/english/coach/handoff.test.ts       |  105 +\n src/components/english/coach/handoff.ts            |  123 +-\n src/components/exam/ExamMaterials.svelte           |   22 +\n src/components/offline.svelte.ts                   |   27 +-\n src/components/spaces/SpaceMaterialsTab.svelte     |   25 +\n src/components/spaces/SpaceMaterialsTab.test.ts    |   14 +\n src/lib/agent/authz.ts                             |  680 +++++-\n src/lib/agent/idempotency.ts                       |   16 +-\n src/lib/agent/policy.ts                            |  382 +++-\n src/lib/agent/registry.ts                          |   65 +-\n src/lib/agent/runner.ts                            |  150 +-\n src/lib/agent/tools.ts                             | 1017 ++++++++-\n src/lib/ai-providers.ts                            |   27 +-\n src/lib/ai.ts                                      |   55 +-\n src/lib/beta-defaults.test.ts                      |   40 +-\n src/lib/beta-env.ts                                |   14 +-\n src/lib/chat-store.ts                              |  102 +-\n src/lib/contract.test.ts                           |   64 +-\n src/lib/dict/catalog.ts                            |    6 +\n src/lib/english-coach.test.ts                      |  174 +-\n src/lib/english-coach.ts                           | 1215 +----------\n src/lib/english-store.ts                           |   22 +-\n src/lib/english.ts                                 |    5 +\n src/lib/evidence.ts                                |    6 +-\n src/lib/index.ts                                   |  170 +-\n src/lib/study-agent.ts                             |    4 +-\n src/lib/types.ts                                   |  583 ++++-\n src/views/EnglishView.svelte                       | 2264 +++++++++++++++++---\n src/views/EnglishView.test.ts                      | 1121 +++++++++-\n src/views/ExamPrepView.svelte                      |   26 +-\n src/views/LessonView.svelte                        |   37 +-\n src/views/ReviewView.svelte                        |  183 +-\n src/views/VocabView.svelte                         |  152 +-\n src/views/WordsView.svelte                         |  166 +-\n src/views/WordsView.test.ts                        |   20 +\n 91 files changed, 12151 insertions(+), 2421 deletions(-)\n",
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 9665,
+      "sha256": "a0666314bba9cd1055ef4b56e3977e1b928dd12b12b7f833a572401f1128ae1e"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 128707,
+      "sha256": "68b10f1cd3b6863b3fc7ec18e06f6ecf1c302947804cea665b3e274a688cad03"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1711,
+      "sha256": "3a32a3c806553a6e3e7e6e3658f8abe43b3cd353e84c91142b6a64c18d5e24c2"
+    },
+    {
+      "path": "public/dict/LICENSE-ECDICT.txt",
+      "bytes": 1063,
+      "sha256": "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f"
+    },
+    {
+      "path": "public/dict/a.json",
+      "bytes": 667846,
+      "sha256": "aef3cec393b448034b3e2c68ea64e71697a7bbe2b08d5968c55ab6bfb24b1f17"
+    },
+    {
+      "path": "public/dict/b.json",
+      "bytes": 629524,
+      "sha256": "e6119d9f94d5fa12e4f0382074d33a6c856c03a196b6c28b538b530b5f44e333"
+    },
+    {
+      "path": "public/dict/c.json",
+      "bytes": 1065380,
+      "sha256": "7d9be8619400e49e0f50f7789071c5beb5697884f4794c2b44f3c885ce2e7f8d"
+    },
+    {
+      "path": "public/dict/d.json",
+      "bytes": 651431,
+      "sha256": "759618e6845829147874a4f1756b1b74318a27e2af4d1eadd8476be3c98e6b42"
+    },
+    {
+      "path": "public/dict/e.json",
+      "bytes": 456557,
+      "sha256": "4355df9eb5cf0252f9432c34012729ecf433fabdfce40334938c3ee247dd2cbe"
+    },
+    {
+      "path": "public/dict/ext/a.json",
+      "bytes": 49191,
+      "sha256": "985b9cb61f81c4043b214af157f5ca6769ad87be1ece11e1e785ac4b12d0316d"
+    },
+    {
+      "path": "public/dict/ext/b.json",
+      "bytes": 18759,
+      "sha256": "3bcf607a4caf9bb02d04485a6d61f2d5494f4eb2fc27aa631cd789265c70f333"
+    },
+    {
+      "path": "public/dict/ext/c.json",
+      "bytes": 100922,
+      "sha256": "8ae226c725f6fbf69c4d2a8a83b1358a77e6caa2bc8b35511f79d62959925df3"
+    },
+    {
+      "path": "public/dict/ext/d.json",
+      "bytes": 54417,
+      "sha256": "0991b304a9f8948208c3cd8d17c7efad350b522889d07f1ecfd7e29aacdd9f95"
+    },
+    {
+      "path": "public/dict/ext/e.json",
+      "bytes": 63809,
+      "sha256": "1b9e2e59f71bb0454ec917c0cd27a36fac0d137748b2c708a7a7943413bd1f50"
+    },
+    {
+      "path": "public/dict/ext/f.json",
+      "bytes": 32281,
+      "sha256": "e240c312b4083661f7df41d3b66f6b6b936540ab18c48e66e6ae9c42f96b1211"
+    },
+    {
+      "path": "public/dict/ext/g.json",
+      "bytes": 15584,
+      "sha256": "14b4ba4305ce830822199bfe83596830195e63975a62c6f5705a9fc65af8491c"
+    },
+    {
+      "path": "public/dict/ext/h.json",
+      "bytes": 19450,
+      "sha256": "092648d4985b68e7ca11d195040b5f0ac45111514295408714b01a3ac31b216b"
+    },
+    {
+      "path": "public/dict/ext/i.json",
+      "bytes": 65057,
+      "sha256": "f713266a78f5870cceecc5d579ab0e6489ba310d800f8e4f438a600a16d834a9"
+    },
+    {
+      "path": "public/dict/ext/j.json",
+      "bytes": 5401,
+      "sha256": "3ca0594da927e1169d2b94e74ba65063fa381e8025c99f583e1b9d7ba659d2e7"
+    },
+    {
+      "path": "public/dict/ext/k.json",
+      "bytes": 3009,
+      "sha256": "b62d21b0abba527b0c23496f60e65f3961db8b3c2ebfd732c87ccc903272ac3e"
+    },
+    {
+      "path": "public/dict/ext/l.json",
+      "bytes": 27592,
+      "sha256": "c190998b17307619eeec585b49381d5d70aa1a1937d10f8032c105d149eadb8a"
+    },
+    {
+      "path": "public/dict/ext/m.json",
+      "bytes": 33993,
+      "sha256": "ca0424d143c6f290ac126a0b7fc46b6bbef9a856da0623c9f1ee728b1738527e"
+    },
+    {
+      "path": "public/dict/ext/meta.json",
+      "bytes": 2813,
+      "sha256": "c84315dfec2e89b065a33245b1daf04e02b3b2aa2ebf154f9adc8ab43428454e"
+    },
+    {
+      "path": "public/dict/ext/n.json",
+      "bytes": 13732,
+      "sha256": "893dd1ef36be34c0e228f74db4259ea48d2b6852b2c39b71bb99084e98bc7c8e"
+    },
+    {
+      "path": "public/dict/ext/o.json",
+      "bytes": 27859,
+      "sha256": "15f0d6af234fbd040b372c42c99ffdd3bf7ab7fff54a7c122f818554aee86ad0"
+    },
+    {
+      "path": "public/dict/ext/p.json",
+      "bytes": 61167,
+      "sha256": "9bb95173f421cfb572a431cd8c36b14cfc15f12ac01ee878f9f4d591c937eece"
+    },
+    {
+      "path": "public/dict/ext/q.json",
+      "bytes": 2621,
+      "sha256": "9ebce71e5d4b8a6fc5a96cca527a8f85f1d0f57102ad5913f4f12cff44a07b16"
+    },
+    {
+      "path": "public/dict/ext/r.json",
+      "bytes": 46671,
+      "sha256": "07ba4deffef0092f9efe62c313f068467853456b78b8b4fb175c1b37dd6eb871"
+    },
+    {
+      "path": "public/dict/ext/s.json",
+      "bytes": 55531,
+      "sha256": "03d74d61ef7bad3a084188829790507bbabe3e8232eca5c29a6beb5e783852ef"
+    },
+    {
+      "path": "public/dict/ext/t.json",
+      "bytes": 18519,
+      "sha256": "6f5376f932a65540969d7241f707d33a8843749fdfbc7db8ecbb389bed338d8d"
+    },
+    {
+      "path": "public/dict/ext/u.json",
+      "bytes": 7736,
+      "sha256": "d06ee861609ac3ba54e5c3054be1bc0a4e820da28a1beae1bfded8a51b18c1c4"
+    },
+    {
+      "path": "public/dict/ext/v.json",
+      "bytes": 11988,
+      "sha256": "fc4bee39f3a83597ad6b783c4e9a8c4f6fe6a9cef874b62394f62042e806c0a2"
+    },
+    {
+      "path": "public/dict/ext/w.json",
+      "bytes": 8984,
+      "sha256": "69ea86beb1894efecc2433b66ebf5acf0b7729bb5ac019a1d5e4a4719f6157f9"
+    },
+    {
+      "path": "public/dict/ext/x.json",
+      "bytes": 3,
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "path": "public/dict/ext/y.json",
+      "bytes": 1785,
+      "sha256": "55b119f7177abc013bae672119c5432e4e11ea2ff5398e040f0b050931fd5b7f"
+    },
+    {
+      "path": "public/dict/ext/z.json",
+      "bytes": 3,
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "path": "public/dict/f.json",
+      "bytes": 457219,
+      "sha256": "745e6772bcd28f15b3efe7cd9ef9c4cc097d17085a81205678d01495a53f839f"
+    },
+    {
+      "path": "public/dict/g.json",
+      "bytes": 362874,
+      "sha256": "1e68a8162f3544db8cd154decb79a2660cd92cfbbd1e0655117b308cc472c519"
+    },
+    {
+      "path": "public/dict/h.json",
+      "bytes": 424609,
+      "sha256": "239630acffac1716989a6469dab80c22976a977782e1d8addd5e47fade0177e3"
+    },
+    {
+      "path": "public/dict/i.json",
+      "bytes": 468975,
+      "sha256": "07d00c295a78a24e64c9020b57b80381f9415479bd89d9c7458d35a9625a3016"
+    },
+    {
+      "path": "public/dict/j.json",
+      "bytes": 109368,
+      "sha256": "dbd26814cc48e3514097f59f5e682ef6beec23f1122b38f479a6ee668af5c312"
+    },
+    {
+      "path": "public/dict/k.json",
+      "bytes": 105426,
+      "sha256": "6cc44161fee27770fda7bbc5929062fa7c42830b372107dc980f84b213c9ab95"
+    },
+    {
+      "path": "public/dict/l.json",
+      "bytes": 359693,
+      "sha256": "4ccd880e099cf6e86958190d30d0b9b92cc266916b42e5c54475549915b699ef"
+    },
+    {
+      "path": "public/dict/m.json",
+      "bytes": 631268,
+      "sha256": "6c741f4ad84e25b95c0f2049f58cb331b2fc834a852ef34cc4819580497003ed"
+    },
+    {
+      "path": "public/dict/meta.json",
+      "bytes": 2466,
+      "sha256": "a2d85ef57a29bf496c8169cfdcdc6058f093ca8ec0b5659aff258739f890c58e"
+    },
+    {
+      "path": "public/dict/n.json",
+      "bytes": 228845,
+      "sha256": "aac4fbf35331a2664886a1085bee303b0791cb1e5742383653d5c47ae239961c"
+    },
+    {
+      "path": "public/dict/o.json",
+      "bytes": 266436,
+      "sha256": "d760f5627b7e7e9f726be259449977e2b08995e2fd343c504b685a81503dfcc0"
+    },
+    {
+      "path": "public/dict/p.json",
+      "bytes": 894401,
+      "sha256": "1d494eb98b9319a5e2497ff546889aa7cd7490de3884672c7df53b9cd4dc3e38"
+    },
+    {
+      "path": "public/dict/q.json",
+      "bytes": 51061,
+      "sha256": "1d85f97255863d044373feda2ddf28b95499ba158020bbe3eb1e0039632f4d09"
+    },
+    {
+      "path": "public/dict/r.json",
+      "bytes": 608057,
+      "sha256": "a03d20f2a43e22c04a3313d0a715cf8045dc969010774c95ebd5a950dfa10e9b"
+    },
+    {
+      "path": "public/dict/ranked.txt",
+      "bytes": 658255,
+      "sha256": "f0b6766b52c20ffe232a8d050a4fc9408e4b480082f37fadc1237f4c63c183f1"
+    },
+    {
+      "path": "public/dict/s.json",
+      "bytes": 1232875,
+      "sha256": "5855547ac5bc65fd030e9b365da5007073ebfe012a5b5c307c8be32d2b3a02a9"
+    },
+    {
+      "path": "public/dict/t.json",
+      "bytes": 555193,
+      "sha256": "b9f0d5e9d0c967304b24933f6f08ef8f4ec5446cccfa0832b52949e8ae7a5cda"
+    },
+    {
+      "path": "public/dict/u.json",
+      "bytes": 300820,
+      "sha256": "909d7c7ce90d8860f6a3238f277e8acd0e4af9f3d8dc91a1e1282d7cdc2dd9e6"
+    },
+    {
+      "path": "public/dict/v.json",
+      "bytes": 171661,
+      "sha256": "d5a0e7bd4d6edab7bb5041d7c8f7ddfc4e212beea500278f44f3f3ffdfba884d"
+    },
+    {
+      "path": "public/dict/w.json",
+      "bytes": 279017,
+      "sha256": "f8759a65cad5089437d0a97acc912a50405a54bd72fce71563b52b4da3810ef0"
+    },
+    {
+      "path": "public/dict/x.json",
+      "bytes": 6556,
+      "sha256": "00bbbcedea69c1c92801b2ae3aa2897e60eefd5b55469c1d707b5067d23406a5"
+    },
+    {
+      "path": "public/dict/y.json",
+      "bytes": 32522,
+      "sha256": "a1adc860990e544f161e65555b30b370f59d2dfaf995731e70d1796bce24770b"
+    },
+    {
+      "path": "public/dict/z.json",
+      "bytes": 25063,
+      "sha256": "b7f8eae5953cac1d7e0d2a9ca03ebf4986492edf6b736134566ba994649ac9e6"
+    },
+    {
+      "path": "public/sw.js",
+      "bytes": 10520,
+      "sha256": "3f3a8d207ba8a16130f0b10761d415696693208829a0fca8ecd413841b3cc132"
+    },
+    {
+      "path": "scripts/.cache/ecdict.csv",
+      "bytes": 66009548,
+      "sha256": "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc"
+    },
+    {
+      "path": "scripts/.cache/inspect.mjs",
+      "bytes": 6085,
+      "sha256": "147cf38cc61ca8edb8df21351fa5a7e571aecade5b8550240245983522fd0845"
+    },
+    {
+      "path": "scripts/.cache/wordbooks/awl-words.json",
+      "bytes": 144657,
+      "sha256": "b86727390acfcabb3bdfec9af1f817e262c2a87d29da5582a57e11ea6fbc01d6"
+    },
+    {
+      "path": "scripts/.cache/wordbooks/cefr-manifest.tsv",
+      "bytes": 544628,
+      "sha256": "21297d0935477752eb0069b8de17bd3069ef5ba348812824940b70d0e2607ec5"
+    },
+    {
+      "path": "scripts/.cache/wordbooks/cet-official.json",
+      "bytes": 161394,
+      "sha256": "90dd42edfd01d8044e5ce0edabb6dde8c17b71703a03ff76625111f7400fa4d6"
+    },
+    {
+      "path": "scripts/.cache/wordbooks/cet4-sense.csv",
+      "bytes": 948526,
+      "sha256": "e900e4cd6f12ab1ec768dcb961734c6c557526ff2cda2f6015baf46ca8a4b859"
+    },
+    {
+      "path": "scripts/.cache/wordbooks/cet6-high.csv",
+      "bytes": 1537443,
+      "sha256": "8a1090ed2e4e922dfcff13a96c75e32cf2ab12cdd4476d1d6af00719a53e69a3"
+    },
+    {
+      "path": "scripts/agent-eval.mjs",
+      "bytes": 8003,
+      "sha256": "f9e1d2b87bdfeb290ff0b4865f410a088f0f436e49c6aa1d7674903f53cb7916"
+    },
+    {
+      "path": "scripts/ai-forwarder.mjs",
+      "bytes": 2737,
+      "sha256": "3899c3ed9a22b7cd72b8999e6ede7f9705d3c0788a3c985f5c2ea92e1959a766"
+    },
+    {
+      "path": "scripts/ai-forwarder.test.mjs",
+      "bytes": 4251,
+      "sha256": "27fcfd11fce99227d3d773c42be28c829a4a18e0a742d61169bffbbf821cce04"
+    },
+    {
+      "path": "scripts/build-dict.mjs",
+      "bytes": 20184,
+      "sha256": "e6d9c02bec87692b59d966e1b12cea0aa770a5c12178dc822102c47bdc00edb9"
+    },
+    {
+      "path": "scripts/build-dict.test.mjs",
+      "bytes": 13856,
+      "sha256": "8bc71a4e2c443ce6647f87db165c82d15cba2d9fe35ff084b54e6d5d205f4e0a"
+    },
+    {
+      "path": "scripts/build-word-index.mjs",
+      "bytes": 2640,
+      "sha256": "e5b80752838dfe264b2d6c70cdb35ee9480f218b779595cee622718d3c81b2a5"
+    },
+    {
+      "path": "scripts/build-wordbooks.mjs",
+      "bytes": 37910,
+      "sha256": "1b11d774c9dc74dcaaed7ff00ecefb2573ac15d001776de2fb0490e740417185"
+    },
+    {
+      "path": "scripts/data-migration.test.mjs",
+      "bytes": 10037,
+      "sha256": "c4b0f0ac97b85856c6810398c5bf7596357624cdb0cd1df43df2439a9da848e1"
+    },
+    {
+      "path": "scripts/data-service.test.mjs",
+      "bytes": 168,
+      "sha256": "7b1faabb7aa6bf8144327f3a9a7ffdfd2150bee92c1b22781f72d6cff9e3391f"
+    },
+    {
+      "path": "scripts/dict-learner.mjs",
+      "bytes": 19532,
+      "sha256": "c2a70871960e6ebe67c763262b3b6f2c55fd2150b5a3bcd276e5012bae0eb039"
+    },
+    {
+      "path": "scripts/dict-learner.test.mjs",
+      "bytes": 27112,
+      "sha256": "dbe2c50bfdbbcc36bfd5b229649798602469751ca50fb337be7ff65a3533c217"
+    },
+    {
+      "path": "scripts/dict-learner/anomalies.mjs",
+      "bytes": 9829,
+      "sha256": "ee9b00ba85f5116e3385642d1af3b7b83395fe8587ffdfea6ed9a1c1dde48bbe"
+    },
+    {
+      "path": "scripts/dict-learner/audit.mjs",
+      "bytes": 11395,
+      "sha256": "3cfc027740412d7e8722db212229e90123b0e0234696699d2a16c880a5e03004"
+    },
+    {
+      "path": "scripts/dict-learner/books-10180-curation.mjs",
+      "bytes": 26915,
+      "sha256": "b1b2b38d4981cb69d27ea1df8a84c1f84038ad8d81094bf21bc06b6be61a684d"
+    },
+    {
+      "path": "scripts/dict-learner/build-extensions.mjs",
+      "bytes": 10807,
+      "sha256": "9ec55c20160496feec58ba70374c18c8fcf15e33c9c43b39c0e6894b6f36e919"
+    },
+    {
+      "path": "scripts/dict-learner/content-review.mjs",
+      "bytes": 94879,
+      "sha256": "ea87d52eae962adc47bec53beb8a80a43d5a35035bf8c4eed14067de5443d2b0"
+    },
+    {
+      "path": "scripts/dict-learner/export-audit.mjs",
+      "bytes": 27531,
+      "sha256": "6c9f2452bdcf357b6ec5599861f44646aed29e5e16565d89f5e664e0fa3b6ec1"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/anomalies-meta.mjs",
+      "bytes": 3504,
+      "sha256": "7a87e95a24e5bd52da9f43b7ab851c06cd62d55f8da1f175c7f67ad2f67d75d7"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/collocations-a-f.mjs",
+      "bytes": 79602,
+      "sha256": "cf8b4ce157a8df675b08ec3ed2c5799086704fc50f535bfcce9f6276392e3514"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/collocations-g-p.mjs",
+      "bytes": 72379,
+      "sha256": "9f8664f1210110865722f645343d1ac81c3b3fb096968637eb039465b20a2fe0"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/collocations-q-z.mjs",
+      "bytes": 23680,
+      "sha256": "0fd8f3c6e2561e2f3a4c640232b6d01bae3aabbfde8dfc25775cb827600828d9"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/collocations.mjs",
+      "bytes": 284,
+      "sha256": "1b68c3aa0af933e22f603bd53f850c02dace1422f076df86fce12d64b64ab172"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/confusables.mjs",
+      "bytes": 27442,
+      "sha256": "0381b9edacc17521be0af6f47ca5c4529b225f71d399dae3ad04127bd00d7ee1"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/examples-a-f.mjs",
+      "bytes": 90580,
+      "sha256": "84010afcab7a7934727a87d7d9fbca55145467d570088bd28a3dd33fd5284c01"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/examples-g-p.mjs",
+      "bytes": 86008,
+      "sha256": "ddd351642bdc127d8cd0b1f6c6556ee908d656564330978e9e01cecde35a4a10"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/examples-q-z.mjs",
+      "bytes": 30680,
+      "sha256": "8f7b093600e8792d43624addbd2eaf7a75c80c4412824e0a39cfb5e94c284ed2"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/examples.mjs",
+      "bytes": 244,
+      "sha256": "0864964e46db7489f31fa94fb984bfb0f4e29d6e3f62f8f0bb2511b78deabc5a"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/heteronyms.mjs",
+      "bytes": 22384,
+      "sha256": "aebe8c3be3a9eb9699e2af92ec9cebf6f98a131f3f14fb9c7ddf1dd8e7258d8d"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/secondary-senses.mjs",
+      "bytes": 30785,
+      "sha256": "c043f4a1d8393a8d6a31046d47398f8a4c58ae100d4df4465e114084c94c517f"
+    },
+    {
+      "path": "scripts/dict-learner/extensions-data/word-families.mjs",
+      "bytes": 20247,
+      "sha256": "6bba227bb304d2bae6c1ce3a04ed92771e0976b8ee051b49f3cb168777d7979e"
+    },
+    {
+      "path": "scripts/dict-learner/full-dict-highrisk.mjs",
+      "bytes": 1241,
+      "sha256": "a6f6f5bf50d1f001f1da588e6355fe1581ff623d3f6b7109968b4b9ccb3566af"
+    },
+    {
+      "path": "scripts/dict-learner/high-freq-889.mjs",
+      "bytes": 9645,
+      "sha256": "09d7a01dc0d09ce82fb568a3af82c0aa04246adc5e62ef490290b4eea922270f"
+    },
+    {
+      "path": "scripts/dict-learner/r3-domain-cleanup.mjs",
+      "bytes": 10496,
+      "sha256": "081763ce625ccc7fd2ea120c7fa5e87f07f7644e8835084641d4cca1ccf36161"
+    },
+    {
+      "path": "scripts/dict-learner/r3-rework.mjs",
+      "bytes": 53743,
+      "sha256": "faa953dd60e974318f2519b4dc36ccab16ae2fced5407fc68dc755b6887d07d8"
+    },
+    {
+      "path": "scripts/dict-learner/structural-rules.mjs",
+      "bytes": 14458,
+      "sha256": "fb93993a0cf7b4ef5cba0c67a93442314a62a2f3d9afe792be335d931fe12684"
+    },
+    {
+      "path": "scripts/e2e/core-S2.mjs",
+      "bytes": 8189,
+      "sha256": "1f67a1809177e212bed0f69cca0201de88057627ba37f1b4d1b4a4ef715d3e6b"
+    },
+    {
+      "path": "scripts/e2e/core-V2.mjs",
+      "bytes": 3458,
+      "sha256": "39b483dc183336a6958502b02e192a902be0d4df4e0ac9ffa2728a18ca92360f"
+    },
+    {
+      "path": "scripts/e2e/fix-pwa-launch.mjs",
+      "bytes": 11795,
+      "sha256": "e11ecbe4217202958e171674f3797283a507ab13c5ef2bf76a4e0da6885921f3"
+    },
+    {
+      "path": "scripts/e2e/full-browser.mjs",
+      "bytes": 17152,
+      "sha256": "da9dd0a870a43aca3171fc7559d7dc8abcf0e7e60e8faa019c57f4ff83e6f532"
+    },
+    {
+      "path": "scripts/e2e/full-cases.mjs",
+      "bytes": 64158,
+      "sha256": "9d79a1e80170f931b5ffd28294bae8b75321fbc55b05a3d4b222ce4a7c50b0d4"
+    },
+    {
+      "path": "scripts/e2e/full-fixtures.mjs",
+      "bytes": 8564,
+      "sha256": "03b818d2e7a801fd0bd7b8b3ac8ba15bf10d80d26674fb5ecb1224c6200da5fa"
+    },
+    {
+      "path": "scripts/e2e/full.mjs",
+      "bytes": 8468,
+      "sha256": "14d92ae6227176b71263dcfbb51c9b7cdeb3ace8336582574915bd3e4aa3879e"
+    },
+    {
+      "path": "scripts/e2e/gateway.mjs",
+      "bytes": 4249,
+      "sha256": "18a674aea54724b1902b80b735c1c63d8e155e4677dc7093e3f0c678f329a293"
+    },
+    {
+      "path": "scripts/e2e/local-models.mjs",
+      "bytes": 10049,
+      "sha256": "aff046583e66a81d3d5f1363cf519aeb15c38e83cd7dd179c1ed97c08fd6f9de"
+    },
+    {
+      "path": "scripts/e2e/m6-cases.mjs",
+      "bytes": 18543,
+      "sha256": "3d27cbf3905931ff99531864294f1f854d729f0659529ae16324cda86ab8856e"
+    },
+    {
+      "path": "scripts/e2e/polish-P1-browser-entry.ts",
+      "bytes": 219,
+      "sha256": "c6d4d28fe6768d6383ae77d8e8ee2a4acda46029f5431fb5c28bca8d152d9162"
+    },
+    {
+      "path": "scripts/e2e/polish-P1-cases.mjs",
+      "bytes": 27481,
+      "sha256": "62a45552a8f4d76455020b8ebe1b982f3598c2c7fa1bfc2bd8ac67c2b62ea9f2"
+    },
+    {
+      "path": "scripts/e2e/pwa-window-color.ps1",
+      "bytes": 1364,
+      "sha256": "02af0b2fd667c18a1d06a5fb811a4f4be36f94bceec37d190451f9d43507209e"
+    },
+    {
+      "path": "scripts/e2e/s2-browser-entry.mjs",
+      "bytes": 74,
+      "sha256": "60faf9a779ee258c7111a5f6dae0bfbc4faf359843b3ff07470e49d38ba252b2"
+    },
+    {
+      "path": "scripts/e2e/s2-data-cases.mjs",
+      "bytes": 16170,
+      "sha256": "2f2207b7b013972951bf74522e682e6da6312c61100c423a866797aa53791c0d"
+    },
+    {
+      "path": "scripts/e2e/s2-service.mjs",
+      "bytes": 4806,
+      "sha256": "f5c0d604d73499bc62433d16381f7d6be12b19c2e7546c9d9e871e7eb3a41a1d"
+    },
+    {
+      "path": "scripts/e2e/s2-ui-cases.mjs",
+      "bytes": 22945,
+      "sha256": "59ffab002aba8b01b4696d7efdc46829632fd5369a7ed7c527b91c0db08cb9cc"
+    },
+    {
+      "path": "scripts/e2e/s2-verify-entry.mjs",
+      "bytes": 200,
+      "sha256": "780840b1961137692f460d7b8b615b47913b69e87407b2e10cabb610bcace3a4"
+    },
+    {
+      "path": "scripts/e2e/verify-M3b.mjs",
+      "bytes": 24082,
+      "sha256": "9dcefa5f7ba55009d735290729627c73f824811f1b69a6981b00f5f5a6464354"
+    },
+    {
+      "path": "scripts/e2e/verify-M4.mjs",
+      "bytes": 19953,
+      "sha256": "bb6086d1b74ec28fec6bde8bdff47f7fab1da5b3ad790aff32ac7a8d39386b3f"
+    },
+    {
+      "path": "scripts/e2e/verify-M6-lifecycle.mjs",
+      "bytes": 13010,
+      "sha256": "dce81db228f76168b9d3ecfea1ae649366f09d95df87784c02d5788f822f3467"
+    },
+    {
+      "path": "scripts/e2e/verify-M6-links.mjs",
+      "bytes": 1232,
+      "sha256": "1a0f7eecf4f7f2189bc33493703ea53cefb62731923ecbe9377673d341f6afe8"
+    },
+    {
+      "path": "scripts/e2e/verify-S2.mjs",
+      "bytes": 6329,
+      "sha256": "1b8a9223139f1e09d1b50f11a52dcd00ce75098c4de4aa798ef4a83321568c50"
+    },
+    {
+      "path": "scripts/e2e/verify-S2b-geometry.mjs",
+      "bytes": 10433,
+      "sha256": "27d2e7e85b2c8d8666c4d65827d89ace17602679e00e016337b5bf56ac57e293"
+    },
+    {
+      "path": "scripts/e2e/verify-ui-M4.mjs",
+      "bytes": 15660,
+      "sha256": "3bdd6744dc9e4f525e7352e76e7c6e58c5bc592783e02b642cf9184dd4018789"
+    },
+    {
+      "path": "scripts/ecdict-license.txt",
+      "bytes": 1063,
+      "sha256": "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f"
+    },
+    {
+      "path": "scripts/fixtures/ecdict-small.csv",
+      "bytes": 2042,
+      "sha256": "5a0f926761409e108a34b61f4b6546f4e01f525929d355c3561cfe58fbe4d9a1"
+    },
+    {
+      "path": "scripts/gateway-fixture.mjs",
+      "bytes": 22048,
+      "sha256": "02ffa8f537d748b1bca427327aee6c6c32397a60e5542fa2c5d432b541ea4b50"
+    },
+    {
+      "path": "scripts/gateway.test.mjs",
+      "bytes": 18241,
+      "sha256": "45ae3da6f4132268a2bc1ef7251155dd7d631c834ee9a0c8de1a437ad914f7b4"
+    },
+    {
+      "path": "scripts/package-windows.ps1",
+      "bytes": 1760,
+      "sha256": "35765a7bfb6dc172bb0786ca86128890a6a34918cb3eb1db7e27abc791ffcf62"
+    },
+    {
+      "path": "scripts/prepare-tauri.mjs",
+      "bytes": 1651,
+      "sha256": "d51df0f843f835f62a293d7a55f8a589886f2bb556ce4c2537dd69c9de4403d0"
+    },
+    {
+      "path": "scripts/pronunciation-pack.test.mjs",
+      "bytes": 14318,
+      "sha256": "a3e13dc0dda32be125be8e2d34aea6859ef57375a17e549283cf2224d19ef333"
+    },
+    {
+      "path": "scripts/release-desktop.mjs",
+      "bytes": 11608,
+      "sha256": "eb91730a178a03556b78df2948a8ddbedcfc345709fc13ba9efd4ac35dc9d646"
+    },
+    {
+      "path": "scripts/release-desktop.test.mjs",
+      "bytes": 5056,
+      "sha256": "41869afd81ad3b518e7f1635514a7046aaba59837fc1340aa6c2ece2ef61e5f2"
+    },
+    {
+      "path": "scripts/study-browser-desktop.mjs",
+      "bytes": 6994,
+      "sha256": "b2afc9861f6c24f9d15853d1bab4a6f722564eb3e807b5f1c44ab2a0b5b2d5a8"
+    },
+    {
+      "path": "scripts/study-browser-policy.test.mjs",
+      "bytes": 5138,
+      "sha256": "6810ee96e06b68b0753ba7d30fe0284fd33a77067940eda75538a70d52e28b44"
+    },
+    {
+      "path": "scripts/study-browser-webview.mjs",
+      "bytes": 8068,
+      "sha256": "4c0f7a32693c65f51edf8860146455eca9f97693ca8e3c9144ed34917ee9275b"
+    },
+    {
+      "path": "scripts/web-import.test.mjs",
+      "bytes": 7329,
+      "sha256": "97519b48f982b35a0d4aad9113083ed693e6bd86c4b5e2fbdb4fe43e026affee"
+    },
+    {
+      "path": "server/.gitignore",
+      "bytes": 59,
+      "sha256": "4ba971472b8759f444fbce259f6be8d803fb148e4ee130b862c4abdbcd69983c"
+    },
+    {
+      "path": "server/__init__.py",
+      "bytes": 32,
+      "sha256": "a7848a984fd788177d0772cd878575c74e2a1c0b37ec1045a8c275720e8a0817"
+    },
+    {
+      "path": "server/accounts.py",
+      "bytes": 7383,
+      "sha256": "d25430cae1355fb634fa553f9a2701460eb377fc38d7ce5afe210193a8a12487"
+    },
+    {
+      "path": "server/api.py",
+      "bytes": 4041,
+      "sha256": "90a2c2802b0f88bee1a3fa9a6da0c9bad840425b3f0334ac0712849dfbea9622"
+    },
+    {
+      "path": "server/app.py",
+      "bytes": 3671,
+      "sha256": "890632a268cad6c868b8fa9d4dafbedd91240dd84a8ecbab2f219069f76acd75"
+    },
+    {
+      "path": "server/commands.py",
+      "bytes": 2071,
+      "sha256": "1f3ce5c23cf513dceb356e75eb9caff60ef8028691786692d2fc65089b53409c"
+    },
+    {
+      "path": "server/deploy/DEPLOY.md",
+      "bytes": 7584,
+      "sha256": "0a3cddd4d640d2c8267658b2f045ad573350d4003b5f355152636aa93d1b90a2"
+    },
+    {
+      "path": "server/deploy/backup.env.example",
+      "bytes": 233,
+      "sha256": "072e44118d42792df8250f4c4f57a0a13365c0d2fe1ebeeb6536b86244230bd0"
+    },
+    {
+      "path": "server/deploy/backup.mysql.cnf.example",
+      "bytes": 111,
+      "sha256": "561faffada495229280f7afdcf3ec751d1a1710a67621eeafa7cf86a421d94b9"
+    },
+    {
+      "path": "server/deploy/backup.py",
+      "bytes": 2776,
+      "sha256": "723d419d38d1bb5876fe7d80de56cea3fcbd209454c8f511cb901777e130439d"
+    },
+    {
+      "path": "server/deploy/learningos-next-backup.service",
+      "bytes": 537,
+      "sha256": "14b48054a2a19ea92818d4ce665bdd1b6193c1e0b26320eed918ada76ba87b85"
+    },
+    {
+      "path": "server/deploy/learningos-next-backup.timer",
+      "bytes": 184,
+      "sha256": "0305faf7948735495fbf07172739eb387fbe5c6239e1d44a5d6c4cc9ceab4e6f"
+    },
+    {
+      "path": "server/deploy/learningos-next.nginx.conf",
+      "bytes": 3320,
+      "sha256": "7f56e78f568a2339299fd373c76bad4e950d32ea7d5bc1bbca4d6e9b936475ad"
+    },
+    {
+      "path": "server/deploy/learningos-next.service",
+      "bytes": 582,
+      "sha256": "0046874a5b39eb5fd29c846f4ccb7191ca9b5a83bf12eb7cb757437a1ee997ca"
+    },
+    {
+      "path": "server/deploy/requirements-backup.txt",
+      "bytes": 15,
+      "sha256": "5c0ade2c4e836263545fea0d7926140dab96c14644f6c72ff2d9fe9ad5220c39"
+    },
+    {
+      "path": "server/files.mjs",
+      "bytes": 6708,
+      "sha256": "9e8988637ee831464ab56f03c143cce495629b3d828d32071ab3cebc6ef4df7e"
+    },
+    {
+      "path": "server/fts.test.mjs",
+      "bytes": 595,
+      "sha256": "36c1f3ac29c9edc6158e7d8e6b14b9b03e0844a87f9b27447ec0415a27b627b9"
+    },
+    {
+      "path": "server/index.mjs",
+      "bytes": 27286,
+      "sha256": "e0afefd679daa40dc88142a70daf6cede35c12519e8b7d4b9a7a58d952830ef6"
+    },
+    {
+      "path": "server/knowledge.mjs",
+      "bytes": 5035,
+      "sha256": "bebec398fc59e21b84a8d69529042da492271f51ba40a8904282ae44b5c97888"
+    },
+    {
+      "path": "server/models.mjs",
+      "bytes": 14611,
+      "sha256": "bbf3eb52570bd853d06ba13ab563fbf76c19837e89c4b8295f973b0c27fc2225"
+    },
+    {
+      "path": "server/models.py",
+      "bytes": 4732,
+      "sha256": "44ac7fdb9ac6926007218fc0111221ee6802424d993edeb7c7dd2b71f789e5ae"
+    },
+    {
+      "path": "server/packs.json",
+      "bytes": 7860,
+      "sha256": "04deb26ac7514d75ee09107f6a6f2aeb28feb9bdcc54d7a661e5d48af75f8c3f"
+    },
+    {
+      "path": "server/proxy.mjs",
+      "bytes": 2075,
+      "sha256": "6dee2ccb44c0b1a2f65222df471d63a7cd08aceb265b321f6e4b8a6b60654117"
+    },
+    {
+      "path": "server/proxy.py",
+      "bytes": 5556,
+      "sha256": "bc0fc878460a00d27f18477276fd658840b2d8adb14531bec57abc26470fec15"
+    },
+    {
+      "path": "server/requirements-test.txt",
+      "bytes": 34,
+      "sha256": "8636f9ab1a075be9f3039e2a6471837259c4f36b625bcaf7a3d9a1edd2419c6d"
+    },
+    {
+      "path": "server/requirements.txt",
+      "bytes": 111,
+      "sha256": "e84ea1dcf58380452a785c9828ff670021515b39f1fca97021afaad9f94b68ab"
+    },
+    {
+      "path": "server/service.test.mjs",
+      "bytes": 19482,
+      "sha256": "d825ba24bc8e0beaba0a0a430df742adbb42d9eaf1e8d867ed3969bc8fa26f14"
+    },
+    {
+      "path": "server/smoke_http.py",
+      "bytes": 4378,
+      "sha256": "97e8c299d08cb9fffd0dd0440f2b5c3f68b59be6c3f39e90562ecfd686e0ba3e"
+    },
+    {
+      "path": "server/store.mjs",
+      "bytes": 9158,
+      "sha256": "2e5b92b066e182d1f2d520e7190484d35e5ab03a7336a365b59f422e3559dc97"
+    },
+    {
+      "path": "server/sync.py",
+      "bytes": 7328,
+      "sha256": "86c522c9c017101bd3fb325610fe9c88b761f8445552157a0cee5cad59da0767"
+    },
+    {
+      "path": "server/tests/__init__.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "server/tests/conftest.py",
+      "bytes": 2033,
+      "sha256": "d4b827bd56fe899b2ad60f2d6dfef649b558e3399ed4e9ec60327d9887febde9"
+    },
+    {
+      "path": "server/tests/test_accounts.py",
+      "bytes": 8680,
+      "sha256": "cf346d3f8f7411de82c68b1c0cd055e9ef03895c2d2d68335ee6fcbb8c565d25"
+    },
+    {
+      "path": "server/tests/test_proxy.py",
+      "bytes": 6437,
+      "sha256": "12912b9e56d26474ad9b0a0f96b7681d5ff2f3d00b6d4d2d64559720bf81f11d"
+    },
+    {
+      "path": "server/tests/test_sync.py",
+      "bytes": 10340,
+      "sha256": "35fa95a5cb4821ee7956aec3cebee629d1ae54cfe9187ff8970533c7a1824de9"
+    },
+    {
+      "path": "src-tauri/Cargo.lock",
+      "bytes": 118537,
+      "sha256": "df95a60bac9f6d8d5c796f5e1ed1bdb30c7fa5f9383e1d99b6a70824e8525430"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "bytes": 515,
+      "sha256": "191b6802c0f1291e6e069569b8a878a039fc8b92e36e693b4d69332a025042bf"
+    },
+    {
+      "path": "src-tauri/capabilities/default.json",
+      "bytes": 833,
+      "sha256": "fc11c2b0d214664e25dee6643f35512afcf18351b1c479e30b087e38c9ee91bc"
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "bytes": 25619,
+      "sha256": "b6cc2fcfba5a3c9b9f70d5051bb4c7a3d45edaec841d0c95b78b1fc7713771b0"
+    },
+    {
+      "path": "src-tauri/src/main.rs",
+      "bytes": 109,
+      "sha256": "e3fe7f24d0dd45ef4c10f1754f20fe06c0c4910e78b7aeedb5a4ca6cbbf813d2"
+    },
+    {
+      "path": "src-tauri/src/study-browser.cjs",
+      "bytes": 10860,
+      "sha256": "5fd6aea8e3a2c0a0e064f21a48799f48925b86df835dc853768fa7cebf90554a"
+    },
+    {
+      "path": "src-tauri/src/study_browser.rs",
+      "bytes": 4636,
+      "sha256": "7faa129858559238d4210974427d8ba65993c7388c76f7ed74bd869cdf4f22de"
+    },
+    {
+      "path": "src-tauri/tauri.beta.conf.json",
+      "bytes": 1519,
+      "sha256": "e52ed1a2b0f6c2368bd536dd6142b13883ba510e49b20944efd7ea8672c9c6ea"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "bytes": 2301,
+      "sha256": "d4dcc18dc2d3bdfa9e16852fd9d51b5c1e8039c4731f702df2fe13bf24d0e640"
+    },
+    {
+      "path": "src/App.svelte",
+      "bytes": 90994,
+      "sha256": "44186085e2918bc0ccb2e7a4bf4aa2f0d398d9324d2f1146ff8952675f5fa717"
+    },
+    {
+      "path": "src/components/AccountSettingsCard.svelte",
+      "bytes": 47452,
+      "sha256": "02ce8263bbbb507dbadace639923d60c5360b6d1d8800c8be6b0f73339b8183a"
+    },
+    {
+      "path": "src/components/AiOrb.svelte",
+      "bytes": 1530,
+      "sha256": "50dea9d727b9a42166970f2d892a8d1379d85f172fada0b269aead00d091aa6c"
+    },
+    {
+      "path": "src/components/AirSkyStage.svelte",
+      "bytes": 8718,
+      "sha256": "ac9018cdab73534cd5cf5868c6ee1f86a0a61f583f41e3a4752f7d40ec8711aa"
+    },
+    {
+      "path": "src/components/AnswerActions.svelte",
+      "bytes": 5315,
+      "sha256": "c7c84f234b0604d8456b8950187735195d45d6233d949a5fb9b8453c2e36b1b6"
+    },
+    {
+      "path": "src/components/BookBrowser.svelte",
+      "bytes": 690,
+      "sha256": "4b196343a0bb53d97de542a9101734aa603003ba31db620cd1e2ac494f6d3d02"
+    },
+    {
+      "path": "src/components/BookCover.svelte",
+      "bytes": 8878,
+      "sha256": "85b8de55d3f6abbabb373cc250f94fc0870bff04a2812bd84ddbfbf9d5e1a96b"
+    },
+    {
+      "path": "src/components/ChatWelcome.svelte",
+      "bytes": 9664,
+      "sha256": "f29a97ab9ce0a810bd8864748f30a55096d95c7bb30a0e2d9fb820f92f886025"
+    },
+    {
+      "path": "src/components/ChatWelcome.test.ts",
+      "bytes": 6629,
+      "sha256": "170f3e9a6acfa57eeb871cf073fb6c9e53ec50f5a79ee75703e73d2f4feb81bb"
+    },
+    {
+      "path": "src/components/CommandPalette.navigation.test.ts",
+      "bytes": 2672,
+      "sha256": "5d5ede408784b12f99e2bda4dfef82d97debe816ef8946419bc6dd08011dac8d"
+    },
+    {
+      "path": "src/components/CommandPalette.svelte",
+      "bytes": 29469,
+      "sha256": "78b4b076342ba6c48c75d8443812e7d9a08be5af0d2669685378eecca1e341e6"
+    },
+    {
+      "path": "src/components/CompanionPanel.svelte",
+      "bytes": 58123,
+      "sha256": "1c6d05c6b55d2871c0865a10b33e42e4599c8d43bb44bc5b8f8aff49708c21aa"
+    },
+    {
+      "path": "src/components/CompanionPanel.test.ts",
+      "bytes": 45043,
+      "sha256": "aea065e6f0d537965d1de3a3df1271e99c22eccc0f310636511776bfeff64b27"
+    },
+    {
+      "path": "src/components/DesktopTitlebar.svelte",
+      "bytes": 6339,
+      "sha256": "c52abb9bf07a524491d47eab820e45bc1ad173c94355bc8a4d4b3508c3a6fb3b"
+    },
+    {
+      "path": "src/components/DiagramBlock.svelte",
+      "bytes": 41764,
+      "sha256": "6fef59bf50ef3b405a7074917742f0d8ffc0a65a6bbafa03b18c5ea3fa1ee650"
+    },
+    {
+      "path": "src/components/ExerciseCard.svelte",
+      "bytes": 42894,
+      "sha256": "086b462f0e4e5e12c93867ef3488fcb54d876516a2ab2042b97342ca59879e36"
+    },
+    {
+      "path": "src/components/ExercisesSection.svelte",
+      "bytes": 19916,
+      "sha256": "ea4a7b2ac9b31076e2662a3a9106a42de83746e8dea5600e2ccf070951c98c57"
+    },
+    {
+      "path": "src/components/FileName.svelte",
+      "bytes": 817,
+      "sha256": "7770d25ea714084be3f10b3bc2c83f464ce38841022076551e05530b83efe8c5"
+    },
+    {
+      "path": "src/components/GatewayAccountCard.svelte",
+      "bytes": 8398,
+      "sha256": "756a24d13a7a3c2fa4edd856f5f4d3163af386f4efb91eaaf01da7ceca134cdc"
+    },
+    {
+      "path": "src/components/GatewayProviderCard.svelte",
+      "bytes": 9234,
+      "sha256": "5926f022e70783a2fa4b34154f60b52d059355254bcc4e4d410ebefb29940179"
+    },
+    {
+      "path": "src/components/GlassSelect.svelte",
+      "bytes": 10300,
+      "sha256": "8d797baf0cb8198abe6dc4bf285412b985407cb3954cac6be8c51f1418d0e55e"
+    },
+    {
+      "path": "src/components/Guide.svelte",
+      "bytes": 2043,
+      "sha256": "da46d8c466262eccc1569d9795bda51d7b6778fda646f44a485b7ea53d6e51f2"
+    },
+    {
+      "path": "src/components/HowTo.svelte",
+      "bytes": 8716,
+      "sha256": "d79340a4ae6af955c9e0ed943df5b943a3f976613cd7d5e190ee3ee7391416cd"
+    },
+    {
+      "path": "src/components/HydrationBanner.svelte",
+      "bytes": 2983,
+      "sha256": "7cbc409cbd896bac624c3737b69dad40f9d073506ef7faabe8f30b080a8786f4"
+    },
+    {
+      "path": "src/components/HydrationBanner.test.ts",
+      "bytes": 2178,
+      "sha256": "2aea4bf790949fb1acf7b8dab41e66eda7ea0264a4cbc6e9292010aa8aa36174"
+    },
+    {
+      "path": "src/components/Icon.svelte",
+      "bytes": 9655,
+      "sha256": "e1ad77240183cf0a702683bd3b36562066abd07dcd6195ca4a4ad290e7f13237"
+    },
+    {
+      "path": "src/components/MissingOriginal.svelte",
+      "bytes": 3948,
+      "sha256": "e6e79e423a11b37298c9a4dda1975605b8de1fcee827577769e9c016af286bf6"
+    },
+    {
+      "path": "src/components/RecallPanel.svelte",
+      "bytes": 38977,
+      "sha256": "7e1f8d467f59d320438559c5e7f3b2eec42ca736ec9a1743b06354fb3f27d5d2"
+    },
+    {
+      "path": "src/components/RecallPanel.test.ts",
+      "bytes": 8816,
+      "sha256": "197100fda1d705e6c63900af91947e911d37835c84067ff67e91bcd7a419ae1c"
+    },
+    {
+      "path": "src/components/SafeMarkdown.diagram.test.ts",
+      "bytes": 7141,
+      "sha256": "88c1f234f8eb9849840d4fec1e2cdea27d57964dae721c38463d041f91a291a9"
+    },
+    {
+      "path": "src/components/SafeMarkdown.garble.test.ts",
+      "bytes": 2036,
+      "sha256": "f396bdf2fddcba1936d328d67c05f86533b6d8d390829821f233ac9ca2337311"
+    },
+    {
+      "path": "src/components/SafeMarkdown.svelte",
+      "bytes": 20325,
+      "sha256": "8d53941a1b44c841a57d45b1e8839c34efd1ffb55850a21630f5e05add5d6a9f"
+    },
+    {
+      "path": "src/components/SelectionToolbar.svelte",
+      "bytes": 11889,
+      "sha256": "b94734764cd2c504973ffc6cb5b00eae2ec4ffceb94250a5cadcfd35ac59def8"
+    },
+    {
+      "path": "src/components/SelectionToolbar.test.ts",
+      "bytes": 2163,
+      "sha256": "293cb01867012727dd80e4b0e1ab1265520cc1d0f66dc44d475e87b3ecef0aa5"
+    },
+    {
+      "path": "src/components/SolarJourneyBackdrop.svelte",
+      "bytes": 5697,
+      "sha256": "65d554b9c3eb0704bb2eb846c069da7bb6367364d683b0d4d8875debacb4846d"
+    },
+    {
+      "path": "src/components/StateButton.svelte",
+      "bytes": 4839,
+      "sha256": "259b4e35e6d2f5d963b062a04e85fbebc71654c530da88a4dabff19a0f97f7f5"
+    },
+    {
+      "path": "src/components/StudyArt.svelte",
+      "bytes": 2275,
+      "sha256": "c17d8eae27a9c9c25473b8464aace9e144891e3cab4cfbfbbcf87aaa01b38a0b"
+    },
+    {
+      "path": "src/components/SuggestedTask.svelte",
+      "bytes": 1115,
+      "sha256": "d2204f180cd181da2c6af81d6e1cde1843c8c4c98827dc9ff53fab7a46ef7d84"
+    },
+    {
+      "path": "src/components/TextHighlight.svelte",
+      "bytes": 2031,
+      "sha256": "115bb033236ca3fc0c7dc0d85d567b65a98c01f07b0c29f5f2b647f1be6b2ea4"
+    },
+    {
+      "path": "src/components/ThinkingModePicker.svelte",
+      "bytes": 951,
+      "sha256": "c4255f39385c9d56f7f147905839999dede3bdac265dc45e450476e6b94e284f"
+    },
+    {
+      "path": "src/components/TranslationCard.svelte",
+      "bytes": 18573,
+      "sha256": "82e0382d6b762985d319f8e09c8c29fa49bd2d8a6a00cef134b667a80043387e"
+    },
+    {
+      "path": "src/components/UpdateNotes.svelte",
+      "bytes": 3860,
+      "sha256": "b17ed903e56548b6a9c18897c19fc22f50cabf56808baeed529eb000aebdfc2d"
+    },
+    {
+      "path": "src/components/VocabListStudy.svelte",
+      "bytes": 13268,
+      "sha256": "c9b3374b348b6b5db092d6b7d092657cf6dc5eaeb7cfa404b8000d7d6de1f4d7"
+    },
+    {
+      "path": "src/components/VocabListStudy.test.ts",
+      "bytes": 7084,
+      "sha256": "5ae9ac8c560136938b546b47cbaae3da7ed6ae4201cc78b1cae0021a18c74368"
+    },
+    {
+      "path": "src/components/VocabMetaBadges.svelte",
+      "bytes": 1951,
+      "sha256": "37e56d00676063526286aab9ea6d73a06f2136fea60d33b15d1e396bba0147ec"
+    },
+    {
+      "path": "src/components/VoiceInputButton.svelte",
+      "bytes": 16084,
+      "sha256": "0bfbb7d9b777bf4f04be3bfaf6e6e284b76d5f4aa7292a6189c5521a076641f8"
+    },
+    {
+      "path": "src/components/WordCard.enrichment.test.ts",
+      "bytes": 4418,
+      "sha256": "dac06a4702bca008ab86574919e8ce7708340208267a2257fe4a3f409bde9c76"
+    },
+    {
+      "path": "src/components/WordCard.svelte",
+      "bytes": 37945,
+      "sha256": "327289d16f4c556bd911f807e8242a846865ae7403d968e6f77318a75c0e1ec7"
+    },
+    {
+      "path": "src/components/WordCard.test.ts",
+      "bytes": 2653,
+      "sha256": "6fcffa5c96f51cb28f8b0dbc86c3be3e85c129631b1eac999c8873df13aabe51"
+    },
+    {
+      "path": "src/components/agent/CompanionSwitchHarness.svelte",
+      "bytes": 535,
+      "sha256": "b036d1a444fe07dec76b494f1e618f9866a8b568623f9b79fbcc26a9facd5d31"
+    },
+    {
+      "path": "src/components/agent/OutlineDiff.svelte",
+      "bytes": 3273,
+      "sha256": "0d9fd0d84b45d627b205c5f772d9c2c638c55dc951808141ce732b85d7b1094c"
+    },
+    {
+      "path": "src/components/agent/StudyResultCards.svelte",
+      "bytes": 20409,
+      "sha256": "36d3185e08243a839ed7482a208963a8066ea7efa57e82752af9cdd87bd60081"
+    },
+    {
+      "path": "src/components/agent/StudyResultCards.test.ts",
+      "bytes": 15244,
+      "sha256": "4967f1be6eecbadadab8d9777794124015bad5fb43222176f5067ed400aee0a1"
+    },
+    {
+      "path": "src/components/agent/StudyToolTrail.svelte",
+      "bytes": 3924,
+      "sha256": "08b08bee52809f7c9877c652aebf50dd9e092f34e8dbc9c14fc2bb2c64882aaa"
+    },
+    {
+      "path": "src/components/agent/contract.ts",
+      "bytes": 653,
+      "sha256": "fa14633c313b11a6176de02d8d3292140379d5e42d52e440532f8170f2536a2f"
+    },
+    {
+      "path": "src/components/agent/outlineDiff.test.ts",
+      "bytes": 2268,
+      "sha256": "2671ef0a970fd9324bda6f25d8e9e43c7d28728007599d45e294b37a09aa3a96"
+    },
+    {
+      "path": "src/components/agent/outlineDiff.ts",
+      "bytes": 2998,
+      "sha256": "91b1b0bd1f03b5ac4cf490d01625c90ad631c12e1e09312aec0f9620634c9e79"
+    },
+    {
+      "path": "src/components/agent/toolEvents.test.ts",
+      "bytes": 22700,
+      "sha256": "af26569544f2d8244a0ce137639bd7414e1eaf3237e3534cf1ae98ee335b7907"
+    },
+    {
+      "path": "src/components/agent/toolEvents.ts",
+      "bytes": 21102,
+      "sha256": "58308152d2701435f85b7c41776340e1180fab3233782b29077675db97701e9b"
+    },
+    {
+      "path": "src/components/aiReady.ts",
+      "bytes": 333,
+      "sha256": "ea4db1c034badf0230b85240c4e7b5e47ad4417ec8a785198f273d360fcfcf75"
+    },
+    {
+      "path": "src/components/airIntro.test.ts",
+      "bytes": 769,
+      "sha256": "edcb3339b47492ad99f2494f9bf8a79146d6fa75048741906311e9809cfd7c3a"
+    },
+    {
+      "path": "src/components/airIntro.ts",
+      "bytes": 1453,
+      "sha256": "c19c3202d8b724c93525c9aae505dbd80ac38f4665e1209f1397a1e10dfa244d"
+    },
+    {
+      "path": "src/components/batchSafety.test.ts",
+      "bytes": 3010,
+      "sha256": "86fc244165ef2a00acd3c089331ee910b4ff806b354c81a42d117f22a842d76f"
+    },
+    {
+      "path": "src/components/bookCover.ts",
+      "bytes": 10737,
+      "sha256": "73b849b6c13a053395274e85cf131a7a74e2d762dcbb61a40f0eacffa52d9751"
+    },
+    {
+      "path": "src/components/companionHotkey.test.ts",
+      "bytes": 1686,
+      "sha256": "f400e1b310e47589dd0742900aff8ffd5fa6b163acbcca756bc5cf655eb122a5"
+    },
+    {
+      "path": "src/components/companionHotkey.ts",
+      "bytes": 1935,
+      "sha256": "e1753c57303717402136af9e8ecce6f84d40c0c336dd29b88fa09b37114eac9b"
+    },
+    {
+      "path": "src/components/companionPref.test.ts",
+      "bytes": 2109,
+      "sha256": "ed6a3c76877f5e89d538428ff801e855fcc625d8b78eb84cfe30806e3167740a"
+    },
+    {
+      "path": "src/components/companionPref.ts",
+      "bytes": 2556,
+      "sha256": "59e93a1f7179f1332821c40d0f93900125133b0a96fcfc077ed5c5b538a35c48"
+    },
+    {
+      "path": "src/components/dictation.ts",
+      "bytes": 1501,
+      "sha256": "c33a5632ded6dcbf8ebb95c5a14e0d5e3f5fafb87f321d52d63b2490f126a992"
+    },
+    {
+      "path": "src/components/english/ArticleSourceCard.svelte",
+      "bytes": 9098,
+      "sha256": "65f8a22cd517a505b2a4cec1160b1578f2c7abfcf2f114310648c647bf81f260"
+    },
+    {
+      "path": "src/components/english/DictionaryBrowser.svelte",
+      "bytes": 26083,
+      "sha256": "981ea624d42830828b9856d0407e4cca5a9f14f26728aa2ba941b919e698f104"
+    },
+    {
+      "path": "src/components/english/ExpressionsPane.svelte",
+      "bytes": 6910,
+      "sha256": "fed1a7e2f4b0d3094a3453a8272778a365379701ccd466f05ae8fd82d7d70caf"
+    },
+    {
+      "path": "src/components/english/FloatingWordsBackdrop.svelte",
+      "bytes": 7649,
+      "sha256": "889e54458a259a7e548cac08f4ad64751730c60bfb74b71f115a7c6c42ee8aa2"
+    },
+    {
+      "path": "src/components/english/ListeningPane.svelte",
+      "bytes": 17854,
+      "sha256": "f6723d81f6f7a58c779eebfc3514a0e8689667c2bbcde588a127049288135db3"
+    },
+    {
+      "path": "src/components/english/PassagePicker.svelte",
+      "bytes": 1277,
+      "sha256": "8e98c173e29abf7678e2662fa316497bc806ce25e829d7cd1a96268e5764465e"
+    },
+    {
+      "path": "src/components/english/SpeakingPane.svelte",
+      "bytes": 9030,
+      "sha256": "afa1e5367de3265976cd2002ce7c8cfd7bbe01d8ad149a312f4e78ff75212831"
+    },
+    {
+      "path": "src/components/english/WritingPane.svelte",
+      "bytes": 23870,
+      "sha256": "05994b8d6075c3d06f2ce5889a7b871f1c6bc348e36c1fcbceea59e991ea774a"
+    },
+    {
+      "path": "src/components/english/coach/CoachComposer.svelte",
+      "bytes": 3500,
+      "sha256": "61207a42200b85be871e72c7c0e000bba9313fc73872c16bc4902d7a62772b92"
+    },
+    {
+      "path": "src/components/english/coach/CoachDraftWorkbench.svelte",
+      "bytes": 36067,
+      "sha256": "4e89634e6a13374a950375a86da4809990eb6626149f3b9c6ca5dca0949bbfd6"
+    },
+    {
+      "path": "src/components/english/coach/CoachDraftWorkbench.test.ts",
+      "bytes": 8989,
+      "sha256": "0c3dbf40ebae5d1a6f2df4ef88bc8c0b310950e60ded9ef0c0375a0fbcba8641"
+    },
+    {
+      "path": "src/components/english/coach/CoachHome.svelte",
+      "bytes": 17186,
+      "sha256": "6dfa2466081ca57667419409dd22d29225a9bb0dcd75cea4aac4d1c02b87b0e4"
+    },
+    {
+      "path": "src/components/english/coach/CoachListeningWorkbench.svelte",
+      "bytes": 28171,
+      "sha256": "6d46163491b213248a40be501e94ec55ac8e3501fcefb39b9f0acce16cc7a88d"
+    },
+    {
+      "path": "src/components/english/coach/CoachListeningWorkbench.test.ts",
+      "bytes": 9166,
+      "sha256": "4307b0d0d6a00a31bc37a83885bf993572b35b946b31904a54f5937fca542a06"
+    },
+    {
+      "path": "src/components/english/coach/CoachLookupCard.svelte",
+      "bytes": 6076,
+      "sha256": "119a563e49dc3ae50c30670d75ea44623b25c1ade7860d17760eeed985dce912"
+    },
+    {
+      "path": "src/components/english/coach/CoachMessage.svelte",
+      "bytes": 28555,
+      "sha256": "0533327cfaa8af3c18a50b53b4206f012f58b7eddc6f93c7fcd14c11306ac15d"
+    },
+    {
+      "path": "src/components/english/coach/CoachMessage.test.ts",
+      "bytes": 18607,
+      "sha256": "832aff24d6faeebfd1891c808ebe61d70a22b11491614025488cd2d4eff9d617"
+    },
+    {
+      "path": "src/components/english/coach/CoachModal.svelte",
+      "bytes": 2497,
+      "sha256": "8ec970900dbc6586567985600638201b65be5bf4375bee082348b26a1426482c"
+    },
+    {
+      "path": "src/components/english/coach/CoachQuizHarness.svelte",
+      "bytes": 1446,
+      "sha256": "ce24994a91df6d60cd7b2912f5491020047d4cfe017bf9c09b9f86484c29144e"
+    },
+    {
+      "path": "src/components/english/coach/CoachQuizPanel.svelte",
+      "bytes": 24114,
+      "sha256": "e0f3df6f5aa101829da66ae5638e7b798cb4fa3a38faefb0b737ead87ad7a572"
+    },
+    {
+      "path": "src/components/english/coach/CoachQuizPanel.test.ts",
+      "bytes": 10921,
+      "sha256": "25e98ad39a4ff60345150e5f8e3cc625c7bf18ed212aa06a22945c781003c8cd"
+    },
+    {
+      "path": "src/components/english/coach/CoachShadowWorkbench.svelte",
+      "bytes": 50802,
+      "sha256": "ec5c155ce36d7f4be7d909136e9d0f669fd67305e98b1a0d52671ef30c85c727"
+    },
+    {
+      "path": "src/components/english/coach/CoachShadowWorkbench.test.ts",
+      "bytes": 21509,
+      "sha256": "18bdb68b176b6e5e012816de7c3203770e0383563147dc169954d33469d9384e"
+    },
+    {
+      "path": "src/components/english/coach/CoachTextDiff.svelte",
+      "bytes": 4387,
+      "sha256": "c887370406166b1d623bbbcfdcea3f8bfcd1c06720f0c114eaa7133a4b98ecd2"
+    },
+    {
+      "path": "src/components/english/coach/coachMeta.ts",
+      "bytes": 2093,
+      "sha256": "21a523cb84cb17a934edb5332c7ecbbd6e92f5cecd57ecb0c81888cf3eba82a8"
+    },
+    {
+      "path": "src/components/english/coach/handoff.test.ts",
+      "bytes": 4912,
+      "sha256": "8990b7324194e2f108b4cabea4cc1edaea17c960496dcb0fa2e3a0650fe86da9"
+    },
+    {
+      "path": "src/components/english/coach/handoff.ts",
+      "bytes": 6320,
+      "sha256": "8db1d939bc9514314077235b27dbe67ec337a2646e7f0d4665c1e343203e3ec1"
+    },
+    {
+      "path": "src/components/english/coach/pendingGrade.test.ts",
+      "bytes": 2251,
+      "sha256": "2c21efaa4041181a44669ccb2215f82cefc413f62de9e298a69a8cea48c90c92"
+    },
+    {
+      "path": "src/components/english/coach/pendingGrade.ts",
+      "bytes": 1680,
+      "sha256": "e1618b6746cdfdb2b93a4413652496a0295a845b777bc8e0ef9ba6704b3729bb"
+    },
+    {
+      "path": "src/components/english/coach/quizEvidence.test.ts",
+      "bytes": 2309,
+      "sha256": "e175e7773c2ec10b1ca44b73587af38093cfdc9bd623a2c2e1b5baacc8c8efae"
+    },
+    {
+      "path": "src/components/english/coach/quizEvidence.ts",
+      "bytes": 1984,
+      "sha256": "ba5bfccb3dd69b279263167df6d24b8f8d1a8a551a5ac09d75b9440b8990c8eb"
+    },
+    {
+      "path": "src/components/english/dictionary/LearnerExtension.svelte",
+      "bytes": 13311,
+      "sha256": "34f3a36d80525203960766db0353a35e3f065ebdb2851f794da03a71455c3d02"
+    },
+    {
+      "path": "src/components/english/dictionary/LearnerExtension.test.ts",
+      "bytes": 4915,
+      "sha256": "a37da351eef56320e97912b581bd33aa0e984de31f13b6136464f03a8276623c"
+    },
+    {
+      "path": "src/components/english/dictionary/senses.test.ts",
+      "bytes": 4177,
+      "sha256": "a4ef520bc395b73270e491bd5ca66e2da878f93246533d190c72a0fd53ada438"
+    },
+    {
+      "path": "src/components/english/dictionary/senses.ts",
+      "bytes": 7254,
+      "sha256": "0e4f8005e3351d4f33c8ebc64de2a72cb4505b1947c85c694818e677a2f2118e"
+    },
+    {
+      "path": "src/components/exam/ExamMaterials.svelte",
+      "bytes": 3405,
+      "sha256": "fba8184663baa69868b9654496f7c20b3a0b129f157eb0e81d297df78dc229fd"
+    },
+    {
+      "path": "src/components/exam/ExamPractice.questionSet.test.ts",
+      "bytes": 8100,
+      "sha256": "37727847b8a6edf5cf556fbc02e7f77c460db0aade612a1831d399eef4af14ad"
+    },
+    {
+      "path": "src/components/exam/ExamPractice.svelte",
+      "bytes": 40153,
+      "sha256": "1600ee83a73c077bc50cb3f81d4a0657cb9fd135bb545705a19bba0399824b15"
+    },
+    {
+      "path": "src/components/exam/ExamStartEmpty.svelte",
+      "bytes": 18174,
+      "sha256": "ca365419f9a3596f22981ed745cc5b684da8e23bb2a402c3608eda8f19df7b46"
+    },
+    {
+      "path": "src/components/exam/QuestionInput.svelte",
+      "bytes": 4622,
+      "sha256": "4a6e0f610fbc5caefde772d17de443b07ad23ff4883226aaa0ef9184f7c13af6"
+    },
+    {
+      "path": "src/components/exam/QuickExamForm.svelte",
+      "bytes": 8763,
+      "sha256": "a7906e0781e3b91c112b0496606898c17036b4b258c97250ec2e2ecfa2985cd7"
+    },
+    {
+      "path": "src/components/exam/QuickExamForm.test.ts",
+      "bytes": 4560,
+      "sha256": "cbf6c8a2d5474c70562e8366ace2a9c345c9a11744f3002f9bffe09e58d601c5"
+    },
+    {
+      "path": "src/components/fileName.test.ts",
+      "bytes": 877,
+      "sha256": "50f3122fc8b15347517ea43885f90bc69f841c21ea864d8172673f7048389c54"
+    },
+    {
+      "path": "src/components/fileName.ts",
+      "bytes": 519,
+      "sha256": "ea3a09f49f62a291200c359846fc51722312b9c10f2f5fcaa369f619442a7d46"
+    },
+    {
+      "path": "src/components/footprints/InquiryPane.svelte",
+      "bytes": 15200,
+      "sha256": "bed492be9bde766e74a20818c2fb9a1818b2f12e800f358fd03a6efb6b398606"
+    },
+    {
+      "path": "src/components/footprints/InsightsPane.svelte",
+      "bytes": 8599,
+      "sha256": "f582da2eb05dfd35bad7ae7f080bad3e997aa1e92abb3645f6d25c291a01d5a8"
+    },
+    {
+      "path": "src/components/footprints/InsightsPane.test.ts",
+      "bytes": 2708,
+      "sha256": "8f5da8a37cf448e594ad3689b1dfefcb9b3a0ca04f3b6456c7791213c848519f"
+    },
+    {
+      "path": "src/components/footprints/MemoriesPane.svelte",
+      "bytes": 15188,
+      "sha256": "72fe559170857c248b1b1c53de45dce0b5c0b9739ad559302d422733eaf8d4c8"
+    },
+    {
+      "path": "src/components/footprints/NotesPane.svelte",
+      "bytes": 15912,
+      "sha256": "2f21320a588b5de65a9ef88d7a872a02473620b171980fa2b1248b0f9399bd05"
+    },
+    {
+      "path": "src/components/footprints/labels.ts",
+      "bytes": 725,
+      "sha256": "380162db3476ff37c64f0b59de41577b27cdf96d2643cb24f51155a0cbfc09ab"
+    },
+    {
+      "path": "src/components/format.ts",
+      "bytes": 2609,
+      "sha256": "d9a9fc2039eb7565f316eb38f5799b6cfe01547030fe99bc767c0bafb4f90bf4"
+    },
+    {
+      "path": "src/components/generateGreeting.ts",
+      "bytes": 2256,
+      "sha256": "27982b8bb762f9554c1e1d002df64afa4da2234cefa94937cf23d6d221ee0cab"
+    },
+    {
+      "path": "src/components/glass/GlassButton.svelte",
+      "bytes": 1792,
+      "sha256": "84c97f74f95dc45a8557bfe84f3ed4139d6ea73ae8e92b3d58653d9949afadcd"
+    },
+    {
+      "path": "src/components/glass/GlassScrollThumb.svelte",
+      "bytes": 4675,
+      "sha256": "20c2059499057138528a0acc0ed40e903f873fbb6cc9cb95cfde0d5a1dfd74fc"
+    },
+    {
+      "path": "src/components/glass/GlassSearch.svelte",
+      "bytes": 992,
+      "sha256": "72da53b4aa5649c9822edddc62292dab700c6dfb64e3f666f789bef704cb0e07"
+    },
+    {
+      "path": "src/components/glass/GlassSegmented.svelte",
+      "bytes": 3533,
+      "sha256": "a2dcde69db559b2f34f38e6fe78b75b8d8cd3509de1cf4524db5e194c6e29d96"
+    },
+    {
+      "path": "src/components/glass/GlassSlider.svelte",
+      "bytes": 2077,
+      "sha256": "9796f22e0339bd9062ceeacf7b2166c5b4a57123a31f421d699abcdb9398a373"
+    },
+    {
+      "path": "src/components/glass/GlassSwitch.svelte",
+      "bytes": 2749,
+      "sha256": "67fdbc9cb3f9fb7ac613ea5891cf8ea0255416c819bddd614e776039e76cbf1b"
+    },
+    {
+      "path": "src/components/glass/liquid.ts",
+      "bytes": 10963,
+      "sha256": "d54a38a4265d623298de4c28c0e2249c30badc148cac901e0f47ba8ceed7b30d"
+    },
+    {
+      "path": "src/components/greeting.test.ts",
+      "bytes": 2632,
+      "sha256": "2da88081238977f053f52d59b72cf45e78e6e6e38136b5fa87621f7f8a0db0f5"
+    },
+    {
+      "path": "src/components/greeting.ts",
+      "bytes": 1759,
+      "sha256": "c4083c9830c8fcc2bc376a1056f32eb28f04c863bdc9bea448d3ae61fb7f683d"
+    },
+    {
+      "path": "src/components/lesson/MaterialPane.svelte",
+      "bytes": 8752,
+      "sha256": "f9d8459c5d4048908ed5696370397938241101b0e3e0fa2ccd93d621b34a34c5"
+    },
+    {
+      "path": "src/components/navigation.test.ts",
+      "bytes": 10528,
+      "sha256": "8e0b5e224e1d739ddabbef93bdbbb454ebe25ea4c708b02e417a91d4d851f661"
+    },
+    {
+      "path": "src/components/navigation.ts",
+      "bytes": 26284,
+      "sha256": "1a214b4819a5870b6a87cca0f37b0a68b23fa0598e7d739488ea48a22dc737c1"
+    },
+    {
+      "path": "src/components/offline-dict-files.ts",
+      "bytes": 1680,
+      "sha256": "d43ce6109f2fed3532ceeba46fea45177f132c1674c1d5bb15d1fda683434fe4"
+    },
+    {
+      "path": "src/components/offline.svelte.ts",
+      "bytes": 10807,
+      "sha256": "c0a404b79c43669068fcbe4b7fc7c15824df6ff9bd0330ca527cb4b04442ce33"
+    },
+    {
+      "path": "src/components/offline.test.ts",
+      "bytes": 5250,
+      "sha256": "bce2bfdc2fc1bdb8f07621e08f9fc217b0d4233f44c7570bfc8fff10c323084f"
+    },
+    {
+      "path": "src/components/onboarding/ConnectAi.svelte",
+      "bytes": 1445,
+      "sha256": "20638bf1165cc1ab9425b3b27f1aa20e598572143fcc34995bcd4da4454b80aa"
+    },
+    {
+      "path": "src/components/onboarding/Onboarding.svelte",
+      "bytes": 11627,
+      "sha256": "5dfae9dbca892718ddb7f11fab6b5232319e5488ba28f151f46f20a80a0a9959"
+    },
+    {
+      "path": "src/components/onboarding/OnboardingFlow.test.ts",
+      "bytes": 3426,
+      "sha256": "09ad1ce07263dd42d4e6df2542371b8b80ebd327fff28955e95655eda6ab307d"
+    },
+    {
+      "path": "src/components/onboarding/existing.ts",
+      "bytes": 560,
+      "sha256": "0bc1599a25fe486b2be1be7a4656bc35de80519a2702a971696418cf379efcff"
+    },
+    {
+      "path": "src/components/onboarding/onboarding.test.ts",
+      "bytes": 4337,
+      "sha256": "7b51e90373a88967b4c6c471a8b92f63c8080306f2d2a83db5ebe3d1fe449a60"
+    },
+    {
+      "path": "src/components/onboarding/onboarding.ts",
+      "bytes": 4160,
+      "sha256": "358f4a5a27d809759e627542e8afa4f51a2810cdebfb1a673a145df3a655d97f"
+    },
+    {
+      "path": "src/components/reader/AlignedCopyModal.svelte",
+      "bytes": 27837,
+      "sha256": "6396ccfea7c311e7a4f7e3cc0828d960c81b7329ff527be44ff36232872cabde"
+    },
+    {
+      "path": "src/components/reader/BilingualPane.svelte",
+      "bytes": 52086,
+      "sha256": "90f58a7a19c64a9001371c1330178a685b0c1eac73ff626cc796bfff9e088b95"
+    },
+    {
+      "path": "src/components/reader/ChatSubWindow.svelte",
+      "bytes": 25528,
+      "sha256": "2b501590b44a036224a2cc9de50b3828023c3d44907e7ee2d5c198a6bcd590b1"
+    },
+    {
+      "path": "src/components/reader/ChatSubWindow.test.ts",
+      "bytes": 7009,
+      "sha256": "e4ef5293ad1c4ed07ba2368663eed70d7571ab442cc8fb02dde44ae6321265c5"
+    },
+    {
+      "path": "src/components/reader/FloatingPageBar.svelte",
+      "bytes": 11296,
+      "sha256": "61b9c1d9525c297e9063f41ff0dc8d9c5d371b232cf067b46e5c875cf5a97c49"
+    },
+    {
+      "path": "src/components/reader/FloatingTools.svelte",
+      "bytes": 4884,
+      "sha256": "25ca741ec574254274940c20fa7048f829fce91515b6d3c3a94e17d423ef0eed"
+    },
+    {
+      "path": "src/components/reader/PdfCanvasReader.svelte",
+      "bytes": 37123,
+      "sha256": "b8a0759ce419c8eeabe30dc474b516b3e6e404c35468f2e9d2c4a6d878427434"
+    },
+    {
+      "path": "src/components/reader/ReaderChatPanel.svelte",
+      "bytes": 93819,
+      "sha256": "ef1638590cbdea275a02cc2c73b66443429584f61f625c1756c49d1bed861c83"
+    },
+    {
+      "path": "src/components/reader/ReaderChatPanel.test.ts",
+      "bytes": 34855,
+      "sha256": "44ef6a2bfe6ab10485a791953e8c3555c010051bb0472921ec32a1ec191dc299"
+    },
+    {
+      "path": "src/components/reader/ReaderMath.svelte",
+      "bytes": 4106,
+      "sha256": "1acfc76fabd41db0601800fad68ac3da502a707792eddb023d854465d647636f"
+    },
+    {
+      "path": "src/components/reader/ReaderRichText.svelte",
+      "bytes": 1246,
+      "sha256": "d5d70544205e82e8149112a5629677796eac00539297a75bb8c373a984b610ec"
+    },
+    {
+      "path": "src/components/reader/ResizeHandle.svelte",
+      "bytes": 5633,
+      "sha256": "60cd91461bfe6a4445d1f3ae160d83be9bfeecab54d8d7cb2f6742c8a5ac583a"
+    },
+    {
+      "path": "src/components/reader/alignedInline.ts",
+      "bytes": 11415,
+      "sha256": "6ae3750252fddf7cb46143ada9e0dbae924bccf150673201d92731267f8ca372"
+    },
+    {
+      "path": "src/components/reader/alignedWindow.test.ts",
+      "bytes": 2806,
+      "sha256": "13d2c9016484321cdbe1b15b8db8d18370958ef087292479ff2e88b695645523"
+    },
+    {
+      "path": "src/components/reader/materialText.test.ts",
+      "bytes": 3722,
+      "sha256": "751ac2d59aee369adc3443fbe979c4bb6239d79b7047ab4f6c0b8b764f8ae1c2"
+    },
+    {
+      "path": "src/components/reader/materialText.ts",
+      "bytes": 11454,
+      "sha256": "84bb1a6558e8aef065a5d83d5381aa8cfaed88004d2ee34dbd335dbe00e7ec1a"
+    },
+    {
+      "path": "src/components/settings/AboutCard.svelte",
+      "bytes": 8582,
+      "sha256": "865912f9ed1610e3b3aecfa85a91c9c2f84a71e4b5b62e797baa986086e01cfa"
+    },
+    {
+      "path": "src/components/settings/AboutCard.test.ts",
+      "bytes": 2732,
+      "sha256": "7341345699b323ac22847af6093e6d7c18250987f8d3653e55bad749d7fe285d"
+    },
+    {
+      "path": "src/components/settings/AiSetup.svelte",
+      "bytes": 2974,
+      "sha256": "ea7ed2bdcb0f4d5fdd802139134c051f23b5db9a2209a42d643283bceb62df78"
+    },
+    {
+      "path": "src/components/settings/BackupAttachments.svelte",
+      "bytes": 5040,
+      "sha256": "804e0599961c6778c31858fad44ad11f25ba9a695477184924526daf66310d73"
+    },
+    {
+      "path": "src/components/settings/DataBackendCard.svelte",
+      "bytes": 6816,
+      "sha256": "488c0878b93a75255851c3c5e1cad9f96d8a112ed41a16a4d56b5bcf9eef598d"
+    },
+    {
+      "path": "src/components/settings/LocalModelsCard.svelte",
+      "bytes": 17460,
+      "sha256": "0b000105aca861393d88a530e2ec5ec7fbc7cc82cff2e6c2fcb91704b345e509"
+    },
+    {
+      "path": "src/components/settings/LocalModelsCard.test.ts",
+      "bytes": 11004,
+      "sha256": "5c97e4a86fafc9137b9c24475fadfbaafced99789e01ce9a3c14171443326f63"
+    },
+    {
+      "path": "src/components/settings/ModelTiersCard.svelte",
+      "bytes": 4707,
+      "sha256": "f6eb6d5c7d1121be11210cea24a2e56ef059b62f44a09b8ece036209048c80bf"
+    },
+    {
+      "path": "src/components/settings/VoiceSettingsCard.svelte",
+      "bytes": 21126,
+      "sha256": "7c8e0d1b53f6ece882e6bbb707e86c323875e01c3e98f8eebaa2eeec7ad5c563"
+    },
+    {
+      "path": "src/components/settings/VoiceSettingsCard.test.ts",
+      "bytes": 14146,
+      "sha256": "c9a4c4743c812ac8d012a5848aeb1cbe62bd0bf551bae92eea70b3a77edc46f4"
+    },
+    {
+      "path": "src/components/settings/releaseNotes.ts",
+      "bytes": 5790,
+      "sha256": "eb87a90803818f35f4913f93dcc457d7d32e8a9fbf591ce3871f11c0b04a83d4"
+    },
+    {
+      "path": "src/components/simpleEnglish.test.ts",
+      "bytes": 7995,
+      "sha256": "2e81e4ee184396cd00c75a46c120a6ccef5d14ae38a9e006a87f735f32b8b071"
+    },
+    {
+      "path": "src/components/simpleEnglish.ts",
+      "bytes": 6306,
+      "sha256": "3466f8b1d8623844d420a25e0f5b4030637932111e7bcfd832842bb328bc3a35"
+    },
+    {
+      "path": "src/components/sites.test.ts",
+      "bytes": 959,
+      "sha256": "1e0ec6072936c61f6d361010b65b17c30236c9dc60d0855b1806722c0875b4f4"
+    },
+    {
+      "path": "src/components/sites.ts",
+      "bytes": 16106,
+      "sha256": "2ca80bcba1862a190938e6e2c14ceb5c9a96592499318b371d1b6955721b6008"
+    },
+    {
+      "path": "src/components/spaces/AdaptiveDiagnostic.svelte",
+      "bytes": 36692,
+      "sha256": "36fe54c790aa925b75d4180d8803d170ba1e82cc9cd777605971b3395219d504"
+    },
+    {
+      "path": "src/components/spaces/CourseExamCard.svelte",
+      "bytes": 9254,
+      "sha256": "8a70fc52ed604e600824dacf76b56b53fcafb8483181792779b73245c4cef303"
+    },
+    {
+      "path": "src/components/spaces/CourseExamCard.test.ts",
+      "bytes": 5301,
+      "sha256": "4ca306b154be40470590b3faa9978efbda9d88f4fc51a20cd5777fc8fa21276e"
+    },
+    {
+      "path": "src/components/spaces/CourseStatus.svelte",
+      "bytes": 8721,
+      "sha256": "bb8c3134396616f0109be740f782e87cdfadec6e0bf3e4dae5544b24bcd996a7"
+    },
+    {
+      "path": "src/components/spaces/CourseStatus.test.ts",
+      "bytes": 5325,
+      "sha256": "0c5a3e69af1f6a7548daa81e42003495b053969549a536d8499bed71ed215031"
+    },
+    {
+      "path": "src/components/spaces/ExamsTab.svelte",
+      "bytes": 70789,
+      "sha256": "4b92a815bad758042d7fe622ba702ac610a39175f70e2ffaa892e764ed00ec97"
+    },
+    {
+      "path": "src/components/spaces/KnowledgeTab.svelte",
+      "bytes": 46725,
+      "sha256": "66609fe08d794b7ac06838eb26eeeb793dcf8f8d7b5f25fe9abf52b98db87781"
+    },
+    {
+      "path": "src/components/spaces/LessonsTab.svelte",
+      "bytes": 5350,
+      "sha256": "62137180af76ed86dcb262473c20202a2867b63d7f908c1c736eaa5185b7f4ae"
+    },
+    {
+      "path": "src/components/spaces/MemoryTab.svelte",
+      "bytes": 34626,
+      "sha256": "cdd5e611bde47e79e626f142bd777ca6e8877aee23b9e29de64c8fbfe2829714"
+    },
+    {
+      "path": "src/components/spaces/PlannerTab.svelte",
+      "bytes": 41587,
+      "sha256": "51f2fe26f52d4793f423c7190a7acdbb330f6e2ebe6a5d2a91f498207bc76721"
+    },
+    {
+      "path": "src/components/spaces/SpaceMaterialsTab.svelte",
+      "bytes": 42725,
+      "sha256": "207f5c30e97027214b186d289302ee0bb38325aee221166dfd5719e212c714a3"
+    },
+    {
+      "path": "src/components/spaces/SpaceMaterialsTab.test.ts",
+      "bytes": 7135,
+      "sha256": "f219b23f9113a44eae8ba544cf49d7e67f5da2c9d6e5bf3b15f38b6e4cc15776"
+    },
+    {
+      "path": "src/components/spaces/SpaceOverviewTab.svelte",
+      "bytes": 16338,
+      "sha256": "e0c29786ca341d8637220561ec806ea228e001d0647d1d38fa538f2cafe1a05b"
+    },
+    {
+      "path": "src/components/spaces/examDates.ts",
+      "bytes": 801,
+      "sha256": "6b1a02a45a607a0211d8ff9db000067d290de7f442b784c2df1f8f24970d4181"
+    },
+    {
+      "path": "src/components/study-browser/StudyBrowserPanel.svelte",
+      "bytes": 30591,
+      "sha256": "66c367dc2e2ce172854ee156ae7acc74402a33206e1e6f95362f73ab2540af81"
+    },
+    {
+      "path": "src/components/study-browser/StudyBrowserPanel.test.ts",
+      "bytes": 18913,
+      "sha256": "99bccd02277d627c33756ef2818915e5e451bdab687a9427d025b18a54dcf837"
+    },
+    {
+      "path": "src/components/study-browser/task.ts",
+      "bytes": 402,
+      "sha256": "97af5828d9a1c6d482ac5656f093cf0c8e05f2ec2efd41ab832881984b7a009d"
+    },
+    {
+      "path": "src/components/theme.ts",
+      "bytes": 2239,
+      "sha256": "dd41be38de9e0f3beac1660f215a5b9d2079383a4dc6ffc4d3c4d3b7afd1ebf4"
+    },
+    {
+      "path": "src/components/thinkingModes.ts",
+      "bytes": 1563,
+      "sha256": "fbe8253baf5971931cd89f725adaa1b500af98bbc5a2d7173e151636d9068680"
+    },
+    {
+      "path": "src/components/ttsPrompt.test.ts",
+      "bytes": 4138,
+      "sha256": "98e03715961d3ae4d98015d3be6f8216ecf7f39b7da485f032ca9118125395a7"
+    },
+    {
+      "path": "src/components/ttsPrompt.ts",
+      "bytes": 3492,
+      "sha256": "330230b51b69712a8b8ffd5a369a53beac2dc402257eb0b0524a6d486bf2c9f5"
+    },
+    {
+      "path": "src/components/vocabMeta.ts",
+      "bytes": 1156,
+      "sha256": "d0c5c936ab11bfffc6178de61b4b4b62c61ddd1a820cfede1bcea51eafd9b2e8"
+    },
+    {
+      "path": "src/components/voiceShortcut.test.ts",
+      "bytes": 2299,
+      "sha256": "d84cb702b0c3da30e36f95c7b399840e21ec4dd63d4dc51da836768a47aa19a2"
+    },
+    {
+      "path": "src/components/voiceShortcut.ts",
+      "bytes": 1004,
+      "sha256": "5f9226c099b8e25f6ebec823a43a5a5d4813f2be2f02e8bb395133ced7c5d3e8"
+    },
+    {
+      "path": "src/lib/account-api.ts",
+      "bytes": 2369,
+      "sha256": "e3d647fe3f8d2749c8d784db7fe395f2d34f2219ba0d2ed8a3e4f51b27dcaba5"
+    },
+    {
+      "path": "src/lib/account-availability.ts",
+      "bytes": 962,
+      "sha256": "fb523b97f6b32693f9021f07fe7e77fa85a23a6447696e222deb0e7977942ab2"
+    },
+    {
+      "path": "src/lib/account-fake.ts",
+      "bytes": 4702,
+      "sha256": "f732e3aeb68b597d287227e9b3aa592323c4a174bef9d87f6df14d8ba21db271"
+    },
+    {
+      "path": "src/lib/account-health.test.ts",
+      "bytes": 2555,
+      "sha256": "6b3a2fa98372a05e2a13a868c1f4b2a67538970997d3d2850d6ee8d71ce3b214"
+    },
+    {
+      "path": "src/lib/account-session.ts",
+      "bytes": 12661,
+      "sha256": "bf5db87e47e7aa8d40208b567caa491c8b611171fa12dcfcda374ce358f7f6c5"
+    },
+    {
+      "path": "src/lib/account.test.ts",
+      "bytes": 16763,
+      "sha256": "7c6180477986829d69173e7014d23e4e63fa9d8c31eb9e3fb450b8d3d07324ee"
+    },
+    {
+      "path": "src/lib/account.ts",
+      "bytes": 3942,
+      "sha256": "ee9873f1e155d3be6efb61f30a885824836f2f5002644c3a3bb6c05e615e4b1b"
+    },
+    {
+      "path": "src/lib/agent/agent-phase234.test.ts",
+      "bytes": 34760,
+      "sha256": "f72db59326bf34f175a0f5ff45bbaf5204bf32b953eb3e3482b28a2857046799"
+    },
+    {
+      "path": "src/lib/agent/agent.test.ts",
+      "bytes": 141176,
+      "sha256": "470314be7020defe7df0d8f255b3250d611d54f6f5180c26bbfa74414a27e649"
+    },
+    {
+      "path": "src/lib/agent/authz.ts",
+      "bytes": 107208,
+      "sha256": "4d6a17053c1f44468f26e178f02f230eef702b5caf004e7cf55380d416486d76"
+    },
+    {
+      "path": "src/lib/agent/browser-bridge.ts",
+      "bytes": 10108,
+      "sha256": "0d19c9ba0f4c1f7d6d7c5ed9881e495d6c1e73ad36c7df83a1b0b8b6615bb486"
+    },
+    {
+      "path": "src/lib/agent/capabilities.ts",
+      "bytes": 1267,
+      "sha256": "1f9625c9d0d492f48f3d9ce78ecfab0665ffe6778fa56c9aea3c1fcfb0f590d5"
+    },
+    {
+      "path": "src/lib/agent/eval-runner.ts",
+      "bytes": 40589,
+      "sha256": "fe1d9ee8697f3f580774b83a4f36ae83e436609bf585cddbc11f7e76232ebdc0"
+    },
+    {
+      "path": "src/lib/agent/eval.ts",
+      "bytes": 9697,
+      "sha256": "ec53f895266acbbb1031cad994742400e91d00c0debbbb14ded638047d389bcd"
+    },
+    {
+      "path": "src/lib/agent/idempotency.ts",
+      "bytes": 6787,
+      "sha256": "a014a37937c98fa3b7027e23c101ed3d8ccec8f24701b43c4022b97bb08aea30"
+    },
+    {
+      "path": "src/lib/agent/policy.ts",
+      "bytes": 29435,
+      "sha256": "daa6be0db1d87079c29eed103d4b32688f91b467c96b4cef6b7a5cc54d703b06"
+    },
+    {
+      "path": "src/lib/agent/protocol.ts",
+      "bytes": 4453,
+      "sha256": "13bfc7a0e40d97ec7bf4ee43f5785b9e746b5bf22179e267741572fe69d8ddaa"
+    },
+    {
+      "path": "src/lib/agent/registry.ts",
+      "bytes": 12880,
+      "sha256": "3063e5bc33a480034bbcbc8a133317851943a4a7d969d101cc351925aa241bab"
+    },
+    {
+      "path": "src/lib/agent/rework-r2.test.ts",
+      "bytes": 25506,
+      "sha256": "b5352d652d99264ae4c8704e5aa3141b2f99a541965172987f62fc86c17aeb06"
+    },
+    {
+      "path": "src/lib/agent/rework-r3.test.ts",
+      "bytes": 17223,
+      "sha256": "29cae59f61c3d5e5bde58525d167aec589a16a8a36f18c7a9e0f8ea6f9e7048c"
+    },
+    {
+      "path": "src/lib/agent/runner.ts",
+      "bytes": 15845,
+      "sha256": "f85b503f7a06bba97da2840d4fb1692176b8a30d064a2b36a8fbfff697babc51"
+    },
+    {
+      "path": "src/lib/agent/tools.ts",
+      "bytes": 74714,
+      "sha256": "868870218e9bd0c9ad975006518f5803aac60c5f10a58479970d0121d0ada8bb"
+    },
+    {
+      "path": "src/lib/ai-endpoint.test.ts",
+      "bytes": 2134,
+      "sha256": "a629f69acec7e01bbae2eb771f6248c8ea701bc2cca9d41246a618bb393eefb8"
+    },
+    {
+      "path": "src/lib/ai-hosts.ts",
+      "bytes": 390,
+      "sha256": "ed09559ab439c70a71798c5341deb8d2ab6c946fd87aa19178fcf8e2421cd5d9"
+    },
+    {
+      "path": "src/lib/ai-providers.test.ts",
+      "bytes": 17868,
+      "sha256": "e63aeb7b0b379b1471103b1ef91c4db3a00d64d98e96ffa461191a9b450d08e0"
+    },
+    {
+      "path": "src/lib/ai-providers.ts",
+      "bytes": 25685,
+      "sha256": "7ba50baeaa0a7f678449370e827300e48d6ffb8e57323585086912a34cd9f951"
+    },
+    {
+      "path": "src/lib/ai.test.ts",
+      "bytes": 10374,
+      "sha256": "db18d873ee871217c5c82a7d9aa7b55c2554d73871a5253f6f302df77b4ce5af"
+    },
+    {
+      "path": "src/lib/ai.ts",
+      "bytes": 46174,
+      "sha256": "40b682beeb22db79dbdc64d57739c887bf42ec0524d00567f0aa1a71d48951b2"
+    },
+    {
+      "path": "src/lib/analytics.test.ts",
+      "bytes": 9422,
+      "sha256": "599ba400af1e2770115f49e4173d4cd8dfc2a18f4b7d80ba450cbeb497cfdab7"
+    },
+    {
+      "path": "src/lib/analytics.ts",
+      "bytes": 25278,
+      "sha256": "dd3d6520d815c3f63a6697b36d88f6bbcf824dd695dc0e570d8093e3ee6775d7"
+    },
+    {
+      "path": "src/lib/answer-actions.test.ts",
+      "bytes": 5497,
+      "sha256": "e5106e4dc78b6b4c1692c1a23a55d05ab3e5237cc6b7333ed221f52919ff7cdf"
+    },
+    {
+      "path": "src/lib/answer-actions.ts",
+      "bytes": 6085,
+      "sha256": "48ee81faaaaf6c2ba934cbc27e26179e38fab91d2a2617bfb444cdb71ebe5734"
+    },
+    {
+      "path": "src/lib/article-facts.test.ts",
+      "bytes": 2777,
+      "sha256": "1d70f9a9ced59cebeeac6e44c18a8c0387c279a3d799dc89d3a43581d7a20d77"
+    },
+    {
+      "path": "src/lib/article-facts.ts",
+      "bytes": 1970,
+      "sha256": "90398b983124c9dcf7e82e318ee7446c43f8794d678c52f9afbc749498146547"
+    },
+    {
+      "path": "src/lib/article-practice.test.ts",
+      "bytes": 5417,
+      "sha256": "490630e186cd48d03cbec441cb8b9c7b7cbaa1996f3873e193597fa10d3404fa"
+    },
+    {
+      "path": "src/lib/article-practice.ts",
+      "bytes": 6061,
+      "sha256": "251a2bb1d5887fa496cd4d7b4980273719a18ae29e38253c6c70da544718e5fd"
+    },
+    {
+      "path": "src/lib/articles.ts",
+      "bytes": 14189,
+      "sha256": "63833175f56ca6f13c4d21119cc09cd0c287ad2dd8ee2f11e8a3f173e7808a06"
+    },
+    {
+      "path": "src/lib/backup-merge.ts",
+      "bytes": 2236,
+      "sha256": "6180528f123eebbf4cd4435a05beee487e9f4f0c08aad9944dfd55da0f7be6bb"
+    },
+    {
+      "path": "src/lib/backup.test.ts",
+      "bytes": 12671,
+      "sha256": "8063abe709ca45ab9c1c10d8e7edbc762c7d3729057196c074df8e45f70b5734"
+    },
+    {
+      "path": "src/lib/backup.ts",
+      "bytes": 22041,
+      "sha256": "5479e8aa2b4be7c2efaf738e23d595a9e0d18412bba3966b8dbf3116d7b22c70"
+    },
+    {
+      "path": "src/lib/beta-defaults.test.ts",
+      "bytes": 2150,
+      "sha256": "bedc3e47dbd4d994ad3672731fcd7b801f88f150c966a8ade8b91833e044430a"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/analysis-exercise.pdf",
+      "bytes": 110170,
+      "sha256": "93d1571e0eac10a46a199665bacd336ad590cd2edce69816d83c4c1f73bf89eb"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/analysis-notes.pdf",
+      "bytes": 72569,
+      "sha256": "bc9b66ba2f4da9c91e88f63845ceeeace382e0b229cafa434f0484e46c853cbf"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/analysis-slides.pdf",
+      "bytes": 96897,
+      "sha256": "bdcf852cc23ca2c1a79974ed51168187f90c23f1828e8698a3435286dc7aa16c"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/analysis-textbook.pdf",
+      "bytes": 146090,
+      "sha256": "8ff034729eb8b3ad2780a579b9400214a3911c1906dd047add90503019305129"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/linear-exercise.pdf",
+      "bytes": 84840,
+      "sha256": "dea08c7fc72165d763ca03f1ed110f47d868a7fc871fd0d9af1b9d6c46b0501d"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/linear-slides.pdf",
+      "bytes": 90570,
+      "sha256": "bc220a68fcdf137cd06f28793a814bc0f0cd1cf2a924b07ca86b7408efe39664"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/linear-textbook.pdf",
+      "bytes": 96282,
+      "sha256": "55b5c35a91ab5fa7d23223ed2453592a4ad6d4b1f6202d3e2a48e3728e341b4e"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/prob-exercise.pdf",
+      "bytes": 86476,
+      "sha256": "8bc96bae99890911afbb7a58a861326b9e06698bf1ebea7732c499d183b602e7"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/prob-slides.pdf",
+      "bytes": 81452,
+      "sha256": "17e5da7c91f8dbc48306d49accd6b2b5f90c85ec6f481bb98078d51267960d99"
+    },
+    {
+      "path": "src/lib/beta-demo-pdf/prob-textbook.pdf",
+      "bytes": 107099,
+      "sha256": "157ff53299882e8930916bb3de8f01d8d7e9f3458b793fc3ed82ba12a47edb55"
+    },
+    {
+      "path": "src/lib/beta-demo.test.ts",
+      "bytes": 6329,
+      "sha256": "b9f73ae4ce44b56a9a1fc782c4b979cc5594cffa7d5cc331708309b39d957739"
+    },
+    {
+      "path": "src/lib/beta-demo.ts",
+      "bytes": 91696,
+      "sha256": "f99a0e149d1293dbe625248339a46f807f53f1d0c02ed32caf7888f407182719"
+    },
+    {
+      "path": "src/lib/beta-env.ts",
+      "bytes": 519,
+      "sha256": "e651dbb947873de4c21b5a2eee20a015134226d83ecf6d5392027126a1fe65b7"
+    },
+    {
+      "path": "src/lib/bilingual.test.ts",
+      "bytes": 9006,
+      "sha256": "5bff7db0774c1a159a39108b581fbb431606ff5775e175848019fbb448b8b479"
+    },
+    {
+      "path": "src/lib/bilingual.ts",
+      "bytes": 15363,
+      "sha256": "82e3bcaa133d15ab347d98dcaeeeff1382988f033c48122b88566ace6c5f379c"
+    },
+    {
+      "path": "src/lib/captures-flashcards.test.ts",
+      "bytes": 7443,
+      "sha256": "d740ce858e06e0be77c1362a41a4eb5da16e78b7f17d12ff3df5418aecd9ea0b"
+    },
+    {
+      "path": "src/lib/captures.ts",
+      "bytes": 6316,
+      "sha256": "392cbabae95f67f810f5475ef5525232136065ba9e4ed14f8030a68c3a51a897"
+    },
+    {
+      "path": "src/lib/chat-context-compression.test.ts",
+      "bytes": 7114,
+      "sha256": "d824bb12219cfec82ee791ccd31cde5b061c8e5ad5af6a273bbba885bf21ccda"
+    },
+    {
+      "path": "src/lib/chat-page-context.test.ts",
+      "bytes": 7683,
+      "sha256": "5db67e7c3524f536dc705da86e2bab0560a32350381f8f7ea92d4985d0c24a82"
+    },
+    {
+      "path": "src/lib/chat-quote.test.ts",
+      "bytes": 6722,
+      "sha256": "39cd9e770c5f06ab933547527015f3cd730f923110d57f6504510b1846602a39"
+    },
+    {
+      "path": "src/lib/chat-store.ts",
+      "bytes": 60831,
+      "sha256": "c092a7ca9663837857bbf69ea114c228770404cf902ae08e8cdc9ff791403567"
+    },
+    {
+      "path": "src/lib/chat-v1.test.ts",
+      "bytes": 2443,
+      "sha256": "df23705a0f75d0fba0ccf5b261af20862b9beb67425ee0bf6cdc2c9984e788e8"
+    },
+    {
+      "path": "src/lib/chat-withdraw.test.ts",
+      "bytes": 4389,
+      "sha256": "6f703cbf5caf799c44f228aaf0434f67b81e4c50401941d91004e2b4fddc626e"
+    },
+    {
+      "path": "src/lib/chat.test.ts",
+      "bytes": 9016,
+      "sha256": "dcc5e6d4f90a58d0c264e6e8c99cb12a878e38e3df49240d0d59441a6f20100a"
+    },
+    {
+      "path": "src/lib/chat.ts",
+      "bytes": 2024,
+      "sha256": "034ee8ca1b60fa186b57ed71c8ff6a4fd6e724b5b5c6d63cc88d655498bd9d6d"
+    },
+    {
+      "path": "src/lib/companion-policy.test.ts",
+      "bytes": 1932,
+      "sha256": "7d5c5709c218d3a17b0f4e6b1271548a52f337fa6493f02f3956a0827bf14792"
+    },
+    {
+      "path": "src/lib/companion.ts",
+      "bytes": 6423,
+      "sha256": "63c8d3d1453eb46ae1cfb3e7cfd6e5df1b0240e95058c84e48e515e44cb192b7"
+    },
+    {
+      "path": "src/lib/context-cache.ts",
+      "bytes": 1426,
+      "sha256": "138e161ab2c3b1e30effca2fa9b6510ae97c7f0df01329db6ab404d397345102"
+    },
+    {
+      "path": "src/lib/contract.test.ts",
+      "bytes": 18351,
+      "sha256": "604d82a0aa873c9fca3839e1fb2e860c95450633f92776f6f4c0f61c67e7c36f"
+    },
+    {
+      "path": "src/lib/convert.test.ts",
+      "bytes": 6424,
+      "sha256": "b6f2b9c0206ab9be259194eb16a9db5159b680f8eb6e427b855babeba5e79c78"
+    },
+    {
+      "path": "src/lib/convert.ts",
+      "bytes": 11839,
+      "sha256": "e5a3cccb6fbb02f3610b758f3c1236cd24b5992273f8e5eda803449aa65916d2"
+    },
+    {
+      "path": "src/lib/core-v1-review.test.ts",
+      "bytes": 11246,
+      "sha256": "9234d58c0db508241c5d34fd2450cafebe0db42d87b59e5d070d9e4898f6c251"
+    },
+    {
+      "path": "src/lib/course-exams.test.ts",
+      "bytes": 2789,
+      "sha256": "5ae7d8195395bca85baf1a5c286beb570525701dc5f020a625eb4b64bd015d89"
+    },
+    {
+      "path": "src/lib/course-exams.ts",
+      "bytes": 3363,
+      "sha256": "a936dc3ec874bacba99078ded37f5b6ee80628a9e68d5de00933258a2348d394"
+    },
+    {
+      "path": "src/lib/data-backend.ts",
+      "bytes": 4083,
+      "sha256": "0587835546113f88e191f1ae433a4ef7624792b108178cc22d702a5aaf97ae31"
+    },
+    {
+      "path": "src/lib/db-v10.test.ts",
+      "bytes": 2168,
+      "sha256": "c90772799c3ae13a4da342a6be7a9feb23cafb94336070a542f3a7650e257aed"
+    },
+    {
+      "path": "src/lib/db-v8.test.ts",
+      "bytes": 1185,
+      "sha256": "315e129b5e18cad80260269f060fcbe708441881efcdd64c81d98f0d08ae6729"
+    },
+    {
+      "path": "src/lib/db.ts",
+      "bytes": 15252,
+      "sha256": "5cd147da25bacd5a05004935977264fea845f052ca80020cb8aed21d3511da42"
+    },
+    {
+      "path": "src/lib/desktop-api.ts",
+      "bytes": 2512,
+      "sha256": "964a98572ef27962f530913573806ef09f30b2ebdaf4f8b8c13c9fe99e179bed"
+    },
+    {
+      "path": "src/lib/desktop-env.ts",
+      "bytes": 1370,
+      "sha256": "0074f3958bd0290f248e07a72fb75808a37e40a45871abcd885e1bc0363bb603"
+    },
+    {
+      "path": "src/lib/desktop-update.test.ts",
+      "bytes": 1479,
+      "sha256": "4b219644e705ac350463672c7d8cfcc657a7c5cd06e120a0f516b6ff0105dd32"
+    },
+    {
+      "path": "src/lib/desktop-update.ts",
+      "bytes": 4526,
+      "sha256": "e668c8bc9cdade236abaa788ec16625008e24603beb2a5b9aebd33eadddc022d"
+    },
+    {
+      "path": "src/lib/desktop.test.ts",
+      "bytes": 2091,
+      "sha256": "56de826fe4fea259c0cda733033f077da327d625cfa58a23d6dca6276bd84478"
+    },
+    {
+      "path": "src/lib/desktop.ts",
+      "bytes": 11998,
+      "sha256": "b4024fdec5ae959bb23eb97d5ff1e14da6a1440946117a865e11e4efca30f5af"
+    },
+    {
+      "path": "src/lib/diagram.test.ts",
+      "bytes": 7300,
+      "sha256": "1272569cef4f7cfa5ba07d17b9162e5559f2699d5040f86e06640d01d0fa13d3"
+    },
+    {
+      "path": "src/lib/diagram.ts",
+      "bytes": 39154,
+      "sha256": "96d3963945473cb366bccf44971c591a4588739d1d7c1479c554bb05e250134f"
+    },
+    {
+      "path": "src/lib/dict/catalog-grouped.test.ts",
+      "bytes": 1688,
+      "sha256": "5b912529135435d9c975c9809dd575607ed36263c4dd426bb8c0dda323860a5c"
+    },
+    {
+      "path": "src/lib/dict/catalog.test.ts",
+      "bytes": 1757,
+      "sha256": "d5d3673663387c79dd49a5ad4e4502afe350e1474cda271995ab72a10a553e3a"
+    },
+    {
+      "path": "src/lib/dict/catalog.ts",
+      "bytes": 7218,
+      "sha256": "fc109bbcf32dc911352832f88f3a9a1a5c45a2eaca54a31f94277629f05c838d"
+    },
+    {
+      "path": "src/lib/dict/context-sense.ts",
+      "bytes": 11519,
+      "sha256": "dbe4f6b5744b3aee3355852f2ff21183ea8bb5adf41869ee34344ce64ac3e5af"
+    },
+    {
+      "path": "src/lib/dict/en-cache.ts",
+      "bytes": 4844,
+      "sha256": "fda84c54c23cf093e7e728c9ea94129e449bb569369947ea5fd6ef51c029f33f"
+    },
+    {
+      "path": "src/lib/dict/index.test.ts",
+      "bytes": 10916,
+      "sha256": "cfd879df1a3f79f07376d04fd4b2f8d0e1758bbe5e3d777b9967d3760e9413a3"
+    },
+    {
+      "path": "src/lib/dict/index.ts",
+      "bytes": 8021,
+      "sha256": "9fb261ebf1db4f24863a7db9213a72276c259c01c1884a61259f097b0dc5c8c9"
+    },
+    {
+      "path": "src/lib/dict/learner-ext.test.ts",
+      "bytes": 8460,
+      "sha256": "75abf81b8130530130d5732653e2c87c149cf4c6f877cebd61ecb4832788bc58"
+    },
+    {
+      "path": "src/lib/dict/learner-ext.ts",
+      "bytes": 4465,
+      "sha256": "b0fcac2eb2776822cb863b636c286f098812e979c465b3ca155f838ae17d7e11"
+    },
+    {
+      "path": "src/lib/dictation-proofread.test.ts",
+      "bytes": 3223,
+      "sha256": "ee4310e8c0c337ffc7917ce04b93909a7c3f73d74cfe6d4d551fad1bdddc4e2f"
+    },
+    {
+      "path": "src/lib/dictation-proofread.ts",
+      "bytes": 4394,
+      "sha256": "82cea4acfeb81e32cf7bcb2049b9fb947cb94ad4963798634ff3b42da9a884ca"
+    },
+    {
+      "path": "src/lib/english-coach.test.ts",
+      "bytes": 34804,
+      "sha256": "cc809a238ed7db57e2bd90cc49fc5d1cfa542db9d99c9bed743db4b98dbcdefb"
+    },
+    {
+      "path": "src/lib/english-coach.ts",
+      "bytes": 1270,
+      "sha256": "074a22d31f9c50ed7881c1169b5be0967ef795075fcc0bb02ebd924fbd2836c5"
+    },
+    {
+      "path": "src/lib/english-coach/context-builder.ts",
+      "bytes": 18146,
+      "sha256": "82a700d7e6024e3eb44f01eb901450c37334b57995c1d29c7a9aa4ea5e99a824"
+    },
+    {
+      "path": "src/lib/english-coach/expression-coach.ts",
+      "bytes": 10855,
+      "sha256": "75a9962d67b2812b04529274aa6531d376eea1a8b18ccf39bf999f4a53333e94"
+    },
+    {
+      "path": "src/lib/english-coach/fast-path.ts",
+      "bytes": 14635,
+      "sha256": "1c959f5d74ffce5b0201a96254857f3da5a39327c48e6bd6ee540ce7c25eba4e"
+    },
+    {
+      "path": "src/lib/english-coach/harness.test.ts",
+      "bytes": 15016,
+      "sha256": "ee97645c4e58935a4f7ef4bf7f5bddf8c2e872ad70d1c79a003c8e4c399bf61f"
+    },
+    {
+      "path": "src/lib/english-coach/harness.ts",
+      "bytes": 28154,
+      "sha256": "ec995f2e49d4dd066fc073e39751a108f5f36b52355bc483ec404a1606cd5394"
+    },
+    {
+      "path": "src/lib/english-coach/material-gen.ts",
+      "bytes": 10558,
+      "sha256": "d0c6893e195add9cd38bbff7cbcf6b3583c7612441e444efcdc1664f238dc04b"
+    },
+    {
+      "path": "src/lib/english-coach/personalization.ts",
+      "bytes": 5134,
+      "sha256": "dbf0e6aec6d1a63818da5badf2caab54282d2ab78075f72e7a0871641ef06f49"
+    },
+    {
+      "path": "src/lib/english-coach/quiz-engine.ts",
+      "bytes": 41482,
+      "sha256": "24e532185e42ce7b659fbb25f278d4082c35ab5228059eceb064e4fd41d58a97"
+    },
+    {
+      "path": "src/lib/english-coach/rework-a1-a5.test.ts",
+      "bytes": 31468,
+      "sha256": "2fb83c155a57f3bc9de9bb8cd85d9ead4cc8c900be33982c932a1ae74a006bd0"
+    },
+    {
+      "path": "src/lib/english-coach/rework-r3.test.ts",
+      "bytes": 12020,
+      "sha256": "e2737212015c788ef40bac7b47212fae500f2c832428ea0e853d8dc53d8d15e0"
+    },
+    {
+      "path": "src/lib/english-coach/shared.ts",
+      "bytes": 3547,
+      "sha256": "52ed246a8326dd0646d3f2534d2c740d25759772840413f534beaa1ec48e3468"
+    },
+    {
+      "path": "src/lib/english-coach/speaking-coach.ts",
+      "bytes": 4962,
+      "sha256": "d681294c00d88863517df8eef3eb169df074df63644e6fa0b6ede033daf63060"
+    },
+    {
+      "path": "src/lib/english-coach/store.ts",
+      "bytes": 50058,
+      "sha256": "6cfd05089f3b187d55248f1f67623589ee863f861edeb2bbb6d613da693eb626"
+    },
+    {
+      "path": "src/lib/english-coach/tools.ts",
+      "bytes": 32512,
+      "sha256": "efd1a1485c9ff0715d210f609ef42cb5827b1d3340128ca6960637c3b0915dc7"
+    },
+    {
+      "path": "src/lib/english-coach/workflows.test.ts",
+      "bytes": 20526,
+      "sha256": "b958b5e811ee692dbc793990b4c6a826eec10593a4527a5441b9e2baa7c35744"
+    },
+    {
+      "path": "src/lib/english-coach/writing-coach.ts",
+      "bytes": 8295,
+      "sha256": "dfadef9f04a1d6d5fe9c6679e790de5ca6ce00230be751c2da343e604d571688"
+    },
+    {
+      "path": "src/lib/english-store.ts",
+      "bytes": 12733,
+      "sha256": "1bc1b38bce274b87bcf174ed2960fafe81ae8a664bd04cdb5a0c17cb24dca0bb"
+    },
+    {
+      "path": "src/lib/english.test.ts",
+      "bytes": 2953,
+      "sha256": "6b5ae146dc1f19c5d60f318c44ae25b60ceaf119b712bdba6adb716e839e47e7"
+    },
+    {
+      "path": "src/lib/english.ts",
+      "bytes": 4986,
+      "sha256": "b1e82e9a718a9d0d08530aa46b1fac04ea38be953efcc29bd60686f289e6ea93"
+    },
+    {
+      "path": "src/lib/events.ts",
+      "bytes": 1441,
+      "sha256": "589d9dfa8bbeafe890c3eca005bac9cd79dd51d5ca7038b2a408949a08a6d87d"
+    },
+    {
+      "path": "src/lib/evidence.test.ts",
+      "bytes": 7620,
+      "sha256": "83ff4864a2b7d7e40eadf521295f75e8b21fdfa1c1c8118461875318e7220a9c"
+    },
+    {
+      "path": "src/lib/evidence.ts",
+      "bytes": 14644,
+      "sha256": "d4e95ce8bafadde0374dfcd1ae21764bb662d256006fcbf17771ea44055286d5"
+    },
+    {
+      "path": "src/lib/exam-outline.test.ts",
+      "bytes": 23218,
+      "sha256": "38e18eafdfac7ae66edb216ea7d3d2637827015e501747f0bdc5794d96095cd6"
+    },
+    {
+      "path": "src/lib/exam-outline.ts",
+      "bytes": 22716,
+      "sha256": "c2639b8694959d9ed82c719e7a1c023ce372df139c90aea39964130b176f6e2a"
+    },
+    {
+      "path": "src/lib/exam-plans-store.ts",
+      "bytes": 26043,
+      "sha256": "6bcd6f8f69711518fee29b8b2fbb6a7a87930f8fec4606a2260154f4091e3c50"
+    },
+    {
+      "path": "src/lib/exam-plans.test.ts",
+      "bytes": 2126,
+      "sha256": "3d37765ae61460e1426d4c5293b15aa62742a95a41ecc8c84c84084dcdef675a"
+    },
+    {
+      "path": "src/lib/exam-plans.ts",
+      "bytes": 3752,
+      "sha256": "83937b9864a01654a775e3eee80797d1d925e241b50923301714807959841f3b"
+    },
+    {
+      "path": "src/lib/exam-practice.test.ts",
+      "bytes": 12556,
+      "sha256": "6bf93f11a0e06f90ae7de1b1c15f0e943cfe4afe609c419ec671e4c993326294"
+    },
+    {
+      "path": "src/lib/exam-practice.ts",
+      "bytes": 1778,
+      "sha256": "9f91d71e6185e71a7594b930f4798e175661522fd9afd6263e9c075dfebd3cb4"
+    },
+    {
+      "path": "src/lib/exam-practice/generate.ts",
+      "bytes": 13435,
+      "sha256": "76487aab8d39142adef9648cb164a91daf604eafa1079a65975a8732b21c4274"
+    },
+    {
+      "path": "src/lib/exam-practice/progress.ts",
+      "bytes": 6108,
+      "sha256": "b6b2dcf8d7e6e0f83e6fd510586de9d324170c8af468566a0fc79b13517cfb31"
+    },
+    {
+      "path": "src/lib/exam-practice/scope.ts",
+      "bytes": 2723,
+      "sha256": "843e542125c2d71a044ef42749c7306a140fc3d82eb9640c1f368bc99d9bb72f"
+    },
+    {
+      "path": "src/lib/exam-practice/start.ts",
+      "bytes": 1306,
+      "sha256": "21ae6dd3e174064b07432b70a6f12bcd333975f721f2827c6fe23ce34cfbc8b1"
+    },
+    {
+      "path": "src/lib/exam-scope.ts",
+      "bytes": 1412,
+      "sha256": "55d1fe0416d42073d29ca4f84d19dc6cd67e76c6395709a04b51f1b41f6ecf3e"
+    },
+    {
+      "path": "src/lib/exams-store.ts",
+      "bytes": 58308,
+      "sha256": "9daaee689625b745b947c2680b35eca98523e306db1a62ca34ec7c72dc715775"
+    },
+    {
+      "path": "src/lib/exams.test.ts",
+      "bytes": 19872,
+      "sha256": "f12af38d566d0312ad0ff7d0f6f1a09ccd190df9c3ffe6693f73729b96d6c461"
+    },
+    {
+      "path": "src/lib/exams.ts",
+      "bytes": 2649,
+      "sha256": "b25b4a8bc78a0911970509af12aab89558a0fd2cb16ccc2049f532be20d5fcb5"
+    },
+    {
+      "path": "src/lib/exercises.test.ts",
+      "bytes": 20056,
+      "sha256": "00d3df34e7e0e5840425d559f466974c4d0fd413b7d7e0c357c2396650aab581"
+    },
+    {
+      "path": "src/lib/exercises.ts",
+      "bytes": 1380,
+      "sha256": "7b3b985bb2e88fb12a226fcdcd4dfb4314170476f73e2d3ea1c9f4b264fcb64d"
+    },
+    {
+      "path": "src/lib/exercises/ai.ts",
+      "bytes": 11828,
+      "sha256": "00a0188f589817cd2cea66b7a2ea1ae95b6ee3db6fe3a864d6ad2f2b341a664e"
+    },
+    {
+      "path": "src/lib/exercises/grade.ts",
+      "bytes": 1984,
+      "sha256": "d775f3246e819905e1a83afa8a87d3c2e4fdb2d4fe89af2d56009e218df381a3"
+    },
+    {
+      "path": "src/lib/exercises/store.ts",
+      "bytes": 5975,
+      "sha256": "26402ac89a21dd5292c6f5897ef34ed5b39984e279daf437ac4d0e58c05f44ae"
+    },
+    {
+      "path": "src/lib/exercises/text.ts",
+      "bytes": 1101,
+      "sha256": "811a0b34683dd7766f346f572cfc0d374b1965a75cd3e112d8a1cce891751508"
+    },
+    {
+      "path": "src/lib/exercises/words.ts",
+      "bytes": 5563,
+      "sha256": "7245ee72e5d95f36eb2e6d73c0e0be2ec45097317c2f290878e98207e7a7bb4d"
+    },
+    {
+      "path": "src/lib/flashcards.ts",
+      "bytes": 10081,
+      "sha256": "f4b2f2e337d228300e5d546baa568e076a1f86d7d48c09db20e4c2ffe43db076"
+    },
+    {
+      "path": "src/lib/gateway.test.ts",
+      "bytes": 8121,
+      "sha256": "6218013943dd346380a3644259dcf44e7b6b21c55b406a40007c06d4539baa0f"
+    },
+    {
+      "path": "src/lib/gateway.ts",
+      "bytes": 11986,
+      "sha256": "0e31ad7b9c1191c9e43b42735c261ea385d67064229a71e26bd6b67ba015cc2e"
+    },
+    {
+      "path": "src/lib/import/attach.test.ts",
+      "bytes": 2440,
+      "sha256": "7a6ea7759ace9580a1213a3818bc8c1bcbd25efbf29ec9d76c982ae2ed01b912"
+    },
+    {
+      "path": "src/lib/import/attach.ts",
+      "bytes": 2827,
+      "sha256": "c7ff99e236ab161e4b1b596d4a286674a5d793018e2b1f12c745128ed80f1274"
+    },
+    {
+      "path": "src/lib/import/bookmarklet.ts",
+      "bytes": 3545,
+      "sha256": "8f5cdf2ed15290e27b6cdfef6f366e8685698979728441c055f5c3194bc5fe5d"
+    },
+    {
+      "path": "src/lib/import/errors.ts",
+      "bytes": 253,
+      "sha256": "8ffb072d832d57898c5a0708ef0fb233e4777ffe1d8e8d71b827fc44fa83a726"
+    },
+    {
+      "path": "src/lib/import/fixtures/article.html",
+      "bytes": 1609,
+      "sha256": "7f94a4fb07826ec5887150d382cc41090e10faf892fba86c4301c00e71658db4"
+    },
+    {
+      "path": "src/lib/import/html.ts",
+      "bytes": 8851,
+      "sha256": "5637c5841cf9e262ae78725ca23adc4bbafe22c80ad14f2f1e5eb2b47b387b17"
+    },
+    {
+      "path": "src/lib/import/import.test.ts",
+      "bytes": 22636,
+      "sha256": "2c591145adcfdcdda8fa2985a3836c3a0e84e988949c6155ba09889cf6dfc96f"
+    },
+    {
+      "path": "src/lib/import/index.ts",
+      "bytes": 13166,
+      "sha256": "633d46e9a542c6327bc6ff7395d0d8d85be68cda763d7f66bfc9a2fe5d8e49b1"
+    },
+    {
+      "path": "src/lib/import/limits.ts",
+      "bytes": 248,
+      "sha256": "46780ee9ab7b763cb191fdc9402711c3617cbcf40506b3920afb66e5b39cb113"
+    },
+    {
+      "path": "src/lib/import/pdf-layout.test.ts",
+      "bytes": 11609,
+      "sha256": "dae507f8bb6e3f29e2041a0ca122e55a67f26675c9aeb124e4b352ba379bf8ae"
+    },
+    {
+      "path": "src/lib/import/pdf-layout.ts",
+      "bytes": 19364,
+      "sha256": "4ded343501fec7d1309d8d0ebc2aff6540e6f4ff8cbb990f9331e3126cb69c80"
+    },
+    {
+      "path": "src/lib/import/pdf.ts",
+      "bytes": 5011,
+      "sha256": "18a67ef1db65b6572515493a958e164c2ee8fedb86da543ffcaa5c706c344c7e"
+    },
+    {
+      "path": "src/lib/import/text-file.ts",
+      "bytes": 572,
+      "sha256": "da9c4ac2a5a2441dbd796300a4c72e9063ac2a4b93fe8b456966f9cde433cc7a"
+    },
+    {
+      "path": "src/lib/import/web-import.test.ts",
+      "bytes": 3290,
+      "sha256": "342bc01b4fd5208ca1a29df9c744a17c0c1bfbde214366cd517f4494074c40de"
+    },
+    {
+      "path": "src/lib/index.ts",
+      "bytes": 41946,
+      "sha256": "820319ad8bc4d6344196d6743d212fc422be50c4dd7813107a29a67ba4ce0d35"
+    },
+    {
+      "path": "src/lib/inquiries-store.ts",
+      "bytes": 9125,
+      "sha256": "1fe41e3e6fbf7f09f981d05d9685f3bc80ba2c699f1ab9ae1fb655efc0872504"
+    },
+    {
+      "path": "src/lib/inquiries.test.ts",
+      "bytes": 1314,
+      "sha256": "34d70115d881c174e3196042af286e6b9db715c63f71e932fefd263791542ada"
+    },
+    {
+      "path": "src/lib/inquiries.ts",
+      "bytes": 2119,
+      "sha256": "e0ee97c97bb1d3e87afd5e469058165d62a58be05ba771e69d894b8125f4a7a9"
+    },
+    {
+      "path": "src/lib/inquiry-kind.test.ts",
+      "bytes": 3572,
+      "sha256": "52a52f2437013947fd9bcff6334c267ec61f4dd6523954ae785b813de514e7a5"
+    },
+    {
+      "path": "src/lib/inquiry-kind.ts",
+      "bytes": 2168,
+      "sha256": "2cc184f16c858468e8f5c927a307d1ad52aa6c8c75363611d0c39f3089a17b81"
+    },
+    {
+      "path": "src/lib/insights-store.ts",
+      "bytes": 7330,
+      "sha256": "4dfa5eb6e7fc39a3072f34781e727215a75ffd3c60834062c7a0fd1b627eb6da"
+    },
+    {
+      "path": "src/lib/insights.test.ts",
+      "bytes": 2203,
+      "sha256": "9ec690421fb6815bd649810b1e98cff646270772935e86930f31ce6a75d3881d"
+    },
+    {
+      "path": "src/lib/insights.ts",
+      "bytes": 1132,
+      "sha256": "cd19e47cf3c6cbf662450d82627c82439c70954cb87cb43932ae9adbad5357e0"
+    },
+    {
+      "path": "src/lib/knowledge.test.ts",
+      "bytes": 6206,
+      "sha256": "e53d9824c3617802ab0279f1b3cbede78cbbbe890a051219124f69076f835d0f"
+    },
+    {
+      "path": "src/lib/knowledge.ts",
+      "bytes": 15050,
+      "sha256": "e57e917f05833b94fce65ff1f7382d7248a6738b4cc42bfd786deb4fa8c1893d"
+    },
+    {
+      "path": "src/lib/lesson-media.ts",
+      "bytes": 4494,
+      "sha256": "55ec4086e89866eaf1933ea27cf5257188a0461fe2ed915aaa6d5c68bd499d3b"
+    },
+    {
+      "path": "src/lib/lessons-store.ts",
+      "bytes": 15719,
+      "sha256": "d3d9a50474897cefdb39a8bb9f94f91711d7506c0a476aa6a281342af29dad0c"
+    },
+    {
+      "path": "src/lib/lessons.test.ts",
+      "bytes": 5037,
+      "sha256": "ce2861223e177931893c6b158bd9e7edc5204f8019a0fce8ff1ff0db28a83aa0"
+    },
+    {
+      "path": "src/lib/lessons.ts",
+      "bytes": 4334,
+      "sha256": "163cb936cfca1f5afd30bfa7e626223c14d9f4c7ab5cbe1da49627cec914bff8"
+    },
+    {
+      "path": "src/lib/local-ai.ts",
+      "bytes": 5723,
+      "sha256": "e6fb105e702beb182b3ea73fe2f1b716ade62bb60c64253019d3f874a29182d8"
+    },
+    {
+      "path": "src/lib/local/audio.ts",
+      "bytes": 4765,
+      "sha256": "02b46ad4371bdb185f3e1fe428529da02ad0a85af289e2b38688e12cc2172976"
+    },
+    {
+      "path": "src/lib/local/browser-pack.test.ts",
+      "bytes": 1871,
+      "sha256": "7317b94cb8610a161d9e2d19ec960b651d932f27b3c6dc9c986f75fa6270b171"
+    },
+    {
+      "path": "src/lib/local/course-terms.ts",
+      "bytes": 1876,
+      "sha256": "f950c5c46420b3ad73f272f503defba344fd9c9cbfb5efc4a2ff45e83dc52d1b"
+    },
+    {
+      "path": "src/lib/local/documents.ts",
+      "bytes": 2392,
+      "sha256": "249af770df29687002502d055d6d98ebc27c4a8df32e9abc5dd630c5aa9aa2fa"
+    },
+    {
+      "path": "src/lib/local/inference.worker.test.ts",
+      "bytes": 1749,
+      "sha256": "bd1a38a549333782cf19fa8704cb8924ebbd319b00f48ae0b6a5c5286ccfb908"
+    },
+    {
+      "path": "src/lib/local/inference.worker.ts",
+      "bytes": 4502,
+      "sha256": "90257e417c5417d252eb92175265393c0888ba870ccda3c2a414754195d9ebd9"
+    },
+    {
+      "path": "src/lib/local/offline.fixture.ts",
+      "bytes": 1094,
+      "sha256": "4285a29746463789bd8743f5ad5e35295712311ef802109902f756967d0ca87d"
+    },
+    {
+      "path": "src/lib/local/packs.test.ts",
+      "bytes": 2279,
+      "sha256": "22542b344098c824d3d3237cad9b2f98abca8918d9931589baa315ec6bee07c6"
+    },
+    {
+      "path": "src/lib/local/packs.ts",
+      "bytes": 8439,
+      "sha256": "76b005f0790cdfa73d4120f7ec7fbf127a50bf6657379efc8fd153bdb5dd3baa"
+    },
+    {
+      "path": "src/lib/local/pronunciation-pack.test.ts",
+      "bytes": 3818,
+      "sha256": "c2dd58945822d9145bfa5c4f3b16ee3c1563d45118e5e193f339b42fb33ec4a5"
+    },
+    {
+      "path": "src/lib/local/pronunciation.worker.ts",
+      "bytes": 8273,
+      "sha256": "3805c39896a9be873847cbaa5b607b75f4edfdb54452499a7a5150c640392bc0"
+    },
+    {
+      "path": "src/lib/local/runner.ts",
+      "bytes": 3180,
+      "sha256": "497c556763aff445599af15871f23efcb0cb2933973b2f65bb0aecfa54fee91a"
+    },
+    {
+      "path": "src/lib/local/semantic.test.ts",
+      "bytes": 4260,
+      "sha256": "fec9ce6f0046a61853ea2f6e01a26d0a1b221b6fd521f534797ab292289c506a"
+    },
+    {
+      "path": "src/lib/local/semantic.ts",
+      "bytes": 7770,
+      "sha256": "0fcfe3f286619733435c586f901f5f450a7c2b9a3a1b461f387e025b8995489d"
+    },
+    {
+      "path": "src/lib/local/signals.ts",
+      "bytes": 131,
+      "sha256": "3b78042931ea3173e95024bd3145e137d57448fd06a3367ae9146ccb5f5ae4ee"
+    },
+    {
+      "path": "src/lib/local/transcription.test.ts",
+      "bytes": 7662,
+      "sha256": "925ef1a48f7ad395a99cb6f7245f57b40107c47865d9655c37d80419a9bccfda"
+    },
+    {
+      "path": "src/lib/local/transcription.ts",
+      "bytes": 8869,
+      "sha256": "7dd47d5dfb35ab9763887fe37fa4e01a53d015bfff72dae06752f12e68c58dd2"
+    },
+    {
+      "path": "src/lib/local/vectors.ts",
+      "bytes": 1418,
+      "sha256": "f42e0da081acdba285f74118d487699d1262b37521c65dc04ea8dd7049d2b8cf"
+    },
+    {
+      "path": "src/lib/local/whisper-text.ts",
+      "bytes": 3290,
+      "sha256": "400d2c42f1431a8d47ed038627d878fc8090831d2ef9985ab14b3080700c108f"
+    },
+    {
+      "path": "src/lib/local/whisper.test.ts",
+      "bytes": 6652,
+      "sha256": "aab33788fb9f0d98387529c9e3dfdc4c00744d54ee86926917d5f6323adac8c0"
+    },
+    {
+      "path": "src/lib/local/whisper.ts",
+      "bytes": 2035,
+      "sha256": "0b7468015c1ae418d43b7582ee4e57a62498c058cd3de3e7f0758b04f4203234"
+    },
+    {
+      "path": "src/lib/local/zh-pairs.txt",
+      "bytes": 14932,
+      "sha256": "44de3a4e1bcae733e4dfd80c816e07321b696a842e9b811b7d3aa5b30e4646a2"
+    },
+    {
+      "path": "src/lib/location.test.ts",
+      "bytes": 4342,
+      "sha256": "1a12cd96c880ba1ab4b4768f36bf8b9ea7a462cfd0a4d1015581b24cba3679f0"
+    },
+    {
+      "path": "src/lib/location.ts",
+      "bytes": 11083,
+      "sha256": "1d8611a1f1a2462456aed824a31afe113133c661ae86777062a3f499b54254bc"
+    },
+    {
+      "path": "src/lib/markdown.test.ts",
+      "bytes": 16638,
+      "sha256": "5e0bf2d673e0919d317bf16e51734ff280629c76264dbc3f08e9a2e1fbf32ac1"
+    },
+    {
+      "path": "src/lib/markdown.ts",
+      "bytes": 52541,
+      "sha256": "af8bdaa4b60ffe067af416f1dfa4ba468d0f0c44ef4559ab129c38da4174582e"
+    },
+    {
+      "path": "src/lib/material-role.ts",
+      "bytes": 557,
+      "sha256": "7ef4b4e031f2a65aaa79e4be57d256f50e0f7b193a54580c3b39230884025462"
+    },
+    {
+      "path": "src/lib/memory-control.test.ts",
+      "bytes": 3404,
+      "sha256": "9afe704e7852505597b2ad758bed36428bc01aa04a808747f57ffd197d74f740"
+    },
+    {
+      "path": "src/lib/memory-store.ts",
+      "bytes": 24100,
+      "sha256": "1c5aa8146b92144b295d0fe1add51b3bde2483891b1b4b06600a14704b049ecd"
+    },
+    {
+      "path": "src/lib/memory.test.ts",
+      "bytes": 8988,
+      "sha256": "a045b5e46adbd69bb21bbfde3c4848c0d83635ed9f5835222965cbaffb27d094"
+    },
+    {
+      "path": "src/lib/memory.ts",
+      "bytes": 3999,
+      "sha256": "2b50701722dd26c33ef1bed73009e98bd42de9e33960c9ebab433a5389324e4d"
+    },
+    {
+      "path": "src/lib/model-tiers.test.ts",
+      "bytes": 732,
+      "sha256": "aa1162b14d22069e8ada13d95cdf5f839331bdd2b7dab75aadd3f9023fac47f4"
+    },
+    {
+      "path": "src/lib/model-tiers.ts",
+      "bytes": 1577,
+      "sha256": "5be47b528bbb46cdc76cbc39d911d484a4e706a4c330f4baab085075a751f308"
+    },
+    {
+      "path": "src/lib/note-storage.ts",
+      "bytes": 2863,
+      "sha256": "b251da19ddb3b8ec908d21103b7e8cbbfc20c61b3d3cdd274416475af0ab9637"
+    },
+    {
+      "path": "src/lib/notes-store.ts",
+      "bytes": 11842,
+      "sha256": "f0e998efdca1aab6d5c27f827c6ee8baceceef077d27412ec31323d4abb00c6f"
+    },
+    {
+      "path": "src/lib/notes.test.ts",
+      "bytes": 1815,
+      "sha256": "e7c557f27291f984ef43fe7bbc60738f6039b1f7600e0474c02d2a28a7217683"
+    },
+    {
+      "path": "src/lib/notes.ts",
+      "bytes": 3057,
+      "sha256": "3eb55bae32f7d47c39e14f8c2dd8d14ec8710161c28e43933186acc8ddf73347"
+    },
+    {
+      "path": "src/lib/notifications.test.ts",
+      "bytes": 14870,
+      "sha256": "ffc4f133268dbca96c815989dc725cd4aad0c7830eea0a55a14497f2c8511092"
+    },
+    {
+      "path": "src/lib/notifications.ts",
+      "bytes": 13222,
+      "sha256": "aba2cb0cacbe7b4c4b5fda88945fa0f18536fbd02c5f7fa4ebd086a8fd9e573b"
+    },
+    {
+      "path": "src/lib/ooxml.test.ts",
+      "bytes": 28798,
+      "sha256": "9266758ff3c19cbbb1b44e4bb7ff3dfddbe7e26cd634aa3b9189e0f45282a139"
+    },
+    {
+      "path": "src/lib/ooxml.ts",
+      "bytes": 52952,
+      "sha256": "290f54cac02d05c7bf1724d167d602313f68cce4d8a0afe72e4d0393b9bf0c04"
+    },
+    {
+      "path": "src/lib/page-alignment.test.ts",
+      "bytes": 35862,
+      "sha256": "5fff673382e8feddc8b46d63139d2d95e310358bc972629b870f935156549632"
+    },
+    {
+      "path": "src/lib/page-alignment.ts",
+      "bytes": 54168,
+      "sha256": "d6d248303b55cac10a7ceed756208ecca9046e70fdce5525536b26cdb7b3e1fa"
+    },
+    {
+      "path": "src/lib/persistence.test.ts",
+      "bytes": 6729,
+      "sha256": "f7d0a480cfe9da79f77574940a6da1661064e71e104f181b869b4f96a55bb4a3"
+    },
+    {
+      "path": "src/lib/piper.test.ts",
+      "bytes": 4090,
+      "sha256": "58400f02d046b34dcc02b07acde11a95951e203cfb65e122ee80cf4a579befea"
+    },
+    {
+      "path": "src/lib/piper.ts",
+      "bytes": 7411,
+      "sha256": "504605dece48afacb563d520a00724554c25ff21d1abda822030bdbb417549d8"
+    },
+    {
+      "path": "src/lib/planner-store.ts",
+      "bytes": 24438,
+      "sha256": "247973ca7506efa647f63410855e800a6c57e36a507cceb2b512e87863e5c3c2"
+    },
+    {
+      "path": "src/lib/planner.test.ts",
+      "bytes": 8307,
+      "sha256": "261b6b8b3f97fcc688132a7067f42337b3cbfb7532071f80a6327cbec9e4ef10"
+    },
+    {
+      "path": "src/lib/planner.ts",
+      "bytes": 2438,
+      "sha256": "a859810230caafd382b902c7fff6b4b25f5bce8bbbe54e2fc75ea8eea3076ce9"
+    },
+    {
+      "path": "src/lib/practice-materials.ts",
+      "bytes": 52993,
+      "sha256": "b2b931d2b6454a9ed4bc6bc3937f7b36cb96209308c018f1b3129fb62a44c161"
+    },
+    {
+      "path": "src/lib/practice-prompts.test.ts",
+      "bytes": 3874,
+      "sha256": "870309a74de06d25232d3858a6508b0a2414ab297a2a8e178245557bbc17d3aa"
+    },
+    {
+      "path": "src/lib/practice-prompts.ts",
+      "bytes": 4347,
+      "sha256": "b06d0b8082b135ebee363dba3e81305e7bb4d18abc747527551416e3799495da"
+    },
+    {
+      "path": "src/lib/pronunciation.test.ts",
+      "bytes": 10126,
+      "sha256": "7b5803035fe89dbc53ee7653d7ad03572018c62135d8b0c917acca1476454372"
+    },
+    {
+      "path": "src/lib/pronunciation.ts",
+      "bytes": 7924,
+      "sha256": "4918f31c9599de92b6051ffdec1b03c86e4910bd24cfb4a86de47571378c3d91"
+    },
+    {
+      "path": "src/lib/pronunciation/pronunciada-LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "src/lib/pronunciation/pronunciada-NOTICE.txt",
+      "bytes": 5638,
+      "sha256": "fed5b24f2cb0cf394f7021e6461ef03a5c16b5672990cb94b40d163f9ccdcec5"
+    },
+    {
+      "path": "src/lib/pronunciation/pronunciada-lex-LICENSE.txt",
+      "bytes": 3208,
+      "sha256": "7b354bbe02686386593a4f5bfe72e9968ac6c17d987011f9cb767d7221649638"
+    },
+    {
+      "path": "src/lib/pronunciation/pronunciada-lex-SOURCES-eu.txt",
+      "bytes": 1572,
+      "sha256": "cac4ab6de21e5993a0326002ace499d5967853cbfdc5f57b8a5948f22aa58dd7"
+    },
+    {
+      "path": "src/lib/pronunciation/pronunciada-module.mjs",
+      "bytes": 73866,
+      "sha256": "9f395ca7a488830a5ac5a9ba04b361094618dee88c2dd6cee55e78c554f171ae"
+    },
+    {
+      "path": "src/lib/pronunciation/protocol.ts",
+      "bytes": 1297,
+      "sha256": "efba5a0518d43313c6344cda5b975b7f07c687c11ada51c0fa1c07f440e971f0"
+    },
+    {
+      "path": "src/lib/pronunciation/result.ts",
+      "bytes": 3062,
+      "sha256": "e6c25e570c07f9e2a9b2839ff089d2e5e20492ef0fca3fb3a8d687876a2f6d6d"
+    },
+    {
+      "path": "src/lib/pronunciation/t2p.fixture.json",
+      "bytes": 52628,
+      "sha256": "19f01e588f1c9a370eb8588635cd8e4d19ce44c1ca957dc34cc6f25aaa5984e4"
+    },
+    {
+      "path": "src/lib/pronunciation/t2p.test.ts",
+      "bytes": 4447,
+      "sha256": "81f26d237fa5336ddd28f210c5fc4d1903748ff395e62835a9d5616d565d097b"
+    },
+    {
+      "path": "src/lib/pronunciation/t2p.ts",
+      "bytes": 25719,
+      "sha256": "d14d1fc1789be1a2c68dc5964d5a42b82c9cea91a4658d8cc1ee3cb02cd00759"
+    },
+    {
+      "path": "src/lib/pronunciation/zipa-tokens.ts",
+      "bytes": 1134,
+      "sha256": "42d8539edd1b4e37c42bbbb81763d21d4754320ec6330d1a78974bf567507399"
+    },
+    {
+      "path": "src/lib/recall.test.ts",
+      "bytes": 8994,
+      "sha256": "75b2bc65d9b8d5a5c0cda992521b84a3f941ae9941c86ee3dcde3317fc2369b8"
+    },
+    {
+      "path": "src/lib/recall.ts",
+      "bytes": 37287,
+      "sha256": "e9ac3121469f14bb4baf8c8f50eef4d1090be3d734ca8fae140fb896ef8bd40e"
+    },
+    {
+      "path": "src/lib/review.ts",
+      "bytes": 2157,
+      "sha256": "d0eb850885068b8a3619a0fe16b8ea26f50ed352b2a606e20af1dd4e57c9be5e"
+    },
+    {
+      "path": "src/lib/sample-pdf.json",
+      "bytes": 3250,
+      "sha256": "330ff17dceb46cb61aa2e44335001f59435b26e570492bd44769b63c7ff70881"
+    },
+    {
+      "path": "src/lib/sample-pdf.test.ts",
+      "bytes": 2434,
+      "sha256": "d7d020e28df5e8aea8657f1b1c54e8a8a4d65f05896157f21de0bd3d998a60e3"
+    },
+    {
+      "path": "src/lib/sample.ts",
+      "bytes": 3342,
+      "sha256": "6da1a2956eac607dc5951a83359c243edd160f3f7b4a4aa350846ec10ad65988"
+    },
+    {
+      "path": "src/lib/search.test.ts",
+      "bytes": 20493,
+      "sha256": "a6a1b63e1443175d8b0d55552cfcf85448f640f0594c7690cf0face586e0285b"
+    },
+    {
+      "path": "src/lib/search.ts",
+      "bytes": 25135,
+      "sha256": "da21b495502cde19ea6a3b99bb93115a43170cf042b008652d15e40dccc97168"
+    },
+    {
+      "path": "src/lib/skill-evidence.ts",
+      "bytes": 3481,
+      "sha256": "efe0cc676ad3b421e2ebbe8f668c52590f2d36bc814e493b1b068ca8d19b4c63"
+    },
+    {
+      "path": "src/lib/spaces.test.ts",
+      "bytes": 6700,
+      "sha256": "218575a9b4b7fb111a8882b6bbd124fca4c1575e1dd2e96832e201dec6ca67d4"
+    },
+    {
+      "path": "src/lib/spaces.ts",
+      "bytes": 11673,
+      "sha256": "2e96fa44594ae88a7159ac778520be1a1795eecc62abe5fc0a3ebe4e32203244"
+    },
+    {
+      "path": "src/lib/stats.test.ts",
+      "bytes": 11215,
+      "sha256": "1c529767957fc2d84897525b637763bc56054c60bd8333f6e1756dbdd1e0cfd4"
+    },
+    {
+      "path": "src/lib/stats.ts",
+      "bytes": 7544,
+      "sha256": "5a5842fc5071253802c5eb779aef082acd6d7c58006b32ae562c03f1191a7acd"
+    },
+    {
+      "path": "src/lib/storage/api.ts",
+      "bytes": 1538,
+      "sha256": "a5d24fcdd5b245d32cd7622899204003b08a158836c3c4a3845b23349726213a"
+    },
+    {
+      "path": "src/lib/storage/binary.ts",
+      "bytes": 2592,
+      "sha256": "5d52490212d6eb52ec2250f49516b06f791fe393a3c3ddec2e957a5f7c0696d3"
+    },
+    {
+      "path": "src/lib/storage/outbox.ts",
+      "bytes": 2123,
+      "sha256": "65a3682e96b824e67965fa146c2e78ee3ed32b49086256ac0ca9de3a23ddb91d"
+    },
+    {
+      "path": "src/lib/storage/replicate.ts",
+      "bytes": 13023,
+      "sha256": "65940e981b8db05ec3b1de3bd33d139a9d51082c9adbd57762511d7e67fdb8c6"
+    },
+    {
+      "path": "src/lib/study-agent.test.ts",
+      "bytes": 6369,
+      "sha256": "7987b527cf610a131214501b1734edb8642f27d88a6c2fba6bcc58bb3f57242d"
+    },
+    {
+      "path": "src/lib/study-agent.ts",
+      "bytes": 5044,
+      "sha256": "57296a278eb828bcb89dcaebfd3eb9e4efb267b6f82fa3ca1a1641a51c45139d"
+    },
+    {
+      "path": "src/lib/study-ai.ts",
+      "bytes": 5996,
+      "sha256": "8f6adc5158921c11eef98cf3dd12a4bdadb8662fda3b554f2d24a757fb351e42"
+    },
+    {
+      "path": "src/lib/study-browser/browser.test.ts",
+      "bytes": 10593,
+      "sha256": "b8dbf968f02d73ca3460582d9559d202a131638d438e2161acba1ea7a3e27c7f"
+    },
+    {
+      "path": "src/lib/study-browser/index.ts",
+      "bytes": 27,
+      "sha256": "a27a472a165cac28e4424d94c44aa023c52de5230f7db5159177f79383e13bc1"
+    },
+    {
+      "path": "src/lib/study-browser/save.ts",
+      "bytes": 2525,
+      "sha256": "5d3336a71ffc3d3113e9c7c95fe60c8fae3c50119cde596b7b4b0f68c0fe5f1a"
+    },
+    {
+      "path": "src/lib/study-browser/session.ts",
+      "bytes": 9851,
+      "sha256": "77a7684cf363c894555df2103930a81804094be1851dd17b77d84f59dcf48fe1"
+    },
+    {
+      "path": "src/lib/study-fixture.ts",
+      "bytes": 1284,
+      "sha256": "28606d4edc6c7484a575529667e569eaf489a6ec101cc2239f0aa12a2bd4486b"
+    },
+    {
+      "path": "src/lib/study-storage.test.ts",
+      "bytes": 4804,
+      "sha256": "fa49fd53a66eca4404d78ad6152d4036a631048060c0178325519d03afc32806"
+    },
+    {
+      "path": "src/lib/study-trash.ts",
+      "bytes": 5174,
+      "sha256": "b5bd18417de77d33f8a6b0779379046ffd7dadef4906bd9bc5e63c5e6862800b"
+    },
+    {
+      "path": "src/lib/study-utils.ts",
+      "bytes": 1186,
+      "sha256": "c01f6e5a06f60c632023099f280c9212b396427f41d28d4230b0a6b4c01ecb86"
+    },
+    {
+      "path": "src/lib/sync-types.ts",
+      "bytes": 1105,
+      "sha256": "5740e71d7a5d971aa7d5870e714fa399980ffef50fbc61a21001a5d944752880"
+    },
+    {
+      "path": "src/lib/sync.ts",
+      "bytes": 10148,
+      "sha256": "5eb7850a4e4ac941dce0351484b2628eb2141e2a8708047fe85edd111a7d79f5"
+    },
+    {
+      "path": "src/lib/text-garble.test.ts",
+      "bytes": 2714,
+      "sha256": "d9686c71a524bb21e57d96982ff6e17356212f4497b6056d649857a6ad02925a"
+    },
+    {
+      "path": "src/lib/text-garble.ts",
+      "bytes": 15140,
+      "sha256": "9668908b127689efc7b66c5b78fd2415188c5afb448ed9c8a3f72c450466af10"
+    },
+    {
+      "path": "src/lib/text.test.ts",
+      "bytes": 2694,
+      "sha256": "ad215cebcc953dd448c8eed5b63906c27583f830076dff53c3a3f50703150b11"
+    },
+    {
+      "path": "src/lib/text.ts",
+      "bytes": 3385,
+      "sha256": "4588c7d3b57e113a64bd725b2e851181c9ae86a40a107eeddc0258d3f4740595"
+    },
+    {
+      "path": "src/lib/timeline.test.ts",
+      "bytes": 2046,
+      "sha256": "a2060a77995c14050d29e906d456223c9cf8f0ea18fc9259e5562bd091c89ffb"
+    },
+    {
+      "path": "src/lib/timeline.ts",
+      "bytes": 3330,
+      "sha256": "1eb66728c6e2265a1134fcc2565652ea36b8f767306b1de98df625a14f53b0cd"
+    },
+    {
+      "path": "src/lib/today-first-run.test.ts",
+      "bytes": 4565,
+      "sha256": "d59398611fba7be5afd0883f9519e3ea9d889e3677e486e8e9fbefe576dd0251"
+    },
+    {
+      "path": "src/lib/today-store.ts",
+      "bytes": 2181,
+      "sha256": "25f1b92b67a088a4e6211c3e14a8c4380acbcd74258e47748d9738b1303842b1"
+    },
+    {
+      "path": "src/lib/today.test.ts",
+      "bytes": 2101,
+      "sha256": "0e6ee62b7ce7e1688b466fba04e1116c3554f228ffcfad5d5f38f32ef24c6462"
+    },
+    {
+      "path": "src/lib/today.ts",
+      "bytes": 189,
+      "sha256": "b0a7f5e58eab2b5238b9105b19a88f8801c6d72ba593f771790c2788a78faae0"
+    },
+    {
+      "path": "src/lib/transcript-proofread.test.ts",
+      "bytes": 11373,
+      "sha256": "6a1ff14bf465520562680cdd0cc95e4bd0b63ea8b93870ce1b412928cab94039"
+    },
+    {
+      "path": "src/lib/transcript-proofread.ts",
+      "bytes": 9822,
+      "sha256": "7d7f06748da1357d8e223fcc9124d818e3eabb12b7f567398860e2b202a921a6"
+    },
+    {
+      "path": "src/lib/translate.test.ts",
+      "bytes": 19444,
+      "sha256": "8a380c015adfb6e4b2cd092c86cb2880570ea4c192a912a8966e026d1017a9e7"
+    },
+    {
+      "path": "src/lib/translate.ts",
+      "bytes": 9973,
+      "sha256": "29df4aaa60bd0043856026488ea6ee2fd3c7a718d44ecf2e5bcb354a3a266ca6"
+    },
+    {
+      "path": "src/lib/translation-cache.test.ts",
+      "bytes": 16367,
+      "sha256": "77a0a4bacd0461a1e440378152b226df247774960d3f82778c018e6fd490fa69"
+    },
+    {
+      "path": "src/lib/translation-paragraphs.ts",
+      "bytes": 5048,
+      "sha256": "29da1e5c3e4490c3c08e91e0be05420bdcd81d2f29226d8c40d2178b35361374"
+    },
+    {
+      "path": "src/lib/trash-store.ts",
+      "bytes": 17383,
+      "sha256": "487aeeaa443f845fda3c11bb0596b171de77f93071f97edeb94b2023e9da0cd9"
+    },
+    {
+      "path": "src/lib/trash.test.ts",
+      "bytes": 7743,
+      "sha256": "b22f702f13cf997838e12de3794a8b80de0e8b5ff1b93c649dcf98fdb9d092fc"
+    },
+    {
+      "path": "src/lib/trash.ts",
+      "bytes": 1117,
+      "sha256": "750d32d698b652a6e97efe5b96ea406291ddf6dc241cbf55deb9b2870c948ca1"
+    },
+    {
+      "path": "src/lib/tts.test.ts",
+      "bytes": 8659,
+      "sha256": "03aae83456783ad31676cd8033462aac7aab49990ea4e28784048636d5485e03"
+    },
+    {
+      "path": "src/lib/tts.ts",
+      "bytes": 20425,
+      "sha256": "6c35734aaef79dc15dcd886a4614f3d5f70427e223b0c9b5660aea9a99380f55"
+    },
+    {
+      "path": "src/lib/types.ts",
+      "bytes": 81236,
+      "sha256": "76b36284c645ca1cf20004a64041c055733fc30b2a0f82862b6091ba7ee997ae"
+    },
+    {
+      "path": "src/lib/vocab-books.test.ts",
+      "bytes": 13799,
+      "sha256": "0f3fd45399256ea31d67b1b207851878ba53e27ed75a233932570cf5240bf92c"
+    },
+    {
+      "path": "src/lib/vocab-books.ts",
+      "bytes": 16581,
+      "sha256": "f835fb3bb62d937aaf82d433264846b6116b3e428a9665ff30ef5cf1ce680191"
+    },
+    {
+      "path": "src/lib/vocab-plan.test.ts",
+      "bytes": 2544,
+      "sha256": "0b2e07523782e18891722aae26fa61c31ef3053ae5a75829121c5f3d26f53693"
+    },
+    {
+      "path": "src/lib/vocab-store.ts",
+      "bytes": 6022,
+      "sha256": "5b57f9df317c892600a06b028e6a4aec4c80150b36646ed3325da2e3361e675c"
+    },
+    {
+      "path": "src/lib/vocab.ts",
+      "bytes": 4489,
+      "sha256": "0a1e0a2138df62a773c3b2365fab65aeadf08f755051a2d967ea55ef692a6846"
+    },
+    {
+      "path": "src/lib/wordbooks/SOURCES.md",
+      "bytes": 8551,
+      "sha256": "022a6b663791a1847b6e50965b7a8b276815a05f29394334f66895c1945eecd9"
+    },
+    {
+      "path": "src/lib/wordbooks/catalog.ts",
+      "bytes": 8421,
+      "sha256": "d0aceeb271c2b59cc51b05db6419310e8e37df06eab1b8723787d3f86790bb21"
+    },
+    {
+      "path": "src/lib/wordbooks/data.test.ts",
+      "bytes": 7316,
+      "sha256": "c8c33437af6ef00418569e9609674fc6df2cecd07efda8da34de704872c704f2"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet4-frequency.json",
+      "bytes": 48345,
+      "sha256": "4300bdadf0361424a3b5ec1b09b481938ae23580604d406d3e9cf5d53b368dbb"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet4-syllabus-1.json",
+      "bytes": 186592,
+      "sha256": "627384764b4092afa15f6b563f89a16e2f0a24f8f9ba76cad210a9ff7bc2bd82"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet4-syllabus-2.json",
+      "bytes": 115398,
+      "sha256": "3ffc33c75d1ac333a54afa8a46afc026075199bb771b6b247fd66f6967daf662"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet6-frequency.json",
+      "bytes": 99401,
+      "sha256": "b5b332bc44c04a0bcf201276dad2d9b7ec4b0f2f39ac3eebe1f102e6fe6cecb7"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet6-full-1.json",
+      "bytes": 186439,
+      "sha256": "46e6bbeab10bc71b9968191f58e10a45335db3470e22da163c6e686b7202e38c"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet6-full-2.json",
+      "bytes": 180833,
+      "sha256": "a18e5e102635d199e3529c9ef5f833f84ef0d0c3cafcd47b9d2e1abf3d81c4e9"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet6-full-3.json",
+      "bytes": 23330,
+      "sha256": "23f7cdc0987c09784e316603113bf8655624a6cc952ec5608c2c9518105e4923"
+    },
+    {
+      "path": "src/lib/wordbooks/data/cet6-new.json",
+      "bytes": 87577,
+      "sha256": "ae4f6cb34e4ef73c2c8741b2025f37773bd2542b881b068425b4f2f5ed3e05d5"
+    },
+    {
+      "path": "src/lib/wordbooks/data/ielts-awl.json",
+      "bytes": 45317,
+      "sha256": "7dec07426aec6738aa9ad13502f3d6f8166fa1f7511ab5c79a68fcc235f4c57a"
+    },
+    {
+      "path": "src/lib/wordbooks/data/ielts-core.json",
+      "bytes": 144555,
+      "sha256": "4a652c1b806b1d4021e052a1d3240dd5f86799e0ea39da303e57ed90cfdcd019"
+    },
+    {
+      "path": "src/lib/wordbooks/data/kaoyan-frequency.json",
+      "bytes": 87576,
+      "sha256": "2ea8c4dd5247d09bbb1e623a303e66b6d6ef2cd5bd2deb6ae74aae391f4d6e5c"
+    },
+    {
+      "path": "src/lib/wordbooks/data/kaoyan-syllabus-1.json",
+      "bytes": 187352,
+      "sha256": "0302e615c0095e0836592507481ab849302b5a3353930f2a6a539c3c0ec09601"
+    },
+    {
+      "path": "src/lib/wordbooks/data/kaoyan-syllabus-2.json",
+      "bytes": 167103,
+      "sha256": "b1ead9d4e2a9c90d82cde76dd0a1dddfc086e54408855a3c36213b8632d2b6c3"
+    },
+    {
+      "path": "src/lib/wordbooks/data/toefl-core.json",
+      "bytes": 145305,
+      "sha256": "17f5dc157fdc3dfb9424a7083aec50e917c451eafb06ec577a2871be5b3097e0"
+    },
+    {
+      "path": "src/lib/wordbooks/data/toefl-syllabus-1.json",
+      "bytes": 185522,
+      "sha256": "059616c062eaf64d74f0566c1e56ebf1c439700da9cbe62d8670346f35171296"
+    },
+    {
+      "path": "src/lib/wordbooks/data/toefl-syllabus-2.json",
+      "bytes": 177976,
+      "sha256": "3da5e419181321165ce35196e4de839467bff4ac41935016efa40ea513ed050d"
+    },
+    {
+      "path": "src/lib/wordbooks/data/toefl-syllabus-3.json",
+      "bytes": 131033,
+      "sha256": "c208613e7757a0e1e43726793dd9d1d0b55d6088bb09325ff7b530caa74bcbe3"
+    },
+    {
+      "path": "src/lib/wordbooks/files.ts",
+      "bytes": 1307,
+      "sha256": "bb2f233a522394339d664d1f4b1cf6705f47e4fc1514b1b8cfba4ec045bd732e"
+    },
+    {
+      "path": "src/lib/wordbooks/index.ts",
+      "bytes": 1666,
+      "sha256": "2893c3d963615c6b5459a34fdea6ff99fb279d97408d52f5f23b87730251e2af"
+    },
+    {
+      "path": "src/lib/wordbooks/types.ts",
+      "bytes": 1022,
+      "sha256": "02706dddef55ddd88ea557928cfa356a4626444bd2ec395e13a2e8aadd244e3a"
+    },
+    {
+      "path": "src/lib/wordbooks/word-index.json",
+      "bytes": 291408,
+      "sha256": "920ec4ceece25a77b8b02fa20f400bdeaf475509089f3807f2df5feceb3ba4d0"
+    },
+    {
+      "path": "src/lib/words-timeline.test.ts",
+      "bytes": 775,
+      "sha256": "cc4acae3329df0a5776a48d185a83b3a6c8a552e009146ac0fae0c326b21dea4"
+    },
+    {
+      "path": "src/lib/words.ts",
+      "bytes": 5313,
+      "sha256": "414295344a633be8e2171a5f18f291b7741bd57ae3ce67c9ddcbf58a07ec9a8b"
+    },
+    {
+      "path": "src/main.ts",
+      "bytes": 1506,
+      "sha256": "3e051060fb5bb0da2511ead7b3e7231d2b89579aa9a0f5a3780c92ad55813056"
+    },
+    {
+      "path": "src/styles/app.css",
+      "bytes": 19115,
+      "sha256": "4f455cbbb68c822667ca698dd61de2ace91f751ba72bfb047941d202785cb327"
+    },
+    {
+      "path": "src/styles/glass.css",
+      "bytes": 2663,
+      "sha256": "576cf7d1ea8a9d2ed0f07b3a7ba9d1287cfc59a80253b0740a799f19b67d3c61"
+    },
+    {
+      "path": "src/styles/material.css",
+      "bytes": 6122,
+      "sha256": "ce54f4c12b81369302b7395bac905545422a851daf5186e5d3231c1096be9012"
+    },
+    {
+      "path": "src/styles/tokens.css",
+      "bytes": 14086,
+      "sha256": "0709fcfcdd423a48b2eaa7b157286c7d06cd5c41996a0998c68681de4f787d2e"
+    },
+    {
+      "path": "src/test-setup.ts",
+      "bytes": 1088,
+      "sha256": "8ccfc93236696beef7a7a9e1cde16b18d009d3b6a9da1dcc0a0ae42ebcc315d5"
+    },
+    {
+      "path": "src/views/AnalyticsView.svelte",
+      "bytes": 50488,
+      "sha256": "aca9c3d11e429cd4d164e6e7f69c8d268f3eb050778d7ee6047fd8ff6ba394db"
+    },
+    {
+      "path": "src/views/ConvertView.svelte",
+      "bytes": 32389,
+      "sha256": "ca9e0f8c246a5503a37664f91865b36f2ade8cdd92c337d8496c8941048f43bd"
+    },
+    {
+      "path": "src/views/EnglishView.svelte",
+      "bytes": 106469,
+      "sha256": "f4119483d3a4a2ba6fae13f1e9760fd7a08cf07d68b3116fe6644b364477a913"
+    },
+    {
+      "path": "src/views/EnglishView.test.ts",
+      "bytes": 77115,
+      "sha256": "57033697f5503304f1869f94a91b48e6a5c5948ef53d34d718e87150ff66f83a"
+    },
+    {
+      "path": "src/views/ExamPrepView.newuser.test.ts",
+      "bytes": 13984,
+      "sha256": "c06b725ae8e59378b49342411541c91e10f881e9589df56253cc0ee390eff341"
+    },
+    {
+      "path": "src/views/ExamPrepView.svelte",
+      "bytes": 58197,
+      "sha256": "0cfba92b927a1ff16b8faa9c2f411bd5f3e9acbadcf1c19fecd668f3e638086f"
+    },
+    {
+      "path": "src/views/ExamPrepView.test.ts",
+      "bytes": 28962,
+      "sha256": "65d957c732925d83d942478212b558ea1baae6d016f9c088434b00462411ef51"
+    },
+    {
+      "path": "src/views/FlashcardReviewView.svelte",
+      "bytes": 19765,
+      "sha256": "c02d932126450b6a621e77c825f19e268335a4cb377e279fe8921995f8151e84"
+    },
+    {
+      "path": "src/views/FlashcardReviewView.test.ts",
+      "bytes": 6821,
+      "sha256": "637b6d63a6ace40c100b2b030f0e8bb0edb107c24cdf7f30af77f98bdfea382f"
+    },
+    {
+      "path": "src/views/FootprintsView.svelte",
+      "bytes": 3590,
+      "sha256": "b08360e5c4061b8f0149c81075cd0dd9cf09ecae68c3a15aeb64daba62d8c54c"
+    },
+    {
+      "path": "src/views/GlassLabView.svelte",
+      "bytes": 11860,
+      "sha256": "97ec5cebc68315497a694820e95d6d8c53cd7e62e93a1a4fb2ec13e973ef877a"
+    },
+    {
+      "path": "src/views/ImportView.svelte",
+      "bytes": 3555,
+      "sha256": "352e468f880bb9ca5a85b71b31e84c09782c9ea98169acc3d932d285f592bba7"
+    },
+    {
+      "path": "src/views/LessonView.svelte",
+      "bytes": 57680,
+      "sha256": "f1b9285bb69d949637a9f2a44cc93ec921e4f32e5956f91f77211f2b31cb4ef2"
+    },
+    {
+      "path": "src/views/LessonView.test.ts",
+      "bytes": 6585,
+      "sha256": "d72ddea9b40fba21774f9d3624bd0f57393bdc078c5b3bde4af23c0b0d0ed625"
+    },
+    {
+      "path": "src/views/LibraryView.svelte",
+      "bytes": 74013,
+      "sha256": "d561b9297eb59c2f58f294fa663b754c5f62abad9b27c1ad7248db6a6e8a115d"
+    },
+    {
+      "path": "src/views/LibraryView.test.ts",
+      "bytes": 3916,
+      "sha256": "994f8220bb4b6b9c37d580c4f4e16e4fb0964047e7ed1a9a6bc3b1c62e0553a5"
+    },
+    {
+      "path": "src/views/NotificationsView.svelte",
+      "bytes": 23262,
+      "sha256": "cf71bfd588a35e838456afa2dd2db56bcbf5b96ff94e8b66a0a217c396c98682"
+    },
+    {
+      "path": "src/views/NotificationsView.test.ts",
+      "bytes": 4755,
+      "sha256": "b36a13fef8d7b170556474d36e83f4423e0dcf497116db7d65b627d41619b397"
+    },
+    {
+      "path": "src/views/PrivacyView.svelte",
+      "bytes": 4991,
+      "sha256": "46d793dc14b0d1e693846bda41e3389e971066e2b177f2a64a37c0f1d0edd0a3"
+    },
+    {
+      "path": "src/views/ReaderView.svelte",
+      "bytes": 252768,
+      "sha256": "f5b066d20666ceea7a3eb875278c3548dacb8b716deaa86f70aa1a0d01047c53"
+    },
+    {
+      "path": "src/views/ReaderView.test.ts",
+      "bytes": 5814,
+      "sha256": "c9e61953d4c15396211c7d6107ce7421f1985b765cad96204f616856ef422c16"
+    },
+    {
+      "path": "src/views/ReaderView.ttsPrompt.test.ts",
+      "bytes": 4572,
+      "sha256": "be531772c49ed7d26883a12e1a24d4737702bbdf32a41b5e28cbe92314c591c8"
+    },
+    {
+      "path": "src/views/ReviewView.svelte",
+      "bytes": 21767,
+      "sha256": "0fb7416a942140b3ca35dd86c4efa0cad3808451f8065397803ef00542703e74"
+    },
+    {
+      "path": "src/views/SearchView.svelte",
+      "bytes": 38553,
+      "sha256": "7373109b81719c280568b26e7bc4e503454f8eeb06cb20a407a68f11fbc4fab5"
+    },
+    {
+      "path": "src/views/SearchView.test.ts",
+      "bytes": 7764,
+      "sha256": "ffe18caed56f905cb45c9024cc08e3529cfdf5c7f21f4c4ae3b9aa791b302ba9"
+    },
+    {
+      "path": "src/views/SettingsView.svelte",
+      "bytes": 97794,
+      "sha256": "f43bcf74bc8e48022f328d32be8b8acd53d5dd27d1364e2cf406c4be94531c98"
+    },
+    {
+      "path": "src/views/SitesView.svelte",
+      "bytes": 12230,
+      "sha256": "8793060dd7674e5947622e817725b91d7fdfaba60f28ebd3ea9cfebcb67b0eb9"
+    },
+    {
+      "path": "src/views/SpaceDetailView.svelte",
+      "bytes": 25880,
+      "sha256": "934889ae85cff44e463483702fb648089982056acbd7869f6cc70c521689ec71"
+    },
+    {
+      "path": "src/views/SpaceDetailView.test.ts",
+      "bytes": 13480,
+      "sha256": "bec0a04cd24bd194be0788ffa90cc3dbde47e0855b2b40b7495522708cd77248"
+    },
+    {
+      "path": "src/views/SpacesView.svelte",
+      "bytes": 34153,
+      "sha256": "4d05606b209268c75c7f44de941090cc1939442ec118de4c503cbf2e15a90de2"
+    },
+    {
+      "path": "src/views/TimelineView.svelte",
+      "bytes": 38095,
+      "sha256": "18861671195b37dcfc9f2ef9d06447d54fc2d1e967eb98d82f390eebac95f641"
+    },
+    {
+      "path": "src/views/TimelineView.test.ts",
+      "bytes": 4915,
+      "sha256": "e5f15ab4a0eb914c88853f6052147c270b0c497338f1acd01159a59e5d74f762"
+    },
+    {
+      "path": "src/views/TodayView.svelte",
+      "bytes": 21152,
+      "sha256": "579f9c910cafc60404ec3dbeb2cb83827d4e39ad89bff3559d9c168bb05457ce"
+    },
+    {
+      "path": "src/views/VocabView.svelte",
+      "bytes": 56822,
+      "sha256": "7e2c4c3ee03e2c94ad6dea34f5da9298d7c669008a724646383226c6d9b07d70"
+    },
+    {
+      "path": "src/views/VocabView.test.ts",
+      "bytes": 26017,
+      "sha256": "df6300d60e84867ae123182126c2ebc3cb2a2833566217cbc019b31f723e34c5"
+    },
+    {
+      "path": "src/views/VocabViewRouteHarness.svelte",
+      "bytes": 889,
+      "sha256": "7fdd907d62cc3ed2913bc8bdf2aa1fbe60681ac69e819eba87a9a8cdeb510b0d"
+    },
+    {
+      "path": "src/views/WordsView.svelte",
+      "bytes": 28370,
+      "sha256": "b14251d9d26c9c352819ed3b6ca78fc3330bb5bc775be75f70c4c92e7a92139c"
+    },
+    {
+      "path": "src/views/WordsView.test.ts",
+      "bytes": 10043,
+      "sha256": "d8a29364f319ab304276b88d239cdba3e5e3ad193519fd4ebac0ea35535aaade"
+    },
+    {
+      "path": "svelte.config.js",
+      "bytes": 115,
+      "sha256": "f9c30f3d032e24854276226efdf09f80e43a8f6dd190a27b0c6133c76b2826bb"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 506,
+      "sha256": "87045a90a2d2886e10f7ffb55808adfc69803f8b300a01b01b5ee862a2365cdc"
+    },
+    {
+      "path": "vite.config.ts",
+      "bytes": 12202,
+      "sha256": "4e716ed73a50261a60c337c8a9b5946a896d02cd454fb8ae66994fd57017593b"
+    }
+  ]
+}
