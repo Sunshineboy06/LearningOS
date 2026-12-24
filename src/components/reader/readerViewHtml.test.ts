@@ -29,7 +29,7 @@ vi.mock('../../lib', async (importOriginal) => {
   return { ...actual, ...mocks };
 });
 
-import { importMarkdown, importReadableHtml } from '../../lib';
+import { importMarkdown, importReadableHtml, updateArticleMeta } from '../../lib';
 import ReaderView from '../../views/ReaderView.svelte';
 import HtmlReader from './HtmlReader.svelte';
 
@@ -243,6 +243,39 @@ describe('ReaderView HTML article integration', () => {
     expect(quote).toContain('引用原文');
     expect(quote).not.toContain('计算');
     expect(quote).toContain('x+y');
+  });
+
+  it('infers the slide page for a PPT-style markdown selection', async () => {
+    const article = await importMarkdown(
+      '## 第一页\n\n第一页内容。\n\n---\n\n## 第二页\n\n求 $\\int_L (x+y)^2 ds$ 的曲线积分。',
+      'PPT 选区',
+      {}
+    );
+    await updateArticleMeta(article.id, { pageCount: 2 });
+    app = mount(ReaderView, {
+      target: document.body,
+      props: { articleId: article.id, onBack: vi.fn(), onGoSettings: vi.fn() }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelectorAll('.markdown-body .md-hr').length).toBe(1), {
+      timeout: 8000
+    });
+    document.querySelector<HTMLButtonElement>('[data-tour="reader-chat"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull(), {
+      timeout: 8000
+    });
+    const slides = Array.from(document.querySelectorAll<HTMLElement>('.markdown-body .md-p'));
+    const secondSlide = slides.find((el) => el.textContent?.includes('曲线积分'))!;
+    const range = document.createRange();
+    range.selectNodeContents(secondSlide);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
+      timeout: 4000
+    });
+    expect(document.querySelector('.material-quote')?.textContent).toContain('引用原文 · 第 2 页');
   });
 
   it('keeps block indices after toggling the HTML source view', async () => {

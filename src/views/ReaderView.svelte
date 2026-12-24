@@ -3416,7 +3416,19 @@
 
     const known = [idxA, idxB].filter((n) => n >= 0);
     selectionBlockIndex = known.length > 0 ? Math.min(...known) : null;
-    selectionPage = viewMode === 'pdf' || viewMode === 'aligned' ? currentPage : null;
+    let page: number | null = viewMode === 'pdf' || viewMode === 'aligned' ? currentPage : null;
+    if (page === null && articleEl && pageCount > 1 && (viewMode === 'markdown' || viewMode === 'html') && startEl) {
+      const hrs = Array.from(articleEl.querySelectorAll('hr'));
+      if (hrs.length > 0) {
+        let before = 0;
+        for (const hr of hrs) {
+          if (hr === startEl || hr.contains(startEl)) continue;
+          if ((hr.compareDocumentPosition(startEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) before++;
+        }
+        page = Math.min(Math.max(1, before + 1), pageCount);
+      }
+    }
+    selectionPage = page;
     return {
       text,
       context,

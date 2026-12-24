@@ -211,3 +211,20 @@
 - 相关测试：6 文件 / 91 项通过。
 - `npm test`：272/273 文件、2363/2364 项通过；唯一失败为无关的 `today-first-run.test.ts` / `TodayView` 在满载并发下 1 秒等待偶发超时，单独运行通过，本机全量重跑多次该偶发超时在其他用例上出现，未涉及本次改动范围。
 - `npm run build`：通过（仅既有 chunk 体积提示）。
+
+## PPT（PPTX 重排版）选区与页码补充（2026-12-24）
+
+用户说明反馈场景为 PPT 阅读。PPTX 导入后由 `ooxml.parsePptx` 生成按页 Markdown（`---` 分隔各页），在阅读器中以“重排版”视图展示，因此选区引用、公式/MathML 清理与 Ice 选区直接回答均覆盖该场景。
+
+### 补充改动
+
+- `src/views/ReaderView.svelte`：在 Markdown/HTML 视图（`pageCount > 1`）中，根据选区起点之前 `<hr>`（PPT 各页的 `---` 分隔）的数量推断幻灯片页码：`page = Math.min(Math.max(1, before + 1), pageCount)`。选中的文字发送时引用条显示「引用原文 · 第 N 页」，并作为 `currentPage` / 页面上下文传给边读边问。
+- `src/components/reader/readerViewHtml.test.ts`：新增 PPT 两页 Markdown 测试，导入后设置 `pageCount = 2`，选中第二页公式题，断言出现 `.material-quote` 并包含「引用原文 · 第 2 页」。
+
+### 验证
+
+- 相关测试：6 个测试文件、92 项通过（含新增 PPT 页码测试与 `readerViewHtml` 原有 7 项）。
+- `npm run check`：0 errors，0 warnings（1744 文件）。
+- 浏览器隔离预览实测：两页 PPT 重排版中选中第二页公式题，引用条显示「引用原文 · 第 2 页」，发送请求系统提示包含选区直接回答指令、工具列表不含重复检索能力，界面直接给出回答。
+- `npm run build`：通过（仅既有 chunk 体积提示）。
+- 说明：全量 `npm test` 未在本次补充后重跑；此前同日全量结果见上节，唯一失败为无关 `TodayView` 并发超时（单跑通过）。
