@@ -159,7 +159,7 @@ describe('saved words and review', () => {
     core = await loadModules();
     const restored = await core.getSavedWord('study');
     expect(restored).toEqual(learning);
-    expect(core.previewIntervals(restored!, learning.srs.due)[3]).toMatch(/^\d+ 天$/);
+    expect(core.previewIntervals(restored!, learning.srs.due)[3]).toMatch(/^\d+ (天|周)$/);
     const graduated = await core.reviewWord('study', 3, learning.srs.due);
     expect(graduated.srs).toMatchObject({ lastReview: learning.srs.due, reps: 2, state: 2 });
     expect(graduated.srs.due).toBeGreaterThan(learning.srs.due + 86_400_000);

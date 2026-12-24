@@ -35,7 +35,7 @@ describe('AboutCard', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('最新更新说明');
     expect(document.querySelectorAll('.about-card .note')).toHaveLength(1);
-    expect(text).toContain('319.1.0');
+    expect(text).toContain('319.1.1');
     expect(text).toContain('Ice 个人管家：更快、更能干、可续接');
     expect(text).toContain('记忆画像与提炼');
     expect(text).toContain('体验整改与设置');

@@ -310,12 +310,85 @@ function tangentDemo() {
     $('.end').setAttribute('transform', 'translate(' + end + ')');
     $('.tangent output').textContent = 'b = ' + b.toFixed(1) + '　ξ = ' + mid.toFixed(2);
   }
-  $('.tangent').hidden = false;
   slider.oninput = update;
   update();
 }
 
+let solidUpdate = () => {};
+function solidDemo() {
+  const slider = $('#azimuth');
+  if (!slider) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const axes = $('.solid-axes');
+  const mesh = $('.solid-mesh');
+  const dots = $('.solid-points');
+  const make = (tag, attrs = {}) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const R = 1.22;
+  const N = 16;
+  const elev = 0.5;
+  const scale = 45;
+  const cx = 152;
+  const cy = 82;
+  const zOf = (x, y) => 0.48 * (x * x + y * y);
+  const project = (x, y, z, yaw) => {
+    const a = yaw * Math.PI / 180;
+    const xr = x * Math.cos(a) - y * Math.sin(a);
+    const yr = x * Math.sin(a) + y * Math.cos(a);
+    return [cx + xr * scale, cy + (yr * Math.sin(elev) - z * Math.cos(elev)) * scale];
+  };
+  const line = (group, points, extra = {}) => {
+    group.append(make('polyline', { points: points.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' '), ...extra }));
+  };
+  solidUpdate = () => {
+    const yaw = slider.valueAsNumber;
+    axes.replaceChildren();
+    mesh.replaceChildren();
+    dots.replaceChildren();
+    line(axes, [project(-R, 0, 0, yaw), project(R, 0, 0, yaw)], { 'stroke-dasharray': '3 4' });
+    line(axes, [project(0, -R, 0, yaw), project(0, R, 0, yaw)], { 'stroke-dasharray': '3 4' });
+    line(axes, [project(0, 0, 0, yaw), project(0, 0, 1.65, yaw)], { 'stroke-dasharray': '3 4' });
+    for (let i = 0; i <= N; i++) {
+      const t = -R + (2 * R * i) / N;
+      const px = [], py = [];
+      for (let j = 0; j <= N; j++) {
+        const s = -R + (2 * R * j) / N;
+        px.push(project(t, s, zOf(t, s), yaw));
+        py.push(project(s, t, zOf(s, t), yaw));
+      }
+      line(mesh, px, { 'stroke-opacity': i % 4 === 0 ? '0.95' : '0.5', 'stroke-width': i % 4 === 0 ? '1.5' : '1' });
+      line(mesh, py, { 'stroke-opacity': i % 4 === 0 ? '0.95' : '0.5', 'stroke-width': i % 4 === 0 ? '1.5' : '1' });
+    }
+    const apex = project(0, 0, 0, yaw);
+    dots.append(make('circle', { cx: apex[0].toFixed(1), cy: apex[1].toFixed(1), r: '3.2' }));
+    $('.solid output').textContent = '旋转 ' + yaw.toFixed(0) + '°';
+  };
+  slider.oninput = solidUpdate;
+  solidUpdate();
+}
+
+function figureSwitch() {
+  const buttons = all('[data-figure]');
+  const panels = all('[data-figure-panel]');
+  const show = name => {
+    buttons.forEach(button => {
+      const active = button.dataset.figure === name;
+      button.classList.toggle('is-on', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    panels.forEach(panel => { panel.hidden = panel.dataset.figurePanel !== name; });
+    if (name === 'solid') solidUpdate();
+  };
+  buttons.forEach(button => { button.onclick = () => show(button.dataset.figure); });
+  show('tangent');
+}
+
 tangentDemo();
+solidDemo();
+figureSwitch();
 atmosphere();
 showcase();
 examRange();

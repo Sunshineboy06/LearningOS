@@ -1,6 +1,6 @@
 // In-app release notes and contact details. Keep this file in sync with package.json and
 // src-tauri/tauri.conf.json when a new version is released.
-export const APP_VERSION = '319.1.0';
+export const APP_VERSION = '319.1.1';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
 export const OFFICIAL_SITE = 'https://learningos2026.xyz';
@@ -26,10 +26,10 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '319.1.0',
+    version: '319.1.1',
     date: '2026-12-25',
-    title: 'Ice 个人管家全面升级、记忆画像与体验整改',
-    summary: '本次更新大幅扩展 Ice 的个人管家能力（更快响应、更多能力、跨会话续接、后台任务与浏览器操控），新增记忆画像与 AI 整理，支持老版 PPT 导入、图片型 PDF 识别、可交互 3D 图示、学习浏览器与自然语音，并完成全站体验整改。',
+    title: 'Ice 个人管家全面升级、记忆画像、3D 图示与体验整改',
+    summary: '本次更新大幅扩展 Ice 的个人管家能力（更快响应、更多能力、跨会话续接、后台任务与浏览器操控，生成文件可预览并另存到本地），新增记忆画像与 AI 整理，支持老版 PPT 导入、图片型 PDF 识别、可交互 2D 动态与 3D 图示、学习浏览器与自然语音，并完成全站体验整改。',
     sections: [
       {
         title: 'Ice 个人管家：更快、更能干、可续接',
@@ -39,7 +39,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           '长任务更少中断：放宽回合、单轮工具、能力加载与步骤展示上限；重复写入自动跳过、连续重复自动停止，同一失败调用不再无限重试；长回答自动续写。',
           '中断与续做：停止或失败后可在同会话或新会话说「继续 / 接着上次」恢复已读内容与进度；检查点保留 7 天。',
           '支持按时执行的后台任务（到点写入通知中心）、浏览器操控（读取、点击、填写、前进后退、查找、滚动）与 PDF 等工作区二进制文件；生成讲义或文档后可预览、验收、导出 PDF，覆盖旧内容前保留旧版并支持撤销。',
-          '桌面 Ice 快捷窗可拖拽缩放并记住尺寸，生成中可停止或切换对话；桌宠支持右键唤起主窗口，悬停提示左右键操作。'
+          '生成的文件以可点击卡片显示，可打开预览并选择「保存到本地…」另存到电脑上的位置；文件工作区显示本机路径。桌面 Ice 快捷窗可拖拽缩放并记住尺寸，生成中可停止或切换对话；桌宠支持右键唤起主窗口，悬停提示左右键操作。'
         ]
       },
       {
@@ -64,7 +64,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       {
         title: '图示与文档生成',
         items: [
-          '图示升级为清爽 2D 与可交互 3D 场景：3D 图支持旋转、缩放、预设视角、参数滑块与分步播放，2D 图标注自动避让并可切换刻度；连续追问沿用上一张图。',
+          '图示升级为清爽 2D 与可交互 3D 场景：3D 图支持拖拽旋转、缩放按钮与滚轮、预设视角、参数滑块与分步动画，2D 图支持全图总览、平滑分步、动态演示参数扫描、参数曲线与标注避让；连续追问沿用上一张图。',
+          '图示解析更宽容：兼容模型常见的字段别名、宽松 JSON 写法与二维坐标，安全校验仍只允许固定图元、表达式与配色。',
+          '模型输出会自动校验图示 JSON，发现格式错误、缺漏或只有字符画时修复并补齐；导入或写入含图示的文档前同样校验，阻止无法渲染的图块。',
           '导出讲义或 PDF 时图示自动转为静态多面板图，图卡片支持下载 SVG。',
           'Ice 生成 HTML / Markdown 文档后展示字数、章节、题数等产出验收摘要，缺项可继续补全，并可保存到资料库、导出 PDF 或下载。',
           '找书与网页资料面板入口修复：明确要求找书时打开找书窗口，课堂、课程与备考中可打开对应网页资料面板。'

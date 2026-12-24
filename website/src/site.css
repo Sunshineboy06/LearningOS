@@ -506,6 +506,10 @@ code, pre { font-family: var(--font-mono); }
 .trail-list .st.is-done { background: var(--primary); color: #fff; }
 .trail-story { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-family: var(--font-talk); font-size: 14.5px; color: var(--ink); }
 .trail-story i { flex: 1 1 24px; min-width: 18px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--rule), var(--brand)); }
+.trail-profile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.trail-profile span { padding: 2px 8px; border-radius: 99px; background: var(--primary-wash); color: var(--brand-ink); font-size: 11px; font-weight: 700; }
+.trail-profile i { font-style: normal; padding: 2px 8px; border-radius: 99px; background: var(--mat-well, rgba(19, 57, 106, 0.05)); border: 1px solid var(--rule); font-weight: 600; }
+@media (max-width: 560px) { .trail-profile { font-size: 11.5px; gap: 5px; } }
 
 /* AI 思考模式 */
 .demo-modes { display: flex; gap: 6px; flex-wrap: wrap; }
