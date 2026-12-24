@@ -38,7 +38,7 @@
     const raw = reasoning ?? '';
     return raw.trim() ? iceDetailText(raw, 24000) : '';
   });
-  let hasContent = $derived(steps.length > 0 || reasoningText.length > 0);
+  let hasContent = $derived(steps.length > 0 || reasoningText.length > 0 || running);
   let currentStep = $derived(steps.find((s) => s.status === 'running') ?? [...steps].reverse().find((s) => s.status === 'running' || s.status === 'error'));
   let reasoningEl = $state<HTMLElement | null>(null);
   let now = $state(Date.now());

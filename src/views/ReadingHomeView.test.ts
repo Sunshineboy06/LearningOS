@@ -14,6 +14,11 @@ import { db } from '../lib/db';
 import ReadingHomeView from './ReadingHomeView.svelte';
 import ReadingHomeViewHarness from './ReadingHomeViewHarness.svelte';
 import type { BookshelfClient } from '../components/reading/bookshelfClient';
+import {
+  createCustomFolder,
+  readShelfFolderState,
+  writeShelfFolderState
+} from '../components/reading/shelfFolders';
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -23,6 +28,12 @@ const wait = (fn: () => void) => vi.waitFor(fn, { timeout: 6000, interval: 20 })
 function setInput(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+}
+
+function setSelect(el: HTMLSelectElement, value: string) {
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
   flushSync();
 }
 
@@ -589,6 +600,132 @@ describe('ReadingHomeView', () => {
     expect(created).toBeTruthy();
     expect(created?.readingNamespace).toBe('english');
     expect(created?.role).toBe('english-reading');
+  });
+
+  it('offers category folders in the import panel and imports into 英语资料 when selected', async () => {
+    const onOpenArticle = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle }
+    });
+    flushSync();
+
+    const picker = document.querySelector<HTMLSelectElement>('#reading-import-folder');
+    expect(picker).toBeTruthy();
+    expect(picker?.closest('[data-import-folder]')).toBeTruthy();
+    const labels = Array.from(picker!.options).map((option) => option.textContent?.trim());
+    expect(labels).toEqual(expect.arrayContaining(['未分类', '英语资料', '＋新建文件夹…']));
+    expect(picker?.value).toBe('');
+
+    setSelect(picker!, 'english');
+    setInput(
+      document.querySelector('#reading-quick-import') as HTMLInputElement,
+      'English reading chosen from the import folder picker.'
+    );
+    document
+      .querySelector('form[aria-label="导入阅读资料"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+
+    const created = (await listReadingArticles('english')).find((article) =>
+      article.title.includes('English reading chosen')
+    );
+    expect(created).toBeTruthy();
+    expect(created?.readingNamespace).toBe('english');
+  });
+
+  it('assigns imported text to an existing custom shelf folder', async () => {
+    const created = createCustomFolder(readShelfFolderState(), '期末复习');
+    expect(created.folder).toBeTruthy();
+    writeShelfFolderState(created.state);
+    const onOpenArticle = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle }
+    });
+    flushSync();
+
+    const picker = document.querySelector<HTMLSelectElement>('#reading-import-folder')!;
+    expect(Array.from(picker.options).some((option) => option.textContent?.trim() === '期末复习')).toBe(true);
+    setSelect(picker, created.folder!.id);
+    setInput(
+      document.querySelector('#reading-quick-import') as HTMLInputElement,
+      'Custom folder imported reading text.'
+    );
+    document
+      .querySelector('form[aria-label="导入阅读资料"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+
+    const article = (await listReadingArticles('reading')).find((item) =>
+      item.title.includes('Custom folder imported')
+    );
+    expect(article).toBeTruthy();
+    expect(readShelfFolderState().assignments[article!.id]).toBe(created.folder!.id);
+  });
+
+  it('creates a new folder with the import and rejects an empty folder name', async () => {
+    const onOpenArticle = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle }
+    });
+    flushSync();
+
+    const picker = document.querySelector<HTMLSelectElement>('#reading-import-folder')!;
+    setSelect(picker, '__new');
+    const nameInput = document.querySelector<HTMLInputElement>('#reading-import-new-folder');
+    expect(nameInput).toBeTruthy();
+
+    setInput(
+      document.querySelector('#reading-quick-import') as HTMLInputElement,
+      'New folder import should wait for a name.'
+    );
+    const form = document.querySelector('form[aria-label="导入阅读资料"]') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('请输入文件夹名称'));
+    expect(onOpenArticle).not.toHaveBeenCalled();
+
+    setInput(nameInput!, '期末论文');
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+
+    const article = (await listReadingArticles('reading')).find((item) =>
+      item.title.includes('New folder import')
+    );
+    expect(article).toBeTruthy();
+    const state = readShelfFolderState();
+    const folder = state.folders.find((item) => item.name === '期末论文');
+    expect(folder).toBeTruthy();
+    expect(state.assignments[article!.id]).toBe(folder!.id);
+    expect(picker.value).toBe(folder!.id);
+    expect(document.querySelector('#reading-import-new-folder')).toBeNull();
+  });
+
+  it('assigns an imported file to the selected custom folder', async () => {
+    const created = createCustomFolder(readShelfFolderState(), '文件资料');
+    writeShelfFolderState(created.state);
+    const onOpenArticle = vi.fn();
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'import', onOpenArticle }
+    });
+    flushSync();
+
+    setSelect(document.querySelector<HTMLSelectElement>('#reading-import-folder')!, created.folder!.id);
+    const input = document.querySelector<HTMLInputElement>('#reading-import-file')!;
+    const file = new File(['Custom folder file import body.'], 'custom-folder-file.txt', {
+      type: 'text/plain'
+    });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+
+    const article = (await listReadingArticles('reading')).find((item) =>
+      item.title.includes('custom-folder-file')
+    );
+    expect(article).toBeTruthy();
+    expect(readShelfFolderState().assignments[article!.id]).toBe(created.folder!.id);
   });
 
   it('opens the persistent study browser proactively from the reading header dialog', async () => {

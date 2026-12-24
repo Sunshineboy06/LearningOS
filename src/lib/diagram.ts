@@ -801,6 +801,37 @@ function parseView(raw: unknown, type: 'plot' | 'graph'): DiagramView {
   return view;
 }
 
+function readParamNum(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_NUMBER) return value;
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim().replace(/π/g, 'pi').replace(/×/g, '*').replace(/÷/g, '/');
+  if (!text || text.length > MAX_EXPR_LENGTH) return undefined;
+  const direct = Number(text);
+  if (Number.isFinite(direct) && Math.abs(direct) <= MAX_NUMBER) return direct;
+  try {
+    const evaluated = evaluateDiagramExpression(text, {});
+    return Number.isFinite(evaluated) && Math.abs(evaluated) <= MAX_NUMBER ? evaluated : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readParamRange(item: Record<string, unknown>, where: string): { min: number; max: number; value: number; } {
+  const rawMin = readParamNum(item.min);
+  const rawMax = readParamNum(item.max);
+  const rawValue = readParamNum(item.value);
+  if (rawMin === undefined && rawMax === undefined && rawValue === undefined) fail(`${where} 至少需要 min、max 或 value 数值`);
+  let value = rawValue ?? (rawMin !== undefined && rawMax !== undefined ? (rawMin + rawMax) / 2 : rawMin ?? rawMax ?? 0);
+  let min = rawMin;
+  let max = rawMax;
+  if (min === undefined) min = max !== undefined ? Math.min(0, value, max - 1) : Math.min(0, value);
+  if (max === undefined) max = Math.max(value, min + Math.max(1, (value - min) * 2));
+  if (min > max) [min, max] = [max, min];
+  if (!(min < max)) max = min + 1;
+  value = Math.min(max, Math.max(min, value));
+  return { min, max, value };
+}
+
 function parseParams(raw: unknown): DiagramParam[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.length > DIAGRAM_MAX_PARAMS) fail('params 数量超出限制');
@@ -814,18 +845,16 @@ function parseParams(raw: unknown): DiagramParam[] {
     if (Object.hasOwn(CONSTANTS, item.id) || Object.hasOwn(FUNCTIONS, item.id)) fail(`${where}.id 与内置名称冲突`);
     if (ids.has(item.id)) fail(`${where}.id 重复`);
     ids.add(item.id);
-    const min = readNum(item.min, `${where}.min`);
-    const max = readNum(item.max, `${where}.max`);
-    const value = readNum(item.value, `${where}.value`);
-    if (!(min < max)) fail(`${where} 范围无效`);
-    const step = item.step === undefined ? undefined : readNum(item.step, `${where}.step`);
-    if (step !== undefined && !(step > 0)) fail(`${where}.step 必须大于 0`);
+    const { min, max, value } = readParamRange(item, where);
+    const parsedStep = item.step === undefined ? undefined : readParamNum(item.step);
+    if (item.step !== undefined && parsedStep !== undefined && !(parsedStep > 0)) fail(`${where}.step 必须大于 0`);
+    const step = parsedStep !== undefined && parsedStep > 0 ? parsedStep : undefined;
     const param: DiagramParam = {
       id: item.id,
       label: readStr(item.label, `${where}.label`, 60) ?? item.id,
       min,
       max,
-      value: Math.min(max, Math.max(min, value))
+      value
     };
     if (step !== undefined) param.step = step;
     const unit = readStr(item.unit, `${where}.unit`, 16);

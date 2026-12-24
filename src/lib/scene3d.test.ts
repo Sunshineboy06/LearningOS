@@ -48,6 +48,26 @@ describe('lo-scene3d parser', () => {
     })).ok).toBe(false);
   });
 
+  it('tolerates model-emitted param bounds written as numeric strings or expressions', () => {
+    const spec = parseOk(JSON.stringify({
+      version: 1,
+      title: '半球水平切片',
+      params: [
+        { id: 'R', label: '半径', min: '0', max: '2', value: '1.5' },
+        { id: 'z0', label: '切片高度', min: '0', max: 'sqrt(4)', value: '0.5' },
+        { id: 'phi', label: '角度', min: 0, value: 1 }
+      ],
+      elements: [
+        { kind: 'sphere', center: [0, 0, 0], r: 'R', mode: 'wireframe' },
+        { kind: 'plane', z: 'z0', shape: 'disk' }
+      ]
+    }));
+    expect(spec.params[0]).toMatchObject({ id: 'R', min: 0, max: 2, value: 1.5 });
+    expect(spec.params[1]).toMatchObject({ id: 'z0', min: 0, max: 2, value: 0.5 });
+    expect(spec.params[2].min).toBe(0);
+    expect(spec.params[2].max).toBeGreaterThan(1);
+  });
+
   it('tracks parameters, visibility and camera across steps and interpolates labels', () => {
     const spec = parseOk(JSON.stringify({
       version: 1,

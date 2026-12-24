@@ -425,6 +425,49 @@ async function ensureSessionWrite(sessionId: string, opts: IceExecutionOptions, 
   return null;
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findPatchMatches(text: string, needle: string): Array<{ index: number; length: number; }> {
+  if (!needle) return [];
+  const exact: Array<{ index: number; length: number; }> = [];
+  let from = 0;
+  while (exact.length < 50) {
+    const index = text.indexOf(needle, from);
+    if (index < 0) break;
+    exact.push({ index, length: needle.length });
+    from = index + Math.max(1, needle.length);
+  }
+  if (exact.length) return exact;
+  const normalized = needle.replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return [];
+  const parts = normalized.split(/\s+/).filter(Boolean).map(escapeRegExp);
+  if (!parts.length || normalized.length > 20000) return [];
+  const pattern = new RegExp(parts.join('\\s+'), 'g');
+  const loose: Array<{ index: number; length: number; }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (!match[0].length) {
+      pattern.lastIndex++;
+      continue;
+    }
+    loose.push({ index: match.index, length: match[0].length });
+    if (loose.length >= 50) break;
+  }
+  return loose;
+}
+
+function patchNotFoundMessage(text: string, needle: string, prefix = ''): string {
+  const probe = needle.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).find((line) => line.length >= 6);
+  let nearby = '';
+  if (probe) {
+    const line = text.split(/\r?\n/).find((candidate) => candidate.includes(probe.slice(0, 24)) || candidate.includes(probe.slice(0, 12)));
+    if (line) nearby = ` 当前相近原文：${line.trim().slice(0, 180)}`;
+  }
+  return `${prefix}没有找到要替换的原文，请先 files.read 核对；如果段落已整体重排，请用 files.write mode:"overwrite" 直接写入完整内容。${nearby}`;
+}
+
 async function directWriteTool(
   name: string, args: Record<string, unknown>, opts: IceExecutionOptions, fs: IceFileBackend,
   directoryMode: boolean, allowedPath: (path: string) => boolean, normalize: (path: string) => string, pathArg: string
@@ -448,7 +491,10 @@ async function directWriteTool(
       if (typeof args.content !== 'string') return fail('invalid_input', '请填写文件内容', ['content']);
       if (binary) return fail('conflict', '同名文件是 PDF 等二进制文档，不能用文本写入覆盖；请换一个文件名（例如 .html/.md）或使用 files.export_pdf');
       const mode = a.mode === 'overwrite' || args.overwrite === true ? 'overwrite' : a.mode === 'append' ? 'append' : 'create';
-      if (mode === 'create' && exists) return fail('conflict', '文件已存在，请改用 append 追加或 overwrite 覆盖');
+      if (mode === 'create' && exists) {
+        if (before === content) return { ok: true, data: { path: pathArg, skipped: true, duplicate: true, existed: true }, summary: `文件已存在且内容相同，已跳过重复写入 ${pathArg}` };
+        return fail('conflict', `文件已存在（当前 ${before?.length ?? 0} 字），请改用 mode:"append" 追加或 mode:"overwrite" 覆盖；不要重复 create`);
+      }
       const next = mode === 'append' ? (before ?? '') + content : content;
       if (next.length > 1_000_000) return fail('invalid_input', '文件内容超过 100 万字上限，请分文件保存', ['content']);
       opts.onProgress?.({ label: `${mode === 'append' ? '正在追加写入' : '正在写入'} ${pathArg} · ${next.length} 字` });
@@ -495,23 +541,31 @@ async function directWriteTool(
           const findText = typeof edit.oldText === 'string' ? edit.oldText : '';
           if (!findText) return fail('invalid_input', `第 ${index + 1} 处修改缺少 oldText`, ['edits']);
           const replaceText = typeof edit.newText === 'string' ? edit.newText : '';
-          const count = next.split(findText).length - 1;
-          if (!count) return fail('conflict', `第 ${index + 1} 处修改没有找到要替换的原文，请先 files.read 核对`);
-          if (count > 1 && edit.replaceAll !== true) {
-            return fail('conflict', `第 ${index + 1} 处修改匹配到 ${count} 处，请提供更长的唯一片段或传 replaceAll:true`);
+          const matches = findPatchMatches(next, findText);
+          if (!matches.length) return fail('conflict', patchNotFoundMessage(next, findText, `第 ${index + 1} 处修改：`));
+          if (matches.length > 1 && edit.replaceAll !== true) {
+            return fail('conflict', `第 ${index + 1} 处修改匹配到 ${matches.length} 处，请提供更长的唯一片段或传 replaceAll:true`);
           }
-          next = edit.replaceAll === true ? next.split(findText).join(replaceText) : next.replace(findText, replaceText);
-          replaced += count;
+          const targets = edit.replaceAll === true ? matches : matches.slice(0, 1);
+          for (let m = targets.length - 1; m >= 0; m--) {
+            const target = targets[m];
+            next = next.slice(0, target.index) + replaceText + next.slice(target.index + target.length);
+          }
+          replaced += targets.length;
         }
       } else {
         const newText = typeof args.newText === 'string' ? args.newText : '';
-        const occurrences = before.split(oldText).length - 1;
-        if (!occurrences) return fail('conflict', '没有找到要替换的原文，请先 files.read 核对');
-        if (occurrences > 1 && args.replaceAll !== true) {
-          return fail('conflict', `匹配到 ${occurrences} 处，请提供更长的唯一片段或传 replaceAll:true`);
+        const matches = findPatchMatches(before, oldText);
+        if (!matches.length) return fail('conflict', patchNotFoundMessage(before, oldText));
+        if (matches.length > 1 && args.replaceAll !== true) {
+          return fail('conflict', `匹配到 ${matches.length} 处，请提供更长的唯一片段或传 replaceAll:true`);
         }
-        next = args.replaceAll === true ? before.split(oldText).join(newText) : before.replace(oldText, newText);
-        replaced = occurrences;
+        const targets = args.replaceAll === true ? matches : matches.slice(0, 1);
+        for (let m = targets.length - 1; m >= 0; m--) {
+          const target = targets[m];
+          next = next.slice(0, target.index) + newText + next.slice(target.index + target.length);
+        }
+        replaced = matches.length;
       }
       if (next === before) {
         return fail('invalid_input', '这次修改不会改变文件内容（新旧文本相同）；请提供实际要新增或替换的内容，不要重复提交相同修改');

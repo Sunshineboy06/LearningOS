@@ -59,6 +59,26 @@ describe('versioned diagram validation', () => {
     expect(diagramPromptGuide('flow')).toContain('自动布局');
   });
 
+  it('tolerates model-emitted param bounds written as numeric strings or constant expressions', () => {
+    const parsed = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'plot',
+      params: [
+        { id: 'z0', label: '切片高度', min: '0', max: '1', value: '0.5' },
+        { id: 'theta', label: '角度', min: 0, max: '2*pi', value: 'pi/2' },
+        { id: 'r', label: '半径', min: 0, value: 0.5 }
+      ],
+      elements: []
+    }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.spec.params[0]).toMatchObject({ id: 'z0', min: 0, max: 1, value: 0.5 });
+    expect(parsed.spec.params[1].max).toBeCloseTo(2 * Math.PI, 6);
+    expect(parsed.spec.params[1].value).toBeCloseTo(Math.PI / 2, 6);
+    expect(parsed.spec.params[2].min).toBe(0);
+    expect(parsed.spec.params[2].max).toBeGreaterThan(0.5);
+  });
+
   it('normalizes overlong labels locally and validates density/caption fields', () => {
     expect(cleanDiagramLabel('  这是一段  非常长的标注文字用于测试截断  ', 12)).toBe('这是一段 非常长的标注…');
     expect(cleanDiagramLabel('短标注', 12)).toBe('短标注');

@@ -86,6 +86,14 @@ describe('ice step helpers', () => {
 });
 
 describe('IceStepTrail', () => {
+  it('shows immediate thinking feedback before the first tool step arrives', () => {
+    mountInto(IceStepTrail, { steps: [], running: true });
+    const details = document.querySelector<HTMLDetailsElement>('[data-ice-step-trail]')!;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain('正在思考');
+  });
+
   it('collapses into a compact row and expands while a step is running', () => {
     const running = [
       step({ id: 'a', name: 'nav.open_lesson', title: '打开课堂', status: 'running' }),

@@ -74,6 +74,43 @@ it('streams staged progress text before tool calls and keeps it in history', asy
   expect(snapshots.join('')).toBe(out.content);
 });
 
+it('stops repeated fruitless global searches and answers without tools instead of looping to a step limit', async () => {
+  model(
+    message('', [native('search__global', { query: '作业 第一次' })]),
+    message('', [native('search__global', { query: '作业 第二次' })]),
+    message('', [native('search__global', { query: '作业 第三次' })]),
+    message('目前没有找到这份作业的原文，无法判断具体题目；请把作业题目或文件发给我。')
+  );
+  const out = await lib.runIceTurn({
+    content: '全局搜索一下这个作业，然后分析一下这个作业应该怎么做',
+    context
+  });
+  expect(out.ok).toBe(true);
+  expect(out.content).toContain('请把作业题目或文件发给我');
+  expect(out.steps.filter((step) => step.name === 'search.global')).toHaveLength(3);
+  expect(requests).toHaveLength(4);
+  expect(requests[3].tools).toBeUndefined();
+  expect(String(requests[3].messages.at(-1)?.content)).toContain('不要再调用任何工具');
+});
+
+it('skips identical repeated reads and still produces a direct answer', async () => {
+  model(
+    message('', [native('ice__current_context', {})]),
+    message('', [native('ice__current_context', {})]),
+    message('', [native('ice__current_context', {})]),
+    message('当前在「今天」页面。')
+  );
+  const out = await lib.runIceTurn({ content: '现在在哪', context });
+  expect(out.ok).toBe(true);
+  expect(out.content).toContain('当前在「今天」页面');
+  expect(out.steps).toHaveLength(3);
+  expect(out.steps.map((step) => step.status)).toEqual(['done', 'done', 'error']);
+  const skipped = out.steps[1].result;
+  expect(skipped && skipped.ok ? skipped.summary : '').toContain('重复读取已跳过');
+  expect(requests).toHaveLength(4);
+  expect(requests[3].tools).toBeUndefined();
+});
+
 it('streams final answer deltas as they arrive before the turn finishes', async () => {
   const chunks = ['第一段', '继续', '结束。'];
   const sse = chunks
@@ -589,10 +626,12 @@ it('revises an existing outline when the native or legacy tool asks to repair ga
 });
 
 it('keeps running past 8 tool rounds and finishes with the model summary', async () => {
+  const queries = ['闪卡', '错题', '任务', '考试', '课程', '课堂', '笔记', '记忆', '资料', '设置'];
   vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
     const body = JSON.parse(init.body);
     requests.push(body);
-    if (body.tools && requests.length <= 10) return message('', [native('ice__current_context', {})]);
+    const query = queries[requests.length - 1];
+    if (body.tools && query) return message('', [native('ice__search_capabilities', { query })]);
     return message('已查完，开始总结。');
   }));
   const out = await lib.runIceTurn({ content: '多查几轮', context });
@@ -602,7 +641,7 @@ it('keeps running past 8 tool rounds and finishes with the model summary', async
   expect(out.metrics.requests).toBe(11);
 });
 
-it('forces a text-only wrap-up summary when the tool round limit is reached', async () => {
+it('wraps up with a text-only summary after a fruitless tool loop instead of hitting a fixed step cap', async () => {
   vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
     const body = JSON.parse(init.body);
     requests.push(body);
@@ -612,7 +651,7 @@ it('forces a text-only wrap-up summary when the tool round limit is reached', as
   const out = await lib.runIceTurn({ content: '一直查', context });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('总结：已完成若干查询，未生成文件。');
-  expect(requests).toHaveLength(400);
+  expect(requests).toHaveLength(4);
   expect(requests.at(-1)?.tools).toBeUndefined();
   expect(JSON.stringify(requests.at(-1)?.messages)).toContain('不要再调用任何工具');
 });
@@ -647,18 +686,23 @@ it('recovers from a truncated tool call by asking the model to split its output 
 
 it('compacts older Ice tool results mid-turn to stay inside the configured model window', async () => {
   const space = await lib.createSpace({ name: '大笔记', category: 'math' });
-  const big = '甲'.repeat(12_000) + '结尾标记';
-  const created = await lib.executeIceTool({ name: 'notes.create', args: { spaceId: space.id, title: '大笔记', markdown: big } });
-  expect(created.ok).toBe(true);
-  const noteId = (created as { data: { id: string } }).data.id;
+  const noteIds: string[] = [];
+  for (let index = 0; index < 5; index++) {
+    const created = await lib.executeIceTool({
+      name: 'notes.create',
+      args: { spaceId: space.id, title: `大笔记${index}`, markdown: `第${index}份` + '甲'.repeat(12_000) + '结尾标记' }
+    });
+    expect(created.ok).toBe(true);
+    noteIds.push((created as { data: { id: string } }).data.id);
+  }
   lib.setModelContextWindowOverride('mock', 8192);
   vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
     const body = JSON.parse(init.body);
     requests.push(body);
-    if (body.tools && requests.length <= 5) return message('', [native('notes__get', { spaceId: space.id, noteId })]);
+    if (body.tools && requests.length <= 5) return message('', [native('notes__get', { spaceId: space.id, noteId: noteIds[requests.length - 1] })]);
     return message('已经读完并总结。');
   }));
-  const out = await lib.runIceTurn({ content: '读几遍大笔记然后总结', context });
+  const out = await lib.runIceTurn({ content: '读几份大笔记然后总结', context });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('已经读完并总结。');
   expect(requests.length).toBe(6);

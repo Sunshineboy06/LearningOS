@@ -213,6 +213,32 @@ it('rejects a no-op patch without touching the file or asking for approval', asy
   expect(await lib.readIceWorkspaceFile('讲义_v3.html')).toBe('<article>\n  </section>\n</article>');
 });
 
+it('matches files.patch oldText when only whitespace layout differs', async () => {
+  await lib.writeIceWorkspaceFile('讲义_loose.html', '<article>\n  <h1>标题</h1>\n  <p>旧段落</p>\n</article>');
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const result = await lib.executeIceTool({
+    name: 'files.patch',
+    args: {
+      path: '讲义_loose.html',
+      oldText: '<h1>标题</h1> <p>旧段落</p>',
+      newText: '<h1>新标题</h1>\n  <p>新段落</p>'
+    }
+  }, { sessionId: 'loose-patch', ui });
+  expect(result.ok).toBe(true);
+  const content = await lib.readIceWorkspaceFile('讲义_loose.html');
+  expect(content).toContain('<h1>新标题</h1>');
+  expect(content).not.toContain('旧段落');
+});
+
+it('treats an identical files.write create retry as a successful no-op', async () => {
+  await lib.writeIceWorkspaceFile('讲义_same.html', '<article>同一份内容</article>');
+  const result = await lib.executeIceTool({
+    name: 'files.write',
+    args: { path: '讲义_same.html', content: '<article>同一份内容</article>', mode: 'create' }
+  }, { sessionId: 'duplicate-create' });
+  expect(result).toMatchObject({ ok: true, data: { skipped: true, duplicate: true } });
+});
+
 it('skips a repeat of a successful write instead of appending it twice', async () => {
   await lib.writeIceWorkspaceFile('讲义.html', '<article>第一章</article>');
   const requests: Record<string, any>[] = [];

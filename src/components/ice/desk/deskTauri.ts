@@ -44,9 +44,9 @@ export async function sendDeskIntent(intent: IceDeskIntent): Promise<void> {
   await invokeDeskTauri<void>('ice_desk_intent', { intent });
 }
 
-/** Brings the main Learning OS window back from the taskbar (also unminimizes it). */
-export async function showMainWindow(): Promise<void> {
-  await invokeDeskTauri<void>('ice_desk_open_main');
+/** Toggles the main Learning OS window: hides it when visible, otherwise restores and focuses it. */
+export async function toggleMainWindow(): Promise<void> {
+  await invokeDeskTauri<void>('ice_desk_toggle_main');
 }
 
 export async function getIceDeskState(): Promise<IceDeskStateView> {

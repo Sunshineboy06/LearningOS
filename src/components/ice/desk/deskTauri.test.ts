@@ -2,17 +2,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IceDeskPatch } from '../../../lib';
 
 const listen = vi.fn();
+const invoke = vi.fn();
 const getCurrentWindow = vi.fn(() => ({ label: 'ice-panel' }));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow }));
 
-import { prepareDeskPatch, listenDeskIntent, listenDeskPatch, listenDeskState } from './deskTauri';
+import { prepareDeskPatch, listenDeskIntent, listenDeskPatch, listenDeskState, toggleMainWindow } from './deskTauri';
 
 describe('deskTauri event subscriptions', () => {
   beforeEach(() => {
     listen.mockReset();
     listen.mockResolvedValue(() => {});
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+  });
+
+  it('toggles the main window through the desktop command', async () => {
+    await toggleMainWindow();
+    expect(invoke).toHaveBeenCalledWith('ice_desk_toggle_main', undefined);
   });
 
   it('binds patch and intent listeners to the current WebviewWindow', async () => {

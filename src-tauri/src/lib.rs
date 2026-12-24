@@ -669,12 +669,21 @@ fn desk_can_open_main(label: &str) -> bool {
     matches!(label, PET_WINDOW | PANEL_WINDOW)
 }
 
-/// Right-clicking the desktop pet brings the full Learning OS window back, even when minimized.
-#[tauri::command]
-fn ice_desk_open_main(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
-    if !desk_can_open_main(webview.label()) {
-        return Err("当前窗口不能打开主窗口".into());
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeskMainToggle {
+    Show,
+    Hide,
+}
+
+fn desk_main_toggle(visible: bool, minimized: bool) -> DeskMainToggle {
+    if visible && !minimized {
+        DeskMainToggle::Hide
+    } else {
+        DeskMainToggle::Show
     }
+}
+
+fn show_main_window(app: &AppHandle) -> Result<(), String> {
     let Some(main) = app.get_window("main") else {
         return Err("主窗口不可用".into());
     };
@@ -682,6 +691,36 @@ fn ice_desk_open_main(webview: tauri::Webview, app: AppHandle) -> Result<(), Str
     let _ = main.show();
     let _ = main.set_focus();
     Ok(())
+}
+
+/// Right-clicking the desktop pet toggles the full Learning OS window: hide it when it is
+/// visible, otherwise restore it from hidden or minimized. Hiding keeps the pet and app alive.
+#[tauri::command]
+fn ice_desk_toggle_main(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    if !desk_can_open_main(webview.label()) {
+        return Err("当前窗口不能切换主窗口".into());
+    }
+    let Some(main) = app.get_window("main") else {
+        return Err("主窗口不可用".into());
+    };
+    let visible = main.is_visible().unwrap_or(false);
+    let minimized = main.is_minimized().unwrap_or(false);
+    match desk_main_toggle(visible, minimized) {
+        DeskMainToggle::Hide => {
+            let _ = main.hide();
+        }
+        DeskMainToggle::Show => show_main_window(&app)?,
+    }
+    Ok(())
+}
+
+/// Legacy open-only command, kept for callers that explicitly bring the main window back.
+#[tauri::command]
+fn ice_desk_open_main(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    if !desk_can_open_main(webview.label()) {
+        return Err("当前窗口不能打开主窗口".into());
+    }
+    show_main_window(&app)
 }
 
 fn pet_safe_patch(patch: &Value) -> Option<Value> {
@@ -1242,11 +1281,19 @@ fn desk_intent_validation_is_strict() {
 }
 
 #[test]
-fn only_desk_windows_can_open_the_main_window() {
+fn only_desk_windows_can_toggle_the_main_window() {
     assert!(desk_can_open_main(PET_WINDOW));
     assert!(desk_can_open_main(PANEL_WINDOW));
     assert!(!desk_can_open_main("main"));
     assert!(!desk_can_open_main("study-browser"));
+}
+
+#[test]
+fn main_window_toggle_hides_only_when_visible_and_not_minimized() {
+    assert_eq!(desk_main_toggle(true, false), DeskMainToggle::Hide);
+    assert_eq!(desk_main_toggle(false, false), DeskMainToggle::Show);
+    assert_eq!(desk_main_toggle(true, true), DeskMainToggle::Show);
+    assert_eq!(desk_main_toggle(false, true), DeskMainToggle::Show);
 }
 
 #[test]
@@ -1980,6 +2027,7 @@ pub fn run() {
             ice_desk_publish,
             ice_desk_intent,
             ice_desk_open_main,
+            ice_desk_toggle_main,
             ice_desk_set_hidden,
             ice_desk_set_hit_rects,
             ice_desk_set_pet_scale

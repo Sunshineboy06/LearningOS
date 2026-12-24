@@ -598,7 +598,35 @@
   .action span { overflow-wrap:anywhere; }
   .action button { flex:none; }
   .lead { border:0; font-size:clamp(19px,2.5vw,25px); font-weight:600; padding-bottom:24px; }
-  .action.is-sprint > span { color: var(--phase-sunset-accent, #d9705a); font-weight: 600; }
+  .action.is-sprint {
+    margin: 2px 0 10px;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, var(--green-700, #1e57a8) 18%, var(--rule, rgba(0,0,0,0.1)));
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--green-wash, #e6f0fe) 42%, var(--card, #fff));
+  }
+  .action.is-sprint.lead { padding-bottom: 16px; }
+  .action.is-sprint:last-child { padding-bottom: 16px; }
+  .action.is-sprint > span {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink, #1c2430);
+    font-weight: 600;
+  }
+  .action.is-sprint > span::before {
+    content: '备考';
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--green-700, #1e57a8) 10%, transparent);
+    color: var(--green-700, #1e57a8);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+  }
   .action:last-child { padding-bottom:0; }
   @media(max-width:600px){ .lead { flex-direction:column; align-items:stretch; } }
   .today-page {

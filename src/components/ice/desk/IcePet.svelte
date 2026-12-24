@@ -14,13 +14,13 @@
     sendDeskIntent,
     setIceDeskHidden,
     setIceDeskHitRects,
-    showMainWindow,
     startDeskWindowDrag,
+    toggleMainWindow,
     type IceDeskHitRect,
     type IceDeskStateView
   } from './deskTauri';
 
-  const HINT_TEXTS = ['左键打开快捷对话', '右键打开 Learning OS'] as const;
+  const HINT_TEXTS = ['左键打开快捷对话', '右键打开或关闭 Learning OS'] as const;
 
   let snapshot = $state<IceDeskSnapshot | null>(null);
   let petScale = $state(1);
@@ -68,7 +68,7 @@
     const parts = ['Ice 桌宠'];
     if (bubble) parts.push(bubble);
     parts.push(snapshot?.panelOpen ? '点击收起对话窗口' : '点击打开快捷对话');
-    parts.push('右键打开主窗口');
+    parts.push('右键打开或关闭主窗口');
     return parts.join('，');
   });
   let scale = $derived(
@@ -150,13 +150,13 @@
     }
   }
 
-  async function openMainWindow(event: MouseEvent) {
+  async function onMainWindowContextMenu(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     stopHint();
     ignoreClick = false;
     try {
-      await showMainWindow();
+      await toggleMainWindow();
     } catch {
       // Main window or IPC unavailable: keep the pet quiet.
     }
@@ -304,7 +304,7 @@
         aria-live="polite"
         bind:this={petBubbleEl}
         onclick={openPanel}
-        oncontextmenu={openMainWindow}
+        oncontextmenu={onMainWindowContextMenu}
       >
         {#if bubbleTone === 'warn'}
           <span class="bubble-dot" aria-hidden="true"></span>
@@ -328,7 +328,7 @@
         onpointerup={onPointerUp}
         onpointercancel={onPointerUp}
         onclick={openPanel}
-        oncontextmenu={openMainWindow}
+        oncontextmenu={onMainWindowContextMenu}
       >
         <span class="pet-aura" aria-hidden="true"></span>
         <IceSprite motion={motion} width={76} height={152} class="pet-sprite" active={spriteActive} />

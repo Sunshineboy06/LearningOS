@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     bookmarkletSource,
     createArticle,
@@ -9,8 +9,24 @@
     type Block
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import {
+    ENGLISH_FOLDER_ID,
+    assignArticleToCustomFolder,
+    createCustomFolder,
+    readShelfFolderState,
+    writeShelfFolderState,
+    type ShelfFolderState
+  } from './shelfFolders';
 
   const IMPORT_HINT_KEY = 'lo.reading.importHint.v1';
+  const NEW_FOLDER = '__new';
+
+  interface ImportTarget {
+    importNamespace: 'reading' | 'english';
+    folderState?: ShelfFolderState;
+    folderId?: string;
+    createdFolder?: boolean;
+  }
 
   interface Props {
     onOpenArticle: (id: string, page?: number) => void;
@@ -47,8 +63,87 @@
   let fileInputEl = $state<HTMLInputElement | null>(null);
   let lastPickSignal = 0;
   let showImportHint = $state(false);
+  let folderChoice = $state<string>(untrack(() => namespace === 'english' ? ENGLISH_FOLDER_ID : ''));
+  let newFolderName = $state('');
+  let folderState = $state<ShelfFolderState>({ folders: [], assignments: {} });
+  let syncedNamespace = untrack(() => namespace);
+
+  $effect(() => {
+    if (namespace === syncedNamespace) return;
+    const wasBuiltin = folderChoice === '' || folderChoice === ENGLISH_FOLDER_ID;
+    syncedNamespace = namespace;
+    if (wasBuiltin) folderChoice = namespace === 'english' ? ENGLISH_FOLDER_ID : '';
+  });
+
+  let folderHint = $derived.by(() => {
+    if (folderChoice === NEW_FOLDER) return '导入时创建新文件夹并归入';
+    if (folderChoice === ENGLISH_FOLDER_ID) return '导入到书架「英语资料」文件夹';
+    if (folderChoice) {
+      const folder = folderState.folders.find((item) => item.id === folderChoice);
+      return folder ? `导入后归入「${folder.name}」` : '导入后归入所选文件夹';
+    }
+    return '不归入文件夹，导入后放在阅读空间书架';
+  });
+
+  function refreshFolderState() {
+    const state = readShelfFolderState();
+    folderState = state;
+    return state;
+  }
+
+  function onFolderChoiceChange(event: Event) {
+    folderChoice = (event.currentTarget as HTMLSelectElement).value;
+    importError = '';
+  }
+
+  function onNewFolderInput(event: Event) {
+    newFolderName = (event.currentTarget as HTMLInputElement).value;
+    importError = '';
+  }
+
+  function resolveImportTarget(): { target?: ImportTarget; error?: string } {
+    const state = refreshFolderState();
+    if (folderChoice === NEW_FOLDER) {
+      const created = createCustomFolder(state, newFolderName);
+      if (created.error || !created.folder) {
+        return { error: created.error ?? '创建文件夹失败，请重试。' };
+      }
+      return {
+        target: {
+          importNamespace: 'reading',
+          folderState: created.state,
+          folderId: created.folder.id,
+          createdFolder: true
+        }
+      };
+    }
+    if (folderChoice === ENGLISH_FOLDER_ID) {
+      return { target: { importNamespace: 'english' } };
+    }
+    if (folderChoice) {
+      if (state.folders.some((folder) => folder.id === folderChoice)) {
+        return {
+          target: { importNamespace: 'reading', folderState: state, folderId: folderChoice }
+        };
+      }
+      folderChoice = '';
+    }
+    return { target: { importNamespace: 'reading' } };
+  }
+
+  function commitImportTarget(target: ImportTarget, articleId: string) {
+    if (!target.folderId || !target.folderState) return;
+    const next = assignArticleToCustomFolder(target.folderState, articleId, target.folderId);
+    folderState = next;
+    writeShelfFolderState(next);
+    if (target.createdFolder) {
+      folderChoice = target.folderId;
+      newFolderName = '';
+    }
+  }
 
   onMount(() => {
+    refreshFolderState();
     try {
       if (!localStorage.getItem(IMPORT_HINT_KEY)) {
         showImportHint = true;
@@ -98,7 +193,7 @@
       .map((paragraph) => ({ type: 'p' as const, text: paragraph }));
   }
 
-  async function createReadingText(rawText: string, title: string) {
+  async function createReadingText(rawText: string, title: string, importNamespace: 'reading' | 'english') {
     const blocks = textToBlocks(rawText);
     if (blocks.length === 0) throw new Error('请先粘贴要阅读的正文，或选择文件导入。');
     const firstLine = blocks[0].text.slice(0, 60);
@@ -106,7 +201,7 @@
       title: title.trim() || firstLine || '未命名资料',
       kind: 'text',
       blocks,
-      readingNamespace: namespace
+      readingNamespace: importNamespace
     });
   }
 
@@ -125,11 +220,21 @@
       importError = '请先粘贴要阅读的正文，或选择文件导入。';
       return;
     }
+    const { target, error } = resolveImportTarget();
+    if (!target) {
+      importError = error ?? '请检查分类文件夹设置。';
+      return;
+    }
 
     importing = true;
     importStatus = '正在导入文本…';
     try {
-      const article = await createReadingText(rawText, showAdvancedImport ? pasteTitle : '');
+      const article = await createReadingText(
+        rawText,
+        showAdvancedImport ? pasteTitle : '',
+        target.importNamespace
+      );
+      commitImportTarget(target, article.id);
       quickInput = '';
       pastedMultiline = '';
       pasteTitle = '';
@@ -146,11 +251,18 @@
   async function processFile(file: File) {
     if (importing) return;
     importError = '';
+    const { target, error } = resolveImportTarget();
+    if (!target) {
+      importError = error ?? '请检查分类文件夹设置。';
+      if (fileInputEl) fileInputEl.value = '';
+      return;
+    }
     importing = true;
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file, { readingNamespace: namespace });
+      const article = await importFile(file, { readingNamespace: target.importNamespace });
+      commitImportTarget(target, article.id);
       onOpenArticle(article.id, article.lastPage);
     } catch (err) {
       importError = err instanceof Error ? err.message : '文件导入失败，请检查文件格式。';
@@ -175,10 +287,16 @@
       importError = '请先粘贴网页或文件链接，例如 https://example.com/article';
       return;
     }
+    const { target, error } = resolveImportTarget();
+    if (!target) {
+      importError = error ?? '请检查分类文件夹设置。';
+      return;
+    }
     webImporting = true;
     importStatus = '正在读取链接…';
     try {
-      const article = await importFromUrl(url, { readingNamespace: namespace });
+      const article = await importFromUrl(url, { readingNamespace: target.importNamespace });
+      commitImportTarget(target, article.id);
       webUrl = '';
       onOpenArticle(article.id);
     } catch (err) {
@@ -265,6 +383,38 @@
       <Icon name="upload" size={16} />导入文件
     </button>
   </header>
+
+  <div class="folder-picker" data-import-folder>
+    <label for="reading-import-folder">
+      <Icon name="folder" size={15} />分类文件夹
+    </label>
+    <select
+      id="reading-import-folder"
+      value={folderChoice}
+      onchange={onFolderChoiceChange}
+      disabled={importing}
+    >
+      <option value="">未分类</option>
+      <option value={ENGLISH_FOLDER_ID}>英语资料</option>
+      {#each folderState.folders as folder (folder.id)}
+        <option value={folder.id}>{folder.name}</option>
+      {/each}
+      <option value={NEW_FOLDER}>＋新建文件夹…</option>
+    </select>
+    {#if folderChoice === NEW_FOLDER}
+      <label class="sr-only" for="reading-import-new-folder">新文件夹名称</label>
+      <input
+        id="reading-import-new-folder"
+        type="text"
+        maxlength="30"
+        placeholder="新文件夹名称，例如：期末复习"
+        value={newFolderName}
+        oninput={onNewFolderInput}
+        disabled={importing}
+      />
+    {/if}
+    <span class="folder-picker-hint">{folderHint}</span>
+  </div>
 
   {#if showImportHint}
     <div class="import-hint" role="status" data-import-hint>
@@ -463,7 +613,7 @@
   </form>
 
   <p class="import-note">
-    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；英语阅读材料可直接在这里导入，并在书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹查看。
+    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；上方可选择分类文件夹，新文件夹会随导入创建。英语阅读材料导入后可归入书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹。
   </p>
 </section>
 
@@ -528,6 +678,66 @@
 
   .import-hint .btn {
     flex: none;
+  }
+
+  .folder-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2, var(--card));
+  }
+
+  .folder-picker > label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink);
+    flex: none;
+  }
+
+  .folder-picker select,
+  .folder-picker input {
+    height: 34px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    background: var(--card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .folder-picker select {
+    flex: 0 1 180px;
+    max-width: 100%;
+  }
+
+  .folder-picker input {
+    flex: 1 1 170px;
+    max-width: 250px;
+  }
+
+  .folder-picker select:focus,
+  .folder-picker input:focus {
+    outline: none;
+    border-color: var(--green-700);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-700) 12%, transparent);
+  }
+
+  .folder-picker-hint {
+    flex: 1 1 190px;
+    min-width: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
   }
 
   .import-wrap {
