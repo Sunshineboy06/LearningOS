@@ -733,7 +733,9 @@ function normalizeSelectionText(input: string): { text: string; map: number[] } 
   for (let i = 0; i < input.length; i++) {
     const ch = input[i]!;
     if (/\s/.test(ch)) continue;
-    for (const lower of ch.toLowerCase()) {
+    const normalized = ch.normalize('NFKC');
+    if (!normalized.trim()) continue;
+    for (const lower of normalized.toLowerCase()) {
       text += lower;
       map.push(i);
     }

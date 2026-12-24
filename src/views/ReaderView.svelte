@@ -60,7 +60,12 @@
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import HtmlReader from '../components/reader/HtmlReader.svelte';
   import type { ReaderTab } from '../components/reader/readerTabs';
-  import type { MaterialSelectionQuote } from '../components/reader/readerSelection';
+  import {
+    hasSelectableText,
+    normalizeSelectionText,
+    selectionTextFromRange,
+    type MaterialSelectionQuote
+  } from '../components/reader/readerSelection';
   import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
   import ReaderRichText from '../components/reader/ReaderRichText.svelte';
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
@@ -3347,9 +3352,9 @@
       return null;
     }
 
-    const text = sel.toString().trim();
+    const text = selectionTextFromRange(range);
     // Ignore empty selections or single-word selections (single word uses click-to-lookup)
-    if (!text || countWords(text) <= 1) return null;
+    if (!text || !hasSelectableText(text)) return null;
 
     const r = range.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return null;
@@ -3374,16 +3379,38 @@
     if (idxA >= 0 && idxB >= 0) {
       const lo = Math.min(idxA, idxB);
       const hi = Math.max(idxA, idxB);
-      context = article.blocks
-        .slice(lo, hi + 1)
-        .map((b) => b.text)
-        .join('\n\n');
+      const domBlocks: HTMLElement[] = [];
+      for (let i = lo; i <= hi; i++) {
+        const el = articleEl.querySelector<HTMLElement>(`[data-block-index="${i}"]`);
+        if (el) domBlocks.push(el);
+      }
+      // Formula blocks render MathML; use the rendered DOM text so context matches the clean selection.
+      if (domBlocks.length > 0 && domBlocks.some((el) => Boolean(el.querySelector('math')))) {
+        context = domBlocks
+          .map((el) => normalizeSelectionText(el.textContent ?? ''))
+          .filter(Boolean)
+          .join('\n\n');
+      } else {
+        context = article.blocks
+          .slice(lo, hi + 1)
+          .map((b) => b.text)
+          .join('\n\n');
+      }
     } else if (idxA >= 0 && article.blocks[idxA]) {
       context = article.blocks[idxA].text;
     } else {
       const origPara = startEl?.closest<HTMLElement>('.aligned-orig-para, .aligned-orig-heading');
       if (origPara?.textContent?.trim()) {
         context = origPara.textContent.trim();
+      } else {
+        const unitSelector = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, figcaption';
+        const startUnit = startEl?.closest<HTMLElement>(unitSelector);
+        const endUnit = endEl?.closest<HTMLElement>(unitSelector);
+        if (startUnit && endUnit && startUnit !== endUnit) {
+          context = `${startUnit.textContent?.trim() ?? ''}\n\n${endUnit.textContent?.trim() ?? ''}`;
+        } else if (startUnit?.textContent?.trim()) {
+          context = startUnit.textContent.trim();
+        }
       }
     }
 
@@ -4421,8 +4448,8 @@
   }
 
   function handlePdfTextSelect(text: string, rect: PdfRectBox) {
-    const trimmed = text.trim();
-    if (!trimmed || countWords(trimmed) <= 1) return;
+    const trimmed = normalizeSelectionText(text);
+    if (!trimmed || !hasSelectableText(trimmed)) return;
     wakeChrome();
     if (cardOpen) closeCard(false);
     closeTranslation();
@@ -5979,9 +6006,33 @@
               {#if docSourceOpen}
                 <pre class="doc-source">{markdownSource ?? ''}</pre>
               {:else}
-                <div class="markdown-body">
+                <!-- Markdown rendering shares the article selection/lookup surface with other reader modes. -->
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+                <article
+                  bind:this={articleEl}
+                  class="markdown-body"
+                  class:is-focusing={readingFocus !== null}
+                  class:is-soft-focus={readingFocus?.soft}
+                  class:is-kb-focused={kbFocused}
+                  tabindex="0"
+                  aria-label={article.title ? `正文：${article.title}` : '文章正文'}
+                  onpointerdown={(e) => {
+                    if ((e.target as HTMLElement | null)?.closest('[data-aligned-trans]')) return;
+                    pointerPressedArticle = true;
+                    pointerSelecting = true;
+                    kbFocused = false;
+                    kbCursor = null;
+                    setHighlight('lo-kb-word', []);
+                  }}
+                  onpointerover={handleBlockPointerOver}
+                  onpointerleave={() => (hoverBlockIndex = null)}
+                  onfocus={handleArticleFocus}
+                  onblur={handleArticleBlur}
+                  onkeydown={handleArticleKeyDown}
+                  onclick={handleArticleClick}
+                >
                   <SafeMarkdown source={markdownSource ?? ''} strict={true} />
-                </div>
+                </article>
               {/if}
             </div>
           {:else}

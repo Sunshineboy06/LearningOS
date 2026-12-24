@@ -29,7 +29,7 @@ vi.mock('../../lib', async (importOriginal) => {
   return { ...actual, ...mocks };
 });
 
-import { importReadableHtml } from '../../lib';
+import { importMarkdown, importReadableHtml } from '../../lib';
 import ReaderView from '../../views/ReaderView.svelte';
 import HtmlReader from './HtmlReader.svelte';
 
@@ -208,6 +208,41 @@ describe('ReaderView HTML article integration', () => {
     expect(document.querySelector('.material-quote')?.textContent).toContain('Second paragraph');
     const toolbarButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'));
     expect(toolbarButtons.some((button) => button.textContent?.includes('问 AI'))).toBe(false);
+  });
+
+  it('selects a Chinese formula sentence in rendered Markdown and pins a clean quote', async () => {
+    const article = await importMarkdown(
+      '## 曲线积分\n\n1. 求 $\\int_L (x+y)^2 ds$，其中 $L$ 为圆周 $x^2+y^2=a^2$。',
+      '公式选区',
+      {}
+    );
+    app = mount(ReaderView, {
+      target: document.body,
+      props: { articleId: article.id, onBack: vi.fn(), onGoSettings: vi.fn() }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.markdown-body .md-li .md-li-body')).not.toBeNull(), {
+      timeout: 8000
+    });
+    document.querySelector<HTMLButtonElement>('[data-tour="reader-chat"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull(), {
+      timeout: 8000
+    });
+    const body = document.querySelector<HTMLElement>('.markdown-body .md-li .md-li-body')!;
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
+      timeout: 4000
+    });
+    expect(document.querySelector('.selection-toolbar')).not.toBeNull();
+    const quote = document.querySelector('.material-quote')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(quote).toContain('引用原文');
+    expect(quote).not.toContain('计算');
+    expect(quote).toContain('x+y');
   });
 
   it('keeps block indices after toggling the HTML source view', async () => {

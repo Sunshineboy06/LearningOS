@@ -118,6 +118,37 @@ it('answers from a pinned material selection with limited nearby context instead
   expect(system).not.toContain('选中内容 ' + selected);
   expect(system.split(selected)).toHaveLength(2);
 });
+it('matches MathML italic selection text against plain DOM context', async () => {
+  const calls = mockAI('回答');
+  const article = await createArticle(
+    { title: '公式选区', kind: 'pdf', blocks: [], pageCount: 1, hasBlob: true },
+    {
+      pages: [{
+        page: 1,
+        text: 'NEAR_FORMULA_BEFORE 求曲线积分，其中 x+y 为被积式。NEAR_FORMULA_AFTER 后续说明。',
+        blocks: []
+      }]
+    }
+  );
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '这一步怎么算？',
+    sourceMode: 'material_assisted',
+    currentPage: 1,
+    context: {
+      articleId: article.id,
+      page: 1,
+      selection: '𝑥+𝑦',
+      selectionContext: 'NEAR_FORMULA_BEFORE 求曲线积分，其中 x+y 为被积式。NEAR_FORMULA_AFTER 后续说明。'
+    }
+  });
+  const system = String(calls[0].messages[0].content);
+  expect(system).toContain('【附近少量前后文（仅辅助理解，不要用它替代选中原文）】');
+  expect(system).toContain('NEAR_FORMULA_BEFORE');
+  expect(system).toContain('NEAR_FORMULA_AFTER');
+});
 it('uses cached per-page OCR text as the current page for later questions', async () => {
   const calls = mockAI('回答');
   const article = await createArticle(

@@ -147,3 +147,39 @@
 - 纯图片 PDF/OCR 缓存页仍不能在画布上拖选文字；自动引用仅适用于本身可选中文字的材料（文本、HTML、Markdown、带文字层 PDF）。图片型页面仍走 OCR 缓存 + 必要时附当前页截图。
 - 引用文本上限 8000 字，原始段落上下文上限 4000 字，进入提示词时再裁剪到约 600 字；超长选区的回答焦点仍以完整选中文本为主。
 - 未使用真实 AI 服务商在浏览器中发送验证（避免消耗额度）；发送参数与提示词由单元测试覆盖。
+
+---
+
+## 后续修复：重排版/公式选区不出现引用原文（2026-12-24）
+
+用户截图反馈：在含积分公式的“重排版”材料中拖选整道题后，右侧边读边问已打开但输入框上方没有「引用原文」条。
+
+### 根因
+
+1. **Markdown 阅读视图没有绑定正文选区容器**：`ReaderView.svelte` 的 Markdown 分支只渲染了 `<div class="markdown-body">`，没有 `bind:this={articleEl}`，`getValidSelection()` 因 `articleEl` 为空始终返回 `null`；同时该分支也缺少正文选区/查词事件绑定。
+2. **公式选区被单词过滤误判**：原生 MathML 的 `window.getSelection().toString()` 会把字母返回成数学斜体码点（如 `𝑥`、`𝐿`、`𝑎`），旧的 `countWords()` 只认 `[A-Za-z]`，加上纯中文字符串也返回 0，导致整道中文公式题被当成“空/单词选区”直接忽略。
+3. **公式选区与上下文匹配不一致**：选区文本来自渲染后的 MathML，而原块上下文是 LaTeX 源码（`\int_L ...`），且 Markdown 节点没有 `data-block-index`，无法截取少量上下文。
+
+### 修复
+
+- `src/components/reader/readerSelection.ts`：
+  - 新增 `selectionTextFromRange`：从 DOM Range 片段提取干净选区文本（块级边界换行、去掉 MathML 换行、NFKC 归一化数学斜体码点）。
+  - 新增 `hasSelectableText`：对 NFKC 归一化后的文本分别统计英文词和中文字符，合计 > 1 才算有效选区，仍保留单词点查行为。
+  - 新增 `normalizeSelectionText` 供 PDF 选区文本清理。
+- `src/views/ReaderView.svelte`：
+  - Markdown 视图改为可交互 `<article bind:this={articleEl} class="markdown-body">`，补齐选区、查词和键盘事件绑定。
+  - `getValidSelection()` 改用 `selectionTextFromRange` + `hasSelectableText`。
+  - `handlePdfTextSelect()` 改用 `normalizeSelectionText` + `hasSelectableText`，避免 PDF 数学斜体码点被误拒。
+  - 上下文提取：公式块优先使用渲染后的 DOM 文本；Markdown/HTML 没有 `data-block-index` 时取最近段落/列表项/单元格文本。
+- `src/lib/chat-store.ts`：选区定位归一化加入 NFKC，数学斜体选区可匹配普通英文字母的 DOM 上下文。
+
+### 回归测试与验证
+
+- `src/components/reader/readerSelection.test.ts`（新增）：中文整句与 MathML 斜体公式选区通过、单词/单字拒绝、选区文本清理。
+- `src/components/reader/readerViewHtml.test.ts`：渲染 Markdown 积分公式题并拖选整句，出现选区工具栏与「引用原文」条，引用文本干净且不含标题。
+- `src/lib/chat-v1.test.ts`：数学斜体选区（`𝑥+𝑦`）可匹配普通字母上下文并进入附近少量上下文。
+- 浏览器预览实测真实 Chromium 选中 Markdown 积分公式题：工具栏出现，输入框上方出现「引用原文 … ∫ L(x+y) 2ds …」且可正常移除。
+- `npm run check`：0 errors，0 warnings（1744 文件）。
+- 相关测试：5 文件 / 46 项通过。
+- `npm test`：全量通过 273 文件 / 2363 项（中途出现过无关 `TodayView`、`data-service` 并发/网络偶发失败，单跑及最终全量重跑均通过）。
+- `npm run build`：通过（仅既有 chunk 体积提示）。
