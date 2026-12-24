@@ -1,0 +1,284 @@
+[
+  {
+    "id": "G1",
+    "title": "版本 319.1.0、首次更新说明与设置关于",
+    "pass": true,
+    "checks": [
+      {
+        "name": "首次启动显示 319.1.0 更新说明",
+        "pass": true,
+        "detail": "title shown"
+      },
+      {
+        "name": "更新说明包含六段主题",
+        "pass": true,
+        "detail": "Ice 个人管家：更快、更能干、可续接 / 记忆画像与提炼 / 阅读、导入与学习浏览器 / 图示与文档生成 / 英语 Coach 与语音 / 体验整改与设置"
+      },
+      {
+        "name": "确认后关闭更新说明",
+        "pass": true,
+        "detail": "closed"
+      },
+      {
+        "name": "关闭更新说明后不自动播放主页导览",
+        "pass": true,
+        "detail": "tourOpen=false"
+      },
+      {
+        "name": "设置›关于显示 319.1.0 与最新更新说明",
+        "pass": true,
+        "detail": "about shows 319.1.0"
+      }
+    ],
+    "shots": [
+      "G1-G1-01-update-notes.png",
+      "G1-G1-02-about.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G2",
+    "title": "导览不自动弹出、手动导览默认暂停",
+    "pass": true,
+    "checks": [
+      {
+        "name": "首访六个一级页面不自动弹出任何导览",
+        "pass": true,
+        "detail": "autoOpened=none"
+      },
+      {
+        "name": "手动打开导览默认暂停（等待 2.2 秒不翻页）",
+        "pass": true,
+        "detail": "{\"before\":{\"step\":\"1 / 10\",\"title\":\"欢迎回来，先看这一版怎么用\",\"auto\":\"自动演示\",\"total\":10},\"after\":{\"step\":\"1 / 10\",\"title\":\"欢迎回来，先看这一版怎么用\"}}"
+      },
+      {
+        "name": "手动导览提供「自动演示」按钮",
+        "pass": true,
+        "detail": "自动演示"
+      },
+      {
+        "name": "点击「自动演示」后进入自动播放状态",
+        "pass": true,
+        "detail": "{\"auto\":\"自动演示中\",\"pressed\":\"true\"}"
+      },
+      {
+        "name": "可关闭手动导览",
+        "pass": true,
+        "detail": "closed"
+      }
+    ],
+    "shots": [
+      "G2-G2-01-manual-tour.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G3",
+    "title": "今日页导入入口、一次性提示、老版 .ppt 导入与书架",
+    "pass": true,
+    "checks": [
+      {
+        "name": "今日页显示「接着来」区块",
+        "pass": true,
+        "detail": "today has 接着来"
+      },
+      {
+        "name": "今日页「添加资料 / 导入」进入阅读导入面板",
+        "pass": true,
+        "detail": "#/reading?tab=import"
+      },
+      {
+        "name": "首次进入导入页显示一次性提示并记住已读",
+        "pass": true,
+        "detail": "key=1"
+      },
+      {
+        "name": "点「知道了」后提示立即隐藏",
+        "pass": true,
+        "detail": "hidden"
+      },
+      {
+        "name": "再次进入导入页不再显示提示",
+        "pass": true,
+        "detail": "not shown again"
+      },
+      {
+        "name": "导入文件控件接受 .ppt 并收到合成文件",
+        "pass": true,
+        "detail": "{\"ok\":true,\"accept\":\".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.txt,.md,.html,.htm\",\"size\":5632}"
+      },
+      {
+        "name": ".ppt 经真实文件控件导入为可分页课件（kind=pptx、两页文本）",
+        "pass": true,
+        "detail": "{\"title\":\"旧版标题\",\"kind\":\"pptx\",\"pages\":[{\"page\":1,\"text\":\"旧版标题\\n第一条结论\"},{\"page\":2,\"text\":\"Slide 2\\nLegacy bullet\"}]}"
+      },
+      {
+        "name": "导入后进入阅读器并看到课件内容",
+        "pass": true,
+        "detail": "阅读 目录 译文 问答 浏览器 单栏 双栏 三栏 学习工具 未标记 旧版标题 合成老版课件.ppt 查看 Markdown 源码 旧版标题 第一条结论 Slide 2 Legacy bullet 练习 读完了？来检验一下理解 点击后会根据这"
+      },
+      {
+        "name": "阅读空间默认书架，含搜索、学习浏览器、英语资料入口",
+        "pass": true,
+        "detail": "{\"shelf\":true,\"search\":true,\"browser\":true,\"englishLink\":true,\"grid\":true}"
+      },
+      {
+        "name": "书架整架搜索能过滤资料",
+        "pass": true,
+        "detail": "search shows 极限课件"
+      },
+      {
+        "name": "「英语资料」文件夹可直达",
+        "pass": true,
+        "detail": "english folder opened"
+      }
+    ],
+    "shots": [
+      "G3-G3-01-import-hint.png",
+      "G3-G3-02-ppt-reader.png",
+      "G3-G3-03-shelf.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G4",
+    "title": "知识库「待整理」可见并一键整理为知识",
+    "pass": true,
+    "checks": [
+      {
+        "name": "知识库出现「待整理」筛选并列出原始笔记",
+        "pass": true,
+        "detail": "{\"hasChip\":true,\"hasNote\":true,\"hint\":true}"
+      },
+      {
+        "name": "「待整理」筛选保留该笔记",
+        "pass": true,
+        "detail": "visible under 待整理"
+      },
+      {
+        "name": "原始笔记详情提供「整理为知识」入口与说明",
+        "pass": true,
+        "detail": "detail actions present"
+      },
+      {
+        "name": "点「整理为知识」后笔记层级变为 knowledge",
+        "pass": true,
+        "detail": "{\"layer\":\"knowledge\",\"notice\":true}"
+      }
+    ],
+    "shots": [
+      "G4-G4-01-raw-note.png",
+      "G4-G4-02-promoted.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G5",
+    "title": "记忆中心白话页签、冲突证据与学习者画像",
+    "pass": true,
+    "checks": [
+      {
+        "name": "记忆中心页签为白话项并包含画像",
+        "pass": true,
+        "detail": "已记住 3 | 待确认 1 | 不再使用 0 | 和之前不一致 1 | 画像 3 | 高级 0"
+      },
+      {
+        "name": "冲突页展示双方证据原句及之前的记录/新的说法",
+        "pass": true,
+        "detail": "重复或矛盾检查（1） 说法矛盾 CONFLICT: 2026-12-25 记录「希望讲解简短概括」；2026-12-25 记录「不要简短概括，希望详细展开讲解」，同类别（学习偏好）语义冲突，建议确认保留其一 刚刚 这两条记忆意思有些重合：保留哪一条？ 之前的记录（已记住） 希望讲解简短概括 记录于 2026-12-25 依据：原句一 新的说法（待确认） 不要简短概括，希望详细展开讲解 记录于 2026-12-25 依据：原句二 技术细节 保留旧的 换成新的 两条都保留"
+      },
+      {
+        "name": "画像页展示六栏与已记录证据，并提供刷新画像",
+        "pass": true,
+        "detail": "画像由已确认的记忆与真实学习证据在本地生成，不调用 AI、不编造；没有证据的维度保持留白。 刷新画像 身份背景 大二数学专业学生 依据：我是大二数学专业的 高等数学（合成） · 2026-12-25 学习目标 期末高数考到85分 依据：目标是85分 高等数学（合成） · 2026-12-25 学习偏好 希望讲解简短概括 依据：原句一 高等数学（合成） · 2026-12-25 学习习惯 尚未形成可识别的学习习惯 易混概念 尚未发现反复出现的易混概念或薄弱点 英语学习证据 英语学习证据还不足，画像暂不推断英语水平或薄"
+      },
+      {
+        "name": "记忆中心提供「从全部对话提炼记忆」与「AI 整理记忆」入口",
+        "pass": true,
+        "detail": "both entries visible"
+      }
+    ],
+    "shots": [
+      "G5-G5-01-memory-tabs.png",
+      "G5-G5-02-conflict.png",
+      "G5-G5-03-profile.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G6",
+    "title": "英语入口/听力工作台与设置页语音、AI4S 平台、上下文窗口",
+    "pass": true,
+    "checks": [
+      {
+        "name": "英语页提供「英语阅读」入口指向阅读英语资料",
+        "pass": true,
+        "detail": "english reading link"
+      },
+      {
+        "name": "英语听力工作台显示五阶梯或听写/难句入口",
+        "pass": true,
+        "detail": "listening UI visible"
+      },
+      {
+        "name": "设置›阅读与语音展示 LJSpeech 与 Kokoro，且不再有英式 Cori",
+        "pass": true,
+        "detail": "voice options updated"
+      },
+      {
+        "name": "设置›AI「高级」默认折叠",
+        "pass": true,
+        "detail": "advOpen=false"
+      },
+      {
+        "name": "常用平台提供「合肥工业大学 AI4S 平台」一键填入并说明校园网/VPN",
+        "pass": true,
+        "detail": "HFUT preset applied with hint"
+      },
+      {
+        "name": "展开「高级」后可见「上下文窗口」配置",
+        "pass": true,
+        "detail": "open=true"
+      }
+    ],
+    "shots": [
+      "G6-G6-01-english.png",
+      "G6-G6-02-voice-settings.png",
+      "G6-G6-03-ai-hfut.png"
+    ],
+    "notes": []
+  },
+  {
+    "id": "G7",
+    "title": "空课程卡、空知识点、资料主栏去 Z-Library 与通知降噪",
+    "pass": true,
+    "checks": [
+      {
+        "name": "空课程卡不显示待办/到期/错题零值和更新日期",
+        "pass": true,
+        "detail": "{\"found\":true,\"text\":\"数学逻辑 空课程检查 开始第一讲 加第一份资料 进入课程 编辑 归档\"}"
+      },
+      {
+        "name": "空知识点页显示空态引导，不显示「共 0 个知识点」或空筛选条",
+        "pass": true,
+        "detail": "返回 快速跳转 Ctrl K 今天 课程 阅读 英语 备考 足迹 检索 消息提醒 1 设置 全部课程 空课程检查 ? 怎么用 星标 数学逻辑 课程数据与工具 这门课还没有考试 添加考试 本周任务 去排任务 本周还没有排任务 课堂 资料 知识与练习 章节知识 还没有知识点。先建几个章节或主题，练习与错题会自动沉淀到这里。 新建知识点 题库与错题 题库刷题、错题本和 AI 出题；模考和诊断统一在备考里做。 模考和诊断在备考里做 添加考试 课"
+      },
+      {
+        "name": "课程资料主栏不再出现 Z-Library，保留上传/关联/浏览网页入口",
+        "pass": true,
+        "detail": "materials clean"
+      },
+      {
+        "name": "到期闪卡不新增 review_due 通知",
+        "pass": true,
+        "detail": "{\"review\":0,\"unread\":1,\"totalRows\":1}"
+      }
+    ],
+    "shots": [
+      "G7-G7-01-empty-course.png",
+      "G7-G7-01-empty-knowledge.png",
+      "G7-G7-02-course-materials.png"
+    ],
+    "notes": []
+  }
+]
