@@ -268,9 +268,10 @@ export async function createChatSubSession(input: CreateChatSubSessionInput): Pr
 }
 
 export async function deleteChatSession(sessionId: string): Promise<void> {
-  const [{ clearSessionIdempotencyInTx }, { clearClarificationInTx, clearAuthorizedNotesInTx }] = await Promise.all([
+  const [{ clearSessionIdempotencyInTx }, { clearClarificationInTx, clearAuthorizedNotesInTx }, { clearIceResumeInTx }] = await Promise.all([
     import('./agent/idempotency'),
-    import('./agent/authz')
+    import('./agent/authz'),
+    import('./ice/resume')
   ]);
   const removed = await db.transaction('rw', [db.chatSessions, db.chatMessages, db.metadata], async () => {
     const children = (await db.chatSessions.toArray())
@@ -285,6 +286,7 @@ export async function deleteChatSession(sessionId: string): Promise<void> {
       await clearSessionIdempotencyInTx(id);
       await clearClarificationInTx(id);
       await clearAuthorizedNotesInTx(id);
+      await clearIceResumeInTx(id);
     }
     return count;
   });
@@ -349,9 +351,10 @@ export async function withdrawChatMessage(messageId: string): Promise<WithdrawCh
   );
 
   const now = Date.now();
-  const [{ clearClarificationInTx, clearAuthorizedNotesInTx }, { clearSessionIdempotencyInTx }] = await Promise.all([
+  const [{ clearClarificationInTx, clearAuthorizedNotesInTx }, { clearSessionIdempotencyInTx }, { clearIceResumeInTx }] = await Promise.all([
     import('./agent/authz'),
-    import('./agent/idempotency')
+    import('./agent/idempotency'),
+    import('./ice/resume')
   ]);
   let removedInquiryIds: string[] = [];
   let timelineRemoved = false;
@@ -363,10 +366,12 @@ export async function withdrawChatMessage(messageId: string): Promise<WithdrawCh
       if (removedSessionIds.size) await db.chatSessions.bulkDelete([...removedSessionIds]);
       await clearClarificationInTx(target.sessionId);
       await clearAuthorizedNotesInTx(target.sessionId);
+      await clearIceResumeInTx(target.sessionId);
       for (const childSessionId of removedSessionIds) {
         await clearClarificationInTx(childSessionId);
         await clearAuthorizedNotesInTx(childSessionId);
         await clearSessionIdempotencyInTx(childSessionId);
+        await clearIceResumeInTx(childSessionId);
       }
 
       // If the withdrawn messages were already folded into the rolling context summary, drop
@@ -1316,10 +1321,31 @@ export async function sendChatMessageStream(
   let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
   let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
   let contextCompressed = false;
+  let iceResumeApi: typeof import('./ice/resume') | undefined;
+  let iceResumeCheckpoint: import('./ice/resume').IceResumeCheckpoint | undefined;
+  let iceResumeBundle: import('./ice/resume').IceResumeBundle | undefined;
+  if (params.ice) {
+    try {
+      iceResumeApi = await import('./ice/resume');
+      const loaded = await iceResumeApi.readIceResume(session.id);
+      const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
+      if (loaded && (loaded.turnId === turnId || (lastPriorUser?.turnId && lastPriorUser.turnId === loaded.turnId))) {
+        iceResumeCheckpoint = loaded;
+        iceResumeBundle = iceResumeApi.buildIceResume(loaded, { contextWindow, includeTaskPrefix: loaded.turnId === turnId });
+      } else if (loaded) {
+        await iceResumeApi.clearIceResumeInTx(session.id);
+      }
+    } catch {
+      iceResumeCheckpoint = undefined;
+      iceResumeBundle = undefined;
+    }
+  }
   const uploadedPrompt = await uploadedFilePrompt(userMessage.attachments);
-  const userPromptContent = messagePromptContent(userMessage) + uploadedPrompt;
+  const userPromptBase = messagePromptContent(userMessage) + uploadedPrompt;
+  const userPromptContent = iceResumeBundle?.note ? `${userPromptBase}\n\n${iceResumeBundle.note}` : userPromptBase;
   const systemTokens = estimateTokensFromText(systemPrompt) + 4;
   const userTokens = estimateTokensFromText(userPromptContent) + 4;
+  const resumeTokens = iceResumeBundle?.tokens ?? 0;
   let pendingHistory = contextSummaryUntil !== undefined
     ? priorMessages.filter((m) => m.createdAt > contextSummaryUntil!)
     : priorMessages;
@@ -1328,7 +1354,7 @@ export async function sendChatMessageStream(
 
   // Auto-compress older turns once the prompt reaches half of the model's context window.
   if (
-    systemTokens + userTokens + summaryTokens + pendingTokens() >= compressAt &&
+    systemTokens + userTokens + summaryTokens + resumeTokens + pendingTokens() >= compressAt &&
     pendingHistory.length > 1
   ) {
     const recentBudget = Math.max(500, Math.floor(contextWindow * 0.2));
@@ -1399,11 +1425,11 @@ export async function sendChatMessageStream(
   const promptHardLimit = Math.max(1000, contextWindow - 2048);
   while (
     pendingHistory.length > 1 &&
-    systemTokens + userTokens + summaryTokens + pendingTokens() > promptHardLimit
+    systemTokens + userTokens + summaryTokens + resumeTokens + pendingTokens() > promptHardLimit
   ) {
     pendingHistory.shift();
   }
-  const contextUsedTokens = Math.max(1, Math.round(systemTokens + userTokens + summaryTokens + pendingTokens()));
+  const contextUsedTokens = Math.max(1, Math.round(systemTokens + userTokens + summaryTokens + resumeTokens + pendingTokens()));
   params.onContextInfo?.({ promptTokens: contextUsedTokens, contextWindow, model: settings.model });
 
   const summaryMessages: AiMessage[] = contextSummary
@@ -1416,6 +1442,7 @@ export async function sendChatMessageStream(
     { role: 'system', content: systemPrompt },
     ...summaryMessages,
     ...pendingHistory.map((m): AiMessage => ({ role: m.role, content: messagePromptContent(m) })),
+    ...(iceResumeBundle?.messages ?? []),
     { role: 'user', content: userPromptContent }
   ];
 
@@ -1496,6 +1523,20 @@ export async function sendChatMessageStream(
         signal: params.signal, turnKey, onTaskProgress: params.onTaskProgress
       } : undefined
     });
+    if (out.steps.length > 0 && (!out.ok || params.signal?.aborted)) {
+      try {
+        const resume = iceResumeApi ?? await import('./ice/resume');
+        await resume.saveIceResume({
+          sessionId: session.id,
+          turnId,
+          task: content,
+          steps: out.steps,
+          previous: iceResumeCheckpoint
+        });
+      } catch {
+        // Losing the resumable context must never mask the original interruption.
+      }
+    }
     abortIfNeeded(params.signal);
     const completed = out.steps.filter(step => step.result?.ok);
     iceActions = completed.map(step => step.name);
@@ -1707,7 +1748,9 @@ export async function sendChatMessageStream(
     createdAt: existingTurnAssistant?.createdAt ?? assistantNow
   };
 
+  const clearIceResume = params.ice ? (iceResumeApi ?? await import('./ice/resume')) : undefined;
   await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
+    if (clearIceResume) await clearIceResume.clearIceResumeInTx(session!.id);
     if (existingTurnAssistant) await db.chatMessages.put(assistantMessage);
     else await db.chatMessages.add(assistantMessage);
     await db.chatSessions.update(session!.id, { updatedAt: assistantNow });

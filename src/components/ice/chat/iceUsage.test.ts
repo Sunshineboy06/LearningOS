@@ -50,6 +50,38 @@ describe('Ice usage helpers', () => {
     const view = deriveIceUsage({ ...metrics, firstOutputMs: 10, totalMs: 9000, generationMs: 2000 });
     expect(view.speedText).toBe('500 tok/s');
     expect(view.totalText).toBe('总耗时 9.00 s');
+    expect(view.modelText).toBe('模型 2.00 s');
+    expect(view.toolText).toBe('工具 7.00 s');
+    expect(view.breakdownText).toBe('模型 2.00 s · 工具 7.00 s');
+    expect(view.title).toContain('模型耗时 2.00 s');
+    expect(view.title).toContain('工具耗时 7.00 s');
+  });
+
+  it('splits model and tool time when generationMs is present', () => {
+    const view = deriveIceUsage({ ...metrics, totalMs: 9000, generationMs: 7000 });
+    expect(view.totalText).toBe('总耗时 9.00 s');
+    expect(view.modelText).toBe('模型 7.00 s');
+    expect(view.toolText).toBe('工具 2.00 s');
+    expect(view.breakdownText).toBe('模型 7.00 s · 工具 2.00 s');
+    expect(view.title).toContain('模型耗时 7.00 s');
+    expect(view.title).toContain('工具耗时 2.00 s');
+  });
+
+  it('omits the breakdown without a valid generationMs', () => {
+    for (const candidate of [
+      metrics,
+      { ...metrics, totalMs: 9000, generationMs: 9500 },
+      { ...metrics, totalMs: 9000, generationMs: -1 },
+      { ...metrics, totalMs: 9000, generationMs: Number.NaN }
+    ]) {
+      const view = deriveIceUsage(candidate);
+      expect(view.modelText).toBe('');
+      expect(view.toolText).toBe('');
+      expect(view.breakdownText).toBe('');
+      expect(view.totalText).toBe(`总耗时 ${formatUsageSeconds(candidate.totalMs)}`);
+      expect(view.title).not.toContain('模型耗时');
+      expect(view.title).not.toContain('工具耗时');
+    }
   });
 
   it('keeps unknown provider usage honest while still showing estimated context', () => {
@@ -133,6 +165,22 @@ describe('Ice usage helpers', () => {
     expect(text).not.toContain('上下文');
     expect(text).not.toContain('Token');
     expect(text).not.toContain('tok/s');
+    expect(document.querySelector('[data-usage-breakdown]')).toBeNull();
+  });
+
+  it('renders the model and tool breakdown in timing-only mode when generationMs is present', () => {
+    app = mount(IceUsageLine, {
+      target: document.body,
+      props: { metrics: { ...metrics, totalMs: 9000, generationMs: 7000 }, timingOnly: true }
+    });
+    flushSync();
+    const root = document.querySelector('[data-ice-usage]');
+    const text = root?.textContent ?? '';
+    expect(text).toContain('总耗时 9.00 s');
+    expect(document.querySelector('[data-usage-model]')?.textContent).toBe('模型 7.00 s');
+    expect(document.querySelector('[data-usage-tool]')?.textContent).toBe('工具 2.00 s');
+    expect(root?.getAttribute('title')).toContain('模型 7.00 s');
+    expect(root?.getAttribute('title')).toContain('工具 2.00 s');
   });
 
   it('shows a live elapsed timer while a turn is generating', () => {

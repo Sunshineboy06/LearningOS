@@ -34,7 +34,7 @@
   let liveElapsed = $derived(live && startedAt ? Math.max(0, now - startedAt) : undefined);
   let showTokens = $derived(!timingOnly && Boolean(metrics));
   let showContext = $derived(!timingOnly && view.contextTokens !== undefined && Boolean(view.contextWindow));
-  let timingTitle = $derived([view.latencyText, view.totalText].filter(Boolean).join('；'));
+  let timingTitle = $derived([view.latencyText, view.totalText, view.breakdownText].filter(Boolean).join('；'));
 </script>
 
 {#if showContext || showTokens || live || (timingOnly && metrics)}
@@ -53,6 +53,13 @@
         {/if}
         {#if view.totalText}
           <span class="usage-item usage-muted" data-usage-total>{view.totalText}</span>
+        {/if}
+        {#if view.breakdownText}
+          <span class="usage-breakdown" data-usage-breakdown>
+            <span class="usage-item" data-usage-model>{view.modelText}</span>
+            <span class="usage-sep" aria-hidden="true">·</span>
+            <span class="usage-item" data-usage-tool>{view.toolText}</span>
+          </span>
         {/if}
       {:else if live}
         <span class="usage-item usage-live" data-usage-live>
@@ -80,6 +87,13 @@
         {/if}
         {#if view.totalText}
           <span class="usage-item usage-muted">{view.totalText}</span>
+        {/if}
+        {#if view.breakdownText}
+          <span class="usage-breakdown" data-usage-breakdown>
+            <span class="usage-item" data-usage-model>{view.modelText}</span>
+            <span class="usage-sep" aria-hidden="true">·</span>
+            <span class="usage-item" data-usage-tool>{view.toolText}</span>
+          </span>
         {/if}
       {:else if live}
         <span class="usage-item usage-live" data-usage-live>
@@ -148,6 +162,20 @@
   }
 
   .usage-muted {
+    color: var(--ink-3);
+  }
+
+  .usage-breakdown {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    min-width: 0;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-sep {
     color: var(--ink-3);
   }
 

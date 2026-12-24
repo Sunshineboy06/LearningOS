@@ -45,8 +45,8 @@ function register(name: Name, title: string, signature = '', write = false, effe
 }
 register('ice.current_context', '读取当前页面与选区');
 register('ice.current_input', '读取本轮用户输入');
-register('ice.list_capabilities', '列出可用能力');
-register('ice.search_capabilities', '按名称或说明查找能力', 'query');
+register('ice.list_capabilities', '列出可用能力名称（只列名称，不加载工具）');
+register('ice.search_capabilities', '按关键词查找并加载能力（加载后同一轮即可直接调用）', 'query');
 register('ice.list_skills', '列出内置文档技能（讲义/复习提纲/试卷/报告/通用文档），用于生成文档前选择骨架');
 register('ice.read_skill', '读取指定文档技能的内容骨架、格式与版式要求、模板和自检清单', 'id');
 const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?' };
@@ -182,8 +182,45 @@ register('coach.get_learning_profile', '读取英语学习画像');
 export function listIceCapabilities(mode: IceMode = 'ice'): IceCapability[] {
   return structuredClone([...catalog.values()].filter(c => (c.group === 'coach') === (mode === 'coach')));
 }
+const schemaOf = (c: IceCapability) => ({ type: 'function', function: { name: c.name.replace('.', '__'), description: c.description, parameters: c.inputSchema } });
 export function getIceToolSchemas(mode: IceMode = 'ice') {
-  return listIceCapabilities(mode).map(c => ({ type: 'function', function: { name: c.name.replace('.', '__'), description: c.description, parameters: c.inputSchema } }));
+  return listIceCapabilities(mode).map(schemaOf);
+}
+const DEFAULT_ICE_CAPABILITY_NAMES = [
+  'ice.current_context', 'ice.current_input', 'ice.list_capabilities', 'ice.search_capabilities', 'ice.list_skills', 'ice.read_skill',
+  'files.list', 'files.read', 'files.read_many', 'files.stat', 'files.search', 'files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf',
+  'library.list_articles', 'library.open_article', 'library.read_article', 'library.search_articles', 'library.save_markdown', 'library.search_books', 'library.open_browser',
+  'notes.search', 'notes.get', 'notes.create', 'notes.update', 'notes.append',
+  'study.save', 'study.undo', 'wrongs.add', 'exam.save_outline', 'deps.install',
+  'nav.open_today', 'nav.open_space', 'nav.open_lesson', 'nav.open_article', 'nav.open_exam', 'nav.open_review'
+] as const;
+export function defaultIceCapabilityNames(mode: IceMode = 'ice'): string[] {
+  if (mode === 'coach') return [...catalog.values()].filter(c => c.group === 'coach').map(c => c.name);
+  return [...DEFAULT_ICE_CAPABILITY_NAMES];
+}
+export function getIceToolSchemasFor(names: Iterable<string>, mode: IceMode = 'ice') {
+  const allowed = new Set(names);
+  return listIceCapabilities(mode).filter(c => allowed.has(c.name)).map(schemaOf);
+}
+export function searchIceCapabilities(query: string, mode: IceMode = 'ice'): IceCapability[] {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  const scored: { cap: IceCapability; index: number; score: number; }[] = [];
+  listIceCapabilities(mode).forEach((cap, index) => {
+    const name = cap.name.toLowerCase();
+    const title = cap.title.toLowerCase();
+    const description = cap.description.toLowerCase();
+    if (!terms.every(t => name.includes(t) || title.includes(t) || description.includes(t))) return;
+    let score = 0;
+    for (const term of terms) {
+      if (name === term) score += 100;
+      else if (name.includes(term)) score += 40;
+      else if (title.includes(term)) score += 20;
+      else score += 10;
+    }
+    scored.push({ cap, index, score });
+  });
+  return scored.sort((a, b) => b.score - a.score || a.index - b.index).map(item => item.cap);
 }
 export function fail(code: string, message: string, suggestions: string[] = []): IceToolError {
   return { ok: false, code, message, suggestions, recoverable: code !== 'denied' };

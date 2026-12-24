@@ -1,10 +1,35 @@
 import { streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from '../ai';
 import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
-import { capability, fail, getIceToolSchemas, validate } from './manifest';
+import { capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, validate } from './manifest';
 
 type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
 type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; finishReason?: string; };
 type Execute = (call: IceToolCall) => Promise<IceToolResult>;
+
+const WRITE_ARG_LIMIT = 400;
+const MAX_ENABLED_CAPABILITIES = 64;
+function compressArgValue(value: unknown): unknown {
+  if (typeof value === 'string') return value.length > WRITE_ARG_LIMIT
+    ? `…（已成功写入，共 ${value.length} 字，正文不再在历史中重复携带）`
+    : value;
+  if (Array.isArray(value)) return value.map(compressArgValue);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) out[key] = compressArgValue(item);
+    return out;
+  }
+  return value;
+}
+function compressWriteCall(call: Native): Native {
+  if (call.function.arguments.length <= WRITE_ARG_LIMIT) return call;
+  try {
+    const parsed = JSON.parse(call.function.arguments || '{}') as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return call;
+    return { ...call, function: { ...call.function, arguments: JSON.stringify(compressArgValue(parsed)) } };
+  } catch {
+    return call;
+  }
+}
 
 function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
   chunks.forEach((chunk, i) => {
@@ -28,7 +53,23 @@ export class IceRuntime {
   private native = true;
   private pending: Native[] = [];
   private lastText = '';
-  constructor(private options: IceExecutionOptions = {}) { this.mode = options.mode ?? 'ice'; }
+  private enabled: Set<string>;
+  constructor(private options: IceExecutionOptions = {}) {
+    this.mode = options.mode ?? 'ice';
+    this.enabled = new Set(defaultIceCapabilityNames(this.mode));
+  }
+
+  private enableFromSearch(data: unknown[]) {
+    if (this.mode !== 'ice') return;
+    for (const item of data) {
+      if (this.enabled.size >= MAX_ENABLED_CAPABILITIES) break;
+      const name = item && typeof item === 'object' ? (item as { name?: unknown; }).name : undefined;
+      if (typeof name !== 'string' || !name) continue;
+      const cap = capability(name);
+      if (!cap || cap.group === 'coach') continue;
+      this.enabled.add(name);
+    }
+  }
 
   async dispatch(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
     const start = Date.now();
@@ -135,7 +176,7 @@ export class IceRuntime {
             : messages;
           return streamCompleteWithFinish(provider, requestMessages, {
             ...options, signal: this.options.signal,
-            ...(this.native && !finalStep ? { tools: schemas, onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
+            ...(this.native && !finalStep ? { tools: getIceToolSchemasFor(this.enabled, this.mode), onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
             temperature: step ? 0.2 : options.temperature ?? 0.3,
             onReasoningDelta: (delta) => {
               if (delta) this.options.onEvent?.({ type: 'reasoning', delta });
@@ -196,8 +237,17 @@ export class IceRuntime {
 
   feedback(messages: AiMessage[], results: IceToolResult[], compat: unknown) {
     if (this.pending.length) {
+      const history = this.pending.map((call, i) => {
+        const name = call.function.name.replace('__', '.');
+        const result = results[i];
+        if (this.native && name === 'ice.search_capabilities' && result?.ok && Array.isArray(result.data)) {
+          this.enableFromSearch(result.data);
+        }
+        const cap = capability(name);
+        return cap && cap.readOnly === false && result?.ok === true ? compressWriteCall(call) : call;
+      });
       // Tool roles are transport-only and never persisted as chat messages.
-      messages.push({ role: 'assistant', content: this.lastText, tool_calls: this.pending } as AiMessage);
+      messages.push({ role: 'assistant', content: this.lastText, tool_calls: history } as AiMessage);
       this.pending.forEach((c, i) => messages.push({
         role: 'tool', tool_call_id: c.id, content: JSON.stringify(results[i] ?? fail('cancelled', '未执行'))
       } as unknown as AiMessage));

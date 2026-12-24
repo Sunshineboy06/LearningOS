@@ -94,7 +94,7 @@
       if (hasProblem) {
         return `执行步骤 · ${counts.done}/${counts.total} 完成${counts.error > 0 ? ` · ${counts.error} 步未完成` : ''}${counts.cancelled > 0 ? ` · ${counts.cancelled} 步已取消` : ''}`;
       }
-      return `已完成 ${counts.done} 步${elapsedMs > 0 ? ' · ' + formatIceDuration(elapsedMs) : ''}`;
+      return `已完成 ${counts.done} 步${elapsedMs > 0 ? ' · 工具耗时 ' + formatIceDuration(elapsedMs) : ''}`;
     }
     return reasoningText ? '思考过程' : '正在思考…';
   });

@@ -115,6 +115,7 @@ describe('IceStepTrail', () => {
     const done = document.querySelector<HTMLDetailsElement>('[data-ice-step-trail]')!;
     expect(done.open).toBe(false);
     expect(done.textContent).toContain('已完成 1 步');
+    expect(done.textContent).toContain('工具耗时 230 ms');
     expect(done.textContent).not.toContain('正在调用能力');
   });
 

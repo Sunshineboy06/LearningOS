@@ -15,6 +15,9 @@ export interface IceUsageView {
   speedText: string;
   latencyText: string;
   totalText: string;
+  modelText: string;
+  toolText: string;
+  breakdownText: string;
   title: string;
 }
 
@@ -122,14 +125,37 @@ export function deriveIceUsage(
     ? `首字 ${formatUsageSeconds(metrics.firstOutputMs)}`
     : '';
   const totalText = metrics ? `总耗时 ${formatUsageSeconds(metrics.totalMs)}` : '';
+  let modelText = '';
+  let toolText = '';
+  let breakdownText = '';
+  let modelTitle = '';
+  let toolTitle = '';
+  const totalMs = metrics?.totalMs;
+  const generationMs = metrics?.generationMs;
+  if (
+    metrics &&
+    typeof generationMs === 'number' && Number.isFinite(generationMs) && generationMs >= 0 &&
+    typeof totalMs === 'number' && Number.isFinite(totalMs) && totalMs >= 0 && totalMs >= generationMs
+  ) {
+    const toolMs = totalMs - generationMs;
+    const modelDuration = formatUsageSeconds(generationMs);
+    const toolDuration = formatUsageSeconds(toolMs);
+    modelText = `模型 ${modelDuration}`;
+    toolText = `工具 ${toolDuration}`;
+    breakdownText = `${modelText} · ${toolText}`;
+    modelTitle = `模型耗时 ${modelDuration}`;
+    toolTitle = `工具耗时 ${toolDuration}`;
+  }
   const title = [
     contextTokens !== undefined ? `本轮上下文估计约 ${Math.round(contextTokens)} tokens` : '',
     contextWindow ? `窗口 ${Math.round(contextWindow)} tokens` : '',
     metrics ? tokenText : '',
     speedText ? `输出速率 ${speedText}` : '',
     latencyText,
-    totalText
+    totalText,
+    modelTitle,
+    toolTitle
   ].filter(Boolean).join('；');
 
-  return { contextTokens, contextWindow, percent, tokenText, speedText, latencyText, totalText, title };
+  return { contextTokens, contextWindow, percent, tokenText, speedText, latencyText, totalText, modelText, toolText, breakdownText, title };
 }

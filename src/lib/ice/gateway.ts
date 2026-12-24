@@ -1,6 +1,6 @@
 import type { IceExecutionOptions, IceToolCall, IceToolResult, IceUiEffect, ExamPlan } from '../types';
 import { snapshot, getHandler, getIcePageContext, setIcePageContext } from './context';
-import { capability, fail, listIceCapabilities, navigation } from './manifest';
+import { capability, fail, listIceCapabilities, navigation, searchIceCapabilities } from './manifest';
 import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, listDocumentSkills } from './document-skills';
 import { IceRuntime } from './runtime';
 
@@ -66,8 +66,13 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (name.startsWith('coach.')) return fail('denied', '请在英语会话中执行');
   if (name === 'ice.current_context') return success(page);
   if (name === 'ice.current_input') return success(input);
-  if (name === 'ice.list_capabilities') return success(listIceCapabilities());
-  if (name === 'ice.search_capabilities') return success(listIceCapabilities().filter(c => (c.name + c.description).toLowerCase().includes(a.query.toLowerCase())));
+  if (name === 'ice.list_capabilities') return success(listIceCapabilities().map(c => ({ name: c.name, title: c.title })));
+  if (name === 'ice.search_capabilities') {
+    const query = typeof args.query === 'string' ? args.query : '';
+    return success(searchIceCapabilities(query).slice(0, 12).map(c => ({
+      name: c.name, title: c.title, description: c.description, readOnly: c.readOnly, inputSchema: c.inputSchema
+    })));
+  }
   if (name === 'ice.list_skills') {
     return success(listDocumentSkills().map(({ id, title, triggers, defaultFormat, outline }) => ({ id, title, triggers, defaultFormat, outline })));
   }
