@@ -1604,6 +1604,17 @@
     coachNotice = '已切到口语跟读的弱项练习：先听示范，再点「开始录音」重评。';
   }
 
+  async function handleSwitchToSpeaking(blockIndex: number) {
+    if (!detail) return;
+    if (workMode !== 'speaking') {
+      await switchMode('speaking');
+      if ((detail?.activeTask?.mode ?? detail?.session.mode) !== 'speaking') return;
+    }
+    await tick();
+    shadowRef?.selectTarget(blockIndex);
+    coachNotice = `已切到口语跟读：第 ${blockIndex + 1} 段，先听示范，再点「开始录音」。`;
+  }
+
   async function respondPending(action: EnglishCoachPendingAction, approved: boolean) {
     if (!detail || pendingActionBusy) return;
     const sessionId = detail.session.id;
@@ -2065,6 +2076,7 @@
                 onSubmit={submitQuizAnswer}
                 onRetryGrade={retryQuizGrade}
                 onReplayEvidence={handleReplayEvidence}
+                onSwitchToSpeaking={handleSwitchToSpeaking}
                 onPlaybackRange={handlePlaybackRange}
               />
             {:else if workMode === 'speaking'}

@@ -70,6 +70,7 @@ vi.mock('../lib', async (importOriginal) => {
 });
 
 import EnglishView from './EnglishView.svelte';
+import { db } from '../lib/db';
 
 const FULL_ARTICLE: Article = {
   id: 'article-1',
@@ -752,13 +753,14 @@ function setTextarea(el: HTMLTextAreaElement, value: string, cursor?: number) {
   flushSync();
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   vi.resetAllMocks();
   store.sessions.clear();
   store.seq = 0;
   readControllers = [];
   sessionStorage.clear();
+  await Promise.all([db.listeningProgress.clear(), db.skillEvidence.clear()]);
   installStoreMocks();
 });
 

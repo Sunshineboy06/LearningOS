@@ -11,7 +11,14 @@ const api = vi.hoisted(() => ({
   PIPER_GB_FEMALE_VOICE_ID: 'piper:gb-female',
   getVoiceId: vi.fn<() => string | null>(() => null),
   isDesktopShell: vi.fn(() => true),
-  listLocalModels: vi.fn()
+  listLocalModels: vi.fn(),
+  LISTENING_STAGES: ['blind', 'en_sub', 'bilingual', 'intensive', 'shadow'] as const,
+  getListeningProgress: vi.fn(),
+  setListeningStage: vi.fn(),
+  toggleHardSentence: vi.fn(),
+  translateText: vi.fn(),
+  listSavedWords: vi.fn(),
+  recordSkillEvidence: vi.fn()
 }));
 vi.mock('../../../lib', () => api);
 
@@ -65,6 +72,22 @@ beforeEach(() => {
   api.isDesktopShell.mockReturnValue(true);
   api.getVoiceId.mockReturnValue(null);
   api.listLocalModels.mockResolvedValue(packs());
+  api.getListeningProgress.mockImplementation(async (articleId: string) => ({
+    articleId, stage: 'blind', completed: [], hardSentences: [], updatedAt: 0
+  }));
+  api.setListeningStage.mockImplementation(async (articleId: string, stage: string) => ({
+    articleId,
+    stage,
+    completed: api.LISTENING_STAGES.slice(0, (api.LISTENING_STAGES as readonly string[]).indexOf(stage)),
+    hardSentences: [],
+    updatedAt: 1
+  }));
+  api.toggleHardSentence.mockImplementation(async (articleId: string, blockIndex: number) => ({
+    articleId, stage: 'intensive', completed: ['blind', 'en_sub', 'bilingual'], hardSentences: [blockIndex], updatedAt: 1
+  }));
+  api.translateText.mockResolvedValue({ text: '第一段中文译文' });
+  api.listSavedWords.mockResolvedValue([]);
+  api.recordSkillEvidence.mockResolvedValue(undefined);
   api.readAloud.mockImplementation(
     () =>
       ({
@@ -265,5 +288,152 @@ describe('CoachListeningWorkbench voice-pack hint', () => {
     button('六级风格').click();
     flushSync();
     expect(onGenerateQuiz).toHaveBeenCalledWith('cet6');
+  });
+
+  it('connects the stage ladder, progress, speed, bilingual translation and hard-sentence review', async () => {
+    api.getListeningProgress.mockResolvedValueOnce({
+      articleId: 'material-1', stage: 'bilingual', completed: ['blind', 'en_sub'], hardSentences: [1], updatedAt: 1
+    });
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.sentence-btn')).not.toBeNull());
+    expect(document.querySelector('.listen-rung.is-current')?.textContent).toContain('双语对照');
+
+    button('看中文').click();
+    await vi.waitFor(() => expect(text()).toContain('第一段中文译文'));
+    expect(api.translateText).toHaveBeenCalledWith('First paragraph for listening.');
+    button('收起中文').click();
+    flushSync();
+    expect(text()).not.toContain('第一段中文译文');
+
+    const speed = document.querySelector<HTMLSelectElement>('select[aria-label="播放语速"]')!;
+    speed.selectedIndex = 4;
+    speed.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    button('播放整段').click();
+    flushSync();
+    expect((api.readAloud.mock.calls.at(-1) as unknown[])[3]).toBe(1.25);
+
+    api.setListeningStage.mockResolvedValueOnce({
+      articleId: 'material-1', stage: 'intensive', completed: ['blind', 'en_sub', 'bilingual'], hardSentences: [1], updatedAt: 2
+    });
+    button('逐句精听').click();
+    await vi.waitFor(() => expect(api.setListeningStage).toHaveBeenCalledWith('material-1', 'intensive'));
+    flushSync();
+    expect(text()).toContain('取消难句');
+    expect(text()).toContain('只看难句（1）');
+
+    api.toggleHardSentence.mockResolvedValueOnce({
+      articleId: 'material-1', stage: 'intensive', completed: ['blind', 'en_sub', 'bilingual'], hardSentences: [0, 1], updatedAt: 3
+    });
+    button('标为难句').click();
+    await vi.waitFor(() => expect(api.toggleHardSentence).toHaveBeenCalledWith('material-1', 0));
+    await vi.waitFor(() => expect(text()).toContain('只看难句（2）'));
+    button('只看难句（2）').click();
+    flushSync();
+    expect(document.querySelectorAll('.listen-row')).toHaveLength(2);
+  });
+
+  it('plays shadow paragraphs with pauses and switches to speaking with the current paragraph', async () => {
+    vi.useFakeTimers();
+    try {
+      const captured: Array<{ onEnd?: () => void }> = [];
+      api.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks: { onEnd?: () => void }) => {
+        captured.push(callbacks);
+        return {
+          stop: vi.fn(), pause: vi.fn(), resume: vi.fn(),
+          get playing() { return true; }
+        } as unknown as ReadAloudController;
+      });
+      let switched = -1;
+      document.body.innerHTML = '';
+      app = mount(CoachListeningWorkbench, {
+        target: document.body,
+        props: { material, onSwitchToSpeaking: (index: number) => { switched = index; } }
+      });
+      flushSync();
+      button('跟读复述').click();
+      flushSync();
+      button('逐段跟读').click();
+      flushSync();
+      expect(api.readAloud).toHaveBeenCalledTimes(1);
+      captured[0]?.onEnd?.();
+      flushSync();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(api.readAloud).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1600);
+      flushSync();
+      expect(api.readAloud).toHaveBeenCalledTimes(2);
+      captured[1]?.onEnd?.();
+      flushSync();
+      button('去跟读评分').click();
+      flushSync();
+      expect(switched).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('records saved-word listening evidence and supports optional dictation', async () => {
+    api.listSavedWords.mockResolvedValue([
+      { word: 'paragraph', entry: { forms: ['paragraphs'] } }
+    ]);
+    api.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks: { onBlock?: (index: number) => void }) => {
+      callbacks.onBlock?.(0);
+      return {
+        stop: vi.fn(), pause: vi.fn(), resume: vi.fn(),
+        get playing() { return true; }
+      } as unknown as ReadAloudController;
+    });
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.listen-row')).not.toBeNull());
+    button('显示文字对照').click();
+    flushSync();
+    button('播放本段').click();
+    flushSync();
+    await vi.waitFor(() => expect(text()).toContain('这段里的收藏词，刚才听出来了吗？'));
+    button('听出了').click();
+    await vi.waitFor(() => expect(api.recordSkillEvidence).toHaveBeenCalledWith('paragraph', 'listen', true));
+
+    api.setListeningStage.mockResolvedValueOnce({
+      articleId: 'material-1', stage: 'intensive', completed: ['blind', 'en_sub', 'bilingual'], hardSentences: [], updatedAt: 2
+    });
+    button('逐句精听').click();
+    flushSync();
+    button('听写本段').click();
+    flushSync();
+    const input = document.querySelector<HTMLTextAreaElement>('.dictation-input')!;
+    input.value = 'First paragraph for listening.';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    button('核对').click();
+    flushSync();
+    expect(text()).toContain('正确 4 / 4 词');
+  });
+
+  it('offers transfer to speaking after finishing the listened range', () => {
+    const captured: Array<{ onEnd?: () => void }> = [];
+    api.readAloud.mockImplementation((_blocks: unknown, _start: number, callbacks: { onEnd?: () => void }) => {
+      captured.push(callbacks);
+      return {
+        stop: vi.fn(), pause: vi.fn(), resume: vi.fn(),
+        get playing() { return true; }
+      } as unknown as ReadAloudController;
+    });
+    const onSwitchToSpeaking = vi.fn();
+    document.body.innerHTML = '';
+    app = mount(CoachListeningWorkbench, {
+      target: document.body,
+      props: { material, onSwitchToSpeaking }
+    });
+    const handle = app as unknown as { playRange: (start?: number, end?: number) => void };
+    flushSync();
+    handle.playRange(0, 0);
+    flushSync();
+    captured[0]?.onEnd?.();
+    flushSync();
+    expect(text()).toContain('转跟读');
+    button('转跟读').click();
+    flushSync();
+    expect(onSwitchToSpeaking).toHaveBeenCalledWith(0);
   });
 });
