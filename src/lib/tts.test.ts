@@ -230,3 +230,72 @@ it('clears the word cache even when switching back from Cori', async () => {
     generate.mockRestore();
   }
 });
+
+class AutoEndAudio {
+  onended?: () => void;
+  onerror?: () => void;
+  pause = vi.fn();
+  constructor(readonly src: string) {}
+  play = () => {
+    queueMicrotask(() => this.onended?.());
+    return Promise.resolve();
+  };
+}
+
+function mockPiperSynthesis() {
+  vi.stubGlobal('Audio', AutoEndAudio);
+  vi.stubGlobal('Worker', class {});
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+  return vi.spyOn(piper, 'synthesizePiper').mockResolvedValue({ wav: new ArrayBuffer(8), duration: 0.1 });
+}
+
+it('keeps consecutive short sentences in one Piper chunk for natural prosody', async () => {
+  const generate = mockPiperSynthesis();
+  const sentences = Array.from({ length: 6 }, (_, i) => `Sentence ${i + 1} has exactly enough words for us.`);
+  const text = sentences.join(' ');
+  const onEnd = vi.fn();
+  try {
+    readAloud([{ type: 'p', text }], 0, { onEnd });
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+    const chunks = generate.mock.calls.map((call) => call[0]);
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]).toBe(sentences.slice(0, 5).join(' '));
+    expect(chunks[1]).toBe(sentences[5]);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('splits an over-long Piper sentence at a clause boundary instead of mid-clause', async () => {
+  const generate = mockPiperSynthesis();
+  const clauses = Array.from({ length: 6 }, (_, i) => `clause ${i + 1} explains one part of the argument`);
+  const text = `The writer ${clauses.join(', ')}, and then closes the paragraph.`;
+  const onEnd = vi.fn();
+  try {
+    readAloud([{ type: 'p', text }], 0, { onEnd });
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+    const chunks = generate.mock.calls.map((call) => call[0]);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length <= 220)).toBe(true);
+    expect(chunks[0].endsWith(',')).toBe(true);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('normalizes typography before Piper synthesis without changing the displayed text', async () => {
+  const generate = mockPiperSynthesis();
+  const text = 'It’s a clear — and simple — idea…';
+  const onEnd = vi.fn();
+  try {
+    readAloud([{ type: 'p', text }], 0, { onEnd });
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+    expect(generate.mock.calls[0][0]).toBe("It's a clear, and simple, idea...");
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});

@@ -119,21 +119,6 @@ async function browserInstall(pack:LocalModelPack,source:ModelDownloadSource,opt
   }
 }
 
-// local-ai resets the two bundled US voices. Cori is always a downloaded pack.
-async function resetCori(removed: boolean) {
-  const { resetPiper } = await import('../piper');
-  const { clearWordAudioCache, getVoiceId, setVoiceId, PIPER_GB_FEMALE_VOICE_ID } = await import('../tts');
-  if (removed) {
-    try {
-      if (getVoiceId() === PIPER_GB_FEMALE_VOICE_ID) return setVoiceId(null);
-    } catch {
-      // Storage may be blocked even though pack deletion succeeded.
-    }
-  }
-  resetPiper();
-  clearWordAudioCache();
-}
-
 export async function install(pack:LocalModelPack,source:ModelDownloadSource,opts:Options={}) {
   if (!keys.includes(pack) || downloading.has(pack)) throw new Error('功能包无效或正在安装');
   if (browserUnsupported(pack, service())) {
@@ -161,7 +146,6 @@ export async function install(pack:LocalModelPack,source:ModelDownloadSource,opt
   }
   const result = (await list()).find(p=>p.pack===pack)!;
   if (result.state!=='installed') throw new Error(result.error ?? '安装未完成');
-  if (pack === 'tts-std-gb-female') await resetCori(false);
   return result;
 }
 
@@ -170,7 +154,6 @@ export async function remove(pack:LocalModelPack) {
   (await import('./runner')).release(pack);
   if (service()) await request('/models/'+pack,{method:'DELETE'});
   else await caches.delete(cacheName(pack));
-  if (pack === 'tts-std-gb-female') await resetCori(true);
   errors.delete(pack);
   modelsChanged.emit();
 }

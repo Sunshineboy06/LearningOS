@@ -15,7 +15,7 @@ import type {
 } from './types';
 
 const SOURCE_KEY = 'lo.modelDownloadSource';
-const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male']);
+const VOICE_PACKS = new Set<LocalModelPack>(['tts-std-female', 'tts-std-male', 'tts-std-gb-female']);
 
 async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promise<void> {
   try {
@@ -24,10 +24,20 @@ async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promis
     // Worker unavailable; nothing to reset.
   }
   try {
-    const { PIPER_FEMALE_VOICE_ID, PIPER_MALE_VOICE_ID, clearWordAudioCache } = await import('./tts');
+    const {
+      PIPER_FEMALE_VOICE_ID,
+      PIPER_MALE_VOICE_ID,
+      PIPER_GB_FEMALE_VOICE_ID,
+      clearWordAudioCache
+    } = await import('./tts');
     clearWordAudioCache();
     if (clearSelectedVoiceFor) {
-      const voiceId = clearSelectedVoiceFor === 'tts-std-female' ? PIPER_FEMALE_VOICE_ID : PIPER_MALE_VOICE_ID;
+      const voiceId =
+        clearSelectedVoiceFor === 'tts-std-female'
+          ? PIPER_FEMALE_VOICE_ID
+          : clearSelectedVoiceFor === 'tts-std-gb-female'
+            ? PIPER_GB_FEMALE_VOICE_ID
+            : PIPER_MALE_VOICE_ID;
       if (localStorage.getItem('lo.voice') === voiceId) localStorage.removeItem('lo.voice');
     }
   } catch {
@@ -35,7 +45,7 @@ async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promis
   }
 }
 
-/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male. */
+/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male, tts-std-gb-female. */
 export async function listLocalModels(): Promise<LocalModelStatus[]> {
   return (await import('./local/packs')).list();
 }

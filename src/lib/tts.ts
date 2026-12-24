@@ -310,6 +310,47 @@ export function stopSpeaking(): void {
   nextPlaybackVersion();
 }
 
+// Piper synthesizes a whole chunk with one prosody curve, so keep consecutive sentences
+// together up to the chunk limit instead of synthesizing every sentence separately.
+function* splitLongSentence(
+  text: string,
+  start: number,
+  end: number,
+  limit: number
+): IterableIterator<{ start: number; end: number }> {
+  let cursor = start;
+  while (cursor < end) {
+    while (cursor < end && /\s/.test(text[cursor])) cursor += 1;
+    if (cursor >= end) return;
+    if (end - cursor <= limit) {
+      yield { start: cursor, end };
+      return;
+    }
+    let bound = cursor + limit;
+    // Keep UTF-16 surrogate pairs together when a long token has no spaces.
+    if (/[\uDC00-\uDFFF]/.test(text[bound])) bound -= 1;
+    let split = -1;
+    const min = cursor + Math.max(24, Math.floor(limit * 0.5));
+    const newline = text.lastIndexOf('\n', bound - 1);
+    if (newline >= min) split = newline;
+    if (split < 0) {
+      for (const match of text.slice(min, bound).matchAll(/[;,:\u2013\u2014]/g)) {
+        const at = min + match.index;
+        if (/\s/.test(text[at + 1] ?? ' ')) split = at + 1;
+      }
+    }
+    if (split > cursor) {
+      yield { start: cursor, end: split };
+      cursor = split;
+      continue;
+    }
+    const space = text.slice(cursor, bound + 1).search(/\s+\S*$/);
+    const next = space > 0 ? cursor + space : bound;
+    yield { start: cursor, end: next > cursor ? next : bound };
+    cursor = next > cursor ? next : bound;
+  }
+}
+
 function* speechChunks(text: string, limit: number): IterableIterator<{ start: number; end: number }> {
   const first = text.search(/\S/);
   if (first < 0) return;
@@ -319,20 +360,37 @@ function* speechChunks(text: string, limit: number): IterableIterator<{ start: n
     return;
   }
 
+  let pending: { start: number; end: number } | null = null;
   for (const sentence of sentenceRanges(text)) {
-    let start = sentence.start;
-    while (sentence.end - start > limit) {
-      let end = start + limit;
-      const space = text.slice(start, end + 1).search(/\s+\S*$/);
-      if (space > 0) end = start + space;
-      // Keep UTF-16 surrogate pairs together when a long token has no spaces.
-      if (/[\uDC00-\uDFFF]/.test(text[end])) end -= 1;
-      yield { start, end };
-      start = end;
-      while (start < sentence.end && /\s/.test(text[start])) start += 1;
+    if (sentence.end - sentence.start > limit) {
+      if (pending) {
+        yield pending;
+        pending = null;
+      }
+      yield* splitLongSentence(text, sentence.start, sentence.end, limit);
+      continue;
     }
-    if (start < sentence.end) yield { start, end: sentence.end };
+    if (pending && sentence.end - pending.start <= limit) {
+      pending.end = sentence.end;
+      continue;
+    }
+    if (pending) yield pending;
+    pending = { start: sentence.start, end: sentence.end };
   }
+  if (pending) yield pending;
+}
+
+// Normalize typography that espeak-ng reads poorly while leaving the displayed article untouched.
+function speechText(text: string): string {
+  return text
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, ', ')
+    .replace(/\u2026/g, '...')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .trim();
 }
 
 interface WordRange {
@@ -356,7 +414,7 @@ interface NarrationJob {
   text: string;
   start: number;
   end: number;
-  chunkText: string;
+  speech: string;
 }
 
 interface NarrationSynth {
@@ -404,15 +462,15 @@ function startPiperReadAloud(
         for (let index = currentBlock; index < blocks.length; index++) {
           const text = blocks[index].text;
           for (const chunk of speechChunks(text, limit)) {
-            const chunkText = text.slice(chunk.start, chunk.end);
-            if (!chunkText.trim()) continue;
-            yield { index, text, start: chunk.start, end: chunk.end, chunkText };
+            const speech = speechText(text.slice(chunk.start, chunk.end));
+            if (!speech) continue;
+            yield { index, text, start: chunk.start, end: chunk.end, speech };
           }
         }
       };
       const startSynth = (job: NarrationJob): NarrationSynth => ({
         job,
-        promise: synthesizePiper(job.chunkText, rate, piperVoice()).then(
+        promise: synthesizePiper(job.speech, rate, piperVoice()).then(
           (result) => ({ ok: true as const, result }),
           (error) => ({ ok: false as const, error })
         )
