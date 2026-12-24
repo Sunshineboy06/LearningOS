@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { mockAI } from './study-fixture';
-import { createArticle } from './articles';
+import { createArticle, getArticlePage, saveArticlePageOcr } from './articles';
 import { createChatSession, sendChatMessageStream, listChatMessages } from './chat';
 import { listInquiries } from './inquiries';
 import { createLesson, listLessonAssets } from './lessons';
@@ -63,4 +63,32 @@ it('tells the model to read the attached current-page image instead of relying o
     image_url: { url: 'data:image/jpeg;base64,YWJj' }
   });
   expect(JSON.stringify(await listChatMessages(session.id))).not.toContain('base64');
+});
+it('uses cached per-page OCR text as the current page for later questions', async () => {
+  const calls = mockAI('回答');
+  const article = await createArticle(
+    { title: '概率论·录播课件（结课版）', kind: 'pdf', blocks: [], pageCount: 2, hasBlob: true },
+    {
+      pages: [
+        { page: 1, text: '目录\n第 1 讲 事件与概率\n第 24 讲 假设检验', blocks: [] },
+        { page: 2, text: '', blocks: [] }
+      ]
+    }
+  );
+  const ocr = '假设检验：设总体服从正态分布，写出原假设与备择假设、检验统计量及拒绝域。';
+  await saveArticlePageOcr(article.id, 2, ocr);
+  expect(await getArticlePage(article.id, 2)).toMatchObject({ text: ocr, ocr: true, blocks: [] });
+
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '详细解答ppt中假设检验的题目',
+    sourceMode: 'material_assisted',
+    currentPage: 2
+  });
+  const system = String(calls[0].messages[0].content);
+  expect(system).toContain('当前阅读页（第 2 页）全文');
+  expect(system).toContain('假设检验：设总体服从正态分布');
+  expect(system).not.toContain('已作为图片附在本轮用户消息中');
 });

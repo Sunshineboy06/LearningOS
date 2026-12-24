@@ -578,6 +578,8 @@ export interface MaterialPage {
   page: number;
   text: string;
   blocks?: Block[];
+  /** True when `text` was produced by on-demand OCR for an image-only PDF page. */
+  ocr?: boolean;
 }
 
 /** Original binary file stored locally in IndexedDB for native PDF rendering or re-export. */

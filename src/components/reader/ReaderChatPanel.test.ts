@@ -160,10 +160,17 @@ const api = vi.hoisted(() => {
 
 const pageImageApi = vi.hoisted(() => ({
   readerPageImage: vi.fn(),
-  readerPageNeedsImage: vi.fn()
+  readerPageNeedsImage: vi.fn(),
+  prepareReaderPageContext: vi.fn()
 }));
 
-vi.mock('./readerPageImage', () => pageImageApi);
+vi.mock('./readerPageImage', () => ({
+  readerPageImage: pageImageApi.readerPageImage,
+  readerPageNeedsImage: pageImageApi.readerPageNeedsImage
+}));
+vi.mock('./readerPageOcr', () => ({
+  prepareReaderPageContext: pageImageApi.prepareReaderPageContext
+}));
 
 vi.mock('../../lib', () => ({
   ...api,
@@ -201,7 +208,7 @@ beforeEach(() => {
   localStorage.clear();
   rows = [];
   pageImageApi.readerPageNeedsImage.mockResolvedValue(false);
-  pageImageApi.readerPageImage.mockResolvedValue({ needed: false, attachment: null });
+  pageImageApi.prepareReaderPageContext.mockResolvedValue({ attachment: null });
   api.listChatMessages.mockImplementation(async () => rows);
   api.getArticle.mockResolvedValue({
     id: 'a1',
@@ -733,7 +740,7 @@ describe('ReaderChatPanel image page context', () => {
     document.querySelector<HTMLButtonElement>('.send-btn')!.click();
   }
 
-  it('attaches the current page image when the PDF page has no text layer', async () => {
+  it('attaches the current page image when OCR needs a visual fallback', async () => {
     const attachment = {
       kind: 'image',
       mime: 'image/jpeg',
@@ -741,7 +748,7 @@ describe('ReaderChatPanel image page context', () => {
       name: '第 396 页 · 高等数学'
     };
     pageImageApi.readerPageNeedsImage.mockResolvedValue(true);
-    pageImageApi.readerPageImage.mockResolvedValue({ needed: true, attachment });
+    pageImageApi.prepareReaderPageContext.mockResolvedValue({ attachment, ocrUsed: true });
     mountPanel(396);
     await vi.waitFor(() =>
       expect(document.querySelector('.page-image-note')?.textContent).toContain('本页是图片课件')
@@ -751,10 +758,13 @@ describe('ReaderChatPanel image page context', () => {
     const sent = api.sendChatMessageStream.mock.calls[0][0];
     expect(sent.sourceMode).toBe('material_assisted');
     expect(sent.attachments).toEqual([attachment]);
-    expect(pageImageApi.readerPageImage).toHaveBeenCalledWith('a1', 396, '高等数学');
+    expect(pageImageApi.prepareReaderPageContext).toHaveBeenCalledWith('a1', 396, '详细解答ppt中的题目', {
+      title: '高等数学',
+      signal: expect.any(AbortSignal)
+    });
   });
 
-  it('sends without an image attachment for text-rich PDF pages', async () => {
+  it('sends text without an image attachment when the page context is plain text', async () => {
     mountPanel(3);
     await sendText('这页讲了什么');
     await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
@@ -763,9 +773,12 @@ describe('ReaderChatPanel image page context', () => {
     expect(document.querySelector('.page-image-note')).toBeNull();
   });
 
-  it('warns instead of pretending when the page image cannot be rendered', async () => {
+  it('shows a warning when the page neither OCRs nor renders', async () => {
     pageImageApi.readerPageNeedsImage.mockResolvedValue(true);
-    pageImageApi.readerPageImage.mockResolvedValue({ needed: true, attachment: null });
+    pageImageApi.prepareReaderPageContext.mockResolvedValue({
+      attachment: null,
+      warning: '第 396 页看起来是图片课件，但没能读取页面图片，回答可能不完整。'
+    });
     mountPanel(396);
     await vi.waitFor(() =>
       expect(document.querySelector('.page-image-note')?.textContent).toContain('本页是图片课件')

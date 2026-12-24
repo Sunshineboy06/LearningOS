@@ -77,7 +77,8 @@
     isCompanionHintDismissed
   } from '../companionPref';
   import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
-  import { readerPageImage, readerPageNeedsImage } from './readerPageImage';
+  import { readerPageNeedsImage } from './readerPageImage';
+  import { prepareReaderPageContext } from './readerPageOcr';
 
   interface RecallRequestProp {
     id: number;
@@ -1472,17 +1473,20 @@
 
     try {
       let pageAttachments: ChatAttachment[] | undefined;
+      let pageWarning = '';
       if (sendSourceMode === 'material_assisted' && sendPage !== undefined) {
-        if (pageImageHint) taskStatus = `正在读取第 ${sendPage} 页图片…`;
-        const pageImage = await readerPageImage(articleId, sendPage, welcomeArticle?.title);
-        if (pageImage.needed && pageImage.attachment) {
-          pageAttachments = [pageImage.attachment];
-        } else if (pageImage.needed) {
-          pageImageWarning = `第 ${sendPage} 页看起来是图片课件，但没能读取页面图片，回答可能不完整。`;
-        }
+        if (pageImageHint) taskStatus = `正在识别第 ${sendPage} 页文字（首次较慢，之后使用缓存）…`;
+        const pageContext = await prepareReaderPageContext(articleId, sendPage, text, {
+          title: welcomeArticle?.title,
+          signal: controller.signal
+        });
+        if (pageContext.attachment) pageAttachments = [pageContext.attachment];
+        if (pageContext.warning) pageWarning = pageContext.warning;
+        if (pageContext.ocrUsed) pageImageHint = false;
         taskStatus = '';
       }
       if (controller.signal.aborted) throw new AiError('aborted', '已停止');
+      if (pageWarning) pageImageWarning = pageWarning;
       await sendChatMessageStream({
         sessionId: activeSession.id,
         articleId,
@@ -2388,7 +2392,7 @@
     {:else if pageImageHint && sourceMode === 'material_assisted' && currentPage !== undefined}
       <p class="page-image-note" role="status">
         <Icon name="image" size={12} />
-        <span>本页是图片课件，提问时会自动附带第 {currentPage} 页截图。</span>
+        <span>本页是图片课件，首次提问会自动识别文字并缓存，之后回答更快。</span>
       </p>
     {/if}
     {#if quoted}

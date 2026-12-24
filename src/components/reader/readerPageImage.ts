@@ -27,7 +27,8 @@ function cacheKey(articleId: string, page: number): string {
   return `${articleId}:${page}`;
 }
 
-function normalizedPageText(page?: MaterialPage): string {
+/** Combined text of a material page from its `text` field and blocks. */
+export function materialPageText(page?: MaterialPage): string {
   if (!page) return '';
   const fromBlocks = (page.blocks ?? []).map((block) => block.text).join('\n');
   return `${page.text ?? ''}\n${fromBlocks}`.replace(/\s+/g, ' ').trim();
@@ -35,14 +36,14 @@ function normalizedPageText(page?: MaterialPage): string {
 
 /** A slide/scan usually exposes only a title, page number or nothing at all in the text layer. */
 export function pageNeedsImage(page?: MaterialPage): boolean {
-  return normalizedPageText(page).length < READER_PAGE_IMAGE_TEXT_MIN;
+  return materialPageText(page).length < READER_PAGE_IMAGE_TEXT_MIN;
 }
 
 export async function readerPageNeedsImage(articleId: string, page: number): Promise<boolean> {
   if (!Number.isInteger(page) || page < 1) return false;
   try {
     const materialPage = await getArticlePage(articleId, page);
-    return pageNeedsImage(materialPage);
+    return pageNeedsImage(materialPage) && materialPage?.ocr !== true;
   } catch {
     return false;
   }
@@ -99,30 +100,23 @@ export async function renderPdfPageDataUrl(blob: MaterialBlob, page: number): Pr
 }
 
 /**
- * Returns a transient image attachment for the current page when its text layer is missing or too
- * sparse to answer from. Text-rich pages and non-PDF materials return `needed: false`.
+ * Renders the page to a transient JPEG attachment regardless of its text layer. Returns null for
+ * non-PDF materials or when rendering fails.
  */
-export async function readerPageImage(
+export async function readerPageAttachment(
   articleId: string,
   page: number,
   title?: string,
   render: PdfPageRenderer = renderPdfPageDataUrl
-): Promise<ReaderPageImageResult> {
-  if (!articleId || !Number.isInteger(page) || page < 1) return { needed: false, attachment: null };
-  let materialPage: MaterialPage | undefined;
-  try {
-    materialPage = await getArticlePage(articleId, page);
-  } catch {
-    materialPage = undefined;
-  }
-  if (!pageNeedsImage(materialPage)) return { needed: false, attachment: null };
+): Promise<ChatAttachment | null> {
+  if (!articleId || !Number.isInteger(page) || page < 1) return null;
 
   const key = cacheKey(articleId, page);
   const cached = imageCache.get(key);
   if (cached) {
     imageCache.delete(key);
     imageCache.set(key, cached);
-    return { needed: true, attachment: cached };
+    return cached;
   }
 
   let blob: MaterialBlob | undefined;
@@ -131,7 +125,7 @@ export async function readerPageImage(
   } catch {
     blob = undefined;
   }
-  if (!blob || !/pdf/i.test(blob.mimeType)) return { needed: false, attachment: null };
+  if (!blob || !/pdf/i.test(blob.mimeType)) return null;
 
   let dataUrl: string | null = null;
   try {
@@ -139,7 +133,7 @@ export async function readerPageImage(
   } catch {
     dataUrl = null;
   }
-  if (!dataUrl || !/^data:image\//i.test(dataUrl)) return { needed: true, attachment: null };
+  if (!dataUrl || !/^data:image\//i.test(dataUrl)) return null;
 
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
   const attachment: ChatAttachment = {
@@ -155,7 +149,39 @@ export async function readerPageImage(
     if (oldest === undefined) break;
     imageCache.delete(oldest);
   }
-  return { needed: true, attachment };
+  return attachment;
+}
+
+/**
+ * Returns a transient image attachment for the current page when its text layer is missing or too
+ * sparse to answer from. Text-rich pages, OCR-cached pages and non-PDF materials return
+ * `needed: false`.
+ */
+export async function readerPageImage(
+  articleId: string,
+  page: number,
+  title?: string,
+  render: PdfPageRenderer = renderPdfPageDataUrl
+): Promise<ReaderPageImageResult> {
+  if (!articleId || !Number.isInteger(page) || page < 1) return { needed: false, attachment: null };
+  let materialPage: MaterialPage | undefined;
+  try {
+    materialPage = await getArticlePage(articleId, page);
+  } catch {
+    materialPage = undefined;
+  }
+  if (materialPage?.ocr === true || !pageNeedsImage(materialPage)) {
+    return { needed: false, attachment: null };
+  }
+  const attachment = await readerPageAttachment(articleId, page, title, render);
+  if (attachment) return { needed: true, attachment };
+  try {
+    const blob = await getArticleBlob(articleId);
+    if (!blob || !/pdf/i.test(blob.mimeType)) return { needed: false, attachment: null };
+  } catch {
+    return { needed: false, attachment: null };
+  }
+  return { needed: true, attachment: null };
 }
 
 export function clearReaderPageImageCache(): void {

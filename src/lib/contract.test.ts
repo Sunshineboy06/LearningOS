@@ -124,7 +124,7 @@ const FUNCTIONS = [
   'recordTimelineEvent', 'refreshNotifications', 'rejectMemory', 'removeRecallItem', 'resolveAiProvider',
   'resolveLegacyAiSettings', 'resolveWrongQuestion', 'restoreBackupSnapshot', 'restoreGateways', 'restoreSpace',
   'restoreTrashItem', 'retranslateAlignedPage', 'retrieveMaterialCitations', 'retryEnglishCoachQuizGrade', 'reviewFlashcard',
-  'sanitizeUrl', 'saveAiProvider', 'saveCachedEnSenses', 'saveExamDraft', 'saveLastLearningLocation',
+  'sanitizeUrl', 'saveAiProvider', 'saveArticlePageOcr', 'saveCachedEnSenses', 'saveExamDraft', 'saveLastLearningLocation',
   'saveRecallItem', 'saveSectionRoute', 'sendChatMessageStream', 'setAiBudget', 'setDefaultAiProvider',
   'setDesktopUiZoom', 'setGatewayOrder', 'setTaskStatus', 'startDiagnostic', 'startMockExam',
   'streamComplete', 'submitDiagnosticAnswer', 'submitMockExam', 'submitQuestionAttempt', 'syncFromLegacyAiSettings',

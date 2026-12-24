@@ -62,3 +62,40 @@
 - 未打包；Dev 桌面窗口保持运行，热更新后可直接重试第 396 页。
 - 纯图片的 `.pptx` 原文件仍不在本次范围（导入时只存文字块，不存原二进制）；本次覆盖的是带原 PDF 的课件/扫描 PDF。
 - 文字层少于 120 字的普通 PDF 页也会附带图片，可能比纯文本多消耗少量视觉 token。
+
+---
+
+## 后续更新：按页 OCR 缓存（2026-12-24）
+
+用户确认在直接附图的基础上接入按页 OCR 缓存：首次询问图片型页面时识别一次并保存，后续直接走文本，回复更快更省 token。
+
+### 改动
+
+- `src/lib/types.ts`：`MaterialPage` 增加可选 `ocr?: boolean` 标记。
+- `src/lib/articles.ts` / `src/lib/index.ts`：新增 `saveArticlePageOcr(articleId, page, text)`，将识别文本写入 `materialPages` 并保留 `text`（按段落检索），不清空其他页；`contract.test.ts` 登记新导出。
+- `src/components/reader/readerPageImage.ts`：抽出 `readerPageAttachment`（纯渲染与 LRU 缓存）、导出 `materialPageText`；OCR 缓存页不再被判定为待附图页。
+- `src/components/reader/readerPageOcr.ts`（新增）：`prepareReaderPageContext(articleId, page, question, options)`
+  - 页面已有可用文本或 OCR 缓存：直接走文本，不渲染、不调 OCR。
+  - 图片型页面首次提问：渲染当前页（复用缓存）→ 用 `recognizeImageText`（强模型）识别文字 → `saveArticlePageOcr` 落库缓存 → 后续复用。
+  - 复杂页/兜底：问题涉及图、图表、曲线、坐标、几何等视觉内容，OCR 文本过短（< 80 字）或包含多个 `[?]` 不确定标记时，同时附上当前页图片；OCR 失败或不可用时回退到直接附图，并提示用户，不写入假缓存。
+  - 支持中途取消；识别失败不缓存。
+- `src/components/reader/ReaderChatPanel.svelte`：发送前调用上述流程；提示文案改为「本页是图片课件，首次提问会自动识别文字并缓存，之后回答更快」，识别成功后将提示收起；失败/降级保留明确警告。
+- 测试：新增 `readerPageOcr.test.ts`（8 项）；扩展 `readerPageImage.test.ts`、`ReaderChatPanel.test.ts`、`chat-v1.test.ts`（OCR 缓存页作为当前页进入系统提示）。
+
+### 验证结果
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check` | 通过：0 errors，0 warnings（1742 文件） |
+| `node scripts/dev.mjs test src/components/reader/readerPageOcr.test.ts src/components/reader/readerPageImage.test.ts src/components/reader/ReaderChatPanel.test.ts src/lib/chat-v1.test.ts src/lib/contract.test.ts` | 通过：5 文件 / 543 项 |
+| `npm test` | 通过：272 文件 / 2353 项 |
+| `npm run build` | 通过（仅既有 chunk 体积提示） |
+| 浏览器预览端到端（真实 PDF + 真实 IndexedDB） | 建空文字层临时文章，`prepareReaderPageContext` 首次：真实 pdf.js 渲染 + 注入 OCR 文本 → 保存 `ocr: true`、`text` 162 字，约 413ms；二次同页：`ocrCached: true`、0ms、未再渲染/识别；视觉问题「图中曲线」：用缓存图直接附 attachment（149,651 字符），OCR 仍只调用 1 次。临时文章已清理。 |
+
+### 边界与风险
+
+- OCR 使用现有 `recognizeImageText`，走用户配置的强模型；强模型不可用或识别失败时自动退回直接附图，不破坏原有可用性。
+- 首次提问会多一次 OCR 请求，因此首问比直接附图略慢；后续同页问答直接使用缓存文本。
+- OCR 文本写入 `materialPages` 后，重新进入阅读器文本视图/检索也会看到该页文本；当前已打开的阅读器文本视图不会实时刷新，PDF 原始视图不受影响。
+- 复杂页/视觉问题仍会附图片，需要聊天模型支持视觉；普通已缓存页可用纯文本模型回答。
+- 仍不覆盖纯图片 `.pptx`（无原 PDF 二进制）。

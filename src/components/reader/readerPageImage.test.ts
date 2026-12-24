@@ -58,6 +58,19 @@ describe('readerPageImage', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  it('does not request an image just because an OCR-cached page has short text', async () => {
+    lib.getArticlePage.mockResolvedValue({
+      articleId: 'a1',
+      page: 4,
+      text: '假设检验',
+      blocks: [],
+      ocr: true
+    });
+    const render = vi.fn(async () => 'data:image/jpeg;base64,AAAA');
+    expect(await readerPageImage('a1', 4, '高数', render)).toEqual({ needed: false, attachment: null });
+    expect(render).not.toHaveBeenCalled();
+  });
+
   it('renders and caches a transient JPEG attachment for an image-only PDF page', async () => {
     lib.getArticlePage.mockResolvedValue({ articleId: 'a1', page: 396, text: '', blocks: [] });
     lib.getArticleBlob.mockResolvedValue(pdfBlob);

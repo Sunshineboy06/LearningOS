@@ -107,6 +107,22 @@ export async function getArticlePage(id: string, page: number): Promise<Material
   return db.materialPages.get([id, page]);
 }
 
+/** Persists on-demand OCR text for an image-only page so later questions reuse it. */
+export async function saveArticlePageOcr(articleId: string, page: number, text: string): Promise<void> {
+  const clean = text.trim();
+  if (!articleId || !Number.isInteger(page) || page < 1 || !clean) return;
+  const existing = await db.materialPages.get([articleId, page]);
+  const next: MaterialPage = {
+    ...(existing ?? { articleId, page }),
+    articleId,
+    page,
+    text: clean,
+    blocks: [],
+    ocr: true
+  };
+  await db.materialPages.put(next);
+}
+
 // Called inside a write transaction shared with the summary and sample marker.
 async function insertArticle(a: NewArticle, assets?: CreateArticleAssets): Promise<Article> {
   const { blocks: inputBlocks, ...fields } = a;

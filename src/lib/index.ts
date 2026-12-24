@@ -316,6 +316,7 @@ export {
   getArticleBlob, // (id) => Promise<MaterialBlob | undefined>
   getArticlePages, // (id) => Promise<MaterialPage[]>
   getArticlePage, // (id, page) => Promise<MaterialPage | undefined>
+  saveArticlePageOcr, // (articleId, page, text) => Promise<void>   cache OCR text for an image-only page
   createArticle, // (a: NewArticle, assets?) => Promise<Article>
   updateProgress, // (id, progress 0..1) => Promise<void>
   updateArticleMeta, // (id, patch) => Promise<ArticleSummary | undefined>
