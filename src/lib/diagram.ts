@@ -3,6 +3,9 @@
 // property, expression and numeric bound before the UI renders a local SVG. Nothing here
 // executes scripts, uses eval/Function, accepts HTML/raw SVG or loads external resources.
 
+import { parseLooseJson } from './loose-json';
+import { DANGEROUS_KEY_RE, asPoint, fieldPair, pick, rangePair, toStringList } from './diagram-normalize';
+
 export const DIAGRAM_FENCE = 'lo-diagram';
 export const DIAGRAM_VERSION = 1;
 export const DIAGRAM_MAX_CHARS = 14000;
@@ -72,7 +75,10 @@ export interface DiagramLineElement extends ElementBase {
 
 export interface DiagramCurveElement extends ElementBase {
   kind: 'curve';
+  /** y(x) for function curves; y(t) when exprX is set. */
   expr: string;
+  /** x(t) for parametric curves; `from`/`to` then bound parameter t (default 0–1). */
+  exprX?: string;
   from?: NumExpr;
   to?: NumExpr;
   dashed?: boolean;
@@ -378,6 +384,16 @@ export interface DiagramStep {
   autoplay?: boolean;
 }
 
+export interface DiagramAnimation {
+  param: string;
+  from: number;
+  to: number;
+  duration: number;
+  loop: boolean;
+  autoplay: boolean;
+  ease: 'linear' | 'ease';
+}
+
 export interface DiagramSpec {
   version: 1;
   type: 'plot' | 'graph';
@@ -390,6 +406,8 @@ export interface DiagramSpec {
   params: DiagramParam[];
   elements: DiagramElement[];
   steps: DiagramStep[];
+  /** Continuously sweeps one param (e.g. angle/time) so the diagram can animate. */
+  animation?: DiagramAnimation;
   predict?: string;
   hideLabels?: boolean;
 }
@@ -474,7 +492,25 @@ function tokenizeExpression(source: string): ExprToken[] {
 }
 
 /** Compiles a restricted arithmetic expression (numbers, named params, fixed functions only). */
+const EXPRESSION_COMPILE_CACHE_LIMIT = 4000;
+const expressionCompileCache = new Map<string, ExprFn>();
+
 export function compileDiagramExpression(source: string, allowedVars: Iterable<string> = []): ExprFn {
+  const rawSource = String(source ?? '');
+  const vars = Array.from(new Set(allowedVars)).sort();
+  const cacheKey = vars.join('\u0001') + '\u0000' + rawSource;
+  const cached = expressionCompileCache.get(cacheKey);
+  if (cached) return cached;
+  const compiled = compileDiagramExpressionUncached(rawSource, vars);
+  if (expressionCompileCache.size >= EXPRESSION_COMPILE_CACHE_LIMIT) {
+    const oldest = expressionCompileCache.keys().next().value;
+    if (oldest !== undefined) expressionCompileCache.delete(oldest);
+  }
+  expressionCompileCache.set(cacheKey, compiled);
+  return compiled;
+}
+
+function compileDiagramExpressionUncached(source: string, allowedVars: Iterable<string>): ExprFn {
   const expr = String(source ?? '').trim()
     .replace(/π/g, 'pi')
     .replace(/[×·]/g, '*')
@@ -667,7 +703,7 @@ const HARMLESS_EXTRA_KEY_RE = /^(?:stroke|strokeWidth|strokeColor|strokeOpacity|
 function checkKeys(value: Record<string, unknown>, allowed: string[], where: string): void {
   for (const key of Object.keys(value)) {
     if (allowed.includes(key) || HARMLESS_EXTRA_KEY_RE.test(key)) continue;
-    fail(`${where} 包含不允许的属性 ${key}`);
+    if (DANGEROUS_KEY_RE.test(key)) fail(`${where} 包含不允许的属性 ${key}`);
   }
 }
 
@@ -675,7 +711,7 @@ function checkRawLimits(raw: string): unknown {
   if (raw.length > DIAGRAM_MAX_CHARS) fail('图形数据超过大小限制');
   let value: unknown;
   try {
-    value = JSON.parse(raw);
+    value = parseLooseJson(raw);
   } catch {
     fail('图形数据不是合法的 JSON');
   }
@@ -700,6 +736,13 @@ function readBool(value: unknown, where: string): boolean {
   if (value === true || value === 'true' || value === 1) return true;
   if (value === false || value === 'false' || value === 0) return false;
   fail(`${where} 必须是布尔值`);
+}
+
+function readDensity(value: unknown): DiagramDensity | undefined {
+  if (value === undefined || value === null) return undefined;
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (normalized === 'detailed' || normalized === 'dense' || normalized === 'full' || normalized === 'verbose' || normalized === 'high') return 'detailed';
+  return 'clean';
 }
 
 function readStr(value: unknown, where: string, max = MAX_STRING, required = false): string | undefined {
@@ -739,8 +782,8 @@ function readColor(value: unknown, where: string): DiagramColor | undefined {
   if (COLOR_NAMES.has(normalized as DiagramColor)) return normalized as DiagramColor;
   const hex = paletteFromHex(normalized);
   if (hex) return hex;
-  if (/^[a-z]{3,20}$/.test(normalized)) return undefined;
-  fail(`${where} 颜色不在允许列表`);
+  if (/url\s*\(|expression\s*\(|javascript:|data:|<|>/.test(normalized)) fail(`${where} 颜色不在允许列表`);
+  return undefined;
 }
 
 // Models sometimes write `fill`/`stroke` on elements that only define `color` (or paste hex/none).
@@ -826,6 +869,87 @@ function readPoint(value: unknown, vars: Set<string>, where: string): PointExpr 
   return [readExpr(value[0], vars, where), readExpr(value[1], vars, where)];
 }
 
+function looksLikePoint(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 2;
+  return isPlainObject(value) && value.x !== undefined && value.y !== undefined;
+}
+
+function readBoundaryExpr(value: unknown, where: string, axis: 'x' | 'y'): string {
+  let raw = value;
+  if (isPlainObject(raw)) raw = raw.expr ?? raw[axis] ?? raw.value ?? raw.equation;
+  if (typeof raw === 'number') {
+    readNum(raw, where);
+    return String(raw);
+  }
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > MAX_EXPR_LENGTH) fail(`${where} 无效`);
+  return stripEquationPrefix(raw.trim(), axis);
+}
+
+function sortBoundaryPair(
+  first: string,
+  second: string,
+  from: NumExpr,
+  to: NumExpr,
+  paramDefaults: Record<string, number>,
+  vars: Set<string>,
+  axis: 'x' | 'y'
+): [string, string] {
+  try {
+    const f = compileDiagramExpression(first, new Set([...vars, axis]));
+    const g = compileDiagramExpression(second, new Set([...vars, axis]));
+    const start = typeof from === 'number' ? from : evaluateDiagramExpression(String(from), paramDefaults);
+    const end = typeof to === 'number' ? to : evaluateDiagramExpression(String(to), paramDefaults);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start === end) return [first, second];
+    let firstLower = 0;
+    let secondLower = 0;
+    for (let i = 1; i < 9; i++) {
+      const at = start + ((end - start) * i) / 10;
+      const scope = { ...paramDefaults, [axis]: at };
+      const a = f(scope);
+      const b = g(scope);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      if (a < b) firstLower++;
+      else if (b < a) secondLower++;
+    }
+    if (firstLower === 0 && secondLower === 0) return [first, second];
+    return firstLower >= secondLower ? [first, second] : [second, first];
+  } catch {
+    return [first, second];
+  }
+}
+
+// A line/vector endpoint's y may be written as a function of x (e.g. a tangent line
+// `f(a)+f'(a)*(x-a)`). Bind x to that endpoint's own x coordinate so the segment lands on the curve.
+function readEndpoint(value: unknown, vars: Set<string>, where: string): PointExpr {
+  let rawX: unknown;
+  let rawY: unknown;
+  if (isPlainObject(value) && value.x !== undefined && value.y !== undefined) {
+    rawX = value.x;
+    rawY = value.y;
+  } else if (Array.isArray(value) && value.length === 2) {
+    rawX = value[0];
+    rawY = value[1];
+  } else {
+    fail(`${where} 必须是 [x, y]`);
+  }
+  const x = readExpr(rawX, vars, where);
+  if (typeof rawY === 'string') {
+    try {
+      compileDiagramExpression(rawY, vars);
+    } catch {
+      try {
+        compileDiagramExpression(rawY, new Set([...vars, 'x']));
+        const xText = `(${x})`;
+        const substituted = rawY.replace(/(^|[^A-Za-z0-9_])x(?=[^A-Za-z0-9_]|$)/g, `$1${xText}`);
+        return [x, readExpr(substituted, vars, where)];
+      } catch {
+        // Fall through to the normal error below.
+      }
+    }
+  }
+  return [x, readExpr(rawY, vars, where)];
+}
+
 function readIdList(value: unknown, where: string): string[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > DIAGRAM_MAX_ELEMENTS) fail(`${where} 列表无效`);
@@ -836,17 +960,17 @@ function readIdList(value: unknown, where: string): string[] | undefined {
 }
 
 function parseView(raw: unknown, type: 'plot' | 'graph'): DiagramView {
-  if (raw === undefined) {
-    return type === 'graph'
-      ? { xMin: 0, xMax: 100, yMin: 0, yMax: 100 }
-      : { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
-  }
-  if (!isPlainObject(raw)) fail('view 必须是对象');
+  const fallback = type === 'graph'
+    ? { xMin: 0, xMax: 100, yMin: 0, yMax: 100 }
+    : { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
+  if (!isPlainObject(raw)) return fallback;
   checkKeys(raw, ['xMin', 'xMax', 'yMin', 'yMax', 'xLabel', 'yLabel', 'grid', 'equalAspect'], 'view');
-  const xMin = raw.xMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.xMin, 'view.xMin');
-  const xMax = raw.xMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.xMax, 'view.xMax');
-  const yMin = raw.yMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.yMin, 'view.yMin');
-  const yMax = raw.yMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.yMax, 'view.yMax');
+  let xMin = raw.xMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.xMin, 'view.xMin');
+  let xMax = raw.xMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.xMax, 'view.xMax');
+  let yMin = raw.yMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.yMin, 'view.yMin');
+  let yMax = raw.yMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.yMax, 'view.yMax');
+  if (xMin > xMax) [xMin, xMax] = [xMax, xMin];
+  if (yMin > yMax) [yMin, yMax] = [yMax, yMin];
   if (!(xMin < xMax) || !(yMin < yMax)) fail('view 范围无效');
   if (xMax - xMin > 100000 || yMax - yMin > 100000) fail('view 范围过大');
   const view: DiagramView = { xMin, xMax, yMin, yMax };
@@ -892,38 +1016,505 @@ function readParamRange(item: Record<string, unknown>, where: string): { min: nu
 
 function parseParams(raw: unknown): DiagramParam[] {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw) || raw.length > DIAGRAM_MAX_PARAMS) fail('params 数量超出限制');
+  if (!Array.isArray(raw)) return [];
+  if (raw.length > DIAGRAM_MAX_PARAMS) fail('params 数量超出限制');
   const params: DiagramParam[] = [];
   const ids = new Set<string>();
   raw.forEach((item, index) => {
-    const where = `params[${index}]`;
-    if (!isPlainObject(item)) fail(`${where} 必须是对象`);
-    checkKeys(item, ['id', 'label', 'min', 'max', 'step', 'value', 'unit', 'interactive'], where);
-    if (typeof item.id !== 'string' || !ID_RE.test(item.id)) fail(`${where}.id 无效`);
-    if (Object.hasOwn(CONSTANTS, item.id) || Object.hasOwn(FUNCTIONS, item.id)) fail(`${where}.id 与内置名称冲突`);
-    if (ids.has(item.id)) fail(`${where}.id 重复`);
-    ids.add(item.id);
-    const { min, max, value } = readParamRange(item, where);
-    const parsedStep = item.step === undefined ? undefined : readParamNum(item.step);
-    if (item.step !== undefined && parsedStep !== undefined && !(parsedStep > 0)) fail(`${where}.step 必须大于 0`);
-    const step = parsedStep !== undefined && parsedStep > 0 ? parsedStep : undefined;
-    const param: DiagramParam = {
-      id: item.id,
-      label: readStr(item.label, `${where}.label`, 60) ?? item.id,
-      min,
-      max,
-      value
-    };
-    if (step !== undefined) param.step = step;
-    const unit = readStr(item.unit, `${where}.unit`, 16);
-    if (unit !== undefined) param.unit = unit;
-    if (item.interactive !== undefined) param.interactive = readBool(item.interactive, `${where}.interactive`);
-    params.push(param);
+    try {
+      const where = `params[${index}]`;
+      if (!isPlainObject(item)) return;
+      checkKeys(item, ['id', 'label', 'min', 'max', 'step', 'value', 'unit', 'interactive'], where);
+      if (typeof item.id !== 'string' || !ID_RE.test(item.id)) return;
+      if (Object.hasOwn(CONSTANTS, item.id) || Object.hasOwn(FUNCTIONS, item.id)) return;
+      if (ids.has(item.id)) return;
+      const { min, max, value } = readParamRange(item, where);
+      const parsedStep = item.step === undefined ? undefined : readParamNum(item.step);
+      const step = parsedStep !== undefined && parsedStep > 0 ? parsedStep : undefined;
+      ids.add(item.id);
+      const param: DiagramParam = {
+        id: item.id,
+        label: readStr(item.label, `${where}.label`, 60) ?? item.id,
+        min,
+        max,
+        value
+      };
+      if (step !== undefined) param.step = step;
+      const unit = readStr(item.unit, `${where}.unit`, 16);
+      if (unit !== undefined) param.unit = unit;
+      if (item.interactive !== undefined) param.interactive = readBool(item.interactive, `${where}.interactive`);
+      params.push(param);
+    } catch (error) {
+      if (!(error instanceof DiagramError)) throw error;
+    }
   });
   return params;
 }
 
-function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plot' | 'graph', view: DiagramView): DiagramElement {
+const TYPE_ALIASES: Record<string, string> = {
+  plot: 'plot', diagram: 'plot', chart: 'plot', function: 'plot', '2d': 'plot', '2dplot': 'plot',
+  cartesian: 'plot', coordinate: 'plot', curve: 'plot', graph: 'graph', network: 'graph',
+  flowchart: 'graph', flow: 'graph', mindmap: 'graph', knowledge: 'graph', tree: 'graph',
+  conceptmap: 'graph', relation: 'graph', relations: 'graph'
+};
+const KIND_ALIASES: Record<string, string> = {
+  point: 'point', dot: 'point', marker: 'point', vertex: 'point', node: 'node', edge: 'edge', link: 'edge',
+  line: 'line', segment: 'line', linesegment: 'line', straightline: 'line', ray: 'line',
+  arrow: 'arrow', vectorarrow: 'arrow', directedline: 'arrow',
+  vector: 'vector', vec: 'vector', arrowvector: 'vector',
+  curve: 'curve', function: 'curve', func: 'curve', functioncurve: 'curve', plot: 'curve',
+  region: 'region', area: 'region', polygon: 'region', triangle: 'region', quadrilateral: 'region',
+  shadedregion: 'region', fillbetween: 'region',
+  sector: 'sector', pie: 'sector', pieslice: 'sector', wedge: 'sector',
+  arc: 'arc', circulararc: 'arc', circle: 'arc', ellipse: 'arc',
+  label: 'label', text: 'label', annotation: 'label', note: 'label', caption: 'label',
+  seq: 'seq', sequence: 'seq', array: 'seq', cells: 'seq',
+  vectorfield: 'vectorField', field: 'vectorField', quiver: 'vectorField', directionfield: 'vectorField',
+  bar: 'bar', column: 'bar', columnbar: 'bar',
+  matrix: 'matrix', grid: 'matrix', table: 'matrix',
+  trace: 'trace', movingpoint: 'trace', probe: 'trace'
+};
+const STATE_ALIASES: Record<string, string> = {
+  mastered: 'mastered', learning: 'learning', weak: 'weak',
+  已掌握: 'mastered', 掌握: 'mastered', 学习中: 'learning', 薄弱: 'weak', 未掌握: 'weak'
+};
+
+function canonicalKind(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const key = raw.trim().replace(/[\s_-]/g, '').toLowerCase();
+  return KIND_ALIASES[key] ?? raw.trim();
+}
+
+function applyPointFields(out: Record<string, unknown>, value: unknown): void {
+  const point = asPoint(value);
+  if (Array.isArray(point)) {
+    if (out.x === undefined) out.x = point[0];
+    if (out.y === undefined) out.y = point[1];
+    return;
+  }
+  if (isPlainObject(point)) {
+    if (out.x === undefined) out.x = pick(point, ['x', 'cx']);
+    if (out.y === undefined) out.y = pick(point, ['y', 'cy']);
+  }
+}
+
+function normalizeViewInput(raw: unknown): unknown {
+  if (raw === undefined) return undefined;
+  if (Array.isArray(raw) && raw.length >= 4) return { xMin: raw[0], xMax: raw[1], yMin: raw[2], yMax: raw[3] };
+  if (!isPlainObject(raw)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  const xRange = rangePair(pick(raw, ['xRange', 'rangeX', 'xBounds']));
+  const yRange = rangePair(pick(raw, ['yRange', 'rangeY', 'yBounds']));
+  if (out.xMin === undefined) out.xMin = pick(raw, ['xMin', 'xmin', 'minX', 'xFrom', 'left']) ?? xRange?.[0];
+  if (out.xMax === undefined) out.xMax = pick(raw, ['xMax', 'xmax', 'maxX', 'xTo', 'right']) ?? xRange?.[1];
+  if (out.yMin === undefined) out.yMin = pick(raw, ['yMin', 'ymin', 'minY', 'yFrom', 'bottom']) ?? yRange?.[0];
+  if (out.yMax === undefined) out.yMax = pick(raw, ['yMax', 'ymax', 'maxY', 'yTo', 'top']) ?? yRange?.[1];
+  if (out.xLabel === undefined) out.xLabel = pick(raw, ['xLabel', 'xlabel', 'xAxis', 'xAxisLabel', 'xTitle']);
+  if (out.yLabel === undefined) out.yLabel = pick(raw, ['yLabel', 'ylabel', 'yAxis', 'yAxisLabel', 'yTitle']);
+  if (out.grid === undefined) out.grid = pick(raw, ['grid', 'showGrid', 'withGrid']);
+  const aspect = pick(raw, ['equalAspect', 'aspect', 'preserveAspect', 'equal']);
+  if (typeof aspect === 'string') {
+    const normalized = aspect.trim().toLowerCase();
+    if (normalized === 'equal' || normalized === '1:1' || normalized === 'true' || normalized === 'yes') out.equalAspect = true;
+    else if (normalized === 'false' || normalized === 'no' || normalized === 'auto') out.equalAspect = false;
+    else if (out.equalAspect === undefined) out.equalAspect = aspect;
+  } else if (out.equalAspect === undefined) {
+    out.equalAspect = aspect;
+  }
+  return out;
+}
+
+function normalizeParamInput(item: unknown, index: number): unknown {
+  if (!isPlainObject(item)) return item;
+  const out: Record<string, unknown> = { ...item };
+  if (out.id === undefined) out.id = pick(item, ['name', 'key', 'symbol', 'param']);
+  if (typeof out.id === 'string' && !ID_RE.test(out.id.trim())) {
+    const ascii = out.id.trim().replace(/[^A-Za-z0-9_-]/g, '_');
+    if (ascii && ID_RE.test(ascii)) out.id = ascii;
+  }
+  if (out.id === undefined) out.id = `p${index + 1}`;
+  const range = rangePair(pick(item, ['range', 'bounds', 'interval', 'limits']));
+  if (out.min === undefined) out.min = pick(item, ['minimum', 'lo', 'lower', 'from']) ?? range?.[0];
+  if (out.max === undefined) out.max = pick(item, ['maximum', 'hi', 'upper', 'to']) ?? range?.[1];
+  if (out.value === undefined) out.value = pick(item, ['default', 'initial', 'init', 'val', 'start']);
+  if (out.step === undefined) out.step = pick(item, ['stepSize', 'increment']);
+  if (out.label === undefined) out.label = pick(item, ['title', 'text', 'name', 'description']);
+  return out;
+}
+
+function normalizeStepInput(item: unknown): unknown {
+  if (typeof item === 'string') return { label: item };
+  if (!isPlainObject(item)) return item;
+  const out: Record<string, unknown> = { ...item };
+  if (out.label === undefined) out.label = pick(item, ['title', 'name', 'text', 'caption']);
+  if (out.detail === undefined) out.detail = pick(item, ['description', 'desc', 'note', 'explanation']);
+  if (out.show === undefined) out.show = pick(item, ['visible', 'visibleIds', 'showIds', 'reveal']);
+  if (out.hide === undefined) out.hide = pick(item, ['hidden', 'hiddenIds', 'hideIds']);
+  out.show = toStringList(out.show);
+  out.hide = toStringList(out.hide);
+  if (out.hideLabels === undefined && item.showLabels !== undefined) {
+    out.hideLabels = item.showLabels === false || item.showLabels === 'false' ? true : item.showLabels === true || item.showLabels === 'true' ? false : undefined;
+  }
+  return out;
+}
+
+function normalizeElementInput(raw: unknown, index: number): unknown {
+  if (!isPlainObject(raw)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  const kind = canonicalKind(raw.kind);
+  if (kind !== undefined) out.kind = kind;
+  if (kind === undefined) return out;
+  if (out.id === undefined) {
+    const candidate = pick(raw, ['key', 'nodeId', 'uid']);
+    if (typeof candidate === 'string' && ID_RE.test(candidate.trim())) out.id = candidate.trim();
+  }
+  if (out.color === undefined) {
+    const alias = pick(raw, ['fillColor', 'strokeColor', 'colour']);
+    if (alias !== undefined) out.color = alias;
+  }
+  if (out.dashed === undefined && (raw.dash !== undefined || raw.dashArray !== undefined || raw.dashes !== undefined)) out.dashed = true;
+  if (out.width === undefined && ['line', 'arrow', 'vector', 'curve', 'arc', 'trace'].includes(kind)) {
+    const width = pick(raw, ['strokeWidth', 'lineWidth', 'thickness']);
+    if (width !== undefined) out.width = width;
+  }
+  if (out.opacity === undefined) {
+    const opacity = pick(raw, ['fillOpacity', 'alpha']);
+    if (opacity !== undefined) out.opacity = opacity;
+  }
+
+  if (kind === 'node') {
+    if (out.label === undefined) out.label = pick(raw, ['name', 'text', 'title', 'content']);
+    applyPointFields(out, pick(raw, ['at', 'pos', 'position', 'point', 'center']));
+    if (out.shape === undefined) {
+      const shape = pick(raw, ['shape', 'type']);
+      if (typeof shape === 'string') {
+        const s = shape.trim().toLowerCase();
+        if (s === 'rect' || s === 'rectangle' || s === 'square') out.shape = 'box';
+        else if (s === 'ellipse' || s === 'oval' || s === 'round') out.shape = 'circle';
+      }
+    }
+    if (out.state === undefined) {
+      const state = pick(raw, ['state', 'status']);
+      if (typeof state === 'string') {
+        const mapped = STATE_ALIASES[state.trim().toLowerCase()] ?? STATE_ALIASES[state.trim()];
+        if (mapped) out.state = mapped;
+      }
+    }
+    return out;
+  }
+  if (kind === 'edge') {
+    if (out.from === undefined) out.from = pick(raw, ['source', 'start', 'fromId', 'fromNode', 'u']);
+    if (out.to === undefined) out.to = pick(raw, ['target', 'end', 'toId', 'toNode', 'v']);
+    if (out.label === undefined) out.label = pick(raw, ['text', 'name', 'title']);
+    if (out.directed === undefined) {
+      const direction = pick(raw, ['direction', 'arrow', 'arrows']);
+      if (direction === false || direction === 'none' || direction === 'undirected' || direction === 'false') out.directed = false;
+      else if (direction !== undefined) out.directed = true;
+    }
+    return out;
+  }
+  if (kind === 'line' || kind === 'arrow' || kind === 'vector') {
+    if (out.from === undefined) out.from = asPoint(pick(raw, ['start', 'fromPoint', 'fromPos', 'startPoint', 'p1', 'a', 'begin', 'origin']));
+    if (out.to === undefined) out.to = asPoint(pick(raw, ['end', 'toPoint', 'toPos', 'endPoint', 'p2', 'b', 'finish']));
+    if (out.from === undefined && raw.x1 !== undefined && raw.y1 !== undefined) out.from = [raw.x1, raw.y1];
+    if (out.to === undefined && raw.x2 !== undefined && raw.y2 !== undefined) out.to = [raw.x2, raw.y2];
+    if (kind === 'vector' && out.from === undefined && out.to === undefined && (raw.dx !== undefined || raw.dy !== undefined)) {
+      const ox = pick(raw, ['x', 'x0']) ?? 0;
+      const oy = pick(raw, ['y', 'y0']) ?? 0;
+      out.from = [ox, oy];
+      out.to = [`(${String(ox)})+(${String(raw.dx ?? 0)})`, `(${String(oy)})+(${String(raw.dy ?? 0)})`];
+    }
+    if (out.label === undefined) out.label = pick(raw, ['text', 'name']);
+    return out;
+  }
+  if (kind === 'point') {
+    applyPointFields(out, pick(raw, ['at', 'pos', 'position', 'center', 'point', 'p', 'coords']));
+    if (out.label === undefined) out.label = pick(raw, ['text', 'name']);
+    return out;
+  }
+  if (kind === 'label') {
+    if (out.text === undefined) out.text = pick(raw, ['content', 'value', 'message', 'caption', 'title', 'label']);
+    applyPointFields(out, pick(raw, ['at', 'pos', 'position', 'point', 'center']));
+    if (out.align === undefined) out.align = pick(raw, ['anchor', 'textAnchor', 'textAlign', 'align']);
+    return out;
+  }
+  if (kind === 'curve' || kind === 'trace') {
+    let expr: unknown = pick(raw, ['expr', 'expression', 'formula', 'func', 'function', 'f', 'y']);
+    if (kind === 'curve' && expr === undefined) {
+      const x = pick(raw, ['xExpr', 'exprX']);
+      const y = pick(raw, ['yExpr', 'exprY']);
+      if (x !== undefined || y !== undefined) expr = { x, y };
+    }
+    if (Array.isArray(expr)) {
+      if (expr.length >= 2) expr = { x: expr[0], y: expr[1] };
+      else if (expr.length === 1) expr = expr[0];
+    }
+    if (typeof expr === 'string' && /^[\[(]/.test(expr.trim())) {
+      const pair = fieldPair(expr);
+      if (pair) expr = { x: pair[0], y: pair[1] };
+    }
+    if (isPlainObject(expr)) {
+      const single = pick(expr, ['expr', 'expression', 'formula', 'value']);
+      if (typeof single === 'string' && pick(expr, ['x', 'y', 'fx', 'fy', 'xExpr', 'yExpr']) === undefined) {
+        expr = single;
+      } else {
+        const x = pick(expr, ['x', 'exprX', 'fx', 'xExpr', 'x(t)', 'xt', 'xT']);
+        const y = pick(expr, ['y', 'exprY', 'fy', 'yExpr', 'y(t)', 'yt', 'yT']);
+        if (kind === 'trace') expr = y ?? x ?? single;
+        else if (x !== undefined && y !== undefined) expr = { x, y };
+      }
+    }
+    if (expr !== undefined) out.expr = expr;
+    if (kind === 'curve') {
+      const pair = rangePair(pick(raw, ['range', 'domain', 'interval', 'xRange', 'inputRange', 'tRange']));
+      if (out.from === undefined) out.from = pick(raw, ['xFrom', 'xMin', 'xmin', 'tFrom', 'tMin', 'start', 'startX']) ?? pair?.[0];
+      if (out.to === undefined) out.to = pick(raw, ['xTo', 'xMax', 'xmax', 'tTo', 'tMax', 'end', 'endX']) ?? pair?.[1];
+    } else {
+      const pair = rangePair(pick(raw, ['range', 'domain', 'interval', 'xRange', 'tRange']));
+      if (out.from === undefined) out.from = pick(raw, ['xFrom', 'xMin', 'xmin', 'tFrom', 'tMin', 'start', 'startX']) ?? pair?.[0];
+      if (out.to === undefined) out.to = pick(raw, ['xTo', 'xMax', 'xmax', 'tTo', 'tMax', 'end', 'endX']) ?? pair?.[1];
+      if (out.at === undefined) {
+        let at = pick(raw, ['x0', 't0', 't', 'point', 'value', 'position']);
+        if (Array.isArray(at)) at = at[0];
+        else if (isPlainObject(at)) at = pick(at, ['x', 'value', 't', 't0']);
+        if (at !== undefined) out.at = at;
+      }
+    }
+    return out;
+  }
+  if (kind === 'sector' || kind === 'arc') {
+    const rawKind = typeof raw.kind === 'string' ? raw.kind.trim().toLowerCase() : '';
+    const center = asPoint(pick(raw, ['center', 'origin', 'at', 'pos', 'position']));
+    if (Array.isArray(center)) {
+      if (out.cx === undefined) out.cx = center[0];
+      if (out.cy === undefined) out.cy = center[1];
+    } else if (isPlainObject(center)) {
+      if (out.cx === undefined) out.cx = pick(center, ['x', 'cx']);
+      if (out.cy === undefined) out.cy = pick(center, ['y', 'cy']);
+    }
+    if (out.cx === undefined) out.cx = 0;
+    if (out.cy === undefined) out.cy = 0;
+    if (out.r === undefined) out.r = pick(raw, ['radius', 'outerRadius', 'outerR', 'R']);
+    if (rawKind === 'ellipse' && out.r === undefined) out.r = pick(raw, ['rx', 'radiusX', 'a']) ?? pick(raw, ['ry', 'radiusY', 'b']);
+    if (out.innerR === undefined) out.innerR = pick(raw, ['innerRadius', 'rInner', 'holeRadius']);
+    if (out.startAngle === undefined) out.startAngle = pick(raw, ['start', 'from', 'angleFrom', 'theta0', 'thetaStart', 'begin']);
+    if (out.endAngle === undefined) out.endAngle = pick(raw, ['end', 'to', 'angleTo', 'theta1', 'thetaEnd', 'sweep', 'angle', 'finish']);
+    if ((rawKind === 'circle' || rawKind === 'ellipse') && out.startAngle === undefined && out.endAngle === undefined) {
+      out.startAngle = 0;
+      out.endAngle = 360;
+      if (raw.fill !== undefined && raw.fill !== null && String(raw.fill).toLowerCase() !== 'none' && raw.stroke === undefined) {
+        out.kind = 'sector';
+        out.fill = raw.fill;
+      }
+    }
+    if (out.startAngle === undefined && out.endAngle !== undefined && raw.angle !== undefined) out.startAngle = 0;
+    return out;
+  }
+  if (kind === 'region') {
+    if (out.between === undefined) out.between = pick(raw, ['areaBetween', 'fillBetween', 'bounds', 'regionBetween']);
+    if (out.betweenY === undefined) out.betweenY = pick(raw, ['yBetween', 'horizontalBetween', 'betweenX']);
+    if (out.top === undefined) out.top = pick(raw, ['upper', 'yTop', 'topExpr', 'upperExpr', 'upperBound']);
+    if (out.bottom === undefined) out.bottom = pick(raw, ['lower', 'yBottom', 'bottomExpr', 'lowerExpr', 'lowerBound']);
+    if (out.left === undefined) out.left = pick(raw, ['xLeft', 'leftExpr', 'xStart', 'xStartBound']);
+    if (out.right === undefined) out.right = pick(raw, ['xRight', 'rightExpr', 'xEnd', 'xEndBound']);
+    if (out.xFrom === undefined) out.xFrom = pick(raw, ['xMin', 'xmin', 'fromX']);
+    if (out.xTo === undefined) out.xTo = pick(raw, ['xMax', 'xmax', 'toX']);
+    if (out.yFrom === undefined) out.yFrom = pick(raw, ['yMin', 'ymin', 'fromY']);
+    if (out.yTo === undefined) out.yTo = pick(raw, ['yMax', 'ymax', 'toY']);
+    if (isPlainObject(out.between)) {
+      const b: Record<string, unknown> = { ...out.between };
+      if (b.top === undefined) b.top = pick(b, ['upper', 'yTop', 'topExpr', 'upperExpr', 'upperBound']);
+      if (b.bottom === undefined) b.bottom = pick(b, ['lower', 'yBottom', 'bottomExpr', 'lowerExpr', 'lowerBound']);
+      if (b.from === undefined) b.from = pick(b, ['xFrom', 'xMin', 'xmin']);
+      if (b.to === undefined) b.to = pick(b, ['xTo', 'xMax', 'xmax']);
+      out.between = b;
+    }
+    if (isPlainObject(out.betweenY)) {
+      const b: Record<string, unknown> = { ...out.betweenY };
+      if (b.left === undefined) b.left = pick(b, ['xLeft', 'leftExpr', 'xStartBound']);
+      if (b.right === undefined) b.right = pick(b, ['xRight', 'rightExpr', 'xEndBound']);
+      if (b.from === undefined) b.from = pick(b, ['yFrom', 'yMin', 'ymin']);
+      if (b.to === undefined) b.to = pick(b, ['yTo', 'yMax', 'ymax']);
+      out.betweenY = b;
+    }
+    if (Array.isArray(out.points)) out.points = out.points.map((point) => asPoint(point));
+    return out;
+  }
+  if (kind === 'vectorField') {
+    let expr: unknown = pick(raw, ['expr', 'field', 'formula', 'expression', 'vector']);
+    if (expr === undefined) {
+      const x = pick(raw, ['exprX', 'fx', 'u', 'P', 'componentX']);
+      const y = pick(raw, ['exprY', 'fy', 'v', 'Q', 'componentY']);
+      if (x !== undefined || y !== undefined) expr = { x, y };
+    }
+    if (typeof expr === 'string') {
+      const pair = fieldPair(expr);
+      if (pair) expr = { x: pair[0], y: pair[1] };
+    }
+    if (Array.isArray(expr) && expr.length >= 2) expr = { x: expr[0], y: expr[1] };
+    if (isPlainObject(expr)) {
+      const x = pick(expr, ['x', 'exprX', 'fx', 'u', 'P', 'componentX']);
+      const y = pick(expr, ['y', 'exprY', 'fy', 'v', 'Q', 'componentY']);
+      if (x !== undefined || y !== undefined) out.expr = { x: x ?? 0, y: y ?? 0 };
+    } else if (expr !== undefined) {
+      out.expr = expr;
+    }
+    if (out.exprX === undefined) out.exprX = pick(raw, ['fx', 'u', 'P', 'componentX']);
+    if (out.exprY === undefined) out.exprY = pick(raw, ['fy', 'v', 'Q', 'componentY']);
+    const xRange = rangePair(pick(raw, ['xRange', 'rangeX', 'xBounds']));
+    const yRange = rangePair(pick(raw, ['yRange', 'rangeY', 'yBounds']));
+    const bothRange = rangePair(pick(raw, ['range', 'domain']));
+    if (out.xFrom === undefined) out.xFrom = pick(raw, ['xMin', 'xmin', 'fromX']) ?? xRange?.[0] ?? bothRange?.[0];
+    if (out.xTo === undefined) out.xTo = pick(raw, ['xMax', 'xmax', 'toX']) ?? xRange?.[1] ?? bothRange?.[1];
+    if (out.yFrom === undefined) out.yFrom = pick(raw, ['yMin', 'ymin', 'fromY']) ?? yRange?.[0] ?? bothRange?.[0];
+    if (out.yTo === undefined) out.yTo = pick(raw, ['yMax', 'ymax', 'toY']) ?? yRange?.[1] ?? bothRange?.[1];
+    if (out.cols === undefined) out.cols = pick(raw, ['nx', 'columns', 'gridX', 'n']);
+    if (out.rows === undefined) out.rows = pick(raw, ['ny', 'rowsCount', 'gridY', 'm']);
+    return out;
+  }
+  if (kind === 'seq') {
+    if (out.items === undefined) out.items = pick(raw, ['values', 'cells', 'sequence', 'data', 'numbers']);
+    if (out.lo === undefined) out.lo = pick(raw, ['low', 'min', 'minimum']);
+    if (out.hi === undefined) out.hi = pick(raw, ['high', 'max', 'maximum']);
+    if (out.mid === undefined) out.mid = pick(raw, ['middle', 'midpoint', 'target']);
+    if (out.cellWidth === undefined) out.cellWidth = pick(raw, ['width', 'cellW']);
+    if (out.cellHeight === undefined) out.cellHeight = pick(raw, ['height', 'cellH']);
+    return out;
+  }
+  if (kind === 'bar') {
+    if (out.x === undefined) out.x = pick(raw, ['x0', 'left']);
+    if (out.y === undefined) out.y = pick(raw, ['y0', 'base', 'bottom']);
+    if (out.width === undefined) out.width = pick(raw, ['w']);
+    if (out.height === undefined) out.height = pick(raw, ['h', 'value']);
+    return out;
+  }
+  if (kind === 'matrix') {
+    if (out.rows === undefined) out.rows = pick(raw, ['values', 'cells', 'data', 'matrix']);
+    if (Array.isArray(out.rows) && out.rows.length > 0 && !Array.isArray(out.rows[0])) out.rows = [out.rows];
+    return out;
+  }
+  return out;
+}
+
+function graphRecordList(value: unknown, kind: 'node' | 'edge'): Record<string, unknown>[] {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => {
+      if (isPlainObject(item)) return { ...item, kind: item.kind ?? kind };
+      if (typeof item === 'string') {
+        const id = ID_RE.test(item) ? item : `n${index + 1}`;
+        return kind === 'node' ? { id, label: item, kind } : { from: item, to: '', kind };
+      }
+      if (Array.isArray(item) && item.length >= 2) {
+        return kind === 'edge' ? { from: item[0], to: item[1], kind } : { id: `n${index + 1}`, label: item[0], kind };
+      }
+      return { kind };
+    });
+  }
+  if (isPlainObject(value)) {
+    return Object.entries(value).map(([key, val]) => {
+      if (isPlainObject(val)) return { id: val.id ?? key, ...val, kind: val.kind ?? kind };
+      if (typeof val === 'string') return { id: key, label: val, kind };
+      return { id: key, kind };
+    });
+  }
+  return [];
+}
+
+function normalizeDiagramRoot(input: unknown): unknown {
+  if (Array.isArray(input)) input = { elements: input };
+  if (!isPlainObject(input)) return input;
+  let root: Record<string, unknown> = { ...input };
+  if (root.elements === undefined) {
+    const inner = isPlainObject(root.diagram) ? root.diagram : isPlainObject(root.spec) ? root.spec : undefined;
+    if (inner) root = { ...root, ...inner };
+  }
+  let elementsRaw: unknown = root.elements;
+  if (elementsRaw === undefined && (root.nodes !== undefined || root.edges !== undefined)) {
+    const nodes = graphRecordList(root.nodes, 'node');
+    const edges = graphRecordList(root.edges, 'edge');
+    elementsRaw = [...nodes, ...edges];
+  }
+  if (elementsRaw === undefined) elementsRaw = pick(root, ['items', 'shapes', 'primitives', 'objects', 'children', 'data']);
+  if (isPlainObject(elementsRaw) && typeof elementsRaw.kind === 'string') elementsRaw = [elementsRaw];
+  else if (isPlainObject(elementsRaw)) {
+    elementsRaw = Object.entries(elementsRaw).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
+  }
+  if (Array.isArray(elementsRaw)) {
+    elementsRaw = elementsRaw.map((item, index) => normalizeElementInput(item, index));
+  }
+  if (elementsRaw !== undefined) root.elements = elementsRaw;
+
+  const kinds = Array.isArray(root.elements)
+    ? root.elements.map((el) => (isPlainObject(el) ? el.kind : undefined)).filter((k): k is string => typeof k === 'string')
+    : [];
+  const rawElements = Array.isArray(root.elements) ? root.elements : [];
+  const graphish = rawElements.some((el) => {
+    if (!isPlainObject(el) || el.kind !== undefined) return false;
+    const hasFrom = pick(el, ['from', 'source', 'start', 'u']) !== undefined;
+    const hasTo = pick(el, ['to', 'target', 'end', 'v']) !== undefined;
+    if (hasFrom && hasTo) return true;
+    return pick(el, ['id', 'key', 'name']) !== undefined && pick(el, ['label', 'name', 'text']) !== undefined
+      && el.x === undefined && el.y === undefined && el.at === undefined && el.pos === undefined;
+  });
+  const hasGraphKind = kinds.some((k) => k === 'node' || k === 'edge');
+  const hasPlotKind = kinds.some((k) => k !== 'node' && k !== 'edge');
+  const rawType = typeof root.type === 'string' ? root.type.trim().toLowerCase().replace(/[\s_-]/g, '') : '';
+  let type = rawType ? (TYPE_ALIASES[rawType] ?? rawType) : (hasGraphKind || graphish ? 'graph' : 'plot');
+  if (type === 'graph' && hasPlotKind && !hasGraphKind) type = 'plot';
+  if (type === 'plot' && hasGraphKind && !hasPlotKind) type = 'graph';
+  if (type !== 'plot' && type !== 'graph') type = hasGraphKind || graphish ? 'graph' : 'plot';
+  root.type = type;
+
+  if (type === 'graph' && Array.isArray(root.elements)) {
+    root.elements = root.elements.map((el, index) => {
+      if (!isPlainObject(el) || typeof el.kind === 'string') return el;
+      const hasFrom = pick(el, ['from', 'source', 'start', 'u']) !== undefined;
+      const hasTo = pick(el, ['to', 'target', 'end', 'v']) !== undefined;
+      return normalizeElementInput({ ...el, kind: hasFrom && hasTo ? 'edge' : 'node' }, index);
+    });
+  }
+
+  if (type === 'graph' && Array.isArray(root.elements)) {
+    const labelToId = new Map<string, string>();
+    const usedIds = new Set<string>();
+    root.elements.forEach((el, index) => {
+      if (!isPlainObject(el) || el.kind !== 'node') return;
+      const label = String(pick(el, ['label', 'name', 'text', 'title']) ?? '');
+      let id = typeof el.id === 'string' ? el.id.trim() : '';
+      if (!ID_RE.test(id)) {
+        const original = id || label;
+        id = `n${index + 1}`;
+        if (original) labelToId.set(original, id);
+        el.id = id;
+      }
+      if (usedIds.has(id)) id = `n${index + 1}_${usedIds.size}`;
+      el.id = id;
+      usedIds.add(id);
+      if (label) labelToId.set(label, id);
+    });
+    root.elements.forEach((el) => {
+      if (!isPlainObject(el) || el.kind !== 'edge') return;
+      for (const [key, canonical] of [['from', 'from'], ['to', 'to'], ['source', 'from'], ['target', 'to'], ['start', 'from'], ['end', 'to']] as const) {
+        const value = el[key];
+        if (typeof value !== 'string') continue;
+        const mapped = labelToId.get(value);
+        if (mapped) el[canonical] = mapped;
+      }
+    });
+  }
+
+  root.view = normalizeViewInput(root.view);
+  if (isPlainObject(root.params)) {
+    root.params = Object.entries(root.params).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
+  }
+  if (Array.isArray(root.params)) root.params = root.params.map((item, index) => normalizeParamInput(item, index));
+  if (Array.isArray(root.steps)) root.steps = root.steps.map(normalizeStepInput);
+  if (root.title === undefined) root.title = pick(root, ['name', 'heading']);
+  if (root.caption === undefined) root.caption = pick(root, ['description', 'subtitle', 'note']);
+  return root;
+}
+
+function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plot' | 'graph', view: DiagramView, paramDefaults: Record<string, number> = {}): DiagramElement {
   const where = `elements[${index}]`;
   if (!isPlainObject(raw)) fail(`${where} 必须是对象`);
   const kind = raw.kind;
@@ -1018,11 +1609,18 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
   }
 
   if (kind === 'point') {
-    const baseProps = base(['x', 'y', 'hollow']);
+    const baseProps = base(['x', 'y', 'at', 'hollow']);
+    let pointX = raw.x;
+    let pointY = raw.y;
+    if ((pointX === undefined || pointY === undefined) && raw.at !== undefined) {
+      const [atX, atY] = readPoint(raw.at, vars, `${where}.at`);
+      pointX ??= atX;
+      pointY ??= atY;
+    }
     const point: DiagramPointElement = {
       kind: 'point',
-      x: readExpr(raw.x, vars, `${where}.x`),
-      y: readExpr(raw.y, vars, `${where}.y`),
+      x: readExpr(pointX, vars, `${where}.x`),
+      y: readExpr(pointY, vars, `${where}.y`),
       ...baseProps
     };
     if (raw.hollow !== undefined) point.hollow = readBool(raw.hollow, `${where}.hollow`);
@@ -1035,8 +1633,8 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       : ['kind', 'id', 'from', 'to', 'label', 'color', 'fill', 'dashed', 'width', 'arrow'], where);
     const line: DiagramLineElement = {
       kind: 'line',
-      from: readPoint(raw.from, vars, `${where}.from`),
-      to: readPoint(raw.to, vars, `${where}.to`)
+      from: readEndpoint(raw.from, vars, `${where}.from`),
+      to: readEndpoint(raw.to, vars, `${where}.to`)
     };
     if (id !== undefined) line.id = id;
     const label = readStr(raw.label, `${where}.label`, 120);
@@ -1058,61 +1656,134 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     return line;
   }
   if (kind === 'curve') {
-    const baseProps = base(['expr', 'from', 'to', 'dashed', 'width']);
-    if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) {
-      fail(`${where}.expr 无效`);
+    const baseProps = base(['expr', 'from', 'to', 'xFrom', 'xTo', 'dashed', 'width']);
+    let expr = '';
+    let exprX: string | undefined;
+    if (isPlainObject(raw.expr)) {
+      const paramX = raw.expr.x ?? raw.expr.exprX;
+      const paramY = raw.expr.y ?? raw.expr.exprY;
+      if (paramX === undefined || paramY === undefined) fail(`${where}.expr 需要同时提供 x 与 y 表达式`);
+      if ((typeof paramX !== 'string' && typeof paramX !== 'number') || (typeof paramY !== 'string' && typeof paramY !== 'number')) {
+        fail(`${where}.expr 无效`);
+      }
+      exprX = stripEquationPrefix(String(paramX).trim(), 'x');
+      expr = stripEquationPrefix(String(paramY).trim(), 'y');
+      if (!exprX || !exprX.length || exprX.length > MAX_EXPR_LENGTH || !expr || expr.length > MAX_EXPR_LENGTH) {
+        fail(`${where}.expr 无效`);
+      }
+      const paramVars = new Set([...vars, 't']);
+      validateExpressionSyntax(exprX, paramVars, `${where}.expr.x`);
+      validateExpressionSyntax(expr, paramVars, `${where}.expr.y`);
+    } else {
+      if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) {
+        fail(`${where}.expr 无效`);
+      }
+      expr = stripEquationPrefix(raw.expr, 'y');
+      const curveVars = new Set([...vars, 'x']);
+      validateExpressionSyntax(expr, curveVars, `${where}.expr`);
     }
-    const expr = stripEquationPrefix(raw.expr, 'y');
-    const curveVars = new Set([...vars, 'x']);
-    validateExpressionSyntax(expr, curveVars, `${where}.expr`);
     const curve: DiagramCurveElement = { kind: 'curve', expr, ...baseProps };
-    if (raw.from !== undefined) curve.from = readExpr(raw.from, vars, `${where}.from`);
-    if (raw.to !== undefined) curve.to = readExpr(raw.to, vars, `${where}.to`);
+    if (exprX !== undefined) curve.exprX = exprX;
+    const curveFrom = raw.from ?? raw.xFrom;
+    const curveTo = raw.to ?? raw.xTo;
+    if (curveFrom !== undefined) curve.from = readExpr(curveFrom, vars, `${where}.from`);
+    if (curveTo !== undefined) curve.to = readExpr(curveTo, vars, `${where}.to`);
     if (raw.dashed !== undefined) curve.dashed = readBool(raw.dashed, `${where}.dashed`);
     const width = readWidth(raw.width, `${where}.width`);
     if (width !== undefined) curve.width = width;
     return curve;
   }
   if (kind === 'region') {
-    const baseProps = base(['points', 'between', 'betweenY', 'fill', 'opacity']);
+    const baseProps = base([
+      'points', 'between', 'betweenY', 'fill', 'opacity',
+      'from', 'to', 'xFrom', 'xTo', 'yFrom', 'yTo',
+      'top', 'bottom', 'upper', 'lower', 'left', 'right'
+    ]);
     const region: DiagramRegionElement = { kind: 'region', ...baseProps };
-    const modes = [raw.points !== undefined, raw.between !== undefined, raw.betweenY !== undefined].filter(Boolean).length;
+    const betweenAsPoints = Array.isArray(raw.between) && raw.between.length >= 3 && raw.between.every(looksLikePoint);
+    const hasPoints = raw.points !== undefined || betweenAsPoints;
+    const hasBetween = (raw.between !== undefined && !betweenAsPoints) || (raw.top !== undefined && raw.bottom !== undefined);
+    const hasBetweenY = raw.betweenY !== undefined || (raw.left !== undefined && raw.right !== undefined);
+    const modes = [hasPoints, hasBetween, hasBetweenY].filter(Boolean).length;
     if (modes !== 1) fail(`${where} 需要且只能提供 points、between、betweenY 之一`);
-    if (raw.points !== undefined) {
-      if (!Array.isArray(raw.points) || raw.points.length < 3 || raw.points.length > DIAGRAM_MAX_REGION_POINTS) {
+    if (hasPoints) {
+      const points = raw.points !== undefined ? raw.points : raw.between;
+      if (!Array.isArray(points) || points.length < 3 || points.length > DIAGRAM_MAX_REGION_POINTS) {
         fail(`${where}.points 数量无效`);
       }
-      region.points = raw.points.map((point, i) => readPoint(point, vars, `${where}.points[${i}]`));
-    } else if (raw.between !== undefined) {
-      if (!isPlainObject(raw.between)) fail(`${where}.between 必须是对象`);
-      checkKeys(raw.between, ['top', 'bottom', 'from', 'to'], `${where}.between`);
-      const top = typeof raw.between.top === 'number' ? String(raw.between.top) : raw.between.top;
-      const bottom = typeof raw.between.bottom === 'number' ? String(raw.between.bottom) : raw.between.bottom;
-      if (typeof top !== 'string' || typeof bottom !== 'string') fail(`${where}.between 无效`);
+      region.points = points.map((point, i) => readPoint(point, vars, `${where}.points[${i}]`));
+    } else if (hasBetween) {
+      const shape = raw.between;
+      let topRaw: unknown;
+      let bottomRaw: unknown;
+      let fromRaw: unknown = raw.from ?? raw.xFrom;
+      let toRaw: unknown = raw.to ?? raw.xTo;
+      if (Array.isArray(shape)) {
+        if (shape.length !== 2) fail(`${where}.between 需要两条边界表达式`);
+        topRaw = shape[0];
+        bottomRaw = shape[1];
+      } else if (isPlainObject(shape)) {
+        checkKeys(shape, ['top', 'bottom', 'upper', 'lower', 'from', 'to'], `${where}.between`);
+        topRaw = shape.top ?? shape.upper;
+        bottomRaw = shape.bottom ?? shape.lower;
+        if (shape.from !== undefined) fromRaw = shape.from;
+        if (shape.to !== undefined) toRaw = shape.to;
+      } else if (shape === undefined) {
+        topRaw = raw.top ?? raw.upper;
+        bottomRaw = raw.bottom ?? raw.lower;
+      } else {
+        fail(`${where}.between 必须是对象或两条边界的数组`);
+      }
+      if (topRaw === undefined || bottomRaw === undefined) fail(`${where}.between 无效`);
+      const from = fromRaw === undefined ? view.xMin : readExpr(fromRaw, vars, `${where}.between.from`);
+      const to = toRaw === undefined ? view.xMax : readExpr(toRaw, vars, `${where}.between.to`);
+      let top = readBoundaryExpr(topRaw, `${where}.between.top`, 'y');
+      let bottom = readBoundaryExpr(bottomRaw, `${where}.between.bottom`, 'y');
       const regionVars = new Set([...vars, 'x']);
       validateExpressionSyntax(top, regionVars, `${where}.between.top`);
       validateExpressionSyntax(bottom, regionVars, `${where}.between.bottom`);
-      region.between = {
-        top: top.trim(),
-        bottom: bottom.trim(),
-        from: raw.between.from === undefined ? view.xMin : readExpr(raw.between.from, vars, `${where}.between.from`),
-        to: raw.between.to === undefined ? view.xMax : readExpr(raw.between.to, vars, `${where}.between.to`)
-      };
-    } else if (raw.betweenY !== undefined) {
-      if (!isPlainObject(raw.betweenY)) fail(`${where}.betweenY 必须是对象`);
-      checkKeys(raw.betweenY, ['left', 'right', 'from', 'to'], `${where}.betweenY`);
-      const left = typeof raw.betweenY.left === 'number' ? String(raw.betweenY.left) : raw.betweenY.left;
-      const right = typeof raw.betweenY.right === 'number' ? String(raw.betweenY.right) : raw.betweenY.right;
-      if (typeof left !== 'string' || typeof right !== 'string') fail(`${where}.betweenY 无效`);
+      if (Array.isArray(shape)) {
+        const [low, high] = sortBoundaryPair(top, bottom, from, to, paramDefaults, vars, 'x');
+        bottom = low;
+        top = high;
+      }
+      region.between = { top, bottom, from, to };
+    } else if (hasBetweenY) {
+      const shape = raw.betweenY;
+      let leftRaw: unknown;
+      let rightRaw: unknown;
+      let fromRaw: unknown = raw.yFrom ?? raw.from;
+      let toRaw: unknown = raw.yTo ?? raw.to;
+      if (Array.isArray(shape)) {
+        if (shape.length !== 2) fail(`${where}.betweenY 需要两条边界表达式`);
+        leftRaw = shape[0];
+        rightRaw = shape[1];
+      } else if (isPlainObject(shape)) {
+        checkKeys(shape, ['left', 'right', 'xLeft', 'xRight', 'from', 'to'], `${where}.betweenY`);
+        leftRaw = shape.left ?? shape.xLeft;
+        rightRaw = shape.right ?? shape.xRight;
+        if (shape.from !== undefined) fromRaw = shape.from;
+        if (shape.to !== undefined) toRaw = shape.to;
+      } else if (shape === undefined) {
+        leftRaw = raw.left;
+        rightRaw = raw.right;
+      } else {
+        fail(`${where}.betweenY 必须是对象或两条边界的数组`);
+      }
+      if (leftRaw === undefined || rightRaw === undefined) fail(`${where}.betweenY 无效`);
+      const from = fromRaw === undefined ? view.yMin : readExpr(fromRaw, vars, `${where}.betweenY.from`);
+      const to = toRaw === undefined ? view.yMax : readExpr(toRaw, vars, `${where}.betweenY.to`);
+      let left = readBoundaryExpr(leftRaw, `${where}.betweenY.left`, 'x');
+      let right = readBoundaryExpr(rightRaw, `${where}.betweenY.right`, 'x');
       const regionVars = new Set([...vars, 'y']);
       validateExpressionSyntax(left, regionVars, `${where}.betweenY.left`);
       validateExpressionSyntax(right, regionVars, `${where}.betweenY.right`);
-      region.betweenY = {
-        left: left.trim(),
-        right: right.trim(),
-        from: raw.betweenY.from === undefined ? view.yMin : readExpr(raw.betweenY.from, vars, `${where}.betweenY.from`),
-        to: raw.betweenY.to === undefined ? view.yMax : readExpr(raw.betweenY.to, vars, `${where}.betweenY.to`)
-      };
+      if (Array.isArray(shape)) {
+        const [low, high] = sortBoundaryPair(left, right, from, to, paramDefaults, vars, 'y');
+        left = low;
+        right = high;
+      }
+      region.betweenY = { left, right, from, to };
     }
     const fill = readColor(raw.fill, `${where}.fill`);
     if (fill !== undefined) region.fill = fill;
@@ -1192,8 +1863,8 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     const baseProps = base(['from', 'to', 'showComponents', 'dashed', 'width', 'opacity']);
     const vector: DiagramVectorElement = {
       kind: 'vector',
-      from: readPoint(raw.from, vars, `${where}.from`),
-      to: readPoint(raw.to, vars, `${where}.to`),
+      from: readEndpoint(raw.from, vars, `${where}.from`),
+      to: readEndpoint(raw.to, vars, `${where}.to`),
       ...baseProps
     };
     if (raw.showComponents !== undefined) vector.showComponents = readBool(raw.showComponents, `${where}.showComponents`);
@@ -1272,7 +1943,7 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     return matrix;
   }
   if (kind === 'trace') {
-    const baseProps = base(['expr', 'at', 'from', 'to', 'tangent', 'dashed', 'width']);
+    const baseProps = base(['expr', 'at', 'from', 'to', 'xFrom', 'xTo', 'tangent', 'dashed', 'width']);
     if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) fail(`${where}.expr 无效`);
     const expr = stripEquationPrefix(raw.expr, 'y');
     const traceVars = new Set([...vars, 'x']);
@@ -1283,8 +1954,10 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       at: readExpr(raw.at, vars, `${where}.at`),
       ...baseProps
     };
-    if (raw.from !== undefined) trace.from = readExpr(raw.from, vars, `${where}.from`);
-    if (raw.to !== undefined) trace.to = readExpr(raw.to, vars, `${where}.to`);
+    const traceFrom = raw.from ?? raw.xFrom;
+    const traceTo = raw.to ?? raw.xTo;
+    if (traceFrom !== undefined) trace.from = readExpr(traceFrom, vars, `${where}.from`);
+    if (traceTo !== undefined) trace.to = readExpr(traceTo, vars, `${where}.to`);
     if (raw.tangent !== undefined) trace.tangent = readBool(raw.tangent, `${where}.tangent`);
     if (raw.dashed !== undefined) trace.dashed = readBool(raw.dashed, `${where}.dashed`);
     const width = readWidth(raw.width, `${where}.width`);
@@ -1292,6 +1965,30 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     return trace;
   }
   fail(`${where}.kind 不是支持的图元`);
+}
+
+function parseAnimation(raw: unknown, params: DiagramParam[]): DiagramAnimation | undefined {
+  if (raw === undefined) return undefined;
+  if (!isPlainObject(raw)) fail('animation 必须是对象');
+  checkKeys(raw, ['param', 'from', 'to', 'duration', 'loop', 'autoplay', 'ease'], 'animation');
+  if (typeof raw.param !== 'string' || !raw.param.trim()) fail('animation.param 无效');
+  const param = params.find((item) => item.id === raw.param);
+  if (!param) fail(`animation.param 引用了不存在的参数 ${raw.param}`);
+  const from = raw.from === undefined ? param.min : readNumberish(raw.from, 'animation.from');
+  const to = raw.to === undefined ? param.max : readNumberish(raw.to, 'animation.to');
+  if (from === to) fail('animation.from 与 animation.to 不能相同');
+  const rawDuration = raw.duration === undefined ? 4000 : readNumberish(raw.duration, 'animation.duration');
+  if (!Number.isFinite(rawDuration) || rawDuration <= 0) fail('animation.duration 必须是正数');
+  const duration = Math.max(200, Math.min(120000, Math.round(rawDuration)));
+  const loop = raw.loop === undefined ? true : readBool(raw.loop, 'animation.loop');
+  const autoplay = raw.autoplay === undefined ? true : readBool(raw.autoplay, 'animation.autoplay');
+  const rawEase = typeof raw.ease === 'string' ? raw.ease.trim().toLowerCase() : '';
+  let ease: 'linear' | 'ease' = 'linear';
+  if (rawEase === 'ease' || rawEase === 'ease-in-out' || rawEase === 'easeinout') ease = 'ease';
+  else if (rawEase && rawEase !== 'linear') fail('animation.ease 只能是 linear 或 ease');
+  param.min = Math.min(param.min, from);
+  param.max = Math.max(param.max, to);
+  return { param: param.id, from, to, duration, loop, autoplay, ease };
 }
 
 function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): DiagramStep[] {
@@ -1310,27 +2007,27 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
     if (detail !== undefined) step.detail = detail;
     const show = readIdList(item.show, `${where}.show`);
     if (show !== undefined) {
-      show.forEach((id) => { if (!ids.has(id)) fail(`${where}.show 引用了不存在的图元 ${id}`); });
-      step.show = show;
+      const kept = show.filter((id) => ids.has(id));
+      if (kept.length) step.show = kept;
     }
     const hide = readIdList(item.hide, `${where}.hide`);
     if (hide !== undefined) {
-      hide.forEach((id) => { if (!ids.has(id)) fail(`${where}.hide 引用了不存在的图元 ${id}`); });
-      step.hide = hide;
+      const kept = hide.filter((id) => ids.has(id));
+      if (kept.length) step.hide = kept;
     }
     if (item.params !== undefined) {
       if (!isPlainObject(item.params)) fail(`${where}.params 必须是对象`);
       const values: Record<string, number> = {};
       for (const [key, value] of Object.entries(item.params)) {
         const param = paramById.get(key);
-        if (!param) fail(`${where}.params 引用了不存在的参数 ${key}`);
+        if (!param) continue;
         const num = readNumberish(value, `${where}.params.${key}`);
         // Keep step values usable even when the author gave a narrower slider range.
         param.min = Math.min(param.min, num);
         param.max = Math.max(param.max, num);
         values[key] = num;
       }
-      step.params = values;
+      if (Object.keys(values).length) step.params = values;
     }
     if (item.hideLabels !== undefined) step.hideLabels = readBool(item.hideLabels, `${where}.hideLabels`);
     if (item.duration !== undefined) {
@@ -1346,40 +2043,54 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
 /** Parses and validates a versioned diagram JSON payload. Never throws. */
 export function parseDiagramSpec(raw: string): DiagramParseResult {
   try {
-    const value = checkRawLimits(String(raw ?? '').trim());
-    if (!isPlainObject(value)) fail('图形数据必须是对象');
-    checkKeys(value, ['version', 'type', 'title', 'caption', 'density', 'view', 'params', 'elements', 'steps', 'predict', 'hideLabels'], '图形');
+    const parsed = normalizeDiagramRoot(checkRawLimits(String(raw ?? '').trim()));
+    if (!isPlainObject(parsed)) fail('图形数据必须是对象');
+    const value = parsed;
+    checkKeys(value, ['version', 'type', 'title', 'caption', 'density', 'view', 'params', 'elements', 'steps', 'animation', 'predict', 'hideLabels'], '图形');
     if (value.version !== undefined && Number(value.version) !== DIAGRAM_VERSION) fail('不支持的图形版本');
     const rawType = typeof value.type === 'string' ? value.type.trim().toLowerCase() : '';
-    const inferredType = value.type === undefined && Array.isArray(value.elements) && value.elements.some((el) => isPlainObject(el) && (el.kind === 'node' || el.kind === 'edge'))
-      ? 'graph'
-      : value.type === undefined ? 'plot' : rawType;
+    const inferredType = rawType;
     if (inferredType !== 'plot' && inferredType !== 'graph') fail('图形类型无效');
     const diagramType: 'plot' | 'graph' = inferredType;
     const title = readStr(value.title, 'title', 120);
     const view = parseView(value.view, diagramType);
     const params = parseParams(value.params);
+    const animation = parseAnimation(value.animation, params);
     const paramIds = new Set(params.map((param) => param.id));
+    const paramDefaults = Object.fromEntries(params.map((param) => [param.id, param.value]));
     const vars = new Set(paramIds);
     if (!Array.isArray(value.elements)) fail('缺少 elements 图元列表');
     if (value.elements.length > DIAGRAM_MAX_ELEMENTS) fail('图元数量超出限制');
     const elements: DiagramElement[] = [];
     const ids = new Set<string>();
     const nodeIds = new Set<string>();
+    let firstElementError: string | undefined;
     value.elements.forEach((item, index) => {
-      const element = parseElement(item, index, vars, diagramType, view);
-      if (element.id !== undefined) {
-        if (ids.has(element.id)) fail(`图元标识 ${element.id} 重复`);
-        ids.add(element.id);
-        if (element.kind === 'node') nodeIds.add(element.id);
-      }
-      elements.push(element);
-    });
-    if (diagramType === 'graph') {
-      for (const element of elements) {
-        if (element.kind === 'edge' && (!nodeIds.has(element.from) || !nodeIds.has(element.to))) {
-          fail('边引用了不存在的节点');
+      try {
+        const element = parseElement(item, index, vars, diagramType, view, paramDefaults);
+        if (element.id !== undefined) {
+          if (ids.has(element.id)) {
+            firstElementError ??= `图元标识 ${element.id} 重复`;
+            return;
+          }
+          ids.add(element.id);
+          if (element.kind === 'node') nodeIds.add(element.id);
         }
+        elements.push(element);
+      } catch (error) {
+        if (!(error instanceof DiagramError)) throw error;
+        firstElementError ??= error.message;
+      }
+    });
+    if (value.elements.length > 0 && elements.length === 0) fail(firstElementError ?? '图形数据无效');
+    if (diagramType === 'graph') {
+      const before = elements.length;
+      const kept = elements.filter((element) =>
+        element.kind !== 'edge' || (nodeIds.has(element.from) && nodeIds.has(element.to)));
+      if (kept.length !== before) {
+        if (!kept.some((element) => element.kind === 'node')) fail('边引用了不存在的节点');
+        elements.length = 0;
+        elements.push(...kept);
       }
     }
     const steps = parseSteps(value.steps, ids, params);
@@ -1392,11 +2103,11 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
       steps
     };
     if (title !== undefined) spec.title = title;
+    if (animation !== undefined) spec.animation = animation;
     if (value.caption !== undefined) spec.caption = readTextTemplate(value.caption, vars, 'caption');
     if (value.density !== undefined) {
-      const density = typeof value.density === 'string' ? value.density.trim().toLowerCase() : '';
-      if (density !== 'clean' && density !== 'detailed') fail('density 只能是 clean 或 detailed');
-      spec.density = density as DiagramDensity;
+      const density = readDensity(value.density);
+      if (density !== undefined) spec.density = density;
     }
     const predict = readStr(value.predict, 'predict', 160);
     if (predict !== undefined) spec.predict = predict;
@@ -1477,12 +2188,12 @@ export const DIAGRAM_PROMPT_GUIDE = `涉及空间关系、几何与积分区域�
 先做视觉规划：每张图只回答一个具体问题；把图放在对应讲解段落之后、解释之前，图文邻近，不要堆到文末。通常 1 张，复杂内容最多 2 张且每张承担不同任务（如区域图 + 投影图）。
 保持清爽和好看：title ≤ 16 字；核心标注 ≤ 4 个、每个 ≤ 12 字；长解释放正文或 caption（1–2 句，说明看哪里、得出什么）；不要用 label 写长句；默认不显示坐标刻度数字；步骤 ≤ 4 步、每步 label ≤ 18 字，detail 默认折叠。图前用一两句说明看什么，图后用文字接着推导。
 配色与结构：每张图只选 1 个主色（accent/blue/green）+ 1 个强调色（orange/red），其余辅助线、坐标轴和网格统一用 gray，不要把所有颜色轮流用上；颜色统一写在 color（region、sector 的填充色用 fill），不要写 stroke 等 SVG 属性；主体线宽 2–2.6，辅助线 1–1.4 且必要时 dashed；坐标范围给元素留 10%–15% 边距，元素居中，按“主体 → 辅助/高亮 → 标注”的顺序组织，避免元素堆叠或贴边。
-只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系请放进 params 做成滑块，并在 label 中用 {表达式} 插值；区域换序或算法过程用 steps 分步展示。density 默认 "clean"（隐藏刻度数字与多余标注），确有读数必要时才写 "detailed"。
+只输出一个 \`\`\`${DIAGRAM_FENCE} 代码块，内容是 version 1 的 JSON；不要输出 HTML、SVG、脚本、事件属性或任何外链。含可变参数的几何关系请放进 params 做成滑块，并在 label 中用 {表达式} 插值；区域换序或算法过程用 steps 分步展示。连续运动（如匀速圆周运动、波、振动）把角度或时间做成参数，用表达式驱动点、向量、圆弧与标注，并声明 animation 自动播放；例如匀速圆周运动：params 放 theta(0–360)，粒子与速度/洛伦兹力向量用 cosd(theta)/sind(theta) 表达，arc 的 endAngle 随 theta 增长画出完整轨迹，animation:{param:"theta",from:0,to:360,duration:4000,loop:true}。density 默认 "clean"（隐藏刻度数字与多余标注），确有读数必要时才写 "detailed"。
 示例：
 \`\`\`${DIAGRAM_FENCE}
 ${DIAGRAM_FORMAT_EXAMPLE}
 \`\`\`
-字段：version(1)、type("plot"|"graph")、title?、caption?、density?("clean"|"detailed")、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、predict?、hideLabels?。
+字段：version(1)、type("plot"|"graph")、title?、caption?、density?("clean"|"detailed")、view{xMin,xMax,yMin,yMax,xLabel?,yLabel?,grid?,equalAspect?}、params[{id,label,min,max,step?,value,unit?,interactive?}]、elements、steps[{label,detail?,show?,hide?,params?,hideLabels?,duration?,autoplay?}]、animation{param,from?,to?,duration?,loop?,autoplay?,ease?}、predict?、hideLabels?。
 plot 图元：point、line/arrow、curve、region(points|between|betweenY)、sector、arc、label、seq、vector、vectorField(exprX,exprY,xFrom?,xTo?,yFrom?,yTo?,cols?,rows?,normalize?,scale?)、bar、matrix、trace。graph 图元：node{id,x?,y?,label,shape?,state?(mastered|learning|weak),level?}、edge{from,to,label?,directed?,dashed?}（省略坐标会自动按依赖分层；level 可指定层）。
 坐标与文字可写算术表达式（参数 id 或 x/y；支持 + - * / ^、pi、sqrt、abs、min、max、sin/cos/tan 及 sind/cosd/tand）；文字用 {表达式} 插值。steps 的 show/hide 按 id 控制显隐；需要先预测再揭晓时设置 predict 与 hideLabels:true。`;
 

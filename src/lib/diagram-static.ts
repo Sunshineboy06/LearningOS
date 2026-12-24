@@ -78,11 +78,15 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
   const W = options.width ?? 480;
   const H = options.height ?? 330;
   const palette = { ...STATIC_PALETTE, ...(options.palette ?? {}) };
-  const stepIndex = Math.max(0, Math.min(spec.steps.length - 1, options.stepIndex ?? 0));
+  const rawStep = options.stepIndex ?? 0;
+  const overview = rawStep < 0;
+  const stepIndex = overview ? -1 : Math.max(0, Math.min(spec.steps.length - 1, rawStep));
   const params: Record<string, number> = { ...Object.fromEntries(spec.params.map((p) => [p.id, p.value])), ...(options.params ?? {}) };
-  for (let i = 0; i <= stepIndex && i < spec.steps.length; i++) {
-    const step = spec.steps[i];
-    if (step.params) Object.assign(params, step.params);
+  if (!overview) {
+    for (let i = 0; i <= stepIndex && i < spec.steps.length; i++) {
+      const step = spec.steps[i];
+      if (step.params) Object.assign(params, step.params);
+    }
   }
   const cache = new Map<string, (scope: Record<string, number>) => number>();
   const ev = (expr: number | string | undefined, extra: Record<string, number> = {}): number => {
@@ -110,7 +114,7 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
 
   const hasVisibility = spec.steps.some((step) => step.show?.length || step.hide?.length);
   const visible = (() => {
-    if (!hasVisibility) return null;
+    if (!hasVisibility || overview) return null;
     const ids = new Set<string>();
     for (const el of spec.elements) if (el.id) ids.add(el.id);
     for (let i = 0; i <= stepIndex && i < spec.steps.length; i++) {
@@ -123,8 +127,10 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
   if (options.hideLabels !== undefined) labelsHidden = options.hideLabels;
   else {
     labelsHidden = Boolean(spec.hideLabels);
-    for (let i = 0; i <= stepIndex && i < spec.steps.length; i++) {
-      if (spec.steps[i].hideLabels !== undefined) labelsHidden = Boolean(spec.steps[i].hideLabels);
+    if (!overview) {
+      for (let i = 0; i <= stepIndex && i < spec.steps.length; i++) {
+        if (spec.steps[i].hideLabels !== undefined) labelsHidden = Boolean(spec.steps[i].hideLabels);
+      }
     }
   }
 
@@ -216,12 +222,14 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
     if (view.yLabel) addLabel(axisLabelX + 7, top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, fixed: true });
   }
 
-  const splitCurve = (expr: string, from: number, to: number): Array<Array<[number, number]>> => {
+  const splitCurve = (expr: string, from: number, to: number, exprX?: string): Array<Array<[number, number]>> => {
     const paths: Array<Array<[number, number]>> = [];
     let current: Array<[number, number]> = [];
     for (let i = 0; i <= 72; i++) {
-      const x = from + ((to - from) * i) / 72;
-      const y = ev(expr, { x });
+      const t = from + ((to - from) * i) / 72;
+      const scope: Record<string, number> = exprX ? { t } : { x: t };
+      const x = exprX ? ev(exprX, scope) : t;
+      const y = ev(expr, scope);
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
         if (current.length > 1) paths.push(current);
         current = [];
@@ -254,10 +262,10 @@ export function renderDiagramSvgString(spec: DiagramSpec, options: StaticDiagram
       }
       if (el.label) addLabel((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, textOf(el.label), { anchor: 'middle', color });
     } else if (el.kind === 'curve') {
-      const from = ev(el.from ?? view.xMin);
-      const to = ev(el.to ?? view.xMax);
+      const from = ev(el.from ?? (el.exprX ? 0 : view.xMin));
+      const to = ev(el.to ?? (el.exprX ? 1 : view.xMax));
       if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) continue;
-      const paths = splitCurve(el.expr, from, to);
+      const paths = splitCurve(el.expr, from, to, el.exprX);
       for (const path of paths) {
         parts.push(`<polyline points="${pointsAttr(path)}" fill="none" stroke="${esc(color)}" stroke-width="${(el.width ?? 1.8).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"${el.dashed ? ' stroke-dasharray="5 4"' : ''} />`);
       }

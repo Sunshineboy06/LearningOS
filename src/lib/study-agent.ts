@@ -1,5 +1,5 @@
 import { abortIfNeeded, type AiMessage } from './ai';
-import { reviewGeneratedText } from './ai-review';
+import { reviewGeneratedText, type DiagramRequirement } from './ai-review';
 import { parseControlMessage } from './agent/protocol';
 import { runAgentLoop, type AgentAnswerResult, type AgentLoopOutput } from './agent/runner';
 import type { StudyToolHostContext } from './agent/tools';
@@ -12,6 +12,7 @@ interface Turn {
   titles?: string[];
   search: (query: string, limit: number) => Promise<ChatCitation[]>;
   answer: (instruction: string, emit: Delta) => Promise<string>;
+  review?: (text: string, issues: string[]) => Promise<string>;
   signal?: AbortSignal;
   progress?: (status: string) => void;
   onDelta?: Delta;
@@ -45,7 +46,7 @@ export async function investigate(turn: Turn): Promise<string> {
     abortIfNeeded(signal);
     const parsed = parseControlMessage(text);
     if (parsed.kind === 'text') {
-      const reviewed = await reviewGeneratedText(text, { signal });
+      const reviewed = await reviewGeneratedText(text, { signal, repair: turn.review });
       const final = reviewed.text || text;
       turn.onDelta?.(final, final);
       return final;
@@ -85,6 +86,7 @@ export interface RunStudyAgentParams {
   outlinePreview?: string;
   answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
   review?: (text: string, issues: string[]) => Promise<string>;
+  requiredDiagram?: DiagramRequirement;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }

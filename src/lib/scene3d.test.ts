@@ -78,6 +78,43 @@ describe('lo-scene3d parser', () => {
     expect(projectScene3D(spec, { width: 400, height: 300 }).lines.length).toBeGreaterThan(0);
   });
 
+  it('normalizes common 3D field aliases, lifts 2D coordinates and salvages one broken primitive', () => {
+    const spec = parseOk(JSON.stringify({
+      title: '三维受力示意',
+      items: [
+        { kind: 'ball', position: [1, 2, 3], radius: 1, color: 'royalblue', smooth: true },
+        { kind: 'segment', start: [0, 0], end: [1, 1, 1], strokeWidth: 2 },
+        { kind: 'vector', from: { x: 0, y: 0 }, to: { x: 1, y: 0, z: 0 }, fillColor: 'red' },
+        { kind: 'helix', expr: '(cos(t), sin(t), t/3)', domain: [0, 6.283], arrow: true },
+        { kind: 'field', expr: '(-y, x, 0)', xRange: [-2, 2], yRange: [-2, 2], nx: 4, ny: 4, nz: 1 },
+        { kind: 'mesh', z: 'x^2+y^2', xMin: -2, xMax: 2, yMin: -2, yMax: 2, shape: 'circle', mode: 'filled' },
+        { kind: 'triangle', vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] },
+        { kind: 'text', position: [0, 0, 2], content: 'P' },
+        { kind: 'box', center: [0, 0, 0], size: [2, 3, 4] },
+        { kind: 'cone', center: [0, 0, 0], radius: 1, zMin: 0, zMax: 2, segments: 99 },
+        { kind: 'plane', height: 1, shape: 'square', xMin: -1, xMax: 1, yMin: -1, yMax: 1 },
+        { kind: 'point', at: 'bad' }
+      ],
+      camera: { azimuth: 30, elevation: 20, scale: 1.2 },
+      views: { label: '俯视', yaw: 0, pitch: 85 },
+      params: [{ name: 'a', range: [0, 2], default: 1 }],
+      steps: [{ title: '第一步', visible: 'none', params: { missing: 1 } }]
+    }));
+    expect(spec.elements.map((el) => el.kind)).toEqual([
+      'sphere', 'line', 'vector', 'curve', 'vectorField', 'surface', 'face', 'label', 'box', 'cone', 'plane'
+    ]);
+    expect(spec.elements[0]).toMatchObject({ kind: 'sphere', center: [1, 2, 3], r: 1 });
+    expect(spec.elements[2]).toMatchObject({ kind: 'vector', from: [0, 0, 0], to: [1, 0, 0] });
+    expect(spec.elements[5]).toMatchObject({ kind: 'surface', expr: 'x^2+y^2', shape: 'disk', mode: 'solid' });
+    expect(spec.camera).toMatchObject({ yaw: 30, pitch: 20, zoom: 1.2 });
+    expect(spec.views?.[0]).toMatchObject({ label: '俯视', yaw: 0, pitch: 85 });
+    expect(spec.steps[0]).toMatchObject({ label: '第一步' });
+    const svg = renderScene3DSvgString(spec, { width: 480, height: 340 });
+    expect(svg).toContain('<svg');
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+  });
+
   it('renders every 3D primitive across cameras and keeps all coordinates finite', () => {
     const spec = parseOk(JSON.stringify({
       version: 1,

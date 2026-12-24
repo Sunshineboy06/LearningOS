@@ -35,7 +35,22 @@
   let zoomed = $state(false);
   let canvas: HTMLCanvasElement | undefined = $state();
   let canvasUnavailable = $state(false);
-  let playTimer: ReturnType<typeof setTimeout> | null = null;
+
+  interface SceneStepPlaybackFrame {
+    phase: 'hold' | 'tween';
+    step: number;
+    startedAt: number | null;
+    duration: number;
+    fromParams: Record<string, number>;
+    toParams: Record<string, number>;
+    paramKeys: string[];
+    fromCamera: Scene3DCamera;
+    toCamera: Scene3DCamera;
+    cameraChanged: boolean;
+  }
+
+  let playRaf = 0;
+  let playFrame: SceneStepPlaybackFrame | null = null;
 
   const hasSteps = $derived(spec.steps.length > 0);
   const visibleIds = $derived(scene3DVisibleIdsForStep(spec, stepIndex));
@@ -157,9 +172,7 @@
   });
 
   $effect(() => {
-    return () => {
-      if (playTimer) clearTimeout(playTimer);
-    };
+    return () => cancelPlayRaf();
   });
 
   $effect(() => {
@@ -176,6 +189,7 @@
   }
 
   function resetCamera() {
+    stopPlay();
     const base = scene3DCameraForStep(spec, stepIndex);
     camera = { ...base };
   }
@@ -203,7 +217,41 @@
     downloadSvgFigure(svg, safeFigureFilename(spec.title, '三维图示'));
   }
 
+  function reducedMotion(): boolean {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function easeInOut(t: number): number {
+    return t * t * (3 - 2 * t);
+  }
+
+  function shortestYawDelta(from: number, to: number): number {
+    return ((((to - from) % 360) + 540) % 360) - 180;
+  }
+
+  function stepDuration(index: number, fallback: number): number {
+    const raw = spec.steps[index]?.duration;
+    return clamp(typeof raw === 'number' && Number.isFinite(raw) ? raw : fallback, 250, 12000);
+  }
+
+  function changedSceneParamKeys(from: Record<string, number>, to: Record<string, number>): string[] {
+    return Object.keys(to).filter((key) => typeof from[key] === 'number' && Math.abs(from[key] - to[key]) > 1e-9);
+  }
+
+  function cancelPlayRaf() {
+    if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
+    playRaf = 0;
+    playFrame = null;
+  }
+
+  function stopPlay() {
+    playing = false;
+    cancelPlayRaf();
+  }
+
   function goStep(next: number) {
+    stopPlay();
     const index = clamp(next, 0, Math.max(0, spec.steps.length - 1));
     stepIndex = index;
     paramValues = scene3DParamsForStep(spec, index);
@@ -211,27 +259,89 @@
     camera = { ...baseStepCamera };
   }
 
-  function stopPlay() {
-    playing = false;
-    if (playTimer) {
-      clearTimeout(playTimer);
-      playTimer = null;
+  function enterPlaybackStep(index: number, now: number) {
+    stepIndex = index;
+    const fromParams = { ...paramValues };
+    const toParams = scene3DParamsForStep(spec, index);
+    const paramKeys = changedSceneParamKeys(fromParams, toParams);
+    const fromCamera = { ...camera };
+    const toCamera = scene3DCameraForStep(spec, index);
+    const cameraChanged =
+      Math.abs(shortestYawDelta(fromCamera.yaw, toCamera.yaw)) > 1e-6 ||
+      Math.abs(fromCamera.pitch - toCamera.pitch) > 1e-6 ||
+      Math.abs(fromCamera.zoom - toCamera.zoom) > 1e-6;
+    const duration = stepDuration(index, paramKeys.length || cameraChanged ? 1600 : 1400);
+    if (paramKeys.length || cameraChanged) {
+      playFrame = { phase: 'tween', step: index, startedAt: now, duration, fromParams, toParams, paramKeys, fromCamera, toCamera, cameraChanged };
+      return;
     }
+    paramValues = toParams;
+    camera = { ...toCamera };
+    playFrame = { phase: 'hold', step: index, startedAt: now, duration, fromParams: toParams, toParams, paramKeys: [], fromCamera: toCamera, toCamera, cameraChanged: false };
   }
 
-  function schedulePlay() {
-    if (!playing) return;
-    const step = spec.steps[stepIndex];
-    const delay = clamp((step?.duration ?? 1.2) * 1000, 350, 8000);
-    playTimer = setTimeout(() => {
-      if (!playing) return;
-      if (stepIndex >= spec.steps.length - 1) {
+  function tickStepPlayback(now: number) {
+    const frame = playFrame;
+    if (!frame || !playing) return;
+    if (frame.startedAt === null) frame.startedAt = now;
+    const elapsed = Math.max(0, now - frame.startedAt);
+    const t = Math.min(1, elapsed / frame.duration);
+    if (frame.phase === 'tween') {
+      const eased = easeInOut(t);
+      if (frame.paramKeys.length) {
+        const values = { ...paramValues };
+        for (const key of frame.paramKeys) values[key] = frame.fromParams[key] + (frame.toParams[key] - frame.fromParams[key]) * eased;
+        paramValues = values;
+      }
+      if (frame.cameraChanged) {
+        camera = {
+          yaw: frame.fromCamera.yaw + shortestYawDelta(frame.fromCamera.yaw, frame.toCamera.yaw) * eased,
+          pitch: frame.fromCamera.pitch + (frame.toCamera.pitch - frame.fromCamera.pitch) * eased,
+          zoom: frame.fromCamera.zoom + (frame.toCamera.zoom - frame.fromCamera.zoom) * eased
+        };
+      }
+      if (t < 1) {
+        playRaf = requestAnimationFrame(tickStepPlayback);
+        return;
+      }
+      paramValues = { ...frame.toParams };
+      camera = { ...frame.toCamera };
+      const last = spec.steps.length - 1;
+      if (frame.step >= last) {
         stopPlay();
         return;
       }
-      goStep(stepIndex + 1);
-      schedulePlay();
-    }, delay);
+      const linger = Math.max(300, Math.min(650, stepDuration(frame.step, 1400) * 0.3));
+      playFrame = { phase: 'hold', step: frame.step, startedAt: now, duration: linger, fromParams: { ...paramValues }, toParams: { ...paramValues }, paramKeys: [], fromCamera: { ...camera }, toCamera: { ...camera }, cameraChanged: false };
+      playRaf = requestAnimationFrame(tickStepPlayback);
+      return;
+    }
+    if (t < 1) {
+      playRaf = requestAnimationFrame(tickStepPlayback);
+      return;
+    }
+    const last = spec.steps.length - 1;
+    if (frame.step >= last) {
+      stopPlay();
+      return;
+    }
+    enterPlaybackStep(frame.step + 1, now);
+    playRaf = requestAnimationFrame(tickStepPlayback);
+  }
+
+  function startPlay() {
+    if (!spec.steps.length || typeof requestAnimationFrame !== 'function') return;
+    const last = spec.steps.length - 1;
+    cancelPlayRaf();
+    if (stepIndex >= last) {
+      stepIndex = 0;
+      paramValues = scene3DParamsForStep(spec, 0);
+      camera = { ...scene3DCameraForStep(spec, 0) };
+    }
+    playing = true;
+    const duration = stepDuration(stepIndex, 800);
+    playFrame = { phase: 'hold', step: stepIndex, startedAt: null, duration, fromParams: { ...paramValues }, toParams: { ...paramValues }, paramKeys: [], fromCamera: { ...camera }, toCamera: { ...camera }, cameraChanged: false };
+    playRaf = requestAnimationFrame(tickStepPlayback);
   }
 
   function togglePlay() {
@@ -240,16 +350,40 @@
       return;
     }
     if (!spec.steps.length) return;
-    if (stepIndex >= spec.steps.length - 1) goStep(0);
-    playing = true;
-    schedulePlay();
+    if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      if (stepIndex < spec.steps.length - 1) goStep(stepIndex + 1);
+      else goStep(0);
+      return;
+    }
+    startPlay();
+  }
+
+  let autoplayStarted = false;
+  $effect(() => {
+    if (autoplayStarted || !hasSteps) return;
+    autoplayStarted = true;
+    if (spec.steps.some((step) => step.autoplay) && !reducedMotion() && typeof requestAnimationFrame === 'function') {
+      if (stepIndex >= spec.steps.length - 1) {
+        stepIndex = 0;
+        paramValues = scene3DParamsForStep(spec, 0);
+        camera = { ...scene3DCameraForStep(spec, 0) };
+      }
+      startPlay();
+    }
+  });
+
+  function zoomBy(factor: number) {
+    stopPlay();
+    camera = { ...camera, zoom: clamp(camera.zoom * factor, 0.3, 4) };
   }
 
   function applyView(view: { yaw: number; pitch: number; zoom?: number }) {
+    stopPlay();
     camera = { yaw: view.yaw, pitch: view.pitch, zoom: clamp(view.zoom ?? camera.zoom, 0.3, 4) };
   }
 
   function setParam(id: string, raw: string) {
+    stopPlay();
     const value = Number(raw);
     if (Number.isFinite(value)) paramValues = { ...paramValues, [id]: value };
   }
@@ -258,6 +392,7 @@
 
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
+    stopPlay();
     drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, yaw: camera.yaw, pitch: camera.pitch };
     (event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);
   }
@@ -287,26 +422,30 @@
   function onWheel(event: WheelEvent) {
     event.preventDefault();
     const factor = event.deltaY > 0 ? 0.9 : 1.1;
-    camera = { ...camera, zoom: clamp(camera.zoom * factor, 0.3, 4) };
+    zoomBy(factor);
   }
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
+      stopPlay();
       camera = { ...camera, yaw: camera.yaw - 8 };
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
+      stopPlay();
       camera = { ...camera, yaw: camera.yaw + 8 };
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      stopPlay();
       camera = { ...camera, pitch: clamp(camera.pitch + 6, -85, 85) };
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
+      stopPlay();
       camera = { ...camera, pitch: clamp(camera.pitch - 6, -85, 85) };
     } else if (event.key === '+' || event.key === '=') {
-      camera = { ...camera, zoom: clamp(camera.zoom * 1.1, 0.3, 4) };
+      zoomBy(1.1);
     } else if (event.key === '-' || event.key === '_') {
-      camera = { ...camera, zoom: clamp(camera.zoom * 0.9, 0.3, 4) };
+      zoomBy(0.9);
     } else if (event.key === 'r' || event.key === 'R') {
       resetCamera();
     }
@@ -393,9 +532,9 @@
     <span class="scene-hint">滚轮缩放 · 方向键微调</span>
     <div class="scene-toolbar-actions">
       <button type="button" class="scene-btn" onclick={resetCamera}>默认视角</button>
-      <button type="button" class="scene-btn" aria-label="缩小" onclick={() => (camera = { ...camera, zoom: clamp(camera.zoom * 0.9, 0.3, 4) })}>−</button>
+      <button type="button" class="scene-btn" aria-label="缩小" onclick={() => zoomBy(0.9)}>−</button>
       <span class="scene-zoom-value">{Math.round(camera.zoom * 100)}%</span>
-      <button type="button" class="scene-btn" aria-label="放大视角" onclick={() => (camera = { ...camera, zoom: clamp(camera.zoom * 1.1, 0.3, 4) })}>＋</button>
+      <button type="button" class="scene-btn" aria-label="放大视角" onclick={() => zoomBy(1.1)}>＋</button>
       {#if spec.elements.some((el) => el.label !== undefined) || hiddenLabelCount > 0}
         <button type="button" class="scene-btn" aria-pressed={labelsHidden} onclick={() => (labelsHidden = !labelsHidden)}>
           {labelsHidden ? '显示标注' : '隐藏标注'}

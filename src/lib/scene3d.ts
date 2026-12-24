@@ -12,6 +12,8 @@ import {
   type DiagramDensity,
   type DiagramParam
 } from './diagram';
+import { parseLooseJson } from './loose-json';
+import { DANGEROUS_KEY_RE, asPoint, asVec, fieldPair, pick, rangePair, splitTopLevel, toStringList } from './diagram-normalize';
 
 export const SCENE3D_FENCE = 'lo-scene3d';
 export const SCENE3D_VERSION = 1;
@@ -244,7 +246,7 @@ const HARMLESS_EXTRA_KEY_RE = /^(?:stroke|strokeWidth|strokeColor|strokeOpacity|
 function checkKeys(value: Record<string, unknown>, allowed: string[], where: string): void {
   for (const key of Object.keys(value)) {
     if (allowed.includes(key) || HARMLESS_EXTRA_KEY_RE.test(key)) continue;
-    fail(`${where} 包含不允许的属性 ${key}`);
+    if (DANGEROUS_KEY_RE.test(key)) fail(`${where} 包含不允许的属性 ${key}`);
   }
 }
 function readNum(value: unknown, where: string): number {
@@ -293,8 +295,8 @@ function readColor(value: unknown, where: string): Scene3DColor | undefined {
   if (COLOR_NAMES.has(normalized as Scene3DColor)) return normalized as Scene3DColor;
   const hex = scenePaletteFromHex(normalized);
   if (hex) return hex;
-  if (/^[a-z]{3,20}$/.test(normalized)) return undefined;
-  fail(`${where} 颜色不在允许列表`);
+  if (/url\s*\(|expression\s*\(|javascript:|data:|<|>/.test(normalized)) fail(`${where} 颜色不在允许列表`);
+  return undefined;
 }
 function readColorAlias(value: unknown): Scene3DColor | undefined {
   if (typeof value !== 'string') return undefined;
@@ -327,13 +329,22 @@ function readOpacity(value: unknown, where: string): number | undefined {
 }
 function readMode(value: unknown, where: string): 'solid' | 'wireframe' | 'both' | undefined {
   if (value === undefined) return undefined;
-  if (value !== 'solid' && value !== 'wireframe' && value !== 'both') fail(`${where} 只能是 solid/wireframe/both`);
-  return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'solid' || normalized === 'filled' || normalized === 'surface') return 'solid';
+    if (normalized === 'wireframe' || normalized === 'wire' || normalized === 'lines') return 'wireframe';
+    if (normalized === 'both' || normalized === 'mixed' || normalized === 'mesh+wire') return 'both';
+  }
+  fail(`${where} 只能是 solid/wireframe/both`);
 }
 function readPlanarShape(value: unknown, where: string): Scene3DPlanarShape | undefined {
   if (value === undefined) return undefined;
-  if (value !== 'rect' && value !== 'disk') fail(`${where} 只能是 rect/disk`);
-  return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'rect' || normalized === 'rectangle' || normalized === 'square') return 'rect';
+    if (normalized === 'disk' || normalized === 'circle' || normalized === 'round' || normalized === 'ellipse') return 'disk';
+  }
+  fail(`${where} 只能是 rect/disk`);
 }
 function readSegments(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
@@ -360,10 +371,13 @@ function readVec3(value: unknown, vars: Set<string>, where: string): Vec3Expr {
   if (isPlainObject(value)) {
     const x = value.x ?? value[0];
     const y = value.y ?? value[1];
-    const z = value.z ?? value[2];
-    if (x !== undefined && y !== undefined && z !== undefined) {
+    const z = value.z ?? value[2] ?? 0;
+    if (x !== undefined && y !== undefined) {
       return [readExpr(x, vars, `${where}.x`), readExpr(y, vars, `${where}.y`), readExpr(z, vars, `${where}.z`)];
     }
+  }
+  if (Array.isArray(value) && value.length === 2) {
+    return [readExpr(value[0], vars, where), readExpr(value[1], vars, where), 0];
   }
   if (!Array.isArray(value) || value.length !== 3) fail(`${where} 必须是 [x, y, z]`);
   return [readExpr(value[0], vars, where), readExpr(value[1], vars, where), readExpr(value[2], vars, where)];
@@ -389,7 +403,7 @@ function checkRawLimits(raw: string): unknown {
   if (raw.length > SCENE3D_MAX_CHARS) fail('三维场景数据超过大小限制');
   let value: unknown;
   try {
-    value = JSON.parse(raw);
+    value = parseLooseJson(raw);
   } catch {
     fail('三维场景数据不是合法的 JSON');
   }
@@ -488,6 +502,307 @@ function parseCamera(raw: unknown, where: string): Partial<Scene3DCamera> | unde
   }
   return camera;
 }
+const SCENE_KIND_ALIASES: Record<string, string> = {
+  point: 'point', dot: 'point', marker: 'point', vertex: 'point', point3d: 'point',
+  line: 'line', segment: 'line', linesegment: 'line', straightline: 'line',
+  arrow: 'arrow', vectorarrow: 'arrow', ray: 'arrow', arrow3d: 'arrow',
+  vector: 'vector', vec: 'vector', vec3: 'vector',
+  curve: 'curve', path: 'curve', helix: 'curve', spiral: 'curve', polyline: 'curve',
+  vectorfield: 'vectorField', field: 'vectorField', quiver: 'vectorField', vectorfield3d: 'vectorField',
+  surface: 'surface', mesh: 'surface', graph: 'surface', surface3d: 'surface',
+  plane: 'plane', flatplane: 'plane',
+  sphere: 'sphere', ball: 'sphere',
+  cylinder: 'cylinder', tube: 'cylinder',
+  cone: 'cone',
+  box: 'box', cuboid: 'box', rectprism: 'box', box3d: 'box',
+  face: 'face', polygon: 'face', poly: 'face', triangle: 'face', quad: 'face', surfaceface: 'face',
+  label: 'label', text: 'label', annotation: 'label', note: 'label'
+};
+
+function canonicalSceneKind(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const key = raw.trim().replace(/[\s_-]/g, '').toLowerCase();
+  return SCENE_KIND_ALIASES[key] ?? raw.trim();
+}
+
+function applyScenePoint(out: Record<string, unknown>, value: unknown): void {
+  const point = asVec(value);
+  if (Array.isArray(point)) {
+    if (out.at === undefined) out.at = point;
+    return;
+  }
+  if (isPlainObject(point)) {
+    const x = pick(point, ['x', 'cx']);
+    const y = pick(point, ['y', 'cy']);
+    const z = pick(point, ['z', 'cz', 'height']);
+    if (x !== undefined && y !== undefined) out.at = z !== undefined ? [x, y, z] : [x, y];
+  }
+}
+
+function normalizeSceneCamera(raw: unknown): unknown {
+  if (!isPlainObject(raw)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  if (out.yaw === undefined) out.yaw = pick(raw, ['azimuth', 'yawDeg', 'yawAngle', 'theta', 'horizontal']);
+  if (out.pitch === undefined) out.pitch = pick(raw, ['elevation', 'pitchDeg', 'pitchAngle', 'phi', 'vertical']);
+  if (out.zoom === undefined) out.zoom = pick(raw, ['scale', 'distance']);
+  return out;
+}
+
+function normalizeSceneParam(item: unknown, index: number): unknown {
+  if (!isPlainObject(item)) return item;
+  const out: Record<string, unknown> = { ...item };
+  if (out.id === undefined) out.id = pick(item, ['name', 'key', 'symbol', 'param']);
+  if (typeof out.id === 'string' && !/^[A-Za-z][A-Za-z0-9_-]{0,23}$/.test(out.id.trim())) {
+    const ascii = out.id.trim().replace(/[^A-Za-z0-9_-]/g, '_');
+    if (ascii && /^[A-Za-z][A-Za-z0-9_-]{0,23}$/.test(ascii)) out.id = ascii;
+  }
+  if (out.id === undefined) out.id = `p${index + 1}`;
+  const range = rangePair(pick(item, ['range', 'bounds', 'interval', 'limits']));
+  if (out.min === undefined) out.min = pick(item, ['minimum', 'lo', 'lower', 'from']) ?? range?.[0];
+  if (out.max === undefined) out.max = pick(item, ['maximum', 'hi', 'upper', 'to']) ?? range?.[1];
+  if (out.value === undefined) out.value = pick(item, ['default', 'initial', 'init', 'val', 'start']);
+  if (out.step === undefined) out.step = pick(item, ['stepSize', 'increment']);
+  if (out.label === undefined) out.label = pick(item, ['title', 'text', 'name', 'description']);
+  return out;
+}
+
+function normalizeSceneElement(raw: unknown, index: number): unknown {
+  if (!isPlainObject(raw)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  const kind = canonicalSceneKind(raw.kind);
+  if (kind !== undefined) out.kind = kind;
+  if (kind === undefined) return out;
+  if (out.id === undefined) {
+    const candidate = pick(raw, ['key', 'uid']);
+    if (typeof candidate === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,23}$/.test(candidate.trim())) out.id = candidate.trim();
+  }
+  if (out.color === undefined) {
+    const alias = pick(raw, ['fillColor', 'strokeColor', 'colour']);
+    if (alias !== undefined) out.color = alias;
+  }
+  if (out.dashed === undefined && (raw.dash !== undefined || raw.dashArray !== undefined || raw.dashes !== undefined)) out.dashed = true;
+  if (out.width === undefined) {
+    const width = pick(raw, ['strokeWidth', 'lineWidth', 'thickness']);
+    if (width !== undefined) out.width = width;
+  }
+  if (out.opacity === undefined) {
+    const opacity = pick(raw, ['fillOpacity', 'alpha']);
+    if (opacity !== undefined) out.opacity = opacity;
+  }
+  if (kind === 'point') {
+    applyScenePoint(out, pick(raw, ['at', 'pos', 'position', 'center', 'location', 'point', 'coords']));
+    if (out.label === undefined) out.label = pick(raw, ['text', 'name']);
+    return out;
+  }
+  if (kind === 'line' || kind === 'arrow' || kind === 'vector') {
+    if (out.from === undefined) out.from = asVec(pick(raw, ['start', 'fromPoint', 'fromPos', 'startPoint', 'p1', 'a', 'begin', 'origin']));
+    if (out.to === undefined) out.to = asVec(pick(raw, ['end', 'toPoint', 'toPos', 'endPoint', 'p2', 'b', 'finish']));
+    if (out.from === undefined && raw.x1 !== undefined && raw.y1 !== undefined) out.from = [raw.x1, raw.y1, raw.z1 ?? 0];
+    if (out.to === undefined && raw.x2 !== undefined && raw.y2 !== undefined) out.to = [raw.x2, raw.y2, raw.z2 ?? 0];
+    if (kind === 'vector' && out.from === undefined && out.to === undefined && (raw.dx !== undefined || raw.dy !== undefined || raw.dz !== undefined)) {
+      const ox = pick(raw, ['x', 'x0']) ?? 0;
+      const oy = pick(raw, ['y', 'y0']) ?? 0;
+      const oz = pick(raw, ['z', 'z0']) ?? 0;
+      out.from = [ox, oy, oz];
+      out.to = [
+        `(${String(ox)})+(${String(raw.dx ?? 0)})`,
+        `(${String(oy)})+(${String(raw.dy ?? 0)})`,
+        `(${String(oz)})+(${String(raw.dz ?? 0)})`
+      ];
+    }
+    if (out.label === undefined) out.label = pick(raw, ['text', 'name']);
+    return out;
+  }
+  if (kind === 'curve') {
+    if (out.points === undefined) out.points = pick(raw, ['vertices', 'path', 'pts']);
+    let expr: unknown = pick(raw, ['expr', 'expression', 'formula', 'path3d']);
+    if (expr === undefined) {
+      const x = pick(raw, ['xExpr', 'exprX', 'fx']);
+      const y = pick(raw, ['yExpr', 'exprY', 'fy']);
+      const z = pick(raw, ['zExpr', 'exprZ', 'fz']);
+      if (x !== undefined || y !== undefined || z !== undefined) expr = { x, y, z };
+    }
+    if (Array.isArray(expr)) expr = { x: expr[0], y: expr[1], z: expr[2] ?? 0 };
+    if (!isPlainObject(expr) && typeof expr === 'string') {
+      const parts = splitTopLevel(expr.replace(/^\s*[\[(]|\s*[\])]$/g, ''));
+      if (parts.length >= 2) expr = { x: parts[0], y: parts[1], z: parts[2] ?? 0 };
+    }
+    if (isPlainObject(expr)) {
+      const x = pick(expr, ['x', 'exprX', 'fx', 'xExpr', 'x(t)']);
+      const y = pick(expr, ['y', 'exprY', 'fy', 'yExpr', 'y(t)']);
+      const z = pick(expr, ['z', 'exprZ', 'fz', 'zExpr', 'z(t)']);
+      if (x !== undefined || y !== undefined || z !== undefined) out.expr = { x: x ?? 0, y: y ?? 0, z: z ?? 0 };
+    }
+    const pair = rangePair(pick(raw, ['range', 'domain', 'interval', 'tRange']));
+    if (out.from === undefined) out.from = pick(raw, ['tFrom', 'tMin', 'xFrom', 'xMin', 'start']) ?? pair?.[0];
+    if (out.to === undefined) out.to = pick(raw, ['tTo', 'tMax', 'xTo', 'xMax', 'end']) ?? pair?.[1];
+    return out;
+  }
+  if (kind === 'vectorField') {
+    let expr: unknown = pick(raw, ['expr', 'field', 'formula', 'expression', 'vector']);
+    if (expr === undefined) {
+      const x = pick(raw, ['exprX', 'fx', 'u', 'P', 'componentX']);
+      const y = pick(raw, ['exprY', 'fy', 'v', 'Q', 'componentY']);
+      const z = pick(raw, ['exprZ', 'fz', 'w', 'R', 'componentZ']);
+      if (x !== undefined || y !== undefined || z !== undefined) expr = { x, y, z };
+    }
+    if (typeof expr === 'string') {
+      const parts = splitTopLevel(expr.replace(/^\s*[\[(]|\s*[\])]$/g, ''));
+      if (parts.length >= 2) expr = { x: parts[0], y: parts[1], z: parts[2] ?? 0 };
+    }
+    if (Array.isArray(expr) && expr.length >= 2) expr = { x: expr[0], y: expr[1], z: expr[2] ?? 0 };
+    if (isPlainObject(expr)) {
+      const x = pick(expr, ['x', 'exprX', 'fx', 'u', 'P', 'componentX']);
+      const y = pick(expr, ['y', 'exprY', 'fy', 'v', 'Q', 'componentY']);
+      const z = pick(expr, ['z', 'exprZ', 'fz', 'w', 'R', 'componentZ']);
+      if (x !== undefined || y !== undefined || z !== undefined) out.expr = { x: x ?? 0, y: y ?? 0, z: z ?? 0 };
+    } else if (expr !== undefined) {
+      out.expr = expr;
+    }
+    if (out.exprX === undefined) out.exprX = pick(raw, ['fx', 'u', 'P', 'componentX']);
+    if (out.exprY === undefined) out.exprY = pick(raw, ['fy', 'v', 'Q', 'componentY']);
+    if (out.exprZ === undefined) out.exprZ = pick(raw, ['fz', 'w', 'R', 'componentZ']);
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const upper = axis.toUpperCase();
+      const pair = rangePair(pick(raw, [`${axis}Range`, `range${upper}`, `${axis}Bounds`]));
+      const both = rangePair(pick(raw, ['range', 'domain']));
+      if (out[`${axis}From`] === undefined) out[`${axis}From`] = pick(raw, [`${axis}Min`, `${axis}min`]) ?? pair?.[0] ?? both?.[0];
+      if (out[`${axis}To`] === undefined) out[`${axis}To`] = pick(raw, [`${axis}Max`, `${axis}max`]) ?? pair?.[1] ?? both?.[1];
+    }
+    if (out.nx === undefined) out.nx = pick(raw, ['cols', 'columns', 'gridX', 'n']);
+    if (out.ny === undefined) out.ny = pick(raw, ['rows', 'rowsCount', 'gridY', 'm']);
+    if (out.nz === undefined) out.nz = pick(raw, ['layers', 'slices', 'gridZ']);
+    return out;
+  }
+  if (kind === 'surface') {
+    if (out.expr === undefined) out.expr = pick(raw, ['z', 'f', 'formula', 'expression', 'function']);
+    if (out.xFrom === undefined) out.xFrom = pick(raw, ['xMin', 'xmin', 'minX', 'fromX']);
+    if (out.xTo === undefined) out.xTo = pick(raw, ['xMax', 'xmax', 'maxX', 'toX']);
+    if (out.yFrom === undefined) out.yFrom = pick(raw, ['yMin', 'ymin', 'minY', 'fromY']);
+    if (out.yTo === undefined) out.yTo = pick(raw, ['yMax', 'ymax', 'maxY', 'toY']);
+    const xRange = rangePair(pick(raw, ['xRange', 'rangeX']));
+    const yRange = rangePair(pick(raw, ['yRange', 'rangeY']));
+    if (out.xFrom === undefined && xRange) out.xFrom = xRange[0];
+    if (out.xTo === undefined && xRange) out.xTo = xRange[1];
+    if (out.yFrom === undefined && yRange) out.yFrom = yRange[0];
+    if (out.yTo === undefined && yRange) out.yTo = yRange[1];
+    return out;
+  }
+  if (kind === 'plane') {
+    if (out.z === undefined) out.z = pick(raw, ['height', 'zValue', 'planeZ']);
+    if (out.xFrom === undefined) out.xFrom = pick(raw, ['xMin', 'xmin', 'minX', 'fromX']);
+    if (out.xTo === undefined) out.xTo = pick(raw, ['xMax', 'xmax', 'maxX', 'toX']);
+    if (out.yFrom === undefined) out.yFrom = pick(raw, ['yMin', 'ymin', 'minY', 'fromY']);
+    if (out.yTo === undefined) out.yTo = pick(raw, ['yMax', 'ymax', 'maxY', 'toY']);
+    const xRange = rangePair(pick(raw, ['xRange', 'rangeX']));
+    const yRange = rangePair(pick(raw, ['yRange', 'rangeY']));
+    if (out.xFrom === undefined && xRange) out.xFrom = xRange[0];
+    if (out.xTo === undefined && xRange) out.xTo = xRange[1];
+    if (out.yFrom === undefined && yRange) out.yFrom = yRange[0];
+    if (out.yTo === undefined && yRange) out.yTo = yRange[1];
+    return out;
+  }
+  if (kind === 'sphere') {
+    if (out.center === undefined) out.center = asVec(pick(raw, ['origin', 'pos', 'position', 'at', 'c']));
+    if (out.r === undefined) out.r = pick(raw, ['radius', 'R']);
+    return out;
+  }
+  if (kind === 'cylinder' || kind === 'cone') {
+    const center = asVec(pick(raw, ['center', 'origin', 'pos', 'position', 'at']));
+    if (Array.isArray(center)) {
+      if (out.cx === undefined) out.cx = center[0];
+      if (out.cy === undefined) out.cy = center[1];
+      if (kind === 'cylinder' && out.z0 === undefined && center[2] !== undefined) out.z0 = center[2];
+    } else if (isPlainObject(center)) {
+      if (out.cx === undefined) out.cx = pick(center, ['x']);
+      if (out.cy === undefined) out.cy = pick(center, ['y']);
+      if (kind === 'cylinder' && out.z0 === undefined) out.z0 = pick(center, ['z']);
+    }
+    if (out.cx === undefined) out.cx = 0;
+    if (out.cy === undefined) out.cy = 0;
+    if (out.r === undefined) out.r = pick(raw, ['radius', 'R']);
+    if (kind === 'cylinder') {
+      if (out.z0 === undefined) out.z0 = pick(raw, ['fromZ', 'zStart', 'bottomZ', 'bottom', 'zMin', 'zmin']);
+      if (out.z1 === undefined) out.z1 = pick(raw, ['toZ', 'zEnd', 'topZ', 'top', 'zMax', 'zmax']);
+    } else {
+      if (out.baseZ === undefined) out.baseZ = pick(raw, ['fromZ', 'zStart', 'zBase', 'base', 'zMin', 'zmin']);
+      if (out.apexZ === undefined) out.apexZ = pick(raw, ['toZ', 'zEnd', 'zApex', 'apex', 'zMax', 'zmax']);
+    }
+    return out;
+  }
+  if (kind === 'box') {
+    if (out.corner === undefined) out.corner = asVec(pick(raw, ['origin', 'min', 'position', 'pos', 'at', 'center']));
+    const size = pick(raw, ['size', 'dimensions', 'dims']);
+    if (Array.isArray(size) && size.length >= 3) {
+      if (out.width === undefined) out.width = size[0];
+      if (out.depth === undefined) out.depth = size[1];
+      if (out.height === undefined) out.height = size[2];
+    } else if (isPlainObject(size)) {
+      if (out.width === undefined) out.width = pick(size, ['width', 'w', 'x']);
+      if (out.depth === undefined) out.depth = pick(size, ['depth', 'd', 'y']);
+      if (out.height === undefined) out.height = pick(size, ['height', 'h', 'z']);
+    }
+    if (out.width === undefined) out.width = pick(raw, ['w']);
+    if (out.depth === undefined) out.depth = pick(raw, ['d']);
+    if (out.height === undefined) out.height = pick(raw, ['h']);
+    return out;
+  }
+  if (kind === 'face') {
+    if (out.points === undefined) out.points = pick(raw, ['vertices', 'pts', 'corners']);
+    if (Array.isArray(out.points)) out.points = out.points.map((point) => asVec(point));
+    return out;
+  }
+  if (kind === 'label') {
+    applyScenePoint(out, pick(raw, ['at', 'pos', 'position', 'point', 'location']));
+    if (out.text === undefined) out.text = pick(raw, ['content', 'value', 'message', 'caption', 'label']);
+    return out;
+  }
+  return out;
+}
+
+function normalizeSceneRoot(input: unknown): unknown {
+  if (Array.isArray(input)) input = { elements: input };
+  if (!isPlainObject(input)) return input;
+  let root: Record<string, unknown> = { ...input };
+  if (root.elements === undefined) {
+    const inner = isPlainObject(root.scene) ? root.scene : isPlainObject(root.spec) ? root.spec : undefined;
+    if (inner) root = { ...root, ...inner };
+  }
+  let elementsRaw: unknown = root.elements;
+  if (elementsRaw === undefined) elementsRaw = pick(root, ['items', 'shapes', 'primitives', 'objects', 'children', 'data']);
+  if (isPlainObject(elementsRaw) && typeof elementsRaw.kind === 'string') elementsRaw = [elementsRaw];
+  else if (isPlainObject(elementsRaw)) {
+    elementsRaw = Object.entries(elementsRaw).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
+  }
+  if (Array.isArray(elementsRaw)) root.elements = elementsRaw.map((item, index) => normalizeSceneElement(item, index));
+  if (isPlainObject(root.params)) {
+    root.params = Object.entries(root.params).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
+  }
+  if (Array.isArray(root.params)) root.params = root.params.map((item, index) => normalizeSceneParam(item, index));
+  root.camera = normalizeSceneCamera(root.camera);
+  const viewsRaw = root.views ?? root.viewPresets;
+  if (isPlainObject(viewsRaw)) root.views = [normalizeSceneCamera(viewsRaw)];
+  else if (Array.isArray(viewsRaw)) root.views = viewsRaw.map((item) => normalizeSceneCamera(item));
+  if (Array.isArray(root.steps)) {
+    root.steps = root.steps.map((item, index) => {
+      if (typeof item === 'string') return { label: item };
+      if (!isPlainObject(item)) return item;
+      const out: Record<string, unknown> = { ...item };
+      if (out.label === undefined) out.label = pick(item, ['title', 'name', 'text', 'caption']);
+      if (out.detail === undefined) out.detail = pick(item, ['description', 'desc', 'note', 'explanation']);
+      if (out.show === undefined) out.show = pick(item, ['visible', 'visibleIds', 'showIds', 'reveal']);
+      if (out.hide === undefined) out.hide = pick(item, ['hidden', 'hiddenIds', 'hideIds']);
+      out.show = toStringList(out.show);
+      out.hide = toStringList(out.hide);
+      out.camera = normalizeSceneCamera(out.camera);
+      return out;
+    });
+  }
+  if (root.title === undefined) root.title = pick(root, ['name', 'heading']);
+  if (root.caption === undefined) root.caption = pick(root, ['description', 'subtitle', 'note']);
+  return root;
+}
+
 function parseParameterizedElement(raw: unknown, index: number, vars: Set<string>): Scene3DElement {
   const where = `elements[${index}]`;
   if (!isPlainObject(raw)) fail(`${where} 必须是对象`);
@@ -641,8 +956,9 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     const mode = readMode(raw.mode, `${where}.mode`);
     if (mode !== undefined) surface.mode = mode;
     if (raw.orientation !== undefined) {
-      if (raw.orientation !== 'up' && raw.orientation !== 'down') fail(`${where}.orientation 只能是 up 或 down`);
-      surface.orientation = raw.orientation;
+      const orientation = typeof raw.orientation === 'string' ? raw.orientation.trim().toLowerCase() : raw.orientation;
+      if (orientation !== 'up' && orientation !== 'down') fail(`${where}.orientation 只能是 up 或 down`);
+      surface.orientation = orientation;
     }
     const shape = readPlanarShape(raw.shape, `${where}.shape`);
     if (shape !== undefined) surface.shape = shape;
@@ -774,14 +1090,14 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Sce
       const values: Record<string, number> = {};
       for (const [key, value] of Object.entries(item.params)) {
         const param = paramById.get(key);
-        if (!param) fail(`${where}.params 引用了不存在的参数 ${key}`);
+        if (!param) continue;
         const num = readParamNum(value);
         if (num === undefined) fail(`${where}.params.${key} 必须是有限数值`);
         param.min = Math.min(param.min, num);
         param.max = Math.max(param.max, num);
         values[key] = num;
       }
-      step.params = values;
+      if (Object.keys(values).length) step.params = values;
     }
     const camera = parseCamera(item.camera, `${where}.camera`);
     if (camera !== undefined) step.camera = camera;
@@ -797,8 +1113,9 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Sce
 
 export function parseScene3DSpec(raw: string): Scene3DParseResult {
   try {
-    const value = checkRawLimits(String(raw ?? '').trim());
-    if (!isPlainObject(value)) fail('三维场景数据必须是对象');
+    const parsed = normalizeSceneRoot(checkRawLimits(String(raw ?? '').trim()));
+    if (!isPlainObject(parsed)) fail('三维场景数据必须是对象');
+    const value = parsed;
     checkKeys(value, ['version', 'title', 'caption', 'predict', 'density', 'axes', 'camera', 'views', 'params', 'elements', 'steps'], '三维场景');
     if (value.version !== undefined && Number(value.version) !== SCENE3D_VERSION) fail('不支持的三维场景版本');
     const title = readStr(value.title, 'title', 120);
@@ -807,23 +1124,34 @@ export function parseScene3DSpec(raw: string): Scene3DParseResult {
     const caption = value.caption === undefined ? undefined : readTextTemplate(value.caption, vars, 'caption', false, 240);
     const predict = value.predict === undefined ? undefined : readTextTemplate(value.predict, vars, 'predict', false, 160);
     let density: DiagramDensity | undefined;
-    if (value.density !== undefined) {
+    if (value.density !== undefined && value.density !== null) {
       const rawDensity = typeof value.density === 'string' ? value.density.trim().toLowerCase() : '';
-      if (rawDensity !== 'clean' && rawDensity !== 'detailed') fail('density 只能是 clean 或 detailed');
-      density = rawDensity as DiagramDensity;
+      density = rawDensity === 'detailed' || rawDensity === 'dense' || rawDensity === 'full' || rawDensity === 'verbose' || rawDensity === 'high'
+        ? 'detailed'
+        : 'clean';
     }
     if (!Array.isArray(value.elements)) fail('缺少 elements 图元列表');
     if (value.elements.length > SCENE3D_MAX_ELEMENTS) fail('图元数量超出限制');
     const elements: Scene3DElement[] = [];
     const ids = new Set<string>();
+    let firstElementError: string | undefined;
     value.elements.forEach((item, index) => {
-      const element = parseParameterizedElement(item, index, vars);
-      if (element.id !== undefined) {
-        if (ids.has(element.id)) fail(`图元标识 ${element.id} 重复`);
-        ids.add(element.id);
+      try {
+        const element = parseParameterizedElement(item, index, vars);
+        if (element.id !== undefined) {
+          if (ids.has(element.id)) {
+            firstElementError ??= `图元标识 ${element.id} 重复`;
+            return;
+          }
+          ids.add(element.id);
+        }
+        elements.push(element);
+      } catch (error) {
+        if (!(error instanceof Scene3DError)) throw error;
+        firstElementError ??= error.message;
       }
-      elements.push(element);
     });
+    if (value.elements.length > 0 && elements.length === 0) fail(firstElementError ?? '三维场景数据无效');
     const steps = parseSteps(value.steps, ids, params);
     const camera = parseCamera(value.camera, 'camera');
     let views: Scene3DViewPreset[] | undefined;
@@ -1056,16 +1384,19 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
   const params = options.params ?? scene3DParamsForStep(spec, 0);
   const visible = options.visibleIds ?? null;
   const camera: Scene3DCamera = { ...scene3DCameraForStep(spec, 0), ...(options.camera ?? {}) };
+  const paramNames = Object.keys(params);
   const expressionCache = new Map<string, (scope: Record<string, number>) => number>();
-  const ev = (expr: NumExpr | string | undefined, extra: Record<string, number> = {}): number => {
+  const noExtra: Record<string, number> = {};
+  const ev = (expr: NumExpr | string | undefined, extra: Record<string, number> = noExtra): number => {
     if (expr === undefined) return NaN;
     if (typeof expr === 'number') return Number.isFinite(expr) ? expr : NaN;
-    const scope = { ...params, ...extra };
-    const key = Object.keys(scope).sort().join(',') + '|' + expr;
+    const extraKeys = Object.keys(extra);
+    const scope = extraKeys.length ? { ...params, ...extra } : params;
+    const key = extraKeys.length ? expr + '\u0000' + extraKeys.join(',') : expr;
     let fn = expressionCache.get(key);
     if (!fn) {
       try {
-        fn = compileDiagramExpression(expr, Object.keys(scope));
+        fn = compileDiagramExpression(expr, extraKeys.length ? [...paramNames, ...extraKeys] : paramNames);
         expressionCache.set(key, fn);
       } catch {
         return NaN;

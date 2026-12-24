@@ -63,6 +63,15 @@ export async function executeIceTool(call: IceToolCall, opts: IceExecutionOption
 
 export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptions, input = '', legacyOutline?: (plan: ExamPlan) => Promise<IceToolResult>): Promise<IceToolResult> {
   const a = args as Record<string, string>;
+  if (args.markdown !== undefined || args.html !== undefined || args.content !== undefined) {
+    const { diagramFenceIssues } = await import('../ai-review');
+    for (const key of ['markdown', 'html', 'content'] as const) {
+      const value = (args as Record<string, unknown>)[key];
+      if (typeof value !== 'string') continue;
+      const issues = diagramFenceIssues(value);
+      if (issues.length) return fail('invalid_input', `图示校验失败：${issues.join('；')}。请修正图示 JSON 后重试。`, [key]);
+    }
+  }
   const page = opts.context ?? getIcePageContext();
   const lib = await import('../index');
   opts.signal?.throwIfAborted();

@@ -94,7 +94,9 @@ describe('versioned diagram validation', () => {
     }));
     expect(withCaption.ok).toBe(true);
     if (withCaption.ok) expect(withCaption.spec.caption).toBe('看 r = {r} 时的变化');
-    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', density: 'dense', elements: [] }))).toMatchObject({ ok: false });
+    const dense = parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', density: 'dense', elements: [] }));
+    expect(dense.ok).toBe(true);
+    if (dense.ok) expect(dense.spec.density).toBe('detailed');
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', caption: 'r = {missing}', elements: [] }))).toMatchObject({ ok: false });
   });
 
@@ -133,7 +135,8 @@ describe('versioned diagram validation', () => {
         { kind: 'node', id: 'b', x: 80, y: 50, circle: true, shape: 'circle', label: '终点' }
       ]
     });
-    expect(parseDiagramSpec(graph).ok).toBe(false); // circle is not allowed
+    const lenientGraph = parseDiagramSpec(graph);
+    expect(lenientGraph.ok).toBe(true); // harmless unknown presentation keys are ignored
     const graphOk = JSON.stringify({
       version: 1,
       type: 'graph',
@@ -182,6 +185,7 @@ describe('versioned diagram validation', () => {
     expect(parseDiagramSpec(JSON.stringify({ ...base, version: 2 }))).toMatchObject({ ok: false, error: expect.stringContaining('版本') });
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'script', code: 'alert(1)' }] }))).toMatchObject({ ok: false });
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'label', x: 0, y: 0, text: 'x', href: 'https://evil.example' }] }))).toMatchObject({ ok: false });
+    expect(parseDiagramSpec(JSON.stringify({ ...base, type: 'graph', elements: [{ kind: 'node', id: 'a', label: 'A', onclick: 'alert(1)' }] }))).toMatchObject({ ok: false });
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'point', x: 0, y: 0, label: '<img src=https://evil.example/x.png>' }] }))).toMatchObject({ ok: true }); // label stays plain text
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'line', from: [0, 0], to: [1, 1], color: 'url(https://evil.example)' }] }))).toMatchObject({ ok: false });
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: [{ kind: 'curve', expr: 'fetch("https://evil.example")' }] }))).toMatchObject({ ok: false });
@@ -190,7 +194,9 @@ describe('versioned diagram validation', () => {
     expect(parseDiagramSpec(JSON.stringify({ ...base, elements: Array.from({ length: 80 }, () => ({ kind: 'point', x: 0, y: 0 })) }))).toMatchObject({ ok: false });
     expect(parseDiagramSpec('{"version":1,"type":"plot","elements":[')).toMatchObject({ ok: false });
     expect(parseDiagramSpec('x'.repeat(DIAGRAM_MAX_CHARS + 1))).toMatchObject({ ok: false });
-    expect(parseDiagramSpec(JSON.stringify({ ...base, steps: [{ label: 'x', hide: ['missing'] }] }))).toMatchObject({ ok: false });
+    const danglingStep = parseDiagramSpec(JSON.stringify({ ...base, steps: [{ label: 'x', hide: ['missing'] }] }));
+    expect(danglingStep.ok).toBe(true);
+    if (danglingStep.ok) expect(danglingStep.spec.steps[0].hide).toBeUndefined();
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'graph', elements: [{ kind: 'edge', from: 'a', to: 'b' }] }))).toMatchObject({ ok: false });
   });
 
@@ -221,6 +227,151 @@ describe('versioned diagram validation', () => {
       elements: [{ kind: 'node', id: 'a', label: 'A' }, { kind: 'node', id: 'b', label: 'B' }, { kind: 'edge', from: 'a', to: 'b' }]
     }));
     expect(inferred.ok && inferred.spec.type).toBe('graph');
+  });
+
+  it('normalizes region boundary arrays, top-level ranges and shorthand top/bottom shapes', () => {
+    const arrayShape = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'plot',
+      view: { xMin: -2.8, xMax: 2.2, yMin: -1.2, yMax: 4.4, equalAspect: true },
+      elements: [
+        { id: 'region', kind: 'region', between: [{ expr: 'x^2' }, { expr: '2-x' }], from: -2, to: 1, fill: 'accent', opacity: 0.22 },
+        { id: 'parabola', kind: 'curve', expr: 'x^2', from: -2.4, to: 2, color: 'blue' },
+        { id: 'line', kind: 'curve', expr: '2-x', from: -2.4, to: 2, color: 'orange' }
+      ],
+      steps: [{ label: '只看曲线', hide: ['region'] }, { label: '显示区域', show: ['region'] }]
+    }));
+    expect(arrayShape.ok).toBe(true);
+    if (!arrayShape.ok) return;
+    expect(arrayShape.spec.elements[0]).toMatchObject({
+      kind: 'region',
+      between: { top: '2-x', bottom: 'x^2', from: -2, to: 1 },
+      fill: 'accent',
+      opacity: 0.22
+    });
+    const svg = renderDiagramSvgString(arrayShape.spec, { width: 420, height: 300 });
+    expect(svg).toContain('<svg');
+    expect(svg).not.toContain('NaN');
+
+    const shorthand = parseDiagramSpec(JSON.stringify({
+      version: 1,
+      type: 'plot',
+      elements: [
+        { kind: 'region', top: 'y=2-x', bottom: 'y = x^2', xFrom: -2, xTo: 1, fill: 'accent' },
+        { kind: 'region', between: { upper: { expr: '2-x' }, lower: { expr: 'x^2' }, from: '-2', to: '1' }, fill: 'blue' },
+        { kind: 'region', betweenY: [{ expr: 'y' }, { expr: 'sqrt(y)' }], yFrom: 0, yTo: 1, fill: 'green' }
+      ]
+    }));
+    expect(shorthand.ok).toBe(true);
+    if (!shorthand.ok) return;
+    expect(shorthand.spec.elements[0]).toMatchObject({ between: { top: '2-x', bottom: 'x^2', from: -2, to: 1 } });
+    expect(shorthand.spec.elements[1]).toMatchObject({ between: { top: '2-x', bottom: 'x^2', from: '-2', to: '1' } });
+    expect(shorthand.spec.elements[2]).toMatchObject({ betweenY: { left: 'y', right: 'sqrt(y)', from: 0, to: 1 } });
+  });
+
+  it('supports parametric curves written as expr {x, y} with parameter t', () => {
+    const raw = {
+      version: 1,
+      type: 'plot',
+      title: '斜抛运动轨迹',
+      view: { xMin: -1, xMax: 46, yMin: -1, yMax: 22 },
+      params: [{ id: 'theta', label: '抛射角 θ', min: 15, max: 75, step: 1, value: 45 }],
+      elements: [{
+        id: 'traj',
+        kind: 'curve',
+        expr: {
+          x: '(400/9.8)*sind(2*theta)*t',
+          y: '(400/9.8)*sind(theta)^2*4*t*(1-t)'
+        },
+        from: 0,
+        to: 1,
+        color: 'blue',
+        width: 2.4,
+        label: '轨迹'
+      }]
+    };
+    const ok = parseDiagramSpec(JSON.stringify(raw));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.spec.elements[0]).toMatchObject({
+      kind: 'curve',
+      exprX: '(400/9.8)*sind(2*theta)*t',
+      expr: '(400/9.8)*sind(theta)^2*4*t*(1-t)',
+      from: 0,
+      to: 1
+    });
+    const svg = renderDiagramSvgString(ok.spec, { width: 420, height: 300 });
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('<polyline');
+    expect(svg).toContain('轨迹');
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, elements: [{ kind: 'curve', expr: { x: 'alert(1)', y: 't' } }] })).ok).toBe(false);
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, elements: [{ kind: 'curve', expr: { x: 't' } }] })).ok).toBe(false);
+  });
+
+  it('supports parameter animation configs with defaults and rejects invalid targets', () => {
+    const raw = {
+      version: 1,
+      type: 'plot',
+      view: { xMin: -2, xMax: 2, yMin: -2, yMax: 2 },
+      params: [{ id: 'theta', label: '角度 θ', min: 0, max: 360, step: 1, value: 0 }],
+      elements: [
+        { kind: 'point', x: 'cosd(theta)', y: 'sind(theta)', label: '粒子' },
+        { kind: 'arc', cx: 0, cy: 0, r: 1, startAngle: 0, endAngle: 'theta', color: 'blue' }
+      ],
+      animation: { param: 'theta', from: '0', to: '360', duration: '4000', loop: 'true', autoplay: 'true', ease: 'linear' }
+    };
+    const ok = parseDiagramSpec(JSON.stringify(raw));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.spec.animation).toMatchObject({
+      param: 'theta', from: 0, to: 360, duration: 4000, loop: true, autoplay: true, ease: 'linear'
+    });
+    const svg = renderDiagramSvgString(ok.spec, { width: 360, height: 260, params: { theta: 90 } });
+    expect(svg).toContain('<svg');
+    expect(svg).not.toContain('NaN');
+
+    const defaults = parseDiagramSpec(JSON.stringify({ ...raw, animation: { param: 'theta' } }));
+    expect(defaults.ok).toBe(true);
+    if (defaults.ok) {
+      expect(defaults.spec.animation).toMatchObject({ from: 0, to: 360, duration: 4000, loop: true, autoplay: true, ease: 'linear' });
+    }
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, animation: { param: 'missing' } })).ok).toBe(false);
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, animation: { param: 'theta', from: 1, to: 1 } })).ok).toBe(false);
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, animation: { param: 'theta', ease: 'bounce' } })).ok).toBe(false);
+    expect(parseDiagramSpec(JSON.stringify({ ...raw, animation: { param: 'theta', script: 'x' } })).ok).toBe(false);
+  });
+
+  it('accepts xFrom/xTo range aliases on curve and trace elements', () => {
+    const raw = {
+      version: 1,
+      type: 'plot',
+      title: '一端固定一端自由的驻波',
+      view: { xMin: -0.3, xMax: 4.3, yMin: -1.6, yMax: 1.6 },
+      params: [{ id: 'n', label: '谐波 n', min: 1, max: 3, step: 1, value: 1 }],
+      elements: [
+        { id: 'axis', kind: 'line', from: [0, 0], to: [4, 0], color: 'gray', dashed: true },
+        { id: 'wave', kind: 'curve', expr: 'sin((2*n-1)*pi*x/8)', xFrom: 0, xTo: 4, color: 'blue' },
+        { id: 'probe', kind: 'trace', expr: 'sin((2*n-1)*pi*x/8)', at: 1, xFrom: 0, xTo: 4, tangent: true },
+        { id: 'antinode', kind: 'point', x: 4, y: 'sin((2*n-1)*pi/2)', label: '波腹', color: 'red' }
+      ],
+      steps: [
+        { label: 'n=1：基波', params: { n: 1 } },
+        { label: 'n=2：多一个波节', params: { n: 2 } }
+      ]
+    };
+    const ok = parseDiagramSpec(JSON.stringify(raw));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.spec.elements[1]).toMatchObject({ kind: 'curve', from: 0, to: 4 });
+    expect(ok.spec.elements[2]).toMatchObject({ kind: 'trace', from: 0, to: 4 });
+    for (const stepIndex of [0, 1]) {
+      const svg = renderDiagramSvgString(ok.spec, { width: 520, height: 300, stepIndex, params: { n: stepIndex + 1 } });
+      expect(svg).toContain('<svg');
+      expect(svg).not.toContain('NaN');
+    }
   });
 
   it('covers every 2D plot primitive, region/angle direction and step state through the SVG renderer', () => {
@@ -275,6 +426,143 @@ describe('versioned diagram validation', () => {
     const withLabels = renderDiagramSvgString(parsed.spec, { width: 520, height: 360, stepIndex: 1, params: { k: 2 }, hideLabels: false });
     expect(withLabels).toContain('v+');
     expect(withLabels).toContain('k=2');
+  });
+
+  it('binds x in line/vector endpoint expressions to the endpoint own x coordinate (tangent line)', () => {
+    const ok = parseDiagramSpec(JSON.stringify({
+      version: 1, type: 'plot',
+      view: { xMin: -2.6, xMax: 2.6, yMin: -6.5, yMax: 6.5 },
+      params: [{ id: 'a', label: '切点横坐标 a', min: -2, max: 2, step: 0.05, value: 1.4 }],
+      elements: [
+        { id: 'curve', kind: 'curve', expr: 'x^3-3*x', from: -2.4, to: 2.4 },
+        {
+          id: 'tangent', kind: 'line',
+          from: ['a-1.1', '(a^3-3*a)+(3*a^2-3)*(x-a)'],
+          to: ['a+1.1', '(a^3-3*a)+(3*a^2-3)*(x-a)'],
+          color: 'orange'
+        }
+      ]
+    }));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    const line = ok.spec.elements[1];
+    expect(line.kind).toBe('line');
+    if (line.kind !== 'line') return;
+    expect(evaluateDiagramExpression(String(line.from[1]), { a: 2 })).toBeCloseTo((8 - 6) + (12 - 3) * (0.9 - 2), 6);
+    expect(evaluateDiagramExpression(String(line.to[1]), { a: 2 })).toBeCloseTo((8 - 6) + (12 - 3) * (3.1 - 2), 6);
+    const svg = renderDiagramSvgString(ok.spec, { width: 520, height: 360 });
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+  });
+
+  it('tolerates unquoted arithmetic expressions, point.at aliases and trailing commas from model output', () => {
+    const raw = `{
+      "version": 1,
+      "type": "plot",
+      "title": "凸透镜成像光路",
+      "caption": "物体在 2f 以外，两条特殊光线（平行于主光轴的光线经透镜后过焦点；过光心的光线方向不变）相交于透镜另一侧，成倒立、缩小的实像，像距 f<v<2f。",
+      "density": "clean",
+      "view": {"xMin":-6.5,"xMax":6.5,"yMin":-3.2,"yMax":3.2,"xLabel":"主光轴","equalAspect":true},
+      "params": [{"id":"u","label":"物距 u","min":3.2,"max":5.6,"step":0.1,"value":4.5},{"id":"h","label":"物高 h","min":0.6,"max":1.6,"step":0.1,"value":1.2}],
+      "elements": [
+        {"kind":"line","from":[-6.2,0],"to":[6.2,0],"color":"gray","width":1.2,"dashed":true},
+        {"kind":"line","from":[0,-2.6],"to":[0,2.6],"color":"gray","width":1.6},
+        {"kind":"arrow","from":[-u,0],"to":[-u,"h"],"color":"blue","width":2.4,"label":"物"},
+        {"kind":"point","at":[-2,0],"color":"gray","size":4},
+        {"kind":"point","at":[2,0],"color":"gray","size":4},
+        {"kind":"label","x":-2,"y":-0.35,"text":"F"},
+        {"kind":"label","x":2,"y":-0.35,"text":"F'"},
+        {"kind":"point","at":[-4,0],"color":"gray","size":4},
+        {"kind":"point","at":[4,0],"color":"gray","size":4},
+        {"kind":"label","x":-4,"y":-0.35,"text":"2F"},
+        {"kind":"label","x":4,"y":-0.35,"text":"2F'"},
+        {"kind":"line","from":[-u,"h"],"to":[0,"h"],"color":"orange","width":2},
+        {"kind":"line","from":[0,"h"],"to":[2,0],"color":"orange","width":2},
+        {"kind":"line","from":[2,0],"to":[6.2,"-h*2/(u-2)"],"color":"orange","width":2,"dashed":true},
+        {"kind":"line","from":[-u,"h"],"to":[6.2,"-h*6.2/u"],"color":"green","width":2},
+        {"kind":"arrow","from":[0,0],"to":["2*u/(u-2)",0],"color":"red","width":2.2},
+        {"kind":"arrow","from":["2*u/(u-2)",0],"to":["2*u/(u-2)","-h*2/(u-2)"],"color":"red","width":2.4,"label":"像"},
+        {"kind":"label","x":-u/2,"y":-0.4,"text":"u = {u}"},
+        {"kind":"label","x":"u/(u-2)","y":-0.4,"text":"v = {2*u/(u-2)}"},
+        {"kind":"label","x":-1,"y":0.35,"text":"f"},
+        {"kind":"label","x":1,"y":0.35,"text":"f"}
+      ]
+    }`;
+    const parsed = parseDiagramSpec(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.spec.elements.find((el) => el.kind === 'point')).toMatchObject({ kind: 'point', x: -2, y: 0 });
+    expect(parsed.spec.elements.find((el) => el.kind === 'line' && el.label === '物')).toMatchObject({
+      kind: 'line', from: ['-u', 0], to: ['-u', 'h']
+    });
+    expect(parsed.spec.elements.find((el) => el.kind === 'label' && el.text === 'u = {u}')).toMatchObject({ kind: 'label', x: '-u/2' });
+    for (const params of [{ u: 4.5, h: 1.2 }, { u: 5.6, h: 0.6 }]) {
+      const svg = renderDiagramSvgString(parsed.spec, { width: 560, height: 360, params });
+      expect(svg).toContain('凸透镜成像光路');
+      expect(svg).not.toContain('NaN');
+      expect(svg).not.toContain('undefined');
+    }
+    expect(parseDiagramSpec('{"version":1,"type":"plot","elements":[{"kind":"point","at":[0,0],},],}').ok).toBe(true);
+    expect(parseDiagramSpec('{bad json').ok).toBe(false);
+  });
+
+  it('normalizes common model field aliases, graph nodes/edges shortcuts and salvages one broken element', () => {
+    const loose = parseDiagramSpec(JSON.stringify({
+      title: '斜面受力示意',
+      view: { xRange: [-6, 6], yRange: [-4, 4], equalAspect: 'equal' },
+      params: [{ name: 'theta', label: '倾角', range: [10, 60], default: 30, increment: 5 }],
+      items: [
+        { kind: 'function', f: '0.5*x', xMin: -5, xMax: 5, color: '#3d7fb4', strokeWidth: '2.5', smooth: true },
+        { kind: 'line', start: [0, 0], end: [4, 2], fillColor: 'blue', arrow: true },
+        { kind: 'dot', pos: { x: 1, y: 2 }, label: 'P' },
+        { kind: 'text', at: [2, 1], content: 'F' },
+        { kind: 'arc', center: [0, 0], radius: 2, start: 0, end: 90 },
+        { kind: 'field', formula: '(-y, x)', xMin: -2, xMax: 2, yMin: -2, yMax: 2, nx: 5, ny: 5 },
+        { kind: 'triangle', points: [[0, 0], [1, 0], [0, 1]] },
+        { kind: 'point', x: 'unknownVar', y: 0 }
+      ],
+      steps: [{ title: '开始', show: 'curve', params: { missing: 2 } }]
+    }));
+    expect(loose.ok, loose.ok ? '' : loose.error).toBe(true);
+    if (!loose.ok) return;
+    expect(loose.spec.view).toMatchObject({ xMin: -6, xMax: 6, yMin: -4, yMax: 4, equalAspect: true });
+    expect(loose.spec.params[0]).toMatchObject({ id: 'theta', label: '倾角', min: 10, max: 60, value: 30, step: 5 });
+    expect(loose.spec.elements.map((el) => el.kind)).toEqual(['curve', 'line', 'point', 'label', 'arc', 'vectorField', 'region']);
+    expect(loose.spec.elements[0]).toMatchObject({ kind: 'curve', expr: '0.5*x', from: -5, to: 5, color: 'blue' });
+    expect(loose.spec.elements[1]).toMatchObject({ kind: 'line', from: [0, 0], to: [4, 2], color: 'blue', arrow: true });
+    expect(loose.spec.elements[4]).toMatchObject({ kind: 'arc', cx: 0, cy: 0, r: 2, startAngle: 0, endAngle: 90 });
+    expect(loose.spec.elements[5]).toMatchObject({ kind: 'vectorField', exprX: '-y', exprY: 'x', cols: 5, rows: 5 });
+    expect(loose.spec.steps[0]).toMatchObject({ label: '开始' });
+    expect(loose.spec.steps[0].show).toBeUndefined();
+    const svg = renderDiagramSvgString(loose.spec, { width: 520, height: 360, params: { theta: 30 } });
+    expect(svg).toContain('斜面受力示意');
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+
+    const graph = parseDiagramSpec(JSON.stringify({
+      type: 'flowchart',
+      nodes: [{ name: '极限' }, { id: 'b', label: '导数' }, { id: 'c', label: '坏节点', state: 'done' }],
+      edges: [{ source: '极限', target: 'b' }, { from: 'b', to: 'c', label: '前置' }]
+    }));
+    expect(graph.ok).toBe(true);
+    if (!graph.ok) return;
+    expect(graph.spec.type).toBe('graph');
+    expect(graph.spec.elements.map((el) => el.kind)).toEqual(['node', 'node', 'edge']);
+    expect(graph.spec.elements[2]).toMatchObject({ kind: 'edge', from: 'n1', to: 'b' });
+
+    const plainGraph = parseDiagramSpec(JSON.stringify({
+      type: 'graph',
+      elements: [{ id: 'a', label: '极限' }, { id: 'b', label: '导数' }, { from: 'a', to: 'b', directed: true }]
+    }));
+    expect(plainGraph.ok).toBe(true);
+    if (plainGraph.ok) expect(plainGraph.spec.elements.map((el) => el.kind)).toEqual(['node', 'node', 'edge']);
+
+    const circle = parseDiagramSpec(JSON.stringify({
+      version: 1, type: 'plot',
+      elements: [{ kind: 'circle', cx: 0, cy: 0, r: 2, color: 'blue' }]
+    }));
+    expect(circle.ok).toBe(true);
+    if (circle.ok) expect(circle.spec.elements[0]).toMatchObject({ kind: 'arc', startAngle: 0, endAngle: 360 });
   });
 
   it('covers graph nodes/edges in both directions, cycles, states and explicit or auto layout', () => {

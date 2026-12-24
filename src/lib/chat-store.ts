@@ -2,13 +2,13 @@ import { resolveTierProvider } from './model-tiers';
 import { contextCompressThreshold, modelContextWindow } from './model-context';
 export { contextCompressThreshold, modelContextWindow } from './model-context';
 import { abortIfNeeded, complete, getAiSettings, streamComplete, type AiMessage } from './ai';
-import { AI_REVIEW_PROMPT, reviewGeneratedText } from './ai-review';
+import { reviewGeneratedText, reviewRepairPrompt } from './ai-review';
 import { isProviderUsable } from './gateway';
 import { estimateTokensFromText, providerToAiSettings, resolveAiProvider } from './ai-providers';
 import Dexie from 'dexie';
 import { db } from './db';
 import { examScopeKey } from './exam-scope';
-import { diagramHistoryFromAssistant } from './visual-policy';
+import { decideVisualPolicy, diagramHistoryFromAssistant } from './visual-policy';
 import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
 import { isMemoryEnabled, selectPromptMemories } from './memory';
@@ -1587,6 +1587,15 @@ async function runChatTurn(
   const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
   const { previousHadDiagram, previousDiagramKind, diagramFollowUp } = diagramHistoryFromAssistant(lastPriorAssistant?.content ?? '', content);
   const previousConfused = Boolean(lastPriorUser && /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/.test(lastPriorUser.content));
+  const visualPolicy = decideVisualPolicy({
+    latest: content,
+    previousHadDiagram,
+    previousDiagramKind,
+    diagramFollowUp,
+    previousConfused,
+    earlierUserTurns: priorMessages.filter((m) => m.role === 'user').length
+  });
+  const requiredDiagram = visualPolicy.level === 'require' ? { is3D: Boolean(visualPolicy.is3D) } : undefined;
   const environmentContext = selectionInReader
     ? { ...ctx, page, lessonId, examPlanId, selection: undefined, selectionContext: undefined }
     : { ...ctx, page, lessonId, examPlanId };
@@ -1783,14 +1792,14 @@ async function runChatTurn(
     };
   };
   const repairReview = async (text: string, issues: string[]) => streamComplete(settings, [
-    { role: 'system', content: `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}` },
+    { role: 'system', content: reviewRepairPrompt(issues) },
     { role: 'user', content: text }
   ], {
     feature: 'chat', spaceId, articleId, providerId, signal: params.signal,
     temperature: 0.1, maxTokens: 4096
   });
   const reviewReply = async (text: string) => {
-    const reviewed = await reviewGeneratedText(text, { signal: params.signal, repair: repairReview });
+    const reviewed = await reviewGeneratedText(text, { signal: params.signal, repair: repairReview, requiredDiagram });
     let final = reviewed.text || text;
     if (!reviewed.ok) {
       final = final.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
@@ -2025,6 +2034,7 @@ async function runChatTurn(
       outlinePreview: activePlan ? base?.markdown.slice(0, 3500) : undefined,
       answer,
       review: repairReview,
+      requiredDiagram,
       onDelta: trackDelta,
       onToolEvent: params.onToolEvent
     });

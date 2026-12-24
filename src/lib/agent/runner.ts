@@ -1,5 +1,5 @@
 import { abortIfNeeded, type AiMessage } from '../ai';
-import { reviewGeneratedText } from '../ai-review';
+import { reviewGeneratedText, type DiagramRequirement } from '../ai-review';
 import {
   AiError,
   type AgentStudyTool,
@@ -38,6 +38,7 @@ export interface AgentLoopParams {
   outlinePreview?: string;
   answer: (instruction: string, transcript: AiMessage[], emit: Delta) => Promise<string | AgentAnswerResult>;
   review?: (text: string, issues: string[]) => Promise<string>;
+  requiredDiagram?: DiagramRequirement;
   onDelta?: Delta;
   onToolEvent?: (event: StudyToolEvent) => void;
 }
@@ -219,7 +220,11 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopOu
 
       const parsed = parseControlMessage(rawReply);
       if (parsed.kind === 'text') {
-        const reviewed = await reviewGeneratedText(rawReply, { signal: ctx.signal, repair: params.review });
+        const reviewed = await reviewGeneratedText(rawReply, {
+          signal: ctx.signal,
+          repair: params.review,
+          requiredDiagram: params.requiredDiagram
+        });
         let finalReply = reviewed.text || rawReply;
         if (!reviewed.ok) {
           finalReply = finalReply.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');

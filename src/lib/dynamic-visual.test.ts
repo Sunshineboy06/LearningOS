@@ -7,7 +7,8 @@ import {
   renderDiagramStaticFigure,
   renderDiagramSvgString,
   safeFigureFilename,
-  sampleDiagramVectorField
+  sampleDiagramVectorField,
+  shouldOfferDiagramInteraction
 } from './index';
 
 const parseOk = (raw: string) => {
@@ -179,5 +180,18 @@ describe('diagram follow-ups and export helpers', () => {
     expect(clean).not.toMatch(/[<>:"/\\|?*]/);
     expect(safeFigureFilename(undefined, '图示')).toBe('图示.svg');
     expect(safeFigureFilename('已有.svg')).toBe('已有.svg');
+  });
+
+  it('routes explicit Chinese drawing requests to 2D diagrams instead of ASCII art', () => {
+    const region = decideVisualPolicy({ latest: '用一张图画出 $y=x^2$ 与 $y=2-x$ 围成的区域，并标出交点。' });
+    expect(region).toMatchObject({ level: 'require', kind: 'region', reason: 'explicit_request' });
+    expect(region.is3D).toBeUndefined();
+    expect(region.directive).toContain('lo-diagram');
+    expect(shouldOfferDiagramInteraction('用一张图画出 $y=x^2$ 与 $y=2-x$ 围成的区域', 'ASCII 字符画')).toBe(true);
+
+    const field = decideVisualPolicy({ latest: '画一个二维向量场 $F(x,y)=(-y,x)$，并用箭头标出 $(1,0)$ 和 $(0,1)$ 两点的方向。' });
+    expect(field).toMatchObject({ level: 'require', kind: 'vector', reason: 'explicit_request' });
+    expect(field.is3D).toBeUndefined();
+    expect(field.directive).toContain('lo-diagram');
   });
 });

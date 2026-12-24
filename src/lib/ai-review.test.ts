@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AI_REVIEW_PROMPT, reviewGeneratedText, reviewTextLocally } from './ai-review';
+import { AI_REVIEW_PROMPT, reviewGeneratedText, reviewRepairPrompt, reviewTextLocally } from './ai-review';
 
 describe('AI output review', () => {
   it('reviews clean free-form Markdown without calling the model or imposing a template', async () => {
@@ -61,10 +61,71 @@ describe('AI output review', () => {
     expect(review.issues).toContain('garbled-text');
   });
 
+  it('flags invalid lo-diagram / lo-scene3d fences, repairs once through the model, and leaves valid diagrams alone', async () => {
+    const broken = '正文\n\n```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":"missingVar","y":0}]}\n```\n\n继续解释';
+    const fixed = '正文\n\n```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":0,"y":0}]}\n```\n\n继续解释';
+    const issuesSeen: string[][] = [];
+    const repair = vi.fn(async (_text: string, issues: string[]) => {
+      issuesSeen.push(issues);
+      return fixed;
+    });
+    const review = await reviewGeneratedText(broken, { repair });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(issuesSeen[0]?.some((issue) => issue.includes('【图示校验】lo-diagram'))).toBe(true);
+    expect(review.aiReviewed).toBe(true);
+    expect(review.text).toBe(fixed);
+    expect(review.issues.some((issue) => issue.includes('【图示校验】'))).toBe(false);
+
+    const valid = '正文\n\n```lo-scene3d\n{"version":1,"elements":[{"kind":"point","at":[0,0,0]}]}\n```';
+    const untouched = vi.fn(async () => '不应调用');
+    const clean = await reviewGeneratedText(valid, { repair: untouched });
+    expect(untouched).not.toHaveBeenCalled();
+    expect(clean.aiReviewed).toBe(false);
+    expect(clean.issues).toEqual([]);
+
+    const unclosed = '前文\n```lo-scene3d\n{"version":1,"elements":[]';
+    const unclosedRepair = vi.fn(async () => '前文\n```lo-scene3d\n{"version":1,"elements":[]}\n```');
+    const unclosedReview = await reviewGeneratedText(unclosed, { repair: unclosedRepair });
+    expect(unclosedRepair).toHaveBeenCalledTimes(1);
+    expect(unclosedReview.issues).toEqual([]);
+  });
+
   it('supports local-only review for structured outputs that must not receive prose from a repair model', () => {
     const review = reviewTextLocally('题干 $\\frac{1}{2}$ 与 \\frac{3}{4}');
     expect(review.text).toContain('$\\frac{1}{2}$');
     expect(review.ok).toBe(true);
     expect(review.aiReviewed).toBe(false);
+  });
+
+  it('turns an ASCII-only answer into a real lo-diagram when the turn explicitly required drawing', async () => {
+    const ascii = '## 向量场\n\n```\n↑  ↑\n←  →\n```\n字符画示意';
+    const fixed = '## 向量场\n\n```lo-diagram\n{"version":1,"type":"plot","view":{"xMin":-2,"xMax":2,"yMin":-2,"yMax":2},"elements":[{"kind":"vectorField","exprX":"-y","exprY":"x","cols":5,"rows":5}]}\n```\n箭头表示方向。';
+    const issuesSeen: string[][] = [];
+    const repair = vi.fn(async (_text: string, issues: string[]) => {
+      issuesSeen.push(issues);
+      return fixed;
+    });
+    const review = await reviewGeneratedText(ascii, { repair, requiredDiagram: {} });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(issuesSeen[0]?.some((issue) => issue.includes('【图示校验】') && issue.includes('lo-diagram') && issue.includes('缺少可渲染'))).toBe(true);
+    expect(review.aiReviewed).toBe(true);
+    expect(review.text).toBe(fixed);
+    expect(review.issues).toEqual([]);
+    expect(reviewRepairPrompt(issuesSeen[0] ?? [])).toContain('坐标范围给元素留');
+    expect(reviewRepairPrompt(['garbled-text'])).not.toContain('坐标范围给元素留');
+  });
+
+  it('requires the 3D engine for 3D requests and accepts an existing diagram without repair', async () => {
+    const repair3d = vi.fn(async () => '正文\n```lo-scene3d\n{"version":1,"elements":[{"kind":"point","at":[0,0,0]}]}\n```');
+    const review3d = await reviewGeneratedText('三维球面只用文字说明', { repair: repair3d, requiredDiagram: { is3D: true } });
+    expect(repair3d).toHaveBeenCalledTimes(1);
+    expect(review3d.text).toContain('```lo-scene3d');
+    expect(review3d.issues).toEqual([]);
+
+    const valid = '正文\n```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":0,"y":0}]}\n```';
+    const untouched = vi.fn(async () => '不应调用');
+    const clean = await reviewGeneratedText(valid, { repair: untouched, requiredDiagram: {} });
+    expect(untouched).not.toHaveBeenCalled();
+    expect(clean.issues).toEqual([]);
   });
 });

@@ -1,20 +1,39 @@
 import { auditMathMarkdown } from './markdown';
+import { DIAGRAM_FENCE, diagramPromptGuide, parseDiagramSpec } from './diagram';
+import { SCENE3D_FENCE, SCENE3D_PROMPT_GUIDE, parseScene3DSpec } from './scene3d';
 import { repairGarbledText } from './text-garble';
 
 /**
  * Permissive review prompt: it may only fix garbled text and broken LaTeX/math typesetting.
  * It must never impose a specific overall output format, template or length.
  */
-export const AI_REVIEW_PROMPT = `你是 AI 输出的校对与审核助手。请通读下面的文本，检查两类问题并修复：
+export const AI_REVIEW_PROMPT = `你是 AI 输出的校对与审核助手。请通读下面的文本，检查以下问题并修复：
 1. 乱码、编码错误、替换符或异常控制字符；
-2. LaTeX / 数学公式的语法、定界符、上下标、环境配对、括号或排版错误，确保公式能被正确解析和渲染，不出现原始命令、残缺公式或乱码。
+2. LaTeX / 数学公式的语法、定界符、上下标、环境配对、括号或排版错误，确保公式能被正确解析和渲染，不出现原始命令、残缺公式或乱码；
+3. \`\`\`lo-diagram 或 \`\`\`lo-scene3d 代码块里的 JSON 校验错误（如字段类型/取值、图元类型、表达式变量）。合法结构：lo-diagram 的 type 只能是 "plot" 或 "graph"，图元 kind 为 point/line/arrow/curve/region/sector/arc/label/seq/vector/vectorField/bar/matrix/trace/node/edge；lo-scene3d 的图元 kind 为 point/line/arrow/vector/curve/vectorField/surface/plane/sphere/cylinder/cone/box/face/label；不要新造类型名；
+4. 本轮用户明确要求画图，但回答缺少可渲染的 \`\`\`lo-diagram（三维为 \`\`\`lo-scene3d）图块，或只用 ASCII / 字符画代替图示：依据回答内容生成一个合法 JSON 图块替换字符画，保留其余讲解；不要声称没有绘图工具。
 
 审核原则：
-- 只修复真正有问题的乱码和公式/排版；正常内容不要改写或删减。
+- 只修复真正有问题的乱码、公式/排版或图示；正常内容不要改写或删减。
+- 图示 JSON 有校验错误时，按报错只修正对应字段、表达式或图元，保持原图的含义、数据、坐标与配色不变；确实无法局部修正时，改成合法且表达同一含义的图。
+- 若问题指出缺少图示或只有 ASCII 字符画，请补上或改写成对应引擎的合法 JSON 图块，保持原意。
 - 不限制输出格式：原文是什么结构、语言、版式、风格，就保持什么；可以使用 Markdown、表格、列表、代码块、HTML 或其他清晰格式，不要强行套模板。
 - 不要添加开场白、解释或结尾说明，只完整输出校对后的全文。`;
 
 export type AiRepairFn = (text: string, issues: string[]) => Promise<string>;
+
+export interface DiagramRequirement {
+  is3D?: boolean;
+}
+
+/** Builds the repair system prompt, adding the diagram schema only when a diagram issue is present. */
+export function reviewRepairPrompt(issues: string[]): string {
+  const diagramIssues = issues.filter((issue) => issue.includes('【图示校验】'));
+  const guide = diagramIssues.some((issue) => issue.includes(SCENE3D_FENCE))
+    ? SCENE3D_PROMPT_GUIDE
+    : diagramIssues.some((issue) => issue.includes(DIAGRAM_FENCE)) ? diagramPromptGuide() : '';
+  return `${AI_REVIEW_PROMPT}${guide ? '\n\n以下是图示格式规范，仅用于生成或修正图块本身，不要因此删掉原文其他讲解：\n' + guide : ''}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}`;
+}
 
 export interface TextReviewResult {
   text: string;
@@ -24,12 +43,62 @@ export interface TextReviewResult {
   aiReviewed: boolean;
 }
 
-function localCheck(text: string): { text: string; issues: string[]; fatal: string[]; changed: boolean } {
+export function diagramFenceIssues(text: string): string[] {
+  const issues: string[] = [];
+  const fenceRe = /```[ \t]*([A-Za-z][\w-]*)[ \t]*\r?\n([\s\S]*?)```/g;
+  for (const match of text.matchAll(fenceRe)) {
+    const lang = match[1].trim().toLowerCase();
+    const kind = lang === SCENE3D_FENCE || lang === 'scene3d' || lang === 'lo_scene3d' || lang === 'lo-scene-3d'
+      ? 'scene3d'
+      : lang === DIAGRAM_FENCE || lang === 'diagram' || lang === 'lo_diagram'
+        ? 'diagram'
+        : null;
+    if (!kind) continue;
+    const code = match[2].trim();
+    const label = kind === 'scene3d' ? SCENE3D_FENCE : DIAGRAM_FENCE;
+    if (!code) {
+      issues.push(`【图示校验】${label} 内容为空`);
+      continue;
+    }
+    const parsed = kind === 'scene3d' ? parseScene3DSpec(code) : parseDiagramSpec(code);
+    if (!parsed.ok) issues.push(`【图示校验】${label} 渲染失败：${parsed.error}`);
+  }
+  const remaining = text.replace(fenceRe, '');
+  const openFence = /```[ \t]*(lo-diagram|lo-scene3d)[ \t]*\r?\n/i.exec(remaining);
+  if (openFence) issues.push(`【图示校验】${openFence[1].toLowerCase()} 代码块没有闭合或内容没有写完`);
+  return issues;
+}
+
+const DIAGRAM_LANGS = [DIAGRAM_FENCE, 'diagram', 'lo_diagram'];
+const SCENE3D_LANGS = [SCENE3D_FENCE, 'scene3d', 'lo_scene3d', 'lo-scene-3d'];
+
+function hasFence(text: string, langs: readonly string[]): boolean {
+  for (const match of text.matchAll(/```[ \t]*([A-Za-z][\w-]*)/g)) {
+    if (langs.includes(match[1].toLowerCase())) return true;
+  }
+  return false;
+}
+
+function diagramRequirementIssues(text: string, requirement?: DiagramRequirement): string[] {
+  if (!requirement) return [];
+  if (requirement.is3D) {
+    if (hasFence(text, SCENE3D_LANGS)) return [];
+    return [`【图示校验】本轮用户明确要求三维/立体图示，但回答缺少可渲染的 \`\`\`${SCENE3D_FENCE} 图块；请根据回答内容生成一个合法的 ${SCENE3D_FENCE} JSON 图块，替换纯文字或 ASCII 字符画，保留其余讲解`];
+  }
+  if (hasFence(text, DIAGRAM_LANGS)) return [];
+  return [`【图示校验】本轮用户明确要求画图，但回答缺少可渲染的 \`\`\`${DIAGRAM_FENCE} 图块；请根据回答内容生成一个合法的 ${DIAGRAM_FENCE} JSON 图块，替换纯文字或 ASCII 字符画，保留其余讲解`];
+}
+
+function localCheck(text: string, requirement?: DiagramRequirement): { text: string; issues: string[]; fatal: string[]; changed: boolean } {
   const garbled = repairGarbledText(text);
   const math = auditMathMarkdown(garbled.text);
+  const diagrams = [
+    ...diagramFenceIssues(math.normalized),
+    ...diagramRequirementIssues(math.normalized, requirement)
+  ];
   const fatal = [...math.fatal];
   if (garbled.remaining) fatal.push('garbled-text');
-  const issues = [...new Set([...fatal, ...math.warnings])];
+  const issues = [...new Set([...fatal, ...math.warnings, ...diagrams])];
   return { text: math.normalized, issues, fatal, changed: garbled.repaired || math.changed };
 }
 
@@ -41,9 +110,9 @@ function localCheck(text: string): { text: string; issues: string[]; fatal: stri
  */
 export async function reviewGeneratedText(
   input: string,
-  opts: { repair?: AiRepairFn; signal?: AbortSignal } = {}
+  opts: { repair?: AiRepairFn; signal?: AbortSignal; requiredDiagram?: DiagramRequirement } = {}
 ): Promise<TextReviewResult> {
-  let state = localCheck(typeof input === 'string' ? input : '');
+  let state = localCheck(typeof input === 'string' ? input : '', opts.requiredDiagram);
   let repaired = state.changed;
   let aiReviewed = false;
 
@@ -51,7 +120,7 @@ export async function reviewGeneratedText(
     try {
       const fixedRaw = await opts.repair(state.text, state.issues);
       if (fixedRaw && fixedRaw.trim()) {
-        const fixed = localCheck(fixedRaw);
+        const fixed = localCheck(fixedRaw, opts.requiredDiagram);
         const improved =
           fixed.fatal.length < state.fatal.length ||
           (fixed.fatal.length === state.fatal.length && fixed.issues.length < state.issues.length);

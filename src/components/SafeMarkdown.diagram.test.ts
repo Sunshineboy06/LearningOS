@@ -205,7 +205,10 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
 
   it('rejects invalid diagram specs through the shared parser', () => {
     expect(parseDiagramSpec(DIAGRAM_FORMAT_EXAMPLE).ok).toBe(true);
-    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', elements: [{ kind: 'node', id: 'a', label: 'x' }] })).ok).toBe(false);
+    const corrected = parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', elements: [{ kind: 'node', id: 'a', label: 'x' }] }));
+    expect(corrected.ok).toBe(true);
+    if (corrected.ok) expect(corrected.spec.type).toBe('graph');
+    expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'plot', elements: [{ kind: 'curve', expr: 'alert(1)' }] })).ok).toBe(false);
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'graph', elements: [{ kind: 'node', id: 'a' }] })).ok).toBe(true);
   });
 
@@ -253,6 +256,100 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
     expect(document.querySelector('.scene-block')).toBeNull();
   });
 
+  it('shows projectile steps, sliders and the trajectory when advancing from the velocity-decomposition step', async () => {
+    const plot = {
+      version: 1, type: 'plot', title: '斜抛运动轨迹',
+      view: { xMin: -1, xMax: 46, yMin: -1, yMax: 22, equalAspect: true },
+      params: [{ id: 'theta', label: '抛射角 θ', min: 15, max: 75, step: 1, value: 45, unit: '°' }],
+      elements: [
+        { id: 'traj', kind: 'curve', expr: { x: '(400/9.8)*sind(2*theta)*t', y: '(400/9.8)*sind(theta)^2*4*t*(1-t)' }, from: 0, to: 1, color: 'blue', label: '轨迹' },
+        { id: 'ground', kind: 'line', from: [-1, 0], to: [45, 0], color: 'gray' },
+        { id: 'apex', kind: 'point', at: ['(400/9.8)*sind(2*theta)/2', '(400/9.8)*sind(theta)^2'], color: 'orange' },
+        { id: 'apexLabel', kind: 'label', x: '(400/9.8)*sind(2*theta)/2+1.2', y: '(400/9.8)*sind(theta)^2+1.0', text: '最高点' },
+        { id: 'rangeArrow', kind: 'arrow', from: [0, -0.8], to: ['(400/9.8)*sind(2*theta)', -0.8], color: 'green' },
+        { id: 'rangeLabel', kind: 'label', x: '(400/9.8)*sind(2*theta)/2', y: -1.6, text: '射程' },
+        { id: 'v0', kind: 'vector', from: [0, 0], to: ['20*cosd(theta)', '20*sind(theta)'], color: 'red', label: 'v0' },
+        { id: 'vx', kind: 'vector', from: [0, 0], to: ['20*cosd(theta)', 0], color: 'orange', dashed: true },
+        { id: 'vy', kind: 'vector', from: [0, 0], to: [0, '20*sind(theta)'], color: 'orange', dashed: true }
+      ],
+      steps: [
+        { label: '初速度分解', show: ['v0', 'vx', 'vy'], hide: ['traj', 'apex', 'apexLabel', 'rangeArrow', 'rangeLabel'] },
+        { label: '轨迹为抛物线', show: ['traj'] },
+        { label: '最高点', show: ['apex', 'apexLabel'] },
+        { label: '射程', show: ['rangeArrow', 'rangeLabel'] }
+      ]
+    };
+    render(`正文\n\`\`\`lo-diagram\n${JSON.stringify(plot)}\n\`\`\``);
+    await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+    expect(document.querySelector('.diagram-params')).not.toBeNull();
+    expect(document.querySelector('.diagram-steps')).not.toBeNull();
+    expect(document.body.textContent).toContain('全图 · 共 4 步');
+    const initialSvg = document.querySelector('.diagram-svg')!;
+    expect(initialSvg.innerHTML).toContain('轨迹');
+    expect(initialSvg.innerHTML).toContain('最高点');
+    expect(initialSvg.innerHTML).toContain('射程');
+    expect(initialSvg.querySelectorAll('path').length).toBeGreaterThan(0);
+    const next = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '下一步')!;
+    next.click();
+    flushSync();
+    expect(document.body.textContent).toContain('第 1/4 步');
+    expect(document.body.textContent).toContain('初速度分解');
+    expect(document.querySelector('.diagram-svg')!.innerHTML).not.toContain('轨迹');
+    const nextAgain = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '下一步')!;
+    nextAgain.click();
+    flushSync();
+    expect(document.body.textContent).toContain('第 2/4 步');
+    const svg = document.querySelector('.diagram-svg')!;
+    expect(svg.innerHTML).toContain('轨迹');
+    expect(svg.innerHTML).not.toContain('NaN');
+  });
+
+  it('animates a continuous motion parameter from the play control', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+    try {
+      const plot = {
+        version: 1, type: 'plot', title: '圆周运动动态演示',
+        view: { xMin: -2, xMax: 2, yMin: -2, yMax: 2, equalAspect: true },
+        params: [{ id: 'theta', label: '角度 θ', min: 0, max: 180, step: 1, value: 0 }],
+        elements: [
+          { id: 'particle', kind: 'point', x: 'cosd(theta)', y: 'sind(theta)', label: '粒子' },
+          { id: 'trail', kind: 'arc', cx: 0, cy: 0, r: 1, startAngle: 0, endAngle: 'theta', color: 'blue' }
+        ],
+        animation: { param: 'theta', from: 0, to: 180, duration: 1000, loop: false, autoplay: false }
+      };
+      render(`正文\n\`\`\`lo-diagram\n${JSON.stringify(plot)}\n\`\`\``);
+      await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+      expect(document.querySelector('.diagram-anim')).not.toBeNull();
+      expect(document.body.textContent).toContain('动态演示 · 角度 θ');
+      const valueText = () => document.querySelector('.diagram-param-value')!.textContent?.trim();
+      expect(valueText()).toBe('0');
+      const play = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '播放动态')!;
+      play.click();
+      flushSync();
+      await wait(() => expect(frames.length).toBeGreaterThan(0));
+      frames.shift()!(0);
+      const next = frames.shift()!;
+      next(500);
+      flushSync();
+      expect(valueText()).toBe('90');
+      const last = frames.shift()!;
+      last(1000);
+      flushSync();
+      expect(valueText()).toBe('180');
+      expect(document.body.textContent).toContain('播放动态');
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCancel;
+    }
+  });
+
   it('renders full 2D and 3D primitive matrices through the chat component without falling back', async () => {
     const plot = {
       version: 1, type: 'plot', title: '组件二维矩阵',
@@ -263,6 +360,7 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
         { kind: 'line', from: [-3, 2], to: [3, 2], dashed: true, arrow: 'both' },
         { kind: 'arrow', from: [-3, -2], to: [-1, -2], label: '右' },
         { kind: 'curve', expr: 'y = sin(k*x)', from: -3.14, to: 3.14, color: 'blue' },
+        { kind: 'curve', expr: { x: '1.5*cos(t)', y: '1.5*sin(t)' }, from: 0, to: '2*pi', color: 'orange' },
         { kind: 'region', between: { top: 'k*x^2/4', bottom: '-1' }, fill: 'green', opacity: 0.2 },
         { kind: 'region', betweenY: { left: '-2', right: '2' }, fill: 'blue', opacity: 0.15 },
         { kind: 'region', points: [[-1, 0], [0, 1], [1, 0]], fill: 'orange' },
@@ -353,6 +451,119 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
       click.mockRestore();
       URL.createObjectURL = originalCreate;
       URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it('interpolates a 2-3 step 2D demo across continuous animation frames', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+    try {
+      const plot = {
+        version: 1, type: 'plot', title: '驻波动画',
+        view: { xMin: -0.3, xMax: 4.3, yMin: -1.6, yMax: 1.6 },
+        params: [{ id: 'n', label: '谐波 n', min: 1, max: 3, step: 1, value: 1 }],
+        elements: [
+          { id: 'wave', kind: 'curve', expr: 'sin((2*n-1)*pi*x/8)', from: 0, to: 4, color: 'blue' },
+          { id: 'antinode', kind: 'point', x: 4, y: 'sin((2*n-1)*pi/2)', label: '波腹', color: 'red' }
+        ],
+        steps: [
+          { label: 'n=1：基波', params: { n: 1 } },
+          { label: 'n=2：多一个波节', params: { n: 2 } },
+          { label: 'n=3：波节波腹更多', params: { n: 3 } }
+        ]
+      };
+      render(`驻波\n\n\`\`\`lo-diagram\n${JSON.stringify(plot)}\n\`\`\``);
+      await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+      const value = () => Number(document.querySelector('.diagram-param-value')!.textContent?.trim());
+      const svg = document.querySelector('.diagram-svg')!;
+      const curveBefore = svg.querySelector('path');
+      expect(curveBefore).not.toBeNull();
+      expect(value()).toBe(1);
+      const play = Array.from(document.querySelectorAll<HTMLButtonElement>('.diagram-btn')).find((b) => b.textContent?.trim() === '播放')!;
+      play.click();
+      flushSync();
+      await wait(() => expect(frames.length).toBeGreaterThan(0));
+      frames.shift()!(0);
+      frames.shift()!(800);
+      flushSync();
+      expect(document.body.textContent).toContain('第 2/3 步');
+      frames.shift()!(1600);
+      flushSync();
+      expect(value()).toBeCloseTo(1.5, 3);
+      expect(svg.querySelector('path')).toBe(curveBefore);
+      expect(svg.querySelectorAll('path')).toHaveLength(1);
+      frames.shift()!(2400);
+      flushSync();
+      expect(value()).toBe(2);
+      frames.shift()!(2900);
+      frames.shift()!(3700);
+      flushSync();
+      expect(value()).toBeCloseTo(2.5, 3);
+      expect(document.body.textContent).toContain('第 3/3 步');
+      frames.shift()!(4500);
+      flushSync();
+      expect(value()).toBe(3);
+      expect(frames.length).toBe(0);
+      expect(play.textContent?.trim()).toBe('播放');
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCancel;
+    }
+  });
+
+  it('interpolates 3D step parameters and camera across continuous animation frames', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+    try {
+      const scene = {
+        version: 1, title: '三维步骤动画',
+        camera: { yaw: -40, pitch: 20, zoom: 1 },
+        params: [{ id: 'a', label: '参数 a', min: 0, max: 2, step: 0.1, value: 0 }],
+        elements: [{ kind: 'point', at: ['a', 0, 0], label: 'P' }],
+        steps: [
+          { label: '起点', params: { a: 0 }, camera: { yaw: -40, pitch: 20, zoom: 1 } },
+          { label: '转到侧视并放大', params: { a: 2 }, camera: { yaw: 40, pitch: 20, zoom: 2 } }
+        ]
+      };
+      render(`三维动画\n\n\`\`\`lo-scene3d\n${JSON.stringify(scene)}\n\`\`\``);
+      await wait(() => expect(document.querySelector('.scene-block')).not.toBeNull());
+      const value = () => Number(document.querySelector('.scene-param-value')!.textContent?.trim());
+      const zoom = () => document.querySelector('.scene-zoom-value')!.textContent?.trim();
+      expect(value()).toBe(0);
+      expect(zoom()).toBe('100%');
+      const play = Array.from(document.querySelectorAll<HTMLButtonElement>('.scene-btn')).find((b) => b.textContent?.trim() === '播放')!;
+      play.click();
+      flushSync();
+      await wait(() => expect(frames.length).toBeGreaterThan(0));
+      frames.shift()!(0);
+      frames.shift()!(800);
+      flushSync();
+      expect(document.body.textContent).toContain('第 2/2 步');
+      frames.shift()!(1600);
+      flushSync();
+      expect(value()).toBeCloseTo(1, 3);
+      expect(zoom()).toBe('150%');
+      frames.shift()!(2400);
+      flushSync();
+      expect(value()).toBe(2);
+      expect(zoom()).toBe('200%');
+      expect(frames.length).toBe(0);
+      expect(play.textContent?.trim()).toBe('播放');
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCancel;
     }
   });
 });

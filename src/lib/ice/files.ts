@@ -489,6 +489,11 @@ async function directWriteTool(
       const content = typeof args.content === 'string' ? args.content : '';
       if (!content.trim() && args.mode !== 'overwrite') return fail('invalid_input', '请填写文件内容', ['content']);
       if (typeof args.content !== 'string') return fail('invalid_input', '请填写文件内容', ['content']);
+      {
+        const { diagramFenceIssues } = await import('../ai-review');
+        const issues = diagramFenceIssues(content);
+        if (issues.length) return fail('invalid_input', `图示校验失败：${issues.join('；')}。请修正图示 JSON 后重试。`, ['content']);
+      }
       if (binary) return fail('conflict', '同名文件是 PDF 等二进制文档，不能用文本写入覆盖；请换一个文件名（例如 .html/.md）或使用 files.export_pdf');
       const mode = a.mode === 'overwrite' || args.overwrite === true ? 'overwrite' : a.mode === 'append' ? 'append' : 'create';
       if (mode === 'create' && exists) {

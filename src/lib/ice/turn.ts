@@ -1,6 +1,6 @@
 import type { AiSettings, IceToolCall, IceTurnInput, IceTurnResult, IceToolError, IceToolResult } from '../types';
 import { streamComplete, type AiMessage, type StreamCompleteOptions } from '../ai';
-import { AI_REVIEW_PROMPT, reviewGeneratedText } from '../ai-review';
+import { reviewGeneratedText, reviewRepairPrompt, type DiagramRequirement } from '../ai-review';
 import { resolveTierProvider } from '../model-tiers';
 import { parseControlMessage, LEGACY_OUTLINE_PREFIX } from '../agent/protocol';
 import { estimateTokensFromText } from '../ai-providers';
@@ -10,6 +10,7 @@ import { capability, fail, pageCapabilityNames } from './manifest';
 import { isDocumentRequest } from '../companion';
 import { chooseDocumentFormat, documentSkillPromptSummary, matchDocumentSkill } from './document-skills';
 import { IceRuntime, compressedWriteEcho } from './runtime';
+import { decideVisualPolicy } from '../visual-policy';
 
 const DSML_BAR = '[|｜]+';
 const DSML_OPEN = `<\\s*${DSML_BAR}\\s*DSML\\s*${DSML_BAR}\\s*`;
@@ -214,6 +215,10 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
   settings: AiSettings; providerId?: string; messages: AiMessage[];
 }): Promise<IceTurnResult> {
   const opts = scopeOptions(input);
+  const visualPolicy = decideVisualPolicy({ latest: input.content });
+  const requiredDiagram: DiagramRequirement | undefined = visualPolicy.level === 'require'
+    ? { is3D: Boolean(visualPolicy.is3D) }
+    : undefined;
   const selectionDirect = Boolean(bound && opts.context.selection?.trim());
   const blockedCapabilities = selectionDirect ? [...SELECTION_RETRIEVAL_CAPABILITIES] : [];
   const runtime = new IceRuntime(opts);
@@ -299,7 +304,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const provider = bound?.settings ?? resolveTierProvider('strong', 'other') ?? resolveTierProvider('light', 'other');
     if (!provider) return finish('', fail('model_error', '请先配置模型'));
     const repairReply = async (text: string, issues: string[]) => streamComplete(provider, [
-      { role: 'system', content: `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}` },
+      { role: 'system', content: reviewRepairPrompt(issues) },
       { role: 'user', content: text }
     ], {
       signal: input.signal,
@@ -372,9 +377,13 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         }
       };
     };
-    const emitReviewed = async (text: string, round?: RoundStream): Promise<string> => {
+    const emitReviewed = async (text: string, round?: RoundStream, requireDiagram = false): Promise<string> => {
       if (!text.trim()) return text;
-      const reviewed = await reviewGeneratedText(text, { signal: input.signal, repair: repairReply });
+      const reviewed = await reviewGeneratedText(text, {
+        signal: input.signal,
+        repair: repairReply,
+        ...(requireDiagram && requiredDiagram ? { requiredDiagram } : {})
+      });
       let final = reviewed.text;
       if (!reviewed.ok) {
         final = final.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
@@ -479,7 +488,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           onDelta: (delta, full) => direct.onDelta(delta, full)
         });
         if (input.signal?.aborted) return finish('', fail('cancelled', '已停止'));
-        const reviewed = await emitReviewed(text, direct);
+        const reviewed = await emitReviewed(text, direct, true);
         if (!reviewed.trim()) return finish('', fail('model_error', '没有可显示的回答'));
         return finish((progressPrefix ? progressPrefix + '\n\n' : '') + reviewed);
       } catch (error) {
@@ -522,7 +531,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         : compatibility(frame.text);
       if (frame.step === ICE_FAILSAFE_ROUNDS - 1 && calls.length) {
         if (reply.trim()) {
-          const reviewed = await emitReviewed(reply, roundStream);
+          const reviewed = await emitReviewed(reply, roundStream, true);
           if (reviewed.trim()) return finish((progressPrefix ? progressPrefix + '\n\n' : '') + reviewed);
         }
         return await answerWithoutTools(ICE_FINAL_INSTRUCTION);
@@ -557,7 +566,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           }
           return finish('', fail('execution_failed', '本轮没有实际调用写入工具，内容尚未修改，请重试。'));
         }
-        const reviewed = await emitReviewed(reply, roundStream);
+        const reviewed = await emitReviewed(reply, roundStream, true);
         if (!reviewed.trim()) return finish('', fail('model_error', '审核后的回答为空，请重试'));
         const prefix = continuationPrefix || (progressPrefix ? progressPrefix + '\n\n' : '');
         return finish(prefix + reviewed);
@@ -730,7 +739,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             onDelta: (delta, full) => direct.onDelta(delta, full)
           });
           if (input.signal?.aborted) return finish('', fail('cancelled', '已停止'));
-          const reviewed = await emitReviewed(text, direct);
+          const reviewed = await emitReviewed(text, direct, true);
           if (!reviewed.trim()) return finish('', fail('model_error', '没有可显示的回答'));
           return finish((progressPrefix ? progressPrefix + '\n\n' : '') + reviewed);
         }

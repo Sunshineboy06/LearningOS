@@ -44,6 +44,7 @@
 
   function paramsForStep(index: number): Record<string, number> {
     const values = defaultsForParams();
+    if (index < 0) return values;
     for (let i = 0; i <= index && i < spec.steps.length; i++) {
       const step = spec.steps[i];
       if (step.params) Object.assign(values, step.params);
@@ -53,6 +54,7 @@
 
   function labelHiddenForStep(index: number): boolean {
     let hidden = Boolean(spec.hideLabels);
+    if (index < 0) return hidden;
     for (let i = 0; i <= index && i < spec.steps.length; i++) {
       const value = spec.steps[i].hideLabels;
       if (value !== undefined) hidden = value;
@@ -60,14 +62,24 @@
     return hidden;
   }
 
+  const hasOverview = $derived(spec.steps.some((step) => step.show?.length || step.hide?.length));
+  let overview = $state(untrack(() => spec.steps.some((step) => step.show?.length || step.hide?.length)));
   let stepIndex = $state(0);
-  let paramValues = $state<Record<string, number>>(untrack(() => paramsForStep(0)));
-  let labelsHidden = $state(untrack(() => initialHideLabels ?? labelHiddenForStep(0)));
+  let paramValues = $state<Record<string, number>>(untrack(() => overview ? defaultsForParams() : paramsForStep(0)));
+  let labelsHidden = $state(untrack(() => initialHideLabels ?? (overview ? labelHiddenForStep(-1) : labelHiddenForStep(0))));
   let revealedLabels = $state<Set<string>>(new Set());
   let playing = $state(false);
   let zoomed = $state(false);
   let showTicks = $state(untrack(() => spec.density === 'detailed'));
   let showAllLabels = $state(untrack(() => spec.density === 'detailed'));
+  const hasAnimation = $derived(Boolean(spec.animation));
+  let animElapsed = 0;
+  let animPlaying = $state(untrack(() => Boolean(spec.animation?.autoplay)));
+  const animHint = $derived(
+    spec.animation
+      ? `动态演示 · ${spec.params.find((param) => param.id === spec.animation!.param)?.label ?? spec.animation.param}`
+      : ''
+  );
 
   const expressionCache = new Map<string, (scope: Record<string, number>) => number>();
   const mapper = $derived(buildMapper(spec));
@@ -79,7 +91,7 @@
   );
   const anyInteractiveParam = $derived(spec.params.some((param) => param.interactive !== false));
   const hasSteps = $derived(spec.steps.length > 0);
-  const needsControls = $derived(hasSteps || anyInteractiveParam || hasLabels);
+  const needsControls = $derived(hasSteps || hasAnimation || anyInteractiveParam || hasLabels);
 
   function buildMapper(s: DiagramSpec) {
     const isGraph = s.type === 'graph';
@@ -150,7 +162,8 @@
     return ids;
   }
 
-  let visibleIds = $derived(visibleIdsForStep(stepIndex));
+  let visibleIds = $derived(overview ? null : visibleIdsForStep(stepIndex));
+  const stepPosition = $derived(overview ? -1 : stepIndex);
 
   interface RenderShape {
     key: string;
@@ -307,14 +320,17 @@
     expr: string,
     from: number,
     to: number,
-    count = 64
+    count = 64,
+    exprX?: string
   ): Array<[number, number]> {
     const pts: Array<[number, number]> = [];
     if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) return pts;
     for (let i = 0; i <= count; i++) {
-      const x = from + ((to - from) * i) / count;
-      const y = ev(expr, { x });
-      if (Number.isFinite(y)) pts.push([x, y]);
+      const t = from + ((to - from) * i) / count;
+      const scope: Record<string, number> = exprX ? { t } : { x: t };
+      const x = exprX ? ev(exprX, scope) : t;
+      const y = ev(expr, scope);
+      if (Number.isFinite(x) && Number.isFinite(y)) pts.push([x, y]);
       else if (pts.length > 1) {
         // Break the stroke at a non-finite hole by moving on; tiny gaps are acceptable here.
         pts.push([NaN, NaN]);
@@ -495,10 +511,10 @@
         if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'middle', color });
       } else if (el.kind === 'curve' || el.kind === 'region') {
         if (el.kind === 'curve') {
-          const from = ev(el.from ?? view.xMin);
-          const to = ev(el.to ?? view.xMax);
+          const from = ev(el.from ?? (el.exprX ? 0 : view.xMin));
+          const to = ev(el.to ?? (el.exprX ? 1 : view.xMax));
           if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
-          const points = sampleCurve(el.expr, from, to);
+          const points = sampleCurve(el.expr, from, to, 64, el.exprX);
           const paths = splitFinitePolylines(points, mapper.sx, mapper.sy);
           paths.forEach((d, i) => {
             shapes.push({
@@ -848,17 +864,33 @@
   }
 
   function drawDiagram(node: SVGElement, data: { shapes: RenderShape[]; labels: RenderLabel[] }): void {
-    while (node.firstChild) node.removeChild(node.firstChild);
-    const background = svgNode('rect');
+    const existing = new Map<string, SVGElement>();
+    for (const child of Array.from(node.children)) {
+      const key = child.getAttribute('data-render-key');
+      if (key) existing.set(key, child as SVGElement);
+    }
+    const used = new Set<SVGElement>();
+    const ordered: SVGElement[] = [];
+    const acquire = (key: string, tag: string): SVGElement => {
+      let el = existing.get(key);
+      if (el && (used.has(el) || el.tagName.toLowerCase() !== tag)) el = undefined;
+      if (!el) el = svgNode(tag);
+      el.setAttribute('data-render-key', key);
+      used.add(el);
+      ordered.push(el);
+      return el;
+    };
+
+    const background = acquire('background', 'rect');
     setAttr(background, 'x', 0);
     setAttr(background, 'y', 0);
     setAttr(background, 'width', W);
     setAttr(background, 'height', H);
     setAttr(background, 'rx', 10);
     setAttr(background, 'fill', 'var(--surface, #fff)');
-    node.appendChild(background);
+
     for (const shape of data.shapes) {
-      const el = svgNode(shape.kind);
+      const el = acquire(`shape:${shape.key}`, shape.kind);
       setAttr(el, 'data-key', shape.key);
       if (shape.kind === 'polygon' || shape.kind === 'polyline') {
         setAttr(el, 'points', shape.points);
@@ -902,11 +934,13 @@
         setAttr(el, 'stroke-linecap', 'round');
       }
       if (shape.dashed) setAttr(el, 'stroke-dasharray', '5 4');
+      else el.removeAttribute('stroke-dasharray');
       if (shape.opacity !== undefined) setAttr(el, 'opacity', shape.opacity);
-      node.appendChild(el);
+      else el.removeAttribute('opacity');
     }
+
     for (const label of data.labels) {
-      const el = svgNode('text');
+      const el = acquire(`label:${label.key}`, 'text');
       setAttr(el, 'x', label.x);
       setAttr(el, 'y', label.y);
       setAttr(el, 'text-anchor', label.anchor);
@@ -918,14 +952,25 @@
       setAttr(el, 'stroke-linejoin', 'round');
       setAttr(el, 'stroke-opacity', '0.9');
       setAttr(el, 'paint-order', 'stroke');
-      if (label.masked) el.setAttribute('class', 'masked');
+      if (label.masked) setAttr(el, 'class', 'masked');
+      else el.removeAttribute('class');
       el.textContent = label.text;
       if (label.fullText) {
         const tooltip = svgNode('title');
         tooltip.textContent = label.fullText;
         el.appendChild(tooltip);
       }
-      node.appendChild(el);
+    }
+
+    let cursor = node.firstChild;
+    for (const el of ordered) {
+      if (el === cursor) cursor = cursor.nextSibling;
+      else node.insertBefore(el, cursor);
+    }
+    while (cursor) {
+      const next = cursor.nextSibling;
+      cursor.remove();
+      cursor = next;
     }
   }
 
@@ -943,62 +988,195 @@
     revealedLabels = new Set();
   }
 
-  let tweenRaf = 0;
-
-  function stopTween() {
-    if (tweenRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(tweenRaf);
-    tweenRaf = 0;
+  interface StepPlaybackFrame {
+    phase: 'hold' | 'tween';
+    step: number;
+    startedAt: number | null;
+    duration: number;
+    from: Record<string, number>;
+    to: Record<string, number>;
+    keys: string[];
   }
 
-  function applyStep(next: number, animate = false) {
-    const clamped = Math.max(0, Math.min(spec.steps.length - 1, next));
+  let playRaf = 0;
+  let playFrame: StepPlaybackFrame | null = null;
+
+  function clampPlayDuration(value: number | undefined, fallback: number): number {
+    const raw = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+    return Math.max(250, Math.min(12000, raw));
+  }
+
+  function easeInOut(t: number): number {
+    return t * t * (3 - 2 * t);
+  }
+
+  function changedParamKeys(from: Record<string, number>, to: Record<string, number>): string[] {
+    return Object.keys(to).filter((key) => typeof from[key] === 'number' && Math.abs(from[key] - to[key]) > 1e-9);
+  }
+
+  function cancelStepRaf() {
+    if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
+    playRaf = 0;
+    playFrame = null;
+  }
+
+  function stopStepPlayback() {
+    cancelStepRaf();
+    playing = false;
+  }
+
+  function applyStepState(index: number) {
+    const clamped = Math.max(0, Math.min(spec.steps.length - 1, index));
+    animPlaying = false;
+    overview = false;
     stepIndex = clamped;
     labelsHidden = labelHiddenForStep(clamped);
     revealedLabels = new Set();
-    const target = paramsForStep(clamped);
-    stopTween();
-    if (!animate || reducedMotion() || typeof requestAnimationFrame !== 'function') {
-      paramValues = target;
+  }
+
+  function enterPlaybackStep(index: number, now: number) {
+    applyStepState(index);
+    const from = { ...paramValues };
+    const to = paramsForStep(index);
+    const keys = changedParamKeys(from, to);
+    const duration = clampPlayDuration(spec.steps[index]?.duration, keys.length ? 1600 : 1400);
+    if (keys.length) {
+      playFrame = { phase: 'tween', step: index, startedAt: now, duration, from, to, keys };
       return;
     }
-    const from = { ...paramValues };
-    const keys = Object.keys(target).filter((key) => typeof from[key] === 'number' && Math.abs(from[key] - target[key]) > 1e-9);
-    if (!keys.length) { paramValues = target; return; }
-    const duration = Math.max(120, Math.min(1500, spec.steps[clamped]?.duration ?? 480));
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = t * t * (3 - 2 * t);
-      const nextValues = { ...paramValues };
-      for (const key of keys) nextValues[key] = from[key] + (target[key] - from[key]) * eased;
-      paramValues = nextValues;
-      if (t < 1) tweenRaf = requestAnimationFrame(tick);
-      else { paramValues = target; tweenRaf = 0; }
-    };
-    tweenRaf = requestAnimationFrame(tick);
+    paramValues = to;
+    playFrame = { phase: 'hold', step: index, startedAt: now, duration, from: to, to, keys: [] };
+  }
+
+  function tickStepPlayback(now: number) {
+    const frame = playFrame;
+    if (!frame || !playing) return;
+    if (frame.startedAt === null) frame.startedAt = now;
+    const elapsed = Math.max(0, now - frame.startedAt);
+    const t = Math.min(1, elapsed / frame.duration);
+    if (frame.phase === 'tween') {
+      if (frame.keys.length) {
+        const eased = easeInOut(t);
+        const values = { ...paramValues };
+        for (const key of frame.keys) values[key] = frame.from[key] + (frame.to[key] - frame.from[key]) * eased;
+        paramValues = values;
+      }
+      if (t < 1) {
+        playRaf = requestAnimationFrame(tickStepPlayback);
+        return;
+      }
+      paramValues = { ...frame.to };
+      const last = spec.steps.length - 1;
+      if (frame.step >= last) {
+        stopStepPlayback();
+        return;
+      }
+      const linger = Math.max(300, Math.min(650, clampPlayDuration(spec.steps[frame.step]?.duration, 1400) * 0.3));
+      playFrame = { phase: 'hold', step: frame.step, startedAt: now, duration: linger, from: { ...paramValues }, to: { ...paramValues }, keys: [] };
+      playRaf = requestAnimationFrame(tickStepPlayback);
+      return;
+    }
+    if (t < 1) {
+      playRaf = requestAnimationFrame(tickStepPlayback);
+      return;
+    }
+    const last = spec.steps.length - 1;
+    if (frame.step >= last) {
+      stopStepPlayback();
+      return;
+    }
+    enterPlaybackStep(frame.step + 1, now);
+    playRaf = requestAnimationFrame(tickStepPlayback);
+  }
+
+  function startStepPlayback() {
+    if (!spec.steps.length || typeof requestAnimationFrame !== 'function') return;
+    const last = spec.steps.length - 1;
+    const restart = overview || stepIndex >= last;
+    cancelStepRaf();
+    animPlaying = false;
+    if (restart) {
+      applyStepState(0);
+      paramValues = paramsForStep(0);
+    } else {
+      applyStepState(stepIndex);
+    }
+    playing = true;
+    const duration = clampPlayDuration(spec.steps[stepIndex]?.duration, 800);
+    playFrame = { phase: 'hold', step: stepIndex, startedAt: null, duration, from: { ...paramValues }, to: paramsForStep(stepIndex), keys: [] };
+    playRaf = requestAnimationFrame(tickStepPlayback);
   }
 
   function goStep(next: number) {
-    applyStep(next, false);
+    stopStepPlayback();
+    animPlaying = false;
+    if (next < 0) {
+      overview = true;
+      stepIndex = 0;
+      labelsHidden = labelHiddenForStep(-1);
+      revealedLabels = new Set();
+      paramValues = defaultsForParams();
+      return;
+    }
+    applyStepState(next);
+    paramValues = paramsForStep(stepIndex);
   }
 
   function setParam(id: string, raw: string) {
     const value = Number(raw);
     if (!Number.isFinite(value)) return;
-    stopTween();
+    stopStepPlayback();
     paramValues = { ...paramValues, [id]: value };
+    const anim = spec.animation;
+    if (anim && anim.param === id) {
+      animPlaying = false;
+      const span = anim.to - anim.from;
+      animElapsed = span === 0 ? 0 : Math.max(0, Math.min(1, (value - anim.from) / span)) * anim.duration;
+    }
+  }
+
+  function toggleAnim() {
+    const anim = spec.animation;
+    if (!anim) return;
+    if (animPlaying) {
+      animPlaying = false;
+      return;
+    }
+    stopStepPlayback();
+    if (reducedMotion()) {
+      animElapsed = anim.duration;
+      paramValues = { ...paramValues, [anim.param]: anim.to };
+      return;
+    }
+    if (!anim.loop && animElapsed >= anim.duration) animElapsed = 0;
+    animPlaying = true;
+  }
+
+  function replayAnim() {
+    const anim = spec.animation;
+    if (!anim) return;
+    stopStepPlayback();
+    animElapsed = 0;
+    paramValues = { ...paramValues, [anim.param]: anim.from };
+    animPlaying = !reducedMotion();
   }
 
   function reset() {
     zoomed = false;
-    goStep(stepIndex);
+    const anim = spec.animation;
+    goStep(overview ? -1 : stepIndex);
+    if (anim) {
+      animElapsed = 0;
+      paramValues = { ...paramValues, [anim.param]: anim.from };
+      animPlaying = anim.autoplay && !reducedMotion();
+    }
   }
 
   function exportSvg() {
     const svg = renderDiagramSvgString(spec, {
       width: W,
       height: H,
-      stepIndex,
+      stepIndex: stepPosition,
       params: paramValues,
       hideLabels: labelsHidden
     });
@@ -1012,26 +1190,27 @@
 
   function togglePlay() {
     if (playing) {
-      playing = false;
+      stopStepPlayback();
       return;
     }
-    if (reducedMotion()) {
+    if (!hasSteps) return;
+    if (reducedMotion() || typeof requestAnimationFrame !== 'function') {
       // Respect reduced-motion: advance one step without running an animation loop.
-      if (stepIndex < spec.steps.length - 1) goStep(stepIndex + 1);
+      if (overview) goStep(0);
+      else if (stepIndex < spec.steps.length - 1) goStep(stepIndex + 1);
       return;
     }
-    if (stepIndex >= spec.steps.length - 1) applyStep(0, false);
-    playing = true;
+    startStepPlayback();
   }
 
   function handleKeydown(event: KeyboardEvent) {
     if (!hasSteps) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      goStep(stepIndex + 1);
+      goStep(stepPosition + 1);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      goStep(stepIndex - 1);
+      goStep(stepPosition - 1);
     } else if (event.key === ' ') {
       event.preventDefault();
       togglePlay();
@@ -1049,29 +1228,42 @@
     };
   }
 
-  $effect(() => {
-    if (!playing || !hasSteps) return;
-    const current = stepIndex;
-    if (current >= spec.steps.length - 1) {
-      playing = false;
-      return;
-    }
-    const wait = Math.max(300, Math.min(12000, spec.steps[current]?.duration ?? 1700));
-    const timer = setTimeout(() => {
-      if (!playing) return;
-      applyStep(current + 1, true);
-    }, wait);
-    return () => clearTimeout(timer);
-  });
-
   let autoplayStarted = false;
   $effect(() => {
     if (autoplayStarted || !hasSteps) return;
     autoplayStarted = true;
-    if (spec.steps.some((step) => step.autoplay) && !reducedMotion()) playing = true;
+    if (spec.steps.some((step) => step.autoplay) && !reducedMotion() && typeof requestAnimationFrame === 'function') {
+      startStepPlayback();
+    }
   });
 
-  $effect(() => () => stopTween());
+  $effect(() => () => cancelStepRaf());
+
+  $effect(() => {
+    const anim = spec.animation;
+    if (!anim || !animPlaying) return;
+    if (reducedMotion() || typeof requestAnimationFrame !== 'function') return;
+    let raf = 0;
+    let baseTime: number | null = null;
+    const baseElapsed = animElapsed;
+    const tick = (now: number) => {
+      if (!animPlaying) return;
+      if (baseTime === null) baseTime = now;
+      animElapsed = baseElapsed + Math.max(0, now - baseTime);
+      const rawProgress = animElapsed / anim.duration;
+      const progress = anim.loop ? ((rawProgress % 1) + 1) % 1 : Math.min(1, rawProgress);
+      const eased = anim.ease === 'ease' ? progress * progress * (3 - 2 * progress) : progress;
+      paramValues = { ...paramValues, [anim.param]: anim.from + (anim.to - anim.from) * eased };
+      if (!anim.loop && rawProgress >= 1) {
+        paramValues = { ...paramValues, [anim.param]: anim.to };
+        animPlaying = false;
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  });
 
   $effect(() => {
     if (!zoomed) return;
@@ -1125,6 +1317,16 @@
 
   {#if needsControls}
     <div class="diagram-controls">
+      {#if hasAnimation}
+        <div class="diagram-anim">
+          <button type="button" class="diagram-btn" aria-pressed={animPlaying} onclick={toggleAnim}>
+            {animPlaying ? '暂停动态' : '播放动态'}
+          </button>
+          <button type="button" class="diagram-btn" onclick={replayAnim}>重播动态</button>
+          <span class="diagram-anim-hint">{animHint}</span>
+        </div>
+      {/if}
+
       {#if spec.params.some((p) => p.interactive !== false)}
         <div class="diagram-params">
           {#each spec.params.filter((p) => p.interactive !== false) as param (param.id)}
@@ -1147,15 +1349,15 @@
 
       {#if hasSteps}
         <div class="diagram-steps">
-          <button type="button" class="diagram-btn" disabled={stepIndex <= 0} onclick={() => goStep(stepIndex - 1)}>上一步</button>
+          <button type="button" class="diagram-btn" disabled={overview || (!hasOverview && stepIndex <= 0)} onclick={() => goStep(stepPosition - 1)}>上一步</button>
           <button type="button" class="diagram-btn" aria-pressed={playing} onclick={togglePlay}>
             {playing ? '暂停' : '播放'}
           </button>
-          <button type="button" class="diagram-btn" disabled={stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepIndex + 1)}>下一步</button>
-          <span class="diagram-step-count">第 {stepIndex + 1}/{spec.steps.length} 步</span>
+          <button type="button" class="diagram-btn" disabled={!overview && stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepPosition + 1)}>下一步</button>
+          <span class="diagram-step-count">{overview ? `全图 · 共 ${spec.steps.length} 步` : `第 ${stepIndex + 1}/${spec.steps.length} 步`}</span>
         </div>
-        <p class="diagram-step-text" role="status">{spec.steps[stepIndex].label}</p>
-        {#if spec.steps[stepIndex].detail}
+        <p class="diagram-step-text" role="status">{overview ? '全图：先看完整关系，再点「下一步」分步演示' : spec.steps[stepIndex].label}</p>
+        {#if !overview && spec.steps[stepIndex].detail}
           <details class="diagram-step-detail">
             <summary>步骤说明</summary>
             <p>{spec.steps[stepIndex].detail}</p>
@@ -1210,14 +1412,14 @@
           {@render figure()}
         </figure>
         {#if hasSteps}
-          <p class="diagram-step-text">{spec.steps[stepIndex].label}</p>
+          <p class="diagram-step-text">{overview ? '全图：先看完整关系，再点「下一步」分步演示' : spec.steps[stepIndex].label}</p>
           <div class="diagram-steps">
-            <button type="button" class="diagram-btn" disabled={stepIndex <= 0} onclick={() => goStep(stepIndex - 1)}>上一步</button>
+            <button type="button" class="diagram-btn" disabled={overview || (!hasOverview && stepIndex <= 0)} onclick={() => goStep(stepPosition - 1)}>上一步</button>
             <button type="button" class="diagram-btn" aria-pressed={playing} onclick={togglePlay}>
               {playing ? '暂停' : '播放'}
             </button>
-            <button type="button" class="diagram-btn" disabled={stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepIndex + 1)}>下一步</button>
-            <span class="diagram-step-count">第 {stepIndex + 1}/{spec.steps.length} 步</span>
+            <button type="button" class="diagram-btn" disabled={!overview && stepIndex >= spec.steps.length - 1} onclick={() => goStep(stepPosition + 1)}>下一步</button>
+            <span class="diagram-step-count">{overview ? `全图 · 共 ${spec.steps.length} 步` : `第 ${stepIndex + 1}/${spec.steps.length} 步`}</span>
           </div>
         {/if}
       </div>
@@ -1358,6 +1560,18 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
+  }
+
+  .diagram-anim {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .diagram-anim-hint {
+    font-size: 11px;
+    color: var(--ink-3);
   }
 
   .diagram-param {
