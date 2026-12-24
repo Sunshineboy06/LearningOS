@@ -693,3 +693,45 @@ it('continues a long final answer that hit the output limit instead of cutting i
   expect(requests).toHaveLength(2);
   expect(JSON.stringify(requests[1].messages)).toContain('紧接着上文继续输出');
 });
+
+it('executes array-wrapped compatibility tool payloads instead of showing them as text', async () => {
+  const page = { ...context, availablePageActions: ['entry'] };
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, visible: true, context: page }));
+  const events: lib.IceStreamEvent[] = [];
+  const payload = JSON.stringify([{ toolCalls: [{ name: 'ui.focus', args: { target: 'entry' } }] }]);
+  model(message(payload), message('已定位到输入框。'));
+  const out = await lib.runIceTurn({ content: '帮我定位', context: page, ui, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('已定位到输入框。');
+  expect(out.steps.map(s => s.name)).toEqual(['ui.focus']);
+  expect(ui).toHaveBeenCalledTimes(1);
+  const streamed = events.flatMap(e => e.type === 'delta' ? [e.delta] : e.type === 'replace' ? [e.text] : []).join('\n');
+  expect(streamed).not.toContain('toolCalls');
+});
+
+it('parses DeepSeek DSML tool markup mixed with text and never streams or stores the markup', async () => {
+  const page = { ...context, availablePageActions: ['ctl238'] };
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, visible: true, context: page }));
+  const dsml = '<｜｜DSML｜｜calls><｜｜DSML｜｜invoke name="ui.click"><｜｜DSML｜｜parameter name="target" string="true">ctl238</｜｜DSML｜｜parameter></｜｜DSML｜｜invoke></｜｜DSML｜｜calls>';
+  model(message(`你好，我刚用课程工具尝试创建课程。\n${dsml}`), message('已经点好了。'));
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '你好', context: page, ui, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(out.content).toBe('已经点好了。');
+  expect(out.steps[0]).toMatchObject({ name: 'ui.click', args: { target: 'ctl238' }, status: 'done' });
+  expect(ui.mock.calls[0][0]).toMatchObject({ type: 'open_panel', target: 'ctl238' });
+  const visible = events.flatMap(e => e.type === 'delta' ? [e.delta] : e.type === 'replace' ? [e.text] : []).join('\n');
+  expect(visible).not.toContain('DSML');
+  expect(visible).not.toContain('ctl238');
+});
+
+it('parses DSML parameters with JSON values and strips the markup from surrounding text', async () => {
+  const { parseDsml } = await import('./turn');
+  const single = '前文 <|DSML|calls><|DSML|invoke name="ui__fill"><|DSML|parameter name="target" string="true">ctl865</|DSML|parameter><|DSML|parameter name="count" string="false">2</|DSML|parameter></|DSML|invoke></|DSML|calls> 后文';
+  expect(parseDsml(single)).toEqual({
+    reply: '前文  后文',
+    calls: [{ name: 'ui.fill', args: { target: 'ctl865', count: 2 } }]
+  });
+  const truncated = parseDsml('先做一步。<｜｜DSML｜｜invoke name="ui.click"><｜｜DSML｜｜parameter name="target" string="true">ct');
+  expect(truncated).toEqual({ reply: '先做一步。', calls: [] });
+});

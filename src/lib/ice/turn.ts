@@ -11,22 +11,88 @@ import { isDocumentRequest } from '../companion';
 import { chooseDocumentFormat, documentSkillPromptSummary, matchDocumentSkill } from './document-skills';
 import { IceRuntime } from './runtime';
 
+const DSML_BAR = '[|｜]+';
+const DSML_OPEN = `<\\s*${DSML_BAR}\\s*DSML\\s*${DSML_BAR}\\s*`;
+const DSML_CLOSE = `<\\/\\s*${DSML_BAR}\\s*DSML\\s*${DSML_BAR}\\s*`;
+const DSML_MARKER = new RegExp(`${DSML_OPEN}[a-zA-Z_]`, 'i');
+const DSML_ANY = new RegExp(`${DSML_OPEN}[a-zA-Z_]*`, 'i');
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Channels that pass function calling through as text sometimes leak DeepSeek DSML markup. */
+export function parseDsml(text: string): { reply: string; calls: IceToolCall[]; } {
+  const calls: IceToolCall[] = [];
+  const attr = (name: string, attrs: string) => {
+    const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(attrs);
+    return match ? (match[1] ?? match[2] ?? '') : '';
+  };
+  const paramRe = new RegExp(`${DSML_OPEN}parameter\\b([^>]*)>([\\s\\S]*?)${DSML_CLOSE}parameter\\s*>`, 'g');
+  const invokeRe = new RegExp(`${DSML_OPEN}invoke\\b([^>]*)>([\\s\\S]*?)${DSML_CLOSE}invoke\\s*>`, 'g');
+  let reply = text.replace(invokeRe, (_match, attrs: string, body: string) => {
+    const name = attr('name', attrs).replace('__', '.');
+    if (!name || calls.length >= 16) return '';
+    const args: Record<string, unknown> = {};
+    for (const p of body.matchAll(paramRe)) {
+      const key = attr('name', p[1] ?? '');
+      if (!key || FORBIDDEN_KEYS.has(key)) continue;
+      const raw = p[2] ?? '';
+      const isString = /\bstring\s*=\s*(?:"true"|'true'|true)/i.test(p[1] ?? '');
+      let value: unknown = raw;
+      if (!isString) {
+        try { value = JSON.parse(raw.trim()); } catch { value = raw; }
+      }
+      args[key] = value;
+    }
+    calls.push({ name, args });
+    return '';
+  });
+  reply = reply
+    .replace(new RegExp(`${DSML_OPEN}invoke\\b[^>]*\\/\\s*>`, 'g'), '')
+    .replace(new RegExp(`${DSML_OPEN}calls\\s*>\\s*${DSML_CLOSE}calls\\s*>`, 'g'), '');
+  const cut = reply.search(DSML_ANY);
+  if (cut >= 0) reply = reply.slice(0, cut);
+  return { reply: reply.trim(), calls };
+}
+
+function normalizeCalls(list: unknown[]): IceToolCall[] {
+  if (list.length > 16) throw new Error('调用格式不正确');
+  return list.map(item => {
+    const c = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    return {
+      name: String(c.name ?? c.tool ?? '').replace('__', '.'),
+      args: (c.args ?? c.arguments ?? {}) as Record<string, unknown>
+    };
+  });
+}
+
 function compatibility(text: string): { reply: string; calls: IceToolCall[]; } {
-  const raw = text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+  const dsml = parseDsml(text);
+  const hasDsml = dsml.calls.length > 0 || DSML_ANY.test(text);
+  const source = hasDsml ? dsml.reply : text;
+  const raw = source.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
   if (raw.startsWith(LEGACY_OUTLINE_PREFIX)) {
     const parsed = parseControlMessage(raw);
     if (parsed.kind !== 'call') throw new Error('考点修改要求不完整');
     return { reply: '', calls: [{ name: parsed.tool, args: parsed.rawArgs as Record<string, unknown> }] };
   }
-  if (!raw.startsWith('{') && !raw.startsWith('[[学习工具:')) return { reply: text, calls: [] };
-  const obj = JSON.parse(raw.replace(/^\[\[学习工具:([\s\S]+)\]\]$/, '$1'));
-  const calls: Record<string, unknown>[] = obj.toolCalls ?? (obj.tool ? [obj] : []);
-  if (!Array.isArray(calls) || calls.length > 16) throw new Error('调用格式不正确');
-  return {
-    reply: typeof obj.reply === 'string' ? obj.reply : '', calls: calls.map(c => ({
-      name: String(c.name ?? c.tool ?? '').replace('__', '.'), args: (c.args ?? c.arguments ?? {}) as Record<string, unknown>
-    }))
-  };
+  const looksJson = raw.startsWith('{') || raw.startsWith('[[') || /^\[\s*\{/.test(raw);
+  if (!looksJson) return { reply: hasDsml ? dsml.reply : text, calls: dsml.calls };
+  const obj = JSON.parse(raw.replace(/^\[\[学习工具:([\s\S]+)\]\]$/, '$1')) as unknown;
+  let list: unknown[];
+  let reply = '';
+  if (Array.isArray(obj)) {
+    list = obj.flatMap(item => {
+      const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (typeof rec.reply === 'string') reply += rec.reply;
+      if (Array.isArray(rec.toolCalls)) return rec.toolCalls;
+      return rec.tool || rec.name ? [rec] : [];
+    });
+  } else {
+    const rec = (obj && typeof obj === 'object' ? obj : {}) as Record<string, unknown>;
+    list = Array.isArray(rec.toolCalls) ? rec.toolCalls : rec.tool ? [rec] : [];
+    if (typeof rec.reply === 'string') reply = rec.reply;
+  }
+  const calls = normalizeCalls(list);
+  return { reply, calls: calls.length ? calls : dsml.calls };
 }
 
 const ICE_MAX_ROUNDS = 120;
@@ -178,8 +244,8 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       }
     };
     const looksLikeToolPayload = (text: string) => {
-      const trimmed = text.trimStart();
-      return trimmed.startsWith('{') || trimmed.startsWith('[[') || /^```(?:json)?\s*\{/i.test(trimmed);
+      const trimmed = text.trimStart().replace(/^```(?:json|xml|html)?\s*/i, '').trimStart();
+      return trimmed.startsWith('{') || trimmed.startsWith('[[') || /^\[\s*\{/.test(trimmed) || DSML_MARKER.test(trimmed);
     };
     const newRoundStream = (): RoundStream => {
       let mode: 'undecided' | 'streaming' | 'suppressed' = 'undecided';
@@ -200,7 +266,19 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             }
             mode = 'streaming';
             base = output.text;
-            output.delta(full);
+            const marker = DSML_ANY.exec(full);
+            if (marker) {
+              output.delta(full.slice(0, marker.index));
+              mode = 'suppressed';
+            } else {
+              output.delta(full);
+            }
+            return;
+          }
+          const marker = DSML_ANY.exec(full);
+          if (marker) {
+            output.replace(base + full.slice(0, marker.index));
+            mode = 'suppressed';
             return;
           }
           output.delta(delta);
@@ -294,7 +372,9 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         }
         throw frame.error;
       }
-      const { calls, reply } = frame.calls.length ? { calls: frame.calls, reply: frame.text } : compatibility(frame.text);
+      const { calls, reply } = frame.calls.length
+        ? { calls: frame.calls, reply: DSML_ANY.test(frame.text) ? parseDsml(frame.text).reply : frame.text }
+        : compatibility(frame.text);
       if (frame.step === ICE_MAX_ROUNDS - 1 && calls.length) {
         return finish('', fail('step_limit', '已达到本轮操作上限，请核对已完成的步骤'));
       }
