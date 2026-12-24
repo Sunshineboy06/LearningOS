@@ -1,6 +1,7 @@
 <script lang="ts">
   import MissingOriginal from '../components/MissingOriginal.svelte';
   import Guide from '../components/Guide.svelte';
+  import type { Feature } from '../components/tour/tours';
   let repairId = $state('');
   import { untrack } from 'svelte';
   import {
@@ -53,6 +54,7 @@
   } from '../components/companionHotkey';
   import { loadCompanionSidebarOpen, saveCompanionSidebarOpen } from '../components/companionPref';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
   import MaterialPane from '../components/lesson/MaterialPane.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import StudyBrowserPanel from '../components/study-browser/StudyBrowserPanel.svelte';
@@ -125,6 +127,7 @@
     showCompanion = next;
     saveCompanionSidebarOpen('lesson', next);
     notifyCompanionPanel(next);
+    if (next) announceSubview('lessonCompanion');
   }
   $effect(() => registerCompanionToggle(() => setCompanionOpen(!showCompanion)));
   $effect(() => registerCompanionPanel({ isOpen: () => showCompanion, setOpen: (open) => setCompanionOpen(open) }));
@@ -285,6 +288,30 @@
     // Two columns need the room; the rail is one click away.
     if (split) showRail = false;
   }
+
+  let paneSubviewTour: Feature | null = $derived(
+    activePane === 'live'
+      ? 'lessonLive'
+      : activePane === 'assets'
+        ? 'lessonAssets'
+        : activePane === 'board'
+          ? 'lessonBoard'
+          : activePane === 'notes'
+            ? 'lessonNotes'
+            : activePane === 'web'
+              ? 'lessonWeb'
+              : null
+  );
+  let guideTourId: Feature = $derived(splitPane ? 'lessonSplit' : (paneSubviewTour ?? 'lesson'));
+  $effect(() => {
+    if (paneSubviewTour) announceSubview(paneSubviewTour);
+  });
+  let lastLessonSplit = $state(false);
+  $effect(() => {
+    const on = Boolean(splitPane);
+    if (on && !lastLessonSplit) announceSubview('lessonSplit');
+    lastLessonSplit = on;
+  });
 
   // Each lesson remembers its open tabs, side-by-side pane and pages.
   const tabsKey = (id: string) => `lo.lessonTabs.${id}`;
@@ -702,7 +729,7 @@
           </h1>
         {/if}
         <span class="v-hint">{lesson.date}</span>
-        <Guide id="lesson"/>
+        <Guide id={guideTourId}/>
         {#if lesson.status === 'live'}
           <span class="v-chip is-accent">上课中</span>
         {:else if lesson.status === 'pending'}
@@ -804,7 +831,7 @@
       {/if}
 
       {#if splitPane}
-        <div class="duo">
+        <div class="duo" data-tour="lesson-duo">
           <div class="duo-col">{@render body(activePane)}</div>
           <div class="duo-col">
             <div class="duo-head">
@@ -837,7 +864,7 @@
           onOpenInReader={onOpenArticle}
         />
       {:else if id === 'web'}
-        <section class="pane web-pane">
+        <section class="pane web-pane" data-tour="lesson-web">
           <StudyBrowserPanel
             taskId={browserTaskIdFor({ lessonId: lesson.id, spaceId: lesson.spaceId })}
             spaceId={lesson.spaceId}
@@ -850,11 +877,11 @@
           />
         </section>
       {:else if id === 'live'}
-        <section class="pane">
+        <section class="pane" data-tour="lesson-live">
           <p class="v-hint">
             边听边开着。跳步了就在右边追问，或者先记一笔「回头再看」，不打断听课。这里的标记和提问都归到这一讲。
           </p>
-          <form class="mark-form" onsubmit={(e) => { e.preventDefault(); void addMark(); }}>
+          <form class="mark-form" data-tour="lesson-mark-form" onsubmit={(e) => { e.preventDefault(); void addMark(); }}>
             <div class="mark-kinds" role="group" aria-label="标记类型">
               {#each MARK_KINDS as k (k.id)}
                 <button type="button" class="v-chip" aria-pressed={markKind === k.id} onclick={() => (markKind = k.id)}>{k.label}</button>
@@ -864,7 +891,7 @@
             <button type="submit" class="btn btn-sm btn-primary"><Icon name="pen" size={16} />记一笔</button>
           </form>
 
-          <h3 class="v-section-title">标记 <small>{openMarks.length} 处未解决</small></h3>
+          <h3 class="v-section-title" data-tour="lesson-live-list">标记 <small>{openMarks.length} 处未解决</small></h3>
           {#if marks.length === 0}
             <p class="v-hint">还没有标记。</p>
           {:else}
@@ -902,9 +929,10 @@
           {/if}
         </section>
       {:else if id === 'assets'}
-        <section class="pane">
+        <section class="pane" data-tour="lesson-assets">
           <div
             class="drop"
+            data-tour="lesson-assets-drop"
             class:is-over={dragging}
             role="button"
             tabindex="0"
@@ -931,7 +959,7 @@
           {#if assets.length === 0}
             <p class="v-hint">还没有素材。</p>
           {:else}
-            <ul class="v-list">
+            <ul class="v-list" data-tour="lesson-assets-list">
               {#each assets as a (a.id)}
                 <li class="asset-row">
                   <span class="v-chip">{KIND_LABEL[a.kind]}</span>
@@ -988,14 +1016,14 @@
             </ul>
           {/if}
 
-          <div class="v-actions">
+          <div class="v-actions" data-tour="lesson-assets-notes">
             <button type="button" class="btn btn-primary" onclick={() => (pane = 'notes')}>
               <Icon name="sparkles" size={15} />合流整理成笔记
             </button>
           </div>
         </section>
       {:else if id === 'board'}
-        <section class="pane">
+        <section class="pane" data-tour="lesson-board">
           {#if boards.length === 0}
             <div class="v-empty"><strong>还没有板书照片</strong>先在「课后素材」里拖入照片。</div>
           {:else}
@@ -1007,12 +1035,12 @@
               {/each}
             </div>
             {#if selectedBoard}
-              <div class="board-compare">
+              <div class="board-compare" data-tour="lesson-board-compare">
                 <figure class="board-original">
                   {#if boardUrl}<img src={boardUrl} alt="原始板书：{selectedBoard.name}" />{/if}
                   <figcaption class="v-hint">原图 · {selectedBoard.name}</figcaption>
                 </figure>
-                <div class="board-text">
+                <div class="board-text" data-tour="lesson-board-editor">
                   {#if !selectedBoard.recognizedMarkdown && !boardDirty && !boardText}
                     <p class="v-hint">还没识别。可以点「识别公式」，也可以直接照着原图手动录入（支持 Markdown 和 $LaTeX$）。</p>
                   {/if}
@@ -1029,7 +1057,7 @@
                   {:else}
                     <textarea class="v-input board-input" bind:value={boardText} oninput={() => (boardDirty = true)} aria-label="整理后的板书"></textarea>
                   {/if}
-                  <div class="v-actions">
+                  <div class="v-actions" data-tour="lesson-board-actions">
                     {#if selectedBoard.verified}
                       <span class="v-chip is-ok">已核对</span>
                       <button type="button" class="btn btn-sm" disabled={!boardDirty} onclick={() => saveBoard()}><Icon name="check" size={16} />保存修改</button>
@@ -1054,15 +1082,15 @@
           {/if}
         </section>
       {:else}
-        <section class="pane">
+        <section class="pane" data-tour="lesson-notes">
           {#if lesson.notesMarkdown && !editingNotes}
-            <div class="v-actions top-actions">
+            <div class="v-actions top-actions" data-tour="lesson-notes-actions">
               <button type="button" class="btn btn-sm" onclick={() => { notesText = lesson!.notesMarkdown ?? ''; editingNotes = true; }}>
                 <Icon name="pen" size={13} />编辑
               </button>
               <button type="button" class="btn btn-sm btn-ghost" onclick={organize} disabled={organizing}><Icon name="rotate" size={16} />重新合流一份草稿</button>
             </div>
-            <article class="notes"><SafeMarkdown source={lesson.notesMarkdown} /></article>
+            <article class="notes" data-tour="lesson-notes-body"><SafeMarkdown source={lesson.notesMarkdown} /></article>
             {#if draft && draft !== lesson.notesMarkdown}
               <details class="draft-details">
                 <summary>新的整理草稿（还没替换笔记）</summary>
@@ -1081,14 +1109,14 @@
               把这一讲的板书识别、转写、课件、课上提问和标记合流成一份草稿。{aiReady() ? '会调用强推理模型。' : '没配 AI 时按原样拼在一起，你再手动整理。'}
               草稿要你确认后才会成为笔记。
             </p>
-            <div class="v-actions">
+            <div class="v-actions" data-tour="lesson-notes-actions">
               <button type="button" class="btn btn-primary" onclick={organize} disabled={organizing}>
                 <Icon name="sparkles" size={15} />{organizing ? '正在合流…' : draft ? '重新合流' : '开始合流整理'}
               </button>
               {#if organizing}<button type="button" class="btn btn-sm" onclick={() => organizeAbort?.abort()}>停止</button>{/if}
             </div>
             {#if draft}
-              <div class="v-split draft-split">
+              <div class="v-split draft-split" data-tour="lesson-notes-body">
                 <textarea class="v-input draft-input" bind:value={draft} aria-label="整理草稿"></textarea>
                 <div class="preview"><SafeMarkdown source={draft} /></div>
               </div>
@@ -1104,7 +1132,7 @@
     {/snippet}
 
     {#if showCompanion}
-      <aside class="side">
+      <aside class="side" data-tour="lesson-companion">
         <CompanionPanel
           title="AI 伴学"
           spaceId={lesson.spaceId}

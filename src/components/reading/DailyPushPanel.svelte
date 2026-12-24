@@ -338,7 +338,7 @@
   aria-busy={refreshing}
   data-reading-section="daily"
 >
-  <header class="daily-head">
+  <header class="daily-head" data-tour="reading-daily-head">
     <div class="daily-title-wrap">
       <div class="daily-title-row">
         <h2 id="daily-push-heading">今日推送</h2>
@@ -351,7 +351,7 @@
       </p>
     </div>
 
-    <div class="daily-actions">
+    <div class="daily-actions" data-tour="reading-daily-actions">
       {#if settings}
         {#if pushEnabled}
           <button
@@ -604,6 +604,7 @@
         {#if savedCount > 0}<span>已保存 {savedCount} 篇</span>{/if}
         {#if daily?.lastPushDate}<span>上次更新 {daily.lastPushDate}</span>{/if}
       </div>
+      <div data-tour="reading-daily-list">
       <AnimatedList
         items={visibleItems}
         key={(item) => pushKey(item)}
@@ -623,6 +624,7 @@
           </div>
         {/snippet}
       </AnimatedList>
+      </div>
     {/if}
   {/if}
 

@@ -67,6 +67,7 @@
   role="region"
   aria-label={`${title} · 沉浸背诵`}
   tabindex="-1"
+  data-tour="vocab-immersive"
 >
   <header class="imm-bar">
     <button type="button" class="imm-exit" onclick={onExit}>
@@ -93,7 +94,7 @@
       {/if}
       <span class="imm-progress-text">{progressText}</span>
     </div>
-    <div class="imm-modes" role="group" aria-label="背诵方式">
+    <div class="imm-modes" role="group" aria-label="背诵方式" data-tour="vocab-immersive-modes">
       <button
         type="button"
         class="imm-mode-btn"

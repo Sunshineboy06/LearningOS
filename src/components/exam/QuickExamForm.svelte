@@ -186,7 +186,7 @@
   }
 </script>
 
-<form class="quick-exam" onsubmit={handleSubmit} novalidate>
+<form class="quick-exam" onsubmit={handleSubmit} novalidate data-tour="exam-form">
   <div class="qe-grid">
     <label class="qe-field">
       <span>考试名称</span>
@@ -274,6 +274,7 @@
     <!-- svelte-ignore a11y_role_supports_aria_props_implicit -->
     <fieldset
       class="qe-courses"
+      data-tour="exam-form-scope"
       aria-required={courseRequired ? 'true' : undefined}
       aria-describedby={courseError ? 'quick-exam-course-error' : undefined}
     >

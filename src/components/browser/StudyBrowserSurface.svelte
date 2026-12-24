@@ -277,7 +277,7 @@
 </script>
 
 <div class="sb-surface" class:is-window={surface === 'window'} data-browser-surface={surface}>
-  <div class="sb-toolbar" role="toolbar" aria-label="学习浏览器工具栏">
+  <div class="sb-toolbar" role="toolbar" aria-label="学习浏览器工具栏" data-tour="browser-toolbar">
     <button type="button" class="sb-icon-btn" aria-label="后退" title="后退" disabled={!desktop || !loaded} onclick={() => void runAction('back')}>
       ←
     </button>

@@ -10,6 +10,8 @@
     type StudySpace
   } from '../lib';
   import Icon, { type IconName } from './Icon.svelte';
+  import Guide from './Guide.svelte';
+  import { announceSubview } from './tour/tour-events';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from './theme';
 
   interface Props {
@@ -499,6 +501,7 @@
 
     void tick().then(() => {
       inputEl?.focus();
+      announceSubview('commandPalette');
     });
 
     const onWindowKeydown = (e: KeyboardEvent) => {
@@ -610,6 +613,7 @@
     <div
       bind:this={dialogEl}
       class="cmd-dialog"
+      data-tour="command-palette"
       role="dialog"
       aria-modal="true"
       aria-label="全局命令面板"
@@ -624,6 +628,7 @@
           bind:this={inputEl}
           type="text"
           class="cmd-input"
+          data-tour="command-palette-input"
           placeholder="搜索页面、课程、阅读材料或快捷操作…"
           bind:value={query}
           oninput={() => {
@@ -651,6 +656,7 @@
             <Icon name="close" size={14} />
           </button>
         {/if}
+        <Guide id="commandPalette" />
         <button type="button" class="cmd-esc-btn" onclick={onClose} title="关闭 (Esc)">
           Esc
         </button>
@@ -660,6 +666,7 @@
         bind:this={listEl}
         id="cmd-palette-listbox"
         class="cmd-list"
+        data-tour="command-palette-list"
         role="listbox"
         aria-label="命令搜索结果"
       >
@@ -722,7 +729,7 @@
         {/if}
       </div>
 
-      <div class="cmd-footer">
+      <div class="cmd-footer" data-tour="command-palette-footer">
         <span class="cmd-hints">
           <span><kbd>↑</kbd><kbd>↓</kbd> 移动</span>
           <span><kbd>Enter</kbd> 执行</span>

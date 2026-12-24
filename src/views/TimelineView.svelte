@@ -554,7 +554,7 @@
   {/if}
 
   <!-- Filters -->
-  <section class="tile-card filter-bar" aria-label="筛选学习足迹">
+  <section class="tile-card filter-bar" aria-label="筛选学习足迹" data-tour="timeline-filter">
     <div class="filter-row">
       <div class="filter-select-group">
         <label class="filter-label" for="timeline-space-filter">课程</label>
@@ -638,7 +638,7 @@
       </div>
     </div>
   {:else}
-    <div class="timeline-groups">
+    <div class="timeline-groups" data-tour="timeline-groups">
       {#each groupedEvents as group (group.dateKey)}
         <section class="day-group" aria-labelledby="day-{group.dateKey}">
           <div class="day-header">

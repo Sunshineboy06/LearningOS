@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
+  import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
   import {
     dueWords,
     listSavedWords,
@@ -88,6 +90,9 @@
 
   $effect(() => {
     void loadDue();
+  });
+  $effect(() => {
+    if (immersive) announceSubview('vocabImmersive');
   });
 
   let currentWord = $derived(wordQueue[0] ?? null);
@@ -246,9 +251,9 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<div class="page">
+<div class="page" data-tour="vocab-review">
   <header class="page-head">
-    <h2 class="page-title">今日复习</h2>
+    <h2 class="page-title">今日复习 <Guide id={immersive ? 'vocabImmersive' : 'vocabReview'} /></h2>
     {#if !loading && wordQueue.length > 0}
       <span class="due-counter">剩余 <b>{wordQueue.length}</b> 词</span>
     {/if}
@@ -279,7 +284,7 @@
     {#key `${currentWord.word}-${cardKey}`}
       <Tilt class="review-tilt" maxTilt={4} label="当前复习词卡">
       <BorderTrail class="review-trail" active={!revealed} radius="4px 16px 16px 16px" label="当前复习卡片">
-      <section class="review-card" aria-label="复习卡片">
+      <section class="review-card" aria-label="复习卡片" data-tour="vocab-review-card">
         <div class="card-top">
           <div class="word-title-row">
             <h2 class="hw">{currentWord.entry.word}</h2>
@@ -409,7 +414,7 @@
               <p class="alert alert-error" role="alert">{reviewError}</p>
             {/if}
 
-            <div class="rating-grid" role="group" aria-label="回忆程度评分">
+            <div class="rating-grid" role="group" aria-label="回忆程度评分" data-tour="vocab-review-ratings">
               {#each RATINGS as item}
                 <button
                   type="button"

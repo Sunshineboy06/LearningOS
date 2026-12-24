@@ -93,7 +93,7 @@
   </div>
 {/if}
 
-<form class="v-surface add" onsubmit={add}>
+<form class="v-surface add" onsubmit={add} data-tour="english-expressions">
   <div class="v-form-grid">
     <label class="v-field">表达<input bind:value={text} placeholder="e.g. play a pivotal role in" required /></label>
     <label class="v-field">意思（可不填）<input bind:value={meaning} placeholder="在……中起关键作用" /></label>
@@ -111,7 +111,7 @@
     批改作文时 AI 挑出的好表达、阅读时觉得地道的说法，都可以存到这里。
   </div>
 {:else}
-  <ul class="v-list">
+  <ul class="v-list" data-tour="english-expressions-list">
     {#each visible as e (e.id)}
       {@const s = skills[e.id]}
       <li class="expr">

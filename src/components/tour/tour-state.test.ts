@@ -9,6 +9,7 @@ import {
   resetTourProgress,
   shouldAutoHomeTour
 } from './tour-state';
+import { SUBVIEW_ENTER_EVENT, announceSubview } from './tour-events';
 
 afterEach(() => {
   localStorage.clear();
@@ -40,6 +41,20 @@ describe('tour progress', () => {
     resetTourProgress();
     expect(shouldAutoHomeTour('319.0.7')).toBe(true);
     expect(isTourSeen('reading')).toBe(false);
+  });
+});
+
+describe('nested screen announcements', () => {
+  it('dispatches the entered nested tour id so the app can queue it', () => {
+    const received: string[] = [];
+    const listener = (event: Event) => {
+      received.push((event as CustomEvent<{ id: string }>).detail.id);
+    };
+    window.addEventListener(SUBVIEW_ENTER_EVENT, listener);
+    announceSubview('examPlan');
+    announceSubview('settingsAi');
+    window.removeEventListener(SUBVIEW_ENTER_EVENT, listener);
+    expect(received).toEqual(['examPlan', 'settingsAi']);
   });
 });
 

@@ -678,7 +678,7 @@
 {/snippet}
 
 <section class="shelf-panel" aria-label="阅读空间书架" data-reading-section="shelf">
-  <div class="shelf-toolbar">
+  <div class="shelf-toolbar" data-tour="reading-shelf-toolbar">
     <div class="shelf-title-wrap">
       <h2>我的书架</h2>
       <p class="shelf-sub">
@@ -817,7 +817,7 @@
       {@const targetPage = continueArticle.lastPage}
       {@const copy = CONTINUE_COPY[continueMode]}
       {@const pct = Math.round(continueProgress * 100)}
-      <section class="continue-card tile-card" aria-labelledby="reading-continue-heading">
+      <section class="continue-card tile-card" aria-labelledby="reading-continue-heading" data-tour="reading-shelf-continue">
         <div class="continue-copy">
           <h3 id="reading-continue-heading">{copy.heading}</h3>
           <p class="continue-title">{continueArticle.title}</p>
@@ -917,7 +917,7 @@
         </div>
       {/if}
     {:else}
-      <div class="shelf shelf-root">
+      <div class="shelf shelf-root" data-tour="reading-shelf-list">
         {#each rootFolders as folder (folder.id)}
           <button
             type="button"

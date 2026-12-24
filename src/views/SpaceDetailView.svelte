@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { nearest } from '../components/spaces/examDates';
+  import type { Feature } from '../components/tour/tours';
   import { listExamPlansForSpace, onExamPlansChanged, type ExamPlan } from '../lib';
   import {
     aiConfigured,
@@ -29,6 +30,8 @@
   } from '../lib';
   import { readCourseReturn, rememberCourseReturn } from '../components/navigation';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
   import KnowledgeTab from '../components/spaces/KnowledgeTab.svelte';
   import PlannerTab from '../components/spaces/PlannerTab.svelte';
   import SpaceMaterialsTab from '../components/spaces/SpaceMaterialsTab.svelte';
@@ -141,6 +144,19 @@
   let lastRouteEffectKey = '';
   let lastEffectSpaceId = '';
   let activeTab = $derived<DetailTab>(selectedTab);
+  let spaceSubviewTour: Feature = $derived(
+    plannerOpen
+      ? 'spacePlanner'
+      : activeTab === 'lessons'
+        ? 'spaceLessons'
+        : activeTab === 'materials'
+          ? 'spaceMaterials'
+          : 'spaceKnowledge'
+  );
+  $effect(() => {
+    if (!space || chatRouteActive) return;
+    announceSubview(spaceSubviewTour);
+  });
   let plans = $state<ExamPlan[]>([]);
   let selectedId = $state('');
   let selected = $derived(plans.find(p => p.id === selectedId) ?? nearest(plans));
@@ -410,6 +426,7 @@
         </div>
 
         <div class="header-right-actions">
+          <Guide id={spaceSubviewTour} />
           <button
             type="button"
             class="btn btn-sm"

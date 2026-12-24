@@ -6,6 +6,9 @@
   import ReadingShelf from '../components/reading/ReadingShelf.svelte';
   import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
   import type { BookshelfClient } from '../components/reading/bookshelfClient';
   import { openBookBrowser, openReadingBrowser } from '../lib';
 
@@ -194,6 +197,21 @@
   }
 
   let browserDialogOpen = $state(false);
+  let activeSubviewTour: Feature = $derived(
+    tab === 'shelf'
+      ? 'readingShelf'
+      : tab === 'daily'
+        ? 'readingDaily'
+        : tab === 'discover'
+          ? 'readingDiscover'
+          : 'readingImport'
+  );
+  $effect(() => {
+    announceSubview(activeSubviewTour);
+  });
+  $effect(() => {
+    if (browserDialogOpen) announceSubview('readingBrowserDialog');
+  });
   let browserUrl = $state('');
   let browserError = $state('');
   let browserBusy = $state(false);
@@ -279,6 +297,7 @@
       </p>
     </div>
     <div class="rh-head-actions">
+      <Guide id={browserDialogOpen ? 'readingBrowserDialog' : activeSubviewTour} />
       <button type="button" class="btn btn-sm rh-browser-btn" data-tour="reading-browser" onclick={openBrowserDialog}>
         <Icon name="compass" size={14} />学习浏览器
       </button>
@@ -358,6 +377,7 @@
       id="rh-panel-discover"
       aria-labelledby="rh-tab-discover"
       data-panel="discover"
+      data-tour="reading-discover"
     >
       <DiscoverPane />
     </div>
@@ -394,6 +414,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="rh-browser-title"
+        data-tour="reading-browser-dialog"
       >
         <form class="rh-browser-form" onsubmit={submitBrowser}>
           <div class="rh-browser-head">
@@ -408,7 +429,7 @@
         <p class="rh-browser-desc">
           粘贴网页或视频链接，在应用内置学习浏览器窗口中打开；登录状态会保留在本机。
         </p>
-        <label class="rh-browser-field">
+        <label class="rh-browser-field" data-tour="reading-browser-url">
           <span>网址</span>
           <input
             bind:this={browserInput}
@@ -423,7 +444,7 @@
         {#if browserError}
           <p class="rh-browser-error" role="alert">{browserError}</p>
         {/if}
-        <div class="rh-browser-quick" aria-label="常用站点">
+        <div class="rh-browser-quick" aria-label="常用站点" data-tour="reading-browser-quick">
           <button
             type="button"
             class="btn btn-sm"

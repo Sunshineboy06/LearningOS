@@ -664,7 +664,7 @@
   }
 </script>
 
-<section class="draft-workbench" aria-label={mode === 'writing' ? '写作草稿工作台' : '翻译草稿工作台'}>
+<section class="draft-workbench" aria-label={mode === 'writing' ? '写作草稿工作台' : '翻译草稿工作台'} data-tour={mode === 'writing' ? 'english-writing' : 'english-translate'}>
   <header class="workbench-head">
     <div class="workbench-title">
       <h3>{mode === 'writing' ? '写作草稿' : '翻译草稿'}</h3>
@@ -762,6 +762,7 @@
       id={`coach-draft-${mode}`}
       bind:this={textareaEl}
       class="draft-textarea"
+      data-tour="english-draft-textarea"
       aria-label="练习草稿"
       value={content}
       placeholder={mode === 'writing'
@@ -778,7 +779,7 @@
       <span class="v-hint">
         选中一段话再在左侧提问，Coach 会针对原句讨论；切换任务前会自动保存草稿。也可以上传手写照片，识别文字后填入草稿或直接判分。
       </span>
-      <div class="grade-actions">
+      <div class="grade-actions" data-tour="english-draft-grade-actions">
         <ImageTextImport
           label="传图填草稿"
           hint={mode === 'writing' ? '学生手写的英语作文' : '学生手写的英语译文'}
@@ -886,7 +887,7 @@
         </details>
       {/if}
       {#if attempt.expressions && attempt.expressions.length > 0}
-        <div class="grade-expressions">
+        <div class="grade-expressions" data-tour="english-writing-expressions">
           <span class="v-hint">值得保留或积累的表达</span>
           <div class="expression-chips">
             {#each attempt.expressions as expression, index (index)}

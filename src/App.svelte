@@ -33,8 +33,10 @@
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
   let whatsNewModule = $state<Promise<typeof import('./components/UpdateNotes.svelte')>>();
   let tourModule = $state<Promise<typeof import('./components/HowTo.svelte')>>();
-  let autoTour = $state<{ id: TourId; source: 'home' | 'page' | 'manual'; auto: boolean } | null>(null);
+  let autoTour = $state<{ id: TourId; source: 'home' | 'page' | 'manual' | 'subview'; auto: boolean } | null>(null);
   let bootGuideSettled = $state(false);
+  let pendingSubviews: Array<{ id: TourId; hash: string }> = [];
+  let subviewTimer: ReturnType<typeof setTimeout> | undefined;
   import { APP_VERSION, WHATS_NEW_KEY } from './components/settings/releaseNotes';
   import {
     autoPageTourForRoute,
@@ -43,7 +45,12 @@
     markTourSeen,
     shouldAutoHomeTour
   } from './components/tour/tour-state';
-  import { TOUR_OPEN_EVENT, type TourOpenDetail } from './components/tour/tour-events';
+  import {
+    SUBVIEW_ENTER_EVENT,
+    TOUR_OPEN_EVENT,
+    type SubviewEnterDetail,
+    type TourOpenDetail
+  } from './components/tour/tour-events';
   import type { Feature as TourId } from './components/tour/tours';
   function markWhatsNewSeen() {
     try {
@@ -56,16 +63,53 @@
     if (!tourModule) tourModule = import('./components/HowTo.svelte');
     return tourModule;
   }
-  function openTour(id: TourId, source: 'home' | 'page' | 'manual', auto = true) {
+  function openTour(id: TourId, source: 'home' | 'page' | 'manual' | 'subview', auto = true) {
     if (autoTour) return;
     void ensureTourModule();
     autoTour = { id, source, auto };
+  }
+  function currentHashKey() {
+    return typeof window !== 'undefined' ? window.location.hash || '#/' : '#/';
+  }
+  function schedulePendingSubviews(delay = 1200) {
+    if (typeof window === 'undefined') return;
+    clearTimeout(subviewTimer);
+    subviewTimer = setTimeout(runPendingSubviews, delay);
+  }
+  function runPendingSubviews() {
+    subviewTimer = undefined;
+    if (!bootGuideSettled || onboardingModule || whatsNewModule) {
+      schedulePendingSubviews(1200);
+      return;
+    }
+    if (autoTour) return;
+    const hash = currentHashKey();
+    pendingSubviews = pendingSubviews.filter((item) => item.hash === hash && !isTourSeen(item.id));
+    if (pendingSubviews.length === 0) return;
+    const activeRoute = untrack(() => route);
+    if (activeRoute.name !== 'today') {
+      const pageId = autoPageTourForRoute(activeRoute);
+      if (pageId && !isTourSeen(pageId)) {
+        schedulePendingSubviews(900);
+        return;
+      }
+    }
+    const next = pendingSubviews.shift();
+    if (!next) return;
+    openTour(next.id, 'subview', true);
+  }
+  function queueSubviewTour(id: TourId) {
+    const hash = currentHashKey();
+    if (isTourSeen(id) || pendingSubviews.some((item) => item.id === id && item.hash === hash)) return;
+    pendingSubviews.push({ id, hash });
+    if (!autoTour) schedulePendingSubviews(1200);
   }
   function finishTour() {
     if (!autoTour) return;
     if (autoTour.source === 'home') markHomeTourSeen(APP_VERSION);
     else markTourSeen(autoTour.id);
     autoTour = null;
+    if (pendingSubviews.length > 0) schedulePendingSubviews(420);
   }
   function startHomeTourWhenReady(alive = true) {
     if (!alive || autoTour || onboardingModule || whatsNewModule) return;
@@ -85,6 +129,7 @@
     markWhatsNewSeen();
     whatsNewModule = undefined;
     startHomeTourWhenReady();
+    if (pendingSubviews.length > 0) schedulePendingSubviews(500);
   }
   $effect(() => {
     if (paletteOpen && !paletteModule) paletteModule = import('./components/CommandPalette.svelte');
@@ -1439,6 +1484,7 @@
         replaceCurrentHash(target);
         hash = target;
       }
+      pendingSubviews = pendingSubviews.filter((item) => item.hash === hash);
       void applyRoute(parseAppHash(hash));
     };
 
@@ -1496,9 +1542,16 @@
       autoTour = { id: detail.id as TourId, source: 'manual', auto: Boolean(detail.auto) };
     };
 
+    const onSubviewEnter = (event: Event) => {
+      const detail = (event as CustomEvent<SubviewEnterDetail>).detail;
+      if (!detail?.id) return;
+      queueSubviewTour(detail.id as TourId);
+    };
+
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('keydown', onGlobalKeydown);
     window.addEventListener(TOUR_OPEN_EVENT, onTourOpen);
+    window.addEventListener(SUBVIEW_ENTER_EVENT, onSubviewEnter);
     window.addEventListener('compositionstart', onCompositionStart, true);
     window.addEventListener('compositionend', onCompositionEnd, true);
     window.addEventListener('keydown', onImeKeyDownCapture, true);
@@ -1533,6 +1586,8 @@
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', onGlobalKeydown);
       window.removeEventListener(TOUR_OPEN_EVENT, onTourOpen);
+      window.removeEventListener(SUBVIEW_ENTER_EVENT, onSubviewEnter);
+      clearTimeout(subviewTimer);
       window.removeEventListener('compositionstart', onCompositionStart, true);
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onImeKeyDownCapture, true);
@@ -1980,7 +2035,7 @@
     <!-- C1/C2: first-run guide, only for someone with no courses, own materials or AI yet. -->
     {#await onboardingModule then module}
       {@const Onboarding = module.default}
-      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; }} />
+      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; if (pendingSubviews.length > 0) schedulePendingSubviews(600); }} />
     {/await}
   {/if}
 

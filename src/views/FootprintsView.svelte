@@ -1,5 +1,8 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
   import InquiryPane from '../components/footprints/InquiryPane.svelte';
   import InsightsPane from '../components/footprints/InsightsPane.svelte';
   import MemoriesPane from '../components/footprints/MemoriesPane.svelte';
@@ -35,12 +38,29 @@
       sub: '我已经沉淀下来的东西。'
     },
   } as const;
+
+  let subviewGuideId: Feature = $derived.by(() => {
+    if (noteId) return 'noteEditor';
+    if (tab === 'questions') return 'inquiry';
+    if (tab === 'notes') return 'footprintsNotes';
+    if (tab === 'memory') return 'footprintsMemory';
+    if (tab === 'timeline') return 'footprintsTimeline';
+    if (tab === 'stats') return 'footprintsStats';
+    return 'footprintsInsights';
+  });
+  let lastSubviewGuideId = '';
+  $effect(() => {
+    const id = subviewGuideId;
+    if (id === lastSubviewGuideId) return;
+    lastSubviewGuideId = id;
+    announceSubview(id);
+  });
 </script>
 
 <div class="v-page is-narrow footprints" data-tour="footprints-page">
   {#if !noteId}
     <header class="v-head" data-tour="footprints-head">
-      <h1 class="v-title">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].title}</h1>
+      <h1 class="v-title">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].title} <Guide id={subviewGuideId}/></h1>
       <p class="v-sub">{COPY[tab === 'questions' || tab === 'notes' ? tab : 'insights'].sub}</p>
     </header>
   {/if}

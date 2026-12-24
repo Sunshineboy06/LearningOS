@@ -24,6 +24,7 @@
   } from '../../lib';
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
+  import Guide from '../Guide.svelte';
   import BorderTrail from '../motion/BorderTrail.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import VoiceInputButton from '../VoiceInputButton.svelte';
@@ -207,8 +208,8 @@
         <button type="button" class="btn btn-sm btn-ghost" onclick={() => (editing = false)}>取消</button>
       </div>
     {:else}
-      <header class="note-head">
-        <h2>{current.title}</h2>
+      <header class="note-head" data-tour="note-editor-head">
+        <h2>{current.title} <Guide id="noteEditor"/></h2>
         <div class="v-row-meta">
           <span class="v-chip">{LAYER_LABEL[current.layer]}</span>
           {#if current.spaceId && spaceName[current.spaceId]}<span>{spaceName[current.spaceId]}</span>{/if}
@@ -229,7 +230,7 @@
       </header>
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
       {#if notice}<p class="v-hint" role="status">{notice}</p>{/if}
-      <article class="note-body">
+      <article class="note-body" data-tour="note-editor-body">
         {#if current.markdown.trim()}<SafeMarkdown source={current.markdown} diagrams={true} />{:else}<p class="v-hint">还是空的，点「编辑」开始写。</p>{/if}
       </article>
 
@@ -276,7 +277,7 @@
     只收沉淀下来的东西：原始对话自动留存；「小结」由你按需生成；正式的「知识」要经你确认，AI 只能在后面追加，不会改你写的内容。
     全部是开放的 Markdown + LaTeX，可以导出到 Obsidian。
   </p>
-  <div class="toolbar">
+  <div class="toolbar" data-tour="notes-toolbar">
     <input class="v-input search" type="search" bind:value={query} placeholder="搜笔记" aria-label="搜索笔记" />
     <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">
       <option value="">全部课程</option>
@@ -300,7 +301,7 @@
   {#if notice}<p class="v-hint" role="status">{notice}</p>{/if}
 
   {#if proposals.length > 0}
-    <section class="v-section proposals">
+    <section class="v-section proposals" data-tour="notes-proposals">
       <h2 class="v-section-title">待你确认的补充 <small>确认后追加到笔记末尾，不覆盖原文</small></h2>
       <ul class="v-list">
         {#each proposals as p (p.id)}

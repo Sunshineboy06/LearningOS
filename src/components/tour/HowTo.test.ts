@@ -37,6 +37,28 @@ describe('tour definitions', () => {
       expect(TOURS[id as Feature].steps.length).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it('keeps nested screen tours defined and playable', () => {
+    const nestedIds: Feature[] = [
+      'readingShelf', 'readingDaily', 'readingDiscover', 'readingImport', 'readingBrowserDialog',
+      'readerToc', 'readerBrowserPane', 'readerToolsPanel', 'readerSelection', 'readerWordCard', 'readerSentenceCard',
+      'commandPalette',
+      'lessonLive', 'lessonAssets', 'lessonBoard', 'lessonNotes', 'lessonWeb', 'lessonSplit', 'lessonCompanion',
+      'spaceLessons', 'spaceMaterials', 'spaceKnowledge', 'spaceExams', 'spacePlanner',
+      'vocabReview', 'vocabLearn', 'vocabImmersive', 'vocabBooks',
+      'englishWorkspace', 'englishHistory', 'englishMaterial', 'englishPreferences',
+      'examPlan', 'examOutlineStage', 'examPracticeStage', 'examFinalStage', 'examSheet', 'examForm',
+      'footprintsNotes', 'noteEditor', 'footprintsInsights', 'footprintsMemory', 'footprintsTimeline', 'footprintsStats',
+      'settingsAppearance', 'settingsReading', 'settingsBookmarklet', 'settingsAi', 'settingsBackup', 'settingsTrash', 'settingsAbout'
+    ];
+    for (const id of nestedIds) {
+      expect(TOURS[id], id).toBeTruthy();
+      expect(TOURS[id].steps.length, id).toBeGreaterThanOrEqual(2);
+    }
+    for (const [id, tour] of Object.entries(TOURS)) {
+      expect(tour.steps.length, id).toBeGreaterThanOrEqual(2);
+    }
+  });
 });
 
 describe('HowTo animated tour', () => {

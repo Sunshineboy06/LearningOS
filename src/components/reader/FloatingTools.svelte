@@ -75,6 +75,7 @@
       class="floating-tools-panel"
       role="dialog"
       aria-label={label}
+      data-tour="reader-tools-panel"
     >
       <div class="panel-head">
         <span class="panel-title">{label}</span>

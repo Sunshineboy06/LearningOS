@@ -20,7 +20,7 @@
   }: Props = $props();
 </script>
 
-<section class="study-launcher" aria-label="进入沉浸背诵">
+<section class="study-launcher" aria-label="进入沉浸背诵" data-tour="vocab-launcher">
   <div class="launcher-head">
     <span class="launcher-kicker">沉浸背诵</span>
     <h3 class="launcher-title">{title}</h3>

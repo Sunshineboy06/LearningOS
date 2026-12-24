@@ -2,6 +2,8 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
   import VocabListStudy from '../components/VocabListStudy.svelte';
   import VocabImmersive from '../components/VocabImmersive.svelte';
   import VocabStudyLauncher from '../components/VocabStudyLauncher.svelte';
@@ -100,6 +102,18 @@
 
   let view = $state<ViewMode>('card');
   let immersive = $state(false);
+  let vocabSubviewTour: Feature = $derived(
+    immersive
+      ? 'vocabImmersive'
+      : tab === 'review'
+        ? 'vocabReview'
+        : tab === 'learn'
+          ? 'vocabLearn'
+          : 'vocabBooks'
+  );
+  $effect(() => {
+    announceSubview(vocabSubviewTour);
+  });
   let revealed = $state(false);
   let ratingBusy = $state(false);
   let studyError = $state('');
@@ -577,8 +591,8 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<div class="page vocab">
-  <header class="page-head" data-tour="vocab-head"><h1 class="page-title">背单词 <Guide id="vocab"/></h1></header>
+<div class="page vocab" data-tour={tab === 'books' ? 'vocab-books-page' : tab === 'learn' ? 'vocab-learn' : 'vocab-review'}>
+  <header class="page-head" data-tour="vocab-head"><h1 class="page-title">背单词 <Guide id={vocabSubviewTour}/></h1></header>
   <div class="v-tabs" role="tablist" aria-label="背单词" data-tour="vocab-tabs">
     <button
       type="button"
@@ -746,6 +760,7 @@
         </p>
         <form
           class="daily-form"
+          data-tour="vocab-daily"
           onsubmit={(event) => {
             event.preventDefault();
             void saveDailyNew();
@@ -1041,7 +1056,7 @@
       {/if}
     </section>
 
-    <section class="books-section" id="vocab-book-catalog" aria-labelledby="catalog-title">
+    <section class="books-section" id="vocab-book-catalog" aria-labelledby="catalog-title" data-tour="vocab-catalog">
       <div class="section-head">
         <h2 id="catalog-title" class="section-title">添加词书 <small>{catalog.length} 本词书</small></h2>
       </div>

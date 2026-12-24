@@ -378,7 +378,7 @@
 </script>
 
 <div class="page" class:is-embedded={embedded}>
-  <header class="page-head">
+  <header class="page-head" data-tour="stats-kpi">
     {#if !embedded}
       <div class="head-main">
         <h1 class="page-title">分析统计</h1>
@@ -424,7 +424,7 @@
   {:else if overview}
     {#if part === 'all'}
     <!-- Top KPI cards -->
-    <section class="kpi-grid" aria-label="核心学情指标">
+    <section class="kpi-grid" aria-label="核心学情指标" data-tour="stats-kpi">
       <article class="kpi-card">
         <span class="kpi-label">活跃课程</span>
         <strong class="kpi-value"><CountUp value={overview.bySpace.length} label={`活跃课程 ${overview.bySpace.length}`} /></strong>
@@ -492,7 +492,7 @@
     {#if showGrowth}
     <!-- Dual-axis SVG trend chart -->
     <InView label="每日学习与正确率趋势">
-    <section class="tile-card section-card" aria-labelledby="trend-heading">
+    <section class="tile-card section-card" aria-labelledby="trend-heading" data-tour="stats-trend">
       <div class="card-head">
         <div>
           <h2 id="trend-heading" class="card-title">每日学习与正确率趋势</h2>
@@ -900,7 +900,7 @@
     {#if showGrowth}
     <!-- One-click Weekly Report generator -->
     <InView label="一键生成学习周报">
-    <section class="tile-card section-card report-card" aria-labelledby="report-heading">
+    <section class="tile-card section-card report-card" aria-labelledby="report-heading" data-tour="stats-report">
       <div class="card-head">
         <div>
           <h2 id="report-heading" class="card-title">一键生成学习周报</h2>

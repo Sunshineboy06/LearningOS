@@ -40,6 +40,7 @@
   import QuickExamForm from '../exam/QuickExamForm.svelte';
   import AdaptiveDiagnostic from './AdaptiveDiagnostic.svelte';
   import { nearest } from './examDates';
+  import { announceSubview } from '../tour/tour-events';
 
   interface Props {
     pane?: string;
@@ -114,6 +115,7 @@
 
   function selectPane(next: 'exams' | 'wrongs') {
     bankPane = next === 'wrongs' ? 'wrongs' : 'questions';
+    announceSubview('spaceExams');
     targetMessage = '';
     highlightedWrongId = '';
     highlightedQuestionId = '';
@@ -636,7 +638,7 @@
   });
 </script>
 
-<div class="exams-tab">
+<div class="exams-tab" data-tour="space-exams">
   <div class="bank-intro">
     <h2 class="section-title">题库与错题</h2>
     <p class="section-desc">题库刷题、错题本和 AI 出题；模考和诊断统一在备考里做。</p>
@@ -828,7 +830,7 @@
     {/if}
     <!-- ============ 题库与错题 ============ -->
     <div class="pane-switch-row">
-      <div class="pane-switch" role="tablist" aria-label="题库与错题本切换">
+      <div class="pane-switch" role="tablist" aria-label="题库与错题本切换" data-tour="space-exams-panes">
         <button
           type="button"
           role="tab"
@@ -865,7 +867,7 @@
 
     {#if bankPane === 'questions'}
       <!-- AI 一键出题横幅 -->
-      <section class="ai-gen-card tile-card" aria-label="基于课程材料一键出题">
+      <section class="ai-gen-card tile-card" aria-label="基于课程材料一键出题" data-tour="space-exams-gen">
         <div class="ai-gen-head">
           <div>
             <h3 class="card-subtitle">智能出题（{hasAi ? 'AI 引擎已就绪' : '离线本地降级模式'}）</h3>
@@ -1104,7 +1106,7 @@
           <p class="empty-sub">点击上方「一键出题」或「手动录题」建立你的专属题库。</p>
         </div>
       {:else}
-        <ul class="question-list">
+        <ul class="question-list" data-tour="space-exams-list">
           {#each filteredQuestions as q (q.id)}
             {@const result = practiceResults[q.id]}
             {@const draft = practiceDrafts[q.id] ?? ''}
@@ -1311,7 +1313,7 @@
           <p class="empty-sub">在题库练习、模拟考试或自适应诊断中答错的题目会自动汇总到这里。</p>
         </div>
       {:else}
-        <ul class="question-list">
+        <ul class="question-list" data-tour="space-exams-list">
           {#each filteredWrongs as w (w.id)}
             {@const snap = w.questionSnapshot ?? questionMap.get(w.questionId)}
             {@const retryDraft = practiceDrafts[w.questionId] ?? ''}

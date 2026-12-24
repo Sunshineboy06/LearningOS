@@ -366,9 +366,9 @@
   }
 </script>
 
-<div class="planner-tab">
+<div class="planner-tab" data-tour="space-planner">
   <!-- 顶栏：考试倒计时与一键生成计划 -->
-  <section class="planner-hero tile-card" aria-label="学习规划控制台">
+  <section class="planner-hero tile-card" aria-label="学习规划控制台" data-tour="space-planner-hero">
     <div class="hero-main">
       <div class="hero-info">
         <div class="hero-title-row">
@@ -583,7 +583,7 @@
     <div class="empty-box tile-card">正在加载周历与学习任务…</div>
   {:else if calendar}
     <div class="calendar-scroll">
-      <div class="calendar-grid" role="region" aria-label="7 天周历排期">
+      <div class="calendar-grid" role="region" aria-label="7 天周历排期" data-tour="space-planner-week">
         {#each calendar.dates as dateStr (dateStr)}
           {@const dayTasks = calendar.days[dateStr] ?? []}
           {@const hdr = formatDayHeader(dateStr)}
@@ -733,9 +733,9 @@
       </div>
 
       {#if calendar.unscheduled.length === 0}
-        <div class="pool-empty">暂无未排期任务。点击上方「生成计划」或「手动新建任务」开始规划。</div>
+        <div class="pool-empty" data-tour="space-planner-pool">暂无未排期任务。点击上方「生成计划」或「手动新建任务」开始规划。</div>
       {:else}
-        <div class="pool-grid">
+        <div class="pool-grid" data-tour="space-planner-pool">
           {#each calendar.unscheduled as task (task.id)}
             {@const busy = busyIds.has(task.id)}
             <article

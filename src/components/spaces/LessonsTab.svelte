@@ -95,8 +95,8 @@
   }
 </script>
 
-<div class="lessons">
-  <div class="lead">
+<div class="lessons" data-tour="space-lessons">
+  <div class="lead" data-tour="space-lessons-lead">
     <div>
       <h2 class="lead-title">{spaceName}的课堂</h2>
       <p class="v-hint">
@@ -124,7 +124,7 @@
       上课时点「开始今天这一讲」，或者下课后用「补录一节课」把板书照片拖进来。哪怕一学期只认真听了三五次，考前也能把这些串起来。
     </div>
   {:else}
-    <ul class="v-list">
+    <ul class="v-list" data-tour="space-lessons-list">
       {#each lessons as lesson (lesson.id)}
         <li>
           <button type="button" class="v-row" onclick={() => onOpenLesson(lesson.id)}>

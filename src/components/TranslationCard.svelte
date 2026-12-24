@@ -254,6 +254,7 @@
 <div
   bind:this={cardEl}
   class="translation-card card"
+  data-tour="reader-translation-card"
   class:is-mobile={isMobile}
   class:is-desktop={!isMobile}
   class:is-morph={morphing}

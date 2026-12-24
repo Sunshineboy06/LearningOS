@@ -222,7 +222,7 @@
     </button>
   </header>
 
-  <form class="import-wrap tile-card" onsubmit={handleImportSubmit} aria-label="导入阅读资料">
+  <form class="import-wrap tile-card" onsubmit={handleImportSubmit} aria-label="导入阅读资料" data-tour="reading-import-paste">
     {#if !showAdvancedImport}
       <div class="import">
         <label class="sr-only" for="reading-quick-import">粘贴正文</label>
@@ -274,7 +274,7 @@
       </div>
     {/if}
 
-    <div class="import-sub">
+    <div class="import-sub" data-tour="reading-import-links">
       <input
         bind:this={fileInputEl}
         id="reading-import-file"
@@ -311,7 +311,7 @@
         </button>
       {/if}
 
-      <details>
+      <details data-tour="reading-import-web">
         <summary>网页导入</summary>
         <div class="web-import">
           {#if desktop}

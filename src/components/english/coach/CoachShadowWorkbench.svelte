@@ -791,7 +791,7 @@
   }
 </script>
 
-<section class="shadow-workbench" aria-label="跟读与录音回放">
+<section class="shadow-workbench" aria-label="跟读与录音回放" data-tour="english-speaking">
   <header class="shadow-head">
     <div>
       <h3>跟读这段</h3>
@@ -909,7 +909,7 @@
     </section>
   {/if}
 
-  <section class="record-box" aria-label="录音与发音评分">
+  <section class="record-box" aria-label="录音与发音评分" data-tour="english-record">
     <div class="record-head">
       <div>
         <h4>录音与发音评分</h4>

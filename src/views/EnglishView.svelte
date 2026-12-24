@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
   import ImageTextImport from '../components/ImageTextImport.svelte';
   import CoachComposer from '../components/english/coach/CoachComposer.svelte';
   import CoachDraftWorkbench from '../components/english/coach/CoachDraftWorkbench.svelte';
@@ -275,6 +278,38 @@
   let workMode = $derived<EnglishCoachMode>(
     detail ? (detail.activeTask?.mode ?? detail.session.mode) : 'translation'
   );
+  let englishModeTour: Feature = $derived(
+    workMode === 'translation'
+      ? 'translate'
+      : workMode === 'writing'
+        ? 'writing'
+        : workMode === 'listening'
+          ? 'listening'
+          : workMode === 'speaking'
+            ? 'speaking'
+            : 'expressions'
+  );
+  let workspaceTourEntered = $state(false);
+  $effect(() => {
+    if (view !== 'workspace' || !detail) {
+      workspaceTourEntered = false;
+      return;
+    }
+    if (!workspaceTourEntered) {
+      workspaceTourEntered = true;
+      announceSubview('englishWorkspace');
+    }
+    announceSubview(englishModeTour);
+  });
+  $effect(() => {
+    if (historyOpen) announceSubview('englishHistory');
+  });
+  $effect(() => {
+    if (materialOpen) announceSubview('englishMaterial');
+  });
+  $effect(() => {
+    if (prefsOpen) announceSubview('englishPreferences');
+  });
   let pausedTasks = $derived(
     detail ? detail.tasks.filter((task) => task.status === 'paused' && task.id !== detail?.activeTask?.id) : []
   );
@@ -1795,6 +1830,7 @@
               </div>
             </div>
             <div class="coach-nav-buttons" data-tour="english-nav">
+              <Guide id="englishWorkspace" />
               <button type="button" class="btn btn-sm" onclick={() => void goHome()}>← 主页</button>
               <button
                 type="button"
@@ -2034,6 +2070,7 @@
               {/if}
             </div>
             <div class="work-head-side">
+              <Guide id={englishModeTour} />
               {#if returnTarget && returnTarget.sessionId === detail.session.id}
                 <button type="button" class="btn btn-sm" onclick={() => void returnFromHandoff()}>
                   {returnTarget.label}
@@ -2120,7 +2157,7 @@
 
 {#if historyOpen}
   <CoachModal title="练习历史" onClose={closeHistory} busy={historyBusyId !== null} wide>
-    <div class="history-filters" role="group" aria-label="按类型筛选历史">
+    <div class="history-filters" role="group" aria-label="按类型筛选历史" data-tour="english-history-filters">
       <button
         type="button"
         class="filter-chip"
@@ -2153,7 +2190,7 @@
         切换到其他类型看看。
       </p>
     {:else}
-      <ul class="history-list">
+      <ul class="history-list" data-tour="english-history-list">
         {#each filteredHistory as session (session.id)}
           <li class="history-item" class:is-current={detail?.session.id === session.id}>
             <div class="history-main">
@@ -2193,7 +2230,7 @@
     busy={pickerBusyId !== null || pasteBusy || pasteOcrBusy || generateBusy}
     wide
   >
-    <div class="material-tabs" role="tablist" aria-label="素材来源">
+    <div class="material-tabs" role="tablist" aria-label="素材来源" data-tour="english-material-tabs">
       <button
         type="button"
         role="tab"
@@ -2275,7 +2312,7 @@
           </button>
         </div>
       {:else}
-        <ul class="picker-list">
+        <ul class="picker-list" data-tour="english-material-body">
           {#each pickerArticles as article (article.id)}
             <li>
               <button
@@ -2319,6 +2356,7 @@
     {:else if materialTab === 'paste'}
       <form
         class="paste-form"
+        data-tour="english-material-body"
         onsubmit={(event) => {
           event.preventDefault();
           void submitPaste();
@@ -2375,6 +2413,7 @@
     {:else}
       <form
         class="generate-form"
+        data-tour="english-material-body"
         onsubmit={(event) => {
           event.preventDefault();
           void submitGenerate();
@@ -2464,6 +2503,7 @@
   <CoachModal title="Coach 偏好" onClose={() => !prefsBusy && (prefsOpen = false)} busy={prefsBusy}>
     <form
       class="prefs-form"
+      data-tour="english-prefs-form"
       onsubmit={(event) => {
         event.preventDefault();
         void savePreferences();

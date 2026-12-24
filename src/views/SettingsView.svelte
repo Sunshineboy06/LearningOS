@@ -58,12 +58,14 @@
   import AboutCard from '../components/settings/AboutCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
   import { getIceDeskState, setIceDeskPetScale } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
-  import { resetTourProgress } from '../components/tour/tour-state';
-  import { requestTour } from '../components/tour/tour-events';
+  import { isTourSeen, resetTourProgress } from '../components/tour/tour-state';
+  import { announceSubview, requestTour } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
   const groups = [
@@ -161,6 +163,24 @@
         ? 'reading'
         : 'backup'
   );
+  let subviewGuideId: Feature = $derived.by(() => {
+    if (group === 'appearance') return 'settingsAppearance';
+    if (group === 'reading') return 'settingsReading';
+    if (group === 'bookmarklet') return 'settingsBookmarklet';
+    if (group === 'ai') return 'settingsAi';
+    if (group === 'local') return 'localModels';
+    if (group === 'trash') return 'settingsTrash';
+    if (group === 'about') return 'settingsAbout';
+    return 'settingsBackup';
+  });
+  let lastSubviewGuideId = '';
+  $effect(() => {
+    if (group === 'ai' && !isTourSeen('settingsAi') && !advancedOpen) advancedOpen = true;
+    const id = subviewGuideId;
+    if (id === lastSubviewGuideId) return;
+    lastSubviewGuideId = id;
+    announceSubview(id);
+  });
 
   // Offline & install
   let installMessage = $state('');
@@ -971,7 +991,7 @@
 
 <div class="page">
   <header class="page-head" data-tour="settings-head">
-    <h1 class="page-title">设置</h1>
+    <h1 class="page-title">设置 <Guide id={subviewGuideId}/></h1>
     <section class="tile-card settings-card" aria-label="称呼与问候">
       <div class="field-group">
         <label class="field-label" for="nickname">怎么称呼你</label>
@@ -1008,7 +1028,7 @@
         <p class="section-desc">浅灰纸面、墨黑正文与单一青色强调；可跟随系统或手动选择明亮 / 深色。</p>
       </div>
 
-      <div class="theme-grid" role="group" aria-label="选择外观配色">
+      <div class="theme-grid" role="group" aria-label="选择外观配色" data-tour="settings-theme">
         {#each THEME_OPTIONS as opt (opt.id)}
           {@const active = currentTheme === opt.id}
           <button
@@ -1038,7 +1058,7 @@
 
     {#if desktopApp}
       <!-- Desktop window & interface zoom -->
-      <section class="tile-card settings-card" aria-labelledby="zoom-heading">
+      <section class="tile-card settings-card" aria-labelledby="zoom-heading" data-tour="settings-zoom">
         <div class="section-head">
           <h2 id="zoom-heading" class="section-title">窗口与界面缩放</h2>
           <p class="section-desc">
@@ -1082,8 +1102,8 @@
 
     </div>
   <div class="sections" hidden={active !== 'reading'} data-tour="settings-reading">
-    <VoiceSettingsCard />
-    <section class="tile-card settings-card" aria-labelledby="companion-default-heading">
+    <div data-tour="settings-voice"><VoiceSettingsCard /></div>
+    <section class="tile-card settings-card" aria-labelledby="companion-default-heading" data-tour="settings-companion">
       <div class="section-head">
         <h2 id="companion-default-heading" class="section-title">伴学与回忆</h2>
         <p class="section-desc">阅读、课堂和备考的伴学栏默认开启；AI 先答当前问题，听懂追问再展开，只在有助理解时配图。</p>
@@ -1122,7 +1142,7 @@
   </div>
   <div class="sections" hidden={active !== 'reading'}>
     <!-- Bookmarklet Section -->
-    <section id="bookmarklet-section" class="tile-card settings-card bookmarklet-card" aria-labelledby="bookmarklet-heading">
+    <section id="bookmarklet-section" class="tile-card settings-card bookmarklet-card" aria-labelledby="bookmarklet-heading" data-tour="settings-bookmarklet">
       <div class="section-head">
         <h2 id="bookmarklet-heading" class="section-title">网页一键导入小书签</h2>
         <p class="section-desc">
@@ -1182,12 +1202,12 @@
     </section>
   </div>
   <div class="sections" hidden={active !== 'ai'} data-tour="settings-ai">
-    {#if active === 'ai'}<AiSetup />{/if}
+    {#if active === 'ai'}<div data-tour="settings-ai-setup"><AiSetup /></div>{/if}
     <details class="advanced" bind:open={advancedOpen}>
       <summary>高级</summary>
-    <ModelTiersCard />
+    <div data-tour="settings-model-tiers"><ModelTiersCard /></div>
     <!-- NEW 1: Multi-AI Providers & Priority -->
-    <section class="tile-card settings-card" aria-labelledby="multi-ai-heading">
+    <section class="tile-card settings-card" aria-labelledby="multi-ai-heading" data-tour="settings-providers">
       <div class="section-head-row">
         <div class="section-head">
           <h2 id="multi-ai-heading" class="section-title">多服务商优先级</h2>
@@ -1478,7 +1498,7 @@
     </section>
 
     <!-- NEW 2: AI Token Budget & Cost Estimation -->
-    <section class="tile-card settings-card" aria-labelledby="budget-heading">
+    <section class="tile-card settings-card" aria-labelledby="budget-heading" data-tour="settings-budget">
       <div class="section-head-row">
         <div class="section-head">
           <h2 id="budget-heading" class="section-title">AI Token 预算与费用估算</h2>
@@ -1691,7 +1711,7 @@
     </details>
   </div>
   <div class="sections" id="local-section" hidden={active !== 'backup'} data-tour="settings-local">
-    <LocalModelsCard />
+    <div data-tour="settings-local-models"><LocalModelsCard /></div>
     <!-- Offline & Install Section -->
     <section class="tile-card settings-card" aria-labelledby="offline-heading">
       <div class="section-head">
@@ -1776,7 +1796,7 @@
   </div>
   <div class="sections" hidden={active !== 'backup'}>
     <DataBackendCard />
-    <section class="tile-card settings-card" aria-labelledby="app-update-heading">
+    <section class="tile-card settings-card" aria-labelledby="app-update-heading" data-tour="settings-update">
       <div class="section-head">
         <h2 id="app-update-heading" class="section-title">应用更新</h2>
         <p class="section-desc">
@@ -1817,7 +1837,7 @@
         {/if}
       {/if}
     </section>
-    <AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} />
+    <div data-tour="settings-account"><AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} /></div>
     <!-- NEW 3: Local Data Backup & Retention Policy -->
     <section
       id="backup-section"
@@ -2207,7 +2227,7 @@
           {trashFilter ? '该分类下暂无回收站记录。' : '回收站空空如也，目前没有被删除的项目。'}
         </p>
       {:else}
-        <ul class="item-list">
+        <ul class="item-list" data-tour="settings-trash-list">
           {#each trashItems as item (item.id)}
             {@const remainDays = daysUntilExpire(item.expiresAt)}
             <li class="list-card">
@@ -2274,7 +2294,7 @@
     </section>
   </div>
   <div class="sections" id="about-section" hidden={active !== 'about'} data-tour="settings-about">
-    <AboutCard />
+    <div data-tour="settings-about-card"><AboutCard /></div>
     <section class="tile-card settings-card replay-guide-card" aria-labelledby="replay-guide-heading" data-tour="settings-replay">
       <div class="section-head">
         <h2 id="replay-guide-heading" class="section-title">重新体验新人引导</h2>

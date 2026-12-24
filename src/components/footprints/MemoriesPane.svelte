@@ -14,4 +14,6 @@
   let { focusId, spaceId }: Props = $props();
 </script>
 
-<MemoryCenter api={memoryCenterApi} mode="footprints" {spaceId} {focusId} heading="记忆中心" />
+<div data-tour="footprints-memory">
+  <MemoryCenter api={memoryCenterApi} mode="footprints" {spaceId} {focusId} heading="记忆中心" />
+</div>

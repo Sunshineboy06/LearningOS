@@ -65,6 +65,8 @@
   } from '../components/exam/examForm';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
+  import type { Feature } from '../components/tour/tours';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
@@ -560,6 +562,37 @@
     if (overview.unassignedCount > 0 && !includeUnassigned) return false;
     return plan.stage === 'outline' && hasScopeContent;
   });
+  let subviewGuideId: Feature = $derived.by(() => {
+    if (plan) {
+      if (editing) return 'examForm';
+      if (openSheet) return 'examSheet';
+      if (plan.stage === 'outline') return 'examOutlineStage';
+      if (plan.stage === 'final') return 'examFinalStage';
+      return 'examPracticeStage';
+    }
+    return formOpen ? 'examForm' : 'exam';
+  });
+  let lastSubviewKey = '';
+  $effect(() => {
+    if (loading) return;
+    const key = plan
+      ? `plan:${plan.id}:${plan.stage}:${editing}:${openSheet?.id ?? ''}`
+      : formOpen
+        ? `form:${editingPlanId ?? 'new'}`
+        : 'home';
+    if (key === lastSubviewKey) return;
+    lastSubviewKey = key;
+    if (plan) {
+      announceSubview('examPlan');
+      if (editing) announceSubview('examForm');
+      else if (openSheet) announceSubview('examSheet');
+      else if (plan.stage === 'outline') announceSubview('examOutlineStage');
+      else if (plan.stage === 'final') announceSubview('examFinalStage');
+      else announceSubview('examPracticeStage');
+    } else if (formOpen) {
+      announceSubview('examForm');
+    }
+  });
 
   function currentCourseId(): string {
     const known = new Set(spaces.map((s) => s.id));
@@ -907,8 +940,8 @@
 </script>
 
 {#snippet planForm(onsubmit: (e: SubmitEvent) => void, submitLabel: string, onCancel: () => void, withLessons: boolean)}
-  <form class="v-surface plan-form" novalidate {onsubmit}>
-    <div class="v-form-grid">
+  <form class="v-surface plan-form" novalidate {onsubmit} data-tour="exam-form">
+    <div class="v-form-grid" data-tour="exam-form-scope">
       <label class="v-field">考试名称<input bind:this={editTitleEl} bind:value={fTitle} placeholder="比如：概率论期末" required aria-required="true" /></label>
       <div class="v-field">
         <span id="edit-exam-date-label">日期</span>
@@ -974,7 +1007,7 @@
   </div>
 {:else if plan}
   {@const left = daysLeft(plan.date)}
-  <div class="exam-layout no-print" class:with-side={showCompanion}>
+  <div class="exam-layout no-print" class:with-side={showCompanion} data-tour="exam-plan">
     <div class="v-page exam-main">
       <div class="exam-back-row">
         <button type="button" class="back" onclick={() => onNavigate('/exam')}><Icon name="back" size={14} />全部考试</button>
@@ -984,11 +1017,11 @@
           </button>
         {/if}
       </div>
-      <header class="v-head exam-hero">
+      <header class="v-head exam-hero" data-tour="exam-plan-hero">
         <div class="v-head-row">
           <div class="exam-hero-main">
             <p class="exam-hero-kicker">{KIND_LABEL[plan.kind]} · {plan.date}{plan.time ? ` ${plan.time}` : ''}</p>
-            <h1 class="v-title">{plan.title}</h1>
+            <h1 class="v-title">{plan.title} <Guide id={subviewGuideId}/></h1>
             <div class="exam-hero-courses">
               {#each plan.spaceIds as id (id)}
                 {#if spaceName[id]}<span class="v-chip">{spaceName[id]}</span>{/if}
@@ -1014,6 +1047,7 @@
         </div>
       </header>
 
+      <div data-tour="exam-plan-body">
       {#if editing}
         {@render planForm(submitEdit, '保存', () => void cancelEdit(), true)}
       {/if}
@@ -1077,7 +1111,7 @@
         {/if}
       {:else}
         {#if showReadyBar}
-          <section class="exam-next" aria-label="下一步">
+          <section class="exam-next" aria-label="下一步" data-tour="exam-next">
             <div class="exam-next-copy">
               <strong>
                 {#if resumeDiag}上次诊断还有 {resumeDiag.targetQuestionCount - resumeDiag.answers.length} 题没做完
@@ -1106,7 +1140,7 @@
           </section>
         {/if}
 
-        <ol class="stages" aria-label="备考阶段" data-tour="exam-stages">
+        <ol class="stages" aria-label="备考阶段" data-tour="exam-plan-stages">
           {#each STAGES as s, i (s.id)}
             {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
             <li>
@@ -1120,12 +1154,14 @@
         <p class="v-hint stage-hint">{STAGES.find((s) => s.id === plan!.stage)?.hint}</p>
       {/if}
 
-      {#key plan.id}
-        <ExamMaterials {plan} names={spaceName} empty={scope?.materials.length === 0} onOpen={onOpenArticle} />
-      {/key}
+      <div data-tour="exam-plan-materials">
+        {#key plan.id}
+          <ExamMaterials {plan} names={spaceName} empty={scope?.materials.length === 0} onOpen={onOpenArticle} />
+        {/key}
+      </div>
 
       {#if showOutlineSection}
-        <section class="v-section">
+        <section class="v-section" data-tour="exam-outline-scope">
           <h2 class="v-section-title">这学期在范围里留下的 <small>来自课堂、提问、错题和笔记</small></h2>
           {#if !scope}
             <p class="v-hint">正在收集…</p>
@@ -1152,7 +1188,7 @@
               <p class="v-hint">范围里还几乎没有积累。导入课程资料或写好课堂笔记后，考点梳理会更完整。</p>
             {/if}
           {/if}
-          <div class="v-actions outline-actions">
+          <div class="v-actions outline-actions" data-tour="exam-outline-actions">
             {#if latestSheet.outline && busySheet !== 'outline'}
               <button type="button" class="btn btn-primary" onclick={() => (openSheetId = latestSheet.outline!.id)}>
                 <Icon name="eye" size={15} />查看考点梳理
@@ -1189,7 +1225,7 @@
           </div>
         </section>
       {:else if overview && overview.questionCount > 0 && (plan.stage === 'diagnose' || plan.stage === 'drill' || plan.stage === 'mock')}
-        <section class="v-section">
+        <section class="v-section" data-tour="exam-stage-practice">
           <h2 class="v-section-title">{STAGES.find((s) => s.id === plan!.stage)?.label}
             <small>{plan.lessonIds.length ? `只用范围内 ${plan.lessonIds.length} 节课堂的题` : '用所选课程全部课堂的题'}</small></h2>
           {#if plan.spaceIds.length === 0}
@@ -1208,7 +1244,7 @@
           {/if}
         </section>
       {:else if overview && overview.questionCount > 0}
-        <section class="v-section">
+        <section class="v-section" data-tour="exam-precap">
           <h2 class="v-section-title">考前资料 <small>{aiReady() ? '有 AI 时由强推理模型撰写，没有时本地整理' : '没配 AI，按你的积累本地整理'}</small></h2>
           <ul class="v-list">
             {#each SHEET_KINDS as kind (kind)}
@@ -1247,7 +1283,7 @@
       {:else if busySheet && streamingSheet}
         <article class="sheet"><SafeMarkdown source={streamingSheet} /></article>
       {:else if openSheet}
-        <section class="v-section">
+        <section class="v-section" data-tour="exam-sheet">
           <div class="sheet-head">
             <h2 class="v-section-title">{openSheet.title}<small>{openSheet.origin === 'ai' ? 'AI 撰写' : '本地整理'}{openSheet.kind === 'outline' ? ' · 每次自由排版' : ''}</small></h2>
             <div class="v-actions">
@@ -1313,6 +1349,7 @@
           {/if}
         </section>
       {/if}
+      </div>
     </div>
 
     {#if showCompanion}
@@ -1340,7 +1377,7 @@
     <header class="v-head" data-tour="exam-head">
       <div class="v-head-row">
         <div>
-          <h1 class="v-title">备考 <Guide id="exam"/></h1>
+          <h1 class="v-title">备考 <Guide id={subviewGuideId}/></h1>
           <p class="v-sub">小测、期中、期末都在这里。填好名称、日期和课程，把范围里的课堂、提问和错题串成一条备考路线。</p>
         </div>
         {#if !formOpen && plans.length > 0}
@@ -1373,7 +1410,7 @@
     {#if migrationError}<p class="alert alert-error" role="alert">{migrationError}</p>{/if}
 
     {#if formOpen}
-      <section class="exam-form-panel" aria-label={editingPlanId ? '编辑考试' : '添加考试'}>
+      <section class="exam-form-panel" aria-label={editingPlanId ? '编辑考试' : '添加考试'} data-tour="exam-form">
         <div class="exam-form-head">
           <div>
             <h2 class="exam-form-title">{editingPlanId ? '编辑考试' : '添加考试'}</h2>

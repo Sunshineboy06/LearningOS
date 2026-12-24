@@ -98,7 +98,7 @@
   </select>
 </div>
 
-<section class="v-section first">
+<section class="v-section first" data-tour="insights-list">
   <h2 class="v-section-title">盲区洞察 <small>只在证据足够时才说话</small></h2>
   {#if spaceFilter && insights.length === 0}
     <p class="quiet">这门课暂时还没有足够的证据形成盲区洞察。</p>

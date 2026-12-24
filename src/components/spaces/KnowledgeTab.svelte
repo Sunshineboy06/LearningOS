@@ -479,9 +479,9 @@
   }
 </script>
 
-<div class="knowledge-tab">
+<div class="knowledge-tab" data-tour="space-knowledge">
   {#if embedded}
-    <div class="embedded-head">
+    <div class="embedded-head" data-tour="space-knowledge-mastery">
       <div>
         <h2 class="section-title">章节知识</h2>
         <p class="section-desc">
@@ -506,7 +506,7 @@
     </div>
   {:else}
     <!-- 综合掌握度仪表横幅 -->
-    <section class="mastery-banner tile-card" aria-label="课程知识掌握度概览">
+    <section class="mastery-banner tile-card" aria-label="课程知识掌握度概览" data-tour="space-knowledge-mastery">
       <div class="banner-left">
         <div class="ring-wrap" aria-label="综合掌握度 {summary.overall}%">
           <svg viewBox="0 0 88 88" class="mastery-ring" aria-hidden="true">
@@ -579,7 +579,7 @@
 
   <!-- 纯 SVG 知识层级关系与掌握度分布图 -->
   {#if points.length > 0}
-    <section class="graph-card tile-card" aria-label="知识点可视化图表">
+    <section class="graph-card tile-card" aria-label="知识点可视化图表" data-tour="space-knowledge-graph">
       <div class="graph-head">
         <div>
           <h3 class="card-subtitle">可视化视图</h3>
@@ -752,7 +752,7 @@
   {/if}
 
   <!-- 筛选与树形列表 -->
-  <div class="list-toolbar">
+  <div class="list-toolbar" data-tour="space-knowledge-list">
     <div class="filter-chips" role="group" aria-label="按掌握度筛选知识点">
       <button
         type="button"

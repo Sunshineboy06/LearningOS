@@ -145,6 +145,7 @@
 <div
   bind:this={barEl}
   class="selection-toolbar"
+  data-tour="reader-selection-toolbar"
   class:is-form={formOpen}
   style={barStyle}
   role="toolbar"

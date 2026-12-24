@@ -719,7 +719,7 @@
   }
 </script>
 
-<section class="listen-workbench" aria-label="听力材料">
+<section class="listen-workbench" aria-label="听力材料" data-tour="english-listening">
   <header class="listen-head">
     <div class="listen-title">
       <h3>听这段材料</h3>
@@ -777,7 +777,7 @@
     </div>
   </header>
 
-  <ol class="listen-ladder" aria-label="精听阶梯">
+  <ol class="listen-ladder" aria-label="精听阶梯" data-tour="english-listen-ladder">
     {#each LISTENING_STAGES as item, index (item)}
       <li>
         <button
@@ -880,7 +880,7 @@
     {#if stage === 'intensive' && onlyHard && visibleRows.length === 0}
       <p class="v-hint">还没有难句，先听一遍并标出没听清的段落。</p>
     {:else}
-      <div class="listen-list" bind:this={rowsEl} aria-label="材料段落">
+      <div class="listen-list" bind:this={rowsEl} aria-label="材料段落" data-tour="english-listen-list">
         {#each visibleRows as row (row.blockIndex)}
           {@const readingThis = playing && currentBlockIndex === row.blockIndex}
           {@const blockText = material.blocks[row.blockIndex]?.text ?? row.units.map((unit) => unit.text).join(' ')}
@@ -1078,7 +1078,7 @@
   {/if}
 
   {#if quiz && onHint && onSubmit}
-    <div class="listen-quiz">
+    <div class="listen-quiz" data-tour="english-listen-quiz">
       <CoachQuizPanel
         {quiz}
         {material}

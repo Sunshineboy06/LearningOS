@@ -49,7 +49,7 @@
 </script>
 
 <section class="discover-pane" aria-labelledby="reading-discover-heading" data-reading-section="discover">
-  <header class="discover-head">
+  <header class="discover-head" data-tour="discover-head">
     <div>
       <h2 id="reading-discover-heading">发现好文章</h2>
       <p class="discover-sub">
@@ -61,7 +61,7 @@
     <a class="btn btn-sm" href="#/sites">完整发现页</a>
   </header>
 
-  <div class="level-bar" role="group" aria-label="按水平筛选">
+  <div class="level-bar" role="group" aria-label="按水平筛选" data-tour="discover-levels">
     <button type="button" class="preset-chip" class:is-active={level === null} onclick={() => pick(null)}>全部</button>
     {#each SITE_LEVELS as l (l)}
       <button type="button" class="preset-chip" class:is-active={level === l} onclick={() => pick(l)}>{l}</button>
@@ -69,7 +69,7 @@
   </div>
 
   <div class="layout">
-    <nav class="cat-nav" aria-label="发现分类">
+    <nav class="cat-nav" aria-label="发现分类" data-tour="discover-cats">
       {#each groups as group (group.id)}
         <button
           type="button"

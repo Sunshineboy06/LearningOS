@@ -363,9 +363,9 @@
   }
 </script>
 
-<div class="materials-tab">
+<div class="materials-tab" data-tour="space-materials">
   <!-- 三态进度总览（空课只保留操作工具，收起零值统计） -->
-  <section class="stats-banner tile-card" class:is-empty={materials.length === 0} aria-label="资料学习进度统计">
+  <section class="stats-banner tile-card" class:is-empty={materials.length === 0} aria-label="资料学习进度统计" data-tour="space-materials-stats">
     <div class="stats-top">
       <div>
         <h2 class="section-title">{materials.length === 0 ? '给这门课添加第一份资料' : '资料学习进度'}</h2>
@@ -406,7 +406,7 @@
     </div>
 
     {#if showBrowser}
-      <section class="materials-browser" aria-label="课程网页资料">
+      <section class="materials-browser" aria-label="课程网页资料" data-tour="space-materials-browser">
         <StudyBrowserPanel
           taskId={browserTaskIdFor({ spaceId })}
           {spaceId}
@@ -624,7 +624,7 @@
       </button>
     </div>
   {:else if materials.length > 0}
-    <ul class="material-list">
+    <ul class="material-list" data-tour="space-materials-list">
       {#each filteredMaterials as item (item.id)}
         {@const st = effectiveStatus(item)}
         {@const src = effectiveSource(item)}

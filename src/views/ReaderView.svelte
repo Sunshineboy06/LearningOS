@@ -53,6 +53,7 @@
     type TranslationResult
   } from '../lib';
   import Icon from '../components/Icon.svelte';
+  import { announceSubview } from '../components/tour/tour-events';
   import StateButton from '../components/StateButton.svelte';
   import SynthesisWait from '../components/motion/SynthesisWait.svelte';
   import { pendingSummaryText } from '../components/motion/synthesisEta';
@@ -572,6 +573,7 @@
     chromeHover = false;
     chromeFocus = false;
     revealExit();
+    if (focusMode) announceSubview('focus');
   }
 
   $effect(() => {
@@ -1193,6 +1195,7 @@
   function setLeftOpen(next: boolean) {
     leftOpen = next;
     persistPanel('leftOpen', next);
+    if (next) announceSubview('readerToc');
   }
 
   let chatSubOpen = $state(false);
@@ -1209,13 +1212,17 @@
     }
     rightOpen = next;
     persistPanel(courseChat ? 'courseChat' : 'englishChat', next);
-    if (next) fitStudyPaneWidths();
+    if (next) {
+      announceSubview('chat');
+      fitStudyPaneWidths();
+    }
   }
 
   function setBrowserOpen(next: boolean) {
     browserOpen = next;
     persistPanel('browserOpen', next);
     if (next) {
+      announceSubview('readerBrowserPane');
       void loadBrowserSurface();
       fitStudyPaneWidths();
     }
@@ -4336,7 +4343,40 @@
 
   function toggleBilingual() {
     bilingualOn = !bilingualOn;
+    if (bilingualOn) announceSubview('bilingual');
   }
+
+  let lastMobileDrawer = $state<'none' | 'nav' | 'chat' | 'browser'>('none');
+  $effect(() => {
+    const drawer = mobileDrawer;
+    if (drawer === lastMobileDrawer) return;
+    lastMobileDrawer = drawer;
+    if (drawer === 'nav') announceSubview('readerToc');
+    else if (drawer === 'chat') announceSubview('chat');
+    else if (drawer === 'browser') announceSubview('readerBrowserPane');
+  });
+
+  let lastCardOpen = $state(false);
+  $effect(() => {
+    if (cardOpen && !lastCardOpen) announceSubview('readerWordCard');
+    lastCardOpen = cardOpen;
+  });
+  let lastToolbarOpen = $state(false);
+  $effect(() => {
+    if (toolbarOpen && !lastToolbarOpen) announceSubview('readerSelection');
+    lastToolbarOpen = toolbarOpen;
+  });
+  let lastSentenceCardOpen = $state(false);
+  $effect(() => {
+    if (translationOpen && !lastSentenceCardOpen) announceSubview('readerSentenceCard');
+    lastSentenceCardOpen = translationOpen;
+  });
+  let lastTranslationView = $state(false);
+  $effect(() => {
+    const on = viewMode === 'aligned' || inlineTranslationOn;
+    if (on && !lastTranslationView) announceSubview('translation');
+    lastTranslationView = on;
+  });
 
   function handlePdfWordClick(word: string, sentence: string, rect: PdfRectBox) {
     void openExternalLookup(word, sentence, rect, null);
@@ -4813,6 +4853,7 @@
         <span class="tour-anchor" data-tour="reader-tools">
         <FloatingTools
           bind:open={toolsOpen}
+          onOpenChange={(open) => { if (open) announceSubview('readerToolsPanel'); }}
           label="学习工具"
           badge={!courseMode && isAlignedCopy ? `${alignedDoneCount}/${alignedPages.length} 页` : studyStatus ? STUDY_LABELS[studyStatus] : ''}
         >
@@ -4976,7 +5017,7 @@
 
     <div class="workbench" bind:this={workbenchEl} class:is-narrow={isNarrow}>
       {#if !focusMode && !isNarrow && leftOpen}
-        <aside class="pane pane-left" style="width: {leftWidth}px;" aria-label="页码与章节导航">
+        <aside class="pane pane-left" style="width: {leftWidth}px;" aria-label="页码与章节导航" data-tour="reader-nav-panel">
           <div class="pane-head">
             <span class="pane-title">导航</span>
             <button type="button" class="pane-close" aria-label="收起导航栏" onclick={() => setLeftOpen(false)}>
@@ -4997,7 +5038,7 @@
                 <input id="reader-nav-jump" type="text" inputmode="numeric" bind:value={jumpInput} />
                 <button type="submit" class="btn btn-sm">跳转</button>
               </form>
-              <ul class="nav-list">
+              <ul class="nav-list" data-tour="reader-nav-list">
                 {#each alignedPages as rec (rec.page)}
                   <li>
                     <button
@@ -5036,7 +5077,7 @@
                 <input id="reader-nav-jump" type="text" inputmode="numeric" bind:value={jumpInput} />
                 <button type="submit" class="btn btn-sm">跳转</button>
               </form>
-              <ul class="nav-list">
+              <ul class="nav-list" data-tour="reader-nav-list">
                 {#each pages as p (p.page)}
                   <li>
                     <button
@@ -5052,7 +5093,7 @@
                 {/each}
               </ul>
             {:else}
-              <ul class="nav-list">
+              <ul class="nav-list" data-tour="reader-nav-list">
                 {#each navItems as item (item.index)}
                   <li>
                     <button
@@ -5130,7 +5171,7 @@
         >
         <div class="reader-main">
           {#if viewMode === 'aligned' && currentAligned}
-            <div class="aligned-view-shell">
+            <div class="aligned-view-shell" data-tour="reader-aligned-view">
               <div class="aligned-banner" bind:this={articleHeaderEl}>
                 <div class="aligned-banner-main">
                   <div class="aligned-banner-badges">
@@ -6102,6 +6143,7 @@
             bind:this={bilingualPaneEl}
             style="--bilingual-width: {Math.round(bilingualRatio * 100)}%;"
             aria-label="实时中英文对照"
+            data-tour="reader-bilingual-pane"
             data-hover-index={hoverBlockIndex ?? ''}
             onpointerover={handleBlockPointerOver}
             onpointerleave={() => (hoverBlockIndex = null)}
@@ -6182,7 +6224,7 @@
         onDragEnd={finishResize}
         onReset={resetRightToHalf}
       />
-      <aside class="pane pane-right" style="width: {rightWidth}px;" aria-label="边读边问">
+      <aside class="pane pane-right" style="width: {rightWidth}px;" aria-label="边读边问" data-tour="reader-chat-panel">
         {#if LoadedChatPanel}
           <LoadedChatPanel
             articleId={article.id}
@@ -6212,6 +6254,7 @@
         class:is-chat={mobileDrawer === 'chat'}
         class:is-browser={mobileDrawer === 'browser'}
         aria-label={mobileDrawer === 'chat' ? '边读边问' : mobileDrawer === 'browser' ? '学习浏览器' : '页码与章节导航'}
+        data-tour={mobileDrawer === 'chat' ? 'reader-chat-panel' : mobileDrawer === 'browser' ? 'reader-browser-pane' : 'reader-nav-panel'}
       >
         {#if mobileDrawer === 'nav' || mobileDrawer === 'browser'}
         <div class="pane-head">
@@ -6264,7 +6307,7 @@
               <div class="pane-empty">正在加载问答面板…</div>
             {/if}
           {:else if viewMode === 'aligned' && isAlignedCopy && alignedPages.length > 0}
-            <ul class="nav-list">
+            <ul class="nav-list" data-tour="reader-nav-list">
               {#each alignedPages as rec (rec.page)}
                 <li>
                   <button
@@ -6291,7 +6334,7 @@
               {/each}
             </ul>
           {:else if pageCount > 1}
-            <ul class="nav-list">
+            <ul class="nav-list" data-tour="reader-nav-list">
               {#each pages as p (p.page)}
                 <li>
                   <button
@@ -6310,7 +6353,7 @@
               {/each}
             </ul>
           {:else}
-            <ul class="nav-list">
+            <ul class="nav-list" data-tour="reader-nav-list">
               {#each navItems as item (item.index)}
                 <li>
                   <button

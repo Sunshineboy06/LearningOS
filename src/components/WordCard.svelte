@@ -529,6 +529,7 @@
 <div
   bind:this={cardEl}
   class="word-card card"
+  data-tour="reader-word-card"
   class:is-mobile={isMobile}
   class:is-desktop={!isMobile}
   style={isMobile && dragY > 0 ? `transform: translateY(${dragY}px); transition: none;` : popoverStyle}
