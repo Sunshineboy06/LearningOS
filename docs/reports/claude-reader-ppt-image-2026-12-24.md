@@ -99,3 +99,51 @@
 - OCR 文本写入 `materialPages` 后，重新进入阅读器文本视图/检索也会看到该页文本；当前已打开的阅读器文本视图不会实时刷新，PDF 原始视图不受影响。
 - 复杂页/视觉问题仍会附图片，需要聊天模型支持视觉；普通已缓存页可用纯文本模型回答。
 - 仍不覆盖纯图片 `.pptx`（无原 PDF 二进制）。
+
+---
+
+## 后续更新：选中材料文字自动固定为引用原文并精简上下文（2026-12-24）
+
+用户要求不增加选区工具栏按钮，保留现有工具栏，仅优化“选中材料文字后直接提问”的体验：选中即固定为「引用原文」条，不随选区消失，可移除；发送时只带选中文本、页码和少量上下文，避免整页重复。
+
+### 改动
+
+- `src/components/reader/readerSelection.ts`（新增）：`MaterialSelectionQuote` 类型与 `materialSelectionKey`，为每次选区生成独立 id，避免取消一次后同文本选区无法再次引用。
+- `src/views/ReaderView.svelte`：
+  - 在文本/HTML/PDF 文字层选区有效时自动固定选区（文本、页码、块索引、所在段上下文），选区消失后引用条保留；重复同选区不重复生成。
+  - 切换文章时清空引用；将引用与清空回调传给桌面和窄屏两处 `ReaderChatPanel`。
+  - 选区工具栏按钮保持不变，未新增「问 AI」。
+- `src/components/reader/ReaderChatPanel.svelte`：
+  - 输入框上方显示「引用原文 · 第 N 页」条（可点 × 或 `aria-label="取消引用原文"` 移除），与「引用回答」条可同时存在。
+  - 发送时优先使用固定引用的选区与页码（即使当前阅读页已变化）；将选中文本传给 `prepareReaderPageContext`，OCR/视觉兜底同时参考问题与选中文本。
+  - 发送上下文包含 `selection` 和 `selectionContext`；发送成功后清理引用条，失败或取消保留以便重试；用户主动取消后不再回退发送旧的工具栏选区。
+  - Ice 页面上下文优先使用固定选区的页码与文本。
+- `src/lib/types.ts`：`AiContextHint` 增加可选 `selectionContext`（additive）。
+- `src/lib/chat-store.ts`：
+  - `readerContext` 在存在选区时走专用分支：只输出用户选中的原文 + 附近少量前后文（总预算约 600 字，优先用阅读器传入的段落上下文定位），不再输出整页全文、目录或其他页检索片段。
+  - 系统提示新增选区焦点指令：围绕选中原文回答，附近前后文仅辅助理解，不用整页/目录/其他页替代；选区模式不下发“其他页检索片段”。
+  - 材料伴读已由 reader 接管选区上下文时，`environment()` 不再重复追加整段「选中内容」，减少重复 token。
+- `src/components/reader/readerPageOcr.ts`：`ReaderPageContextOptions.selection`；视觉问题判断合并问题与选中文本，命中图片/图表/曲线等仍自动附当前页截图。
+
+### 回归测试
+
+- `src/components/reader/readerPageOcr.test.ts`：选中文本含视觉线索时，即使 OCR 页有长文本缓存也附页面图片。
+- `src/components/reader/ReaderChatPanel.test.ts`：引用条显示页码与文本、发送带选区页码/上下文并触发清理；取消后关闭引用条且不发送选区；即使旧 `selection` prop 仍在也不回退。
+- `src/components/reader/readerViewHtml.test.ts`：真实 HTML 阅读页选字后自动出现「引用原文」条，且工具栏不存在「问 AI」按钮。
+- `src/lib/chat-v1.test.ts`：选区上下文只含选中原文与约 600 字附近上下文，远页/其他页/整页全文不得进入提示；系统提示强调选区焦点；`environment()` 不重复选中内容。
+
+### 验证结果
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check` | 通过：0 errors，0 warnings（1743 文件） |
+| `node scripts/dev.mjs test src/lib/chat-v1.test.ts src/components/reader/readerPageOcr.test.ts src/components/reader/ReaderChatPanel.test.ts src/components/reader/readerViewHtml.test.ts` | 通过：4 文件 / 41 项 |
+| `npm test` | 通过：272 文件 / 2358 项（全量首次运行出现一次 `today-first-run` 并发超时，单跑及无预览服务重跑均通过） |
+| `npm run build` | 通过（仅既有 chunk 体积提示） |
+| 浏览器预览实测 | 隔离预览导入临时 HTML 文章并打开阅读页/问答：选中文字后工具栏仍为原 6 项（无「问 AI」），输入框上方立即出现「引用原文 Entropy always increases」；取消选区后引用条仍保留；点击取消引用后引用条消失。临时文章仅保留在隔离预览数据中。 |
+
+### 边界与风险
+
+- 纯图片 PDF/OCR 缓存页仍不能在画布上拖选文字；自动引用仅适用于本身可选中文字的材料（文本、HTML、Markdown、带文字层 PDF）。图片型页面仍走 OCR 缓存 + 必要时附当前页截图。
+- 引用文本上限 8000 字，原始段落上下文上限 4000 字，进入提示词时再裁剪到约 600 字；超长选区的回答焦点仍以完整选中文本为主。
+- 未使用真实 AI 服务商在浏览器中发送验证（避免消耗额度）；发送参数与提示词由单元测试覆盖。

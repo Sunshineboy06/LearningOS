@@ -729,6 +729,80 @@ describe('ReaderChatPanel retry and withdraw-edit', () => {
   });
 });
 
+describe('ReaderChatPanel material selection quote', () => {
+  async function sendText(text: string) {
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    setter.call(textarea, text);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+  }
+
+  const selection = {
+    id: 'sel-1',
+    text: '孤立系统中熵总是增加',
+    page: 5,
+    blockIndex: 2,
+    context: '这段前后的原文内容。孤立系统中熵总是增加。因此过程不可逆。'
+  };
+
+  it('pins the selected material text, sends its page and nearby context, then clears on success', async () => {
+    const onClear = vi.fn();
+    mountPanel(3, { materialSelection: selection, onClearMaterialSelection: onClear });
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull());
+    expect(document.querySelector('.material-quote')?.textContent).toContain('引用原文 · 第 5 页');
+    expect(document.querySelector('.material-quote')?.textContent).toContain(selection.text);
+
+    await sendText('为什么这里一定成立？');
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0];
+    expect(sent.currentPage).toBe(5);
+    expect(sent.context).toMatchObject({
+      articleId: 'a1',
+      page: 5,
+      selection: selection.text,
+      selectionContext: selection.context
+    });
+    expect(pageImageApi.prepareReaderPageContext).toHaveBeenCalledWith(
+      'a1',
+      5,
+      '为什么这里一定成立？',
+      {
+        title: '高等数学',
+        selection: selection.text,
+        signal: expect.any(AbortSignal)
+      }
+    );
+    expect(onClear).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).toBeNull());
+  });
+
+  it('removes the pinned quote without sending when the user dismisses it', async () => {
+    const onClear = vi.fn();
+    mountPanel(3, {
+      selection: selection.text,
+      materialSelection: selection,
+      onClearMaterialSelection: onClear
+    });
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[aria-label="取消引用原文"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).toBeNull());
+    expect(onClear).toHaveBeenCalledTimes(1);
+
+    await sendText('这页讲了什么');
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0] as {
+      currentPage?: number;
+      context?: { selection?: string; selectionContext?: string };
+    };
+    expect(sent.currentPage).toBe(3);
+    expect(sent.context?.selection).toBeUndefined();
+    expect(sent.context?.selectionContext).toBeUndefined();
+  });
+});
+
 describe('ReaderChatPanel image page context', () => {
   async function sendText(text: string) {
     await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());

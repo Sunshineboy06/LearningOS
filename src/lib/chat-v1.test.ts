@@ -64,6 +64,60 @@ it('tells the model to read the attached current-page image instead of relying o
   });
   expect(JSON.stringify(await listChatMessages(session.id))).not.toContain('base64');
 });
+it('answers from a pinned material selection with limited nearby context instead of the whole page', async () => {
+  const calls = mockAI('回答');
+  const selected = '孤立系统中熵总是增加';
+  const nearBefore = 'NEAR_BEFORE 先看一个封闭系统的例子。';
+  const nearAfter = 'NEAR_AFTER 因此这个过程不可逆。';
+  const farBefore = `FAR_BEFORE_MARKER ${'很远的页面前文。'.repeat(80)}`;
+  const gapAfter = '过渡说明。'.repeat(100);
+  const farAfter = `FAR_AFTER_MARKER ${'很远的页面后文。'.repeat(80)}`;
+  const paragraphs = [
+    farBefore,
+    nearBefore,
+    `${selected}，可用微观状态数说明。`,
+    nearAfter,
+    gapAfter,
+    farAfter
+  ];
+  const article = await createArticle(
+    { title: '热力学讲义', kind: 'pdf', blocks: [], pageCount: 11, hasBlob: true },
+    {
+      pages: [
+        { page: 5, text: paragraphs.join('\n\n'), blocks: [] },
+        { page: 6, text: 'OTHER_PAGE_MARKER 别的页内容。', blocks: [] }
+      ]
+    }
+  );
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  const selectionContext = paragraphs.join('\n\n');
+  await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '为什么这里一定成立？',
+    sourceMode: 'material_assisted',
+    currentPage: 5,
+    context: {
+      articleId: article.id,
+      page: 5,
+      selection: selected,
+      selectionContext
+    }
+  });
+  const system = String(calls[0].messages[0].content);
+  expect(system).toContain('本轮用户选中了一段材料原文作为问题焦点');
+  expect(system).toContain('【用户选中的原文（本次问题焦点）】');
+  expect(system).toContain(selected);
+  expect(system).toContain('NEAR_BEFORE');
+  expect(system).toContain('NEAR_AFTER');
+  expect(system).toContain('附近少量前后文（仅辅助理解，不要用它替代选中原文）');
+  expect(system).not.toContain('FAR_BEFORE_MARKER');
+  expect(system).not.toContain('FAR_AFTER_MARKER');
+  expect(system).not.toContain('OTHER_PAGE_MARKER');
+  expect(system).not.toContain('当前阅读页（第 5 页）全文');
+  expect(system).not.toContain('选中内容 ' + selected);
+  expect(system.split(selected)).toHaveLength(2);
+});
 it('uses cached per-page OCR text as the current page for later questions', async () => {
   const calls = mockAI('回答');
   const article = await createArticle(

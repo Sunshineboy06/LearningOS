@@ -99,6 +99,19 @@ describe('prepareReaderPageContext', () => {
     expect(lib.recognizeImageText).not.toHaveBeenCalled();
   });
 
+  it('uses the selected text to decide whether a cached OCR page still needs its image', async () => {
+    lib.getArticlePage.mockResolvedValue({ articleId: 'a1', page: 396, text: longOcr, blocks: [], ocr: true });
+    const render = renderPage();
+    const result = await prepareReaderPageContext('a1', 396, '这一步怎么来的', {
+      title: '概率论',
+      selection: '请结合图中曲线说明这一步',
+      render
+    });
+    expect(result.ocrCached).toBe(true);
+    expect(result.attachment).not.toBeNull();
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
   it('still attaches the image when OCR text is too short or rendering fails', async () => {
     lib.getArticlePage.mockResolvedValue({ articleId: 'a1', page: 396, text: '', blocks: [] });
     lib.recognizeImageText.mockResolvedValueOnce({ text: '假设检验' });

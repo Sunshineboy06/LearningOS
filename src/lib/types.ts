@@ -1644,6 +1644,8 @@ export interface AiContextHint {
   page?: number;
   /** Text or LaTeX the user selected (e.g. a boxed formula). */
   selection?: string;
+  /** Surrounding paragraph/block for `selection`; chat trims this to a small window. */
+  selectionContext?: string;
   examPlanId?: string;
 }
 

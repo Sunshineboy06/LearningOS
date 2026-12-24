@@ -186,6 +186,30 @@ describe('ReaderView HTML article integration', () => {
     expect(document.querySelector('.selection-toolbar')?.textContent).toContain('复制');
   });
 
+  it('pins selected material text into the chat composer without a toolbar AI button', async () => {
+    await mountHtml();
+    document.querySelector<HTMLButtonElement>('[data-tour="reader-chat"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull(), {
+      timeout: 8000
+    });
+    const paragraph = document.querySelector<HTMLElement>('[data-block-index="2"]')!;
+    const textNode = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 16);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
+      timeout: 4000
+    });
+    expect(document.querySelector('.material-quote')?.textContent).toContain('引用原文');
+    expect(document.querySelector('.material-quote')?.textContent).toContain('Second paragraph');
+    const toolbarButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'));
+    expect(toolbarButtons.some((button) => button.textContent?.includes('问 AI'))).toBe(false);
+  });
+
   it('keeps block indices after toggling the HTML source view', async () => {
     const article = await mountHtml();
     const sourceButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(

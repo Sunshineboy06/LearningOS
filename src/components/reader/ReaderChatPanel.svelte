@@ -79,6 +79,7 @@
   import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
   import { readerPageNeedsImage } from './readerPageImage';
   import { prepareReaderPageContext } from './readerPageOcr';
+  import { materialSelectionKey, type MaterialSelectionQuote } from './readerSelection';
 
   interface RecallRequestProp {
     id: number;
@@ -122,6 +123,9 @@
     onSplitChange?: (open: boolean) => void;
     /** Text selected in the reader, used for quiet local recall hints. */
     selection?: string;
+    /** Material text pinned from a reader selection; stays quoted until removed, replaced, or sent. */
+    materialSelection?: MaterialSelectionQuote | null;
+    onClearMaterialSelection?: () => void;
     /** Explicit "试着回忆" request from the reader selection toolbar. */
     recallRequest?: RecallRequestProp | null;
     onRecallRequestHandled?: () => void;
@@ -146,6 +150,8 @@
     onGoSettings,
     onSplitChange,
     selection,
+    materialSelection,
+    onClearMaterialSelection,
     recallRequest,
     onRecallRequestHandled,
     initialSessionId
@@ -179,6 +185,16 @@
   let selectedExcerpt = $state<SelectedExcerpt | null>(null);
   let quoted = $state<ChatQuote | null>(null);
   let pendingQuote = $state<ChatQuote | null>(null);
+  let dismissedSelectionKey = $state('');
+  let activeMaterialSelection = $derived(
+    materialSelection && materialSelectionKey(materialSelection) !== dismissedSelectionKey
+      ? materialSelection
+      : null
+  );
+  let imageContextPage = $derived(activeMaterialSelection?.page ?? currentPage);
+  let legacySelectionText = $derived(
+    materialSelection === undefined ? (selection ?? '').trim() : ''
+  );
   let activeSubSession = $state<ChatSession | null>(null);
   let splitOpenNotified = false;
 
@@ -297,7 +313,7 @@
   $effect(() => {
     const kind = welcomeArticle?.kind;
     const targetId = articleId;
-    const page = currentPage;
+    const page = imageContextPage;
     pageImageWarning = '';
     if (!targetId || page === undefined || kind !== 'pdf') {
       pageImageHint = false;
@@ -1330,10 +1346,20 @@
     });
   });
 
+  function dismissMaterialSelection() {
+    const current = activeMaterialSelection;
+    if (!current) return;
+    dismissedSelectionKey = materialSelectionKey(current);
+    onClearMaterialSelection?.();
+  }
+
   function readerIceContext(): IcePageContext {
     const raw = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
     const currentBase = raw && raw.page === 'reader' && raw.articleId === articleId ? raw : undefined;
     const route = `#/read/${encodeURIComponent(articleId)}?tab=chat`;
+    const selected = activeMaterialSelection;
+    const selectedPage = selected?.page;
+    const selectedText = selected?.text.trim() || legacySelectionText;
     return {
       ...(currentBase ?? {
         page: 'reader' as const,
@@ -1354,8 +1380,12 @@
         : currentBase?.articleTitle
           ? { articleTitle: currentBase.articleTitle }
           : {}),
-      ...(currentPage !== undefined ? { pageNumber: currentPage } : {}),
-      ...(selection?.trim() ? { selection: selection.trim() } : {})
+      ...(selectedPage !== undefined
+        ? { pageNumber: selectedPage }
+        : currentPage !== undefined
+          ? { pageNumber: currentPage }
+          : {}),
+      ...(selectedText ? { selection: selectedText } : {})
     };
   }
 
@@ -1415,6 +1445,10 @@
     const sendSourceMode = options?.sourceMode ?? sourceMode;
     const sendThinkingMode = options?.thinkingMode ?? thinkingMode;
     const sendPage = currentPage;
+    const sendMaterialSelection = activeMaterialSelection;
+    const sendSelectionText = (sendMaterialSelection?.text ?? legacySelectionText).trim();
+    const sendSelectionContext = (sendMaterialSelection?.context ?? '').trim();
+    const contextPage = sendMaterialSelection?.page ?? sendPage;
     const sendSeq = sessionLoadSeq;
 
     errorBanner = '';
@@ -1474,10 +1508,11 @@
     try {
       let pageAttachments: ChatAttachment[] | undefined;
       let pageWarning = '';
-      if (sendSourceMode === 'material_assisted' && sendPage !== undefined) {
-        if (pageImageHint) taskStatus = `正在识别第 ${sendPage} 页文字（首次较慢，之后使用缓存）…`;
-        const pageContext = await prepareReaderPageContext(articleId, sendPage, text, {
+      if (sendSourceMode === 'material_assisted' && contextPage !== undefined) {
+        if (pageImageHint) taskStatus = `正在识别第 ${contextPage} 页文字（首次较慢，之后使用缓存）…`;
+        const pageContext = await prepareReaderPageContext(articleId, contextPage, text, {
           title: welcomeArticle?.title,
+          ...(sendSelectionText ? { selection: sendSelectionText } : {}),
           signal: controller.signal
         });
         if (pageContext.attachment) pageAttachments = [pageContext.attachment];
@@ -1493,11 +1528,19 @@
         spaceId,
         content: text,
         sourceMode: sendSourceMode,
-        currentPage,
+        currentPage: contextPage,
         providerId: selectedProviderId || undefined,
         thinkingMode: sendThinkingMode,
         ...(pageAttachments ? { attachments: pageAttachments } : {}),
-        context: { articleId, spaceId, page: currentPage, ...(selection?.trim() ? { selection: selection.trim() } : {}) },
+        context: {
+          articleId,
+          spaceId,
+          page: contextPage,
+          ...(sendSelectionText ? { selection: sendSelectionText.slice(0, 8000) } : {}),
+          ...(sendSelectionText && sendSelectionContext
+            ? { selectionContext: sendSelectionContext.slice(0, 4000) }
+            : {})
+        },
         ice: {
           context: iceContext,
           onEvent: handleIceEvent
@@ -1522,6 +1565,13 @@
         }
       });
       completed = true;
+      if (sendMaterialSelection) {
+        const sentKey = materialSelectionKey(sendMaterialSelection);
+        if (materialSelectionKey(materialSelection) === sentKey) {
+          dismissedSelectionKey = sentKey;
+          onClearMaterialSelection?.();
+        }
+      }
       await refreshBudget();
     } catch (err) {
       failed = true;
@@ -2389,11 +2439,31 @@
         <Icon name="image" size={12} />
         <span>{pageImageWarning}</span>
       </p>
-    {:else if pageImageHint && sourceMode === 'material_assisted' && currentPage !== undefined}
+    {:else if pageImageHint && sourceMode === 'material_assisted' && imageContextPage !== undefined}
       <p class="page-image-note" role="status">
         <Icon name="image" size={12} />
         <span>本页是图片课件，首次提问会自动识别文字并缓存，之后回答更快。</span>
       </p>
+    {/if}
+    {#if activeMaterialSelection}
+      <div class="composer-quote material-quote" role="group" aria-label="引用的原文">
+        <div class="composer-quote-head">
+          <span class="composer-quote-label">
+            <Icon name="note" size={11} />
+            引用原文{activeMaterialSelection.page !== undefined ? ` · 第 ${activeMaterialSelection.page} 页` : ''}
+          </span>
+          <button
+            type="button"
+            class="composer-quote-close"
+            aria-label="取消引用原文"
+            title="取消引用原文"
+            onclick={dismissMaterialSelection}
+          >
+            <Icon name="close" size={11} />
+          </button>
+        </div>
+        <p class="composer-quote-text">{activeMaterialSelection.text}</p>
+      </div>
     {/if}
     {#if quoted}
       <div class="composer-quote" role="group" aria-label="引用的回答内容">

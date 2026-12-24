@@ -28,6 +28,8 @@ export type PageRecognizer = (
 export interface ReaderPageContextOptions {
   title?: string;
   signal?: AbortSignal;
+  /** Selected material text; visual cues inside the selection can trigger an image fallback. */
+  selection?: string;
   /** Test seams; production uses pdf.js rendering and the configured vision/OCR model. */
   render?: PdfPageRenderer;
   recognize?: PageRecognizer;
@@ -83,9 +85,10 @@ export async function prepareReaderPageContext(
   const text = materialPageText(materialPage);
   const ocrCached = materialPage?.ocr === true;
   const hasText = ocrCached || text.length >= READER_PAGE_IMAGE_TEXT_MIN;
+  const visualQuestion = options.selection ? `${question}\n${options.selection}` : question;
 
   if (hasText) {
-    if (!needsVisualFallback(text, question)) return { attachment: null, ocrCached };
+    if (!needsVisualFallback(text, visualQuestion)) return { attachment: null, ocrCached };
     const attachment = await readerPageAttachment(articleId, page, options.title, options.render);
     return { attachment, ocrCached };
   }
@@ -134,7 +137,7 @@ export async function prepareReaderPageContext(
   } catch {
     saved = false;
   }
-  const attachImage = !saved || needsVisualFallback(ocrText, question);
+  const attachImage = !saved || needsVisualFallback(ocrText, visualQuestion);
   return {
     attachment: attachImage ? attachment : null,
     ocrUsed: true,

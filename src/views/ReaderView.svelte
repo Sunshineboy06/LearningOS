@@ -60,6 +60,7 @@
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import HtmlReader from '../components/reader/HtmlReader.svelte';
   import type { ReaderTab } from '../components/reader/readerTabs';
+  import type { MaterialSelectionQuote } from '../components/reader/readerSelection';
   import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
   import ReaderRichText from '../components/reader/ReaderRichText.svelte';
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
@@ -309,6 +310,41 @@
   let toolbarCopied = $state(false);
   let toolbarRange: Range | null = null;
   let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let materialSelection = $state<MaterialSelectionQuote | null>(null);
+  let lastPinnedSelection = '';
+  let selectionArticleId = untrack(() => article?.id ?? '');
+
+  function pinMaterialSelection(
+    text: string,
+    context: string,
+    page: number | null,
+    blockIndex: number | null
+  ) {
+    const clean = text.trim();
+    if (!clean) return;
+    const signature = `${page ?? ''}:${blockIndex ?? ''}:${clean}`;
+    if (signature === lastPinnedSelection) return;
+    lastPinnedSelection = signature;
+    materialSelection = {
+      id: crypto.randomUUID(),
+      text: clean.slice(0, 8000),
+      ...(page !== null ? { page } : {}),
+      ...(blockIndex !== null ? { blockIndex } : {}),
+      ...(context.trim() ? { context: context.trim().slice(0, 4000) } : {})
+    };
+  }
+
+  function clearMaterialSelection() {
+    materialSelection = null;
+    lastPinnedSelection = '';
+  }
+
+  $effect(() => {
+    const id = article?.id ?? '';
+    if (id === selectionArticleId) return;
+    selectionArticleId = id;
+    clearMaterialSelection();
+  });
 
   let translationOpen = $state(false);
   let translationRect = $state<AnchorRect | null>(null);
@@ -3372,6 +3408,7 @@
   function syncSelectionToolbar() {
     const valid = getValidSelection();
     if (!valid) {
+      lastPinnedSelection = '';
       if (toolbarOpen && !isToolbarFormOrFocused()) closeToolbar();
       return;
     }
@@ -3385,6 +3422,7 @@
     toolbarRange = valid.range;
     toolbarRect = valid.rect;
     toolbarOpen = true;
+    pinMaterialSelection(valid.text, valid.context, selectionPage, selectionBlockIndex);
     wakeChrome();
     void loadSelectionToolbar();
     // Speculatively warm up translation card once user makes a valid selection
@@ -4397,6 +4435,7 @@
     selectionBlockIndex = null;
     selectionPage = currentPage;
     toolbarOpen = true;
+    pinMaterialSelection(trimmed, trimmed, currentPage, null);
     void loadSelectionToolbar();
     void loadTranslationCard();
   }
@@ -6232,6 +6271,8 @@
             initialSessionId={chatSessionId}
             currentPage={currentPage}
             selection={toolbarOpen ? toolbarText : undefined}
+            {materialSelection}
+            onClearMaterialSelection={clearMaterialSelection}
             {recallRequest}
             onRecallRequestHandled={() => (recallRequest = null)}
             onJumpToPage={(p: number) => goToPage(p)}
@@ -6286,6 +6327,8 @@
                 initialSessionId={chatSessionId}
                 currentPage={currentPage}
                 selection={toolbarOpen ? toolbarText : undefined}
+                {materialSelection}
+                onClearMaterialSelection={clearMaterialSelection}
                 {recallRequest}
                 onRecallRequestHandled={() => (recallRequest = null)}
                 onJumpToPage={(p: number) => {
