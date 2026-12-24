@@ -1,0 +1,42 @@
+[
+  {
+    "label": "piper-us-female",
+    "voice": "tts-std-female",
+    "coldAndWarmMs": 6047,
+    "warmMs": 2302.4000000059605,
+    "targetMs": 3724.4000000059605,
+    "duration": 15.557369614512472,
+    "rtf": 0.239,
+    "bytes": 686124
+  },
+  {
+    "label": "piper-us-male",
+    "voice": "tts-std-male",
+    "coldAndWarmMs": 3401,
+    "warmMs": 954,
+    "targetMs": 2434.800000011921,
+    "duration": 14.164172335600908,
+    "rtf": 0.172,
+    "bytes": 624684
+  },
+  {
+    "label": "piper-gb-female",
+    "voice": "tts-std-gb-female",
+    "coldAndWarmMs": 3734,
+    "warmMs": 927,
+    "targetMs": 2795.5,
+    "duration": 14.628571428571428,
+    "rtf": 0.191,
+    "bytes": 645164
+  },
+  {
+    "label": "piper-sam-us",
+    "voice": "tts-audition-sam",
+    "coldAndWarmMs": 3638,
+    "warmMs": 966.1000000089407,
+    "targetMs": 2661.5999999940395,
+    "duration": 15.917278911564626,
+    "rtf": 0.167,
+    "bytes": 701996
+  }
+]
