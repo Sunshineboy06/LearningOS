@@ -993,7 +993,7 @@
     border: 1px solid var(--glass-edge, var(--rule, rgba(0, 0, 0, 0.12)));
     background: var(--paper-2, var(--card, #fff));
     color: var(--ink, #1c2430);
-    box-shadow: 0 24px 60px -24px rgba(16, 32, 54, 0.5), 0 4px 14px rgba(16, 32, 54, 0.12);
+    box-shadow: none;
   }
 
   .panel-head {
