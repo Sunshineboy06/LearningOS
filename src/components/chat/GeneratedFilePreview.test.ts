@@ -57,4 +57,34 @@ describe('GeneratedFilePreview', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]?.textContent).toContain('第一行');
   });
+
+  it('previews generated HTML documents with built-in layout classes and Markdown callouts', async () => {
+    await lib.writeIceWorkspaceFile('docs/讲义.html', `<article class="lo-doc">
+      <header class="lo-cover"><h1 class="lo-cover-title">极限讲义</h1></header>
+      <nav class="lo-toc"><a href="#sec-1">第一章</a></nav>
+      <section class="lo-section" id="sec-1"><h2>第一章</h2>
+        <div class="lo-callout is-key"><p>重点：夹逼准则</p></div>
+      </section>
+    </article>`);
+    await mountPreview('docs/讲义.html');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    flushSync();
+    const doc = document.querySelector('.preview-paper .html-reader');
+    expect(doc?.querySelector('.lo-doc')).toBeTruthy();
+    expect(doc?.querySelector('.lo-cover-title')?.textContent).toContain('极限讲义');
+    expect(doc?.querySelector('.lo-callout.is-key')?.textContent).toContain('夹逼准则');
+    expect(doc?.querySelector('.lo-toc a')?.getAttribute('href')).toBe('#sec-1');
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    await lib.writeIceWorkspaceFile('docs/要点.md', '# 要点\n\n> [!WARNING]\n> 注意边界条件\n\n> 普通引用');
+    await mountPreview('docs/要点.md');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    flushSync();
+    const callout = document.querySelector('.preview-paper .md-callout.is-warning');
+    expect(callout?.textContent).toContain('注意');
+    expect(callout?.textContent).toContain('注意边界条件');
+    expect(callout?.textContent).not.toContain('[!WARNING]');
+  });
 });

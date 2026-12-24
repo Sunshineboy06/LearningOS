@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import HtmlReader from './HtmlReader.svelte';
 import { htmlToPlainBlocks } from '../../lib/html-reader';
@@ -110,5 +110,62 @@ describe('HtmlReader block indexing and safe rendering', () => {
     expect(document.body.innerHTML).not.toContain('evil.test');
     expect(document.body.innerHTML).not.toContain('/local/a.png');
     expect(document.body.innerHTML).not.toContain('javascript:');
+  });
+
+  it('renders controlled lo-* document classes, merges reading state without losing them, and follows internal anchors', () => {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(`<article class="lo-doc">
+        <nav class="lo-toc"><a href="#sec-1">第一章</a></nav>
+        <section class="lo-section" id="sec-1">
+          <h2 class="lo-card-title">第一章 极限</h2>
+          <div class="lo-callout is-key evil"><p>重点内容</p></div>
+        </section>
+      </article>`, {
+        blocks: [
+          { type: 'h2', text: '第一章 极限' },
+          { type: 'p', text: '重点内容' }
+        ],
+        readingBlockIndex: 0
+      });
+      const heading = document.querySelector<HTMLElement>('h2');
+      expect(heading?.classList.contains('lo-card-title')).toBe(true);
+      expect(heading?.classList.contains('is-reading')).toBe(true);
+      const callout = document.querySelector<HTMLElement>('.lo-callout');
+      expect(callout?.classList.contains('is-key')).toBe(true);
+      expect(callout?.classList.contains('evil')).toBe(false);
+      expect(document.querySelector('.lo-toc a')?.getAttribute('href')).toBe('#sec-1');
+      const anchor = document.querySelector<HTMLAnchorElement>('.lo-toc a');
+      anchor?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[id="sec-1"]')?.classList.contains('lo-anchor-hit')).toBe(true);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('renders inline and display math inside HTML text nodes as MathML', () => {
+    render(`<article class="lo-doc"><section class="lo-section">
+      <p>函数 $f(x)=x^2$ 在 $x_0$ 处连续。</p>
+      <p>$$\\frac{a}{b}$$</p>
+    </section></article>`, {
+      blocks: [
+        { type: 'p', text: '函数 f(x)=x^2 在 x_0 处连续。' },
+        { type: 'p', text: 'a/b' }
+      ]
+    });
+    const inline = document.querySelector('math[display="inline"]');
+    expect(inline).not.toBeNull();
+    expect(inline?.querySelector('msup')).not.toBeNull();
+    expect(inline?.querySelector('mi')?.textContent).toBe('f');
+    const block = document.querySelector('.md-math-block math[display="block"]');
+    expect(block).not.toBeNull();
+    expect(block?.querySelector('mfrac')).not.toBeNull();
+    expect(document.querySelector('.html-reader')?.textContent).toContain('函数');
+    // Formulas are rendered, not echoed as raw TeX delimiters.
+    expect(document.querySelector('.html-reader')?.textContent).not.toContain('$f(x)');
+    expect(document.querySelector('.html-reader')?.textContent).not.toContain('$$');
   });
 });

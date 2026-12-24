@@ -69,6 +69,16 @@
   function alignStyle(align: 'left' | 'center' | 'right' | null | undefined): string | undefined {
     return align ? `text-align: ${align};` : undefined;
   }
+
+  function calloutLabel(alert: string): string {
+    switch (alert) {
+      case 'note': return '说明';
+      case 'tip': return '提示';
+      case 'important': return '重要';
+      case 'warning': return '注意';
+      default: return '小心';
+    }
+  }
 </script>
 
 {#snippet renderMathList(nodes: MathNode[])}
@@ -211,7 +221,10 @@
     {:else if block.type === 'paragraph'}
       <p class="md-p">{@render renderInlines(block.children)}</p>
     {:else if block.type === 'blockquote'}
-      <blockquote class="md-quote">
+      <blockquote class={block.alert ? `md-quote md-callout is-${block.alert}` : 'md-quote'}>
+        {#if block.alert}
+          <span class="md-callout-label">{calloutLabel(block.alert)}</span>
+        {/if}
         {@render renderBlocks(block.blocks, depth + 1)}
       </blockquote>
     {:else if block.type === 'list'}
@@ -404,6 +417,44 @@
     line-height: 1.6;
   }
 
+  /* Document reading (reader markdown view & generated-file preview): inherit the reader's type settings. */
+  :global(.markdown-body) .safe-md {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  :global(.markdown-body) .md-h1 {
+    font-size: 1.78em;
+    line-height: 1.25;
+    margin: 0.2em 0 0.8em;
+    padding-bottom: 0.4em;
+    border-bottom: 2px solid color-mix(in srgb, var(--accent) 28%, var(--rule));
+  }
+
+  :global(.markdown-body) .md-h2 {
+    font-size: 1.34em;
+    margin: 1.5em 0 0.6em;
+    padding-left: 0.55em;
+    border-left: 3px solid var(--accent);
+  }
+
+  :global(.markdown-body) .md-h3 {
+    font-size: 1.12em;
+    margin: 1.2em 0 0.45em;
+  }
+
+  :global(.markdown-body) .md-p {
+    margin: 0.78em 0;
+  }
+
+  :global(.markdown-body) .md-quote {
+    padding: 10px 14px;
+  }
+
+  :global(.markdown-body) .md-table th {
+    background: color-mix(in srgb, var(--accent) 6%, var(--surface-subtle));
+  }
+
   .safe-md :global(*:first-child) {
     margin-top: 0;
   }
@@ -477,6 +528,57 @@
     border-radius: 0 8px 8px 0;
     color: var(--ink-2);
   }
+
+  .md-callout {
+    padding: 10px 14px;
+    border-left-width: 4px;
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface-subtle));
+  }
+
+  .md-callout-label {
+    display: inline-flex;
+    margin-bottom: 2px;
+    font-family: var(--sans);
+    font-size: 0.78em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+  }
+
+  .md-callout.is-key {
+    border-left-color: var(--brass, #d99a1e);
+    background: color-mix(in srgb, var(--brass, #d99a1e) 9%, var(--surface-subtle));
+  }
+  .md-callout.is-key .md-callout-label { color: var(--brass-ink, #8a5a12); }
+
+  .md-callout.is-note {
+    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface-subtle));
+  }
+
+  .md-callout.is-tip {
+    border-left-color: var(--success, #257d64);
+    background: color-mix(in srgb, var(--success, #257d64) 8%, var(--surface-subtle));
+  }
+  .md-callout.is-tip .md-callout-label { color: var(--success, #257d64); }
+
+  .md-callout.is-important {
+    border-left-color: var(--green-700);
+    background: color-mix(in srgb, var(--green-700) 8%, var(--surface-subtle));
+  }
+  .md-callout.is-important .md-callout-label { color: var(--green-700); }
+
+  .md-callout.is-warning {
+    border-left-color: var(--warn, #b45309);
+    background: color-mix(in srgb, var(--warn, #b45309) 9%, var(--surface-subtle));
+  }
+  .md-callout.is-warning .md-callout-label { color: var(--warn, #b45309); }
+
+  .md-callout.is-caution {
+    border-left-color: var(--danger, #c0392b);
+    background: color-mix(in srgb, var(--danger, #c0392b) 8%, var(--surface-subtle));
+  }
+  .md-callout.is-caution .md-callout-label { color: var(--danger, #c0392b); }
 
   .md-list {
     margin: 0.6em 0;

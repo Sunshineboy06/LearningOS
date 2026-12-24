@@ -47,6 +47,8 @@ register('ice.current_context', '读取当前页面与选区');
 register('ice.current_input', '读取本轮用户输入');
 register('ice.list_capabilities', '列出可用能力');
 register('ice.search_capabilities', '按名称或说明查找能力', 'query');
+register('ice.list_skills', '列出内置文档技能（讲义/复习提纲/试卷/报告/通用文档），用于生成文档前选择骨架');
+register('ice.read_skill', '读取指定文档技能的内容骨架、格式与版式要求、模板和自检清单', 'id');
 const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?' };
 const titles = ['今天', '课程', '课堂', '文章', '考试', '复习', '单词', '足迹', '英语 Coach', '设置分区', '搜索', '导入', '阅读'];
 export const navigation = new Map<string, string>();

@@ -1,7 +1,7 @@
-import { isArtifactRequest } from './companion';
+import { isArtifactRequest, isDocumentRequest } from './companion';
 import type { IceToolStep } from './types';
 
-export { isArtifactRequest };
+export { isArtifactRequest, isDocumentRequest };
 
 /**
  * Heuristic output acceptance for long study-artifact tasks (讲义 / 总结 / 模拟题 / 试卷).
@@ -45,6 +45,7 @@ export interface ArtifactFileRef {
 export interface ArtifactTargets {
   questions?: number;
   chapters?: number;
+  chars?: number;
   answers: boolean;
 }
 
@@ -65,6 +66,9 @@ export interface ArtifactReview {
   sections: number;
   questions: number;
   hasAnswers: boolean;
+  missingChars: number;
+  omissions: number;
+  dialogueResidue: number;
   files: ArtifactFileRef[];
   targets: ArtifactTargets;
   missing: ArtifactMissing;
@@ -91,7 +95,61 @@ const REQUIRES_ANSWER = /(?:含|带|附|配|包括|包含|给出|需要|要求).
 const QUESTION_TASK_HINT = /(?:模拟题|试卷|卷子|练习题|习题|自测题)/;
 
 export const ARTIFACT_CONTINUE_PROMPT =
-  '请对照覆盖清单检查并继续补全这份资料：逐项核对并补齐缺章、缺题、答案和解析；在现有文件上追加或更新，保持已有文件和内容不丢失；写完后报告补齐了哪些章节和题目，以及文件或 PDF 入口。';
+  '请对照覆盖清单与当前文档技能，在原文件/原格式上继续补全这份资料：逐项补齐缺章、缺题、字数不足、答案解析、来源标注和疑似省略处，清理“你刚发的/上一条消息/如果需要我可以继续”等对话残留，使文档独立可读；保持已有文件和内容不丢失，不更换文件格式；写完后报告补齐了哪些章节、题目与字数，以及文件或 PDF 入口。';
+
+const OMISSION_RE = /(?:（\s*略\s*）|\(\s*略\s*\)|其余同理|其余略|此处省略|以下省略|不再赘述|自行补充|从略|略去|省略(?:其余|剩余|若干|部分|以下)|(?:步骤|证明|过程|解析|答案|题目|内容)[^，。；\n]{0,6}(?:略|省略|从略)|(?:^|[\s：:])略(?=$|[\s。；，]))/g;
+const DIALOGUE_RESIDUE_RE = /(?:根据你(?:刚刚|刚才|之前)?(?:发来|发给|给出|提供|上传|给)的?|你(?:刚刚|刚才|之前)(?:发来|发给|给出|提供|上传|问|说)的?(?:内容|消息|试卷|资料|题目|问题)?|上一条(?:消息|回复|回答)|上一轮(?:对话|回复|回答)|(?:正如|如)我(?:刚刚|刚才)(?:所说|提到)|(?:如果|若)你?需?要[，,]?\s*(?:我|可以|继续)|如果需要我(?:继续|可以|帮你)?|需要我(?:继续|帮|为)|我可以(?:继续|帮你|为你)|请随时告诉我|欢迎(?:继续)?提问|希望这(?:份|个|篇)?(?:文档|资料|回答|内容)?对你有(?:所)?帮助|下面(?:是|为)我(?:为|给)你(?:生成|整理|写|准备)的|本(?:次)?回答|作为(?:一个)?\s*AI|我是\s*AI)/gi;
+const HTML_BLOCK_RE = /<\/?(?:article|section|h[1-6]|p|div|ul|ol|li|table|thead|tbody|tr|td|th|blockquote|pre|header|nav)\b/i;
+
+/** Turns generated HTML documents into Markdown-like plain text so counts and structure checks stay meaningful. */
+function plainForMetrics(text: string): string {
+  if (!HTML_BLOCK_RE.test(text)) return text;
+  return text
+    .replace(/<\s*h([1-6])[^>]*>/gi, (_m, level: string) => `\n${'#'.repeat(Number(level))} `)
+    .replace(/<\s*li[^>]*>/gi, '\n- ')
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\s*\/\s*(?:h[1-6]|p|li|div|section|article|tr|table|blockquote|pre|header|nav|ul|ol)\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function parseTargetChars(request: string): number | undefined {
+  if (!request.trim()) return undefined;
+  const text = request.normalize('NFKC');
+  const values: number[] = [];
+  const upperContext = (start: number, matched: string) => {
+    const before = text.slice(Math.max(0, start - 14), start);
+    const after = text.slice(start + matched.length, start + matched.length + 10);
+    return /(?:不超过|至多|最多|不多于|以内|以下|(?<!不)(?:少于|小于))\s*$/.test(before) || /^\s*(?:以内|以下|之内)/.test(after);
+  };
+  for (const match of text.matchAll(/(\d{2,5})\s*(?:个)?(?:汉字|字)/g)) {
+    const start = match.index ?? 0;
+    if (upperContext(start, match[0])) continue;
+    const value = Number(match[1]);
+    if (Number.isFinite(value) && value > 0) values.push(value);
+  }
+  for (const match of text.matchAll(/(\d+(?:\.\d+)?)\s*(千|万)\s*字/g)) {
+    const start = match.index ?? 0;
+    if (upperContext(start, match[0])) continue;
+    const unit = match[2] === '万' ? 10000 : 1000;
+    const value = Math.round(Number(match[1]) * unit);
+    if (Number.isFinite(value) && value > 0) values.push(value);
+  }
+  return values.length ? Math.max(...values) : undefined;
+}
+
+function countOmissions(text: string): number {
+  return text.match(OMISSION_RE)?.length ?? 0;
+}
+
+function countDialogueResidue(text: string): number {
+  return text.match(DIALOGUE_RESIDUE_RE)?.length ?? 0;
+}
 
 export function isFlashModel(model: string | undefined | null): boolean {
   return typeof model === 'string' && /flash/i.test(model);
@@ -562,24 +620,27 @@ export function analyzeArtifactOutput(input: ArtifactReviewInput): ArtifactRevie
     if (replyContainedInFile) includeReply = false;
   }
 
-  const sources: string[] = [];
-  if (includeReply && replyText.trim()) sources.push(replyText);
-  for (const file of uniqueFiles) {
+  const visibleReply = plainForMetrics(replyText);
+  const visibleFiles = uniqueFiles.map((file) => plainForMetrics(file.text));
+  const replyChars = countChars(visibleReply);
+  const fileChars = visibleFiles.reduce((sum, text) => sum + countChars(text), 0);
+  const visibleSources: string[] = [];
+  if (includeReply && replyText.trim()) visibleSources.push(visibleReply);
+  for (let index = 0; index < uniqueFiles.length; index++) {
+    const file = uniqueFiles[index];
     if (skippedFileNorms.has(file.norm)) continue;
-    if (file.text.trim()) sources.push(file.text);
+    if (file.text.trim()) visibleSources.push(visibleFiles[index]);
   }
-
-  const replyChars = countChars(replyText);
-  const fileChars = uniqueFiles.reduce((sum, file) => sum + countChars(file.text), 0);
-  const chars = sources.reduce((sum, text) => sum + countChars(text), 0);
-  const chineseChars = sources.reduce((sum, text) => sum + countChinese(text), 0);
-  const analysisText = sources.join('\n');
+  const analysisText = visibleSources.join('\n');
+  const chars = countChars(analysisText);
+  const chineseChars = countChinese(analysisText);
   const structure = analyzeStructure(analysisText);
 
   const files = extractFileRefs(steps);
 
   const targetQuestions = parseTargetQuestions(request);
   const targetChapters = parseTargetChapters(request);
+  const targetChars = parseTargetChars(request);
   const answersRequested = REQUIRES_ANSWER.test(request);
   const answerExpected = answersRequested || QUESTION_TASK_HINT.test(request);
   const missingQuestions =
@@ -591,11 +652,20 @@ export function analyzeArtifactOutput(input: ArtifactReviewInput): ArtifactRevie
       ? targetChapters - structure.sections
       : 0;
   const missingAnswers = answerExpected && !structure.hasAnswers;
+  const missingChars =
+    targetChars !== undefined && chars < Math.ceil(targetChars * 0.75) ? targetChars - chars : 0;
+  const omissions = countOmissions(analysisText);
+  const dialogueResidue = required ? countDialogueResidue(analysisText) : 0;
 
   const missingHints: string[] = [];
   if (missingQuestions > 0) missingHints.push(`缺 ${missingQuestions} 题`);
   if (missingChapters > 0) missingHints.push(`缺 ${missingChapters} 章`);
   if (missingAnswers) missingHints.push('未检测到答案/解析');
+  if (targetChars !== undefined && missingChars > 0) {
+    missingHints.push(`字数不足（目标 ${targetChars} 字，当前 ${chars} 字）`);
+  }
+  if (omissions > 0) missingHints.push(`疑似省略 ${omissions} 处`);
+  if (dialogueResidue > 0) missingHints.push(`疑似对话残留 ${dialogueResidue} 处（文档需独立可读）`);
 
   return {
     required,
@@ -606,10 +676,14 @@ export function analyzeArtifactOutput(input: ArtifactReviewInput): ArtifactRevie
     sections: structure.sections,
     questions: structure.questions,
     hasAnswers: structure.hasAnswers,
+    missingChars,
+    omissions,
+    dialogueResidue,
     files,
     targets: {
       ...(targetQuestions !== undefined ? { questions: targetQuestions } : {}),
       ...(targetChapters !== undefined ? { chapters: targetChapters } : {}),
+      ...(targetChars !== undefined ? { chars: targetChars } : {}),
       answers: answerExpected
     },
     missing: {

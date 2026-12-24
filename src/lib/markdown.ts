@@ -49,10 +49,12 @@ export interface MdListItem {
   checked?: boolean;
 }
 
+export type MdAlert = 'note' | 'tip' | 'important' | 'warning' | 'caution';
+
 export type MdBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; children: MdInline[] }
   | { type: 'paragraph'; children: MdInline[] }
-  | { type: 'blockquote'; blocks: MdBlock[] }
+  | { type: 'blockquote'; blocks: MdBlock[]; alert?: MdAlert }
   | { type: 'list'; ordered: boolean; start?: number; items: MdListItem[] }
   | { type: 'code'; lang: string; code: string; unclosed?: boolean }
   | { type: 'table'; alignments: TableAlign[]; headers: MdInline[][]; rows: MdInline[][][] }
@@ -1320,6 +1322,33 @@ class LatexParser {
  * Converts a LaTeX math expression into a safe structured MathML AST.
  * Never throws: degrades gracefully to plain `mtext` nodes on failure or complexity overflow.
  */
+export interface MathTextSegment {
+  type: 'text' | 'math';
+  text?: string;
+  math?: string;
+  display?: boolean;
+}
+
+/**
+ * Splits plain text (for example text nodes inside generated HTML documents) into
+ * plain segments and `$...$` / `$$...$$` math segments so both previews and PDF can render formulas.
+ */
+export function splitMathSegments(text: string): MathTextSegment[] {
+  if (!text) return [];
+  const out: MathTextSegment[] = [];
+  const re = /\$\$([\s\S]+?)\$\$|\$([^\s$](?:[^$\n]*[^\s$])?)\$/g;
+  let last = 0;
+  for (const match of text.matchAll(re)) {
+    const index = match.index ?? 0;
+    if (index > last) out.push({ type: 'text', text: text.slice(last, index) });
+    if (match[1] !== undefined) out.push({ type: 'math', math: match[1].trim(), display: true });
+    else if (match[2] !== undefined) out.push({ type: 'math', math: match[2].trim(), display: false });
+    last = index + match[0].length;
+  }
+  if (last < text.length) out.push({ type: 'text', text: text.slice(last) });
+  return out.length ? out : [{ type: 'text', text }];
+}
+
 export function latexToMathNodes(latex: string): MathNode[] {
   const source = typeof latex === 'string' ? latex.trim() : '';
   if (!source) return [];
@@ -1905,6 +1934,27 @@ function isBlockInterrupt(lines: string[], idx: number): boolean {
   return false;
 }
 
+const MD_ALERT_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+[^\n]*)?(?:\n|$)/i;
+const MD_ALERT_STRIP_RE = /^\s*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*/i;
+
+function extractBlockquoteAlert(inner: MdBlock[]): { alert?: MdAlert; blocks: MdBlock[] } {
+  const first = inner[0];
+  if (!first || first.type !== 'paragraph') return { blocks: inner };
+  const firstInline = first.children[0];
+  if (!firstInline || firstInline.type !== 'text') return { blocks: inner };
+  const trimmed = firstInline.text.replace(/^\s+/, '');
+  if (!MD_ALERT_RE.test(trimmed)) return { blocks: inner };
+  const alert = trimmed.slice(2, trimmed.indexOf(']')).toLowerCase() as MdAlert;
+  const rest = firstInline.text.replace(MD_ALERT_STRIP_RE, '');
+  const children: MdInline[] = [];
+  if (rest.trim()) children.push({ type: 'text', text: rest });
+  children.push(...first.children.slice(1));
+  const blocks = [...inner];
+  if (children.length) blocks[0] = { ...first, children };
+  else blocks.shift();
+  return { alert, blocks };
+}
+
 function parseBlocks(lines: string[], depth: number): MdBlock[] {
   const blocks: MdBlock[] = [];
   let i = 0;
@@ -2047,7 +2097,8 @@ function parseBlocks(lines: string[], depth: number): MdBlock[] {
         i++;
       }
       const inner = depth < MAX_INLINE_DEPTH ? parseBlocks(quoteLines, depth + 1) : [{ type: 'paragraph' as const, children: parseInline(quoteLines.join('\n')) }];
-      blocks.push({ type: 'blockquote', blocks: inner });
+      const { alert, blocks: quoteBlocks } = extractBlockquoteAlert(inner);
+      blocks.push({ type: 'blockquote', blocks: quoteBlocks, ...(alert ? { alert } : {}) });
       continue;
     }
 

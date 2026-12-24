@@ -388,6 +388,11 @@
     border-radius: 12px;
   }
   .preview-body.browser .preview-paper { max-width: none; margin: 0; border: 0; border-radius: 0; padding: 24px 30px 48px; }
+  .preview-paper.markdown-body {
+    font-family: var(--serif, Georgia, "Songti SC", serif);
+    font-size: 15px;
+    line-height: 1.85;
+  }
   .preview-code {
     padding: 12px 0;
     font-family: "Cascadia Mono", Consolas, monospace;

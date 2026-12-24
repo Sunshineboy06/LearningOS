@@ -355,15 +355,18 @@ export {
   parseInline,
   sanitizeUrl,
   latexToMathNodes,
+  splitMathSegments,
   markdownToBlocks
 } from './markdown';
 export type {
   MathVariant,
   MathNode,
+  MathTextSegment,
   TableAlign,
   MdInline,
   MdListItem,
-  MdBlock
+  MdBlock,
+  MdAlert
 } from './markdown';
 
 // Versioned declarative teaching diagrams (safe local SVG; no scripts, HTML or external loads).
@@ -397,6 +400,7 @@ export {
   artifactWorkspacePaths,
   collectWrittenFileTexts,
   isArtifactRequest,
+  isDocumentRequest,
   isFlashModel
 } from './artifact-review';
 export type {
@@ -1188,6 +1192,21 @@ export type {
 } from './recall';
 
 export { ICE_CAPABILITY_NAMES } from './ice/names';
+export {
+  DOC_CLASS_GUIDE,
+  KNOWLEDGE_PRINCIPLES,
+  KNOWLEDGE_PRINCIPLES_COMPACT,
+  MATH_DOCUMENT_PRINCIPLES,
+  SOURCE_LABEL_GUIDE,
+  chooseDocumentFormat,
+  documentSkillFullPrompt,
+  documentSkillPromptSummary,
+  getDocumentSkill,
+  listDocumentSkills,
+  matchDocumentSkill
+} from './ice/document-skills';
+export type { DocumentSkill, DocumentSkillId, DocumentFormat } from './ice/document-skills';
+export { DOC_CLASS_NAMES, sanitizeDocClasses } from './html-reader';
 export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler, getIceUiHandler } from './ice/context';
 export { IceRuntime } from './ice/runtime';
 export { listIceCapabilities, getIceToolSchemas } from './ice/manifest';

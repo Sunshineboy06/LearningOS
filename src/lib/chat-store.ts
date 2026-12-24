@@ -1295,7 +1295,11 @@ export async function sendChatMessageStream(
     { ...ctx, page, lessonId, examPlanId },
     content,
     priorMessages.filter((m) => m.role === 'user').length,
-    { previousHadDiagram, previousConfused }
+    {
+      previousHadDiagram,
+      previousConfused,
+      recentUserTexts: priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content)
+    }
   );
   const makePrompt = (instruction = '') => (companion
     ? buildCompanionPrompt(citations, memories)

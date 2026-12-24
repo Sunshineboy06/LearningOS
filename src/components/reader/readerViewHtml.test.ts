@@ -215,7 +215,8 @@ describe('ReaderView HTML article integration', () => {
     flushSync();
     const heading = document.querySelector('[data-block-index="0"]')!;
     expect(heading.tagName).toBe('H2');
-    expect(heading.hasAttribute('id')).toBe(false);
+    // Safe anchor ids are allowed for document TOC anchors; unknown classes and event handlers are not.
+    expect(heading.getAttribute('id')).toBe('x');
     expect(heading.classList.contains('y')).toBe(false);
     expect(heading.hasAttribute('onclick')).toBe(false);
     expect(document.querySelector('[data-block-index="1"]')?.textContent).toBe('正文');

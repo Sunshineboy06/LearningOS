@@ -37,6 +37,24 @@ const ALLOWED_TAGS = new Set([
 ]);
 
 const GLOBAL_ATTRS = new Set(['id', 'title', 'dir', 'lang', 'role']);
+const DOC_ID = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/;
+const ID_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article', 'div', 'p', 'span', 'li', 'table', 'figure', 'details']);
+
+/** Built-in document layout classes allowed through the sanitizer (screen CSS lives in HtmlReader, print CSS in print-html). */
+export const DOC_CLASS_NAMES = [
+  'lo-doc', 'lo-cover', 'lo-cover-title', 'lo-cover-sub', 'lo-cover-meta',
+  'lo-toc', 'lo-toc-title', 'lo-section', 'lo-page-break', 'lo-grid', 'lo-card', 'lo-card-title',
+  'lo-callout', 'is-key', 'is-definition', 'is-note', 'is-tip', 'is-warn', 'is-mistake', 'is-extra', 'is-example', 'is-question', 'is-answer', 'is-summary',
+  'lo-goals', 'lo-steps', 'lo-tag', 'lo-muted', 'lo-print-only', 'lo-screen-only'
+] as const;
+const DOC_CLASS_SET = new Set<string>(DOC_CLASS_NAMES);
+
+/** Keeps only whitelisted lo-* document classes; everything else is dropped. */
+export function sanitizeDocClasses(raw: string): string | undefined {
+  const kept = raw.trim().split(/\s+/).filter((token) => DOC_CLASS_SET.has(token));
+  const unique = [...new Set(kept)];
+  return unique.length ? unique.join(' ') : undefined;
+}
 const TAG_ATTRS: Record<string, Set<string>> = {
   a: new Set(['href']),
   img: new Set(['src', 'alt', 'width', 'height']),
@@ -89,6 +107,7 @@ function cleanStyle(raw: string): string {
 function safeLink(raw: string): string | undefined {
   const value = raw.trim();
   if (!value || /[\u0000-\u001f\u007f]/.test(value)) return undefined;
+  if (value.startsWith('#')) return DOC_ID.test(value.slice(1)) ? value : undefined;
   try {
     const url = new URL(value);
     if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:') {
@@ -154,14 +173,24 @@ function sanitizeElement(el: Element, budget: { count: number }): HtmlNode[] {
   const allowed = TAG_ATTRS[tag];
   for (const attr of Array.from(el.attributes)) {
     const name = attr.name.toLowerCase();
-    if (name.startsWith('on') || name === 'class') continue;
+    if (name.startsWith('on')) continue;
+    if (name === 'class') {
+      const cleanClass = sanitizeDocClasses(attr.value);
+      if (cleanClass) attrs.class = cleanClass;
+      continue;
+    }
     if (name === 'style') {
       const clean = cleanStyle(attr.value);
       if (clean) attrs.style = clean;
       continue;
     }
     if (GLOBAL_ATTRS.has(name)) {
-      if (name === 'id') continue;
+      if (name === 'id') {
+        if (!ID_TAGS.has(tag)) continue;
+        const value = attr.value.trim();
+        if (DOC_ID.test(value)) attrs.id = value;
+        continue;
+      }
       const value = attr.value.trim().slice(0, 120);
       if (value) attrs[name] = value;
       continue;

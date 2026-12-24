@@ -1,6 +1,7 @@
 import type { IceExecutionOptions, IceToolCall, IceToolResult, IceUiEffect, ExamPlan } from '../types';
 import { snapshot, getHandler, getIcePageContext, setIcePageContext } from './context';
 import { capability, fail, listIceCapabilities, navigation } from './manifest';
+import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, listDocumentSkills } from './document-skills';
 import { IceRuntime } from './runtime';
 
 export const success = (data: unknown): IceToolResult => data == null ? fail('not_found', '未找到目标') : { ok: true, data };
@@ -67,6 +68,14 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
   if (name === 'ice.current_input') return success(input);
   if (name === 'ice.list_capabilities') return success(listIceCapabilities());
   if (name === 'ice.search_capabilities') return success(listIceCapabilities().filter(c => (c.name + c.description).toLowerCase().includes(a.query.toLowerCase())));
+  if (name === 'ice.list_skills') {
+    return success(listDocumentSkills().map(({ id, title, triggers, defaultFormat, outline }) => ({ id, title, triggers, defaultFormat, outline })));
+  }
+  if (name === 'ice.read_skill') {
+    const skill = getDocumentSkill(typeof args.id === 'string' ? args.id : '');
+    if (!skill) return fail('not_found', '没有这个文档技能，可调用的 id 见 ice.list_skills', ['id']);
+    return success({ ...skill, prompt: documentSkillFullPrompt(skill, chooseDocumentFormat('', skill)) });
+  }
   if (name.startsWith('ui.')) {
     if (name === 'ui.toast') {
       return effectResult({ type: 'toast', params: args, stepLabel: label, waitFor: 'none' }, opts);

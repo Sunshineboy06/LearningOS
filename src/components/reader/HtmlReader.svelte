@@ -6,7 +6,8 @@
     type HtmlElementNode,
     type HtmlNode
   } from '../../lib/html-reader';
-  import { openExternalLink } from '../../lib';
+  import { latexToMathNodes, openExternalLink, splitMathSegments } from '../../lib';
+  import MathMl from '../MathMl.svelte';
 
   interface Props {
     source: string;
@@ -81,16 +82,32 @@
   }
 
   function externalLinks(node: HTMLElement) {
+    let flashTimer: ReturnType<typeof setTimeout> | null = null;
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return;
       const anchor = (event.target as Element | null)?.closest?.('a');
       const href = anchor?.getAttribute('href');
       if (!href) return;
       event.preventDefault();
+      if (href.startsWith('#')) {
+        const id = href.slice(1);
+        const target = id ? node.querySelector<HTMLElement>(`[id="${id}"]`) : null;
+        if (!target) return;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.classList.add('lo-anchor-hit');
+        if (flashTimer) clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => target.classList.remove('lo-anchor-hit'), 1200);
+        return;
+      }
       void openLink(href);
     };
     node.addEventListener('click', onClick);
-    return { destroy() { node.removeEventListener('click', onClick); } };
+    return {
+      destroy() {
+        node.removeEventListener('click', onClick);
+        if (flashTimer) clearTimeout(flashTimer);
+      }
+    };
   }
 
   function attrsFor(node: HtmlElementNode): Record<string, string | number | boolean> {
@@ -107,6 +124,7 @@
     if (blockIndex !== undefined) {
       attrs['data-block-index'] = blockIndex;
       const classes: string[] = [];
+      if (typeof attrs.class === 'string' && attrs.class.trim()) classes.push(attrs.class.trim());
       if (readingBlockIndex === blockIndex) classes.push('is-reading');
       if (focusBlocks?.has(blockIndex)) classes.push('is-focus');
       if (classes.length) attrs.class = classes.join(' ');
@@ -117,7 +135,15 @@
 
 {#snippet renderNode(node: HtmlNode)}
   {#if node.kind === 'text'}
-    {node.text}
+    {#each splitMathSegments(node.text) as segment, index (index)}
+      {#if segment.type === 'text'}
+        {segment.text}
+      {:else if segment.display}
+        <span class="md-math-block"><math display="block"><MathMl nodes={latexToMathNodes(segment.math ?? '')} /></math></span>
+      {:else}
+        <span class="md-math-inline"><math display="inline"><MathMl nodes={latexToMathNodes(segment.math ?? '')} /></math></span>
+      {/if}
+    {/each}
   {:else if node.tag === 'img'}
     {#if node.attrs.src}
       <img {...attrsFor(node)} alt={String(node.attrs.alt ?? '')} />
@@ -231,6 +257,106 @@
   .html-reader :global(dd) { margin-left: 1.3em; color: var(--text-muted, #56606c); }
   .html-reader :global(mark) { background: #ffe78a; color: #2a2300; padding: 0 0.18em; border-radius: 2px; }
   .html-reader :global(sub), .html-reader :global(sup) { font-size: 0.76em; }
+  .html-reader :global(math) { font-family: "Cambria Math", "Latin Modern Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.05em; }
+  .html-reader :global(mi.mv-bold), .html-reader :global(mi.mv-bold-italic) { font-weight: 700; }
+  .html-reader :global(mi.mv-normal) { font-style: normal; }
+  .md-math-inline { display: inline-block; vertical-align: baseline; padding: 0 2px; }
+  .md-math-block {
+    display: block;
+    margin: 0.85em 0;
+    padding: 10px 14px;
+    overflow-x: auto;
+    text-align: center;
+    background: var(--surface-subtle, rgba(127, 140, 160, 0.06));
+    border: 1px solid var(--border-subtle, var(--rule, #e3e7ec));
+    border-radius: 10px;
+  }
+
+  /* Built-in controlled document layout classes (lo-*), shared with print-html.ts. */
+  .html-reader :global(.lo-doc) { max-width: 780px; margin: 0 auto; }
+  .html-reader :global(.lo-cover) {
+    text-align: center;
+    padding: 1.6em 1.2em 1.3em;
+    margin-bottom: 1.5em;
+    border-bottom: 2px solid color-mix(in srgb, var(--accent, #2b7fff) 55%, transparent);
+    background: color-mix(in srgb, var(--accent, #2b7fff) 5%, transparent);
+    border-radius: 12px 12px 0 0;
+  }
+  .html-reader :global(.lo-cover-title) {
+    font-family: "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 1.9em;
+    line-height: 1.28;
+    margin: 0 0 0.35em;
+    padding: 0;
+    border: 0;
+    color: var(--text-strong, #14181d);
+  }
+  .html-reader :global(.lo-cover-sub) { font-size: 1.05em; color: var(--ink-2, #46556b); margin: 0.3em 0; }
+  .html-reader :global(.lo-cover-meta) {
+    font-family: "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 0.85em;
+    letter-spacing: 0.04em;
+    color: var(--text-muted, #68727f);
+    margin: 0.8em 0 0;
+  }
+  .html-reader :global(.lo-toc) {
+    margin: 0 0 1.6em;
+    padding: 0.9em 1.15em;
+    border: 1px solid var(--border-subtle, var(--rule, #e3e7ec));
+    border-radius: 10px;
+    background: var(--surface-subtle, rgba(127, 140, 160, 0.06));
+  }
+  .html-reader :global(.lo-toc-title) { font-family: var(--sans, sans-serif); font-weight: 700; color: var(--ink, #1b2230); margin-bottom: 0.3em; }
+  .html-reader :global(.lo-toc ol) { list-style: none; padding-left: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.1em 1.2em; }
+  .html-reader :global(.lo-toc li) { margin: 0.24em 0; }
+  .html-reader :global(.lo-toc a) { color: var(--ink, #1b2230); text-decoration: none; border-bottom: 1px dotted var(--rule-strong, #b4c6dc); }
+  .html-reader :global(.lo-toc a:hover) { color: var(--accent, #2b7fff); border-bottom-color: var(--accent, #2b7fff); }
+  .html-reader :global(.lo-toc-l3) { padding-left: 1em; font-size: 0.92em; }
+  .html-reader :global(.lo-section) { margin-bottom: 1.4em; }
+  .html-reader :global(.lo-callout) {
+    margin: 0.9em 0;
+    padding: 0.65em 1em;
+    border-left: 4px solid var(--accent, #2b7fff);
+    background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent);
+    border-radius: 0 8px 8px 0;
+  }
+  .html-reader :global(.lo-callout > :first-child) { margin-top: 0; }
+  .html-reader :global(.lo-callout > :last-child) { margin-bottom: 0; }
+  .html-reader :global(.lo-callout.is-key) { border-left-color: var(--brass, #d99a1e); background: color-mix(in srgb, var(--brass, #d99a1e) 10%, transparent); }
+  .html-reader :global(.lo-callout.is-definition) { border-left-color: var(--accent, #2b7fff); background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent); }
+  .html-reader :global(.lo-callout.is-note) { border-left-color: var(--accent, #2b7fff); background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent); }
+  .html-reader :global(.lo-callout.is-tip) { border-left-color: var(--success, #257d64); background: color-mix(in srgb, var(--success, #257d64) 8%, transparent); }
+  .html-reader :global(.lo-callout.is-warn) { border-left-color: var(--warn, #b45309); background: color-mix(in srgb, var(--warn, #b45309) 9%, transparent); }
+  .html-reader :global(.lo-callout.is-mistake) { border-left-color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 8%, transparent); }
+  .html-reader :global(.lo-callout.is-extra) { border-left-color: #5a4a9a; background: color-mix(in srgb, #5a4a9a 8%, transparent); }
+  .html-reader :global(.lo-callout.is-example) { border-left-color: #5a4a9a; background: color-mix(in srgb, #5a4a9a 8%, transparent); }
+  .html-reader :global(.lo-callout.is-question) { border-left-color: #7c8a9c; background: color-mix(in srgb, #7c8a9c 8%, transparent); }
+  .html-reader :global(.lo-callout.is-answer) { border-left-color: var(--success, #257d64); background: color-mix(in srgb, var(--success, #257d64) 6%, transparent); }
+  .html-reader :global(.lo-callout.is-summary) { border-left-color: var(--green-700, #1e57a8); background: color-mix(in srgb, var(--green-700, #1e57a8) 8%, transparent); }
+  .html-reader :global(.lo-grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.9em; margin: 1em 0; }
+  .html-reader :global(.lo-card) {
+    border: 1px solid var(--border-subtle, var(--rule, #e3e7ec));
+    border-radius: 10px;
+    padding: 0.8em 1em;
+    background: var(--surface-subtle, rgba(127, 140, 160, 0.05));
+  }
+  .html-reader :global(.lo-card-title) { font-family: var(--sans, sans-serif); font-weight: 700; color: var(--green-700, #1e57a8); margin-bottom: 0.25em; }
+  .html-reader :global(.lo-goals) { padding-left: 1.4em; }
+  .html-reader :global(.lo-steps > li) { margin: 0.4em 0; }
+  .html-reader :global(.lo-tag) {
+    display: inline-block;
+    padding: 0.05em 0.5em;
+    border-radius: 99px;
+    font-family: var(--sans, sans-serif);
+    font-size: 0.8em;
+    background: color-mix(in srgb, var(--accent, #2b7fff) 12%, transparent);
+    color: var(--green-700, #1e57a8);
+    border: 1px solid color-mix(in srgb, var(--accent, #2b7fff) 25%, transparent);
+  }
+  .html-reader :global(.lo-muted) { color: var(--text-muted, #68727f); }
+  .html-reader :global(.lo-print-only) { display: none; }
+  .html-reader :global(.lo-page-break) { margin: 1.6em 0; border-top: 1px dashed var(--border-subtle, var(--rule, #e3e7ec)); }
+  .html-reader :global(.lo-anchor-hit) { outline: 2px solid var(--accent, #2b7fff); outline-offset: 4px; border-radius: 6px; transition: outline-color 0.3s ease; }
   .remote-image {
     display: inline-flex;
     align-items: center;

@@ -2,6 +2,8 @@ export const ICE_CAPABILITY_NAMES = [
   'ice.current_context',
   'ice.list_capabilities',
   'ice.search_capabilities',
+  'ice.list_skills',
+  'ice.read_skill',
   'nav.open_today',
   'nav.open_space',
   'nav.open_lesson',
