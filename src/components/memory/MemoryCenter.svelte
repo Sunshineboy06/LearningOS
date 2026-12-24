@@ -239,12 +239,12 @@
 
   function unknownHint(section: keyof LearnerMemoryProfile['sections']): string {
     const known = profile?.unknown.find((note) => {
-      if (section === 'identity') return note.includes('身份');
-      if (section === 'goal') return note.includes('目标');
-      if (section === 'preference') return note.includes('偏好');
-      if (section === 'habit') return note.includes('习惯');
+      if (section === 'identity') return note.includes('身份背景');
+      if (section === 'goal') return note.includes('学习目标');
+      if (section === 'preference') return note.includes('学习偏好');
+      if (section === 'habit') return note.includes('学习习惯');
       if (section === 'confusion') return note.includes('易混');
-      if (section === 'english') return note.includes('英语');
+      if (section === 'english') return note.includes('英语学习证据');
       return false;
     });
     return known ?? '暂无证据，保持留白';

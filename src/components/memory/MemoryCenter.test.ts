@@ -1689,6 +1689,9 @@ describe('MemoryCenter learner profile, evidence dates and AI organization', () 
     expect(document.body.textContent).toContain('全局 · 2026-12-20');
     expect(document.body.textContent).toContain('尚未确定学习目标或考试目标');
     expect(document.body.textContent).toContain('英语学习证据还不足');
+    const englishCard = q<HTMLElement>('[data-profile-section="english"]');
+    expect(englishCard.textContent).toContain('英语学习证据还不足');
+    expect(englishCard.textContent).not.toContain('尚未提及身份背景');
     expect(document.body.textContent).toContain('刷新画像');
 
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按课程筛选"]'), 'sp1');
