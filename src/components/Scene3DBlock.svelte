@@ -412,8 +412,8 @@
   <div class="scene-controls">
     {#if hasViews}
       <div class="scene-views" role="group" aria-label="预设视角">
-        {#each spec.views ?? [] as view (view.label)}
-          <button type="button" class="scene-btn" onclick={() => applyView(view)}>{view.label}</button>
+        {#each spec.views ?? [] as view, index (`${view.label ?? ''}:${index}`)}
+          <button type="button" class="scene-btn" onclick={() => applyView(view)}>{view.label ?? `视角 ${index + 1}`}</button>
         {/each}
       </div>
     {/if}

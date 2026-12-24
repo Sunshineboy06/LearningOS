@@ -2,8 +2,6 @@
   import DiagramBlock from './DiagramBlock.svelte';
   import Scene3DLoader from './Scene3DLoader.svelte';
   import {
-    DIAGRAM_FENCE,
-    SCENE3D_FENCE,
     parseDiagramSpec,
     parseMarkdown,
     parseScene3DSpec,
@@ -42,6 +40,13 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   const diagramCache = new Map<string, ReturnType<typeof parseDiagramSpec>>();
   const sceneCache = new Map<string, ReturnType<typeof parseScene3DSpec>>();
+
+  function diagramFenceKind(lang: string): 'diagram' | 'scene3d' | null {
+    const normalized = lang.trim().toLowerCase();
+    if (['lo-scene3d', 'scene3d', 'lo_scene3d', 'lo-scene-3d'].includes(normalized)) return 'scene3d';
+    if (['lo-diagram', 'diagram', 'lo_diagram'].includes(normalized)) return 'diagram';
+    return null;
+  }
 
   function diagramResult(code: string) {
     let result = diagramCache.get(code);
@@ -292,10 +297,10 @@
         </ul>
       {/if}
     {:else if block.type === 'code'}
-      {#if diagrams && (block.lang === DIAGRAM_FENCE || block.lang === SCENE3D_FENCE)}
+      {#if diagrams && diagramFenceKind(block.lang)}
         {#if block.unclosed && streaming}
-          <div class="md-diagram-placeholder" role="status">{block.lang === SCENE3D_FENCE ? '正在准备三维场景…' : '正在绘制图形…'}</div>
-        {:else if block.lang === SCENE3D_FENCE}
+          <div class="md-diagram-placeholder" role="status">{diagramFenceKind(block.lang) === 'scene3d' ? '正在准备三维场景…' : '正在绘制图形…'}</div>
+        {:else if diagramFenceKind(block.lang) === 'scene3d'}
           {@const result = block.unclosed ? { ok: false as const, error: '图形内容没有写完' } : sceneResult(block.code)}
           {#if result.ok}
             {#key block.code}

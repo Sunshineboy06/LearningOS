@@ -65,6 +65,7 @@
   import { nextIceAvatarState, type IceAvatarState } from '../ice/avatar/iceAvatarMachine';
   import IceStepTrail from '../ice/chat/IceStepTrail.svelte';
   import GeneratedFilePreview from '../chat/GeneratedFilePreview.svelte';
+  import ArtifactReview from '../chat/ArtifactReview.svelte';
   import IceCopyButton from '../ice/chat/IceCopyButton.svelte';
   import IceUsageLine from '../ice/chat/IceUsageLine.svelte';
   import IceSessionUsage from '../ice/chat/IceSessionUsage.svelte';
@@ -172,6 +173,12 @@
   let iceSteps = $state<IceToolStep[]>([]);
   let iceReasoning = $state('');
   let previewPath = $state('');
+  let lastAssistantIndex = $derived.by(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'assistant') return i;
+    }
+    return -1;
+  });
   let iceNotice = $state('');
   let avatarState = $state<IceAvatarState>('idle');
   let taskStatus = $state('');
@@ -2191,6 +2198,15 @@
                 <div class="assistant-content" data-message-id={msg.id} onclick={handleAssistantContentClick}>
                   <SafeMarkdown source={msg.content} compact={true} diagrams={true} />
                 </div>
+                <ArtifactReview
+                  request={priorUser?.content ?? ''}
+                  reply={msg.content}
+                  steps={idx === lastAssistantIndex && messages[messages.length - 1]?.role === 'assistant' ? iceSteps : []}
+                  model={msg.model ?? ''}
+                  busy={sending || withdrawing}
+                  onOpenFile={(path) => (previewPath = path)}
+                  onContinue={(prompt) => void handleSend(prompt)}
+                />
 
                 {#if msg.citations && msg.citations.length > 0}
                   <div class="citations-box" aria-label="原文引用出处">

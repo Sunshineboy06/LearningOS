@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import {
     exportPdfBytes,
+    getDataBackendStatus,
     importFile,
     importMarkdown,
     importReadableHtml,
@@ -14,6 +15,7 @@
   import Icon from '../Icon.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import HtmlReader from '../reader/HtmlReader.svelte';
+  import { localSaveNotice, mimeForFileName, saveWorkspaceFileAs } from './save-local';
 
   interface Props {
     path: string;
@@ -33,6 +35,7 @@
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
+  let workspaceDir = $state('');
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let lastSignature = '';
 
@@ -93,6 +96,16 @@
 
   onMount(() => {
     void load(true);
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      void getDataBackendStatus()
+        .then((status) => {
+          const dir = status?.dataDir?.trim();
+          if (!dir) return;
+          const clean = dir.replace(/[\\/]+$/, '');
+          workspaceDir = `${clean}${clean.includes('\\') ? '\\' : '/'}files`;
+        })
+        .catch(() => {});
+    }
   });
 
   // Auto-refresh while Ice is appending to the file in the workspace.
@@ -110,21 +123,23 @@
     revokeUrl();
   });
 
-  function download() {
+  async function saveToLocal() {
+    if (busy) return;
+    busy = true;
+    notice = '';
+    error = '';
     try {
-      const blob = binary
-        ? new Blob([binary.bytes.slice().buffer], { type: binary.mime || 'application/octet-stream' })
-        : new Blob([text ?? ''], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = displayTitle;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const result = await saveWorkspaceFileAs(
+        path,
+        binary ? binary.bytes : (text ?? ''),
+        displayTitle,
+        binary?.mime || mimeForFileName(displayTitle)
+      );
+      notice = localSaveNotice(result);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : '下载失败';
+      error = err instanceof Error && err.message ? err.message : '保存失败';
+    } finally {
+      busy = false;
     }
   }
 
@@ -210,17 +225,21 @@
         {#if live}<span class="preview-live" role="status">写入中，自动刷新</span>{/if}
       </div>
       <div class="preview-actions">
+        <button type="button" class="preview-btn is-primary" disabled={loading || !!error || busy} onclick={() => void saveToLocal()} title="弹出保存对话框，选择电脑上的保存位置"><Icon name="upload" size={13} />保存到本地…</button>
         {#if !loading && !error && kind !== 'binary' && kind !== 'image'}
-          <button type="button" class="preview-btn is-primary" disabled={busy} onclick={() => void saveArticle(false)}><Icon name="library" size={13} />保存到资料库</button>
+          <button type="button" class="preview-btn" disabled={busy} onclick={() => void saveArticle(false)}><Icon name="library" size={13} />保存到资料库</button>
           <button type="button" class="preview-btn" disabled={busy} onclick={() => void saveArticle(true)}><Icon name="library" size={13} />在阅读器中打开</button>
         {/if}
         {#if !loading && !error && ext !== 'pdf'}
           <button type="button" class="preview-btn" disabled={busy} onclick={() => void makePdf()}><Icon name="convert" size={13} />生成 PDF</button>
         {/if}
-        <button type="button" class="preview-btn" disabled={loading || !!error} onclick={download}><Icon name="upload" size={13} />下载</button>
         <button type="button" class="preview-close" aria-label="关闭预览" onclick={onClose}><Icon name="close" size={15} /></button>
       </div>
     </header>
+    <p class="preview-origin" data-preview-origin title={path}>
+      <Icon name="folder" size={11} />
+      <span>当前位于 Ice 工作区{workspaceDir ? `（${workspaceDir}）` : ''} · 文件：<strong>{path}</strong></span>
+    </p>
     {#if notice}<p class="preview-notice" role="status">{notice}</p>{/if}
     {#if error}<p class="preview-error" role="alert">{error}</p>{/if}
     <div class="preview-body" class:browser={kind === 'html'}>
@@ -354,6 +373,21 @@
     cursor: pointer;
   }
   .preview-close:hover { background: var(--paper-2, #f1f3f5); }
+  .preview-origin {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--rule, #e3e7ec);
+    background: var(--paper-2, #f7f8fa);
+    color: var(--ink-3, #68727f);
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .preview-origin :global(svg) { flex: none; }
+  .preview-origin strong { color: var(--ink-2, #3b4450); font-weight: 600; }
   .preview-notice, .preview-error {
     margin: 8px 16px 0;
     padding: 6px 10px;

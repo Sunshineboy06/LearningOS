@@ -17,10 +17,13 @@
     getModelTiers,
     importIceWorkspaceFile,
     listIceWorkspaceFiles,
+    readIceWorkspaceBinary,
     readIceWorkspaceFile,
     resolveAiProvider
   } from '../../../lib';
   import ArtifactReview from '../../chat/ArtifactReview.svelte';
+  import GeneratedFilePreview from '../../chat/GeneratedFilePreview.svelte';
+  import { localSaveNotice, mimeForFileName, saveWorkspaceFileAs } from '../../chat/save-local';
   import type {
     ChatAttachment,
     IceDeskApprovalDecision,
@@ -38,8 +41,20 @@
     onDeskWindowFocus,
     sendDeskIntent,
     startDeskWindowDrag,
-    startDeskWindowResize
+    startDeskWindowResize,
+    type DeskResizeDirection
   } from './deskTauri';
+
+  const RESIZE_HANDLES: Array<{ direction: DeskResizeDirection; label: string }> = [
+    { direction: 'North', label: '向上拖动调整窗口大小' },
+    { direction: 'South', label: '向下拖动调整窗口大小' },
+    { direction: 'West', label: '向左拖动调整窗口大小' },
+    { direction: 'East', label: '向右拖动调整窗口大小' },
+    { direction: 'NorthWest', label: '向左上拖动调整窗口大小' },
+    { direction: 'NorthEast', label: '向右上拖动调整窗口大小' },
+    { direction: 'SouthWest', label: '向左下拖动调整窗口大小' },
+    { direction: 'SouthEast', label: '向右下拖动调整窗口大小' }
+  ];
 
   const AVATAR_STATE: Record<IceDeskMotion, IceAvatarState> = {
     idle: 'idle',
@@ -76,6 +91,7 @@
   let workspaceFiles = $state<IceWorkspaceFile[]>([]);
   let workspaceBusy = $state(false);
   let workspaceNotice = $state('');
+  let previewPath = $state('');
   let historyOpen = $state(false);
 
   let turn = $derived(snapshot?.activeTurn);
@@ -246,22 +262,27 @@
   async function downloadWorkspaceFile(path: string) {
     try {
       const text = await readIceWorkspaceFile(path);
-      if (text === null) {
+      let bytes: Uint8Array | string = text ?? '';
+      let mime = mimeForFileName(path);
+      let exists = text !== null;
+      if (!exists) {
+        const binary = await readIceWorkspaceBinary(path);
+        if (binary) {
+          bytes = binary.bytes;
+          mime = binary.mime || mime;
+          exists = true;
+        }
+      }
+      if (!exists) {
         workspaceNotice = '文件已不在工作区中';
         await refreshWorkspaceFiles();
         return;
       }
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = path;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const result = await saveWorkspaceFileAs(path, bytes, path, mime);
+      const notice = localSaveNotice(result);
+      if (notice) workspaceNotice = notice;
     } catch (err) {
-      workspaceNotice = err instanceof Error && err.message.trim() ? err.message : '下载文件失败';
+      workspaceNotice = err instanceof Error && err.message.trim() ? err.message : '保存文件失败';
     }
   }
 
@@ -424,11 +445,11 @@
     void startDeskWindowDrag().catch(() => {});
   }
 
-  function onResizePointerDown(event: PointerEvent) {
+  function onResizePointerDown(event: PointerEvent, direction: DeskResizeDirection) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    void startDeskWindowResize('SouthEast').catch(() => {});
+    void startDeskWindowResize(direction).catch(() => {});
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -668,6 +689,7 @@
                     request={priorUserText(snapshot?.messages, msgIndex)}
                     reply={msg.content}
                     busy={busy}
+                    onOpenFile={(path) => (previewPath = path)}
                     onContinue={(prompt) => void send(prompt)}
                   />
                 </div>
@@ -709,6 +731,7 @@
                   steps={turn.steps ?? []}
                   model={currentModelName()}
                   busy={busy}
+                  onOpenFile={(path) => (previewPath = path)}
                   onContinue={(prompt) => void send(prompt)}
                 />
               {/if}
@@ -813,7 +836,7 @@
         <section class="panel-workspace" aria-label="Ice 文件工作区" data-ice-workspace>
           <header class="panel-workspace-head">
             <strong>文件工作区</strong>
-            <span>上传或生成的文本文件</span>
+            <span>先保存在 Ice 工作区，打开后可另存到本地或资料库</span>
             <button type="button" class="panel-workspace-close" aria-label="关闭文件工作区" onclick={() => (workspaceOpen = false)}>
               <Icon name="close" size={11} />
             </button>
@@ -827,7 +850,8 @@
                 <li class="panel-workspace-item">
                   <span class="panel-workspace-name" title={file.path}>{file.path}</span>
                   <span class="panel-workspace-size">{formatFileSize(file.size)}</span>
-                  <button type="button" class="panel-workspace-btn" onclick={() => void downloadWorkspaceFile(file.path)}>下载</button>
+                  <button type="button" class="panel-workspace-btn" onclick={() => (previewPath = file.path)}>打开</button>
+                  <button type="button" class="panel-workspace-btn" title="弹出保存对话框，选择电脑上的保存位置" onclick={() => void downloadWorkspaceFile(file.path)}>另存为…</button>
                   <button
                     type="button"
                     class="panel-workspace-btn is-danger"
@@ -931,20 +955,26 @@
         </details>
       </div>
     </footer>
+  </section>
+  {#each RESIZE_HANDLES as handle (handle.direction)}
     <button
       type="button"
-      class="panel-resize"
-      aria-label="拖动调整快捷窗口大小"
+      class="panel-resize resize-{handle.direction.toLowerCase()}"
+      tabindex="-1"
+      aria-label={handle.label}
       title="拖动调整窗口大小（范围有限）"
-      onpointerdown={onResizePointerDown}
-    >
-      <span aria-hidden="true"></span>
-    </button>
-  </section>
+      onpointerdown={(event) => onResizePointerDown(event, handle.direction)}
+    ></button>
+  {/each}
 </div>
+
+{#if previewPath}
+  <GeneratedFilePreview path={previewPath} live={busy} onClose={() => (previewPath = '')} />
+{/if}
 
 <style>
   .panel-backdrop {
+    position: relative;
     width: 100%;
     height: 100%;
     padding: 6px;
@@ -1815,37 +1845,77 @@
 
   .panel-resize {
     position: absolute;
-    right: 2px;
-    bottom: 2px;
-    width: 18px;
-    height: 18px;
+    z-index: 5;
     padding: 0;
     border: 0;
-    border-radius: 6px;
     background: transparent;
-    color: var(--ink-3, #667085);
-    cursor: nwse-resize;
     touch-action: none;
-    display: grid;
-    place-items: center;
+    -webkit-appearance: none;
+    appearance: none;
   }
 
-  .panel-resize span {
-    width: 8px;
-    height: 8px;
-    border-right: 1.6px solid currentColor;
-    border-bottom: 1.6px solid currentColor;
-    border-radius: 0 0 2px 0;
-    opacity: 0.7;
+  .resize-north,
+  .resize-south {
+    left: 18px;
+    right: 18px;
+    height: 9px;
+    cursor: ns-resize;
   }
 
-  .panel-resize:hover span {
-    opacity: 1;
+  .resize-north {
+    top: 0;
   }
 
-  .panel-resize:focus-visible {
-    outline: 2px solid var(--accent, #2f6fed);
-    outline-offset: 1px;
+  .resize-south {
+    bottom: 0;
+  }
+
+  .resize-west,
+  .resize-east {
+    top: 18px;
+    bottom: 18px;
+    width: 9px;
+    cursor: ew-resize;
+  }
+
+  .resize-west {
+    left: 0;
+  }
+
+  .resize-east {
+    right: 0;
+  }
+
+  .resize-northwest,
+  .resize-northeast,
+  .resize-southwest,
+  .resize-southeast {
+    width: 18px;
+    height: 18px;
+  }
+
+  .resize-northwest {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
+
+  .resize-southeast {
+    right: 0;
+    bottom: 0;
+    cursor: nwse-resize;
+  }
+
+  .resize-northeast {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
+
+  .resize-southwest {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
   }
 
   @keyframes panel-dot {

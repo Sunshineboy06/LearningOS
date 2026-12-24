@@ -1020,6 +1020,101 @@ mod win {
         ) -> i32;
     }
 
+    #[repr(C)]
+    struct OpenFileNameW {
+        l_struct_size: u32,
+        hwnd_owner: *mut c_void,
+        h_instance: *mut c_void,
+        lpstr_filter: *const u16,
+        lpstr_custom_filter: *mut u16,
+        n_max_cust_filter: u32,
+        n_filter_index: u32,
+        lpstr_file: *mut u16,
+        n_max_file: u32,
+        lpstr_file_title: *mut u16,
+        n_max_file_title: u32,
+        lpstr_initial_dir: *const u16,
+        lpstr_title: *const u16,
+        flags: u32,
+        n_file_offset: u16,
+        n_file_extension: u16,
+        lpstr_def_ext: *const u16,
+        l_cust_data: isize,
+        lpfn_hook: *mut c_void,
+        lp_template_name: *const u16,
+        pv_reserved: *mut c_void,
+        dw_reserved: u32,
+        flags_ex: u32,
+    }
+
+    #[link(name = "comdlg32")]
+    extern "system" {
+        fn GetSaveFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+    }
+
+    /// Shows the native Windows "Save As" dialog and returns the chosen path (None = cancelled).
+    pub fn pick_save_path(owner: *mut c_void, suggested_name: &str) -> Result<Option<String>, String> {
+        const OFN_OVERWRITEPROMPT: u32 = 0x0000_0002;
+        const OFN_HIDEREADONLY: u32 = 0x0000_0004;
+        const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
+        const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
+        const OFN_EXPLORER: u32 = 0x0008_0000;
+        const BUFFER_LEN: usize = 32768;
+
+        let title: Vec<u16> = "另存为"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let filter: Vec<u16> = "所有文件\0*.*\0\0".encode_utf16().collect();
+        let mut buffer: Vec<u16> = vec![0; BUFFER_LEN];
+        let clean: String = suggested_name
+            .chars()
+            .filter(|c| !c.is_control() && *c != '<' && *c != '>' && *c != ':' && *c != '"' && *c != '/' && *c != '\\' && *c != '|' && *c != '?' && *c != '*')
+            .take(120)
+            .collect();
+        let initial = if clean.trim().is_empty() { "导出文件".to_string() } else { clean.trim().to_string() };
+        for (i, unit) in initial.encode_utf16().take(BUFFER_LEN - 2).enumerate() {
+            buffer[i] = unit;
+        }
+
+        let mut ofn = OpenFileNameW {
+            l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+            hwnd_owner: owner,
+            h_instance: std::ptr::null_mut(),
+            lpstr_filter: filter.as_ptr(),
+            lpstr_custom_filter: std::ptr::null_mut(),
+            n_max_cust_filter: 0,
+            n_filter_index: 1,
+            lpstr_file: buffer.as_mut_ptr(),
+            n_max_file: BUFFER_LEN as u32,
+            lpstr_file_title: std::ptr::null_mut(),
+            n_max_file_title: 0,
+            lpstr_initial_dir: std::ptr::null(),
+            lpstr_title: title.as_ptr(),
+            flags: OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY,
+            n_file_offset: 0,
+            n_file_extension: 0,
+            lpstr_def_ext: std::ptr::null(),
+            l_cust_data: 0,
+            lpfn_hook: std::ptr::null_mut(),
+            lp_template_name: std::ptr::null(),
+            pv_reserved: std::ptr::null_mut(),
+            dw_reserved: 0,
+            flags_ex: 0,
+        };
+        let ok = unsafe { GetSaveFileNameW(&mut ofn) };
+        if ok == 0 {
+            return Ok(None);
+        }
+        let len = buffer.iter().position(|&unit| unit == 0).unwrap_or(0);
+        let chosen = String::from_utf16_lossy(&buffer[..len]);
+        if chosen.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(chosen))
+        }
+    }
+
     pub struct JobObject {
         handle: *mut c_void,
     }
@@ -1092,6 +1187,10 @@ mod win {
 mod win {
     pub fn show_error_dialog(title: &str, message: &str) {
         eprintln!("{title}: {message}");
+    }
+
+    pub fn pick_save_path(_owner: *mut std::ffi::c_void, _suggested_name: &str) -> Result<Option<String>, String> {
+        Err("当前系统不支持系统另存为对话框".into())
     }
 }
 
@@ -1483,6 +1582,75 @@ fn updater_configured(app: tauri::AppHandle) -> bool {
             })
         })
         .unwrap_or(false)
+}
+
+fn workspace_file_source(data_dir: &str, relative: &str) -> Result<PathBuf, String> {
+    let raw = relative.trim().replace('\\', "/");
+    if raw.is_empty() || raw.len() > 500 || raw.starts_with('/') || raw.contains('\0') {
+        return Err("文件路径无效".into());
+    }
+    let parts: Vec<&str> = raw.split('/').collect();
+    if parts.len() > 16 {
+        return Err("文件路径无效".into());
+    }
+    let mut clean = PathBuf::new();
+    for part in parts {
+        if part.is_empty()
+            || part == "."
+            || part == ".."
+            || part == ".trash"
+            || part.ends_with('.')
+            || part.ends_with(' ')
+            || part
+                .chars()
+                .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || (c as u32) < 0x20)
+        {
+            return Err("文件路径无效".into());
+        }
+        clean.push(part);
+    }
+    let base = fs::canonicalize(Path::new(data_dir).join("files"))
+        .map_err(|_| "Ice 工作区不可用".to_string())?;
+    let source = fs::canonicalize(base.join(&clean)).map_err(|_| "文件不存在或已被删除".to_string())?;
+    if !source.starts_with(&base) || !fs::metadata(&source).map(|m| m.is_file()).unwrap_or(false) {
+        return Err("文件不在 Ice 工作区中".into());
+    }
+    Ok(source)
+}
+
+#[tauri::command]
+fn save_workspace_file_as(
+    webview: tauri::Webview,
+    state: tauri::State<DesktopState>,
+    path: String,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    if !matches!(webview.label(), "main" | PANEL_WINDOW) {
+        return Err("当前窗口不能保存文件".into());
+    }
+    let source = workspace_file_source(&state.config.data_dir, &path)?;
+    let size = fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
+    if size > 25 * 1024 * 1024 {
+        return Err("文件超过 25 MB，无法另存".into());
+    }
+    let name = suggested_name
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| path.rsplit('/').next().unwrap_or("导出文件").to_string());
+    #[cfg(windows)]
+    let owner = webview
+        .window()
+        .hwnd()
+        .map(|handle| handle.0 as *mut std::ffi::c_void)
+        .unwrap_or(std::ptr::null_mut());
+    #[cfg(not(windows))]
+    let owner = std::ptr::null_mut();
+    match win::pick_save_path(owner, &name)? {
+        None => Ok(None),
+        Some(destination) => {
+            fs::copy(&source, &destination).map_err(|e| format!("保存文件失败：{e}"))?;
+            Ok(Some(destination))
+        }
+    }
 }
 
 #[tauri::command]
@@ -2021,6 +2189,7 @@ pub fn run() {
             open_book_browser,
             open_reading_browser,
             read_dropped_file,
+            save_workspace_file_as,
             updater_configured,
             ice_desk_get_state,
             ice_desk_snapshot,
@@ -2057,4 +2226,33 @@ pub fn run() {
             stop_sidecars(&state);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_file_source_only_allows_files_inside_the_workspace() {
+        let base = std::env::temp_dir().join(format!(
+            "learning-os-workspace-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(base.join("files/sub")).unwrap();
+        fs::write(base.join("files/sub/a.md"), "hello").unwrap();
+        fs::write(base.join("outside.md"), "secret").unwrap();
+        let data = base.to_string_lossy().to_string();
+
+        assert!(workspace_file_source(&data, "sub/a.md").is_ok());
+        assert!(workspace_file_source(&data, "..\\outside.md").is_err());
+        assert!(workspace_file_source(&data, "sub/../../outside.md").is_err());
+        assert!(workspace_file_source(&data, "missing.md").is_err());
+        assert!(workspace_file_source(&data, "sub").is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

@@ -10,6 +10,7 @@
     findRecallSuggestion,
     getArticle,
     getChatSession,
+    getDataBackendStatus,
     getExamPlan,
     getIcePageContext,
     getLesson,
@@ -23,6 +24,7 @@
     onInquiriesChanged,
     onMemoryChanged,
     onProvidersChanged,
+    readIceWorkspaceBinary,
     readIceWorkspaceFile,
     deleteIceWorkspaceFile,
     recallCandidatesFromMessages,
@@ -70,6 +72,7 @@
   import { liveGenerationPhase } from './ice/progress/iceProgress';
   import IceStepTrail from './ice/chat/IceStepTrail.svelte';
   import GeneratedFilePreview from './chat/GeneratedFilePreview.svelte';
+  import { localSaveNotice, mimeForFileName, saveWorkspaceFileAs } from './chat/save-local';
   import ArtifactReview from './chat/ArtifactReview.svelte';
   import IceToolSteps from './ice/chat/IceToolSteps.svelte';
   import IceCopyButton from './ice/chat/IceCopyButton.svelte';
@@ -287,6 +290,7 @@
     )
   );
   let workspaceFiles = $state<IceWorkspaceFile[]>([]);
+  let workspaceDir = $state('');
   let previewPath = $state('');
   let workspaceOpen = $state(false);
   let workspaceNotice = $state('');
@@ -1042,6 +1046,18 @@
     } catch {
       // Workspace listing is optional before the first file is saved.
     }
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !workspaceDir) {
+      try {
+        const status = await getDataBackendStatus();
+        const dir = status?.dataDir?.trim();
+        if (dir) {
+          const clean = dir.replace(/[\\/]+$/, '');
+          workspaceDir = `${clean}${clean.includes('\\') ? '\\' : '/'}files`;
+        }
+      } catch {
+        // Location hint is optional.
+      }
+    }
   }
 
   async function pickFiles(event: Event) {
@@ -1093,22 +1109,27 @@
   async function downloadWorkspaceFile(path: string) {
     try {
       const text = await readIceWorkspaceFile(path);
-      if (text === null) {
+      let bytes: Uint8Array | string = text ?? '';
+      let mime = mimeForFileName(path);
+      let exists = text !== null;
+      if (!exists) {
+        const binary = await readIceWorkspaceBinary(path);
+        if (binary) {
+          bytes = binary.bytes;
+          mime = binary.mime || mime;
+          exists = true;
+        }
+      }
+      if (!exists) {
         error = '文件已不在工作区中';
         await refreshWorkspaceFiles();
         return;
       }
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = path;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const result = await saveWorkspaceFileAs(path, bytes, path, mime);
+      const notice = localSaveNotice(result);
+      if (notice) workspaceNotice = notice;
     } catch (err) {
-      error = err instanceof Error && err.message.trim() ? err.message : '下载文件失败';
+      error = err instanceof Error && err.message.trim() ? err.message : '保存文件失败';
     }
   }
 
@@ -2131,7 +2152,9 @@
     <section class="workspace-panel" aria-label="Ice 文件工作区" data-ice-workspace>
       <header class="workspace-head">
         <strong>文件工作区</strong>
-        <span class="workspace-sub">上传的文件和 Ice 生成的文件都保存在这里</span>
+        <span class="workspace-sub">
+          {#if workspaceDir}本机位置：<strong>{workspaceDir}</strong> · {/if}上传和生成的文件先保存在这里，打开预览后可另存到本地或资料库
+        </span>
         <button type="button" class="workspace-close" aria-label="关闭文件工作区" onclick={() => (workspaceOpen = false)}>
           <Icon name="close" size={11} />
         </button>
@@ -2146,7 +2169,7 @@
               <button type="button" class="workspace-name is-link" title={`预览 ${file.path}`} onclick={() => (previewPath = file.path)}>{file.path}</button>
               <span class="workspace-size">{formatFileSize(file.size)}</span>
               <button type="button" class="workspace-btn is-primary" onclick={() => (previewPath = file.path)}>打开</button>
-              <button type="button" class="workspace-btn" onclick={() => void downloadWorkspaceFile(file.path)}>下载</button>
+              <button type="button" class="workspace-btn" title="弹出保存对话框，选择电脑上的保存位置" onclick={() => void downloadWorkspaceFile(file.path)}>另存为…</button>
               <button type="button" class="workspace-btn is-danger" disabled={workspaceBusy} onclick={() => void removeWorkspaceFile(file.path)}>删除</button>
             </li>
           {/each}

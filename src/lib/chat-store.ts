@@ -1600,7 +1600,8 @@ async function runChatTurn(
       previousDiagramKind,
       diagramFollowUp,
       previousConfused,
-      recentUserTexts: priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content)
+      recentUserTexts: priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content),
+      ice: Boolean(params.ice)
     }
   );
   const pageImagePage = urls.length > 0 && articleId && page !== undefined && params.sourceMode === 'material_assisted'

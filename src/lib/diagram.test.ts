@@ -13,6 +13,7 @@ import {
   parseDiagramSpec
 } from './diagram';
 import { parseMarkdown } from './markdown';
+import { renderDiagramSvgString } from './diagram-static';
 
 describe('diagram expressions are restricted arithmetic', () => {
   it('evaluates params, constants, degree helpers and precedence', () => {
@@ -191,6 +192,114 @@ describe('versioned diagram validation', () => {
     expect(parseDiagramSpec('x'.repeat(DIAGRAM_MAX_CHARS + 1))).toMatchObject({ ok: false });
     expect(parseDiagramSpec(JSON.stringify({ ...base, steps: [{ label: 'x', hide: ['missing'] }] }))).toMatchObject({ ok: false });
     expect(parseDiagramSpec(JSON.stringify({ version: 1, type: 'graph', elements: [{ kind: 'edge', from: 'a', to: 'b' }] }))).toMatchObject({ ok: false });
+  });
+
+  it('tolerates model-emitted style extras, numeric strings, aliases and missing optional scaffolding', () => {
+    const ok = parseDiagramSpec(JSON.stringify({
+      version: '1',
+      view: { xMin: '-3', xMax: '3', yMin: '-2', yMax: '4', fontSize: 12 },
+      params: [{ id: 'a', label: 'a', min: '0', max: '2', value: '1', step: '0.1' }],
+      elements: [
+        { kind: 'curve', expr: 'y = a*x**2', from: '-2', to: '2', stroke: 'blue', strokeWidth: 2.4, fontSize: 14 },
+        { kind: 'region', between: { top: 'a*x^2', bottom: 0 }, fill: 'green', opacity: '0.2' },
+        { kind: 'point', x: '1', y: '2', label: 'P', size: 5, fill: '#cf8a2f' },
+        { kind: 'label', x: 0, y: 0, text: 'O', align: 'middle' },
+        { kind: 'vectorField', expr: { x: '-y', y: 'x' }, cols: '6', rows: '6', scale: '0.8', arrowHead: 0.2, normalize: 'true', fill: 'purple' }
+      ],
+      steps: [{}]
+    }));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.spec.view).toMatchObject({ xMin: -3, xMax: 3 });
+    expect(ok.spec.elements[0]).toMatchObject({ kind: 'curve', expr: 'a*x**2', color: 'blue' });
+    expect(ok.spec.elements[1]).toMatchObject({ kind: 'region', between: { from: -3, to: 3 }, opacity: 0.2 });
+    expect(ok.spec.elements[2]).toMatchObject({ kind: 'point', color: 'orange' });
+    expect(ok.spec.elements[3]).toMatchObject({ kind: 'label', align: 'center' });
+    expect(ok.spec.elements[4]).toMatchObject({ kind: 'vectorField', exprX: '-y', exprY: 'x', cols: 6, rows: 6, scale: 0.8, normalize: true, color: 'purple' });
+    expect(ok.spec.steps[0].label).toBe('步骤 1');
+    const inferred = parseDiagramSpec(JSON.stringify({
+      elements: [{ kind: 'node', id: 'a', label: 'A' }, { kind: 'node', id: 'b', label: 'B' }, { kind: 'edge', from: 'a', to: 'b' }]
+    }));
+    expect(inferred.ok && inferred.spec.type).toBe('graph');
+  });
+
+  it('covers every 2D plot primitive, region/angle direction and step state through the SVG renderer', () => {
+    const raw = {
+      version: 1,
+      type: 'plot',
+      title: '2D 全图元矩阵',
+      caption: '覆盖全部二维图元与正负方向。',
+      view: { xMin: -4, xMax: 4, yMin: -3, yMax: 3 },
+      params: [{ id: 'k', label: 'k', min: 0.5, max: 2, step: 0.1, value: 1 }],
+      hideLabels: false,
+      predict: '先看图',
+      elements: [
+        { kind: 'point', x: 1, y: 1, label: 'P', hollow: true },
+        { kind: 'line', from: [-3, 2], to: [3, 2], dashed: true },
+        { kind: 'arrow', from: [-3, -2], to: [-1, -2], label: '右' },
+        { kind: 'line', from: [2, -2], to: [2, 2], arrow: 'both' },
+        { kind: 'curve', id: 'c', expr: 'y=sin(k*x)', from: -3.14, to: 3.14, color: 'blue' },
+        { kind: 'region', between: { top: 'k*x^2/4', bottom: '-1' }, fill: 'green', opacity: 0.2 },
+        { kind: 'region', betweenY: { left: '-2', right: '2' }, fill: 'blue', opacity: 0.15 },
+        { kind: 'region', points: [[-1, 0], [0, 1], [1, 0]], fill: 'orange' },
+        { kind: 'sector', cx: -2, cy: 1, r: 1, startAngle: -45, endAngle: 45, fill: 'purple' },
+        { kind: 'sector', cx: 2, cy: 1, r: 1, innerR: 0.4, startAngle: 180, endAngle: 270, fill: 'red' },
+        { kind: 'arc', cx: 0, cy: 0, r: 1.5, startAngle: 0, endAngle: 180, color: 'blue' },
+        { kind: 'label', x: 0, y: 2.5, text: 'k={k}', align: 'middle' },
+        { kind: 'seq', items: ['2', '4', '6'], x: -1, y: -2.5, cellWidth: 0.5, cellHeight: 0.4, lo: 3, hi: 6, mid: 4 },
+        { kind: 'vector', from: [0, 0], to: [2, 1], showComponents: true, label: 'v+' },
+        { kind: 'vector', from: [0, 0], to: [-2, -1], color: 'orange', label: 'v-' },
+        { kind: 'vectorField', exprX: '-y', exprY: 'x', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, cols: 5, rows: 5, scale: 0.6, normalize: true },
+        { kind: 'bar', x: 2.8, y: 0, width: 0.3, height: 1.5, color: 'blue' },
+        { kind: 'bar', x: 2.8, y: -1, width: 0.3, height: -0.8, color: 'orange' },
+        { kind: 'matrix', rows: [[1, 'a'], [2, 'b']], x: -3, y: -2, cellWidth: 0.4, cellHeight: 0.3 },
+        { kind: 'trace', expr: 'k*x^2/4', at: 1, tangent: true, from: -2, to: 2, color: 'red' }
+      ],
+      steps: [
+        { label: '第一步', hide: ['c'] },
+        { label: '第二步', show: ['c'], params: { k: 2 }, hideLabels: true }
+      ]
+    };
+    const parsed = parseDiagramSpec(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.spec.elements).toHaveLength(20);
+    for (const stepIndex of [0, 1]) {
+      const svg = renderDiagramSvgString(parsed.spec, { width: 520, height: 360, stepIndex, params: stepIndex === 1 ? { k: 2 } : { k: 1 } });
+      expect(svg).toContain('<svg');
+      expect(svg.length).toBeGreaterThan(2000);
+      expect(svg).not.toContain('NaN');
+      expect(svg).not.toContain('undefined');
+      expect(svg).toContain('2D 全图元矩阵');
+    }
+    const withLabels = renderDiagramSvgString(parsed.spec, { width: 520, height: 360, stepIndex: 1, params: { k: 2 }, hideLabels: false });
+    expect(withLabels).toContain('v+');
+    expect(withLabels).toContain('k=2');
+  });
+
+  it('covers graph nodes/edges in both directions, cycles, states and explicit or auto layout', () => {
+    const raw = {
+      version: 1,
+      type: 'graph',
+      title: '关系图矩阵',
+      elements: [
+        { kind: 'node', id: 'a', label: '起点', shape: 'box', state: 'mastered', level: 0 },
+        { kind: 'node', id: 'b', label: '中间', shape: 'circle', state: 'learning', level: 1 },
+        { kind: 'node', id: 'c', label: '终点', state: 'weak', level: 2, x: 80, y: 20 },
+        { kind: 'node', id: 'd', label: '另一支', x: 20, y: 80 },
+        { kind: 'edge', from: 'a', to: 'b', label: '前置', directed: true, dashed: true },
+        { kind: 'edge', from: 'b', to: 'c', label: '推出', directed: true },
+        { kind: 'edge', from: 'c', to: 'd', label: '转回', directed: true },
+        { kind: 'edge', from: 'd', to: 'a', label: '循环', directed: false }
+      ]
+    };
+    const parsed = parseDiagramSpec(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const svg = renderDiagramSvgString(parsed.spec, { width: 480, height: 330 });
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+    for (const text of ['起点', '中间', '终点', '另一支', '前置', '推出', '转回', '循环']) expect(svg).toContain(text);
   });
 
   it('marks an unfinished diagram fence so streaming can show a placeholder', () => {

@@ -100,6 +100,23 @@ export interface Scene3DCurveElement extends Scene3DElementBase {
 
 export type Scene3DPlanarShape = 'rect' | 'disk';
 
+export interface Scene3DVectorFieldElement extends Scene3DElementBase {
+  kind: 'vectorField';
+  expr: { x: string; y: string; z: string };
+  xFrom?: NumExpr;
+  xTo?: NumExpr;
+  yFrom?: NumExpr;
+  yTo?: NumExpr;
+  zFrom?: NumExpr;
+  zTo?: NumExpr;
+  nx?: number;
+  ny?: number;
+  nz?: number;
+  scale?: number;
+  arrowHead?: number;
+  width?: number;
+}
+
 export interface Scene3DSurfaceElement extends Scene3DElementBase {
   kind: 'surface';
   expr: string;
@@ -189,6 +206,7 @@ export type Scene3DElement =
   | Scene3DLineElement
   | Scene3DVectorElement
   | Scene3DCurveElement
+  | Scene3DVectorFieldElement
   | Scene3DSurfaceElement
   | Scene3DPlaneElement
   | Scene3DSphereElement
@@ -221,9 +239,12 @@ function fail(message: string): never { throw new Scene3DError(message); }
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
+const HARMLESS_EXTRA_KEY_RE = /^(?:stroke|strokeWidth|strokeColor|strokeOpacity|lineWidth|lineCap|lineJoin|fontSize|fontWeight|fontFamily|textAnchor|dominantBaseline|fillOpacity|alpha|opacity|zIndex|arrowHead|arrowSize|headSize|labelOffset|labelPosition|labelColor|showLabel|showLabels|dash|dashArray|dashes|rotation|angle|bg|background|description|note|tooltip|class|className|size|resolution|segments)$/i;
+
 function checkKeys(value: Record<string, unknown>, allowed: string[], where: string): void {
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) fail(`${where} 包含不允许的属性 ${key}`);
+    if (allowed.includes(key) || HARMLESS_EXTRA_KEY_RE.test(key)) continue;
+    fail(`${where} 包含不允许的属性 ${key}`);
   }
 }
 function readNum(value: unknown, where: string): number {
@@ -231,8 +252,9 @@ function readNum(value: unknown, where: string): number {
   return value;
 }
 function readBool(value: unknown, where: string): boolean {
-  if (typeof value !== 'boolean') fail(`${where} 必须是布尔值`);
-  return value;
+  if (value === true || value === 'true' || value === 1) return true;
+  if (value === false || value === 'false' || value === 0) return false;
+  fail(`${where} 必须是布尔值`);
 }
 function readStr(value: unknown, where: string, max = MAX_STRING, required = false): string | undefined {
   if (value === undefined) {
@@ -246,26 +268,61 @@ function readStr(value: unknown, where: string, max = MAX_STRING, required = fal
   return value;
 }
 const COLOR_NAMES = new Set<Scene3DColor>(['accent', 'blue', 'green', 'red', 'orange', 'purple', 'gray']);
+const SCENE_PALETTE_RGB: Record<Scene3DColor, [number, number, number]> = {
+  accent: [47, 125, 101], blue: [61, 127, 180], green: [47, 138, 107],
+  red: [193, 88, 78], orange: [207, 138, 47], purple: [122, 91, 176], gray: [111, 123, 137]
+};
+function scenePaletteFromHex(hex: string): Scene3DColor | undefined {
+  const match = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
+  if (!match) return undefined;
+  const raw = match[1].length === 3 ? match[1].split('').map((c) => c + c).join('') : match[1];
+  const n = Number.parseInt(raw, 16);
+  const rgb: [number, number, number] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  let best: Scene3DColor = 'accent';
+  let bestDist = Infinity;
+  for (const name of COLOR_NAMES) {
+    const c = SCENE_PALETTE_RGB[name];
+    const dist = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2;
+    if (dist < bestDist) { bestDist = dist; best = name; }
+  }
+  return best;
+}
 function readColor(value: unknown, where: string): Scene3DColor | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string' || !COLOR_NAMES.has(value as Scene3DColor)) fail(`${where} 颜色不在允许列表`);
-  return value as Scene3DColor;
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (COLOR_NAMES.has(normalized as Scene3DColor)) return normalized as Scene3DColor;
+  const hex = scenePaletteFromHex(normalized);
+  if (hex) return hex;
+  if (/^[a-z]{3,20}$/.test(normalized)) return undefined;
+  fail(`${where} 颜色不在允许列表`);
+}
+function readColorAlias(value: unknown): Scene3DColor | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (COLOR_NAMES.has(normalized as Scene3DColor)) return normalized as Scene3DColor;
+  return scenePaletteFromHex(normalized);
 }
 function readId(value: unknown, where: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || !ID_RE.test(value)) fail(`${where} 标识无效`);
   return value;
 }
+function clampStyleNum(value: unknown, min: number, max: number, integer = false): number | undefined {
+  const num = readParamNum(value);
+  if (num === undefined) return undefined;
+  const bounded = Math.max(min, Math.min(max, num));
+  return integer ? Math.round(bounded) : bounded;
+}
 function readWidth(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
-  const num = readNum(value, where);
-  if (num < 0.5 || num > 6) fail(`${where} 超出范围`);
+  const num = clampStyleNum(value, 0.5, 6);
+  if (num === undefined) fail(`${where} 超出范围`);
   return num;
 }
 function readOpacity(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
-  const num = readNum(value, where);
-  if (num < 0 || num > 1) fail(`${where} 超出范围`);
+  const num = clampStyleNum(value, 0, 1);
+  if (num === undefined) fail(`${where} 超出范围`);
   return num;
 }
 function readMode(value: unknown, where: string): 'solid' | 'wireframe' | 'both' | undefined {
@@ -280,8 +337,9 @@ function readPlanarShape(value: unknown, where: string): Scene3DPlanarShape | un
 }
 function readSegments(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 6 || value > 24) fail(`${where} 需为 6–24 的整数`);
-  return value;
+  const num = clampStyleNum(value, 6, 24, true);
+  if (num === undefined) fail(`${where} 需为 6–24 的整数`);
+  return num;
 }
 function validateExpr(expr: string, vars: Set<string>, where: string): void {
   try {
@@ -299,6 +357,14 @@ function readExpr(value: unknown, vars: Set<string>, where: string): NumExpr {
   return expr;
 }
 function readVec3(value: unknown, vars: Set<string>, where: string): Vec3Expr {
+  if (isPlainObject(value)) {
+    const x = value.x ?? value[0];
+    const y = value.y ?? value[1];
+    const z = value.z ?? value[2];
+    if (x !== undefined && y !== undefined && z !== undefined) {
+      return [readExpr(x, vars, `${where}.x`), readExpr(y, vars, `${where}.y`), readExpr(z, vars, `${where}.z`)];
+    }
+  }
   if (!Array.isArray(value) || value.length !== 3) fail(`${where} 必须是 [x, y, z]`);
   return [readExpr(value[0], vars, where), readExpr(value[1], vars, where), readExpr(value[2], vars, where)];
 }
@@ -406,18 +472,18 @@ function parseCamera(raw: unknown, where: string): Partial<Scene3DCamera> | unde
   checkKeys(raw, ['yaw', 'pitch', 'zoom'], where);
   const camera: Partial<Scene3DCamera> = {};
   if (raw.yaw !== undefined) {
-    const yaw = readNum(raw.yaw, `${where}.yaw`);
-    if (yaw < -360 || yaw > 360) fail(`${where}.yaw 超出范围`);
+    const yaw = clampStyleNum(raw.yaw, -360, 360);
+    if (yaw === undefined) fail(`${where}.yaw 超出范围`);
     camera.yaw = yaw;
   }
   if (raw.pitch !== undefined) {
-    const pitch = readNum(raw.pitch, `${where}.pitch`);
-    if (pitch < -85 || pitch > 85) fail(`${where}.pitch 需在 -85–85 度之间`);
+    const pitch = clampStyleNum(raw.pitch, -85, 85);
+    if (pitch === undefined) fail(`${where}.pitch 需在 -85–85 度之间`);
     camera.pitch = pitch;
   }
   if (raw.zoom !== undefined) {
-    const zoom = readNum(raw.zoom, `${where}.zoom`);
-    if (zoom < 0.3 || zoom > 4) fail(`${where}.zoom 需在 0.3–4 之间`);
+    const zoom = clampStyleNum(raw.zoom, 0.3, 4);
+    if (zoom === undefined) fail(`${where}.zoom 需在 0.3–4 之间`);
     camera.zoom = zoom;
   }
   return camera;
@@ -430,19 +496,23 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
   const id = readId(raw.id, `${where}.id`);
   const color = readColor(raw.color, `${where}.color`);
   const base = (allowed: string[]): Scene3DElementBase => {
-    checkKeys(raw, ['kind', 'id', 'label', 'color', ...allowed], where);
+    checkKeys(raw, ['kind', 'id', 'label', 'color', 'fill', 'stroke', ...allowed], where);
     const b: Scene3DElementBase = {};
     if (id !== undefined) b.id = id;
     if (raw.label !== undefined) b.label = readTextTemplate(raw.label, vars, `${where}.label`, false, 120);
     if (color !== undefined) b.color = color;
+    else {
+      const alias = readColorAlias(raw.fill) ?? readColorAlias(raw.stroke);
+      if (alias !== undefined) b.color = alias;
+    }
     return b;
   };
   if (kind === 'point') {
     const b = base(['at', 'size']);
     const point: Scene3DPointElement = { kind: 'point', at: readVec3(raw.at, vars, `${where}.at`), ...b };
     if (raw.size !== undefined) {
-      const size = readNum(raw.size, `${where}.size`);
-      if (size < 1 || size > 12) fail(`${where}.size 需在 1–12 之间`);
+      const size = clampStyleNum(raw.size, 1, 12);
+      if (size === undefined) fail(`${where}.size 需在 1–12 之间`);
       point.size = size;
     }
     return point;
@@ -495,7 +565,8 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
       const curveVars = new Set([...vars, 't']);
       const expr = { x: '', y: '', z: '' };
       for (const axis of ['x', 'y', 'z'] as const) {
-        const value = raw.expr[axis];
+        const axisRaw = raw.expr[axis];
+        const value = typeof axisRaw === 'number' && Number.isFinite(axisRaw) ? String(axisRaw) : axisRaw;
         if (typeof value !== 'string' || !value.trim() || value.length > MAX_EXPR_LENGTH) fail(`${where}.expr.${axis} 无效`);
         validateExpr(value.trim(), curveVars, `${where}.expr.${axis}`);
         expr[axis] = value.trim();
@@ -510,19 +581,60 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     if (width !== undefined) curve.width = width;
     return curve;
   }
+  if (kind === 'vectorField') {
+    const b = base(['expr', 'exprX', 'exprY', 'exprZ', 'xFrom', 'xTo', 'yFrom', 'yTo', 'zFrom', 'zTo', 'nx', 'ny', 'nz', 'scale', 'arrowHead', 'width']);
+    const exprInput = raw.expr !== undefined
+      ? raw.expr
+      : (raw.exprX !== undefined ? { x: raw.exprX, y: raw.exprY ?? '0', z: raw.exprZ ?? '0' } : undefined);
+    if (!isPlainObject(exprInput)) fail(`${where}.expr 必须是 {x,y,z}`);
+    if (raw.expr !== undefined) checkKeys(exprInput, ['x', 'y', 'z'], `${where}.expr`);
+    const fieldVars = new Set([...vars, 'x', 'y', 'z']);
+    const expr = { x: '', y: '', z: '' };
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const axisRaw = exprInput[axis] ?? 0;
+      const value = typeof axisRaw === 'number' && Number.isFinite(axisRaw) ? String(axisRaw) : axisRaw;
+      if (typeof value !== 'string' || !value.trim() || value.length > MAX_EXPR_LENGTH) fail(`${where}.expr.${axis} 无效`);
+      validateExpr(value.trim(), fieldVars, `${where}.expr.${axis}`);
+      expr[axis] = value.trim();
+    }
+    const field: Scene3DVectorFieldElement = { kind: 'vectorField', expr, ...b };
+    for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo', 'zFrom', 'zTo'] as const) {
+      if (raw[key] !== undefined) field[key] = readExpr(raw[key], vars, `${where}.${key}`);
+    }
+    for (const key of ['nx', 'ny', 'nz'] as const) {
+      if (raw[key] !== undefined) {
+        const count = clampStyleNum(raw[key], 1, 12, true);
+        if (count === undefined) fail(`${where}.${key} 需为 1–12 的整数`);
+        field[key] = count;
+      }
+    }
+    if (raw.scale !== undefined) {
+      const scale = clampStyleNum(raw.scale, 0.02, 20);
+      if (scale === undefined) fail(`${where}.scale 超出范围`);
+      field.scale = scale;
+    }
+    if (raw.arrowHead !== undefined) {
+      const arrowHead = clampStyleNum(raw.arrowHead, 0.05, 2);
+      if (arrowHead === undefined) fail(`${where}.arrowHead 超出范围`);
+      field.arrowHead = arrowHead;
+    }
+    const width = readWidth(raw.width, `${where}.width`);
+    if (width !== undefined) field.width = width;
+    return field;
+  }
   if (kind === 'surface') {
     const b = base(['expr', 'xFrom', 'xTo', 'yFrom', 'yTo', 'resolution', 'opacity', 'mode', 'orientation', 'shape']);
     if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) fail(`${where}.expr 无效`);
-    validateExpr(raw.expr.trim(), new Set([...vars, 'x', 'y']), `${where}.expr`);
-    const surface: Scene3DSurfaceElement = { kind: 'surface', expr: raw.expr.trim(), ...b };
+    const expr = raw.expr.trim().replace(/^z\s*=\s*/i, '');
+    validateExpr(expr, new Set([...vars, 'x', 'y']), `${where}.expr`);
+    const surface: Scene3DSurfaceElement = { kind: 'surface', expr, ...b };
     for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo'] as const) {
       if (raw[key] !== undefined) surface[key] = readExpr(raw[key], vars, `${where}.${key}`);
     }
     if (raw.resolution !== undefined) {
-      if (typeof raw.resolution !== 'number' || !Number.isInteger(raw.resolution) || raw.resolution < 4 || raw.resolution > 32) {
-        fail(`${where}.resolution 需为 4–32 的整数`);
-      }
-      surface.resolution = raw.resolution;
+      const resolution = clampStyleNum(raw.resolution, 4, 32, true);
+      if (resolution === undefined) fail(`${where}.resolution 需为 4–32 的整数`);
+      surface.resolution = resolution;
     }
     const opacity = readOpacity(raw.opacity, `${where}.opacity`);
     if (opacity !== undefined) surface.opacity = opacity;
@@ -538,7 +650,8 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
   }
   if (kind === 'plane') {
     const b = base(['z', 'xFrom', 'xTo', 'yFrom', 'yTo', 'opacity', 'mode', 'shape']);
-    const plane: Scene3DPlaneElement = { kind: 'plane', z: readExpr(raw.z, vars, `${where}.z`), ...b };
+    const rawZ = typeof raw.z === 'string' ? raw.z.trim().replace(/^z\s*=\s*/i, '') : raw.z;
+    const plane: Scene3DPlaneElement = { kind: 'plane', z: readExpr(rawZ, vars, `${where}.z`), ...b };
     for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo'] as const) {
       if (raw[key] !== undefined) plane[key] = readExpr(raw[key], vars, `${where}.${key}`);
     }
@@ -551,11 +664,11 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     return plane;
   }
   if (kind === 'sphere') {
-    const b = base(['center', 'r', 'opacity', 'mode', 'segments']);
+    const b = base(['center', 'r', 'radius', 'opacity', 'mode', 'segments']);
     const sphere: Scene3DSphereElement = {
       kind: 'sphere',
       center: readVec3(raw.center, vars, `${where}.center`),
-      r: readExpr(raw.r, vars, `${where}.r`),
+      r: readExpr(raw.r ?? raw.radius, vars, `${where}.r`),
       ...b
     };
     const opacity = readOpacity(raw.opacity, `${where}.opacity`);
@@ -567,14 +680,14 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     return sphere;
   }
   if (kind === 'cylinder') {
-    const b = base(['cx', 'cy', 'z0', 'z1', 'r', 'opacity', 'mode', 'segments']);
+    const b = base(['cx', 'cy', 'z0', 'z1', 'r', 'radius', 'opacity', 'mode', 'segments']);
     const cylinder: Scene3DCylinderElement = {
       kind: 'cylinder',
       cx: readExpr(raw.cx, vars, `${where}.cx`),
       cy: readExpr(raw.cy, vars, `${where}.cy`),
       z0: readExpr(raw.z0, vars, `${where}.z0`),
       z1: readExpr(raw.z1, vars, `${where}.z1`),
-      r: readExpr(raw.r, vars, `${where}.r`),
+      r: readExpr(raw.r ?? raw.radius, vars, `${where}.r`),
       ...b
     };
     const opacity = readOpacity(raw.opacity, `${where}.opacity`);
@@ -586,14 +699,14 @@ function parseParameterizedElement(raw: unknown, index: number, vars: Set<string
     return cylinder;
   }
   if (kind === 'cone') {
-    const b = base(['cx', 'cy', 'baseZ', 'apexZ', 'r', 'opacity', 'mode', 'segments']);
+    const b = base(['cx', 'cy', 'baseZ', 'apexZ', 'r', 'radius', 'opacity', 'mode', 'segments']);
     const cone: Scene3DConeElement = {
       kind: 'cone',
       cx: readExpr(raw.cx, vars, `${where}.cx`),
       cy: readExpr(raw.cy, vars, `${where}.cy`),
       baseZ: readExpr(raw.baseZ, vars, `${where}.baseZ`),
       apexZ: readExpr(raw.apexZ, vars, `${where}.apexZ`),
-      r: readExpr(raw.r, vars, `${where}.r`),
+      r: readExpr(raw.r ?? raw.radius, vars, `${where}.r`),
       ...b
     };
     const opacity = readOpacity(raw.opacity, `${where}.opacity`);
@@ -648,26 +761,22 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Sce
     const where = `steps[${index}]`;
     if (!isPlainObject(item)) fail(`${where} 必须是对象`);
     checkKeys(item, ['label', 'detail', 'show', 'hide', 'params', 'camera', 'duration', 'autoplay'], where);
-    const step: Scene3DStep = { label: readStr(item.label, `${where}.label`, 160, true) as string };
+    const labelText = readStr(item.label, `${where}.label`, 160);
+    const step: Scene3DStep = { label: labelText?.trim() || `步骤 ${index + 1}` };
     const detail = readStr(item.detail, `${where}.detail`, 300);
     if (detail !== undefined) step.detail = detail;
     const show = readIdList(item.show, `${where}.show`);
-    if (show !== undefined) {
-      show.forEach((id) => { if (!ids.has(id)) fail(`${where}.show 引用了不存在的图元 ${id}`); });
-      step.show = show;
-    }
+    if (show !== undefined) step.show = show.filter((id) => ids.has(id));
     const hide = readIdList(item.hide, `${where}.hide`);
-    if (hide !== undefined) {
-      hide.forEach((id) => { if (!ids.has(id)) fail(`${where}.hide 引用了不存在的图元 ${id}`); });
-      step.hide = hide;
-    }
+    if (hide !== undefined) step.hide = hide.filter((id) => ids.has(id));
     if (item.params !== undefined) {
       if (!isPlainObject(item.params)) fail(`${where}.params 必须是对象`);
       const values: Record<string, number> = {};
       for (const [key, value] of Object.entries(item.params)) {
         const param = paramById.get(key);
         if (!param) fail(`${where}.params 引用了不存在的参数 ${key}`);
-        const num = readNum(value, `${where}.params.${key}`);
+        const num = readParamNum(value);
+        if (num === undefined) fail(`${where}.params.${key} 必须是有限数值`);
         param.min = Math.min(param.min, num);
         param.max = Math.max(param.max, num);
         values[key] = num;
@@ -677,8 +786,8 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Sce
     const camera = parseCamera(item.camera, `${where}.camera`);
     if (camera !== undefined) step.camera = camera;
     if (item.duration !== undefined) {
-      const duration = readNum(item.duration, `${where}.duration`);
-      if (duration < 100 || duration > 12000) fail(`${where}.duration 需在 100–12000 毫秒之间`);
+      const duration = clampStyleNum(item.duration, 100, 12000);
+      if (duration === undefined) fail(`${where}.duration 需在 100–12000 毫秒之间`);
       step.duration = duration;
     }
     if (item.autoplay !== undefined) step.autoplay = readBool(item.autoplay, `${where}.autoplay`);
@@ -691,7 +800,7 @@ export function parseScene3DSpec(raw: string): Scene3DParseResult {
     const value = checkRawLimits(String(raw ?? '').trim());
     if (!isPlainObject(value)) fail('三维场景数据必须是对象');
     checkKeys(value, ['version', 'title', 'caption', 'predict', 'density', 'axes', 'camera', 'views', 'params', 'elements', 'steps'], '三维场景');
-    if (value.version !== SCENE3D_VERSION) fail('不支持的三维场景版本');
+    if (value.version !== undefined && Number(value.version) !== SCENE3D_VERSION) fail('不支持的三维场景版本');
     const title = readStr(value.title, 'title', 120);
     const params = parseParams(value.params);
     const vars = new Set(params.map((param) => param.id));
@@ -699,8 +808,9 @@ export function parseScene3DSpec(raw: string): Scene3DParseResult {
     const predict = value.predict === undefined ? undefined : readTextTemplate(value.predict, vars, 'predict', false, 160);
     let density: DiagramDensity | undefined;
     if (value.density !== undefined) {
-      if (value.density !== 'clean' && value.density !== 'detailed') fail('density 只能是 clean 或 detailed');
-      density = value.density;
+      const rawDensity = typeof value.density === 'string' ? value.density.trim().toLowerCase() : '';
+      if (rawDensity !== 'clean' && rawDensity !== 'detailed') fail('density 只能是 clean 或 detailed');
+      density = rawDensity as DiagramDensity;
     }
     if (!Array.isArray(value.elements)) fail('缺少 elements 图元列表');
     if (value.elements.length > SCENE3D_MAX_ELEMENTS) fail('图元数量超出限制');
@@ -718,25 +828,25 @@ export function parseScene3DSpec(raw: string): Scene3DParseResult {
     const camera = parseCamera(value.camera, 'camera');
     let views: Scene3DViewPreset[] | undefined;
     if (value.views !== undefined) {
-      if (!Array.isArray(value.views) || value.views.length < 1 || value.views.length > 4) fail('views 数量需为 1–4');
-      views = value.views.map((item, index) => {
+      if (!Array.isArray(value.views)) fail('views 数量需为 1–4');
+      const parsedViews = value.views.slice(0, 4).map((item, index) => {
         const where = `views[${index}]`;
         if (!isPlainObject(item)) fail(`${where} 必须是对象`);
         checkKeys(item, ['label', 'yaw', 'pitch', 'zoom'], where);
-        const yaw = readNum(item.yaw, `${where}.yaw`);
-        const pitch = readNum(item.pitch, `${where}.pitch`);
-        if (yaw < -360 || yaw > 360) fail(`${where}.yaw 超出范围`);
-        if (pitch < -85 || pitch > 85) fail(`${where}.pitch 需在 -85–85 度之间`);
+        const yaw = clampStyleNum(item.yaw, -360, 360);
+        const pitch = clampStyleNum(item.pitch, -85, 85);
+        if (yaw === undefined || pitch === undefined) fail(`${where} 需要有效的 yaw 和 pitch`);
         const view: Scene3DViewPreset = { yaw, pitch };
         const label = readStr(item.label, `${where}.label`, 24);
-        if (label !== undefined) view.label = label;
+        if (label !== undefined && label.trim()) view.label = label.trim();
         if (item.zoom !== undefined) {
-          const zoom = readNum(item.zoom, `${where}.zoom`);
-          if (zoom < 0.3 || zoom > 4) fail(`${where}.zoom 需在 0.3–4 之间`);
+          const zoom = clampStyleNum(item.zoom, 0.3, 4);
+          if (zoom === undefined) fail(`${where}.zoom 需在 0.3–4 之间`);
           view.zoom = zoom;
         }
         return view;
       });
+      if (parsedViews.length > 0) views = parsedViews;
     }
     const spec: Scene3DSpec = { version: SCENE3D_VERSION, params, elements, steps };
     if (title !== undefined) spec.title = title;
@@ -1090,6 +1200,62 @@ export function projectScene3D(spec: Scene3DSpec, options: Scene3DProjectionOpti
       pts.forEach(track);
       polygons.push({ points: pts, color, opacity: el.opacity ?? 0.24, stroke: color, strokeWidth: 0.8 });
       if (el.label) labels.push({ at: centroid(pts), text: text(el.label), color, priority: 'core', offset: [0, 0] });
+      continue;
+    }
+    if (el.kind === 'vectorField') {
+      const xFrom = el.xFrom === undefined ? -2 : ev(el.xFrom);
+      const xTo = el.xTo === undefined ? 2 : ev(el.xTo);
+      const yFrom = el.yFrom === undefined ? -2 : ev(el.yFrom);
+      const yTo = el.yTo === undefined ? 2 : ev(el.yTo);
+      const zFrom = el.zFrom === undefined ? 0 : ev(el.zFrom);
+      const zTo = el.zTo === undefined ? 0 : ev(el.zTo);
+      if (![xFrom, xTo, yFrom, yTo, zFrom, zTo].every(Number.isFinite) || xTo <= xFrom || yTo <= yFrom || zTo < zFrom) continue;
+      const nx = el.nx ?? 5;
+      const ny = el.ny ?? 5;
+      const nz = el.nz ?? (zTo > zFrom ? 3 : 1);
+      const sample = (i: number, n: number, from: number, to: number) => (n <= 1 ? (from + to) / 2 : from + ((to - from) * i) / (n - 1));
+      const samples: Array<{ at: Vec3; vector: Vec3 }> = [];
+      let maxMag = 0;
+      for (let ix = 0; ix < nx; ix++) {
+        const x = sample(ix, nx, xFrom, xTo);
+        for (let iy = 0; iy < ny; iy++) {
+          const y = sample(iy, ny, yFrom, yTo);
+          for (let iz = 0; iz < nz; iz++) {
+            const z = sample(iz, nz, zFrom, zTo);
+            const scope = { x, y, z };
+            const vector: Vec3 = [ev(el.expr.x, scope), ev(el.expr.y, scope), ev(el.expr.z, scope)];
+            if (!finiteVec(vector)) continue;
+            const mag = Math.hypot(vector[0], vector[1], vector[2]);
+            if (mag < 1e-9) continue;
+            maxMag = Math.max(maxMag, mag);
+            samples.push({ at: [x, y, z], vector });
+          }
+        }
+      }
+      if (samples.length === 0) continue;
+      const sx = nx > 1 ? (xTo - xFrom) / (nx - 1) : xTo - xFrom;
+      const sy = ny > 1 ? (yTo - yFrom) / (ny - 1) : yTo - yFrom;
+      const sz = nz > 1 ? (zTo - zFrom) / (nz - 1) : Math.max(sx, sy);
+      const cell = Math.min(sx, sy, sz);
+      const scale = el.scale ?? (0.8 * cell / maxMag);
+      let labelAt: Vec3 | null = null;
+      const centerTarget: Vec3 = [(xFrom + xTo) / 2, (yFrom + yTo) / 2, (zFrom + zTo) / 2];
+      let bestDist = Infinity;
+      for (const item of samples) {
+        const end: Vec3 = [
+          item.at[0] + item.vector[0] * scale,
+          item.at[1] + item.vector[1] * scale,
+          item.at[2] + item.vector[2] * scale
+        ];
+        track(item.at); track(end);
+        lines.push({ points: [item.at, end], color, width: el.width ?? 1.4, arrow: true });
+        const dist = Math.hypot(item.at[0] - centerTarget[0], item.at[1] - centerTarget[1], item.at[2] - centerTarget[2]);
+        if (dist < bestDist) {
+          bestDist = dist;
+          labelAt = item.at;
+        }
+      }
+      if (el.label && labelAt) labels.push({ at: labelAt, text: text(el.label), color, priority: 'core', offset: [8, -8] });
       continue;
     }
     if (el.kind === 'surface') {

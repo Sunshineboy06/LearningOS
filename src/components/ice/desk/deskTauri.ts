@@ -103,8 +103,18 @@ export async function startDeskWindowDrag(): Promise<void> {
   await getCurrentWindow().startDragging();
 }
 
+export type DeskResizeDirection =
+  | 'East'
+  | 'North'
+  | 'NorthEast'
+  | 'NorthWest'
+  | 'South'
+  | 'SouthEast'
+  | 'SouthWest'
+  | 'West';
+
 export async function startDeskWindowResize(
-  direction: 'East' | 'North' | 'NorthEast' | 'NorthWest' | 'South' | 'SouthEast' | 'SouthWest' | 'West' = 'SouthEast'
+  direction: DeskResizeDirection = 'SouthEast'
 ): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().startResizeDragging(direction);

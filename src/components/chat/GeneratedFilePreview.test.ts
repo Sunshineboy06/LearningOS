@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import '../../lib/study-fixture';
 import * as lib from '../../lib';
@@ -10,6 +10,8 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = '';
+  delete (window as Window & { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  vi.restoreAllMocks();
 });
 
 async function mountPreview(path: string) {
@@ -56,6 +58,37 @@ describe('GeneratedFilePreview', () => {
     const lines = document.querySelectorAll('.preview-code .code-line');
     expect(lines).toHaveLength(2);
     expect(lines[0]?.textContent).toContain('第一行');
+  });
+
+  it('shows where the workspace file lives and saves a copy through the native save dialog', async () => {
+    await lib.writeIceWorkspaceFile('输出/报告.html', '<article><h1>报告标题</h1></article>');
+    const written: Blob[] = [];
+    (window as Window & { showSaveFilePicker?: unknown }).showSaveFilePicker = vi.fn(
+      async (options: { suggestedName?: string }) => ({
+        name: options.suggestedName,
+        createWritable: async () => ({
+          write: async (blob: Blob) => { written.push(blob); },
+          close: async () => {}
+        })
+      })
+    );
+    await mountPreview('输出/报告.html');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    flushSync();
+
+    const origin = document.querySelector('[data-preview-origin]');
+    expect(origin?.textContent).toContain('Ice 工作区');
+    expect(origin?.textContent).toContain('输出/报告.html');
+
+    const save = Array.from(document.querySelectorAll<HTMLButtonElement>('.preview-btn'))
+      .find((button) => button.textContent?.includes('保存到本地'));
+    expect(save).toBeTruthy();
+    save!.click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    flushSync();
+
+    expect(written).toHaveLength(1);
+    expect(document.querySelector('.preview-notice')?.textContent).toContain('已保存到本地');
   });
 
   it('previews generated HTML documents with built-in layout classes and Markdown callouts', async () => {

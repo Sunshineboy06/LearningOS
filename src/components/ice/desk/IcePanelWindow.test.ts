@@ -5,7 +5,8 @@ import type { IceDeskSnapshot, IceDeskIntent } from '../../../lib';
 
 const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
-  sent: [] as IceDeskIntent[]
+  sent: [] as IceDeskIntent[],
+  resizes: [] as string[]
 }));
 
 vi.mock('./deskTauri', () => ({
@@ -16,7 +17,10 @@ vi.mock('./deskTauri', () => ({
   sendDeskIntent: async (intent: IceDeskIntent) => {
     mocks.sent.push(intent);
   },
-  startDeskWindowDrag: async () => {}
+  startDeskWindowDrag: async () => {},
+  startDeskWindowResize: async (direction: string) => {
+    mocks.resizes.push(direction);
+  }
 }));
 
 import IcePanelWindow from './IcePanelWindow.svelte';
@@ -32,6 +36,7 @@ beforeEach(async () => {
   await db.open();
   await db.metadata.clear();
   mocks.sent = [];
+  mocks.resizes = [];
   mocks.snapshot = {
     epoch: 1,
     seq: 1,
@@ -186,6 +191,27 @@ describe('IcePanelWindow', () => {
     expect(document.querySelector('.panel-subtitle')?.textContent).toBe('正在处理…');
     expect(document.querySelector('.panel-subtitle')?.textContent).not.toContain(longTitle);
     expect(document.querySelector('.step-summary-text')?.textContent).toBe('正在调用能力 · 已完成 0/1 步');
+  });
+
+  it('supports resizing from all four edges and four corners', async () => {
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const handles = document.querySelectorAll<HTMLButtonElement>('.panel-resize');
+    expect(handles).toHaveLength(8);
+    for (const handle of handles) {
+      handle.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+    }
+    await settle();
+    expect(mocks.resizes).toEqual([
+      'North',
+      'South',
+      'West',
+      'East',
+      'NorthWest',
+      'NorthEast',
+      'SouthWest',
+      'SouthEast'
+    ]);
   });
 
   it('shows a short welcome without explaining what the quick window cannot do', async () => {

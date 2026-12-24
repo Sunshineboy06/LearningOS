@@ -84,8 +84,9 @@
     }
   });
 
+  let hasFiles = $derived(Boolean(review && review.files.length > 0));
   let visible = $derived(
-    Boolean(review && review.required && (reply.trim().length > 0 || review.files.length > 0))
+    Boolean(review && (review.required || hasFiles) && (reply.trim().length > 0 || review.files.length > 0))
   );
 
   let summary = $derived.by(() => {
@@ -140,13 +141,23 @@
 </script>
 
 {#if visible && review}
-  <section class="artifact-review {className}" data-artifact-review aria-label="产出验收">
+  <section
+    class="artifact-review {className}"
+    class:is-files-only={!review.required}
+    data-artifact-review
+    data-generated-files={review.required ? undefined : ''}
+    aria-label={review.required ? '产出验收' : '已生成文件'}
+  >
     <div class="ar-main">
       <div class="ar-head">
-        <strong class="ar-title">产出验收</strong>
-        <span class="ar-summary" data-artifact-summary title={detailTitle}>{summary}</span>
-        {#if review.missingHints.length}
-          <span class="ar-missing" data-artifact-missing>{review.missingHints.join(' · ')}</span>
+        <strong class="ar-title">{review.required ? '产出验收' : '已生成文件'}</strong>
+        {#if review.required}
+          <span class="ar-summary" data-artifact-summary title={detailTitle}>{summary}</span>
+          {#if review.missingHints.length}
+            <span class="ar-missing" data-artifact-missing>{review.missingHints.join(' · ')}</span>
+          {/if}
+        {:else}
+          <span class="ar-hint">点击文件可打开预览，可另存到本地或资料库</span>
         {/if}
       </div>
       {#if review.files.length}
@@ -175,17 +186,19 @@
           {/each}
         </div>
       {/if}
-      {#if review.flashModel}
+      {#if review.required && review.flashModel}
         <p class="ar-flash" data-artifact-flash>长资料建议切换到更强的模型</p>
       {/if}
     </div>
-    <button
-      type="button"
-      class="ar-continue"
-      data-artifact-continue
-      disabled={busy || !onContinue}
-      onclick={continueFill}
-    >继续补全</button>
+    {#if review.required}
+      <button
+        type="button"
+        class="ar-continue"
+        data-artifact-continue
+        disabled={busy || !onContinue}
+        onclick={continueFill}
+      >继续补全</button>
+    {/if}
   </section>
 {/if}
 
@@ -228,6 +241,28 @@
     font-size: 11px;
     font-weight: 700;
     color: var(--green-800, var(--green-700));
+  }
+
+  .ar-hint {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink-3);
+  }
+
+  .artifact-review.is-files-only {
+    align-items: center;
+    border-color: color-mix(in srgb, var(--green-700) 24%, var(--rule));
+    background: color-mix(in srgb, var(--green-700) 5%, var(--paper-2));
+  }
+
+  .artifact-review.is-files-only .ar-files {
+    gap: 5px;
+  }
+
+  .artifact-review.is-files-only .ar-chip {
+    padding: 2px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
   }
 
   .ar-summary {

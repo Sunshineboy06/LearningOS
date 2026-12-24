@@ -253,6 +253,73 @@ describe('SafeMarkdown diagrams (G1/G3/G4)', () => {
     expect(document.querySelector('.scene-block')).toBeNull();
   });
 
+  it('renders full 2D and 3D primitive matrices through the chat component without falling back', async () => {
+    const plot = {
+      version: 1, type: 'plot', title: '组件二维矩阵',
+      view: { xMin: -4, xMax: 4, yMin: -3, yMax: 3 },
+      params: [{ id: 'k', label: 'k', min: 0.5, max: 2, step: 0.1, value: 1 }],
+      elements: [
+        { kind: 'point', x: 1, y: 1, label: 'P', hollow: true },
+        { kind: 'line', from: [-3, 2], to: [3, 2], dashed: true, arrow: 'both' },
+        { kind: 'arrow', from: [-3, -2], to: [-1, -2], label: '右' },
+        { kind: 'curve', expr: 'y = sin(k*x)', from: -3.14, to: 3.14, color: 'blue' },
+        { kind: 'region', between: { top: 'k*x^2/4', bottom: '-1' }, fill: 'green', opacity: 0.2 },
+        { kind: 'region', betweenY: { left: '-2', right: '2' }, fill: 'blue', opacity: 0.15 },
+        { kind: 'region', points: [[-1, 0], [0, 1], [1, 0]], fill: 'orange' },
+        { kind: 'sector', cx: -2, cy: 1, r: 1, innerR: 0.4, startAngle: -45, endAngle: 45, fill: 'purple' },
+        { kind: 'arc', cx: 0, cy: 0, r: 1.5, startAngle: 0, endAngle: 180, color: 'blue' },
+        { kind: 'label', x: 0, y: 2.5, text: 'k={k}', align: 'middle' },
+        { kind: 'seq', items: ['2', '4', '6'], x: -1, y: -2.5, cellWidth: 0.5, cellHeight: 0.4 },
+        { kind: 'vector', from: [0, 0], to: [2, 1], showComponents: true, label: 'v+' },
+        { kind: 'vector', from: [0, 0], to: [-2, -1], color: 'orange', label: 'v-' },
+        { kind: 'vectorField', exprX: '-y', exprY: 'x', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, cols: 5, rows: 5, scale: 0.6, normalize: true },
+        { kind: 'bar', x: 2.8, y: -1, width: 0.3, height: -0.8, color: 'orange' },
+        { kind: 'matrix', rows: [[1, 'a'], [2, 'b']], x: -3, y: -2, cellWidth: 0.4, cellHeight: 0.3 },
+        { kind: 'trace', expr: 'k*x^2/4', at: 1, tangent: true, from: -2, to: 2, color: 'red' }
+      ],
+      steps: [{ label: '第一步' }, { label: '第二步', params: { k: 2 }, hideLabels: true }]
+    };
+    render(`二维矩阵\n\n\`\`\`lo-diagram\n${JSON.stringify(plot)}\n\`\`\``);
+    await wait(() => expect(document.querySelector('.diagram-block')).not.toBeNull());
+    expect(document.querySelector('.md-diagram-fallback')).toBeNull();
+    expect(document.querySelector('.diagram-svg')).not.toBeNull();
+    expect(document.body.textContent).toContain('组件二维矩阵');
+    expect(document.body.textContent).toContain('v+');
+
+    const scene = JSON.stringify({
+      version: 1, title: '组件三维矩阵', density: 'detailed',
+      params: [{ id: 'a', label: 'a', min: 0, max: 2, value: 1 }],
+      views: [{ label: '默认', yaw: -40, pitch: 25 }, { label: '俯视', yaw: 0, pitch: 85 }, { label: '正面', yaw: 0, pitch: 0 }],
+      elements: [
+        { kind: 'point', at: [1, 0, 0], label: 'P' },
+        { kind: 'line', from: [-2, 0, 0], to: [2, 0, 0], dashed: true, arrow: 'both' },
+        { kind: 'vector', from: [0, 0, 0], to: [1, 1, 1], showComponents: true, color: 'purple' },
+        { kind: 'curve', expr: { x: 'cos(t)', y: 'sin(t)', z: 't/3' }, from: 0, to: '2*pi', arrow: true, color: 'orange' },
+        { kind: 'vectorField', expr: { x: '-y', y: 'x', z: '0' }, xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, zFrom: -1, zTo: 1, nx: 4, ny: 4, nz: 2, scale: 0.5, color: 'blue' },
+        { kind: 'surface', expr: 'a*(x^2+y^2)/4 - 1', xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, resolution: 8, shape: 'disk', mode: 'both', color: 'green' },
+        { kind: 'plane', z: 1, xFrom: -2, xTo: 2, yFrom: -2, yTo: 2, shape: 'disk', color: 'gray' },
+        { kind: 'sphere', center: [0, 0, 0], r: 1.5, segments: 12, mode: 'both', color: 'blue' },
+        { kind: 'cylinder', cx: 2, cy: 1, z0: 0, z1: 1.5, r: 0.4, segments: 10, color: 'purple' },
+        { kind: 'cone', cx: -2, cy: 1, baseZ: 0, apexZ: 1.5, r: 0.5, segments: 10, color: 'orange' },
+        { kind: 'box', corner: [-1, -1, 0], width: 0.5, depth: 0.5, height: 0.5, color: 'blue' },
+        { kind: 'face', points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], color: 'green', opacity: 0.3 },
+        { kind: 'label', at: [0, 0, 2.2], text: 'z轴' }
+      ],
+      steps: [{ label: '全显' }, { label: '隐藏向量场', hide: ['vf'] }]
+    });
+    render(`三维矩阵\n\n\`\`\`lo-scene3d\n${scene}\n\`\`\``);
+    await wait(() => expect(document.querySelector('.scene-block')).not.toBeNull());
+    expect(document.querySelector('.md-diagram-fallback')).toBeNull();
+    expect(document.body.textContent).toContain('组件三维矩阵');
+    expect(document.body.textContent).toContain('俯视');
+    const image = await waitForElement<HTMLImageElement>('.scene-fallback');
+    expect(image.src.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    const svg = decodeURIComponent(image.src);
+    expect(svg).toContain('<svg');
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('undefined');
+  });
+
   it('downloads the current 2D and 3D figure state as a local SVG', async () => {
     const originalCreate = URL.createObjectURL;
     const originalRevoke = URL.revokeObjectURL;

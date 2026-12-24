@@ -21,6 +21,8 @@ Ice 是贯穿整个 Learning OS 的个人学习管家（Personal Agent）：自�
 | 长期后台任务 | 已实现用户显式安排的定时任务（2026-12-25） | `background.schedule`（`runAt` 或 `delayMinutes`）、`background.list`、`background.cancel`；主窗口 `IceHost` 启动 30 秒轮询，到点调用 `runIceTurn` 执行，结果与错误写入通知中心，可取消正在运行任务，单任务最长 10 分钟。只做用户明确安排的任务，不在后台静默自主消耗 Token；后台无界面回执，需点击页面或文件授权确认的操作会诚实失败。 |
 | 英语 Coach 迁移 | 已接入同一引擎（本轮放宽限制） | Coach 已使用 `IceRuntime({ mode: 'coach' })` 与 manifest 中 12 个 `coach.*` 能力（而非独立循环）；提示词与沉浸工作台按皮肤保留。独立 harness 步数 `3 → 16`、单次输出上限 `1600 → 8192`，可完成多步查询/出题/批改。 |
 | 每日推送、备考极简创建、页面上下文、文件工作区、文档技能、悬浮球/桌宠 | 已完成 | 见对应 `docs/reports/` 历史报告与代码。 |
+| 文件产出展示与本地保存体验 | 已完成（2026-12-25） | 任意回复写入文件后都会显示可点击的「已生成文件」卡片（主对话、阅读页对话与桌面快捷窗）；预览中显示 Ice 工作区真实路径，`保存到本地…` / `另存为…` 调起系统另存为对话框选择保存位置，另可保存到资料库。 |
+| 提示词清理（第一批） | 已完成（2026-12-25） | 按用户审核删除：P13「本轮重点」、P17「本轮图形策略」、Ice 回合的 P10 旧资料产出政策、Ice 回合重复的不可信内容句、P03 过时的 `page.controls` 与“只读并行”句；均未新增提示词。清单与逐项后果见 `docs/tasks/ice-prompt-inventory.md`。 |
 
 ## 3. 待办 / 缺口（不要忘记）
 
@@ -42,3 +44,12 @@ Ice 是贯穿整个 Learning OS 的个人学习管家（Personal Agent）：自�
   - 跨会话恢复：会话 A 在 `browser.read` 完成后主动取消并落盘检查点；新会话 B 说「继续刚才的任务」后，首次 `ai-forward` 请求体确认注入了会话 A 的任务前缀、`library__open_in_browser` 虚拟工具调用与真实结果、以及「另一个会话中未完成任务的执行记录」宿主提示，模型续做并正确完成，来源与本会话检查点均被清理；普通问候的新会话不会误加载检查点，原检查点仍保留。
   - 实测修复：学习浏览器窗口挂上子 WebView 后 `get_webview_window("study-browser")` 返回 `None` 导致再次打开报重名，已改用 `get_window` 复用窗口；主窗口同类判断一并改为 `get_window("main")`。`browser.fill` 对文件上传框改为中文明确拒绝。
 - 尚未做：浏览器 SPA 异步就绪等待；后台周期任务与独立列表 UI；真实聊天 UI 上逐项点击停止的中断演练（本轮以同一条 `sendChatMessageStream` 取消路径验证）。未运行全量 `npm test` / `npm run build`（日常流程不打包）。
+
+## 5. 提示词第一批清理验证（2026-12-25）
+
+- `node scripts/dev.mjs test`（28 个相关测试文件，含全部 `src/lib/ice/*.test.ts`、`companion-policy`、`chat-v1`、`diagram`、`scene3d`、`CompanionPanel`、`ReaderChatPanel` 等）：784 项全部通过。
+- `npm run check`：1766 files，0 errors / 0 warnings。
+- `npm run build`：成功（11.41s）。
+- 附带修复：选区直答轮连续调用被关闭的检索工具时，停滞兜底分支先于选区直答分支命中；已把 `stalledRounds >= 2` 兜底移到选区直答分支之后，修复 `chat-v1.test.ts` 对应断言。
+- 未做：真实模型/桌面端重跑、全量 `npm test`；P06/P07 数据解耦、P01 分句删除等第二批未动。
+- 第一批影响场景测试（2026-12-25）：用临时场景测试（10 个场景，已按用户要求删除）与既有 6 个相关测试文件共 86 项全部通过；`npm run check` 1767 files，0 errors / 0 warnings。场景与证据见 `docs/reports/claude-ice-prompt-cleanup-2026-12-25.md`。

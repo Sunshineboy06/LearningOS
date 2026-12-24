@@ -286,3 +286,18 @@ it('uses cached per-page OCR text as the current page for later questions', asyn
   expect(system).toContain('假设检验：设总体服从正态分布');
   expect(system).not.toContain('已作为图片附在本轮用户消息中');
 });
+it('omits the legacy artifact policy from Ice turns while keeping document skill rules', async () => {
+  const calls = mockAI('好的');
+  const session = await createChatSession({});
+  await sendChatMessageStream({
+    sessionId: session.id,
+    content: '帮我生成一份完整讲义',
+    sourceMode: 'chat',
+    ice: { context: { page: 'ice', route: '#/ice', title: 'Ice' } }
+  });
+  const system = String(calls[0].messages[0].content);
+  expect(system).not.toContain('资料产出任务');
+  expect(system).not.toContain('【本轮图形策略】');
+  expect(system).not.toContain('本轮重点');
+  expect(system).toContain('【文档技能】');
+});

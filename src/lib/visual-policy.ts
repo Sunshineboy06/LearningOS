@@ -32,7 +32,7 @@ export interface VisualDecision {
 }
 
 const NO_VISUAL = /(?:不要|别|不用|无需)(?:再)?(?:画|绘图|配图|图示|图|动画|演示)|只要文字|文字就行|纯文字|不需要图/;
-const EXPLICIT_VISUAL = /(?:画(?:个|一个|张|一下|出来|给我)|配(?:个|一个|张)?图|图示|画图|可视化|演示(?:一下|一遍)?|动画|动图|可交互|交互式|动态图|直观(?:展示|看看|理解)|用图(?:说明|表示|解释))/;
+const EXPLICIT_VISUAL = /(?:画(?:个|一个|张|一下|出来|给我)|配(?:个|一个|张)?图|来(?:一)?[张个幅][^，。；！？\n]{0,8}图|图示|画图|可视化|演示(?:一下|一遍)?|动画|动图|可交互|交互式|动态图|直观(?:展示|看看|理解)|用图(?:说明|表示|解释))/;
 const CONFUSION = /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/;
 const ARTIFACT_OR_ACTION = /(?:保存|写入|导出|生成|整理|制作|创建|删除|打开|读取|搜索|翻译|润色|改写|总结|概括|列出|罗列|提取|错题本|资料库|知识库|笔记|闪卡|模拟题|试卷|讲义|考点梳理|PDF)/i;
 const EMOTION = /(?:心情|难过|焦虑|压力|崩溃|好累|累了|不想学|鼓励|安慰|陪我聊|郁闷|开心)/;
@@ -75,7 +75,7 @@ const KIND_RULES: Array<{ kind: DiagramKind; re: RegExp }> = [
 ];
 
 const MULTI_DIAGRAM = /(?:三重积分|二重积分.*投影|换序|投影.*截面|截面.*投影|多连通|补面|空间交线|区域.*投影|投影.*区域)/;
-const THREE_D = /(?:三维|空间曲面|空间曲线|空间区域|球面|椭球|抛物面|双曲面|马鞍面|柱面|锥面|旋转体|旋转曲面|切平面|空间向量|三重积分|曲面积分|空间几何|立体几何|二面角|异面直线|空间直角坐标|空间交线|z\s*=\s*[^。；\n]*(?:x|y)|\b[xyz]\s*\^|x\s*\^2\s*\+\s*y\s*\^2|旋转一周)/i;
+const THREE_D = /(?:三维|3\s*[Dd](?![A-Za-z0-9])|立体|空间曲面|空间曲线|空间区域|球面|球体|椭球|抛物面|双曲面|马鞍面|柱面|锥面|旋转体|旋转曲面|切平面|空间向量|三重积分|曲面积分|空间几何|立体几何|二面角|异面直线|空间直角坐标|空间交线|可旋转|拖动旋转|旋转视角|切换视角|z\s*=\s*[^。；\n]*(?:x|y)|\b[xyz]\s*\^|x\s*\^2\s*\+\s*y\s*\^2|旋转一周)/i;
 
 function is3DOf(text: string): boolean {
   return THREE_D.test(text);
@@ -118,7 +118,7 @@ function buildDirective(
   const count = maxDiagrams > 1 ? '1–2' : '1';
   const fence = is3D ? 'lo-scene3d' : 'lo-diagram';
   const medium = is3D
-    ? '三维空间主题优先用 ```lo-scene3d 可旋转的 3D 场景（必要时再配一张 2D 截面/投影 lo-diagram 或第二个场景）'
+    ? '```lo-scene3d 可旋转的 3D 场景（必要时再配一张 2D 截面/投影 lo-diagram 或第二个场景）'
     : '可交互的 ```lo-diagram 图';
   const placement = '每张图只回答一个具体问题，放在对应讲解段落附近（图文邻近），不要堆到文末；图前用一两句说明看什么，图后接着解释';
   if (level === 'require') {
@@ -191,7 +191,7 @@ export function decideVisualPolicy(input: VisualPolicyInput): VisualDecision {
   return none('default');
 }
 
-const FOLLOW_UP_CUE = /(?:这个图|这张图|那[张个]图|图中|图上|刚才|上一张|这里|再看|改成|换成|换[一个种]?角度|调[大中小]|变大|变小|增加|减少|范围|标注|标出|高亮|旋转|视角|方向|上半|下半|截面|投影|参数)/;
+const FOLLOW_UP_CUE = /(?:这个图|这张图|那[张个]图|图中|图上|刚才|上一张|这里|再看|改成|换成|换[一个种]?角度|调[大中小]|变大|变小|增加|减少|范围|标注|标出|高亮|旋转|视角|方向|上半|下半|截面|投影|参数|立体|三维|3\s*[Dd](?![A-Za-z0-9])|示意图|拖动|可旋转)/;
 
 /** Extracts diagram context from the previous assistant/user turn for prompt linkage. */
 export function diagramHistoryFromAssistant(assistantText: string, userText: string): {

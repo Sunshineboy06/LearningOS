@@ -318,7 +318,9 @@
     } else if (fileOp === 'undo') {
       note = '只撤销上一次操作，恢复原文件内容。';
     } else if (meta && hasFileTarget) {
-      note = '只有点击允许后才会写入完整内容。';
+      note = fileOp === 'create'
+        ? '文件会先保存到 Ice 本地工作区（应用数据目录的 files 文件夹）；生成后点聊天里的文件卡片即可打开预览，并用「保存到本地…」选择电脑上的保存位置，或保存到资料库。'
+        : '只有点击允许后才会写入完整内容。';
     }
     const scopeHint =
       (install

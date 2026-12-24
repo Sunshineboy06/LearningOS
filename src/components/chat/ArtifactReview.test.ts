@@ -88,6 +88,29 @@ describe('ArtifactReview', () => {
     expect(continued[0]).toContain('缺');
   });
 
+  it('shows clickable generated file chips for an ordinary question without acceptance or continue controls', () => {
+    const opened: string[] = [];
+    mountReview({
+      request: '帮我看看这个作业应该怎么做',
+      reply: '先读数据，再建模，最后写实验报告。\n\n我已经帮你生成了文件。',
+      steps: [writeStep, pdfStep],
+      onOpenFile: (path: string) => opened.push(path)
+    });
+
+    const card = document.querySelector<HTMLElement>('[data-artifact-review]')!;
+    expect(card).not.toBeNull();
+    expect(card.hasAttribute('data-generated-files')).toBe(true);
+    expect(card.textContent).toContain('已生成文件');
+    expect(card.textContent).not.toContain('产出验收');
+    expect(card.querySelector('[data-artifact-continue]')).toBeNull();
+    expect(card.querySelector('[data-artifact-summary]')).toBeNull();
+
+    const fileButton = findButton('文件 · 高数/讲义.md', card);
+    expect(fileButton).toBeTruthy();
+    fileButton!.click();
+    expect(opened).toEqual(['高数/讲义.md']);
+  });
+
   it('renders nothing for an ordinary reply and disables continue while streaming', () => {
     mountReview({ request: '这两个概念有什么区别？', reply: '它们不一样。', onContinue: () => {} });
     expect(document.querySelector('[data-artifact-review]')).toBeNull();

@@ -413,8 +413,6 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       + `\n当前本地日期与时间：${todayLabel}。相对时间先据此换算再传参数。`
       + '\n后台任务：用户要求稍后/到点/定时/在后台执行任务时调用 background.schedule（runAt 用 YYYY-MM-DDTHH:mm 或 delayMinutes）；适合查询、整理、写笔记等不需要界面点击或文件授权确认的任务，完成后写入通知中心，可用 background.list 查看结果、background.cancel 取消。'
       + '\n上下文默认值：当前页面上下文里的 spaceId、lessonId、articleId、examPlanId 会自动补作相应工具的默认目标，用户未指定其他目标时直接调用。'
-      + '互不依赖的只读调用可并行。'
-      + '\n页面操作：page.controls 列出当前页面可见控件，用 ui.click / ui.fill 操作，回执会带回最新页面上下文。'
       + '\n工具使用：需要应用数据、检索资料或界面操作时直接调用工具；问候、闲聊、概念解释等直接回答即可，不要调用工具。'
       + '\n过程反馈：开始处理需要工具的问题时，先用一句简短的话说明准备做什么，然后立刻调用工具；需要说明进展时，把简短说明写在同一轮回复正文中并同时发起工具调用，不要只调用工具、整个过程一句话不说，最后才回复。中途在有新发现、方向变化、受阻或完成一个阶段时选择性补充一句进展即可，不必逐条汇报简单步骤。'
       + '\n检索与去重：search.global 等搜索每次只查真正不同的关键词，不要反复搜同一件事。已获得结果或连续搜索没有带来新信息时，停止搜索，直接基于已有信息回答；缺少材料时明确说明需要用户补充什么。程序会跳过重复读取并停止无新信息的检索循环。'
@@ -692,9 +690,6 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       if (sawRead && !sawProgress) stalledRounds++;
       else if (sawProgress) stalledRounds = 0;
       runtime.feedback(messages, results, { toolResults: results, page: opts.context });
-      if (stalledRounds >= 2) {
-        return await answerWithoutTools(ICE_STALLED_HINT);
-      }
       const allRepeatBlocked = results.length > 0 && results.every((result) =>
         !result.ok && result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX));
       if (allRepeatBlocked) {
@@ -740,6 +735,9 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           return finish((progressPrefix ? progressPrefix + '\n\n' : '') + reviewed);
         }
         messages.push({ role: 'user', content: '【选区直接回答】已关闭检索工具，请不要调用任何工具，直接根据用户选中的原文回答。' });
+      }
+      if (stalledRounds >= 2) {
+        return await answerWithoutTools(ICE_STALLED_HINT);
       }
       compactIceTranscript(messages, modelContextWindow(provider.model));
       roundStream = newRoundStream(true);

@@ -46,7 +46,8 @@ it('loads a compact default tool set for ice mode and keeps system prompt guidan
   const system = String(requests[0].messages[0].content);
   expect(system).toContain('ice.search_capabilities');
   expect(system).toContain('按关键词');
-  expect(system).toContain('并行');
+  expect(system).not.toContain('互不依赖的只读调用可并行');
+  expect(system).not.toContain('page.controls');
   expect(system).toContain('工具使用');
   expect(system).toContain('不要调用工具');
   expect(system).toContain('过程反馈');

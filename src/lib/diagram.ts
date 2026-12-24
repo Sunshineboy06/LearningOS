@@ -418,6 +418,9 @@ const FUNCTIONS: Record<string, { arity: number | 'variadic'; fn: (args: number[
   asin: { arity: 1, fn: ([x]) => Math.asin(x) },
   acos: { arity: 1, fn: ([x]) => Math.acos(x) },
   atan: { arity: 1, fn: ([x]) => Math.atan(x) },
+  arcsin: { arity: 1, fn: ([x]) => Math.asin(x) },
+  arccos: { arity: 1, fn: ([x]) => Math.acos(x) },
+  arctan: { arity: 1, fn: ([x]) => Math.atan(x) },
   sind: { arity: 1, fn: ([x]) => Math.sin((x * Math.PI) / 180) },
   cosd: { arity: 1, fn: ([x]) => Math.cos((x * Math.PI) / 180) },
   tand: { arity: 1, fn: ([x]) => Math.tan((x * Math.PI) / 180) },
@@ -472,7 +475,12 @@ function tokenizeExpression(source: string): ExprToken[] {
 
 /** Compiles a restricted arithmetic expression (numbers, named params, fixed functions only). */
 export function compileDiagramExpression(source: string, allowedVars: Iterable<string> = []): ExprFn {
-  const expr = String(source ?? '').trim();
+  const expr = String(source ?? '').trim()
+    .replace(/π/g, 'pi')
+    .replace(/[×·]/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/−/g, '-')
+    .replace(/\*\*/g, '^');
   if (!expr) throw new Error('表达式为空');
   if (expr.length > MAX_EXPR_LENGTH) throw new Error('表达式过长');
   const vars = new Set(allowedVars);
@@ -654,9 +662,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+const HARMLESS_EXTRA_KEY_RE = /^(?:stroke|strokeWidth|strokeColor|strokeOpacity|lineWidth|lineCap|lineJoin|fontSize|fontWeight|fontFamily|textAnchor|dominantBaseline|fillOpacity|alpha|opacity|zIndex|arrowHead|arrowSize|headSize|labelOffset|labelPosition|labelColor|showLabel|showLabels|dash|dashArray|dashes|rotation|angle|bg|background|description|note|tooltip|class|className|size|resolution|segments)$/i;
+
 function checkKeys(value: Record<string, unknown>, allowed: string[], where: string): void {
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) fail(`${where} 包含不允许的属性 ${key}`);
+    if (allowed.includes(key) || HARMLESS_EXTRA_KEY_RE.test(key)) continue;
+    fail(`${where} 包含不允许的属性 ${key}`);
   }
 }
 
@@ -686,8 +697,9 @@ function readNum(value: unknown, where: string): number {
 }
 
 function readBool(value: unknown, where: string): boolean {
-  if (typeof value !== 'boolean') fail(`${where} 必须是布尔值`);
-  return value;
+  if (value === true || value === 'true' || value === 1) return true;
+  if (value === false || value === 'false' || value === 0) return false;
+  fail(`${where} 必须是布尔值`);
 }
 
 function readStr(value: unknown, where: string, max = MAX_STRING, required = false): string | undefined {
@@ -702,18 +714,42 @@ function readStr(value: unknown, where: string, max = MAX_STRING, required = fal
   return value;
 }
 
+const PALETTE_RGB: Record<DiagramColor, [number, number, number]> = {
+  accent: [47, 125, 101], blue: [61, 127, 180], green: [47, 138, 107],
+  red: [193, 88, 78], orange: [207, 138, 47], purple: [122, 91, 176], gray: [111, 123, 137]
+};
+function paletteFromHex(hex: string): DiagramColor | undefined {
+  const match = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
+  if (!match) return undefined;
+  const raw = match[1].length === 3 ? match[1].split('').map((c) => c + c).join('') : match[1];
+  const n = Number.parseInt(raw, 16);
+  const rgb: [number, number, number] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  let best: DiagramColor = 'accent';
+  let bestDist = Infinity;
+  for (const name of COLOR_NAMES) {
+    const c = PALETTE_RGB[name];
+    const dist = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2;
+    if (dist < bestDist) { bestDist = dist; best = name; }
+  }
+  return best;
+}
 function readColor(value: unknown, where: string): DiagramColor | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string' || !COLOR_NAMES.has(value as DiagramColor)) fail(`${where} 颜色不在允许列表`);
-  return value as DiagramColor;
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (COLOR_NAMES.has(normalized as DiagramColor)) return normalized as DiagramColor;
+  const hex = paletteFromHex(normalized);
+  if (hex) return hex;
+  if (/^[a-z]{3,20}$/.test(normalized)) return undefined;
+  fail(`${where} 颜色不在允许列表`);
 }
 
-// Models sometimes write `fill` on elements that only know `color` (or paste hex/none).
+// Models sometimes write `fill`/`stroke` on elements that only define `color` (or paste hex/none).
 // Treat a valid palette name as a color alias and ignore other presentation-only values.
 function readFillColor(value: unknown): DiagramColor | undefined {
-  return typeof value === 'string' && COLOR_NAMES.has(value as DiagramColor)
-    ? (value as DiagramColor)
-    : undefined;
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (COLOR_NAMES.has(normalized as DiagramColor)) return normalized as DiagramColor;
+  return paletteFromHex(normalized);
 }
 
 function readId(value: unknown, where: string): string | undefined {
@@ -722,18 +758,37 @@ function readId(value: unknown, where: string): string | undefined {
   return value;
 }
 
+function readNumberish(value: unknown, where: string): number {
+  const num = readParamNum(value);
+  if (num === undefined) fail(`${where} 必须是有限数值`);
+  return num;
+}
+
+function clampStyleNum(value: unknown, min: number, max: number, integer = false): number | undefined {
+  const num = readParamNum(value);
+  if (num === undefined) return undefined;
+  const bounded = Math.max(min, Math.min(max, num));
+  return integer ? Math.round(bounded) : bounded;
+}
+
 function readWidth(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
-  const num = readNum(value, where);
-  if (num < 0.5 || num > 6) fail(`${where} 超出范围`);
+  const num = clampStyleNum(value, 0.5, 6);
+  if (num === undefined) fail(`${where} 超出范围`);
   return num;
 }
 
 function readOpacity(value: unknown, where: string): number | undefined {
   if (value === undefined) return undefined;
-  const num = readNum(value, where);
-  if (num < 0 || num > 1) fail(`${where} 超出范围`);
+  const num = clampStyleNum(value, 0, 1);
+  if (num === undefined) fail(`${where} 超出范围`);
   return num;
+}
+
+function stripEquationPrefix(expr: string, lhs: string): string {
+  const trimmed = expr.trim();
+  const match = new RegExp(`^(?:${lhs}|f\\s*\\(\\s*${lhs}\\s*\\))\\s*=\\s*`).exec(trimmed);
+  return match ? trimmed.slice(match[0].length).trim() : trimmed;
 }
 
 function validateExpressionSyntax(expr: string, vars: Set<string>, where: string): void {
@@ -764,6 +819,9 @@ function readTextTemplate(value: unknown, vars: Set<string>, where: string, requ
 }
 
 function readPoint(value: unknown, vars: Set<string>, where: string): PointExpr {
+  if (isPlainObject(value) && value.x !== undefined && value.y !== undefined) {
+    return [readExpr(value.x, vars, `${where}.x`), readExpr(value.y, vars, `${where}.y`)];
+  }
   if (!Array.isArray(value) || value.length !== 2) fail(`${where} 必须是 [x, y]`);
   return [readExpr(value[0], vars, where), readExpr(value[1], vars, where)];
 }
@@ -785,10 +843,10 @@ function parseView(raw: unknown, type: 'plot' | 'graph'): DiagramView {
   }
   if (!isPlainObject(raw)) fail('view 必须是对象');
   checkKeys(raw, ['xMin', 'xMax', 'yMin', 'yMax', 'xLabel', 'yLabel', 'grid', 'equalAspect'], 'view');
-  const xMin = raw.xMin === undefined ? (type === 'graph' ? 0 : -1) : readNum(raw.xMin, 'view.xMin');
-  const xMax = raw.xMax === undefined ? (type === 'graph' ? 100 : 1) : readNum(raw.xMax, 'view.xMax');
-  const yMin = raw.yMin === undefined ? (type === 'graph' ? 0 : -1) : readNum(raw.yMin, 'view.yMin');
-  const yMax = raw.yMax === undefined ? (type === 'graph' ? 100 : 1) : readNum(raw.yMax, 'view.yMax');
+  const xMin = raw.xMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.xMin, 'view.xMin');
+  const xMax = raw.xMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.xMax, 'view.xMax');
+  const yMin = raw.yMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.yMin, 'view.yMin');
+  const yMax = raw.yMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.yMax, 'view.yMax');
   if (!(xMin < xMax) || !(yMin < yMax)) fail('view 范围无效');
   if (xMax - xMin > 100000 || yMax - yMin > 100000) fail('view 范围过大');
   const view: DiagramView = { xMin, xMax, yMin, yMax };
@@ -865,22 +923,23 @@ function parseParams(raw: unknown): DiagramParam[] {
   return params;
 }
 
-function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plot' | 'graph'): DiagramElement {
+function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plot' | 'graph', view: DiagramView): DiagramElement {
   const where = `elements[${index}]`;
   if (!isPlainObject(raw)) fail(`${where} 必须是对象`);
   const kind = raw.kind;
   if (typeof kind !== 'string') fail(`${where}.kind 无效`);
   const id = readId(raw.id, `${where}.id`);
+  const readAliasColor = (): DiagramColor | undefined => readFillColor(raw.fill) ?? readFillColor(raw.stroke);
   const base = (allowed: string[]): ElementBase => {
     const ownsFill = allowed.includes('fill');
-    checkKeys(raw, ['kind', 'id', 'label', 'color', 'fill', ...allowed], where);
+    checkKeys(raw, ['kind', 'id', 'label', 'color', 'fill', 'stroke', ...allowed], where);
     const base: ElementBase = {};
     if (id !== undefined) base.id = id;
     if (raw.label !== undefined) base.label = readTextTemplate(raw.label, vars, `${where}.label`);
     const color = readColor(raw.color, `${where}.color`);
     if (color !== undefined) base.color = color;
     else if (!ownsFill) {
-      const alias = readFillColor(raw.fill);
+      const alias = readAliasColor();
       if (alias !== undefined) base.color = alias;
     }
     return base;
@@ -911,7 +970,7 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
         node.state = raw.state;
       }
       if (raw.level !== undefined) {
-        const level = readNum(raw.level, `${where}.level`);
+        const level = readNumberish(raw.level, `${where}.level`);
         if (!Number.isInteger(level) || level < 0 || level > 20) fail(`${where}.level 需为 0–20 的整数`);
         node.level = level;
       }
@@ -946,8 +1005,12 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
         ...baseProps
       };
       if (raw.align !== undefined) {
-        if (raw.align !== 'left' && raw.align !== 'center' && raw.align !== 'right') fail(`${where}.align 无效`);
-        label.align = raw.align;
+        const align = typeof raw.align === 'string' ? raw.align.trim().toLowerCase() : '';
+        if (align === 'start') label.align = 'left';
+        else if (align === 'middle') label.align = 'center';
+        else if (align === 'end') label.align = 'right';
+        else if (align === 'left' || align === 'center' || align === 'right') label.align = align;
+        else fail(`${where}.align 无效`);
       }
       return label;
     }
@@ -999,9 +1062,10 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) {
       fail(`${where}.expr 无效`);
     }
+    const expr = stripEquationPrefix(raw.expr, 'y');
     const curveVars = new Set([...vars, 'x']);
-    validateExpressionSyntax(raw.expr, curveVars, `${where}.expr`);
-    const curve: DiagramCurveElement = { kind: 'curve', expr: raw.expr.trim(), ...baseProps };
+    validateExpressionSyntax(expr, curveVars, `${where}.expr`);
+    const curve: DiagramCurveElement = { kind: 'curve', expr, ...baseProps };
     if (raw.from !== undefined) curve.from = readExpr(raw.from, vars, `${where}.from`);
     if (raw.to !== undefined) curve.to = readExpr(raw.to, vars, `${where}.to`);
     if (raw.dashed !== undefined) curve.dashed = readBool(raw.dashed, `${where}.dashed`);
@@ -1022,28 +1086,32 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     } else if (raw.between !== undefined) {
       if (!isPlainObject(raw.between)) fail(`${where}.between 必须是对象`);
       checkKeys(raw.between, ['top', 'bottom', 'from', 'to'], `${where}.between`);
-      if (typeof raw.between.top !== 'string' || typeof raw.between.bottom !== 'string') fail(`${where}.between 无效`);
+      const top = typeof raw.between.top === 'number' ? String(raw.between.top) : raw.between.top;
+      const bottom = typeof raw.between.bottom === 'number' ? String(raw.between.bottom) : raw.between.bottom;
+      if (typeof top !== 'string' || typeof bottom !== 'string') fail(`${where}.between 无效`);
       const regionVars = new Set([...vars, 'x']);
-      validateExpressionSyntax(raw.between.top, regionVars, `${where}.between.top`);
-      validateExpressionSyntax(raw.between.bottom, regionVars, `${where}.between.bottom`);
+      validateExpressionSyntax(top, regionVars, `${where}.between.top`);
+      validateExpressionSyntax(bottom, regionVars, `${where}.between.bottom`);
       region.between = {
-        top: raw.between.top.trim(),
-        bottom: raw.between.bottom.trim(),
-        from: readExpr(raw.between.from, vars, `${where}.between.from`),
-        to: readExpr(raw.between.to, vars, `${where}.between.to`)
+        top: top.trim(),
+        bottom: bottom.trim(),
+        from: raw.between.from === undefined ? view.xMin : readExpr(raw.between.from, vars, `${where}.between.from`),
+        to: raw.between.to === undefined ? view.xMax : readExpr(raw.between.to, vars, `${where}.between.to`)
       };
     } else if (raw.betweenY !== undefined) {
       if (!isPlainObject(raw.betweenY)) fail(`${where}.betweenY 必须是对象`);
       checkKeys(raw.betweenY, ['left', 'right', 'from', 'to'], `${where}.betweenY`);
-      if (typeof raw.betweenY.left !== 'string' || typeof raw.betweenY.right !== 'string') fail(`${where}.betweenY 无效`);
+      const left = typeof raw.betweenY.left === 'number' ? String(raw.betweenY.left) : raw.betweenY.left;
+      const right = typeof raw.betweenY.right === 'number' ? String(raw.betweenY.right) : raw.betweenY.right;
+      if (typeof left !== 'string' || typeof right !== 'string') fail(`${where}.betweenY 无效`);
       const regionVars = new Set([...vars, 'y']);
-      validateExpressionSyntax(raw.betweenY.left, regionVars, `${where}.betweenY.left`);
-      validateExpressionSyntax(raw.betweenY.right, regionVars, `${where}.betweenY.right`);
+      validateExpressionSyntax(left, regionVars, `${where}.betweenY.left`);
+      validateExpressionSyntax(right, regionVars, `${where}.betweenY.right`);
       region.betweenY = {
-        left: raw.betweenY.left.trim(),
-        right: raw.betweenY.right.trim(),
-        from: readExpr(raw.betweenY.from, vars, `${where}.betweenY.from`),
-        to: readExpr(raw.betweenY.to, vars, `${where}.betweenY.to`)
+        left: left.trim(),
+        right: right.trim(),
+        from: raw.betweenY.from === undefined ? view.yMin : readExpr(raw.betweenY.from, vars, `${where}.betweenY.from`),
+        to: raw.betweenY.to === undefined ? view.yMax : readExpr(raw.betweenY.to, vars, `${where}.betweenY.to`)
       };
     }
     const fill = readColor(raw.fill, `${where}.fill`);
@@ -1096,8 +1164,12 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
       ...baseProps
     };
     if (raw.align !== undefined) {
-      if (raw.align !== 'left' && raw.align !== 'center' && raw.align !== 'right') fail(`${where}.align 无效`);
-      label.align = raw.align;
+      const align = typeof raw.align === 'string' ? raw.align.trim().toLowerCase() : '';
+      if (align === 'start') label.align = 'left';
+      else if (align === 'middle') label.align = 'center';
+      else if (align === 'end') label.align = 'right';
+      else if (align === 'left' || align === 'center' || align === 'right') label.align = align;
+      else fail(`${where}.align 无效`);
     }
     return label;
   }
@@ -1133,16 +1205,19 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     return vector;
   }
   if (kind === 'vectorField') {
-    const baseProps = base(['exprX', 'exprY', 'xFrom', 'xTo', 'yFrom', 'yTo', 'cols', 'rows', 'normalize', 'scale', 'opacity']);
+    const baseProps = base(['exprX', 'exprY', 'expr', 'xFrom', 'xTo', 'yFrom', 'yTo', 'cols', 'rows', 'normalize', 'scale', 'opacity']);
     const fieldVars = new Set([...vars, 'x', 'y']);
-    if (typeof raw.exprX !== 'string' || !raw.exprX.trim() || raw.exprX.length > MAX_EXPR_LENGTH) fail(`${where}.exprX 无效`);
-    if (typeof raw.exprY !== 'string' || !raw.exprY.trim() || raw.exprY.length > MAX_EXPR_LENGTH) fail(`${where}.exprY 无效`);
-    validateExpressionSyntax(raw.exprX.trim(), fieldVars, `${where}.exprX`);
-    validateExpressionSyntax(raw.exprY.trim(), fieldVars, `${where}.exprY`);
+    const exprObj = isPlainObject(raw.expr) ? raw.expr : undefined;
+    const exprX = raw.exprX ?? exprObj?.x ?? exprObj?.exprX;
+    const exprY = raw.exprY ?? exprObj?.y ?? exprObj?.exprY;
+    if (typeof exprX !== 'string' || !exprX.trim() || exprX.length > MAX_EXPR_LENGTH) fail(`${where}.exprX 无效`);
+    if (typeof exprY !== 'string' || !exprY.trim() || exprY.length > MAX_EXPR_LENGTH) fail(`${where}.exprY 无效`);
+    validateExpressionSyntax(exprX.trim(), fieldVars, `${where}.exprX`);
+    validateExpressionSyntax(exprY.trim(), fieldVars, `${where}.exprY`);
     const vectorField: DiagramVectorFieldElement = {
       kind: 'vectorField',
-      exprX: raw.exprX.trim(),
-      exprY: raw.exprY.trim(),
+      exprX: exprX.trim(),
+      exprY: exprY.trim(),
       ...baseProps
     };
     for (const key of ['xFrom', 'xTo', 'yFrom', 'yTo'] as const) {
@@ -1150,14 +1225,14 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
     }
     for (const key of ['cols', 'rows'] as const) {
       if (raw[key] !== undefined) {
-        const n = readNum(raw[key], `${where}.${key}`);
+        const n = readNumberish(raw[key], `${where}.${key}`);
         if (!Number.isInteger(n) || n < 3 || n > 12) fail(`${where}.${key} 需为 3–12 的整数`);
         vectorField[key] = n;
       }
     }
     if (raw.normalize !== undefined) vectorField.normalize = readBool(raw.normalize, `${where}.normalize`);
     if (raw.scale !== undefined) {
-      const scale = readNum(raw.scale, `${where}.scale`);
+      const scale = readNumberish(raw.scale, `${where}.scale`);
       if (scale < 0.2 || scale > 2) fail(`${where}.scale 需在 0.2–2 之间`);
       vectorField.scale = scale;
     }
@@ -1199,11 +1274,12 @@ function parseElement(raw: unknown, index: number, vars: Set<string>, type: 'plo
   if (kind === 'trace') {
     const baseProps = base(['expr', 'at', 'from', 'to', 'tangent', 'dashed', 'width']);
     if (typeof raw.expr !== 'string' || !raw.expr.trim() || raw.expr.length > MAX_EXPR_LENGTH) fail(`${where}.expr 无效`);
+    const expr = stripEquationPrefix(raw.expr, 'y');
     const traceVars = new Set([...vars, 'x']);
-    validateExpressionSyntax(raw.expr, traceVars, `${where}.expr`);
+    validateExpressionSyntax(expr, traceVars, `${where}.expr`);
     const trace: DiagramTraceElement = {
       kind: 'trace',
-      expr: raw.expr.trim(),
+      expr,
       at: readExpr(raw.at, vars, `${where}.at`),
       ...baseProps
     };
@@ -1226,8 +1302,9 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
     const where = `steps[${index}]`;
     if (!isPlainObject(item)) fail(`${where} 必须是对象`);
     checkKeys(item, ['label', 'detail', 'show', 'hide', 'params', 'hideLabels', 'duration', 'autoplay'], where);
+    const labelText = readStr(item.label, `${where}.label`, 160);
     const step: DiagramStep = {
-      label: readStr(item.label, `${where}.label`, 160, true) as string
+      label: labelText?.trim() || `步骤 ${index + 1}`
     };
     const detail = readStr(item.detail, `${where}.detail`, 300);
     if (detail !== undefined) step.detail = detail;
@@ -1247,7 +1324,7 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
       for (const [key, value] of Object.entries(item.params)) {
         const param = paramById.get(key);
         if (!param) fail(`${where}.params 引用了不存在的参数 ${key}`);
-        const num = readNum(value, `${where}.params.${key}`);
+        const num = readNumberish(value, `${where}.params.${key}`);
         // Keep step values usable even when the author gave a narrower slider range.
         param.min = Math.min(param.min, num);
         param.max = Math.max(param.max, num);
@@ -1257,7 +1334,7 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
     }
     if (item.hideLabels !== undefined) step.hideLabels = readBool(item.hideLabels, `${where}.hideLabels`);
     if (item.duration !== undefined) {
-      const duration = readNum(item.duration, `${where}.duration`);
+      const duration = readNumberish(item.duration, `${where}.duration`);
       if (duration < 100 || duration > 12000) fail(`${where}.duration 需在 100–12000 毫秒之间`);
       step.duration = duration;
     }
@@ -1272,9 +1349,13 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     const value = checkRawLimits(String(raw ?? '').trim());
     if (!isPlainObject(value)) fail('图形数据必须是对象');
     checkKeys(value, ['version', 'type', 'title', 'caption', 'density', 'view', 'params', 'elements', 'steps', 'predict', 'hideLabels'], '图形');
-    if (value.version !== DIAGRAM_VERSION) fail('不支持的图形版本');
-    if (value.type !== 'plot' && value.type !== 'graph') fail('图形类型无效');
-    const diagramType: 'plot' | 'graph' = value.type;
+    if (value.version !== undefined && Number(value.version) !== DIAGRAM_VERSION) fail('不支持的图形版本');
+    const rawType = typeof value.type === 'string' ? value.type.trim().toLowerCase() : '';
+    const inferredType = value.type === undefined && Array.isArray(value.elements) && value.elements.some((el) => isPlainObject(el) && (el.kind === 'node' || el.kind === 'edge'))
+      ? 'graph'
+      : value.type === undefined ? 'plot' : rawType;
+    if (inferredType !== 'plot' && inferredType !== 'graph') fail('图形类型无效');
+    const diagramType: 'plot' | 'graph' = inferredType;
     const title = readStr(value.title, 'title', 120);
     const view = parseView(value.view, diagramType);
     const params = parseParams(value.params);
@@ -1286,7 +1367,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     const ids = new Set<string>();
     const nodeIds = new Set<string>();
     value.elements.forEach((item, index) => {
-      const element = parseElement(item, index, vars, diagramType);
+      const element = parseElement(item, index, vars, diagramType, view);
       if (element.id !== undefined) {
         if (ids.has(element.id)) fail(`图元标识 ${element.id} 重复`);
         ids.add(element.id);
@@ -1313,8 +1394,9 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     if (title !== undefined) spec.title = title;
     if (value.caption !== undefined) spec.caption = readTextTemplate(value.caption, vars, 'caption');
     if (value.density !== undefined) {
-      if (value.density !== 'clean' && value.density !== 'detailed') fail('density 只能是 clean 或 detailed');
-      spec.density = value.density;
+      const density = typeof value.density === 'string' ? value.density.trim().toLowerCase() : '';
+      if (density !== 'clean' && density !== 'detailed') fail('density 只能是 clean 或 detailed');
+      spec.density = density as DiagramDensity;
     }
     const predict = readStr(value.predict, 'predict', 160);
     if (predict !== undefined) spec.predict = predict;
