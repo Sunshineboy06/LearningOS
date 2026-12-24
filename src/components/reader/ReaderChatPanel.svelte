@@ -32,6 +32,7 @@
     shouldOfferDiagramInteraction,
     withdrawChatMessage,
     type AiProviderConfig,
+    type ChatAttachment,
     type ChatCitation,
     type ChatExploration,
     type ChatMessage,
@@ -76,6 +77,7 @@
     isCompanionHintDismissed
   } from '../companionPref';
   import { loadThinkingMode, storeThinkingMode, thinkingModeMeta, THINKING_MODES } from '../thinkingModes';
+  import { readerPageImage, readerPageNeedsImage } from './readerPageImage';
 
   interface RecallRequestProp {
     id: number;
@@ -183,9 +185,12 @@
   interface WelcomeArticleMeta {
     title: string;
     group: QuickGroup;
+    kind?: string;
   }
   let welcomeArticle = $state<WelcomeArticleMeta | null>(null);
   let welcomeArticleSeq = 0;
+  let pageImageHint = $state(false);
+  let pageImageWarning = $state('');
   let showWelcome = $state(false);
   let welcomeFrozen = $state<WelcomeSpec | null>(null);
 
@@ -279,12 +284,36 @@
       .then((article) => {
         if (seq !== welcomeArticleSeq) return;
         welcomeArticle = article
-          ? { title: article.title, group: quickGroupForArticle(article) }
+          ? { title: article.title, group: quickGroupForArticle(article), kind: article.kind }
           : null;
       })
       .catch(() => {
         if (seq === welcomeArticleSeq) welcomeArticle = null;
       });
+  });
+
+  // Tell the learner when the current PDF page is image-only so they know a screenshot is sent.
+  $effect(() => {
+    const kind = welcomeArticle?.kind;
+    const targetId = articleId;
+    const page = currentPage;
+    pageImageWarning = '';
+    if (!targetId || page === undefined || kind !== 'pdf') {
+      pageImageHint = false;
+      return;
+    }
+    let cancelled = false;
+    pageImageHint = false;
+    void readerPageNeedsImage(targetId, page)
+      .then((needed) => {
+        if (!cancelled) pageImageHint = needed;
+      })
+      .catch(() => {
+        if (!cancelled) pageImageHint = false;
+      });
+    return () => {
+      cancelled = true;
+    };
   });
 
   let liveWelcome: WelcomeSpec | null = $derived.by(() => {
@@ -1384,11 +1413,13 @@
     const quote = quoteOverride ? options?.quote ?? null : quoted;
     const sendSourceMode = options?.sourceMode ?? sourceMode;
     const sendThinkingMode = options?.thinkingMode ?? thinkingMode;
+    const sendPage = currentPage;
     const sendSeq = sessionLoadSeq;
 
     errorBanner = '';
     errorNeedsSettings = false;
     sessionNotice = '';
+    pageImageWarning = '';
     proactiveHint = null;
     recurrence = null;
     failedSend = null;
@@ -1440,6 +1471,18 @@
     const iceContext = readerIceContext();
 
     try {
+      let pageAttachments: ChatAttachment[] | undefined;
+      if (sendSourceMode === 'material_assisted' && sendPage !== undefined) {
+        if (pageImageHint) taskStatus = `正在读取第 ${sendPage} 页图片…`;
+        const pageImage = await readerPageImage(articleId, sendPage, welcomeArticle?.title);
+        if (pageImage.needed && pageImage.attachment) {
+          pageAttachments = [pageImage.attachment];
+        } else if (pageImage.needed) {
+          pageImageWarning = `第 ${sendPage} 页看起来是图片课件，但没能读取页面图片，回答可能不完整。`;
+        }
+        taskStatus = '';
+      }
+      if (controller.signal.aborted) throw new AiError('aborted', '已停止');
       await sendChatMessageStream({
         sessionId: activeSession.id,
         articleId,
@@ -1449,6 +1492,7 @@
         currentPage,
         providerId: selectedProviderId || undefined,
         thinkingMode: sendThinkingMode,
+        ...(pageAttachments ? { attachments: pageAttachments } : {}),
         context: { articleId, spaceId, page: currentPage, ...(selection?.trim() ? { selection: selection.trim() } : {}) },
         ice: {
           context: iceContext,
@@ -2336,6 +2380,17 @@
 
   <footer class="chat-composer">
     <div class="composer-card" data-voice-scope>
+    {#if pageImageWarning}
+      <p class="page-image-note is-warn" role="status">
+        <Icon name="image" size={12} />
+        <span>{pageImageWarning}</span>
+      </p>
+    {:else if pageImageHint && sourceMode === 'material_assisted' && currentPage !== undefined}
+      <p class="page-image-note" role="status">
+        <Icon name="image" size={12} />
+        <span>本页是图片课件，提问时会自动附带第 {currentPage} 页截图。</span>
+      </p>
+    {/if}
     {#if quoted}
       <div class="composer-quote" role="group" aria-label="引用的回答内容">
         <div class="composer-quote-head">
@@ -3188,6 +3243,25 @@
   .selection-btn.is-primary:hover {
     background: var(--green-800);
     color: #fff;
+  }
+
+  .page-image-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    margin: 7px 10px 0;
+    color: var(--ink-2);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .page-image-note :global(svg) {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .page-image-note.is-warn {
+    color: var(--danger);
   }
 
   .composer-quote {

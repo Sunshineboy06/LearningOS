@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { mockAI } from './study-fixture';
+import { createArticle } from './articles';
 import { createChatSession, sendChatMessageStream, listChatMessages } from './chat';
 import { listInquiries } from './inquiries';
 import { createLesson, listLessonAssets } from './lessons';
@@ -32,4 +33,34 @@ it('reports vision errors in Chinese while preserving questions and model usage'
     attachments:[{kind:'image',mime:'image/png',dataUrl:'data:image/png;base64,YWJj'}] })).rejects.toThrow('视觉');
   expect(await listInquiries()).toMatchObject([{source:'reader',thinkingMode:'deep'}]);
   expect(JSON.stringify(await listChatMessages(session.id))).not.toContain('data:image/');
+});
+it('tells the model to read the attached current-page image instead of relying on TOC fragments', async () => {
+  const calls = mockAI('回答');
+  const article = await createArticle(
+    { title: '概率论·录播课件（结课版）', kind: 'pdf', blocks: [], pageCount: 2, hasBlob: true },
+    {
+      pages: [
+        { page: 1, text: '目录\n第 1 讲 事件与概率\n第 24 讲 假设检验', blocks: [] },
+        { page: 2, text: '', blocks: [] }
+      ]
+    }
+  );
+  const session = await createChatSession({ articleId: article.id, sourceMode: 'material_assisted' });
+  await sendChatMessageStream({
+    sessionId: session.id,
+    articleId: article.id,
+    content: '详细解答ppt中假设检验的题目',
+    sourceMode: 'material_assisted',
+    currentPage: 2,
+    attachments: [{ kind: 'image', mime: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,YWJj', name: '第 2 页' }]
+  });
+  const system = String(calls[0].messages[0].content);
+  expect(system).toContain('当前阅读页（第 2 页）已作为图片附在本轮用户消息中');
+  expect(system).toContain('以图片内容为准');
+  expect(system).toContain('其他页检索片段（仅作补充，不是当前页）');
+  expect(calls[0].messages.at(-1)?.content).toContainEqual({
+    type: 'image_url',
+    image_url: { url: 'data:image/jpeg;base64,YWJj' }
+  });
+  expect(JSON.stringify(await listChatMessages(session.id))).not.toContain('base64');
 });
