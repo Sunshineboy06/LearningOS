@@ -231,7 +231,7 @@
         type="button"
         class="pet-hide"
         aria-label="隐藏 Ice 桌宠"
-        title="隐藏 Ice 桌宠（全局快捷键或设置中可恢复）"
+        title="隐藏 Ice 桌宠（全局快捷键或首页消息提醒上方的开关可恢复）"
         onclick={hidePet}
       >
         <Icon name="close" size={11} />

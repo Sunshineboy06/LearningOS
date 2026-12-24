@@ -60,11 +60,7 @@
   import Icon from '../components/Icon.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
-  import {
-    getIceDeskState,
-    setIceDeskHidden,
-    setIceDeskPetScale
-  } from '../components/ice/desk/deskTauri';
+  import { getIceDeskState, setIceDeskPetScale } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
@@ -176,7 +172,6 @@
     { value: 1.5, label: '特大' }
   ] as const;
 
-  let petVisible = $state(true);
   let petScale = $state(1);
   let petBusy = $state(false);
   let petStateLoaded = false;
@@ -185,28 +180,12 @@
     petStateLoaded = true;
     void getIceDeskState()
       .then((state) => {
-        petVisible = !state.hidden;
         if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
           petScale = state.petScale;
         }
       })
       .catch(() => {});
   });
-
-  async function togglePetVisible(visible: boolean) {
-    petBusy = true;
-    try {
-      const state = await setIceDeskHidden(!visible);
-      petVisible = !state.hidden;
-      if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
-        petScale = state.petScale;
-      }
-    } catch {
-      petVisible = !visible;
-    } finally {
-      petBusy = false;
-    }
-  }
 
   async function changePetScale(scale: number) {
     if (petBusy) return;
@@ -1104,16 +1083,6 @@
       </div>
       <p class="muted-note">关闭后，普通问答、已有图形和主动发起的「试着回忆 / 考考我 / 三分钟回忆」仍可随时使用；你手动收起过的侧栏会继续保持收起。</p>
       {#if desktopApp}
-        <div class="checkbox-row">
-          <GlassSwitch
-            size="sm"
-            label="显示桌面 Ice 宠物"
-            bind:checked={petVisible}
-            disabled={petBusy}
-            onchange={(next) => void togglePetVisible(next)}
-          >显示桌面 Ice 宠物</GlassSwitch>
-        </div>
-        <p class="muted-note">Ice 会常驻在桌面上，点击它可从身边唤起快捷对话窗口，也能在浮窗里确认需要授权的步骤。隐藏状态会被记住，可用全局快捷键或这个开关重新显示。</p>
         <div class="pet-size-row">
           <span class="pet-size-label">Ice 桌宠大小</span>
           <div class="pet-size-options" role="group" aria-label="Ice 桌宠大小">
@@ -1132,7 +1101,7 @@
             {/each}
           </div>
         </div>
-        <p class="muted-note">大小只影响桌面 Ice 宠物；空闲时精灵会自动降频，尽量不占用电脑资源。</p>
+        <p class="muted-note">Ice 形象的显示开关在首页左下角的消息提醒上方；这里的大小只影响桌面 Ice 宠物，空闲时精灵会自动降频，尽量不占用电脑资源。</p>
       {/if}
     </section>
   </div>

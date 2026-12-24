@@ -95,6 +95,7 @@
   } from './components/navigation';
   import IceHost from './components/ice/host/IceHost.svelte';
   import IceDeskBridge from './components/ice/desk/IceDeskBridge.svelte';
+  import IcePetToggle from './components/ice/desk/IcePetToggle.svelte';
   import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
     appRouteSection,
@@ -1644,6 +1645,9 @@
         </div>
       </nav>
       <div class="utilities">
+        {#if route.name === 'today'}
+          <IcePetToggle />
+        {/if}
         <a class="destination" href="#/notifications" aria-label="消息提醒" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={18} /><span>消息提醒</span>
           {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
