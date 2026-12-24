@@ -125,7 +125,8 @@ register('library.search_articles', '在应用资料库/课程资料中搜索关
 register('library.import_url', '从网页链接导入文章到阅读空间', 'url title?', true);
 register('library.update_article', '修改资料标题、移动课程或更新 Markdown/HTML 正文（覆盖已有正文需 overwrite: true，旧版本会保留供撤销）', 'articleId title? spaceId? markdown? html? workspacePath? format? overwrite?', true);
 register('library.delete_article', '删除阅读资料', 'articleId', true);
-register('library.open_browser', '打开受控浏览器面板', '', false, ['open_panel']);
+register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
+register('library.search_books', '打开应用内置找书窗口（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
 register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true);

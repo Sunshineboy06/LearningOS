@@ -144,6 +144,39 @@ describe('root Ice host', () => {
     }
   });
 
+  it('declares the controlled web browser only on pages with a web materials panel and opens it', async () => {
+    const host = mountHost({ initialRoute: { name: 'lesson', id: 'l1' } });
+    await settle();
+    expect(getIcePageContext().availablePageActions).toContain('study_browser');
+    let opened = 0;
+    const onCommand = (event: Event) => {
+      if ((event as CustomEvent<{ action?: string }>).detail?.action !== 'open') return;
+      opened += 1;
+      const panel = document.createElement('section');
+      panel.className = 'study-browser';
+      document.body.appendChild(panel);
+    };
+    window.addEventListener('ice-study-browser-command', onCommand);
+    try {
+      const receipt = await host.getHandler()({
+        type: 'open_panel',
+        target: 'study_browser',
+        stepLabel: '打开受控浏览器面板'
+      });
+      expect(receipt).toMatchObject({ ok: true, visible: true });
+      expect(opened).toBe(1);
+      expect(document.querySelector('.study-browser')).not.toBeNull();
+    } finally {
+      window.removeEventListener('ice-study-browser-command', onCommand);
+    }
+  });
+
+  it('does not declare the controlled web browser on pages without a web materials panel', async () => {
+    mountHost({ initialRoute: { name: 'today' } });
+    await settle();
+    expect(getIcePageContext().availablePageActions).not.toContain('study_browser');
+  });
+
   it('lets Ice discover and operate every visible page control, including new dialogs', async () => {
     const host = mountHost({ initialRoute: { name: 'today' } });
     await settle();

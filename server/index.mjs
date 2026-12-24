@@ -366,8 +366,9 @@ async function fetchWebResource(raw, { strict = false } = {}) {
     }
     requireValid(false, '网页跳转次数过多', 400, 'URL');
   } catch (error) {
-    if (error?.name === 'AbortError') requireValid(false, '链接读取超时，请稍后重试', 504, 'TIMEOUT');
-    throw error;
+    if (error?.name === 'AbortError' || error?.name === 'TimeoutError') requireValid(false, '链接读取超时，请稍后重试', 504, 'TIMEOUT');
+    if (error?.apiCode) throw error;
+    requireValid(false, '无法访问这个链接，请检查网址或网络后重试', 422, 'FETCH');
   } finally {
     clearTimeout(timer);
   }

@@ -13,6 +13,14 @@
   let error = $state('');
   let added = $state<{id: string; title: string} | null>(null);
   let showBrowser = $state(false);
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onBrowserCommand = (event: Event) => {
+      if ((event as CustomEvent<{ action?: string }>).detail?.action === 'open') showBrowser = true;
+    };
+    window.addEventListener('ice-study-browser-command', onBrowserCommand);
+    return () => window.removeEventListener('ice-study-browser-command', onBrowserCommand);
+  });
   let spaceOptions = $derived(plan.spaceIds.map((id) => ({ id, name: names[id] ?? '课程' })));
   async function add() {
     const file = picker.files?.[0];

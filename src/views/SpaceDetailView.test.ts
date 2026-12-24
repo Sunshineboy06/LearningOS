@@ -72,6 +72,14 @@ describe('SpaceDetailView B2 layout', () => {
     expect(document.body.textContent).toContain('题库与错题');
   });
 
+  it('switches to materials and opens the web browser panel when Ice requests it', async () => {
+    const { p } = await mountCourse('lessons');
+    window.dispatchEvent(new CustomEvent('ice-study-browser-command', { detail: { action: 'open' } }));
+    flushSync();
+    expect(p.onTabChange).toHaveBeenCalledWith('materials');
+    await vi.waitFor(() => expect(document.querySelector('.study-browser')).not.toBeNull());
+  });
+
   it('maps legacy tabs: overview -> 课堂, knowledge/exams -> 知识与练习', async () => {
     await mountCourse('overview');
     expect(document.querySelector('.lessons')).not.toBeNull();

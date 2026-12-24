@@ -41,6 +41,15 @@ async function json(...args) {
   expect(r.status, JSON.stringify(body)).toBe(200);
   return body;
 }
+it('reports unreachable web links with a readable error instead of a generic service failure', async () => {
+  const response = await api('/web-import', 'POST', { url: 'https://nonexistent.invalid/article' });
+  expect(response.status).toBe(422);
+  const body = await response.json();
+  expect(body.error).toMatchObject({ code: 'FETCH' });
+  expect(body.error.message).toContain('无法访问这个链接');
+  expect(body.error.message).not.toContain('本地数据服务处理请求失败');
+});
+
 it('installs approved dependencies only into the isolated Ice directory without a shell', async () => {
   const endpoint = '/ice-deps/install';
   expect((await api(endpoint, 'POST', { manager: 'npm', package: 'left-pad' }, { authorization: '' })).status).toBe(401);

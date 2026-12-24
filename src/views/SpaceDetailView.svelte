@@ -202,6 +202,17 @@
     }
   });
 
+  let browserRequestSeq = $state(0);
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onBrowserCommand = (event: Event) => {
+      if ((event as CustomEvent<{ action?: string }>).detail?.action !== 'open') return;
+      if (plannerOpen || activeTab !== 'materials' || chatRouteActive) switchTab('materials');
+      browserRequestSeq += 1;
+    };
+    window.addEventListener('ice-study-browser-command', onBrowserCommand);
+    return () => window.removeEventListener('ice-study-browser-command', onBrowserCommand);
+  });
   async function loadChatFallback(sessionId?: string) {
     const seq = ++chatLoadSeq;
     chatLoading = true;
@@ -565,7 +576,7 @@
       {:else if activeTab === 'lessons'}
         <LessonsTab {spaceId} spaceName={space.name} onOpenLesson={(id) => onOpenLesson?.(id)} />
       {:else if activeTab === 'materials'}
-        <SpaceMaterialsTab {spaceId} {onOpenArticle} />
+        <SpaceMaterialsTab {spaceId} {onOpenArticle} browserRequest={browserRequestSeq} />
       {:else if activeTab === 'knowledge'}
         <div class="practice-sections">
           <KnowledgeTab {spaceId} embedded focusKpId={initialKpId} />

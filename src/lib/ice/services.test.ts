@@ -15,6 +15,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('opens the built-in book search window from Ice with a sanitized query', async () => {
+  const open = vi.fn();
+  vi.stubGlobal('open', open);
+  const run = (args: Record<string, string> = {}) => lib.executeIceTool({ name: 'library.search_books', args });
+  expect(await run({ query: '线性代数' })).toMatchObject({
+    ok: true,
+    data: { opened: true, query: '线性代数' }
+  });
+  expect(open).toHaveBeenCalledWith(
+    'https://zh.z-library.sk/s/' + encodeURIComponent('线性代数'),
+    '_blank',
+    'noopener,noreferrer'
+  );
+  expect((await run()).ok).toBe(true);
+  expect(open).toHaveBeenLastCalledWith('https://zh.z-library.sk/', '_blank', 'noopener,noreferrer');
+  expect(await run({ query: '../etc' })).toMatchObject({ code: 'invalid_input' });
+  expect(await run({ query: 'x'.repeat(81) })).toMatchObject({ code: 'invalid_input' });
+});
+
 it('files require exact approvals, prevent replay, preserve edits and support undo', async () => {
   const files = new Map([['原文.md', '原文']]);
   const read = vi.fn(async (path: string) => files.get(path) ?? null);

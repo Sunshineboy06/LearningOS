@@ -137,6 +137,14 @@
     window.addEventListener(ICE_WORKING_EVENT, onIceWorking);
     return () => window.removeEventListener(ICE_WORKING_EVENT, onIceWorking);
   });
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    const onBrowserCommand = (event: Event) => {
+      if ((event as CustomEvent<{ action?: string }>).detail?.action === 'open') pane = 'web';
+    };
+    window.addEventListener('ice-study-browser-command', onBrowserCommand);
+    return () => window.removeEventListener('ice-study-browser-command', onBrowserCommand);
+  });
   // Deep links (?chat=<sessionId>) always expand the companion panel to show the conversation.
   $effect(() => {
     if (chatSessionId) showCompanion = true;

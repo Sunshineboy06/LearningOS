@@ -30,10 +30,14 @@
   interface Props {
     spaceId: string;
     onOpenArticle: (id: string, page?: number) => void;
+    browserRequest?: number;
   }
 
-  let { spaceId, onOpenArticle }: Props = $props();
+  let { spaceId, onOpenArticle, browserRequest = 0 }: Props = $props();
   let showBrowser = $state(false);
+  $effect(() => {
+    if (browserRequest > 0) showBrowser = true;
+  });
 
   const SOURCE_OPTIONS: Array<{ value: MaterialSourceType; label: string }> = [
     { value: 'textbook', label: '教材' },

@@ -192,6 +192,26 @@
     }
   }
 
+  function pageHasStudyBrowser(): boolean {
+    return (
+      route.name === 'lesson' ||
+      route.name === 'space-detail' ||
+      (route.name === 'exam' && Boolean(route.id) && !route.create)
+    );
+  }
+
+  async function openStudyBrowser(): Promise<IceActionOutcome> {
+    if (typeof window === 'undefined') return { ok: false, visible: false, message: '当前环境不支持' };
+    window.dispatchEvent(new CustomEvent('ice-study-browser-command', { detail: { action: 'open' } }));
+    const ready = await waitForDomCondition(() => {
+      const panel = document.querySelector('.study-browser');
+      return Boolean(panel && isElementVisible(panel));
+    }, 2000);
+    return ready
+      ? { ok: true, visible: true }
+      : { ok: false, visible: false, message: '网页资料面板未打开' };
+  }
+
   // ---- current page actions --------------------------------------------------------------------
   function currentActions(): Record<string, IcePageAction> {
     const map: Record<string, IcePageAction> = {};
@@ -230,6 +250,13 @@
         run: () => runReaderChat('focus'),
         focus: () => runReaderChat('focus'),
         resolve: () => document.querySelector('#reader-chat-input')
+      };
+    }
+    if (pageHasStudyBrowser()) {
+      map.study_browser = {
+        label: '打开网页资料面板',
+        run: () => openStudyBrowser(),
+        resolve: () => document.querySelector('.study-browser')
       };
     }
     if (actions) Object.assign(map, actions);

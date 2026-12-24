@@ -769,8 +769,18 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       return success({ id: a.articleId, deleted: true });
     }
     case 'library.open_browser':
-      if (!page.availablePageActions?.includes('study_browser')) return fail('not_supported', '当前页面未提供受控浏览器');
+      if (!page.availablePageActions?.includes('study_browser')) return fail('not_supported', '当前页面没有网页资料面板，请先打开课堂、课程资料或备考页面');
       return effectResult({ type: 'open_panel', target: 'study_browser', waitFor: 'target_visible', stepLabel: label }, opts);
+    case 'library.search_books': {
+      const query = (a.query ?? '').trim();
+      if (query.length > 80 || /[\\/\x00-\x1f]/.test(query)) return fail('invalid_input', '请用不超过 80 字的书名或关键词', ['query']);
+      try {
+        await lib.openBookBrowser(query);
+        return { ok: true, data: { opened: true, query }, summary: query ? `已打开找书窗口搜索「${query}」` : '已打开找书窗口' };
+      } catch (err) {
+        return fail('execution_failed', err instanceof Error && err.message ? err.message : '找书窗口未能打开');
+      }
+    }
     case 'bookshelf.import_url': {
       const settings = await lib.getBookshelfSettings();
       if (!settings.enabled || !settings.sources.includes(a.url)) return denied();

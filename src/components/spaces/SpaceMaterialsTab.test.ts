@@ -130,6 +130,16 @@ describe('SpaceMaterialsTab', () => {
     expect(document.querySelector('#study-browser-url')).toBeNull();
   });
 
+  it('opens the web materials panel when Ice requests the study browser', async () => {
+    const space = await createCourse();
+    app = mount(SpaceMaterialsTab, {
+      target: document.body,
+      props: { spaceId: space.id, onOpenArticle: vi.fn(), browserRequest: 1 }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.study-browser')).not.toBeNull());
+  });
+
   it('shows Chinese character counts and keeps manual completion separate from the reading record', async () => {
     const space = await createCourse();
     const content = '这是一段纯中文短文，用来检查字数显示。';
