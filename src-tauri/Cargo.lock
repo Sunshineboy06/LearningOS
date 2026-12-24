@@ -1698,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "learning-os"
-version = "319.0.7"
+version = "319.1.0"
 dependencies = [
  "serde",
  "serde_json",
