@@ -1,0 +1,3242 @@
+{
+  "generatedAt": "2026-12-20T13:28:03.494Z",
+  "meta": {
+    "buildDate": "2026-12-20",
+    "entryCount": 58226,
+    "totalShardBytes": 11017547,
+    "largestShard": {
+      "file": "s.json",
+      "bytes": 1233047
+    },
+    "budgetOk": true
+  },
+  "booksStats": [
+    {
+      "id": "cet4-frequency",
+      "wordCount": 527,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet4-syllabus",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet4-syllabus",
+      "wordCount": 1574,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet6-frequency",
+      "wordCount": 500,
+      "missing": 0,
+      "noIpa": 1,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet6-full",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet6-full",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet6-full",
+      "wordCount": 332,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "cet6-new",
+      "wordCount": 1262,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "ielts-awl",
+      "wordCount": 612,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "ielts-core",
+      "wordCount": 2000,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "kaoyan-frequency",
+      "wordCount": 1200,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "kaoyan-syllabus",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "kaoyan-syllabus",
+      "wordCount": 2301,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "toefl-core",
+      "wordCount": 2000,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "toefl-syllabus",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "toefl-syllabus",
+      "wordCount": 2500,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    },
+    {
+      "id": "toefl-syllabus",
+      "wordCount": 1970,
+      "missing": 0,
+      "noIpa": 0,
+      "domainOnly": 0
+    }
+  ],
+  "scopes": {
+    "highFreq889": {
+      "counts": {
+        "total": 889,
+        "missing": 0,
+        "noIpa": 1,
+        "abnormalIpa": 9,
+        "firstIsDomain": 0,
+        "domainOnly": 0,
+        "firstIsAbbr": 4,
+        "firstIsProperName": 3,
+        "firstIsInflectionOnly": 6,
+        "noPosAtAll": 7,
+        "duplicateMeaning": 28,
+        "unexpectedMarkupOrEscape": 0,
+        "obsoleteOrWebTag": 3,
+        "caseFoldedHit": 15
+      },
+      "issues": {
+        "missing": [],
+        "noIpa": [
+          "wil"
+        ],
+        "abnormalIpa": [
+          "alleviation:ə.liːviˈeiʃən",
+          "collaboration:kə.læbəˈræʃən",
+          "cooperation:kəu.ɒpəˈreiʃən",
+          "ecosystem:ˈiːkəu.sistəm",
+          "environmental:in.vaiərənˈmentəl",
+          "imagination:i.mædʒiˈneiʃən",
+          "individuality:ˈindi.vidʒuˈæliti",
+          "interpretation:in.təːpriˈteiʃən",
+          "trustworthy:ˈtrʌst.wəːði"
+        ],
+        "firstIsDomain": [],
+        "domainOnly": [],
+        "firstIsAbbr": [
+          "CAL:计算机辅助学习",
+          "COM:商业机构（域名后缀 .com）",
+          "MIS:管理信息系统；医学信息系统",
+          "wil:减轻颈部伤害（Whiplash Injury Lessening）"
+        ],
+        "firstIsProperName": [
+          "Greenberg:格林伯格（人名）",
+          "Pryor:(Pryor)人名；(英、西)普赖尔",
+          "Tocqueville:托克维尔(人名）"
+        ],
+        "firstIsInflectionOnly": [
+          "easier:更简单；较早的；容易些（easy的比较级形式）",
+          "harder:更难的；更努力的；更坚固的（hard的比较级）",
+          "held:hold的过去式和过去分词",
+          "kept:keep的过去式和过去分词",
+          "met:meet的过去式和过去分词",
+          "safer:更安全（safe的比较级）"
+        ],
+        "noPosAtAll": [
+          "automate",
+          "bacteria",
+          "FAO",
+          "held",
+          "kept",
+          "met",
+          "Tocqueville"
+        ],
+        "duplicateMeaning": [
+          "algorithm",
+          "biological",
+          "blend",
+          "bold",
+          "chimpanzee",
+          "competitive",
+          "context",
+          "cruise",
+          "dementia",
+          "dispute",
+          "economics",
+          "embrace",
+          "enzyme",
+          "hidden",
+          "infect",
+          "input",
+          "kilometer",
+          "mammal",
+          "mayor",
+          "negative",
+          "obese",
+          "orientation",
+          "quote",
+          "restore",
+          "selective",
+          "solve",
+          "strategy",
+          "sufficient"
+        ],
+        "unexpectedMarkupOrEscape": [],
+        "obsoleteOrWebTag": [
+          "device:装置，设计，策略，发明物，设备 | [计] 设备; DOS内部命令:该命令要求DOS安装一个设备驱动程序",
+          "erase:抹去，擦掉 | [计] 清洗；擦除；抹除; DOS内部命令:从磁盘上删除一个或多个文件",
+          "shift:变化，移动，轮班，手段，应急办法，移位 | 替换，转移，改变，推卸，变速 | 转换，移动，转变，推托，变速 | [计] "
+        ],
+        "caseFoldedHit": [
+          "app->APP",
+          "cal->CAL",
+          "california->California",
+          "cgi->CGI",
+          "com->COM",
+          "core->CORE",
+          "edinburgh->Edinburgh",
+          "fao->FAO",
+          "france->France",
+          "greenberg->Greenberg",
+          "mis->MIS",
+          "prof->Prof",
+          "pryor->Pryor",
+          "tocqueville->Tocqueville",
+          "webber->Webber"
+        ]
+      }
+    },
+    "allBooks10180": {
+      "counts": {
+        "total": 10180,
+        "missing": 0,
+        "noIpa": 1,
+        "abnormalIpa": 102,
+        "firstIsDomain": 0,
+        "domainOnly": 0,
+        "firstIsAbbr": 5,
+        "firstIsProperName": 4,
+        "firstIsInflectionOnly": 26,
+        "noPosAtAll": 46,
+        "duplicateMeaning": 279,
+        "unexpectedMarkupOrEscape": 0,
+        "obsoleteOrWebTag": 18,
+        "caseFoldedHit": 73
+      },
+      "issues": {
+        "missing": [],
+        "noIpa": [
+          "wil"
+        ],
+        "abnormalIpa": [
+          "abbreviation:ə.briːviˈeiʃən",
+          "abuse:əˈbjuːs.əˈbjuːz",
+          "academician:ə.kædəˈmiʃən",
+          "acceleration:ək.seləˈreiʃən",
+          "accessibility:ək.sesəˈbiliti",
+          "accommodation:ə.kɒməˈdeiʃən",
+          "accumulation:ə.kjuːmjuˈleiʃən",
+          "acupuncture:ˈækju.pʌŋktʃə",
+          "administration:əd.miniˈstreiʃən",
+          "adulteration:ə.dʌltəˈreiʃən",
+          "affiliation:ə.filiˈeiʃən",
+          "alleviation:ə.liːviˈeiʃən",
+          "alliteration:ə.litəˈreiʃən",
+          "anticipation:æn.tisiˈpeiʃən",
+          "aperture:ˈæpə.tjuə",
+          "appreciation:ə.priːʃiˈeiʃən",
+          "assassination:ə.sæsiˈneiʃən",
+          "association:ə.səuʃəˈeiʃən",
+          "bandmaster:ˈbænd.mɑːstə",
+          "bath:bæθ.bɑːθ",
+          "bow:bəu.bau",
+          "brass:bræs.brɑːs",
+          "breathtaking:ˈbreθ.teikiŋ",
+          "cabinetmaker:ˈkæbinit.meikə",
+          "civilization:si.vilaiˈzeiʃən",
+          "collaboration:kə.læbəˈræʃən",
+          "communication:kə.mjuːniˈkeiʃən",
+          "confederation:kən.fedəˈreiʃən",
+          "configuration:kən.fiɡjuˈreiʃən",
+          "consideration:kən.sidəˈreiʃən",
+          "contamination:kən.tæmiˈneiʃən",
+          "continuation:kən.tinjuˈeiʃən",
+          "cooperation:kəu.ɒpəˈreiʃən",
+          "coordination:kəu.ɒːdiˈneiʃən",
+          "counterbalance:ˈkauntə.bæləns",
+          "cowhand:ˈkau.hænd",
+          "delineation:di.liniˈeiʃən",
+          "denomination:di.nɒmiˈneiʃən",
+          "depreciation:di.priːʃiˈeiʃən",
+          "determination:di.təːmiˈneiʃən",
+          "discrimination:dis.krimiˈneiʃən",
+          "ecosystem:ˈiːkəu.sistəm",
+          "elasticity:i.læsˈtisiti",
+          "elimination:i.limiˈneiʃən",
+          "emancipation:i.mænsiˈpeiʃən",
+          "encyclopedia:in.saikləuˈpiːdiə",
+          "environmental:in.vaiərənˈmentəl",
+          "evaporation:i.væpəˈreiʃən",
+          "exaggeration:iɡ.zædʒəˈreiʃən",
+          "experimental:ik.speriˈmentəl",
+          "extemporaneous:ik.stempəˈreiniəs",
+          "hillbilly:ˈhil.bili",
+          "humanitarian:hjuː.mæniˈtɛəriən",
+          "iconographic:ai.kɔnəˈɡræfik",
+          "identification:ai.dentifiˈkeiʃən",
+          "illumination:i.ljuːmiˈneiʃən",
+          "imagination:i.mædʒiˈneiʃən",
+          "impersonation:im.pəːsəˈneiʃən",
+          "incomprehensible:in.kɒmpriˈhensəbl",
+          "incorporation:in.kɒːpəˈreiʃən",
+          "individuality:ˈindi.vidʒuˈæliti",
+          "inferiority:in.fiəriˈɒriti",
+          "insightful:ˈin.saitful",
+          "interpretation:in.təːpriˈteiʃən",
+          "intoxication:in.tɒksiˈkeiʃən",
+          "investigation:in.vestiˈɡeiʃən",
+          "ionosphere:aiˈɒnə.sfiə",
+          "lithosphere:ˈliθəu.sfiə",
+          "live:liv.laiv",
+          "melodrama:ˈmeləu.drɑːmə",
+          "newspaper:ˈnjuːz.peipə",
+          "originality:ə.ridʒəˈnæliti",
+          "outlying:ˈaut.laiiŋ",
+          "peculiarity:pi.kjuːliˈæriti",
+          "photosphere:ˈfəutəu.sfiə",
+          "pineapple:ˈpain.æpl",
+          "postmaster:ˈpəust.mɑːstə",
+          "potentiality:pəu.tenʃiˈæliti",
+          "precipitation:pri.sipiˈteiʃən",
+          "predictability:pri.diktəˈbiliti",
+          "preoccupation:priː.ɒkjuˈpeiʃən",
+          "pronunciation:prəu.nʌnsiˈeiʃən",
+          "refrigeration:ri.fridʒəˈreiʃən",
+          "regeneration:ri.dʒenəˈreiʃən",
+          "reliability:ri.laiəˈbiliti",
+          "renunciation:ri.nʌnsiˈeiʃən",
+          "responsibility:ri.spɒnsəˈbiliti",
+          "roundabout:ˈraundə.baut",
+          "shopkeeper:ˈʃɒp.kiːpə",
+          "skyrocket:ˈskai.rɒkit",
+          "sophistication:sə.fistiˈkeiʃən",
+          "subcommittee:ˈsʌbkə.miti",
+          "subsection:ˈsʌb.sekʃən",
+          "subspecies:ˈsʌb.spiːʃiːz",
+          "suburbanization:sə.bəːbənaiˈzeiʃən. niˈz-",
+          "superiority:sjuː.piəriˈɒriti",
+          "television:ˈteli.viʒən",
+          "trustworthy:ˈtrʌst.wəːði",
+          "turnover:ˈtəːn.əuvə",
+          "typewriter:ˈtaip.raitə",
+          "unsatisfactory:ˈʌn.sætisˈfæktəri",
+          "whereabouts:ˈhwɛərə.bauts"
+        ],
+        "firstIsDomain": [],
+        "domainOnly": [],
+        "firstIsAbbr": [
+          "CAL:计算机辅助学习",
+          "COM:商业机构（域名后缀 .com）",
+          "MIS:管理信息系统；医学信息系统",
+          "phd:哲学博士学位（Doctor of Philosophy）",
+          "wil:减轻颈部伤害（Whiplash Injury Lessening）"
+        ],
+        "firstIsProperName": [
+          "Greenberg:格林伯格（人名）",
+          "mills:米尔斯（人名）",
+          "Pryor:(Pryor)人名；(英、西)普赖尔",
+          "Tocqueville:托克维尔(人名）"
+        ],
+        "firstIsInflectionOnly": [
+          "acclaimed:欢呼（acclaim的过去式及过去分词）",
+          "barracks:兵营，营房；简陋的房子；警察所（barrack的复数）",
+          "being:存在，性质，生命，人，生物, be的现在分词",
+          "constricted:压缩，压紧，使收缩( constrict的过去式和过去分词)",
+          "coordinated:调节；调整；整理；使调和（coordinate的过去分词）",
+          "dismembered:分割…的肢体，肢解( dismember的过去式和过去分词)；身首异处",
+          "easier:更简单；较早的；容易些（easy的比较级形式）",
+          "flagella:鞭毛（flagellum 的复数）",
+          "formalized:使（协议、计划等）成书面文字形式( formalize的过去式和过去分词)；使成为正式，使",
+          "fossilized:使成化石( fossilize的过去式和过去分词)；使陈腐；变成化石；变陈腐",
+          "handcrafted:手工，手艺( handcraft的过去式和过去分词 )",
+          "harder:更难的；更努力的；更坚固的（hard的比较级）",
+          "held:hold的过去式和过去分词",
+          "interconnected:互相连接，互相联系( interconnect的过去式和过去分词)",
+          "intruding:侵入，侵扰，打扰( intrude的现在分词)；把…强加于",
+          "jewels:珠宝；宝石（jewel的复数形式）",
+          "kept:keep的过去式和过去分词",
+          "measures:措施；层组（measure的复数）",
+          "met:meet的过去式和过去分词",
+          "miles:英里（1英里约合1609米, mile的复数形式）",
+          "mingling:混合，混入( mingle的现在分词 )；混进，与…交往[联系]",
+          "overtaxed:使负担过重，使过度疲劳( overtax的过去式和过去分词 )；对…征税过重",
+          "protruding:（使某物）伸出，（使某物）突出( protrude的现在分词 )；凸",
+          "revered:崇敬，尊崇，敬畏（ revere的过去式和过去分词 ）",
+          "safer:更安全（safe的比较级）",
+          "subjected:使从属；受…影响；使遭受（subject的过去分词形式）"
+        ],
+        "noPosAtAll": [
+          "agenda",
+          "algae",
+          "AM",
+          "automate",
+          "avocational",
+          "bacteria",
+          "broad-brimmed",
+          "cacti",
+          "crippling",
+          "criteria",
+          "despoiler",
+          "FAO",
+          "fortuitously",
+          "fungi",
+          "goodbye",
+          "held",
+          "hello",
+          "hi",
+          "immodesty",
+          "kept",
+          "larvae",
+          "met",
+          "millennia",
+          "nuclei",
+          "oxen",
+          "paddler",
+          "patroller",
+          "phenomena",
+          "platelike",
+          "proceeds",
+          "prorogue",
+          "reinterpretation",
+          "scissors",
+          "scrutinize",
+          "seamen",
+          "semimolten",
+          "spectra",
+          "stereophotograph",
+          "stimuli",
+          "strata",
+          "subdivide",
+          "survivability",
+          "telecommuter",
+          "Tocqueville",
+          "trousers",
+          "TV"
+        ],
+        "duplicateMeaning": [
+          "aerodynamics",
+          "aeroplane",
+          "airplane",
+          "ale",
+          "algorithm",
+          "all",
+          "ambulance",
+          "anarchist",
+          "ancestral",
+          "anchor",
+          "animal",
+          "anthropology",
+          "apron",
+          "arthritis",
+          "attempt",
+          "auction",
+          "automobile",
+          "baboon",
+          "baggage",
+          "bake",
+          "barometer",
+          "beer",
+          "before",
+          "begin",
+          "below",
+          "beneath",
+          "biological",
+          "biologist",
+          "blackmail",
+          "blacksmith",
+          "blend",
+          "bold",
+          "botany",
+          "boycott",
+          "brag",
+          "browse",
+          "buffalo",
+          "burial",
+          "cafeteria",
+          "capitalism",
+          "carnivorous",
+          "carrot",
+          "caution",
+          "cellular",
+          "cellulose",
+          "centimeter",
+          "charcoal",
+          "chimpanzee",
+          "chromosome",
+          "committee",
+          "compare",
+          "competitive",
+          "compute",
+          "conceptual",
+          "concerning",
+          "conjecture",
+          "console",
+          "context",
+          "continuity",
+          "contour",
+          "corpse",
+          "cough",
+          "count",
+          "credible",
+          "cruise",
+          "cube",
+          "database",
+          "deaf",
+          "death",
+          "debauch",
+          "deficiency",
+          "delete",
+          "dementia",
+          "density",
+          "desktop",
+          "despatch",
+          "diagnosis",
+          "dialogue",
+          "dietetics",
+          "dig",
+          "dioxide",
+          "disconnect",
+          "dismiss",
+          "disperse",
+          "dispute",
+          "downgrade",
+          "droplet",
+          "dynamics",
+          "economics",
+          "ego",
+          "elapse",
+          "electron",
+          "electronics",
+          "embrace",
+          "endeavor",
+          "endeavour",
+          "endotoxin",
+          "envy",
+          "enzyme",
+          "erroneous",
+          "even",
+          "expand",
+          "experience",
+          "exponential",
+          "fast",
+          "fat",
+          "fermentation",
+          "fill",
+          "flare",
+          "flaunt",
+          "flutter",
+          "footnote",
+          "forecast",
+          "form",
+          "gallon",
+          "garlic",
+          "gasoline",
+          "gaze",
+          "general",
+          "genetics",
+          "geometry",
+          "gibbon",
+          "gibe",
+          "glitter",
+          "gramme",
+          "granite",
+          "graphite",
+          "grope",
+          "guess",
+          "gulp",
+          "gun",
+          "gymnastics",
+          "handbook",
+          "handle",
+          "hazardous",
+          "hectare",
+          "heed",
+          "helium",
+          "hidden",
+          "hold",
+          "homicide",
+          "horizontal",
+          "horsepower",
+          "hospital",
+          "hostage",
+          "hypothesis",
+          "inadequate",
+          "infect",
+          "input",
+          "insulin",
+          "international",
+          "interrupt",
+          "intimidation",
+          "introspective",
+          "ion",
+          "ionosphere",
+          "keyboard",
+          "kilo",
+          "kilogram",
+          "kilometer",
+          "kiss",
+          "laud",
+          "lawyer",
+          "layering",
+          "lightning",
+          "limp",
+          "linguistic",
+          "lizard",
+          "Malaysia",
+          "mammal",
+          "massage",
+          "mathematics",
+          "mayor",
+          "memo",
+          "microscope",
+          "microwave",
+          "millimeter",
+          "minimize",
+          "minimum",
+          "mistrust",
+          "modem",
+          "month",
+          "motionless",
+          "negative",
+          "neurology",
+          "neurotransmitter",
+          "neutron",
+          "obese",
+          "offset",
+          "okay",
+          "order",
+          "orientation",
+          "outline",
+          "outside",
+          "oxide",
+          "parry",
+          "passenger",
+          "pat",
+          "pathogen",
+          "patriotic",
+          "petal",
+          "petroleum",
+          "photosynthesis",
+          "pneumonia",
+          "pork",
+          "postoperative",
+          "psychologist",
+          "quake",
+          "quartz",
+          "quote",
+          "rank",
+          "rattlesnake",
+          "rebroadcast",
+          "reference",
+          "refresh",
+          "regular",
+          "reign",
+          "remark",
+          "rentable",
+          "repeat",
+          "reshape",
+          "reshuffle",
+          "resolution",
+          "respiratory",
+          "restore",
+          "retail",
+          "revoke",
+          "sailor",
+          "scientist",
+          "sculpture",
+          "selective",
+          "semiconductor",
+          "serrated",
+          "shilling",
+          "short-range",
+          "shrug",
+          "slander",
+          "smog",
+          "sob",
+          "sociology",
+          "sojourn",
+          "solve",
+          "soybean",
+          "speedy",
+          "squabble",
+          "strategy",
+          "stroll",
+          "style",
+          "sufficient",
+          "superstition",
+          "supervision",
+          "tapeworm",
+          "technician",
+          "television",
+          "temptation",
+          "then",
+          "therapist",
+          "thermodynamics",
+          "thirst",
+          "this",
+          "thousand-fold",
+          "thwart",
+          "ton",
+          "tonight",
+          "trademark",
+          "transistor",
+          "turbine",
+          "ultrasonics",
+          "update",
+          "upgrade",
+          "utilization",
+          "veer",
+          "verb",
+          "vitamin",
+          "volt",
+          "wholesale",
+          "wholesaler",
+          "workload",
+          "yesterday"
+        ],
+        "unexpectedMarkupOrEscape": [],
+        "obsoleteOrWebTag": [
+          "break:休息，中断，破裂处，绝交，破晓，突变 | 打破，弄破，弄坏，破坏，违反，打断，削弱，放弃 | 破碎，决裂，破晓，突变，变",
+          "call:呼叫，访问，打电话，号召，召集，要求 | 呼叫，召集，打电话 | 叫喊，访问，叫牌 | [计] 调用；呼叫; DOS内部",
+          "choice:选择，精选品，选择权 | 精选的，挑三拣四的，上等的 | [计] DOS内部命令:在批处理文件中 | 该命令用于提示用户",
+          "copy:副本，摹仿，一册 | 复印，抄袭，复制 | [计] 副本；复制; DOS内部命令:复制文件 | 将几个文件合并成一个文件",
+          "device:装置，设计，策略，发明物，设备 | [计] 设备; DOS内部命令:该命令要求DOS安装一个设备驱动程序",
+          "erase:抹去，擦掉 | [计] 清洗；擦除；抹除; DOS内部命令:从磁盘上删除一个或多个文件",
+          "exit:出口，退场，离去，去世 | 退出，脱离，去世 | [计] 退出; DOS内部命令:本命令用于退出当前的命令处理器(COM",
+          "include:包括，把...算入，包住 | [计] DOS内部命令:在CONFIG.SYS文件的一个配置块中包含另一配置块的内容",
+          "install:安装，安置，使就职 | [计] 安装，安装程序; DOS内部命令:安装常驻程序",
+          "path:路径，小路，道路，途径，路线，轨道 | [计] 路径; DOS内部命令:设定DOS读取程序的路径",
+          "pause:暂停，中止，停顿，间歇，踌躇，休止符 | 暂停，中止，停顿，踌躇 | [计] DOS内部命令:暂时停止批处理文件的执行",
+          "prompt:激励，提示，提醒物，提词，付款期限 | 迅速的，敏捷的，立刻的，提词员的 | 激励，鼓动，提示 | 准时地 | [计] ",
+          "set:放置；设定；安排；落下 | 一套，一组；集合；布景 | 固定的，规定的 | [计] 设置; DOS内部命令:改变或显示分",
+          "shell:贝壳，壳，外形，炮弹 | 去壳，脱落，炮轰 | 剥落，脱壳 | [计] 外壳; DOS内部命令:指定命令行处理程序",
+          "shift:变化，移动，轮班，手段，应急办法，移位 | 替换，转移，改变，推卸，变速 | 转换，移动，转变，推托，变速 | [计] ",
+          "time:时间，时侯，时机，时期，期限，次数，节拍，暂停，规定时间 | 测定...的时间，记录...的时间，计时，定时 | 时间的",
+          "type:类型，样式，典型，榜样，标志，符号，型，式 | 打字 | 作为代表，测定类型，用打字机打 | [计] 类型；键入; DO",
+          "verify:证明，查证，证实，检验，校验 | [计] 校验，检验; DOS内部命令:设定写入磁盘时是否验证写入的正确性"
+        ],
+        "caseFoldedHit": [
+          "aids->AIDS",
+          "am->AM",
+          "antarctica->Antarctica",
+          "app->APP",
+          "april->April",
+          "athens->Athens",
+          "berlin->Berlin",
+          "birmingham->Birmingham",
+          "bristol->Bristol",
+          "buddhism->Buddhism",
+          "cal->CAL",
+          "california->California",
+          "cambridge->Cambridge",
+          "cgi->CGI",
+          "china->China",
+          "christ->Christ",
+          "christian->Christian",
+          "christmas->Christmas",
+          "com->COM",
+          "confucian->Confucian",
+          "conservative->Conservative",
+          "core->CORE",
+          "cuban->Cuban",
+          "december->December",
+          "easter->Easter",
+          "edinburgh->Edinburgh",
+          "fao->FAO",
+          "fax->FAX",
+          "february->February",
+          "france->France",
+          "friday->Friday",
+          "god->God",
+          "greenberg->Greenberg",
+          "hispanic->Hispanic",
+          "i->I",
+          "january->January",
+          "july->July",
+          "june->June",
+          "jupiter->Jupiter",
+          "latin->Latin",
+          "malaysia->Malaysia",
+          "marxism->Marxism",
+          "marxist->Marxist",
+          "maxim->Maxim",
+          "mesozoic->Mesozoic",
+          "mis->MIS",
+          "mister->Mister",
+          "monday->Monday",
+          "north->North",
+          "november->November",
+          "october->October",
+          "olympic->Olympic",
+          "oxford->Oxford",
+          "pole->Pole",
+          "polish->Polish",
+          "prof->Prof",
+          "pryor->Pryor",
+          "sac->SAC",
+          "saint->Saint",
+          "saturday->Saturday",
+          "scotch->Scotch",
+          "september->September",
+          "spain->Spain",
+          "states->States",
+          "sunday->Sunday",
+          "thursday->Thursday",
+          "titanic->Titanic",
+          "tocqueville->Tocqueville",
+          "tuesday->Tuesday",
+          "tv->TV",
+          "utopian->Utopian",
+          "webber->Webber",
+          "wednesday->Wednesday"
+        ]
+      }
+    },
+    "fullDict58226": {
+      "counts": {
+        "total": 58226,
+        "missing": 0,
+        "noIpa": 10658,
+        "abnormalIpa": 606,
+        "firstIsDomain": 3931,
+        "domainOnly": 3881,
+        "firstIsAbbr": 985,
+        "firstIsProperName": 3169,
+        "firstIsInflectionOnly": 2100,
+        "noPosAtAll": 7224,
+        "duplicateMeaning": 1359,
+        "unexpectedMarkupOrEscape": 529,
+        "obsoleteOrWebTag": 34,
+        "caseFoldedHit": 0
+      },
+      "issues": {
+        "missing": [],
+        "noIpa": [
+          "Aug",
+          "Alex",
+          "associated",
+          "AC",
+          "ALI",
+          "angeles",
+          "ashley",
+          "AL",
+          "anc",
+          "additionally",
+          "attempted",
+          "appropriately",
+          "aggressively",
+          "answering",
+          "annoyed",
+          "Alain",
+          "Atkinson",
+          "Ashdown",
+          "alarmed",
+          "amenities",
+          "anticipated",
+          "amazingly",
+          "Ashton",
+          "abu",
+          "ahmed",
+          "Alexei",
+          "AEA",
+          "ABS",
+          "abuser",
+          "adrenaline",
+          "Antony",
+          "agm",
+          "ATM",
+          "Althusser",
+          "accumulated",
+          "attractiveness",
+          "Alistair",
+          "Argyll",
+          "ANOVA",
+          "Albans",
+          "assigned",
+          "attracting",
+          "APR",
+          "abdul",
+          "AP",
+          "Asquith",
+          "Arafat",
+          "Anfield",
+          "AV",
+          "AIX",
+          "ari",
+          "Aquino",
+          "alternating",
+          "abused",
+          "airlock",
+          "anonymously",
+          "amended",
+          "allocated",
+          "abnormally",
+          "adamantly",
+          "attacking",
+          "adhd",
+          "ande",
+          "aires",
+          "Astra",
+          "alienated",
+          "autoimmune",
+          "artfully",
+          "Aldershot",
+          "alberto",
+          "Andrei",
+          "arran",
+          "Asda",
+          "awkwardness",
+          "Armitage",
+          "angie",
+          "adjudicator",
+          "Agnew",
+          "admitting",
+          "alienating",
+          "Aziz",
+          "ahmad",
+          "ATP",
+          "Ababa",
+          "ahh",
+          "agrippa",
+          "Assad",
+          "Aung",
+          "Adenauer",
+          "AR",
+          "Aoun",
+          "ALIX",
+          "Ards",
+          "antral",
+          "Alida",
+          "abbreviated",
+          "ACH",
+          "avidly",
+          "arranged",
+          "amphitheatre"
+        ],
+        "abnormalIpa": [
+          "administration:əd.miniˈstreiʃən",
+          "association:ə.səuʃəˈeiʃən",
+          "abuse:əˈbjuːs.əˈbjuːz",
+          "accommodation:ə.kɒməˈdeiʃən",
+          "availability:ə.veiləˈbiliti",
+          "appreciation:ə.priːʃiˈeiʃən",
+          "accountability:ə.kauntəˈbiliti",
+          "assassination:ə.sæsiˈneiʃən",
+          "accumulation:ə.kjuːmjuˈleiʃən",
+          "affiliation:ə.filiˈeiʃən",
+          "anticipation:æn.tisiˈpeiʃən",
+          "acceleration:ək.seləˈreiʃən",
+          "assimilation:ə.simiˈleiʃən",
+          "appointee:ə.pɒinˈtiː",
+          "accreditation:ə.krediˈteiʃən",
+          "approximation:ə.prɒksiˈmeiʃən",
+          "articulation:ɑː.tikjuˈleiʃən",
+          "accessibility:ək.sesəˈbiliti",
+          "acculturation:ə.kʌltʃəˈreiʃən",
+          "acceptability:ək.septəˈbiliti",
+          "amalgamation:ə.mælɡəˈmeiʃən",
+          "aforementioned:əˈfɒː.menʃənd",
+          "aperture:ˈæpə.tjuə",
+          "apocalyptic:ə.pɒkəˈliptik",
+          "adjudication:ə.dʒuːdiˈkeiʃən",
+          "apologetic:ə.pɒləˈdʒetik",
+          "aficionado:ə.fisjəˈnɑːdəu",
+          "antagonistic:æn.tæɡəˈnistik",
+          "acupuncture:ˈækju.pʌŋktʃə",
+          "abbreviation:ə.briːviˈeiʃən",
+          "airfare:ˈɛə.fɛə",
+          "annihilation:ə.naiəˈleiʃən",
+          "adaptability:ə.dæptəˈbiliti",
+          "aggravated:ˈæɡrə.veitid",
+          "apologetically:ə.pɒləˈdʒetikli",
+          "aquaculture:ˈækwə.kʌltʃə",
+          "anachronistic:ə.nækrəˈnistik",
+          "agribusiness:ˈæɡri.bizinis",
+          "abomination:ə.bɒmiˈneiʃən",
+          "antimatter:ˈænti.mætə",
+          "academician:ə.kædəˈmiʃən",
+          "alleviation:ə.liːviˈeiʃən",
+          "apotheosis:ə.pɒθiˈəusis",
+          "amelioration:ə.miːljəˈreiʃən",
+          "annotated:ˈænə.teitid",
+          "armature:ˈɑːmə.tjuə",
+          "annunciation:ə.nʌnsiˈeiʃən",
+          "attenuation:ə.tenjuˈeiʃən",
+          "appendicitis:ə.pendiˈsaitis",
+          "armload:ˈɑːm.ləud",
+          "admissibility:əd.misəˈbiliti",
+          "aftermarket:ˈɑːftə.mɑːkit. ˈæf-",
+          "afforestation:æ.fɒriˈsteiʃən",
+          "accelerometer:ək.seləˈrɒmitə",
+          "acidification:ə.sidifiˈkeiʃən",
+          "alliteration:ə.litəˈreiʃən",
+          "acetylcholine:ə.siːtilˈkəuliːn",
+          "aftereffect:ˈɑːftəri.fekt",
+          "asphyxiation:æs.fiksiˈeiʃən",
+          "antechamber:ˈænti.tʃeimbə",
+          "anteater:ˈænt.iːtə",
+          "afterimage:ˈɑːftər.imidʒ",
+          "afterburner:ˈɑːftə.bəːnə",
+          "ambassadorial:æm.bæsəˈdɒːriəl",
+          "advisability:əd.vaizəˈbiliti",
+          "antiparticle:ˈænti.pɑːtikl",
+          "accentuation:æk.sentjuˈeiʃən",
+          "autodidact:ˈɒːtəu.daidækt",
+          "amanuensis:ə.mænjuˈensis",
+          "adulteration:ə.dʌltəˈreiʃən",
+          "automaticity:ɒː.tɒməˈtisiti",
+          "aggiornamento:ə.dʒɒːnəˈmentou",
+          "approachability:ə.prəutʃəˈbiliti",
+          "airworthiness:ˈɛə.wəːðinis",
+          "abortifacient:ə.bɒːtiˈfeiʃənt",
+          "arteriography:ɑː.tiəriˈɒɡrəfi",
+          "amontillado:ə.mɒntiˈlɑːdou",
+          "allottee:ə.lɒtˈiː",
+          "aboveboard:ə.bʌvˈbɒːd",
+          "bath:bæθ.bɑːθ",
+          "bow:bəu.bau",
+          "brass:bræs.brɑːs",
+          "biopsy:ˈbai.ɒpsi",
+          "bartender:ˈbɑː.tendə",
+          "ballpark:ˈbɔl.pɑːk",
+          "breathtaking:ˈbreθ.teikiŋ",
+          "bandwagon:ˈbænd.wæɡən",
+          "backwater:ˈbæk.wɒːtə",
+          "backpacker:ˈbæk.pækə",
+          "breadwinner:ˈbred.winə",
+          "bedfellow:ˈbed.feləu",
+          "bedchamber:ˈbed.tʃeimbə",
+          "bloodletting:ˈblʌd.letiŋ",
+          "belvedere:ˈbelvi.diə",
+          "boatyard:ˈbəut.jɑːd",
+          "bedcover:ˈbed.kʌvə",
+          "believability:bi.liːvəˈbiləti",
+          "backlight:ˈbæk.lait",
+          "beatification:biː.ætifiˈkeiʃən",
+          "byproduct:ˈbai.prɒdækt"
+        ],
+        "firstIsDomain": [
+          "AI:[计] 附加信息，人工智能",
+          "ALICE:[计] 应用语言接口转换与扩充",
+          "Alex:[计] 开放网络文件系统",
+          "ALI:[计] 异步线路接口",
+          "AL:[计] 算法语言，字母，汇编语言",
+          "ADAMS:[计] 先进数据管理系统",
+          "Armstrong:[计] 公理",
+          "answering:[计] 应答",
+          "appointed:[法] 派任的，任命的，指定的",
+          "AA:[计] 绝对地址，农业自动化，自动应答",
+          "advancing:[计] 导前",
+          "ABS:[计] 绝对，美国标准局",
+          "altered:[医]改变的",
+          "analog:[计] 模拟",
+          "Angola:[经] 安哥拉",
+          "ATM:[计] 自动出纳机；异步传输方式",
+          "auditing:[计] 审查，审计处理",
+          "attractiveness:[经] 吸引性，有利可图",
+          "attendee:[计] 出席人，参加者，被照顾者，被服务者",
+          "ANOVA:[化] 方差分析",
+          "Archie:[计] 挡案查访工具",
+          "assisted:[计]辅助的",
+          "APR:[计] 替换通路再试器",
+          "AP:[计] 应付款，美国专利，应用程序，运算处理器，阵列处理器，汇编程序",
+          "aquifer:[化] 含水层",
+          "AV:[计] 数组/向量，属性值，有效，平均值",
+          "AIX:[计] 高级交互执行程序",
+          "ari:[化] 未熟紫胶；木熟虫胶(紫胶虫涌散前采收的紫胶)",
+          "Aquino:[经] 哎奎诺",
+          "autistic:[医] 孤独的，自我中心的",
+          "alamo:[植]白杨",
+          "ADA:[计] 数据自动采集程序，自动动态分析程序",
+          "AMIS:[计] 采集管理信息系统，先进管理信息系统，自动化管理信息系统",
+          "analyser:[机] 分析器，检偏振器",
+          "aah:[军] Armored Artillery Howitzer, 装甲榴弹炮",
+          "amelia:[医] 无肢[畸形]，缺肢[畸形]",
+          "AMES:[计] 自动信息输入系统",
+          "ahh:[生化]芳基烃羟化酶（Aryl Hydrocarbon Hydroxylase）",
+          "arugula:[植]芝麻菜",
+          "agrippa:[医] 臀式生产儿",
+          "allele:[医] 等位基因，对偶基因",
+          "AR:[计] 应收款，自动再启动，辅助程式",
+          "acet:[化] 次乙基；乙酰",
+          "abbreviated:[计] 缩写的，短缩的，简写的，简略的，缩略的",
+          "autopilot:[化] 自动驾驶仪",
+          "ACH:[计] 自动化票证交换所",
+          "airbag:[机] 空气囊",
+          "AU:[计] 加法器，运算器，声频",
+          "algal:[医] 藻的",
+          "angioplasty:[医] 血管成形术",
+          "AUX:[计] 辅助设备",
+          "analytically:[机] 分析上",
+          "anthropogenic:[医] 人类发生的，人类起源的",
+          "ADMIN:[计] 行政管理程序",
+          "attenuated:[生物][物] 衰减的；瘦长的",
+          "annualized:[税收] 按年计算的（利率等），年度化",
+          "Angolan:[经] 安哥拉",
+          "adoptee:[法] 被收养者",
+          "anaconda:[动]水蟒(产于南美洲)，似水蟒的大蟒",
+          "arching:[机] 拱作用，架拱",
+          "Appleton:[计] 阿普尔顿",
+          "AKA:[计] AS KNOW AS的缩写",
+          "alvin:[机] 阿尔文",
+          "arranger:[经] 经办者，组织者",
+          "adopter:[法] 领养人，收养人，采用者",
+          "applicator:[医] 声极(超声治疗用)；敷料器，涂药器",
+          "adding:[计] 加法的",
+          "amortization:[计] 分期付款",
+          "alba:[医] 脑白质",
+          "avionics:[计] 航空电子学",
+          "Afghani:[经] 啊富汗尼",
+          "anchoring:[机] 吊骨",
+          "ASA:[计] 美国标准协会",
+          "alchemical:[机] 炼丹的",
+          "AAA:[医] 急性焦虑发作",
+          "ARP:[计] 地址辨识协议命令，地址分辨协议",
+          "alfa:[机] 芦苇草",
+          "ADC:[计] 先行数据代码，模数转换，文档自动编制程序，自动数字计算机",
+          "ageism:[法] 年龄歧视",
+          "aspartame:[化] 阿司帕坦；天冬甜素",
+          "Armageddon:[圣经]哈米吉多顿(世界末日善恶决战的战场)",
+          "ACC:[计] 累加，累加器，异步通信控制",
+          "ADT:[计] 抽象数据类型，现用磁盘表，异步数据收发机，属性分布树",
+          "anisotropy:[计] 各向异性",
+          "Ariadne:[希神]阿里阿德涅(国王Minos的女儿，曾给情人Theseus一个线团，帮助他",
+          "acquirer:[法] 转得人，取得人，受让人",
+          "APU:[计] 模拟处理部件，运算处理部件，异步处理部件，辅助处理部件",
+          "ADIOS:[计] 模数输入输出系统，自动诊断输入输出系统",
+          "ANSI:[计] 美国国家标准学会",
+          "angiogram:[医]血管造影(照)片",
+          "AZT:[医] 阿-宋二氏试验(检孕)",
+          "AES:[化] 原子发射光谱；俄歇电子能谱(学)",
+          "abd:[俚]准博士（All But Dissertation）",
+          "androgyny:[医] 两性畸形，雌雄同体性，男子女化(男性假两性畸形)",
+          "Armagnac:[亦作a-]阿马尼亚克酒",
+          "attractant:[医] 诱引剂，吸引剂",
+          "Apis:[医] 蜂属",
+          "APL:[计] 算法程序设计语言，相关程序设计语言，自动程序装入",
+          "ADP:[计] 相关数据处理，自动数据绘图机，自动数据处理，自动诊断程序",
+          "antisera:[免疫] 抗血清（antiserum的复数）"
+        ],
+        "domainOnly": [
+          "AI",
+          "ALICE",
+          "Alex",
+          "ALI",
+          "AL",
+          "ADAMS",
+          "Armstrong",
+          "answering",
+          "appointed",
+          "AA",
+          "advancing",
+          "ABS",
+          "analog",
+          "Angola",
+          "ATM",
+          "auditing",
+          "attractiveness",
+          "attendee",
+          "ANOVA",
+          "Archie",
+          "APR",
+          "aquifer",
+          "AV",
+          "AIX",
+          "ari",
+          "Aquino",
+          "autistic",
+          "alamo",
+          "ADA",
+          "AMIS",
+          "analyser",
+          "aah",
+          "amelia",
+          "AMES",
+          "ahh",
+          "arugula",
+          "agrippa",
+          "allele",
+          "AR",
+          "acet",
+          "abbreviated",
+          "autopilot",
+          "ACH",
+          "airbag",
+          "AU",
+          "algal",
+          "angioplasty",
+          "AUX",
+          "analytically",
+          "anthropogenic",
+          "ADMIN",
+          "annualized",
+          "Angolan",
+          "adoptee",
+          "anaconda",
+          "arching",
+          "Appleton",
+          "AKA",
+          "alvin",
+          "arranger",
+          "adopter",
+          "applicator",
+          "adding",
+          "amortization",
+          "alba",
+          "avionics",
+          "Afghani",
+          "anchoring",
+          "ASA",
+          "alchemical",
+          "AAA",
+          "ARP",
+          "alfa",
+          "ADC",
+          "ageism",
+          "aspartame",
+          "Armageddon",
+          "ACC",
+          "anisotropy",
+          "Ariadne",
+          "acquirer",
+          "APU",
+          "ADIOS",
+          "ANSI",
+          "angiogram",
+          "AZT",
+          "AES",
+          "abd",
+          "androgyny",
+          "Armagnac",
+          "attractant",
+          "Apis",
+          "APL",
+          "ADP",
+          "antisera",
+          "Amdahl",
+          "agarose",
+          "aerator",
+          "abducted",
+          "ACP"
+        ],
+        "firstIsAbbr": [
+          "Aug:八月（August）",
+          "anc:非洲民族会议（African National Council）；美国新闻社（A",
+          "abu:亚洲广播联盟（Asian Broadcast Union）",
+          "AEA:原子能法（Atomic Energy Authority）；演员协会（Actor",
+          "agm:空对地导弹（Air-to-Ground Missile）；美国音乐家协会（Ame",
+          "approx:大约（Approximate）",
+          "adhd:注意力不集中症（ attention deficit hyperactivity",
+          "aah:[军] Armored Artillery Howitzer, 装甲榴弹炮",
+          "ahh:[生化]芳基烃羟化酶（Aryl Hydrocarbon Hydroxylase）",
+          "Ards:急性呼吸窘迫综合征（Acute Respiratory Distress Syn",
+          "ANCOVA:协方差分析（analysis of covariance）",
+          "aww:average weekly wage 周平均工资",
+          "Acas:（英国）咨询调解和仲裁局（Advisory, Conciliation and ",
+          "abi:联合商业情报（Allied Business Intelligence）；英国保",
+          "ami:高级材料情报（Advanced Material Information）；美国",
+          "ata:航空运输协会（Air Transport Association of Amer",
+          "ara:非洲铁路协会（African Railway Association）；机载雷达",
+          "arte:海军部反应堆试验研究所（Admiralty Reactor Test Estab",
+          "abd:[俚]准博士（All But Dissertation）",
+          "AGR:改进型气冷反应堆（advanced gas-cooled reactor）",
+          "asean:东南亚国家联盟（东盟）（Association of Southeast Asi",
+          "ASB:美国生物化学家学会（American Society of Biochemist",
+          "amo:美国眼力健公司（Advanced Medical Optics）；编程对象模型（",
+          "ast:大西洋标准时间（Atlantic Standard Time）",
+          "AIB:（英国）银行家学会准会员（Associate of the Institute ",
+          "adn:德意志通讯社（Allgemeiner Deutscher Nachrichten",
+          "Azeri:阿塞拜疆人，阿塞拜疆语（Azerbaijani）；阿塞拜疆人的，阿塞拜疆语的（A",
+          "Adml:Admiral",
+          "andf:architecture neutral distribution format",
+          "avi:多媒体文件格式（Audio Video Interactive）",
+          "arb:空气资源委员会（Air Resources Board）；航空注册局（Air R",
+          "arti:美国国际搜救队（American Rescue Team Internation",
+          "avec:Allen video-enhanced contrast microscopy",
+          "aaah:American Association for the Advancement",
+          "Amoco:美国石油公司（American Oil Company）",
+          "ABTA:英国旅行社协会（Association of British Travel Ag",
+          "auf:法语国家大学协会（Agence universitaire de la Fran",
+          "amnio:羊膜穿刺术（amniocentesis）",
+          "AEG:（德意志联邦共和国）通用电力公司（Allgemeine Elektrizitts",
+          "asap:尽快（As Soon As Possible）",
+          "AEU:新欧洲共同体（Advanced European Union）；美国伦理学联合会",
+          "ang:（美国）空军国民警卫队（Air National Guard）；美国报业公会（A",
+          "amtrak:美国铁路公司（American track）",
+          "asst:帮助，援助（assistant）；助理（assistant）",
+          "amr:自动执息路由；美利坚公司美国航空公司；材料提前公布（Advanced Mater",
+          "aut:（英国）大学教师协会（Association of University Tea",
+          "agg:自动增益控制；automatic gain control",
+          "amd:超微半导体公司（Advanced Micro Devices）",
+          "Axa:法国安盛（AXA Financial , Inc）",
+          "ASLEF:（英国）火车司机与司炉联合会（Associated Society of Loc",
+          "avc:average variable cost 平均可变成本",
+          "amer:美国的（等于American）；美国（等于America）；美国经济评论（Ame",
+          "ano:无名的，作者不详的（Anonymous的缩写）",
+          "aren't:不是（are not）",
+          "bt:英国电信（British Telecom）",
+          "bmw:德国宝马汽车公司（Bavarian Motor Works）",
+          "buz:buzzer 蜂音器，蜂鸣器",
+          "BCCI:英国哥伦比亚癌症研究所（british columbia cancer inst",
+          "BGS:英国地质调查所（British Geological Survey）；北京空港航",
+          "bsl:baseline 基线；基准线; billet split lens 比雷特对切",
+          "barr:翻转形态（Bump and Run Reversal）",
+          "BMA:英国医师协会（British Medical Association）；块匹配算",
+          "bro:兄弟（brother）",
+          "bae:航空工程学士（Bachelor of Aeronautical Engineer",
+          "bea:东亚银行有限公司（Bank of East Asia Ltd）；美国劳工部劳工统",
+          "bom:物料清单（Bill of Materiel）",
+          "bst:英国夏令时（British Summer Time）",
+          "bmc:英国医学委员会（British Medical Council）；团状模塑料（b",
+          "bpd:barrels per day 桶/日（指产油量）; boxes per day",
+          "BSC:商学士（Bachelor of Science in Commerce）",
+          "Berks:英国柏克斯郡（Berkshire）",
+          "bart:从男爵（Baronet）",
+          "bb:滚珠轴承（ball bearing）；铅笔芯（double black）",
+          "Bupa:英国有远见者联合会（British United Provident Assoc",
+          "bsa:农业科学学士（Bachelor of Science in Agricultur",
+          "BV:法国国际检验局（Bureau Veritas）；圣母玛利亚（Blessed Vi",
+          "bse:base support equipment 基地支援装备; breast se",
+          "bhp:[军]制动马力（Brake Horse Power）",
+          "BSB:商学士（Bachelor of Science in Business）",
+          "BNP:英国国家党（British National Party）；巴黎国民银行（Ban",
+          "bec:雇员伤亡赔偿局（Bureau of Employees' Compensatio",
+          "BH:布氏硬度（Brinell hardness）；营业时间（Business Hou",
+          "bda:Booster-Distribution Amplifier 升压器分配放大器",
+          "brm:生物性应答修饰物（Biological Response Modifier）",
+          "BFS:宽度优先搜索（breadth first search）；油压缓冲器开关",
+          "BCP:企业可持续发展计划（Business Continuity Plan）；企业应用",
+          "BRAC:孟加拉乡村进步委员会（Bangladesh Rural Advancement ",
+          "BCR:烟煤研究所（Bituminous Coal Research Institute",
+          "bfgf:basic fibroblast growth factor 碱性纤维母细胞生长",
+          "bdda:n-苄基双十二烷基胺（n-benzyldidodecylamine n-）",
+          "BMK:胎痣（birthmark）",
+          "brane:bombing radar and navigation equipment 轰",
+          "BHS:行李处理系统（baggage handling system）；井眼状况（bor",
+          "bic:承载信道识别码（Bearer Identification Code）",
+          "bsi:英国标准学会（British Standards Institution）",
+          "bn:护理学士（Bachelor of Nursing）；平衡网络（Balancing",
+          "batho:bathometer 水深测量器",
+          "bx:军营杂货店（Base Exchange）；[医]活组织检查（biopsy）",
+          "bafta:（英）电影和电视艺术学院（British Academy of Film and",
+          "BRS:英国道路服务处（British Road Services）；文献检索服务系统（"
+        ],
+        "firstIsProperName": [
+          "anthony:安东尼（人名）",
+          "angeles:安杰利斯（姓氏）；天使城（菲律宾地名）",
+          "ashley:艾希莉（人名）",
+          "Athelstan:阿瑟尔斯坦（人名）",
+          "Alain:阿兰（人名）",
+          "austin:奥斯丁（人名）；英国制汽车牌名",
+          "Ashdown:(Ashdown)人名；(英)阿什当",
+          "Ashton:阿什顿（人名）",
+          "Alexei:(Alexei)人名；(捷、罗、俄)阿列克谢",
+          "Armagh:阿尔马（地名，位于北爱尔兰自治区）",
+          "Althusser:阿尔都塞（人名）",
+          "Albans:(Albans)人名；(法)阿尔邦；(英)奥尔本斯",
+          "Abbott:阿尔伯特（人名）；雅培（公司名）",
+          "abdul:阿卜杜勒（人名）",
+          "Asquith:(Asquith)人名；(德)阿斯奎特；(英)阿斯奎思",
+          "Arafat:阿拉法特（人名）",
+          "ande:安德（人名）",
+          "Andrei:安德烈（人名）",
+          "arran:阿蓝岛（古地名）",
+          "Armitage:(Armitage)人名；(英)阿米蒂奇",
+          "Abdullah:阿布杜拉（人名）",
+          "Ababa:(Ababa)人名；(塞)阿巴巴",
+          "Assad:阿萨德（人名）",
+          "Aung:(Aung)人名；(缅)昂",
+          "Adenauer:(Adenauer)人名；(德)阿登纳",
+          "Aoun:(Aoun)人名；(阿拉伯)奥恩",
+          "ALIX:阿利克斯（人名）",
+          "Alida:(Alida)人名；(俄、瑞典)阿莉达",
+          "Ashford:(Ashford)人名；(英、西)阿什福德",
+          "Attenborough:(Attenborough)人名；(英)阿滕伯勒",
+          "Altrincham:(Altrincham)人名；(英)奥特林厄姆",
+          "Ayres:艾尔丝（人名）",
+          "Andover:安德沃（美国一控制公司名）；安多弗（美国马萨诸塞州一地名）",
+          "Anderton:(Anderton)人名；(英)安德顿",
+          "Alsace:阿尔萨斯(法国地名)",
+          "Annan:安南（人名）",
+          "Assam:阿萨姆邦(印度地名)",
+          "Abbas:阿巴斯（地名，伊朗最大港口）；阿巴斯王朝",
+          "Abergavenny:阿伯加文尼（地名）",
+          "Adamson:阿达姆松（人名）",
+          "Ayrton:(Ayrton)人名；(英、葡)艾尔顿",
+          "Algarve:(Algarve)人名；(葡)阿尔加韦",
+          "arce:阿尔塞（人名）",
+          "Ashfield:(Ashfield)人名；(英、西)阿什菲尔德",
+          "Arnie:(Arnie)人名；(英)阿尼",
+          "Allende:(Allende)人名；(西)阿连德",
+          "Ashcroft:阿什克罗夫特（人名）",
+          "ANNESLEY:(Annesley)人名；(英)安斯利",
+          "Anatoly:(Anatoly)人名；(乌克、俄)阿纳托利",
+          "Alnwick:(Alnwick)人名；(英)阿尼克",
+          "Arle:(Arle)人名；(瑞典、芬)阿尔勒；(西)阿尔莱；(俄)阿尔勒",
+          "Albrecht:(Albrecht)人名；(英、瑞典、芬)阿尔布雷克特；(捷、波、荷)阿尔布雷赫",
+          "Atholl:(Atholl)人名；(英)阿索尔",
+          "Aldeburgh:(Aldeburgh)人名；(英)奥尔德伯勒",
+          "Akram:阿克拉姆（人名）",
+          "Atkin:(Atkin)人名；(英)阿特金",
+          "Ackroyd:(Ackroyd)人名；(英)阿克罗伊德",
+          "Alford:奥尔福德（地名）",
+          "Abercrombie:阿伯克龙比（人名）",
+          "Agassi:阿加西(人名)",
+          "Althorp:(Althorp)人名；(英)奥尔索普",
+          "Auxerre:(Auxerre)人名；(法)奥塞尔",
+          "Auerbach:(Auerbach)人名；(英、法)奥尔巴克；(德、罗、捷)奥尔巴赫",
+          "Andalusia:安达卢西亚(西班牙地名)",
+          "Abdel:(Abdel)人名；(阿拉伯、哈萨、塔吉、吉尔、乌兹、阿塞、土库、乍、塞)阿卜杜",
+          "Andersson:(Andersson)人名；(冰、芬、葡、瑞典)安德松；(德、英)安德森",
+          "Adolph:阿道夫（人名）",
+          "Aldrich:奥德里奇（人名）",
+          "Augusto:(Augusto)人名；(西、葡、意)奥古斯托",
+          "Abdallah:(Abdallah)人名；(坦桑、阿拉伯)阿卜杜拉",
+          "Akers:(Akers)人名；(英)埃克斯",
+          "Arens:(Arens)人名；(英、法、德、西、葡、瑞典)阿伦斯",
+          "Andreotti:(Andreotti)人名；(意)安德烈奥蒂",
+          "Aristide:(Aristide)人名；(法、意、希、罗)阿里斯蒂德",
+          "Apollinaire:阿波利奈尔（人名）",
+          "Aylwin:(Aylwin)人名；(英)艾尔温；(西)艾尔文",
+          "Abie:(Abie)人名；(以)阿比",
+          "Alvey:阿尔维（人名）",
+          "alia:艾莉雅（人名）",
+          "Andrewes:(Andrewes)人名；(英)安德鲁斯",
+          "Albie:艾尔比（人名）",
+          "andouille:昂杜耶(法国地名)",
+          "Aplin:(Aplin)人名；(英)阿普林",
+          "aethelred:[人名] 艾塞雷德",
+          "Angy:(Angy)人名；(俄)安吉",
+          "Astaire:(Astaire)人名；(英)阿斯泰尔",
+          "Allerton:(Allerton)人名；(英)阿勒顿",
+          "Alasdair:(Alasdair)人名；(英)阿拉斯代尔",
+          "Aitchison:(Aitchison)人名；(英)艾奇逊",
+          "Astley:(Astley)人名；(英)阿斯特利；(瑞典)阿斯特莱",
+          "Airey:艾雷（人名）",
+          "Alderson:(Alderson)人名；(英)奥尔德森",
+          "Alun:(Alun)人名；(英)阿伦",
+          "Arnaud:(Arnaud)人名；(德)阿瑙德；(英、法)阿诺",
+          "Ashbourne:(Ashbourne)人名；(英)阿什伯恩",
+          "Abrahams:(Abrahams)人名；(英、法)亚伯拉罕斯；(西)阿夫拉姆斯",
+          "Ashurst:阿什赫斯特（地名）",
+          "Anstey:(Anstey)人名；(英)安斯蒂，安丝蒂(女名)",
+          "Avebury:(Avebury)人名；(英)埃夫伯里",
+          "Auberon:(Auberon)人名；(英)奥伯龙；(法)奥伯龙(男子教名 Auberi 的昵"
+        ],
+        "firstIsInflectionOnly": [
+          "amenities:令人愉快之事物（amenity的复数）",
+          "assembled:集合；装配（assemble的过去分词）",
+          "acclaimed:欢呼（acclaim的过去式及过去分词）",
+          "attacking:进攻；攻击（attack的现在分词）；攻球",
+          "astounded:使惊愕（astound的过去式和过去分词）",
+          "accredited:认可（accredit的过去分词形式）",
+          "averaged:平均（average的过去式）",
+          "admired:羡慕，赞美；钦佩（admire的过去分词）",
+          "audited:审计，查账( audit的过去式和过去分词 )",
+          "amplified:放大；详述（amplify的过去分词）",
+          "ARCHERS:弓箭手（archer的复数形式）",
+          "awarding:授予，奖给，判给（award的现在分词形式）",
+          "analyzed:检讨；分析（analyze的过去式和过去分词）",
+          "ameliorating:<正，夸>（使）改善，改进( ameliorate的现在分词 )",
+          "administered:管理( administer的过去式和过去分词 )；治理（国家）；给予；执行",
+          "antisera:[免疫] 抗血清（antiserum的复数）",
+          "appraised:评估（appraise的过去式形式）；估价",
+          "arcana:奥秘；神秘；深奥的知识（arcanum的复数）",
+          "applauded:鼓掌( applaud的过去式和过去分词 )；称赞，赞许",
+          "archived:存档( archive的过去式和过去分词 )",
+          "averted:避免（avert的过去分词）；转开",
+          "authenticated:已认证；已验证（authenticate的过去分词）",
+          "appreciated:感激( appreciate的过去式和过去分词 )；欣赏；（充分）意识到；对…作（正确）评",
+          "awakened:（使）醒( awaken的过去式和过去分词 )；（使）觉醒；弄醒；（使）意识到",
+          "answered:回答；回复（answer的过去式）",
+          "analysed:分析（analyse的过去分词）",
+          "attuned:使协调( attune的过去式和过去分词 )；<音>调音",
+          "aerosolized:雾化（aerosolize的过去分词）；使…成烟雾状散开",
+          "appliqued:在...上缝上饰物，贴花（applique的过去式和过去分词）",
+          "avoided:避免；回避；避免了；使无效（avoid的过去式）",
+          "assaulted:强奸（assault的过去分词）；攻击；袭击",
+          "attacked:攻击；侵害（attack的过去分词）",
+          "alphabetized:依字母顺序排列，以字母表示( alphabetize的过去式和过去分词 )",
+          "abandoning:放弃；屈服（abandon的现在分词）",
+          "actualized:实现，实施( actualize的过去式和过去分词 )",
+          "attended:参加；伴随；注意；照料（attend的过去分词）",
+          "attained:取得，得到，获得（attain的过去式）",
+          "awaited:等候( await的过去式和过去分词 )；等待；期待；将发生在",
+          "accidents:意外事故；事故（accident的复数）",
+          "accommodations:膳宿；住房，住宿；居住设施（accommodation的复数）",
+          "actions:动作；行动（action的复数）",
+          "adults:成年人（adult的复数形式）",
+          "advantages:优势；特点；有利；[经] 利益（advantage的复数）",
+          "advertisements:[经] 广告（advertisement的复数）；宣传",
+          "agencies:代理；代理处（agency的复数）",
+          "animals:动物，动物世界；牲畜（animal的复数形式）",
+          "areas:区域，领域；面积（area的复数形式）",
+          "articles:文章；冠词；物品；条款（article的复数）",
+          "assignments:分配；作业（assignment的复数形式）",
+          "attacks:攻击，评击（attack的复数形式）",
+          "attempts:企图，试图；尝试（attempt的复数）",
+          "being:存在，性质，生命，人，生物, be的现在分词",
+          "barracks:兵营，营房；简陋的房子；警察所（barrack的复数）",
+          "boots:（英）擦靴的仆役；靴子（boot的复数）",
+          "bitten:bite的过去分词",
+          "banks:银行；斜床；岸，堤（bank的复数形式）",
+          "bullying:恐吓，威逼( bully的现在分词 )；豪；跋扈",
+          "burnt:burn的过去式和过去分词",
+          "birds:鸟类；禽（bird的复数）",
+          "bleachers:漂白剂（bleacher的复数形式）；（美）露天看台",
+          "beleaguered:围攻（beleaguer的过去式和过去分词）",
+          "borders:边界；边缘地区（border的复数）",
+          "burned:burn的过去式和过去分词",
+          "bridges:桥梁；纽带（bridge的复数）",
+          "betrayed:对…不忠( betray的过去式和过去分词 )；背叛；出卖；泄露",
+          "barones:(barone 的复数) 巴罗内",
+          "begging:乞讨，乞求；行乞（beg的现在分词形式）",
+          "blended:blend的过去式和过去分词",
+          "botched:修补( botch的过去式和过去分词 )；搞坏，搞砸，笨拙地做",
+          "bloodied:血污的( bloody的过去式和过去分词 )；流血的；屠杀的；残忍的",
+          "buttered:抹黄油于…上( butter的过去式和过去分词 )",
+          "bickering:争吵( bicker的现在分词 )；口角；（水等）作潺潺声；闪烁",
+          "balloting:投票（ballot的现在分词）",
+          "besieged:包围，围困，围攻( besiege的过去式和过去分词 )",
+          "budgeted:& vi. 把…编入预算（budget的过去式与过去分词形式）",
+          "billowing:在波涛中翻滚( billow的现在分词 )；扬起，鼓起；潋滟",
+          "braking:制动系统；刹车；制动（brake的现在分词）",
+          "blanched:使变白( blanch的过去式 )；使（植物）不见阳光而变白；<冶>酸洗（金属）使有光泽；",
+          "bungled:搞糟，完不成( bungle的过去式和过去分词 )；笨手笨脚地做；失败；完不成",
+          "breastfeeding:用母乳喂养，哺乳( breastfeed的现在分词 )",
+          "Butlins:(Butlin 的复数) n. (Butlin)人名；(英)巴特林",
+          "billeting:给（部队）安排住处( billet的现在分词 )",
+          "broadened:使…变宽，扩展( broaden的过去式和过去分词 )；增长（经验、知识等）",
+          "blunted:把…弄钝，减弱( blunt的过去式和过去分词 )",
+          "blossoming:（植物）开花( blossom的现在分词 )；发展；长成；变得更加健康（或自信、成功）",
+          "blindfolded:（尤指用布）挡住（某人）的视线( blindfold的过去式 )；蒙住（某人）的眼睛；使不",
+          "banished:驱逐，流放（banish的过去分词形式）",
+          "bewitched:对（某人）施魔法( bewitch的过去式和过去分词 )；令（某人）心醉，入迷；魂迷魄荡",
+          "blinded:blind（使变瞎；使失明）的过去式及过去分词",
+          "beheld:behold的过去式和过去分词",
+          "blaring:（喇叭或其他高音器具）刺耳地大声鸣响( blare的现在分词 )；嘟嘟地发出；高声发出；（",
+          "butchered:屠宰（butcher的过去式与过去分词形式）",
+          "beeping:嘟嘟响( beep的现在分词 )",
+          "bleating:（羊，小牛）叫( bleat的现在分词 )；哭诉；发出羊叫似的声音；轻声诉说",
+          "bespoke:bespeak的过去式和过去分词",
+          "bringing:带来( bring的现在分词 )；促使；提供；使朝（某方向或按某方式）移动",
+          "bellowing:发出吼叫声，咆哮（尤指因痛苦）( bellow的现在分词 )；（愤怒地）说出（某事），大叫",
+          "brighter:聪明的( bright的比较级 )；光亮的；辉煌的；前途光明的",
+          "burrowing:挖掘（洞穴），挖洞( burrow的现在分词 )；翻寻",
+          "briefer:短暂的( brief的比较级 )；（衣着）短的；简洁的；简明的"
+        ],
+        "noPosAtAll": [
+          "ah",
+          "AM",
+          "agenda",
+          "AI",
+          "aha",
+          "ALICE",
+          "Alex",
+          "AC",
+          "ALI",
+          "AL",
+          "ADAMS",
+          "Armstrong",
+          "answering",
+          "alas",
+          "Alton",
+          "appointed",
+          "AA",
+          "advancing",
+          "algae",
+          "ABS",
+          "ASCII",
+          "analog",
+          "Angola",
+          "amen",
+          "ATM",
+          "Antrim",
+          "auditing",
+          "Althusser",
+          "antisocial",
+          "airwaves",
+          "attractiveness",
+          "attendee",
+          "Alistair",
+          "Augustine",
+          "ANOVA",
+          "ABC",
+          "Attlee",
+          "Archie",
+          "Aylesbury",
+          "APR",
+          "AP",
+          "aquifer",
+          "Arafat",
+          "AV",
+          "AIX",
+          "ari",
+          "Audubon",
+          "Aquino",
+          "autistic",
+          "antennae",
+          "ADA",
+          "Andrei",
+          "AMIS",
+          "automate",
+          "airbus",
+          "analyser",
+          "Agnew",
+          "amelia",
+          "alienating",
+          "Aldridge",
+          "AMES",
+          "ATP",
+          "agrippa",
+          "Assad",
+          "allele",
+          "aargh",
+          "AR",
+          "ALIX",
+          "acet",
+          "abbreviated",
+          "autopilot",
+          "ACH",
+          "airbag",
+          "amphitheatre",
+          "AU",
+          "afflicted",
+          "autographed",
+          "algal",
+          "angioplasty",
+          "AUX",
+          "analytically",
+          "Amalgamated",
+          "anthropogenic",
+          "artisanal",
+          "ADMIN",
+          "airtime",
+          "announced",
+          "Angolan",
+          "Amiens",
+          "Auden",
+          "adoptee",
+          "arching",
+          "ahem",
+          "Appleton",
+          "AKA",
+          "Alamein",
+          "Ashworth",
+          "alvin",
+          "arranger",
+          "adopter"
+        ],
+        "duplicateMeaning": [
+          "all",
+          "animal",
+          "attempt",
+          "airplane",
+          "ambulance",
+          "automobile",
+          "antibody",
+          "auction",
+          "anchor",
+          "aeroplane",
+          "ale",
+          "anthropology",
+          "algorithm",
+          "arthritis",
+          "almond",
+          "apron",
+          "antigen",
+          "ancestral",
+          "asbestos",
+          "adrenaline",
+          "adultery",
+          "adrenalin",
+          "artichoke",
+          "acquired",
+          "acrylic",
+          "anorexia",
+          "acne",
+          "amends",
+          "acquiescence",
+          "anarchist",
+          "azalea",
+          "antenatal",
+          "adenoma",
+          "apnea",
+          "aneurysm",
+          "antimatter",
+          "aerodynamics",
+          "anus",
+          "antiviral",
+          "ammonium",
+          "adulterous",
+          "asymptomatic",
+          "arthropod",
+          "appendicitis",
+          "aorta",
+          "alkaloid",
+          "alluvial",
+          "adulterer",
+          "alternator",
+          "aortic",
+          "anatomist",
+          "amniotic",
+          "accelerometer",
+          "audiogram",
+          "acetylcholine",
+          "abrogation",
+          "actin",
+          "angstrom",
+          "anisotropy",
+          "alphanumeric",
+          "adsorption",
+          "asphyxiation",
+          "adenocarcinoma",
+          "anion",
+          "antitrust",
+          "abacus",
+          "angiosperm",
+          "atrophic",
+          "antrum",
+          "anthropomorphism",
+          "amylase",
+          "actinomycin",
+          "anesthesiology",
+          "anarchism",
+          "articular",
+          "acidosis",
+          "astrobiology",
+          "arteriosclerosis",
+          "anesthetist",
+          "allergenic",
+          "antitoxin",
+          "anthracite",
+          "adulteress",
+          "acetone",
+          "adsorb",
+          "antiparticle",
+          "arsenide",
+          "allopathic",
+          "aniseed",
+          "airdrop",
+          "ampere",
+          "autocorrelation",
+          "amenorrhea",
+          "autodidact",
+          "androstenedione",
+          "ampule",
+          "anhydrous",
+          "apnoea",
+          "AFC",
+          "avascular"
+        ],
+        "unexpectedMarkupOrEscape": [
+          "automaker:<美>汽车制造商",
+          "apocalyptic:天启的, <<启示录>>的",
+          "Amos:阿摩司(<<圣经>>人物)",
+          "acclimatise:<主英>=acclimatize",
+          "auteur:<法>(具有自己独特风格的)电影导演",
+          "autoworker:<美>汽车工人",
+          "ameliorating:<正，夸>（使）改善，改进( ameliorate的现在分词 )",
+          "aristo:<英口>(一个)贵族",
+          "aikido:<日>合气道(日本的一种徒手自卫术，利用对方的力气取胜)",
+          "aeroflot:<俄> n.苏联民用航空总局",
+          "aliyah:<希伯来>(犹太教礼拜时的)登台读经文",
+          "attuned:使协调( attune的过去式和过去分词 )；<音>调音",
+          "autoroute:<法>(法国和法语地区的)高速公路",
+          "affaire:<法>恋爱事件；风流韵事；私通； 闹得满城风雨的案件；社会轶闻",
+          "alors:<法>int.那末",
+          "adat:<印尼>传统法律",
+          "argy:<英><贬>阿根廷佬",
+          "autocue:<英>自动提词机(为电视讲话人或演出者逐行映出语句，相当美国英语的Tele Prompter)",
+          "A-road:<英>A级公路，主车道",
+          "Beatle:<美俚>小妞，(有男子气概的)独立摩登新女性",
+          "bullpen:<美>牛栏，<口>大房间(尤指候审犯人用的)，[棒球]候补队员区",
+          "Bundestag:<德>(西德)国联邦议院",
+          "Bevin:boy <英>达到服兵役年龄但被选去当矿工的青年",
+          "beltway:<美>(环绕城市或某一地区的)环路，环形公路",
+          "blanched:使变白( blanch的过去式 )；使（植物）不见阳光而变白；<冶>酸洗（金属）使有光泽；<烹>用沸水烫（杏仁等）以便去",
+          "Babel:巴别(基督教<<圣经>>中的城市名)",
+          "busker:<英> (尤指伦敦街头)卖艺人(歌手或奏乐者)",
+          "brioche:<法>奶油糕点，奶油蛋卷",
+          "behaviourism:<英>行动主义",
+          "breadbasket:<俚>胃，腹",
+          "buckshot:<美>(猎兽用)大型铅弹",
+          "Blanco:<英> ([复]-cos) n.布兰可擦白剂 | 用布兰可擦白剂擦",
+          "bracero:<美>(合法入境干农活的) 墨西哥短期合同工",
+          "burb:<美俚>=suburb",
+          "Brugge:<佛兰芒语>=Bruges",
+          "bouillabaisse:<法>(由数种鱼肉合煮而成的)浓味鱼肉汤",
+          "backstretch:<美>(跑道的)非终点直道",
+          "Bruin:布伦熊(民间故事<<列那狐传奇>>中的熊)",
+          "bubblegum:<美俚>泡泡糖摇滚舞曲",
+          "barkeep:<美>酒吧间老板，酒吧间招待",
+          "bicoastal:<美俚>(活跃在)大西洋和太平洋东西海岸的",
+          "bijou:<法>珠宝，宝石，小巧美观的东西 | 小巧美观的",
+          "boudin:<法> n.血肠，香肠状碎肉",
+          "Beano:雇主一年一次款待雇工的宴席，<俚>快乐的宴会",
+          "Blighty:<英俚>英国本土，老家",
+          "blaxploitation:<美>对黑人兴趣的利用",
+          "busk:<苏> 准备好",
+          "blahs:<美俚>空谈，废话( blah的第三人称单数 )",
+          "bildungsroman:<德> n.教育小说(源于德国文学中一种传统的小说类型，以描述主人公成长过程为主题)",
+          "Broadmoor:<英>(收治囚犯的)布罗德莫精神病院",
+          "brummie:<英口>Ⅰ n.伯明翰人",
+          "backhander:逆打，追加的一杯酒，<英>回扣",
+          "bumph:(同bumf) <英俚>公文，手纸",
+          "bunkmate:<美>同寝室伙伴",
+          "braying:发出驴叫似的声音( bray的现在分词 )；发嘟嘟声；粗声粗气地讲话（或大笑）；<英方>猛击",
+          "brainwashed:<贬>对…进行洗脑，把某种思想强加于，通过宣传灌输说服( brainwash的过去式和过去分词 )",
+          "Bodley:<口>=Bodleian",
+          "badgering:獾；獾皮；（大写）獾州人（美国威斯康星州人的别称）；<动><澳>毛鼻袋熊 | 纠缠不休；吵着要；烦扰 | (Badger",
+          "Bridie:布赖迪(Bridget 的昵称，亦作Bridey)(f.) | <英方>肉馅饼",
+          "bibelot:<法>小摆设，小装饰品，微型书",
+          "begat:<废> beget的过去式",
+          "Bretagne:<法>=Brittany",
+          "barrio:<西> 地方行政区域",
+          "beaucoup:<法> adj.非常多的",
+          "bint:<英><俚><贬>女孩，女人",
+          "Brasil:<葡><西>=Brazil",
+          "Bourgogne:<法>=Burgundy",
+          "characterisation:<英>=characterization",
+          "cluttered:杂物，零乱的东西<X>零乱<DDX>vt.( clutter的过去式和过去分词 )；乱糟糟地堆满，把…弄得很乱；（以…）",
+          "centralisation:<主英>=centralization",
+          "Chrissie:<主澳俚>=Christmas | <俚>菊花",
+          "chainsaw:用链锯割，<喻>肢解",
+          "cookware:<美>[总称]烹饪用具，炊具",
+          "crappy:<俚>蹩脚的，没价值的，讨厌的",
+          "conceptualise:<主英> =conceptualize",
+          "computerisation:<主英> = computerization",
+          "capitalisation:<主英>=capitalization",
+          "croc:<口>=crocodile",
+          "customise:<主英>=customize",
+          "coffeemaker:<美>煮咖啡器，咖啡壶",
+          "childminder:<英>（代人）照看孩子者，托儿所中心工作者",
+          "Carnaby:Street<英>卡纳比街(伦敦的一条街道，以时装出名)，(年轻人的)时装",
+          "chlorofluorocarbon:<化>含氯氟烃（即破坏臭氧层的CFC）",
+          "colourway:<英>色彩设计",
+          "cheapskate:<美俚>守财奴，吝啬鬼",
+          "crapshoot:<美口>有风险的事业",
+          "chanson:n<法>歌曲，歌谣，小调",
+          "Crim:& n.<澳俚>=criminal",
+          "cripes:<粗>[表示惊讶、烦恼、厌恶等]天哪，啊呀[\"Christ!\" 的委婉语]",
+          "circumcised:<医>割除…包皮（由于宗教或健康理由）( circumcise的过去式和过去分词 )",
+          "cognisance:<主英>=cognizance",
+          "crackerjack:<俚>能力极强之人，极佳之物",
+          "cowpoke:<美口>牧牛工，牛仔",
+          "commingling:<文>混合，掺和，合并( commingle的现在分词 )",
+          "crawdad:(=crawfish)喇蛄(一种淡水小龙虾)，<美>退缩者",
+          "canonise:<主英>= canonize",
+          "cannibalise:<主英>=cannibalize",
+          "cojones:<西>睾丸； 通气，胆量",
+          "commingled:<文>混合，掺和，合并( commingle的过去式和过去分词 )",
+          "crawlspace:慢行通过的空间，<美>（屋顶、地板下面）供电线或水管等通过的槽隙"
+        ],
+        "obsoleteOrWebTag": [
+          "attent:[古]注意的，留意的",
+          "break:休息，中断，破裂处，绝交，破晓，突变 | 打破，弄破，弄坏，破坏，违反，打断，削弱，放弃 | 破碎，决裂，破晓，突变，变",
+          "call:呼叫，访问，打电话，号召，召集，要求 | 呼叫，召集，打电话 | 叫喊，访问，叫牌 | [计] 调用；呼叫; DOS内部",
+          "choice:选择，精选品，选择权 | 精选的，挑三拣四的，上等的 | [计] DOS内部命令:在批处理文件中 | 该命令用于提示用户",
+          "copy:副本，摹仿，一册 | 复印，抄袭，复制 | [计] 副本；复制; DOS内部命令:复制文件 | 将几个文件合并成一个文件",
+          "comp:[计] 电脑及相关知识; DOS内部命令:比较两个文件的内容",
+          "CD:镭射碟，镭射唱片 | [计] 光盘，压缩盘，载波检测, DOS内部命令:显示或改变当前目录",
+          "device:装置，设计，策略，发明物，设备 | [计] 设备; DOS内部命令:该命令要求DOS安装一个设备驱动程序",
+          "dos:磁盘操作系统 | [计] 磁盘操作系统; DOS内部命令:该命令用于将DOS核心部分装入高内存区 | 且允许其设备驱动程",
+          "DEL:[计] 数据输入语言，作废; DOS内部命令:从磁盘上删除一个或多个文件",
+          "DIR:[计] 目录，指南 | DOS内部命令:列出所有文件的目录或仅列出命令中限定的文件的目录",
+          "dost:[古]do的第二人称单数.现在式",
+          "exit:出口，退场，离去，去世 | 退出，脱离，去世 | [计] 退出; DOS内部命令:本命令用于退出当前的命令处理器(COM",
+          "erase:抹去，擦掉 | [计] 清洗；擦除；抹除; DOS内部命令:从磁盘上删除一个或多个文件",
+          "include:包括，把...算入，包住 | [计] DOS内部命令:在CONFIG.SYS文件的一个配置块中包含另一配置块的内容",
+          "install:安装，安置，使就职 | [计] 安装，安装程序; DOS内部命令:安装常驻程序",
+          "LH:[计] DOS内部命令:将常驻程序装入上层内存区 | [化] 促黄体素",
+          "MD:医学博士，总经理，常务董事 | [计] 宏数据，磁盘，维护设备，信息数据，彼此相关性 | DOS内部命令:该命令用于在软",
+          "path:路径，小路，道路，途径，路线，轨道 | [计] 路径; DOS内部命令:设定DOS读取程序的路径",
+          "pause:暂停，中止，停顿，间歇，踌躇，休止符 | 暂停，中止，停顿，踌躇 | [计] DOS内部命令:暂时停止批处理文件的执行",
+          "prompt:激励，提示，提醒物，提词，付款期限 | 迅速的，敏捷的，立刻的，提词员的 | 激励，鼓动，提示 | 准时地 | [计] ",
+          "pussy:〈非正式〉猫咪；〈侮辱〉女阴；〈侮辱〉娘娘腔 | 多脓的 | [网络] 小猫；阴户；小猫咪",
+          "quo:[古]说",
+          "rename:重新命名，再命名，给...改名 | [计] 重命名; DOS内部命令:更改文件名",
+          "REM:眼的迅速跳动 | [计] 识别存储器; DOS内部命令:可在批处理或CONFIG.SYS文件中加上注释行",
+          "RD:[计] 报表描述; DOS内部命令:该命令用于删除磁盘中的空白子目录 | [医] 卢[瑟福](放射物质的蜕变单位)",
+          "set:放置；设定；安排；落下 | 一套，一组；集合；布景 | 固定的，规定的 | [计] 设置; DOS内部命令:改变或显示分",
+          "shift:变化，移动，轮班，手段，应急办法，移位 | 替换，转移，改变，推卸，变速 | 转换，移动，转变，推托，变速 | [计] ",
+          "shell:贝壳，壳，外形，炮弹 | 去壳，脱落，炮轰 | 剥落，脱壳 | [计] 外壳; DOS内部命令:指定命令行处理程序",
+          "submenu:[计] 子菜单，子选单; DOS内部命令:在启动菜单中建立子菜单",
+          "time:时间，时侯，时机，时期，期限，次数，节拍，暂停，规定时间 | 测定...的时间，记录...的时间，计时，定时 | 时间的",
+          "type:类型，样式，典型，榜样，标志，符号，型，式 | 打字 | 作为代表，测定类型，用打字机打 | [计] 类型；键入; DO",
+          "verify:证明，查证，证实，检验，校验 | [计] 校验，检验; DOS内部命令:设定写入磁盘时是否验证写入的正确性",
+          "VER:[计] DOS内部命令:在屏幕上显示正在使用的DOS的版本号"
+        ],
+        "caseFoldedHit": []
+      }
+    }
+  },
+  "cet6ExampleSuspects": [
+    {
+      "word": "identify",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Each choice in the bank is identified by a letter"
+    },
+    {
+      "word": "community",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Which is why calls for a plant-based diet modeled on India risk offering another whip with which to beat already vulnerable communities in developing countries"
+    },
+    {
+      "word": "celebrity",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "The technology's ability to effectively keep celebrities B) Late in 2019, it was announced that US actor James Dean, who died in 1955, will star in a Vietnam War film scheduled for release later this year"
+    },
+    {
+      "word": "opportunity",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Critics say that the southwestem reserve offers the greatest protection to the offshore areas where commercial opportunities are fewest and where there is little threat to the environment, a contention also levelled at the Coral Sea plan"
+    },
+    {
+      "word": "cal",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "The American Medical Association this month approved new ethical guidelines for telemedicine, calling for participating doctors to recognize the limitations of such services and ensure that they have sufficient information to make clinical…"
+    },
+    {
+      "word": "strategy",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Yet vocal critics of the food processing industry and food fortification strategies have been left out of the debate; But the most conspicuous omission may well be the absence of India's farmers"
+    },
+    {
+      "word": "economy",
+      "garbled": true,
+      "missingWholeWord": true,
+      "example": "ff� ) will take- lives, 29 economies and destroy routines, but it will pass"
+    },
+    {
+      "word": "dean",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "In the film, which will be called Finding Jack , Dean will be recreated on screen with CGI based on old footage (�Jtfl�) and photographs, with another actor voicing him"
+    },
+    {
+      "word": "solution",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "The project, in collaboration with a number of specialized IT and agricultural partners, had one goal in mind-to take a variety of academic and physical data sources from an agricultural environment and tum these into automatic predictive s…"
+    },
+    {
+      "word": "program",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "J) The American Telemedicine Association and other organizations have started accreditation (�ft:) programs to identify top-quality telemedicine sites"
+    },
+    {
+      "word": "survey",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "A recent survey of 500 tech-savvy ( tk:iiAi� aJ"
+    },
+    {
+      "word": "ourself",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "As technology progresses, we all have a duty to make sure that we shape a future that we would want to find ourselves in"
+    },
+    {
+      "word": "essential",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "61�$,t , zs�ntfr�Jr:n :;lj\"iit) Directions : For this part , you are allowed 30 minutes to write an essay on the saying \" Beauty of the soul is the essential beauty"
+    },
+    {
+      "word": "compel",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Vegetarians would prefer not to be compelled to eat meat"
+    },
+    {
+      "word": "foster",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "� � {t-iJ1J �), while the rest can be fostered along with the project, putting them to immediate use and thus providing a rich learni�g context; I) In addition to technical capabilities, the very nature of projects develops social and entre…"
+    },
+    {
+      "word": "revenue",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "It offers the possibility of a double benefit-�- harmful activities, while also providing the government with revenue"
+    },
+    {
+      "word": "vary",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "And there's the question of what services physicians should be paid for: Insurance coverage varies from health plan to health plan, and a big federal plan covers only a narrow range of services"
+    },
+    {
+      "word": "facilitate",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "Virtually every activity that entails or facilitates in-person human interaction seems to be in the midst of a total meltdown as the coronavirus (;ff,��-4-) outbreak erases Americans' desire to travel"
+    },
+    {
+      "word": "hidden",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "Yet the reverse compulsion (�it) is hidden in the proposals for a new plant-based \"planetary diet"
+    },
+    {
+      "word": "recommendation",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "The American Medical Association this month approved new ethical guidelines for telemedicine, calling for participating doctors to recognize the limitations of such services and ensure that they have sufficient information to make clinical…"
+    },
+    {
+      "word": "poverty",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "You should start your essay with a bri�f description of the chart and comment on China's achievements in poverty alleviation"
+    },
+    {
+      "word": "nutritional",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "A diet directed at the affluent West fails to recognize that in low-income countries undernourished children are known to benefit from the consumption of milk and other animal source foods, improving cognitive functions, while reducing the…"
+    },
+    {
+      "word": "maintenance",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Such levies are no universal remedy as the amounts raised would be tiny compared with what has been taken away by central government since no reason why visitors to the UK, or domestic tourists on holiday in hotspots such as Cornwall, shoul…"
+    },
+    {
+      "word": "calory",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "But Americans consume more calories per capita than almost any other country in the- world"
+    },
+    {
+      "word": "legacy",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "\" F) A hidden hazard of digitally recreating a deceased ( B � Et9) celebrity is the risk of damaging their legacy"
+    },
+    {
+      "word": "alleviation",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "You should start your essay with a bri�f description of the chart and comment on China's achievements in poverty alleviation"
+    },
+    {
+      "word": "mis",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "I missed having unique 28 into tiny details that make a life"
+    },
+    {
+      "word": "congress",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "L) Bills to expand Medicare coverage of telemedicine have bipartisan ( i1fJ ,Jt � ) support in Congress"
+    },
+    {
+      "word": "additional",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Both international and domestic visitors in the UK should pay tourist tax so as to ____ A) elevate its tourism to international standards B) improve the welfare of its maintenance workers C) promote its cultural exchange with other nations…"
+    },
+    {
+      "word": "observation",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "For instance, physics allows you to observe and rationalise the world, but also to integrate observations into models and, sometimes, models into theories or law� that can be used to make predictions"
+    },
+    {
+      "word": "restore",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Economic theory says that unlike income or sales taxes, carbon taxes can actually increase economic efficiency; because companies that 29 carbon dioxide into the sky don't pay the costs of the climate change they cause, carbon taxes would r…"
+    },
+    {
+      "word": "strain",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Such levies are no universal remedy as the amounts raised would be tiny compared with what has been taken away by central government since no reason why visitors to the UK, or domestic tourists on holiday in hotspots such as Cornwall, shoul…"
+    },
+    {
+      "word": "plagiarism",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "If you want to write like a professional without plagiarism (tf; �) , there are a few lessons to learn and the first one is: \"Copy from one, it's plagiarism; copy from two, your own style"
+    },
+    {
+      "word": "fil",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "fiffi�ic} ( Journey to the West) fil i\"f¾ 9\" 00 )(� Im 7Ctf�;J\\iJt i=f::r JIJ'l"
+    },
+    {
+      "word": "facility",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "One only has to look at the remarkable arts facilities at Britain's top private schools to comprehend this"
+    },
+    {
+      "word": "justify",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "Higher prices, called price premiums, can be justified as a way to compensate farmers for providing ecosystem services and avoiding environmental damage or external costs"
+    },
+    {
+      "word": "physic",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "For instance, physics allows you to observe and rationalise the world, but also to integrate observations into models and, sometimes, models into theories or law� that can be used to make predictions"
+    },
+    {
+      "word": "obligation",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "i½i �) in their resentments and excused from any obligation to change"
+    },
+    {
+      "word": "wil",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "While employers and health plans have been eager to cover virtual urgent care visits, insurers have been far less willing to pay for telemedicine when doctors use phone, email or you physically see the patient,\" says Peter Rasmussen, medica…"
+    },
+    {
+      "word": "alert",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "Paris prosecutor Remy Heitz �aid that an initial fire alert was sounded at 6:20 pm on Monday evening but no fire was found"
+    },
+    {
+      "word": "unity",
+      "garbled": true,
+      "missingWholeWord": true,
+      "example": "Because universities and curricula are �esigned along the three unities of French classical tragedy: time, action, and place"
+    },
+    {
+      "word": "mortality",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "A diet directed at the affluent West fails to recognize that in low-income countries undernourished children are known to benefit from the consumption of milk and other animal source foods, improving cognitive functions, while reducing the…"
+    },
+    {
+      "word": "prediction",
+      "garbled": true,
+      "missingWholeWord": false,
+      "example": "For instance, physics allows you to observe and rationalise the world, but also to integrate observations into models and, sometimes, models into theories or law� that can be used to make predictions"
+    },
+    {
+      "word": "qualify",
+      "garbled": false,
+      "missingWholeWord": true,
+      "example": "It is equally imperative to emphasize that being an expert on a topic does not automatically make a scholar qualified to communicate it to a nonscientific audience"
+    }
+  ],
+  "spotlight": {
+    "can": {
+      "resolvedKey": "can",
+      "ipa": "kæn",
+      "senses": [
+        [
+          "aux.",
+          "能，会；可以"
+        ],
+        [
+          "n.",
+          "罐头；金属罐"
+        ],
+        [
+          "vt.",
+          "把……装罐"
+        ],
+        "[计] 作废字符"
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "toefl"
+      ]
+    },
+    "will": {
+      "resolvedKey": "will",
+      "ipa": "wil",
+      "senses": [
+        [
+          "aux.",
+          "将会；愿意"
+        ],
+        [
+          "n.",
+          "意志，决心；遗嘱"
+        ],
+        [
+          "v.",
+          "立遗嘱赠予；决意"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "mean": {
+      "resolvedKey": "mean",
+      "ipa": "miːn",
+      "senses": [
+        [
+          "v.",
+          "意思是；意味着；打算"
+        ],
+        [
+          "adj.",
+          "吝啬的，刻薄的；平均的"
+        ],
+        [
+          "n.",
+          "平均数"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "approach": {
+      "resolvedKey": "approach",
+      "ipa": "əˈprəutʃ",
+      "senses": [
+        [
+          "n.",
+          "方法，途径；接近"
+        ],
+        [
+          "v.",
+          "靠近；着手处理；与……接洽"
+        ]
+      ],
+      "tags": [
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "address": {
+      "resolvedKey": "address",
+      "ipa": "əˈdres",
+      "senses": [
+        [
+          "n.",
+          "地址；演说"
+        ],
+        [
+          "v.",
+          "处理，应对；向……讲话；写地址"
+        ],
+        "[计] 地址，寻址"
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "issue": {
+      "resolvedKey": "issue",
+      "ipa": "ˈisju",
+      "senses": [
+        [
+          "n.",
+          "问题，议题；一期刊物"
+        ],
+        [
+          "v.",
+          "发布，颁发；发行"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "record": {
+      "resolvedKey": "record",
+      "ipa": "riˈkɒːd",
+      "senses": [
+        [
+          "n.",
+          "记录，履历，档案，审判记录，最高纪录，唱片"
+        ],
+        [
+          "vt.",
+          "记录，记载，标明，将...录音"
+        ],
+        [
+          "vi.",
+          "记录，录音，可被录音"
+        ],
+        [
+          "adj.",
+          "创纪录的"
+        ],
+        "[计] 录制，记录"
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "ielts"
+      ]
+    },
+    "present": {
+      "resolvedKey": "present",
+      "ipa": "ˈpreznt",
+      "senses": [
+        [
+          "adj.",
+          "目前的；在场的"
+        ],
+        [
+          "n.",
+          "礼物；现在"
+        ],
+        [
+          "v.",
+          "展示，提出；颁发，赠送"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "ielts"
+      ]
+    },
+    "download": {
+      "resolvedKey": "download",
+      "ipa": "ˌdaʊnˈləʊd",
+      "senses": [
+        [
+          "v.",
+          "下载"
+        ],
+        [
+          "n.",
+          "下载；下载的文件"
+        ]
+      ],
+      "tags": [
+        "gk"
+      ]
+    },
+    "laptop": {
+      "resolvedKey": "laptop",
+      "ipa": "ˈlæptɒp",
+      "senses": [
+        [
+          "n.",
+          "笔记本电脑"
+        ],
+        [
+          "adj.",
+          "便携式的"
+        ]
+      ],
+      "tags": [
+        "ky"
+      ]
+    },
+    "funding": {
+      "resolvedKey": "funding",
+      "ipa": "ˈfʌndiŋ",
+      "senses": [
+        [
+          "n.",
+          "资金，经费；资助，拨款"
+        ],
+        "[经] 债务转期"
+      ],
+      "tags": [
+        "cet6",
+        "toefl"
+      ]
+    },
+    "affordable": {
+      "resolvedKey": "affordable",
+      "ipa": "əˈfɔːdəbəl",
+      "senses": [
+        [
+          "adj.",
+          "负担得起的，价格合理的"
+        ]
+      ],
+      "tags": [
+        "toefl",
+        "gre"
+      ]
+    },
+    "book": {
+      "resolvedKey": "book",
+      "ipa": "buk",
+      "senses": [
+        [
+          "n.",
+          "书，书籍；账簿"
+        ],
+        [
+          "v.",
+          "预订，预约；登记"
+        ],
+        "[计] 工作簿"
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "ielts"
+      ]
+    },
+    "charge": {
+      "resolvedKey": "charge",
+      "ipa": "tʃɑːdʒ",
+      "senses": [
+        [
+          "v.",
+          "收费；指控；充电；冲锋"
+        ],
+        [
+          "n.",
+          "费用；指控；掌管；电荷"
+        ]
+      ],
+      "tags": [
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "bear": {
+      "resolvedKey": "bear",
+      "ipa": "bɛə",
+      "senses": [
+        [
+          "v.",
+          "忍受；承担；承受；生育"
+        ],
+        [
+          "n.",
+          "熊"
+        ]
+      ],
+      "tags": [
+        "gk",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "fine": {
+      "resolvedKey": "fine",
+      "ipa": "fain",
+      "senses": [
+        [
+          "adj.",
+          "不错的；健康的；精细的；晴朗的"
+        ],
+        [
+          "n.",
+          "罚款"
+        ],
+        [
+          "v.",
+          "处以罚款"
+        ],
+        [
+          "adv.",
+          "很好地"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "set": {
+      "resolvedKey": "set",
+      "ipa": "set",
+      "senses": [
+        [
+          "v.",
+          "放置；设定；安排；落下"
+        ],
+        [
+          "n.",
+          "一套，一组；集合；布景"
+        ],
+        [
+          "adj.",
+          "固定的，规定的"
+        ],
+        "[计] 设置; DOS内部命令:改变或显示分配给环境变量的值"
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "ielts"
+      ]
+    },
+    "run": {
+      "resolvedKey": "run",
+      "ipa": "rʌn",
+      "senses": [
+        [
+          "v.",
+          "跑；运转；经营，管理；流动"
+        ],
+        [
+          "n.",
+          "跑步；一段时间；连续的一系列"
+        ],
+        "[计] 运行"
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "like": {
+      "resolvedKey": "like",
+      "ipa": "laik",
+      "senses": [
+        [
+          "v.",
+          "喜欢；想要"
+        ],
+        [
+          "prep.",
+          "像，如同；例如"
+        ],
+        [
+          "adj.",
+          "相似的"
+        ],
+        [
+          "n.",
+          "喜好；同类事物"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "may": {
+      "resolvedKey": "may",
+      "ipa": "mei",
+      "senses": [
+        [
+          "aux.",
+          "可能；可以；愿"
+        ],
+        [
+          "n.",
+          "五月（May）"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "ielts"
+      ]
+    },
+    "must": {
+      "resolvedKey": "must",
+      "ipa": "mʌst",
+      "senses": [
+        [
+          "aux.",
+          "必须；一定是"
+        ],
+        [
+          "n.",
+          "必不可少的事物；葡萄汁原液"
+        ]
+      ],
+      "tags": [
+        "zk"
+      ]
+    },
+    "might": {
+      "resolvedKey": "might",
+      "ipa": "mait",
+      "senses": [
+        [
+          "aux.",
+          "可能，也许；可以（委婉建议）"
+        ],
+        [
+          "n.",
+          "力量，威力"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk",
+        "cet4",
+        "ky",
+        "ielts"
+      ]
+    },
+    "should": {
+      "resolvedKey": "should",
+      "ipa": "ʃud",
+      "senses": [
+        [
+          "aux.",
+          "应该；按理会，预计会"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "would": {
+      "resolvedKey": "would",
+      "ipa": "wud",
+      "senses": [
+        [
+          "aux.",
+          "会，愿意；过去常常；用于委婉请求"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "could": {
+      "resolvedKey": "could",
+      "ipa": "kud",
+      "senses": [
+        [
+          "aux.",
+          "能，会；可能；可以（委婉请求）"
+        ]
+      ],
+      "tags": [
+        "zk"
+      ]
+    },
+    "gender": {
+      "resolvedKey": "gender",
+      "ipa": "ˈdʒendə",
+      "senses": [
+        [
+          "n.",
+          "性"
+        ],
+        [
+          "vt.",
+          "产生"
+        ]
+      ],
+      "tags": [
+        "ky",
+        "ielts"
+      ]
+    },
+    "current": {
+      "resolvedKey": "current",
+      "ipa": "ˈkʌrənt",
+      "senses": [
+        [
+          "n.",
+          "涌流，趋势，流"
+        ],
+        [
+          "adj.",
+          "流通的，现在的，当前的，流行的"
+        ],
+        "[计] 当前的"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "device": {
+      "resolvedKey": "device",
+      "ipa": "diˈvais",
+      "senses": [
+        [
+          "n.",
+          "装置，设计，策略，发明物，设备"
+        ],
+        "[计] 设备; DOS内部命令:该命令要求DOS安装一个设备驱动程序"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl"
+      ]
+    },
+    "boost": {
+      "resolvedKey": "boost",
+      "ipa": "buːst",
+      "senses": [
+        [
+          "n.",
+          "推进，吹捧"
+        ],
+        [
+          "vt.",
+          "推进，提高，宣扬，促进"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "image": {
+      "resolvedKey": "image",
+      "ipa": "ˈimidʒ",
+      "senses": [
+        [
+          "n.",
+          "影像，肖像，想象，图像，形象，翻版"
+        ],
+        [
+          "vt.",
+          "作...的像，反映，想象，象征"
+        ],
+        [
+          "n.",
+          "图像"
+        ],
+        "[计] 图象"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "engage": {
+      "resolvedKey": "engage",
+      "ipa": "inˈɡeidʒ",
+      "senses": [
+        [
+          "vi.",
+          "答应，从事，交战"
+        ],
+        [
+          "vt.",
+          "使忙碌，雇佣，预定，使从事于，使参加"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "impact": {
+      "resolvedKey": "impact",
+      "ipa": "ˈimpækt",
+      "senses": [
+        [
+          "n.",
+          "冲击，冲突，影响，效果"
+        ],
+        [
+          "vt.",
+          "挤入，撞击，压紧，对...发生影响"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "recording": {
+      "resolvedKey": "recording",
+      "ipa": "riˈkɒːdiŋ",
+      "senses": [
+        [
+          "adj.",
+          "记录的，记录用的"
+        ],
+        [
+          "n.",
+          "录音"
+        ]
+      ],
+      "tags": [
+        "toefl",
+        "ielts"
+      ]
+    },
+    "global": {
+      "resolvedKey": "global",
+      "ipa": "ˈɡləubl",
+      "senses": [
+        [
+          "adj.",
+          "通用的，全球的，球形的，综合的，普遍的"
+        ],
+        "[计] 共用"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "negative": {
+      "resolvedKey": "negative",
+      "ipa": "ˈneɡətiv",
+      "senses": [
+        [
+          "n.",
+          "否定，否定语，负数，底片"
+        ],
+        [
+          "adj.",
+          "否定的，消极的，负的，阴性的"
+        ],
+        [
+          "n.",
+          "负数，负值"
+        ],
+        "[计] 负数，负值"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "emission": {
+      "resolvedKey": "emission",
+      "ipa": "iˈmiʃən",
+      "senses": [
+        [
+          "n.",
+          "发射，射出，发行"
+        ],
+        "[医] 发射，遗精"
+      ],
+      "tags": [
+        "cet6",
+        "toefl"
+      ]
+    },
+    "employee": {
+      "resolvedKey": "employee",
+      "ipa": "ˌemplɒiˈiː",
+      "senses": [
+        [
+          "n.",
+          "职员，员工，受雇人员"
+        ],
+        "[化] 职工；雇员"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "career": {
+      "resolvedKey": "career",
+      "ipa": "kəˈriə",
+      "senses": [
+        [
+          "n.",
+          "事业，生涯，成功"
+        ],
+        "[法] 职业，专业，履历"
+      ],
+      "tags": [
+        "cet4",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "identify": {
+      "resolvedKey": "identify",
+      "ipa": "aiˈdentifai",
+      "senses": [
+        [
+          "vt.",
+          "识别，认为...等同于，确定，使参与"
+        ],
+        [
+          "vi.",
+          "一致，认同"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "factor": {
+      "resolvedKey": "factor",
+      "ipa": "ˈfæktə",
+      "senses": [
+        [
+          "n.",
+          "因素，因数，系数，基因，代理人"
+        ],
+        "[计] 因式"
+      ],
+      "tags": [
+        "cet4",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "behavior": {
+      "resolvedKey": "behavior",
+      "ipa": "biˈheivjə",
+      "senses": [
+        [
+          "n.",
+          "行为，举止"
+        ],
+        "[医] 行为"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts"
+      ]
+    },
+    "environmental": {
+      "resolvedKey": "environmental",
+      "ipa": "in.vaiərənˈmentəl",
+      "senses": [
+        [
+          "adj.",
+          "周围的，环境的"
+        ],
+        "[经] 环境的，环保的"
+      ],
+      "tags": [
+        "cet6",
+        "ielts"
+      ]
+    },
+    "claim": {
+      "resolvedKey": "claim",
+      "ipa": "kleim",
+      "senses": [
+        [
+          "n.",
+          "要求，要求权，断言，权利"
+        ],
+        [
+          "vt.",
+          "要求，认领，主张"
+        ],
+        [
+          "vi.",
+          "提出要求，主张，断言"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "accord": {
+      "resolvedKey": "accord",
+      "ipa": "əˈkɒːd",
+      "senses": [
+        [
+          "n.",
+          "一致，调和，协定"
+        ],
+        [
+          "vt.",
+          "给与，使一致"
+        ],
+        [
+          "vi.",
+          "相符合"
+        ]
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "cite": {
+      "resolvedKey": "cite",
+      "ipa": "sait",
+      "senses": [
+        [
+          "vt.",
+          "引用，引证，表彰"
+        ],
+        "[建] 引证，指引"
+      ],
+      "tags": [
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "polish": {
+      "resolvedKey": "Polish",
+      "ipa": "ˈpɒliʃ",
+      "senses": [
+        [
+          "adj.",
+          "波兰的"
+        ],
+        [
+          "n.",
+          "波兰人，上光剂，光泽，优雅"
+        ],
+        [
+          "vt.",
+          "擦亮，擦去，使完美"
+        ],
+        [
+          "vi.",
+          "擦亮，变得光亮"
+        ]
+      ],
+      "tags": [
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "Polish": {
+      "resolvedKey": "Polish",
+      "ipa": "ˈpɒliʃ",
+      "senses": [
+        [
+          "adj.",
+          "波兰的"
+        ],
+        [
+          "n.",
+          "波兰人，上光剂，光泽，优雅"
+        ],
+        [
+          "vt.",
+          "擦亮，擦去，使完美"
+        ],
+        [
+          "vi.",
+          "擦亮，变得光亮"
+        ]
+      ],
+      "tags": [
+        "gk",
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "ielts",
+        "gre"
+      ]
+    },
+    "China": {
+      "resolvedKey": "China",
+      "ipa": "ˈtʃainə",
+      "senses": [
+        [
+          "n.",
+          "中国，瓷器"
+        ],
+        [
+          "adj.",
+          "中国的"
+        ]
+      ],
+      "tags": [
+        "zk",
+        "gk"
+      ]
+    },
+    "APP": {
+      "resolvedKey": "APP",
+      "ipa": "æp",
+      "senses": [
+        [
+          "n.",
+          "应用程序（app），手机软件"
+        ],
+        "[计] 应用，应用程序；相联并行处理器"
+      ],
+      "tags": []
+    },
+    "CORE": {
+      "resolvedKey": "CORE",
+      "ipa": "kɒː",
+      "senses": [
+        [
+          "n.",
+          "核心，果心，要点"
+        ],
+        [
+          "vt.",
+          "挖...的核"
+        ],
+        "[计] 内核，核心网"
+      ],
+      "tags": [
+        "cet4",
+        "cet6",
+        "ky",
+        "toefl",
+        "gre"
+      ]
+    },
+    "FAO": {
+      "resolvedKey": "FAO",
+      "ipa": "faj",
+      "senses": [
+        "(联合国)粮食及农业组织"
+      ],
+      "tags": []
+    },
+    "AI": {
+      "resolvedKey": "AI",
+      "ipa": "ai",
+      "senses": [
+        "[计] 附加信息，人工智能",
+        "[化] 人工智能"
+      ],
+      "tags": []
+    }
+  }
+}

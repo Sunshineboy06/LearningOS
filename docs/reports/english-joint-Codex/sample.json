@@ -1,0 +1,2256 @@
+{
+  "seed": "c559111-codex-2079",
+  "z": [
+    {
+      "word": "frank",
+      "k": "frank",
+      "ipa": "fræŋk",
+      "zh": [
+        [
+          "adj.",
+          "坦白的，直率的，真诚的"
+        ],
+        [
+          "vt.",
+          "免费邮寄"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "To be frank, skipping warm-up reading makes complex essays twice as tiring.",
+        "zh": "坦白说，跳过热身泛读直接啃复杂长文会让人累上加倍。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "organic",
+      "k": "organic",
+      "ipa": "ɒːˈɡænik",
+      "zh": [
+        [
+          "adj.",
+          "有机的；器官的；有组织的，系统的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Neighborhood farmers markets connect urban cooks directly with small organic growers.",
+        "zh": "社区农夫市集把城市下厨人与小型有机农户直接相连。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "core",
+      "k": "CORE",
+      "ipa": "kɒː",
+      "zh": [
+        [
+          "n.",
+          "核心，要点；果心；内核"
+        ],
+        [
+          "vt.",
+          "去掉……的核"
+        ],
+        "[计] 内核，核心网"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "At the core of good writing lies a single clear idea expressed simply.",
+        "zh": "好文章的核心在于用平实语言说清一个明确观点。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "lower",
+      "k": "lower",
+      "ipa": "ˈləuə",
+      "zh": [
+        [
+          "adj.",
+          "较低的，下级的"
+        ],
+        [
+          "vt.",
+          "降低，降下，减弱"
+        ],
+        [
+          "vi.",
+          "降低，减少"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Warm lighting and uncluttered cards noticeably lower evening eye strain.",
+        "zh": "柔和光线与克制干净的词卡能明显降低晚间用眼疲劳。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "low",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "低点"
+        }
+      ]
+    },
+    {
+      "word": "effective",
+      "k": "effective",
+      "ipa": "iˈfektiv",
+      "zh": [
+        [
+          "adj.",
+          "有效的，起作用的；实际的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Testing yourself with brief recall prompts is far more effective than passive rereading.",
+        "zh": "用简短回忆提示自测比被动重读有效得多。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "effect",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "结果"
+        },
+        {
+          "word": "effectiveness",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "效力"
+        },
+        {
+          "word": "efficient",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "高效的"
+        },
+        {
+          "word": "efficiency",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "效率"
+        },
+        {
+          "word": "effectively",
+          "pos": "adv.",
+          "relation": "副词",
+          "meaning": "有效地"
+        },
+        {
+          "word": "ineffective",
+          "pos": "adj.",
+          "relation": "否定派生",
+          "meaning": "无效的"
+        }
+      ]
+    },
+    {
+      "word": "alert",
+      "k": "alert",
+      "ipa": "əˈləːt",
+      "zh": [
+        [
+          "adj.",
+          "警觉的，机警的，留心的"
+        ],
+        [
+          "vt.",
+          "使警觉，提醒，通知"
+        ],
+        [
+          "n.",
+          "警报，警戒"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Drivers must stay alert when rain reduces visibility along mountain roads.",
+        "zh": "雨水导致山路能见度降低时，驾驶员必须保持高度警觉。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "career",
+      "k": "career",
+      "ipa": "kəˈriə",
+      "zh": [
+        [
+          "n.",
+          "职业，生涯，事业"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Internships allow undergraduates to explore a potential career before graduation.",
+        "zh": "实习让本科生有机会在毕业前体验潜在的职业方向。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "care",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "小心"
+        },
+        {
+          "word": "careerism",
+          "pos": "n.",
+          "relation": "主义/学说/现象",
+          "meaning": "野心"
+        }
+      ]
+    },
+    {
+      "word": "significant",
+      "k": "significant",
+      "ipa": "siɡˈnifikənt",
+      "zh": [
+        [
+          "adj.",
+          "重要的，显著的；意味深长的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Cleaning up domain tags produced a significant jump in lookup readability.",
+        "zh": "清理掉冗余学科前缀后，词卡释义的可读性取得了显著跃升。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "signify",
+          "pos": "vt.",
+          "relation": "同根派生（vt.）",
+          "meaning": "象征"
+        },
+        {
+          "word": "significance",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "重要性"
+        },
+        {
+          "word": "significantly",
+          "pos": "adv.",
+          "relation": "同根派生（adv.）",
+          "meaning": "显著地"
+        },
+        {
+          "word": "insignificant",
+          "pos": "adj.",
+          "relation": "否定派生",
+          "meaning": "无关紧要的"
+        }
+      ]
+    },
+    {
+      "word": "overall",
+      "k": "overall",
+      "ipa": "ˈəuvərɒːl",
+      "zh": [
+        [
+          "adj.",
+          "总体的，全面的，综合的"
+        ],
+        [
+          "adv.",
+          "总体上，大体上"
+        ],
+        [
+          "n.",
+          "罩衫，工装裤"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Overall, clearer core senses improved lookup accuracy without enlarging shard size.",
+        "zh": "总体而言，精简核心释义在不增大词库体积的前提下提高了查词准确度。",
+        "source": "original",
+        "sensePos": "adv."
+      }
+    },
+    {
+      "word": "code",
+      "k": "code",
+      "ipa": "kəud",
+      "zh": [
+        [
+          "n.",
+          "代码，编码；密码；法规，准则"
+        ],
+        [
+          "vt.",
+          "编码，把……编成法典"
+        ],
+        "[计] 代码"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Readable code matters just as much as speed when multiple engineers share a project.",
+        "zh": "多人协作开发时，代码可读性与运行速度同样重要。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "survey",
+      "k": "survey",
+      "ipa": "səˈvei",
+      "zh": [
+        [
+          "n.",
+          "调查，民意调查；概览，测量"
+        ],
+        [
+          "vt.",
+          "调查，审视，全面考察；测量"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Our informal dorm survey showed most students look up polysemes inside reading passages.",
+        "zh": "宿舍小调查显示，绝大多数同学都是在读文章时查一词多义词的。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "pronunciations": [
+        {
+          "pos": "n.",
+          "ipa": "ˈsɜːveɪ",
+          "note": "名词“调查，概览”重音在前"
+        },
+        {
+          "pos": "v.",
+          "ipa": "səˈveɪ",
+          "note": "动词“调查，审视，测量”重音在后"
+        }
+      ]
+    },
+    {
+      "word": "further",
+      "k": "further",
+      "ipa": "ˈfəːðə",
+      "zh": [
+        [
+          "adv.",
+          "进一步地；更远地；此外"
+        ],
+        [
+          "adj.",
+          "进一步的，更多的；更远的"
+        ],
+        [
+          "vt.",
+          "促进，推动，助长"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "For further reading, check the bilingual notes saved at the end of this unit.",
+        "zh": "如需拓展阅读，可查看本单元末尾保存的双语笔记。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "bacteria",
+      "k": "bacteria",
+      "ipa": "bækˈtiəriə",
+      "zh": [
+        [
+          "n.",
+          "细菌（bacterium 的复数）"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Not all bacteria are harmful; gut microbes help us digest fiber efficiently.",
+        "zh": "并非所有细菌都有害；肠道微生物就能帮助我们高效消化膳食纤维。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "crucial",
+      "k": "crucial",
+      "ipa": "ˈkruːʃəl",
+      "zh": [
+        [
+          "adj.",
+          "至关重要的，决定性的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Listening carefully to feedback is crucial when refining spoken pronunciation.",
+        "zh": "在打磨英语发音时，认真听取反馈至关重要。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "renewable",
+      "k": "renewable",
+      "ipa": "riˈnju(ː)əbl",
+      "zh": [
+        [
+          "adj.",
+          "可再生的，可更新的，可续期的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Expanding renewable wind power cuts reliance on long-distance coal trains.",
+        "zh": "发展可再生风电降低了对长途运煤列车的依赖。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "renew",
+          "pos": "vt.",
+          "relation": "词根/基础词",
+          "meaning": "使更新"
+        }
+      ]
+    },
+    {
+      "word": "identify",
+      "k": "identify",
+      "ipa": "aiˈdentifai",
+      "zh": [
+        [
+          "vt.",
+          "识别，认出；确定，发现；把……等同于"
+        ],
+        [
+          "vi.",
+          "认同，产生共鸣"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Weekly quiz logs help students identify recurring grammar patterns quickly.",
+        "zh": "每周小测记录能帮学生迅速定位反复出现的语法薄弱点。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "identification",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "识别"
+        },
+        {
+          "word": "identity",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "身份"
+        },
+        {
+          "word": "identical",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "同一的"
+        },
+        {
+          "word": "identifiable",
+          "pos": "adj.",
+          "relation": "形容词“可……的”",
+          "meaning": "可辨认的"
+        }
+      ]
+    },
+    {
+      "word": "contrast",
+      "k": "contrast",
+      "ipa": "kənˈtræst",
+      "zh": [
+        [
+          "n.",
+          "对比，对照；差异"
+        ],
+        [
+          "v.",
+          "对比，对照；形成对比"
+        ],
+        "[计] 反差；对比度"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "In sharp contrast to last winter, January remained remarkably mild.",
+        "zh": "与去年寒冬形成鲜明对比的是，今年一月格外温暖。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "pronunciations": [
+        {
+          "pos": "n.",
+          "ipa": "ˈkɒntrɑːst",
+          "note": "名词“对比，差异”重音在前"
+        },
+        {
+          "pos": "v.",
+          "ipa": "kənˈtrɑːst",
+          "note": "动词“使对比，形成对照”重音在后"
+        }
+      ]
+    },
+    {
+      "word": "foster",
+      "k": "foster",
+      "ipa": "ˈfɒstə",
+      "zh": [
+        [
+          "vt.",
+          "培养，促进，助长；养育，收养"
+        ],
+        [
+          "adj.",
+          "收养的，代养的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Patient teachers foster curiosity by welcoming honest wrong guesses.",
+        "zh": "耐心的老师通过包容真诚的错误猜测来培育学生的好奇心。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "cultural",
+      "k": "cultural",
+      "ipa": "ˈkʌltʃərəl",
+      "zh": [
+        [
+          "adj.",
+          "文化的，教养的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Exchange programs deepen cultural understanding beyond what textbooks can offer.",
+        "zh": "交换项目能加深文化理解，这是课本本身难以替代的。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "culture",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "文化"
+        }
+      ]
+    },
+    {
+      "word": "program",
+      "k": "program",
+      "ipa": "ˈprəuɡræm",
+      "zh": [
+        [
+          "n.",
+          "项目，计划，纲领；节目；程序"
+        ],
+        [
+          "v.",
+          "编写程序；规划，安排"
+        ],
+        "[计] 程序"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "The campus mentorship program pairs each incoming freshman with an experienced senior.",
+        "zh": "校园导师项目为每位入学新生匹配一位经验丰富的学长。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "efficient",
+      "k": "efficient",
+      "ipa": "iˈfiʃənt",
+      "zh": [
+        [
+          "adj.",
+          "高效的，有效率的，能干的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "High-speed electric trains provide an energy-efficient link between neighboring cities.",
+        "zh": "高速电气化列车为相邻城市提供了节能高效的连接方式。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "effect",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "结果"
+        },
+        {
+          "word": "effective",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "有效的"
+        },
+        {
+          "word": "effectiveness",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "效力"
+        },
+        {
+          "word": "efficiency",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "效率"
+        }
+      ]
+    },
+    {
+      "word": "scale",
+      "k": "scale",
+      "ipa": "skeil",
+      "zh": [
+        [
+          "n.",
+          "规模，范围；比例尺；等级；天平；鳞片"
+        ],
+        [
+          "vt.",
+          "攀登，爬越；按比例调整"
+        ],
+        "[计] 刻度"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Test automated editing scripts on twenty sample words before running at full scale.",
+        "zh": "全面批量运行前，先拿二十个示例词测试自动化精修脚本。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "virtual",
+      "k": "virtual",
+      "ipa": "ˈvəːtʃuəl",
+      "zh": [
+        [
+          "adj.",
+          "虚拟的；实质上的，实际上的"
+        ],
+        "[计] 虚拟"
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Quiet virtual study rooms helped remote thesis writers stay company across winter break.",
+        "zh": "安静的线上云自习室陪伴居家写论文的同学度过了寒假。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "virtually",
+          "pos": "adv.",
+          "relation": "同根派生（adv.）",
+          "meaning": "事实上"
+        },
+        {
+          "word": "virtu",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "艺术品爱好"
+        }
+      ]
+    },
+    {
+      "word": "cognitive",
+      "k": "cognitive",
+      "ipa": "ˈkɒɡnitiv",
+      "zh": [
+        [
+          "adj.",
+          "认知的，认识的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Breaking dense readings into smaller chunks lowers cognitive load for learners.",
+        "zh": "把高密度阅读材料拆分成小块能降低学习者的认知负荷。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "rural",
+      "k": "rural",
+      "ipa": "ˈruərəl",
+      "zh": [
+        [
+          "adj.",
+          "农村的，乡村的，田园的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Faster rail links let graduates visit rural hometown families every other weekend.",
+        "zh": "更快捷的高铁让毕业生隔周就能回乡下老家看看父母。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "conducive",
+      "k": "conducive",
+      "ipa": "kənˈdjuːsiv",
+      "zh": [
+        [
+          "adj.",
+          "有助于……的，有益于……的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Cool, quiet rooms are far more conducive to deep reading than crowded cafes.",
+        "zh": "凉爽安静的房间比嘈杂的咖啡馆更有利于深度阅读。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "conduce",
+          "pos": "vi.",
+          "relation": "词根/基础词",
+          "meaning": "有助于"
+        }
+      ]
+    },
+    {
+      "word": "behavior",
+      "k": "behavior",
+      "ipa": "biˈheivjə",
+      "zh": [
+        [
+          "n.",
+          "行为，举止，表现"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Small nudges in cafeteria layout can encourage healthier eating behavior.",
+        "zh": "食堂动线设计上的小小引导就能促使学生养成更健康的饮食行为。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "behavioral",
+          "pos": "adj.",
+          "relation": "形容词",
+          "meaning": "行为的"
+        }
+      ]
+    },
+    {
+      "word": "display",
+      "k": "display",
+      "ipa": "disˈplei",
+      "zh": [
+        [
+          "vt.",
+          "展示，陈列，显示"
+        ],
+        [
+          "n.",
+          "展示，陈列；显示器"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Rare botanical sketches are on display at the university museum until Friday.",
+        "zh": "珍稀植物手稿正在校博物馆展出，展期至本周五。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "play",
+          "pos": "v.",
+          "relation": "基础词（去前缀 dis-）",
+          "meaning": "玩耍"
+        }
+      ]
+    },
+    {
+      "word": "fleet",
+      "k": "fleet",
+      "ipa": "fliːt",
+      "zh": [
+        [
+          "n.",
+          "舰队，船队，车队"
+        ],
+        [
+          "adj.",
+          "快速的，敏捷的"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "The campus replaced its aging shuttle fleet with quiet electric minibuses.",
+        "zh": "学校将老旧班车队全部换成了安静的电动小巴。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "strategy",
+      "k": "strategy",
+      "ipa": "ˈstrætidʒi",
+      "zh": [
+        [
+          "n.",
+          "策略，战略，规划"
+        ]
+      ],
+      "status": "curated_revised",
+      "example": {
+        "en": "Pairing listening scripts with context lookup is a proven strategy for CET-6 growth.",
+        "zh": "将听力文稿与语境查词结合，是行之有效的六级提分策略。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "strategic",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "战略的"
+        }
+      ]
+    },
+    {
+      "word": "fulfill",
+      "k": "fulfill",
+      "ipa": "fulˈfil",
+      "zh": [
+        [
+          "vt.",
+          "实践，履行，实行，完成，结束，满足"
+        ],
+        "[法] 履行，完成，达到"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Completing the final lab capstone will fulfill all degree requirements.",
+        "zh": "完成毕业设计实验后即可满足全部学位要求。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "fulfillment",
+          "pos": "n.",
+          "relation": "名词（行为/结果）",
+          "meaning": "履行"
+        }
+      ]
+    },
+    {
+      "word": "derive",
+      "k": "derive",
+      "ipa": "diˈraiv",
+      "zh": [
+        [
+          "vt.",
+          "得自"
+        ],
+        [
+          "vi.",
+          "起源"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Many English academic roots derive from Latin and classical Greek.",
+        "zh": "许多英语学术词根都源自拉丁语和古希腊语。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "der",
+          "pos": "abbr.",
+          "relation": "词根/基础词",
+          "meaning": "区分编码规则（Distinguish"
+        }
+      ]
+    },
+    {
+      "word": "donate",
+      "k": "donate",
+      "ipa": "ˈdəuneit",
+      "zh": [
+        [
+          "v.",
+          "捐赠"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Graduating seniors often donate spare textbooks to the campus sharing shelf.",
+        "zh": "毕业生常把多余的教材捐到校园共享书架上。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "donation",
+          "pos": "n.",
+          "relation": "名词（动作/过程）",
+          "meaning": "捐赠物"
+        }
+      ]
+    },
+    {
+      "word": "exile",
+      "k": "exile",
+      "ipa": "ˈeksail",
+      "zh": [
+        [
+          "n.",
+          "放逐，流放，被放逐者"
+        ],
+        [
+          "vt.",
+          "放逐，流放，使背井离乡"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Letters written in exile often preserve vivid memories of home cities.",
+        "zh": "流亡期间写下的信件往往留存着对故乡城市的鲜活记忆。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "ashore",
+      "k": "ashore",
+      "ipa": "əˈʃɒː",
+      "zh": [
+        [
+          "adv.",
+          "向岸，在岸上"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "After the storm, volunteers walked the beach to rescue sea turtles washed ashore.",
+        "zh": "风暴过后，志愿者沿着海滩搜救被冲上岸的海龟。",
+        "source": "original",
+        "sensePos": "adv."
+      }
+    },
+    {
+      "word": "discriminate",
+      "k": "discriminate",
+      "ipa": "disˈkrimineit",
+      "zh": [
+        [
+          "v.",
+          "区别，差别待遇"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Fair hiring rules forbid firms from discriminating against older applicants.",
+        "zh": "公平雇佣法规禁止企业歧视年龄较大的求职者。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "discrimination",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "差别"
+        }
+      ]
+    },
+    {
+      "word": "detrimental",
+      "k": "detrimental",
+      "ipa": "ˌdetriˈmentəl",
+      "zh": [
+        [
+          "adj.",
+          "有害的"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Multitasking during lectures is detrimental to long-term recall.",
+        "zh": "听课时一心多用对长期记忆是有害的。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "detriment",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "损害"
+        }
+      ]
+    },
+    {
+      "word": "enrich",
+      "k": "enrich",
+      "ipa": "inˈritʃ",
+      "zh": [
+        [
+          "vt.",
+          "使富足，使肥沃"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Reading diverse essays can quietly enrich your active vocabulary for writing.",
+        "zh": "阅读不同题材的文章能在潜移默化中丰富你的写作活用词汇。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "prevalent",
+      "k": "prevalent",
+      "ipa": "ˈprevələnt",
+      "zh": [
+        [
+          "adj.",
+          "普遍的，流行的"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Headphone use has become prevalent across quiet campus study floors.",
+        "zh": "佩戴耳机在安静的校园自习楼层已变得十分普遍。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "intact",
+      "k": "intact",
+      "ipa": "inˈtækt",
+      "zh": [
+        [
+          "adj.",
+          "尚未被人碰过的，原封不动的，完整的"
+        ],
+        "[医] 完整的，无伤的"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Backed-up study notes stayed completely intact after upgrading the laptop drive.",
+        "zh": "升级笔记本硬盘后，提前备份的学习笔记依然完整无缺。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "tact",
+          "pos": "n.",
+          "relation": "基础词（去前缀 in-）",
+          "meaning": "机智"
+        }
+      ]
+    },
+    {
+      "word": "judgment",
+      "k": "judgment",
+      "ipa": "ˈdʒʌdʒmənt",
+      "zh": [
+        [
+          "n.",
+          "裁判，宣告，判决书"
+        ],
+        "[医] 判断"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Good judgment comes from checking evidence carefully rather than rushing to agree.",
+        "zh": "明智的判断源自仔细核实证据，而非急于附和。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "judge",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "法官"
+        }
+      ]
+    },
+    {
+      "word": "melt",
+      "k": "melt",
+      "ipa": "melt",
+      "zh": [
+        [
+          "n.",
+          "熔化，熔化物，溶解"
+        ],
+        [
+          "v.",
+          "(使)熔化，(使)溶解，(使)消散，(使)变软"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Warm spring winds melt mountain snowpack into clear valley streams.",
+        "zh": "温暖春风把高山积雪融化为清澈的河谷溪流。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "considerable",
+      "k": "considerable",
+      "ipa": "kənˈsidərəbl",
+      "zh": [
+        [
+          "adj.",
+          "相当的，可观的，重要的"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Building an accurate bilingual glossary takes considerable patience and checking.",
+        "zh": "编纂准确的汉英双语术语表需要相当大的耐心与核对功夫。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "consider",
+          "pos": "v.",
+          "relation": "同根派生（v.）",
+          "meaning": "考虑"
+        },
+        {
+          "word": "consideration",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "考虑"
+        },
+        {
+          "word": "considerate",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "体贴的"
+        },
+        {
+          "word": "considerably",
+          "pos": "adv.",
+          "relation": "副词",
+          "meaning": "非常地"
+        }
+      ]
+    },
+    {
+      "word": "echo",
+      "k": "echo",
+      "ipa": "ˈekəu",
+      "zh": [
+        [
+          "n.",
+          "回声，回音，回波"
+        ],
+        [
+          "vi.",
+          "发回声，随声附和"
+        ],
+        [
+          "vt.",
+          "摹仿，重复，反射"
+        ],
+        "[计] 回显; DOS批处理命令:控制MS-DOS命令是否在屏幕上显示"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Her closing remarks echo a concern shared by many first-year engineers.",
+        "zh": "她的结语呼应了许多一年级工科生共同的关切。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "portion",
+      "k": "portion",
+      "ipa": "ˈpɒːʃən",
+      "zh": [
+        [
+          "n.",
+          "部分，一份，命运，嫁妆"
+        ],
+        [
+          "vt.",
+          "分配，给...嫁妆"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Dedicate the final portion of each study hour to testing yourself from memory.",
+        "zh": "每小时学习的最后一段时光，用来合上书本自测回忆。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "port",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "港口"
+        }
+      ]
+    },
+    {
+      "word": "constitute",
+      "k": "constitute",
+      "ipa": "kənˈstitjut",
+      "zh": [
+        [
+          "vt.",
+          "构成，组成，任命"
+        ],
+        "[建] 构造，组成"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Small daily habits constitute the foundation of long-term language fluency.",
+        "zh": "日常点滴小习惯构成了长期语言流利度的基石。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "constitution",
+          "pos": "n.",
+          "relation": "名词（动作/过程）",
+          "meaning": "构成"
+        }
+      ]
+    },
+    {
+      "word": "council",
+      "k": "council",
+      "ipa": "ˈkaunsəl",
+      "zh": [
+        [
+          "n.",
+          "会议，委员会"
+        ],
+        "[经] 委员会"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "The student council surveyed three thousand undergraduates before revising library hours.",
+        "zh": "学生会在调整图书馆开放时间前向三千名本科生做了问卷调研。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "fluctuate",
+      "k": "fluctuate",
+      "ipa": "ˈflʌktʃueit",
+      "zh": [
+        [
+          "vi.",
+          "变动，起伏，动摇"
+        ],
+        [
+          "vt.",
+          "使波动，使动摇"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Vegetable prices often fluctuate sharply after unexpected summer typhoons.",
+        "zh": "夏季意外台风过后，蔬菜价格往往会大幅波动。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "fluctuation",
+          "pos": "n.",
+          "relation": "名词（动作/过程）",
+          "meaning": "变动"
+        }
+      ]
+    },
+    {
+      "word": "devise",
+      "k": "devise",
+      "ipa": "diˈvaiz",
+      "zh": [
+        [
+          "vt.",
+          "设计，发明，图谋，遗赠给"
+        ],
+        [
+          "n.",
+          "遗赠"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "We devised a ten-minute warm-up routine to practice spoken English before class.",
+        "zh": "我们设计了一套课前十分钟热身流程来练习英语口语。",
+        "source": "original",
+        "sensePos": "v."
+      },
+      "derivations": [
+        {
+          "word": "dev",
+          "pos": "abbr.",
+          "relation": "词根/基础词",
+          "meaning": "发展（develop）"
+        }
+      ]
+    },
+    {
+      "word": "reduction",
+      "k": "reduction",
+      "ipa": "riˈdʌkʃən",
+      "zh": [
+        [
+          "n.",
+          "减少，缩影，变化"
+        ],
+        "[化] 还原"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Simple draft pruning achieved a twenty-percent reduction in wasted filler words.",
+        "zh": "简单删减啰嗦表达就让文章减少了百分之二十的无效冗余词。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "reduce",
+          "pos": "vt.",
+          "relation": "同根派生（vt.）",
+          "meaning": "减少"
+        }
+      ]
+    },
+    {
+      "word": "emotion",
+      "k": "emotion",
+      "ipa": "iˈməuʃən",
+      "zh": [
+        [
+          "n.",
+          "情绪，激动，强烈的情感"
+        ],
+        "[医] 情绪，情感"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Listening to background tone helps learners read the subtle emotion in spoken English.",
+        "zh": "留意语调变化能帮助学习者听出英语口语中的细腻情感。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "emotional",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "情绪的"
+        },
+        {
+          "word": "emote",
+          "pos": "vi.",
+          "relation": "词根/基础词",
+          "meaning": "装模作样"
+        }
+      ]
+    },
+    {
+      "word": "cargo",
+      "k": "cargo",
+      "ipa": "ˈkɑːɡəu",
+      "zh": [
+        [
+          "n.",
+          "货物"
+        ],
+        "[经] 货柜"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "The container ship unloaded medical cargo ahead of the severe weather warning.",
+        "zh": "在恶劣天气预警生效前，这艘集装箱船卸下了医疗物资。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "bully",
+      "k": "bully",
+      "ipa": "ˈbuli",
+      "zh": [
+        [
+          "n.",
+          "欺凌弱小者，土霸"
+        ],
+        [
+          "vt.",
+          "威胁，恐吓，欺负"
+        ],
+        [
+          "vi.",
+          "欺负"
+        ],
+        [
+          "adj.",
+          "特好的，第一流的"
+        ],
+        [
+          "adv.",
+          "十分"
+        ]
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Schools must respond promptly whenever online bullying is reported.",
+        "zh": "每当接到网络欺凌举报，学校都必须迅速采取应对措施。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "extensive",
+      "k": "extensive",
+      "ipa": "ikˈstensiv",
+      "zh": [
+        [
+          "adj.",
+          "广的，广泛的，多方面的"
+        ],
+        "[经] 广大的，扩大的"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Extensive reading of essays builds an intuitive sense of natural English collocations.",
+        "zh": "广泛泛读短文能培养对地道英语搭配的直觉。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "extend",
+          "pos": "v.",
+          "relation": "同根派生（v.）",
+          "meaning": "扩充"
+        },
+        {
+          "word": "extension",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "延长"
+        }
+      ]
+    },
+    {
+      "word": "harsh",
+      "k": "harsh",
+      "ipa": "hɑːʃ",
+      "zh": [
+        [
+          "adj.",
+          "粗糙的，刺耳的，严厉的"
+        ],
+        "[法] 粗糙的，严厉的，苛刻的"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Instead of harsh self-criticism after a stumble, look calmly at what tripped you up.",
+        "zh": "失误之后与其苛责自己，不如冷静看看究竟卡在哪个环节。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "harshness",
+          "pos": "n.",
+          "relation": "名词（性质/状态）",
+          "meaning": "粗糙事物"
+        }
+      ]
+    },
+    {
+      "word": "productive",
+      "k": "productive",
+      "ipa": "prəˈdʌktiv",
+      "zh": [
+        [
+          "adj.",
+          "能生产的，有生产价值的，多产的"
+        ],
+        "[医] 产出性的，产生性的"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Two calm morning hours without notifications often prove more productive than an entire afternoon.",
+        "zh": "清晨屏蔽通知的两个安静小时，往往比一整个下午更高效。",
+        "source": "original",
+        "sensePos": "adj."
+      },
+      "derivations": [
+        {
+          "word": "produce",
+          "pos": "vt.",
+          "relation": "同根派生（vt.）",
+          "meaning": "生产"
+        },
+        {
+          "word": "product",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "产品"
+        },
+        {
+          "word": "production",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "制造"
+        },
+        {
+          "word": "productivity",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "生产力"
+        },
+        {
+          "word": "reproduce",
+          "pos": "v.",
+          "relation": "同根派生（v.）",
+          "meaning": "繁殖"
+        },
+        {
+          "word": "reproductive",
+          "pos": "adj.",
+          "relation": "“重新/再次”派生",
+          "meaning": "生殖的"
+        }
+      ]
+    },
+    {
+      "word": "objection",
+      "k": "objection",
+      "ipa": "əbˈdʒekʃən",
+      "zh": [
+        [
+          "n.",
+          "异议，反对，不喜欢，缺点，缺陷，妨碍，拒绝之理由"
+        ],
+        "[法] 异议，反对，抗议"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Nobody raised an objection when the club shifted meetings to Sunday afternoons.",
+        "zh": "当读书社把例会改到周日下午时，没有人提出异议。",
+        "source": "original",
+        "sensePos": "n."
+      },
+      "derivations": [
+        {
+          "word": "object",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "物体"
+        }
+      ]
+    },
+    {
+      "word": "ensure",
+      "k": "ensure",
+      "ipa": "inˈʃuə",
+      "zh": [
+        [
+          "vt.",
+          "确定，保证，担保，保护"
+        ],
+        "[经] 确保，确定"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Automated checks ensure that every offline shard loads reliably without network calls.",
+        "zh": "自动校验可确保每个离线数据分片无需联网即可稳定加载。",
+        "source": "original",
+        "sensePos": "v."
+      }
+    },
+    {
+      "word": "mutual",
+      "k": "mutual",
+      "ipa": "ˈmjuːtʃuəl",
+      "zh": [
+        [
+          "adj.",
+          "相互的，共有的"
+        ],
+        "[经] 相互的"
+      ],
+      "status": "retained_verified",
+      "example": {
+        "en": "Friendly study partnerships rely on mutual patience and honest encouragement.",
+        "zh": "良好的学习搭档关系建立在彼此耐心与真诚鼓励之上。",
+        "source": "original",
+        "sensePos": "adj."
+      }
+    },
+    {
+      "word": "input",
+      "k": "input",
+      "ipa": "ˈinput",
+      "zh": [
+        [
+          "n.",
+          "输入，输入电路"
+        ],
+        [
+          "vt.",
+          "输入"
+        ]
+      ],
+      "status": "rule_cleaned",
+      "example": {
+        "en": "Rich listening input prepares your ear before you worry about speaking fast.",
+        "zh": "大量听力输入会在你追求流利输出之前先把耳朵磨敏锐。",
+        "source": "original",
+        "sensePos": "n."
+      }
+    },
+    {
+      "word": "knife",
+      "k": "knife",
+      "ipa": "naif",
+      "zh": [
+        [
+          "n.",
+          "小刀，匕首"
+        ],
+        [
+          "vt.",
+          "切割，伤害，切，戳"
+        ],
+        [
+          "vi.",
+          "劈开，穿过"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "satellite",
+      "k": "satellite",
+      "ipa": "ˈsætlait",
+      "zh": [
+        [
+          "n.",
+          "人造卫星"
+        ],
+        "[医] 伴行静脉，陪静脉，陪病部，随体，卫星"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "appropriation",
+      "k": "appropriation",
+      "ipa": "əprəupriˈeiʃən",
+      "zh": [
+        [
+          "n.",
+          "拨用，挪用，拨款"
+        ],
+        "[经] 拨款，挪用"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "appropriate",
+          "pos": "adj.",
+          "relation": "词根/基础词",
+          "meaning": "适当的"
+        }
+      ]
+    },
+    {
+      "word": "abundant",
+      "k": "abundant",
+      "ipa": "əˈbʌndənt",
+      "zh": [
+        [
+          "adj.",
+          "丰富的，充分的，大量的"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "abundance",
+          "pos": "n.",
+          "relation": "名词",
+          "meaning": "丰富"
+        },
+        {
+          "word": "abundantly",
+          "pos": "adv.",
+          "relation": "副词",
+          "meaning": "大量地"
+        }
+      ]
+    },
+    {
+      "word": "meaning",
+      "k": "meaning",
+      "ipa": "ˈmiːniŋ",
+      "zh": [
+        [
+          "n.",
+          "意义，含义，目的，意图"
+        ],
+        [
+          "adj.",
+          "意味深长的"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "meaningful",
+          "pos": "adj.",
+          "relation": "形容词“富有……的”",
+          "meaning": "意味深长的"
+        }
+      ]
+    },
+    {
+      "word": "floor",
+      "k": "floor",
+      "ipa": "flɒː",
+      "zh": [
+        [
+          "n.",
+          "地板，楼层，底部，底价"
+        ],
+        [
+          "vt.",
+          "铺地板，打倒"
+        ],
+        [
+          "n.",
+          "地面，地板，基底"
+        ],
+        "[计] 基底"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "flo",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "弗洛（女子名）"
+        }
+      ]
+    },
+    {
+      "word": "observatory",
+      "k": "observatory",
+      "ipa": "əbˈzəːvətəri",
+      "zh": [
+        [
+          "n.",
+          "天文台，气象台，了望台"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "suburb",
+      "k": "suburb",
+      "ipa": "ˈsʌbəːb",
+      "zh": [
+        [
+          "n.",
+          "市郊住宅区，郊区，边缘"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "yawn",
+      "k": "yawn",
+      "ipa": "jɒːn",
+      "zh": [
+        [
+          "n.",
+          "哈欠"
+        ],
+        [
+          "vi.",
+          "打哈欠，裂开"
+        ],
+        [
+          "vt.",
+          "打着哈欠说"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "cauliflower",
+      "k": "cauliflower",
+      "ipa": "ˈkɒliflauə",
+      "zh": [
+        [
+          "n.",
+          "花椰菜"
+        ]
+      ],
+      "status": "rule_cleaned"
+    },
+    {
+      "word": "turnover",
+      "k": "turnover",
+      "ipa": "ˈtəːnəuvə",
+      "zh": [
+        [
+          "n.",
+          "翻倒，翻转，半圆酥饼，营业额，流通，周转"
+        ],
+        [
+          "adj.",
+          "可翻转的"
+        ]
+      ],
+      "status": "rule_cleaned"
+    },
+    {
+      "word": "denounce",
+      "k": "denounce",
+      "ipa": "diˈnauns",
+      "zh": [
+        [
+          "vt.",
+          "告发，抨击，谴责"
+        ],
+        "[法] 谴责，斥责，告发"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "denunciation",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "谴责"
+        }
+      ]
+    },
+    {
+      "word": "equip",
+      "k": "equip",
+      "ipa": "iˈkwip",
+      "zh": [
+        [
+          "vt.",
+          "装备，配备"
+        ],
+        "[机] 设备，装置"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "equipment",
+          "pos": "n.",
+          "relation": "名词（行为/结果）",
+          "meaning": "装备"
+        }
+      ]
+    },
+    {
+      "word": "tense",
+      "k": "tense",
+      "ipa": "tens",
+      "zh": [
+        [
+          "adj.",
+          "紧张的，拉紧的"
+        ],
+        [
+          "v.",
+          "(使)紧张，(使)拉紧"
+        ],
+        [
+          "n.",
+          "时态"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "intense",
+          "pos": "adj.",
+          "relation": "否定派生",
+          "meaning": "非常的"
+        }
+      ]
+    },
+    {
+      "word": "ripple",
+      "k": "ripple",
+      "ipa": "ˈripl",
+      "zh": [
+        [
+          "n.",
+          "涟波，涟漪，波纹，粗钢梳"
+        ],
+        [
+          "vt.",
+          "使起涟漪"
+        ],
+        [
+          "vi.",
+          "起微波，起潺潺声"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "originate",
+      "k": "originate",
+      "ipa": "əˈridʒineit",
+      "zh": [
+        [
+          "vt.",
+          "创始，发明，发起"
+        ],
+        [
+          "vi.",
+          "发源，发生，起航"
+        ],
+        "[计] 发自"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "original",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "最初的"
+        },
+        {
+          "word": "originality",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "创意"
+        },
+        {
+          "word": "origin",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "起源"
+        }
+      ]
+    },
+    {
+      "word": "doorway",
+      "k": "doorway",
+      "ipa": "ˈdɒːwei",
+      "zh": [
+        [
+          "n.",
+          "门口，途径"
+        ]
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "assignment",
+      "k": "assignment",
+      "ipa": "əˈsainmənt",
+      "zh": [
+        [
+          "n.",
+          "分配，功课，任务，转让，归因，陈述"
+        ],
+        "[计] 赋值"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "assign",
+          "pos": "vt.",
+          "relation": "词根/基础词",
+          "meaning": "分配"
+        }
+      ]
+    },
+    {
+      "word": "apply",
+      "k": "apply",
+      "ipa": "əˈplai",
+      "zh": [
+        [
+          "vt.",
+          "涂，应用"
+        ],
+        [
+          "vi.",
+          "申请，适用"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "application",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "应用"
+        },
+        {
+          "word": "applicant",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "申请者"
+        },
+        {
+          "word": "applicable",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "合适的"
+        },
+        {
+          "word": "apple",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "苹果"
+        }
+      ]
+    },
+    {
+      "word": "religious",
+      "k": "religious",
+      "ipa": "riˈlidʒəs",
+      "zh": [
+        [
+          "adj.",
+          "宗教性的，虔诚的，宗教上的，严谨的"
+        ],
+        [
+          "n.",
+          "修道士，出家人"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "religion",
+          "pos": "n.",
+          "relation": "同根派生（n.）",
+          "meaning": "宗教"
+        }
+      ]
+    },
+    {
+      "word": "electrician",
+      "k": "electrician",
+      "ipa": "ˌilekˈtriʃən",
+      "zh": [
+        [
+          "n.",
+          "电学家，电气技师，电工"
+        ],
+        "[化] 电工；电气工人"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "cylinder",
+      "k": "cylinder",
+      "ipa": "ˈsilində",
+      "zh": [
+        [
+          "n.",
+          "圆筒，圆筒状物，汽缸，柱面"
+        ],
+        "[计] 柱面"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "membrane",
+      "k": "membrane",
+      "ipa": "ˈmembrein",
+      "zh": [
+        [
+          "n.",
+          "薄膜，膜，羊皮纸"
+        ],
+        "[化] 膜；隔膜"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "normally",
+      "k": "normally",
+      "ipa": "ˈnɒːməli",
+      "zh": [
+        [
+          "adv.",
+          "正规地，合规则，正常地"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "normal",
+          "pos": "n.",
+          "relation": "词根/基础词",
+          "meaning": "常态"
+        }
+      ]
+    },
+    {
+      "word": "defense",
+      "k": "defense",
+      "ipa": "diˈfens",
+      "zh": [
+        [
+          "n.",
+          "防卫，防卫物"
+        ],
+        "[医] 防御"
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "defend",
+          "pos": "vt.",
+          "relation": "同根派生（vt.）",
+          "meaning": "防护"
+        },
+        {
+          "word": "defensive",
+          "pos": "adj.",
+          "relation": "同根派生（adj.）",
+          "meaning": "防卫的"
+        }
+      ]
+    },
+    {
+      "word": "opposed",
+      "k": "opposed",
+      "ipa": "əˈpəuzd",
+      "zh": [
+        [
+          "adj.",
+          "反对的，敌对的，对抗的，相对的"
+        ],
+        "[机] 反对的，相反的，对立的"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "gymnastics",
+      "k": "gymnastics",
+      "ipa": "dʒimˈnæstiks",
+      "zh": [
+        [
+          "n.",
+          "体操，体育"
+        ]
+      ],
+      "status": "rule_cleaned"
+    },
+    {
+      "word": "cohesion",
+      "k": "cohesion",
+      "ipa": "kəuˈhiːʒən",
+      "zh": [
+        [
+          "n.",
+          "结合，黏聚，内聚"
+        ],
+        "[计] 内聚性"
+      ],
+      "status": "retained_verified"
+    },
+    {
+      "word": "ponderous",
+      "k": "ponderous",
+      "ipa": "ˈpɒndərəs",
+      "zh": [
+        [
+          "adj.",
+          "沉重的，笨重的，毫无趣味的，生硬的"
+        ]
+      ],
+      "status": "retained_verified",
+      "derivations": [
+        {
+          "word": "ponder",
+          "pos": "v.",
+          "relation": "词根/基础词",
+          "meaning": "沉思"
+        }
+      ]
+    },
+    {
+      "word": "prototypical",
+      "k": "prototypical",
+      "ipa": "ˌprəʊtəˈtɪpɪkəl",
+      "zh": [
+        [
+          "adj.",
+          "典型的；原型的"
+        ]
+      ],
+      "status": "retained_codex",
+      "derivations": [
+        {
+          "word": "prototypic",
+          "relation": "词根/基础词",
+          "meaning": "原型的"
+        }
+      ]
+    }
+  ]
+}

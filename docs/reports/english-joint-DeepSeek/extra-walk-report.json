@@ -1,0 +1,133 @@
+{
+  "startedAt": "2026-12-20T14:23:08.435Z",
+  "checks": [
+    {
+      "name": "home profile card uses real saved learning records",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "real-data recommendations render from accumulated records",
+      "pass": true,
+      "detail": "recCount=2"
+    },
+    {
+      "name": "profile evidence drawer lists expressions and writing records",
+      "pass": true,
+      "detail": "查看依据\n最近收藏的生词：retrieve、deliberate\n表达库已收藏 1 条表达\n已有 1 次写作 / 翻译批改记录\n阅读：近期阅读过 1 篇英文材料（最近：《The Quiet Discipline of Daily Review》）（1 条）\n生词：词本中累计收藏 2 个生词（最近：retrieve、deliberate）（2 条）\n表达：个人表达库已积累 1 条表达（1 条）\n写作：已完成 1 次写作/翻译真实批改（1 条）"
+    },
+    {
+      "name": "no horizontal overflow: coach home advice 1280",
+      "pass": true,
+      "detail": "{\"innerWidth\":1280,\"scrollWidth\":1280,\"bodyScrollWidth\":1280}"
+    },
+    {
+      "name": "history dialog lists previous Coach sessions",
+      "pass": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "opening a history session restores the conversation workspace",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "writing draft restored when opening history session",
+      "pass": true,
+      "detail": "Students should make a plan for final exams. A clear plan helps them focus on one task at a time."
+    },
+    {
+      "name": "home offers continue-last after reload",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "draft survives a full page reload and session resume",
+      "pass": true,
+      "detail": "Students should make a plan for final exams. A clear plan helps them focus on one task at a time."
+    },
+    {
+      "name": "offline send explains the failure instead of failing silently",
+      "pass": true,
+      "detail": "AI 服务暂时不可用：本地操作仍可继续，可稍后重试或到设置检查模型配置。\nAI 设置\n× | 在线恢复后再问一句\nCoach\n\n好的，已经结合当前对话与工作台内容理解你的问题（当前工具：writing）：在线恢复后再问一句。你可以继续追问，或让我针对某一段再读、再改或出题。\n\n离线时问一句：这个句子怎么理解？\nCoach\n\nAI 服务暂时不可用（无法连接 AI 服务，请检查网络后重试），当前任务与草稿未受影响，请检查「设置 › AI 与服务」后重试。"
+    },
+    {
+      "name": "offline failure preserves the draft and does not fabricate an AI request",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "retry after reconnect succeeds and clears the offline notice",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "successful retry clears composer while preserving draft",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "dictionary load failure shows an error with retry action",
+      "pass": true,
+      "detail": "词库加载失败，请稍后重试。\n重试"
+    },
+    {
+      "name": "dictionary recovers when retry succeeds",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "dictionary shows empty state for unmatched search",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "demo English article renders paragraphs for word lookup",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "found visible word rect in reader",
+      "pass": true,
+      "detail": "{\"x\":373.3515625,\"y\":436.828125,\"sentence\":\"Most students think of learning as a long march: read everything, highlight every page, and hope that effort will stay in memory. In practice, a calm and de"
+    },
+    {
+      "name": "reading word card shows headword, context sense area and Coach handoff action",
+      "pass": true,
+      "detail": "deliberate\n/diˈlibərət/\nadj.\n深思熟虑的，故意的，从容的\nv.\n仔细考虑\n英文释义\n词典\n隐藏\nadj. carefully thought out in advance\n分词性读音\nadj.\n/dɪˈlɪbərət/\n形容词“故意的；慎重的”尾音节弱读 /-rət/\nv.\n/dɪˈlɪbəreɪt/\n动词“仔细考虑，商议”尾音节"
+    },
+    {
+      "name": "word card handoff opens a context-bound Coach session",
+      "pass": true,
+      "detail": "Coach\n当前 · 翻译\n请结合当前句子解释「deliberate」在这里\n← 主页\n新对话\n历史\n偏好\n当前素材\ndeliberate · The Quiet Discipline of Daily Review 语境\n来自 The Quiet Discipline of Daily Review\nIn practice, a calm and deliberate review routine does more for long"
+    },
+    {
+      "name": "Coach handoff request carries the word, sentence and prompt",
+      "pass": true,
+      "detail": "tion\",\"materialId\":\"80e4c2fb-c71c-416b-a037-b284654f3c2a\",\"level\":\"cet4\",\"focusRange\":null},\"material\":{\"id\":\"80e4c2fb-c71c-416b-a037-b284654f3c2a\",\"title\":\"deliberate · The Quiet Discipline of Daily Review 语境\",\"sourceType\":\"reading\",\"language\":\"en\",\"level\":null,\"genre\":null,\"totalBlocks\":1,\"scopeReason\":\"完整短材料\",\"truncatedOverview\":false,\"blocks\":[{\"blockIndex\":0,\"text\":\"In practice, a calm and deliberate review routine does more for long-term recall than a single exhausting evening of rereading.\"}]},\"draft\":null,\"playback\":null,\"pronunciation\":null,\"quiz\":null,\"pausedTasks\":[],\"unassignedLegacyDraftCount\":0,\"recentMessages\":[],\"userMessage\":\"请结合当前句子解释「deliberate」在这里的意思和用法，并给出一个可以马上用起来的表达。\"}"
+    }
+  ],
+  "errors": [
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/api/v1/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/api/v1/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/api/v1/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/gw/health",
+    "log.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://127.0.0.1:5299/local-ai/5278/v1/chat/completions",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5299/api/v1/health"
+  ],
+  "screenshots": [
+    "12-coach-home-advice.png",
+    "13-draft-recovered-after-reload.png",
+    "14-coach-offline-error.png",
+    "15-dictionary-load-error.png",
+    "16-dictionary-empty.png",
+    "17-reading-wordcard.png",
+    "18-wordcard-to-coach.png"
+  ],
+  "finishedAt": "2026-12-20T14:23:25.974Z"
+}

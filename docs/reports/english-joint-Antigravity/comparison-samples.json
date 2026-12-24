@@ -1,0 +1,6539 @@
+{
+  "generatedAt": "2026-12-20",
+  "j05SamplingSeed": "learningos-j05-2026-12-20",
+  "spotlight": [
+    {
+      "word": "can",
+      "resolvedKey": "can",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "kæn",
+        "senses": [
+          "vt. 装罐",
+          "n. 罐头，容器",
+          "aux. 能，可以",
+          "[计] 作废字符"
+        ]
+      },
+      "after": {
+        "ipa": "kæn",
+        "senses": [
+          "aux. 能，会；可以",
+          "n. 罐头；金属罐",
+          "vt. 把……装罐",
+          "[计] 作废字符"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses",
+        "derivations"
+      ]
+    },
+    {
+      "word": "will",
+      "resolvedKey": "will",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "wil",
+        "senses": [
+          "n. 意志，决心，意愿，意向，干劲，遗嘱",
+          "vt. 用意志的力量驱使，决意，愿意，立遗嘱",
+          "vi. 下决心，愿意",
+          "aux. 将，愿意，必须"
+        ]
+      },
+      "after": {
+        "ipa": "wil",
+        "senses": [
+          "aux. 将会；愿意",
+          "n. 意志，决心；遗嘱",
+          "v. 立遗嘱赠予；决意"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "mean",
+      "resolvedKey": "mean",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "miːn",
+        "senses": [
+          "adj. 低劣的，卑贱的，简陋的，吝啬的，惭愧的，平均的，中间的，普通的",
+          "vt. 意谓，想要，意欲，预定",
+          "vi. 用意，有意义",
+          "n. 平均数，中间，中庸"
+        ]
+      },
+      "after": {
+        "ipa": "miːn",
+        "senses": [
+          "v. 意思是；意味着；打算",
+          "adj. 吝啬的，刻薄的；平均的",
+          "n. 平均数"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "approach",
+      "resolvedKey": "approach",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "əˈprəutʃ",
+        "senses": [
+          "n. 接近，入门",
+          "vt. 接近，近似，找...商量",
+          "vi. 靠近"
+        ]
+      },
+      "after": {
+        "ipa": "əˈprəutʃ",
+        "senses": [
+          "n. 方法，途径；接近",
+          "v. 靠近；着手处理；与……接洽"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "address",
+      "resolvedKey": "address",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "əˈdres",
+        "senses": [
+          "n. 住址，演说，举止，灵巧，求爱",
+          "vt. 发表(演说或讲话)，对付，写地址",
+          "[计] 地址，寻址"
+        ]
+      },
+      "after": {
+        "ipa": "əˈdres",
+        "senses": [
+          "n. 地址；演说",
+          "v. 处理，应对；向……讲话；写地址",
+          "[计] 地址，寻址"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "issue",
+      "resolvedKey": "issue",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 发行，问题，后果，流出，出口，争端",
+          "vi. 发行，流出，造成...结果，传下",
+          "vt. 使流出，放出，发行，发布，发给"
+        ]
+      },
+      "after": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 问题，议题；一期刊物",
+          "v. 发布，颁发；发行"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "download",
+      "resolvedKey": "download",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 卸载，下栽"
+        ]
+      },
+      "after": {
+        "ipa": "ˌdaʊnˈləʊd",
+        "senses": [
+          "v. 下载",
+          "n. 下载；下载的文件"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "laptop",
+      "resolvedKey": "laptop",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 膝上型的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈlæptɒp",
+        "senses": [
+          "n. 笔记本电脑",
+          "adj. 便携式的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "funding",
+      "resolvedKey": "funding",
+      "books": [
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈfʌndiŋ",
+        "senses": [
+          "[经] 债务转期"
+        ]
+      },
+      "after": {
+        "ipa": "ˈfʌndiŋ",
+        "senses": [
+          "n. 资金，经费；资助，拨款",
+          "[经] 债务转期"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "affordable",
+      "resolvedKey": "affordable",
+      "books": [
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 普及型"
+        ]
+      },
+      "after": {
+        "ipa": "əˈfɔːdəbəl",
+        "senses": [
+          "adj. 负担得起的，价格合理的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "record",
+      "resolvedKey": "record",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "riˈkɒːd",
+        "senses": [
+          "n. 记录，履历，档案，审判记录，最高纪录，唱片",
+          "vt. 记录，记载，标明，将...录音",
+          "vi. 记录，录音，可被录音",
+          "adj. 创纪录的",
+          "[计] 录制，记录"
+        ]
+      },
+      "after": {
+        "ipa": "riˈkɒːd",
+        "senses": [
+          "n. 记录，记载；最高纪录；唱片；履历",
+          "vt. 记录，记载；录音，录像",
+          "adj. 创纪录的",
+          "[计] 录制，记录"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "present",
+      "resolvedKey": "present",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈpreznt",
+        "senses": [
+          "n. 现在，礼品，瞄准",
+          "adj. 现在的，出席的",
+          "vt. 介绍，引见，赠送，提出，呈现，上演",
+          "vi. 举枪瞄准"
+        ]
+      },
+      "after": {
+        "ipa": "ˈpreznt",
+        "senses": [
+          "adj. 目前的；在场的",
+          "n. 礼物；现在",
+          "v. 展示，提出；颁发，赠送"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "app",
+      "resolvedKey": "APP",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-3"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 应用，应用程序；相联并行处理器"
+        ]
+      },
+      "after": {
+        "ipa": "æp",
+        "senses": [
+          "n. 应用程序（app），手机软件",
+          "[计] 应用，应用程序；相联并行处理器"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "china",
+      "resolvedKey": "China",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-full-1"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "注意大小写区分：大写 China 指“中国”；小写 china 指“瓷器”。",
+      "before": {
+        "ipa": "ˈtʃainə",
+        "senses": [
+          "n. 中国，瓷器",
+          "adj. 中国的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈtʃainə",
+        "senses": [
+          "n. 中国（大写 China）；瓷器（小写 china）",
+          "adj. 中国的"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "polish",
+      "resolvedKey": "Polish",
+      "books": [
+        "cet4-syllabus-2",
+        "cet6-full-2",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-1"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "注意大小写区分：小写 polish（ˈpɒlɪʃ）为常用动词/名词“擦亮，润色”；大写 Polish（ˈpəʊlɪʃ）为“波兰的，波兰人，波兰语”。",
+      "before": {
+        "ipa": "ˈpɒliʃ",
+        "senses": [
+          "adj. 波兰的",
+          "n. 波兰人，上光剂，光泽，优雅",
+          "vt. 擦亮，擦去，使完美",
+          "vi. 擦亮，变得光亮"
+        ]
+      },
+      "after": {
+        "ipa": "ˈpɒliʃ",
+        "senses": [
+          "v. 擦亮，磨光；润色，修改（小写 polish）",
+          "adj. 波兰的，波兰人的（大写 Polish）",
+          "n. 波兰人；波兰语；光泽，上光剂"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "confusables",
+        "anomaly"
+      ]
+    },
+    {
+      "word": "wil",
+      "resolvedKey": "wil",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "六级高频词表源数据中 “wil” 的真题例句实为 “…less willing to pay…”，系上游词形切分将 willing 误截断为 wil；词典中 wil 原指汽车防甩鞭伤安全装置缩写。不删除词书主键以保护学习记录，也不编造音标。",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "abbr. 减轻颈部伤害（Whiplash Injury Lessening）"
+        ]
+      },
+      "after": {
+        "ipa": "",
+        "senses": [
+          "abbr. 减轻颈部伤害（Whiplash Injury Lessening）"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "mis",
+      "resolvedKey": "MIS",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "六级高频词表源数据中 “mis” 的真题例句实为 “I missed having unique…”，系上游将 missed 误切为 mis；小写词键回退命中了缩写词条 MIS（管理信息系统）。学习例句语境时请参考 miss。",
+      "before": {
+        "ipa": "miz",
+        "senses": [
+          "[计] 管理信息系统，医学信息系统",
+          "[化] 多离子选择；管理信息系统"
+        ]
+      },
+      "after": {
+        "ipa": "miz",
+        "senses": [
+          "abbr. 管理信息系统；医学信息系统"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "com",
+      "resolvedKey": "COM",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "六级高频词表源数据中 “com” 的真题例句实为 “Digital humans are coming to a screen…”，系上游将 coming 误切为 com；小写键回退命中了域名后缀 COM。学习该真题语境请参考 come。",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 计算机输出缩微胶片；计算机输出胶片缩微机"
+        ]
+      },
+      "after": {
+        "ipa": "kɒm",
+        "senses": [
+          "abbr. 商业机构（域名后缀 .com）",
+          "[计] 计算机输出缩微胶片；计算机输出胶片缩微机"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "cal",
+      "resolvedKey": "CAL",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "六级高频词表源数据中 “cal” 的真题例句实为 “…calling for participating doctors…”，系上游将 calling 误切为 cal；小写键回退命中了缩写 CAL（计算机辅助学习）。学习该真题语境请参考 call。",
+      "before": {
+        "ipa": "kæl",
+        "senses": [
+          "[化] 计算机辅助学习"
+        ]
+      },
+      "after": {
+        "ipa": "kæl",
+        "senses": [
+          "abbr. 计算机辅助学习"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "pre",
+      "resolvedKey": "pre",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "anomaly_flagged",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "pre- 是常用构词前缀（“在……之前，预先”），非独立实词；常见高频派生词包括 preview、prepare、prevent、predict 等。",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "abbr. 炼油工程师（Petroleum Refining Engineer）"
+        ]
+      },
+      "after": {
+        "ipa": "priː",
+        "senses": [
+          "prefix 在……之前，预先（前缀 pre-）"
+        ]
+      },
+      "extensionFields": [
+        "anomaly"
+      ]
+    },
+    {
+      "word": "reservior",
+      "resolvedKey": "reservior",
+      "books": [],
+      "status": "anomaly_flagged",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "reservior 是 reservoir（水库，贮藏处）的常见拼写错误；保留该词条以便拼写容错查词，不编造音标，请以标准拼写 reservoir 为准。",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "n. 贮水池，贮藏处，贮备"
+        ]
+      },
+      "after": {
+        "ipa": "",
+        "senses": [
+          "n. 水库，蓄水池，贮藏处（常见误拼，标准拼写为 reservoir）"
+        ]
+      },
+      "extensionFields": [
+        "confusables",
+        "anomaly"
+      ]
+    }
+  ],
+  "cet4Top30": [
+    {
+      "word": "online",
+      "resolvedKey": "online",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "",
+        "senses": [
+          "[计] 联机"
+        ]
+      },
+      "after": {
+        "ipa": "ˌɒnˈlaɪn",
+        "senses": [
+          "adj. 在线的，联网的",
+          "adv. 在网上",
+          "[计] 联机"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "accord",
+      "resolvedKey": "accord",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "əˈkɒːd",
+        "senses": [
+          "n. 一致，调和，协定",
+          "vt. 给与，使一致",
+          "vi. 相符合"
+        ]
+      },
+      "after": {
+        "ipa": "əˈkɒːd",
+        "senses": [
+          "n. 协议，条约；一致，符合",
+          "v. 给予，授予；一致，符合"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "career",
+      "resolvedKey": "career",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "kəˈriə",
+        "senses": [
+          "n. 事业，生涯，成功",
+          "[法] 职业，专业，履历"
+        ]
+      },
+      "after": {
+        "ipa": "kəˈriə",
+        "senses": [
+          "n. 职业，生涯，事业"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "impact",
+      "resolvedKey": "impact",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈimpækt",
+        "senses": [
+          "n. 冲击，冲突，影响，效果",
+          "vt. 挤入，撞击，压紧，对...发生影响"
+        ]
+      },
+      "after": {
+        "ipa": "ˈimpækt",
+        "senses": [
+          "n. 冲击，冲突，影响，效果",
+          "vt. 挤入，撞击，压紧，对...发生影响"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "issue",
+      "resolvedKey": "issue",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 发行，问题，后果，流出，出口，争端",
+          "vi. 发行，流出，造成...结果，传下",
+          "vt. 使流出，放出，发行，发布，发给"
+        ]
+      },
+      "after": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 问题，议题；一期刊物",
+          "v. 发布，颁发；发行"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "factor",
+      "resolvedKey": "factor",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈfæktə",
+        "senses": [
+          "n. 因素，因数，系数，基因，代理人",
+          "[计] 因式"
+        ]
+      },
+      "after": {
+        "ipa": "ˈfæktə",
+        "senses": [
+          "n. 因素，要素；因数，系数"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "community",
+      "resolvedKey": "community",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "kəˈmjuːniti",
+        "senses": [
+          "n. 社区，公众，共有，共同体",
+          "[经] 公众，共有，社会"
+        ]
+      },
+      "after": {
+        "ipa": "kəˈmjuːniti",
+        "senses": [
+          "n. 社区，公众，共有，共同体",
+          "[经] 公众，共有，社会"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "gender",
+      "resolvedKey": "gender",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈdʒendə",
+        "senses": [
+          "n. 性",
+          "vt. 产生"
+        ]
+      },
+      "after": {
+        "ipa": "ˈdʒendə",
+        "senses": [
+          "n. 性别"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "opportunity",
+      "resolvedKey": "opportunity",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˌɒpəˈtjuːniti",
+        "senses": [
+          "n. 机会，时机"
+        ]
+      },
+      "after": {
+        "ipa": "ˌɒpəˈtjuːniti",
+        "senses": [
+          "n. 机会，时机"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "individual",
+      "resolvedKey": "individual",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˌindiˈvidʒuəl",
+        "senses": [
+          "n. 人，个人，个体",
+          "adj. 个别的，个人的，独特的"
+        ]
+      },
+      "after": {
+        "ipa": "ˌindiˈvidʒuəl",
+        "senses": [
+          "n. 人，个人，个体",
+          "adj. 个别的，个人的，独特的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "calorie",
+      "resolvedKey": "calorie",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-full-3",
+        "kaoyan-syllabus-2",
+        "toefl-syllabus-3"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈkæləri",
+        "senses": [
+          "n. 卡路里（热量单位）"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkæləri",
+        "senses": [
+          "n. 卡路里（热量单位）"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "identify",
+      "resolvedKey": "identify",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "aiˈdentifai",
+        "senses": [
+          "vt. 识别，认为...等同于，确定，使参与",
+          "vi. 一致，认同"
+        ]
+      },
+      "after": {
+        "ipa": "aiˈdentifai",
+        "senses": [
+          "vt. 识别，认出；确定，发现；把……等同于",
+          "vi. 认同，产生共鸣"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "involve",
+      "resolvedKey": "involve",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "inˈvɒlv",
+        "senses": [
+          "vt. 包括，使陷于，潜心于，包围",
+          "[医] 累及，牵涉，包含"
+        ]
+      },
+      "after": {
+        "ipa": "inˈvɒlv",
+        "senses": [
+          "vt. 包括，使陷于，潜心于，包围",
+          "[医] 累及，牵涉，包含"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "engage",
+      "resolvedKey": "engage",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "inˈɡeidʒ",
+        "senses": [
+          "vi. 答应，从事，交战",
+          "vt. 使忙碌，雇佣，预定，使从事于，使参加"
+        ]
+      },
+      "after": {
+        "ipa": "inˈɡeidʒ",
+        "senses": [
+          "vi. 答应，从事，交战",
+          "vt. 使忙碌，雇佣，预定，使从事于，使参加"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "enable",
+      "resolvedKey": "enable",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "iˈneibl",
+        "senses": [
+          "vt. 使能够",
+          "[计] 允许，使能，打开"
+        ]
+      },
+      "after": {
+        "ipa": "iˈneibl",
+        "senses": [
+          "vt. 使能够",
+          "[计] 允许，使能，打开"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "current",
+      "resolvedKey": "current",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈkʌrənt",
+        "senses": [
+          "n. 涌流，趋势，流",
+          "adj. 流通的，现在的，当前的，流行的",
+          "[计] 当前的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkʌrənt",
+        "senses": [
+          "adj. 当前的，现在的；流行的，流通的",
+          "n. 水流，气流；电流；趋势",
+          "[计] 当前的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "economy",
+      "resolvedKey": "economy",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "iˈkɒnəmi",
+        "senses": [
+          "n. 经济，理财，节约",
+          "[医] 经济，整体"
+        ]
+      },
+      "after": {
+        "ipa": "iˈkɒnəmi",
+        "senses": [
+          "n. 经济，理财，节约",
+          "[医] 经济，整体"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "device",
+      "resolvedKey": "device",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "diˈvais",
+        "senses": [
+          "n. 装置，设计，策略，发明物，设备",
+          "[计] 设备; DOS内部命令:该命令要求DOS安装一个设备驱动程序"
+        ]
+      },
+      "after": {
+        "ipa": "diˈvais",
+        "senses": [
+          "n. 设备，装置，仪器；策略，手段",
+          "[计] 设备"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ]
+    },
+    {
+      "word": "ensure",
+      "resolvedKey": "ensure",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "inˈʃuə",
+        "senses": [
+          "vt. 确定，保证，担保，保护",
+          "[经] 确保，确定"
+        ]
+      },
+      "after": {
+        "ipa": "inˈʃuə",
+        "senses": [
+          "vt. 确定，保证，担保，保护",
+          "[经] 确保，确定"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables"
+      ]
+    },
+    {
+      "word": "claim",
+      "resolvedKey": "claim",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "kleim",
+        "senses": [
+          "n. 要求，要求权，断言，权利",
+          "vt. 要求，认领，主张",
+          "vi. 提出要求，主张，断言"
+        ]
+      },
+      "after": {
+        "ipa": "kleim",
+        "senses": [
+          "v. 声称，主张；要求，索赔；夺去（生命）",
+          "n. 声明，主张；要求权，索赔"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "gene",
+      "resolvedKey": "gene",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "rule_cleaned",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "全库结构规则清洗（去除多余音标分隔/括号/冗余领域义/DOS旧义）",
+      "before": {
+        "ipa": "dʒiːn",
+        "senses": [
+          "n. 基因",
+          "[化] 基因(遗传因子)"
+        ]
+      },
+      "after": {
+        "ipa": "dʒiːn",
+        "senses": [
+          "n. 基因"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "maintain",
+      "resolvedKey": "maintain",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "meinˈtein",
+        "senses": [
+          "vt. 维持，维修，保持，坚持，供养，主张",
+          "[化] 维修"
+        ]
+      },
+      "after": {
+        "ipa": "meinˈtein",
+        "senses": [
+          "vt. 维持，保持；维修，保养；坚持认为；供养"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "boost",
+      "resolvedKey": "boost",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "buːst",
+        "senses": [
+          "n. 推进，吹捧",
+          "vt. 推进，提高，宣扬，促进"
+        ]
+      },
+      "after": {
+        "ipa": "buːst",
+        "senses": [
+          "vt. 提高，增强，推动，促进",
+          "n. 提高，推动，促进"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "image",
+      "resolvedKey": "image",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈimidʒ",
+        "senses": [
+          "n. 影像，肖像，想象，图像，形象，翻版",
+          "vt. 作...的像，反映，想象，象征",
+          "n. 图像",
+          "[计] 图象"
+        ]
+      },
+      "after": {
+        "ipa": "ˈimidʒ",
+        "senses": [
+          "n. 形象，印象；图像，影像；肖像",
+          "vt. 描绘，反映，想象",
+          "[计] 图象"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "emotion",
+      "resolvedKey": "emotion",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "iˈməuʃən",
+        "senses": [
+          "n. 情绪，激动，强烈的情感",
+          "[医] 情绪，情感"
+        ]
+      },
+      "after": {
+        "ipa": "iˈməuʃən",
+        "senses": [
+          "n. 情绪，激动，强烈的情感",
+          "[医] 情绪，情感"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "item",
+      "resolvedKey": "item",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈaitəm",
+        "senses": [
+          "n. 项目，条款，一则，项",
+          "[计] 项"
+        ]
+      },
+      "after": {
+        "ipa": "ˈaitəm",
+        "senses": [
+          "n. 项目，条款，一则，项",
+          "[计] 项"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "detail",
+      "resolvedKey": "detail",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈdiːteil",
+        "senses": [
+          "n. 细节，详情",
+          "vt. 详述，选派",
+          "vi. 画详图",
+          "[计] 详细数据"
+        ]
+      },
+      "after": {
+        "ipa": "ˈdiːteil",
+        "senses": [
+          "n. 细节，详情",
+          "vt. 详述，细说"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "code",
+      "resolvedKey": "code",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "kəud",
+        "senses": [
+          "n. 代码，密码，法规，法典",
+          "vt. 把...编码",
+          "[计] 代码"
+        ]
+      },
+      "after": {
+        "ipa": "kəud",
+        "senses": [
+          "n. 代码，编码；密码；法规，准则",
+          "vt. 编码，把……编成法典",
+          "[计] 代码"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "contact",
+      "resolvedKey": "contact",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈkɒntækt",
+        "senses": [
+          "n. 联系，交际，熟人，接触",
+          "vi. 接触，联系",
+          "vt. 使接触"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkɒntækt",
+        "senses": [
+          "n. 联系，接触；联系人",
+          "v. 联系，接触"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "fashion",
+      "resolvedKey": "fashion",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈfæʃən",
+        "senses": [
+          "n. 流行，风尚，时样",
+          "vt. 形成，造，作"
+        ]
+      },
+      "after": {
+        "ipa": "ˈfæʃən",
+        "senses": [
+          "n. 流行，风尚，时样",
+          "vt. 形成，造，作"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    }
+  ],
+  "cet6Top30": [
+    {
+      "word": "identify",
+      "resolvedKey": "identify",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "aiˈdentifai",
+        "senses": [
+          "vt. 识别，认为...等同于，确定，使参与",
+          "vi. 一致，认同"
+        ]
+      },
+      "after": {
+        "ipa": "aiˈdentifai",
+        "senses": [
+          "vt. 识别，认出；确定，发现；把……等同于",
+          "vi. 认同，产生共鸣"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "employee",
+      "resolvedKey": "employee",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˌemplɒiˈiː",
+        "senses": [
+          "n. 职员，员工，受雇人员",
+          "[化] 职工；雇员"
+        ]
+      },
+      "after": {
+        "ipa": "ˌemplɒiˈiː",
+        "senses": [
+          "n. 雇员，员工，职员"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "behavior",
+      "resolvedKey": "behavior",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "biˈheivjə",
+        "senses": [
+          "n. 行为，举止",
+          "[医] 行为"
+        ]
+      },
+      "after": {
+        "ipa": "biˈheivjə",
+        "senses": [
+          "n. 行为，举止，表现"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "impact",
+      "resolvedKey": "impact",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈimpækt",
+        "senses": [
+          "n. 冲击，冲突，影响，效果",
+          "vt. 挤入，撞击，压紧，对...发生影响"
+        ]
+      },
+      "after": {
+        "ipa": "ˈimpækt",
+        "senses": [
+          "n. 冲击，冲突，影响，效果",
+          "vt. 挤入，撞击，压紧，对...发生影响"
+        ]
+      },
+      "extensionFields": [
+        "pronunciations",
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "recording",
+      "resolvedKey": "recording",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "riˈkɒːdiŋ",
+        "senses": [
+          "adj. 记录的，记录用的",
+          "n. 录音"
+        ]
+      },
+      "after": {
+        "ipa": "riˈkɒːdiŋ",
+        "senses": [
+          "n. 录音，录像；记录",
+          "adj. 记录的，录音用的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "accord",
+      "resolvedKey": "accord",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "ielts-core",
+        "kaoyan-syllabus-2",
+        "toefl-core",
+        "toefl-syllabus-2"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "əˈkɒːd",
+        "senses": [
+          "n. 一致，调和，协定",
+          "vt. 给与，使一致",
+          "vi. 相符合"
+        ]
+      },
+      "after": {
+        "ipa": "əˈkɒːd",
+        "senses": [
+          "n. 协议，条约；一致，符合",
+          "v. 给予，授予；一致，符合"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "economic",
+      "resolvedKey": "economic",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˌiːkəˈnɒmik",
+        "senses": [
+          "adj. 经济上的，实用的，节省的",
+          "[经] 经济的"
+        ]
+      },
+      "after": {
+        "ipa": "ˌiːkəˈnɒmik",
+        "senses": [
+          "adj. 经济的，经济学的；合算的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "individual",
+      "resolvedKey": "individual",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˌindiˈvidʒuəl",
+        "senses": [
+          "n. 人，个人，个体",
+          "adj. 个别的，个人的，独特的"
+        ]
+      },
+      "after": {
+        "ipa": "ˌindiˈvidʒuəl",
+        "senses": [
+          "n. 人，个人，个体",
+          "adj. 个别的，个人的，独特的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "environmental",
+      "resolvedKey": "environmental",
+      "books": [
+        "cet6-frequency",
+        "ielts-core"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序 + 人工校准音标",
+      "before": {
+        "ipa": "in.vaiərənˈmentəl",
+        "senses": [
+          "adj. 周围的，环境的",
+          "[经] 环境的，环保的"
+        ]
+      },
+      "after": {
+        "ipa": "ɪnˌvaɪərənˈmentəl",
+        "senses": [
+          "adj. 环境的，环保的，周围的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "cultural",
+      "resolvedKey": "cultural",
+      "books": [
+        "cet6-frequency",
+        "ielts-core"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈkʌltʃərəl",
+        "senses": [
+          "adj. 文化的，教养的，修养的",
+          "[医] 培养的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkʌltʃərəl",
+        "senses": [
+          "adj. 文化的，教养的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "resource",
+      "resolvedKey": "resource",
+      "books": [
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "riˈsɒːs",
+        "senses": [
+          "n. 资源，财力，办法，策略，急智，消遣",
+          "[计] 资源"
+        ]
+      },
+      "after": {
+        "ipa": "riˈsɒːs",
+        "senses": [
+          "n. 资源，财力，办法，策略，急智，消遣",
+          "[计] 资源"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "image",
+      "resolvedKey": "image",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈimidʒ",
+        "senses": [
+          "n. 影像，肖像，想象，图像，形象，翻版",
+          "vt. 作...的像，反映，想象，象征",
+          "n. 图像",
+          "[计] 图象"
+        ]
+      },
+      "after": {
+        "ipa": "ˈimidʒ",
+        "senses": [
+          "n. 形象，印象；图像，影像；肖像",
+          "vt. 描绘，反映，想象",
+          "[计] 图象"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "effective",
+      "resolvedKey": "effective",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "iˈfektiv",
+        "senses": [
+          "adj. 有效的，有力的，实际的",
+          "n. 有生力量"
+        ]
+      },
+      "after": {
+        "ipa": "iˈfektiv",
+        "senses": [
+          "adj. 有效的，起作用的；实际的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "issue",
+      "resolvedKey": "issue",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 发行，问题，后果，流出，出口，争端",
+          "vi. 发行，流出，造成...结果，传下",
+          "vt. 使流出，放出，发行，发布，发给"
+        ]
+      },
+      "after": {
+        "ipa": "ˈisju",
+        "senses": [
+          "n. 问题，议题；一期刊物",
+          "v. 发布，颁发；发行"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "secondarySenses"
+      ]
+    },
+    {
+      "word": "researcher",
+      "resolvedKey": "researcher",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "riːˈsəːtʃə",
+        "senses": [
+          "n. 研究人员"
+        ]
+      },
+      "after": {
+        "ipa": "riːˈsəːtʃə",
+        "senses": [
+          "n. 研究人员"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "item",
+      "resolvedKey": "item",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈaitəm",
+        "senses": [
+          "n. 项目，条款，一则，项",
+          "[计] 项"
+        ]
+      },
+      "after": {
+        "ipa": "ˈaitəm",
+        "senses": [
+          "n. 项目，条款，一则，项",
+          "[计] 项"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "financial",
+      "resolvedKey": "financial",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "faiˈnænʃəl",
+        "senses": [
+          "adj. 财政的，金融的",
+          "[经] 财政的，金融的，财务的"
+        ]
+      },
+      "after": {
+        "ipa": "faiˈnænʃəl",
+        "senses": [
+          "adj. 金融的，财政的，财务的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "claim",
+      "resolvedKey": "claim",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "kleim",
+        "senses": [
+          "n. 要求，要求权，断言，权利",
+          "vt. 要求，认领，主张",
+          "vi. 提出要求，主张，断言"
+        ]
+      },
+      "after": {
+        "ipa": "kleim",
+        "senses": [
+          "v. 声称，主张；要求，索赔；夺去（生命）",
+          "n. 声明，主张；要求权，索赔"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "career",
+      "resolvedKey": "career",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "kəˈriə",
+        "senses": [
+          "n. 事业，生涯，成功",
+          "[法] 职业，专业，履历"
+        ]
+      },
+      "after": {
+        "ipa": "kəˈriə",
+        "senses": [
+          "n. 职业，生涯，事业"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "cannot",
+      "resolvedKey": "cannot",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈkænɒt",
+        "senses": [
+          "aux. 无法，不能"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkænɒt",
+        "senses": [
+          "aux. 不能，不会；不可能"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "community",
+      "resolvedKey": "community",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "kəˈmjuːniti",
+        "senses": [
+          "n. 社区，公众，共有，共同体",
+          "[经] 公众，共有，社会"
+        ]
+      },
+      "after": {
+        "ipa": "kəˈmjuːniti",
+        "senses": [
+          "n. 社区，公众，共有，共同体",
+          "[经] 公众，共有，社会"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "global",
+      "resolvedKey": "global",
+      "books": [
+        "cet6-frequency",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈɡləubl",
+        "senses": [
+          "adj. 通用的，全球的，球形的，综合的，普遍的",
+          "[计] 共用"
+        ]
+      },
+      "after": {
+        "ipa": "ˈɡləubl",
+        "senses": [
+          "adj. 全球的，全世界的；全面的，总体的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "creativity",
+      "resolvedKey": "creativity",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˌkriːeiˈtiviti",
+        "senses": [
+          "n. 创造力，创造性"
+        ]
+      },
+      "after": {
+        "ipa": "ˌkriːeiˈtiviti",
+        "senses": [
+          "n. 创造力，创造性"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "greater",
+      "resolvedKey": "greater",
+      "books": [
+        "cet6-frequency"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈɡreitə(r)",
+        "senses": [
+          "[计] 大的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈɡreitə(r)",
+        "senses": [
+          "adj. 更大的；更重要的；范围更广的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "greenhouse",
+      "resolvedKey": "greenhouse",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-2",
+        "cet6-frequency",
+        "cet6-full-2",
+        "kaoyan-syllabus-2"
+      ],
+      "status": "retained_verified",
+      "codexBaseline": false,
+      "curatedRevised": false,
+      "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+      "before": {
+        "ipa": "ˈɡriːnhaus",
+        "senses": [
+          "n. 温室"
+        ]
+      },
+      "after": {
+        "ipa": "ˈɡriːnhaus",
+        "senses": [
+          "n. 温室"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    },
+    {
+      "word": "negative",
+      "resolvedKey": "negative",
+      "books": [
+        "cet6-frequency",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈneɡətiv",
+        "senses": [
+          "n. 否定，否定语，负数，底片",
+          "adj. 否定的，消极的，负的，阴性的",
+          "n. 负数，负值",
+          "[计] 负数，负值"
+        ]
+      },
+      "after": {
+        "ipa": "ˈneɡətiv",
+        "senses": [
+          "adj. 消极的，负面的；否定的；负的",
+          "n. 否定；负数；底片",
+          "[计] 负数，负值"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "emission",
+      "resolvedKey": "emission",
+      "books": [
+        "cet6-frequency",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "iˈmiʃən",
+        "senses": [
+          "n. 发射，射出，发行",
+          "[医] 发射，遗精"
+        ]
+      },
+      "after": {
+        "ipa": "iˈmiʃən",
+        "senses": [
+          "n. 排放，排放物；发射，散发"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "higher",
+      "resolvedKey": "higher",
+      "books": [
+        "cet6-frequency",
+        "ielts-core"
+      ],
+      "status": "retained_codex",
+      "codexBaseline": true,
+      "curatedRevised": false,
+      "reason": "Codex 基线释义修订（123）",
+      "before": {
+        "ipa": "ˈhaiə",
+        "senses": [
+          "[经] 上扬"
+        ]
+      },
+      "after": {
+        "ipa": "ˈhaiə",
+        "senses": [
+          "adj. 更高的；高等的",
+          "adv. 更高地",
+          "[经] 上扬"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "derivations"
+      ]
+    },
+    {
+      "word": "cite",
+      "resolvedKey": "cite",
+      "books": [
+        "cet4-frequency",
+        "cet4-syllabus-1",
+        "cet6-frequency",
+        "cet6-full-1",
+        "ielts-awl",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "sait",
+        "senses": [
+          "vt. 引用，引证，表彰",
+          "[建] 引证，指引"
+        ]
+      },
+      "after": {
+        "ipa": "sait",
+        "senses": [
+          "vt. 引用，引证；传唤；表彰"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples",
+        "confusables",
+        "derivations"
+      ]
+    },
+    {
+      "word": "cognitive",
+      "resolvedKey": "cognitive",
+      "books": [
+        "cet6-frequency",
+        "cet6-full-2",
+        "cet6-new",
+        "ielts-core",
+        "kaoyan-frequency",
+        "kaoyan-syllabus-1",
+        "toefl-core",
+        "toefl-syllabus-1"
+      ],
+      "status": "curated_revised",
+      "codexBaseline": false,
+      "curatedRevised": true,
+      "reason": "人工精修常用核心释义与词性排序",
+      "before": {
+        "ipa": "ˈkɒɡnitiv",
+        "senses": [
+          "adj. 认知的，认识的"
+        ]
+      },
+      "after": {
+        "ipa": "ˈkɒɡnitiv",
+        "senses": [
+          "adj. 认知的，认识的"
+        ]
+      },
+      "extensionFields": [
+        "collocations",
+        "examples"
+      ]
+    }
+  ],
+  "j05Remaining9BooksSample": {
+    "cet4-syllabus-1": [
+      {
+        "word": "customer",
+        "resolvedKey": "customer",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkʌstəmə",
+          "senses": [
+            "n. 消费者",
+            "[化] 顾客"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkʌstəmə",
+          "senses": [
+            "n. 消费者",
+            "[化] 顾客"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "turkey",
+        "resolvedKey": "turkey",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-2",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈtəːki",
+          "senses": [
+            "n. 火鸡，无用的家伙，土耳其"
+          ]
+        },
+        "after": {
+          "ipa": "ˈtəːki",
+          "senses": [
+            "n. 火鸡，无用的家伙，土耳其"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "create",
+        "resolvedKey": "create",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "kriːˈeit",
+          "senses": [
+            "vt. 创造，建造，引起，任命"
+          ]
+        },
+        "after": {
+          "ipa": "kriːˈeit",
+          "senses": [
+            "vt. 创造，建造，引起，任命"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "green",
+        "resolvedKey": "green",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ɡriːn",
+          "senses": [
+            "n. 绿色，绿色颜料",
+            "adj. 绿色的，未成熟的，新鲜的，青春的，无经验的，脸色发青的"
+          ]
+        },
+        "after": {
+          "ipa": "ɡriːn",
+          "senses": [
+            "n. 绿色，绿色颜料",
+            "adj. 绿色的，未成熟的，新鲜的，青春的，无经验的，脸色发青的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "enormous",
+        "resolvedKey": "enormous",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "iˈnɒːməs",
+          "senses": [
+            "adj. 巨大的，庞大的"
+          ]
+        },
+        "after": {
+          "ipa": "iˈnɒːməs",
+          "senses": [
+            "adj. 巨大的，庞大的"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "mad",
+        "resolvedKey": "mad",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "mæd",
+          "senses": [
+            "adj. 疯狂的，发疯的，生气的，愚蠢的，狂欢的",
+            "n. 狂怒"
+          ]
+        },
+        "after": {
+          "ipa": "mæd",
+          "senses": [
+            "adj. 疯狂的，发疯的，生气的，愚蠢的，狂欢的",
+            "n. 狂怒"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "because",
+        "resolvedKey": "because",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "biˈkɒːz",
+          "senses": [
+            "conj. 因为"
+          ]
+        },
+        "after": {
+          "ipa": "biˈkɒːz",
+          "senses": [
+            "conj. 因为"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "change",
+        "resolvedKey": "change",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "tʃeindʒ",
+          "senses": [
+            "n. 变化，找回的零钱，找头，更换",
+            "vt. 改变，更换，兑换"
+          ]
+        },
+        "after": {
+          "ipa": "tʃeindʒ",
+          "senses": [
+            "n. 变化，找回的零钱，找头，更换",
+            "vt. 改变，更换，兑换"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "cet4-syllabus-2": [
+      {
+        "word": "jungle",
+        "resolvedKey": "jungle",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈdʒʌŋɡl",
+          "senses": [
+            "n. 丛林，杂乱的一堆，弱肉强食的地方"
+          ]
+        },
+        "after": {
+          "ipa": "ˈdʒʌŋɡl",
+          "senses": [
+            "n. 丛林，杂乱的一堆，弱肉强食的地方"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "renew",
+        "resolvedKey": "renew",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "riˈnjuː",
+          "senses": [
+            "vt. 使更新，使恢复，复兴，修补，补充，继续，重订，重申，续借",
+            "vi. 更新，重新开始"
+          ]
+        },
+        "after": {
+          "ipa": "riˈnjuː",
+          "senses": [
+            "vt. 使更新，使恢复，复兴，修补，补充，继续，重订，重申，续借",
+            "vi. 更新，重新开始"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "speculate",
+        "resolvedKey": "speculate",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈspekjuleit",
+          "senses": [
+            "vi. 深思，推测，投机",
+            "[经] 投机"
+          ]
+        },
+        "after": {
+          "ipa": "ˈspekjuleit",
+          "senses": [
+            "vi. 深思，推测，投机",
+            "[经] 投机"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "crocodile",
+        "resolvedKey": "crocodile",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkrɒkədail",
+          "senses": [
+            "n. 鳄鱼"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkrɒkədail",
+          "senses": [
+            "n. 鳄鱼"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "so-called",
+        "resolvedKey": "so-called",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "ielts-awl"
+        ],
+        "status": "retained_codex",
+        "codexBaseline": true,
+        "curatedRevised": false,
+        "reason": "Codex 基线音标补充（207）",
+        "before": {
+          "ipa": "",
+          "senses": [
+            "adj. 所谓的，号称的",
+            "[法] 所谓的，据称的"
+          ]
+        },
+        "after": {
+          "ipa": "ˌsəʊˈkɔːld",
+          "senses": [
+            "adj. 所谓的，号称的",
+            "[法] 所谓的，据称的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "punctual",
+        "resolvedKey": "punctual",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈpəŋktʃuəl",
+          "senses": [
+            "adj. 准时的，守时的，点状的，中肯的",
+            "[经] 准时的，不误期的，准时"
+          ]
+        },
+        "after": {
+          "ipa": "ˈpəŋktʃuəl",
+          "senses": [
+            "adj. 准时的，守时的，点状的，中肯的",
+            "[经] 准时的，不误期的，准时"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "offend",
+        "resolvedKey": "offend",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-frequency",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈfend",
+          "senses": [
+            "v. 犯罪，冒犯，违反，进攻"
+          ]
+        },
+        "after": {
+          "ipa": "əˈfend",
+          "senses": [
+            "v. 犯罪，冒犯，违反，进攻"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "ample",
+        "resolvedKey": "ample",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈæmpl",
+          "senses": [
+            "adj. 大量的，充足的，丰富的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈæmpl",
+          "senses": [
+            "adj. 大量的，充足的，丰富的"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "cet6-full-1": [
+      {
+        "word": "join",
+        "resolvedKey": "join",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "dʒɒin",
+          "senses": [
+            "vi. 参加，结合，加入",
+            "vt. 连接，结合，参加，加入",
+            "n. 连接，结合，接合点",
+            "[计] 连接；汇合指令"
+          ]
+        },
+        "after": {
+          "ipa": "dʒɒin",
+          "senses": [
+            "vi. 参加，结合，加入",
+            "vt. 连接，结合，参加，加入",
+            "n. 连接，结合，接合点",
+            "[计] 连接；汇合指令"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "teach",
+        "resolvedKey": "teach",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "tiːtʃ",
+          "senses": [
+            "vt. 教，讲授，教导，教育",
+            "vi. 教书，教学，可以教"
+          ]
+        },
+        "after": {
+          "ipa": "tiːtʃ",
+          "senses": [
+            "vt. 教，讲授，教导，教育",
+            "vi. 教书，教学，可以教"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "ring",
+        "resolvedKey": "ring",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "riŋ",
+          "senses": [
+            "n. 环，环形物，拳击场，戒指，角逐，小集团，铃声，钟声，声调",
+            "vt. 包围，套住，按铃，敲钟",
+            "vi. 成环形，响，鸣，按铃，敲钟，回响"
+          ]
+        },
+        "after": {
+          "ipa": "riŋ",
+          "senses": [
+            "n. 戒指；环，圈；铃声；团伙",
+            "v. 按铃，响起；打电话；包围"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "adequate",
+        "resolvedKey": "adequate",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈædikwət",
+          "senses": [
+            "adj. 适当的，足够的",
+            "[法] 胜任的，适当的，充分的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈædikwət",
+          "senses": [
+            "adj. 适当的，足够的",
+            "[法] 胜任的，适当的，充分的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "access",
+        "resolvedKey": "access",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈækses",
+          "senses": [
+            "n. 通路，入口，接近，进入，使用权，发作",
+            "vt. 访问，存取，接近，使用",
+            "[计] 访问，存取"
+          ]
+        },
+        "after": {
+          "ipa": "ˈækses",
+          "senses": [
+            "n. 通路，入口，接近，进入，使用权，发作",
+            "vt. 访问，存取，接近，使用",
+            "[计] 访问，存取"
+          ]
+        },
+        "extensionFields": [
+          "confusables",
+          "derivations"
+        ]
+      },
+      {
+        "word": "herself",
+        "resolvedKey": "herself",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "həːˈself",
+          "senses": [
+            "pron. 她自己，她亲自"
+          ]
+        },
+        "after": {
+          "ipa": "həːˈself",
+          "senses": [
+            "pron. 她自己，她亲自"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "undoubtedly",
+        "resolvedKey": "undoubtedly",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ʌnˈdajtidli",
+          "senses": [
+            "adv. 无疑，必定，确实地"
+          ]
+        },
+        "after": {
+          "ipa": "ʌnˈdajtidli",
+          "senses": [
+            "adv. 无疑，必定，确实地"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "explore",
+        "resolvedKey": "explore",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ikˈsplɒː",
+          "senses": [
+            "v. 探险，探测，探究"
+          ]
+        },
+        "after": {
+          "ipa": "ikˈsplɒː",
+          "senses": [
+            "v. 探险，探测，探究"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ],
+    "cet6-full-2": [
+      {
+        "word": "wit",
+        "resolvedKey": "wit",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "wit",
+          "senses": [
+            "n. 机智，智力，头脑，理智，妙语，机智的人"
+          ]
+        },
+        "after": {
+          "ipa": "wit",
+          "senses": [
+            "n. 机智，智力，头脑，理智，妙语，机智的人"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "bracket",
+        "resolvedKey": "bracket",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈbrækit",
+          "senses": [
+            "n. 支架，括弧，托架",
+            "vt. 装托架，括入括弧",
+            "[计] 方括号；括号"
+          ]
+        },
+        "after": {
+          "ipa": "ˈbrækit",
+          "senses": [
+            "n. 支架，括弧，托架",
+            "vt. 装托架，括入括弧",
+            "[计] 方括号；括号"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "inmate",
+        "resolvedKey": "inmate",
+        "books": [
+          "cet6-full-2",
+          "cet6-new"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈinmeit",
+          "senses": [
+            "n. 同住者，被收容者",
+            "[法] 内部的，接近中心的，内在的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈinmeit",
+          "senses": [
+            "n. 同住者，被收容者",
+            "[法] 内部的，接近中心的，内在的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "junk",
+        "resolvedKey": "junk",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "dʒʌŋk",
+          "senses": [
+            "n. 垃圾，乌七八糟的东西，舢板",
+            "[计] 清除"
+          ]
+        },
+        "after": {
+          "ipa": "dʒʌŋk",
+          "senses": [
+            "n. 垃圾，乌七八糟的东西，舢板",
+            "[计] 清除"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "clash",
+        "resolvedKey": "clash",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "klæʃ",
+          "senses": [
+            "n. 冲突，撞击声，抵触",
+            "vi. 冲突，抵触",
+            "vt. 使发出撞击声",
+            "[计] 对撞"
+          ]
+        },
+        "after": {
+          "ipa": "klæʃ",
+          "senses": [
+            "n. 冲突，撞击声，抵触",
+            "vi. 冲突，抵触",
+            "vt. 使发出撞击声",
+            "[计] 对撞"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "melt",
+        "resolvedKey": "melt",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "melt",
+          "senses": [
+            "n. 熔化，熔化物，溶解",
+            "v. (使)熔化，(使)溶解，(使)消散，(使)变软"
+          ]
+        },
+        "after": {
+          "ipa": "melt",
+          "senses": [
+            "n. 熔化，熔化物，溶解",
+            "v. (使)熔化，(使)溶解，(使)消散，(使)变软"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "marvel",
+        "resolvedKey": "marvel",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈmɑːvl",
+          "senses": [
+            "n. 奇异事物，罕见例子",
+            "vt. 惊异于",
+            "vi. 惊异"
+          ]
+        },
+        "after": {
+          "ipa": "ˈmɑːvl",
+          "senses": [
+            "n. 奇异事物，罕见例子",
+            "vt. 惊异于",
+            "vi. 惊异"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "basin",
+        "resolvedKey": "basin",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈbeisn",
+          "senses": [
+            "n. 盆，盆地",
+            "[医] 第三脑室，骨盆"
+          ]
+        },
+        "after": {
+          "ipa": "ˈbeisn",
+          "senses": [
+            "n. 盆，盆地",
+            "[医] 第三脑室，骨盆"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "cet6-full-3": [
+      {
+        "word": "overdue",
+        "resolvedKey": "overdue",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈəuvəˈdjuː",
+          "senses": [
+            "adj. 过期的，未兑的，迟到的，早就成熟的",
+            "[经] 过期未付的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈəuvəˈdjuː",
+          "senses": [
+            "adj. 过期的，未兑的，迟到的，早就成熟的",
+            "[经] 过期未付的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "bewilder",
+        "resolvedKey": "bewilder",
+        "books": [
+          "cet6-full-3",
+          "cet6-new",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "biˈwildə",
+          "senses": [
+            "vt. 使迷惑，使不知所措"
+          ]
+        },
+        "after": {
+          "ipa": "biˈwildə",
+          "senses": [
+            "vt. 使迷惑，使不知所措"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "illiterate",
+        "resolvedKey": "illiterate",
+        "books": [
+          "cet6-full-3",
+          "cet6-new",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "iˈlitərət",
+          "senses": [
+            "n. 文盲",
+            "adj. 目不识丁的，没受教育的"
+          ]
+        },
+        "after": {
+          "ipa": "iˈlitərət",
+          "senses": [
+            "n. 文盲",
+            "adj. 目不识丁的，没受教育的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "blackboard",
+        "resolvedKey": "blackboard",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈblækbɒːd",
+          "senses": [
+            "n. 黑板"
+          ]
+        },
+        "after": {
+          "ipa": "ˈblækbɒːd",
+          "senses": [
+            "n. 黑板"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "humid",
+        "resolvedKey": "humid",
+        "books": [
+          "cet6-full-3",
+          "cet6-new",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈhjuːmid",
+          "senses": [
+            "adj. 潮湿的，湿润的，多湿气的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈhjuːmid",
+          "senses": [
+            "adj. 潮湿的，湿润的，多湿气的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "disable",
+        "resolvedKey": "disable",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "disˈeibl",
+          "senses": [
+            "vt. 使失去能力，使残废，(律)使无资格",
+            "[计] 使无效，禁止，关闭"
+          ]
+        },
+        "after": {
+          "ipa": "disˈeibl",
+          "senses": [
+            "vt. 使失去能力，使残废，(律)使无资格",
+            "[计] 使无效，禁止，关闭"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "worst",
+        "resolvedKey": "worst",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "wəːst",
+          "senses": [
+            "n. 最坏，最坏的时候",
+            "adj. 最坏的，最恶劣的，最不利的",
+            "adv. 最坏，最糟"
+          ]
+        },
+        "after": {
+          "ipa": "wəːst",
+          "senses": [
+            "n. 最坏，最坏的时候",
+            "adj. 最坏的，最恶劣的，最不利的",
+            "adv. 最坏，最糟"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "taboo",
+        "resolvedKey": "taboo",
+        "books": [
+          "cet6-full-3",
+          "cet6-new",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "təˈbuː",
+          "senses": [
+            "n. 禁忌，禁止接近，禁止使用",
+            "adj. 禁忌的，忌讳的",
+            "vt. 禁忌，忌讳，禁止"
+          ]
+        },
+        "after": {
+          "ipa": "təˈbuː",
+          "senses": [
+            "n. 禁忌，禁止接近，禁止使用",
+            "adj. 禁忌的，忌讳的",
+            "vt. 禁忌，忌讳，禁止"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "cet6-new": [
+      {
+        "word": "clog",
+        "resolvedKey": "clog",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "klɒɡ",
+          "senses": [
+            "n. 障碍，脚坠",
+            "v. 障碍，阻塞"
+          ]
+        },
+        "after": {
+          "ipa": "klɒɡ",
+          "senses": [
+            "n. 障碍，脚坠",
+            "v. 障碍，阻塞"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "cumulative",
+        "resolvedKey": "cumulative",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkjuːmjulətiv",
+          "senses": [
+            "adj. 累积的",
+            "[医] 蓄积的，累积的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkjuːmjulətiv",
+          "senses": [
+            "adj. 累积的",
+            "[医] 蓄积的，累积的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "casualty",
+        "resolvedKey": "casualty",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkæʒjuəlti",
+          "senses": [
+            "n. 意外事故，伤亡，受害者",
+            "[化] 事故"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkæʒjuəlti",
+          "senses": [
+            "n. 意外事故，伤亡，受害者",
+            "[化] 事故"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "signify",
+        "resolvedKey": "signify",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈsiɡnifai",
+          "senses": [
+            "vt. 象征，预示",
+            "vi. 要紧，重要"
+          ]
+        },
+        "after": {
+          "ipa": "ˈsiɡnifai",
+          "senses": [
+            "vt. 象征，预示",
+            "vi. 要紧，重要"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "pyramid",
+        "resolvedKey": "pyramid",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈpirəmid",
+          "senses": [
+            "n. 角锥，金字塔",
+            "v. (使)成金字塔状，(使)渐增，(使)上涨"
+          ]
+        },
+        "after": {
+          "ipa": "ˈpirəmid",
+          "senses": [
+            "n. 角锥，金字塔",
+            "v. (使)成金字塔状，(使)渐增，(使)上涨"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "courtesy",
+        "resolvedKey": "courtesy",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkəːtisi",
+          "senses": [
+            "n. 礼貌，谦恭，好意",
+            "[法] 优待，礼貌，恩惠"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkəːtisi",
+          "senses": [
+            "n. 礼貌，谦恭，好意",
+            "[法] 优待，礼貌，恩惠"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "brew",
+        "resolvedKey": "brew",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "bruː",
+          "senses": [
+            "n. 酿造酒，酝酿",
+            "v. 酿造，酝酿"
+          ]
+        },
+        "after": {
+          "ipa": "bruː",
+          "senses": [
+            "n. 酿造酒，酝酿",
+            "v. 酿造，酝酿"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "eccentric",
+        "resolvedKey": "eccentric",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ikˈsentrik",
+          "senses": [
+            "n. 怪人，偏心圆",
+            "adj. 古怪的，反常的，不同圆心的"
+          ]
+        },
+        "after": {
+          "ipa": "ikˈsentrik",
+          "senses": [
+            "n. 怪人，偏心圆",
+            "adj. 古怪的，反常的，不同圆心的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ],
+    "ielts-awl": [
+      {
+        "word": "differentiate",
+        "resolvedKey": "differentiate",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˌdifəˈrenʃieit",
+          "senses": [
+            "v. 区别，区分"
+          ]
+        },
+        "after": {
+          "ipa": "ˌdifəˈrenʃieit",
+          "senses": [
+            "v. 区别，区分"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "code",
+        "resolvedKey": "code",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "kəud",
+          "senses": [
+            "n. 代码，密码，法规，法典",
+            "vt. 把...编码",
+            "[计] 代码"
+          ]
+        },
+        "after": {
+          "ipa": "kəud",
+          "senses": [
+            "n. 代码，编码；密码；法规，准则",
+            "vt. 编码，把……编成法典",
+            "[计] 代码"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "refine",
+        "resolvedKey": "refine",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "riˈfain",
+          "senses": [
+            "vt. 精炼，净化，使优雅，使精炼",
+            "vi. 被精炼，被净化"
+          ]
+        },
+        "after": {
+          "ipa": "riˈfain",
+          "senses": [
+            "vt. 精炼，净化，使优雅，使精炼",
+            "vi. 被精炼，被净化"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "albeit",
+        "resolvedKey": "albeit",
+        "books": [
+          "ielts-awl"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ɔːlˈbiːit",
+          "senses": [
+            "conj. 尽管，虽然"
+          ]
+        },
+        "after": {
+          "ipa": "ɔːlˈbiːit",
+          "senses": [
+            "conj. 尽管，虽然"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "welfare",
+        "resolvedKey": "welfare",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈwelfɛə",
+          "senses": [
+            "n. 福利，安宁，幸福，福利事业",
+            "adj. 福利的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈwelfɛə",
+          "senses": [
+            "n. 福利，安宁，幸福，福利事业",
+            "adj. 福利的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "numerous",
+        "resolvedKey": "numerous",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "ˈnjuːmərəs",
+          "senses": [
+            "adj. 很多的，数目众多的，多数的",
+            "[机] 多数的，甚多的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈnjuːmərəs",
+          "senses": [
+            "adj. 众多的，许多的"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "visual",
+        "resolvedKey": "visual",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈviʒuəl",
+          "senses": [
+            "adj. 视觉的",
+            "[医] 视觉的，视力的，视觉性记忆优势者"
+          ]
+        },
+        "after": {
+          "ipa": "ˈviʒuəl",
+          "senses": [
+            "adj. 视觉的",
+            "[医] 视觉的，视力的，视觉性记忆优势者"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "instruct",
+        "resolvedKey": "instruct",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "inˈstrʌkt",
+          "senses": [
+            "vt. 教，教育，命令，通知",
+            "[法] 托办，指导，指示"
+          ]
+        },
+        "after": {
+          "ipa": "inˈstrʌkt",
+          "senses": [
+            "vt. 教，教育，命令，通知",
+            "[法] 托办，指导，指示"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ],
+    "ielts-core": [
+      {
+        "word": "endeavour",
+        "resolvedKey": "endeavour",
+        "books": [
+          "ielts-core",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "rule_cleaned",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "全库结构规则清洗（去除多余音标分隔/括号/冗余领域义/DOS旧义）",
+        "before": {
+          "ipa": "inˈdevə",
+          "senses": [
+            "n. 努力，力图，尽力",
+            "vi. 努力，力图，尽力"
+          ]
+        },
+        "after": {
+          "ipa": "inˈdevə",
+          "senses": [
+            "n. 努力，力图，尽力"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "gradual",
+        "resolvedKey": "gradual",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-frequency",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈɡrædʒuəl",
+          "senses": [
+            "adj. 逐渐的，渐增的",
+            "n. 弥撒升阶圣歌"
+          ]
+        },
+        "after": {
+          "ipa": "ˈɡrædʒuəl",
+          "senses": [
+            "adj. 逐渐的，渐增的",
+            "n. 弥撒升阶圣歌"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "confidence",
+        "resolvedKey": "confidence",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-frequency",
+          "cet6-full-1",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkɒnfidəns",
+          "senses": [
+            "n. 信心",
+            "[电] 可靠"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkɒnfidəns",
+          "senses": [
+            "n. 信心",
+            "[电] 可靠"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "rehearsal",
+        "resolvedKey": "rehearsal",
+        "books": [
+          "ielts-core",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "riˈhəːsl",
+          "senses": [
+            "n. 预演，排演，练习，叙述，复述",
+            "[法] 详述，列举事实，复述"
+          ]
+        },
+        "after": {
+          "ipa": "riˈhəːsl",
+          "senses": [
+            "n. 预演，排演，练习，叙述，复述",
+            "[法] 详述，列举事实，复述"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "shrub",
+        "resolvedKey": "shrub",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ʃrʌb",
+          "senses": [
+            "n. 矮树，灌木，果汁甜酒"
+          ]
+        },
+        "after": {
+          "ipa": "ʃrʌb",
+          "senses": [
+            "n. 矮树，灌木，果汁甜酒"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "pasture",
+        "resolvedKey": "pasture",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈpæstʃə",
+          "senses": [
+            "n. 牧场，草地，牧草",
+            "vt. 放牧",
+            "vi. 吃草"
+          ]
+        },
+        "after": {
+          "ipa": "ˈpæstʃə",
+          "senses": [
+            "n. 牧场，草地，牧草",
+            "vt. 放牧",
+            "vi. 吃草"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "farming",
+        "resolvedKey": "farming",
+        "books": [
+          "ielts-core"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈfɑːmiŋ",
+          "senses": [
+            "n. 农业，耕作"
+          ]
+        },
+        "after": {
+          "ipa": "ˈfɑːmiŋ",
+          "senses": [
+            "n. 农业，耕作"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "norm",
+        "resolvedKey": "norm",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-frequency",
+          "cet6-full-2",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "nɒːm",
+          "senses": [
+            "n. 基准，模范，标准，准则，平均数",
+            "[化] 定额"
+          ]
+        },
+        "after": {
+          "ipa": "nɒːm",
+          "senses": [
+            "n. 基准，模范，标准，准则，平均数",
+            "[化] 定额"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      }
+    ],
+    "kaoyan-frequency": [
+      {
+        "word": "liberal",
+        "resolvedKey": "liberal",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-frequency",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈlibərəl",
+          "senses": [
+            "n. 自由主义者",
+            "adj. 慷慨的，不拘泥的，宽大的，自由主义的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈlibərəl",
+          "senses": [
+            "n. 自由主义者",
+            "adj. 慷慨的，不拘泥的，宽大的，自由主义的"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "refuge",
+        "resolvedKey": "refuge",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈrefjuːdʒ",
+          "senses": [
+            "n. 避难所，安全地带，避难，庇护",
+            "vi. 躲避",
+            "vt. 给予...庇护"
+          ]
+        },
+        "after": {
+          "ipa": "ˈrefjuːdʒ",
+          "senses": [
+            "n. 避难所，安全地带，避难，庇护",
+            "vi. 躲避",
+            "vt. 给予...庇护"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "depression",
+        "resolvedKey": "depression",
+        "books": [
+          "cet6-frequency",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "diˈpreʃən",
+          "senses": [
+            "n. 不景气，消沉，沮丧，洼地",
+            "[医] 抑郁[症]，阻抑，压低，凹，窝，衰退，俯角"
+          ]
+        },
+        "after": {
+          "ipa": "diˈpreʃən",
+          "senses": [
+            "n. 不景气，消沉，沮丧，洼地",
+            "[医] 抑郁[症]，阻抑，压低，凹，窝，衰退，俯角"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "genius",
+        "resolvedKey": "genius",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈdʒiːnjəs",
+          "senses": [
+            "n. 天才，天赋，精神，神魔",
+            "[医] 特征"
+          ]
+        },
+        "after": {
+          "ipa": "ˈdʒiːnjəs",
+          "senses": [
+            "n. 天才，天赋，精神，神魔",
+            "[医] 特征"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "deadly",
+        "resolvedKey": "deadly",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈdedli",
+          "senses": [
+            "adj. 致命的，致死的",
+            "adv. 非常，如死一般地"
+          ]
+        },
+        "after": {
+          "ipa": "ˈdedli",
+          "senses": [
+            "adj. 致命的，致死的",
+            "adv. 非常，如死一般地"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "intimate",
+        "resolvedKey": "intimate",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈintimət",
+          "senses": [
+            "adj. 亲密的，私人的，秘密的",
+            "vt. 暗示，通知，告诉",
+            "n. 至交"
+          ]
+        },
+        "after": {
+          "ipa": "ˈintimət",
+          "senses": [
+            "adj. 亲密的，私人的，秘密的",
+            "vt. 暗示，通知，告诉",
+            "n. 至交"
+          ]
+        },
+        "extensionFields": [
+          "pronunciations",
+          "collocations",
+          "examples",
+          "derivations"
+        ]
+      },
+      {
+        "word": "drama",
+        "resolvedKey": "drama",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈdrɑːmə",
+          "senses": [
+            "n. 戏剧，戏剧艺术"
+          ]
+        },
+        "after": {
+          "ipa": "ˈdrɑːmə",
+          "senses": [
+            "n. 戏剧，戏剧艺术"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "considerable",
+        "resolvedKey": "considerable",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "kənˈsidərəbl",
+          "senses": [
+            "adj. 相当的，可观的，重要的"
+          ]
+        },
+        "after": {
+          "ipa": "kənˈsidərəbl",
+          "senses": [
+            "adj. 相当的，可观的，重要的"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "confusables",
+          "derivations"
+        ]
+      }
+    ],
+    "kaoyan-syllabus-1": [
+      {
+        "word": "youth",
+        "resolvedKey": "youth",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "juːθ",
+          "senses": [
+            "n. 年轻，青年时代，青年们，青春",
+            "[法] 青年，青年时期，青春时期"
+          ]
+        },
+        "after": {
+          "ipa": "juːθ",
+          "senses": [
+            "n. 年轻，青年时代，青年们，青春",
+            "[法] 青年，青年时期，青春时期"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "aggressive",
+        "resolvedKey": "aggressive",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈɡresiv",
+          "senses": [
+            "adj. 侵略的，挑畔的，进取的",
+            "[法] 侵略的，爱挑衅的，行为过火的"
+          ]
+        },
+        "after": {
+          "ipa": "əˈɡresiv",
+          "senses": [
+            "adj. 侵略的，挑畔的，进取的",
+            "[法] 侵略的，爱挑衅的，行为过火的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "copper",
+        "resolvedKey": "copper",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkɒpə",
+          "senses": [
+            "n. 铜，警察",
+            "[化] 铜Cu"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkɒpə",
+          "senses": [
+            "n. 铜，警察",
+            "[化] 铜Cu"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "achieve",
+        "resolvedKey": "achieve",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "ielts-awl",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈtʃiːv",
+          "senses": [
+            "vt. 完成，达到",
+            "vi. 如愿以偿"
+          ]
+        },
+        "after": {
+          "ipa": "əˈtʃiːv",
+          "senses": [
+            "vt. 完成，达到",
+            "vi. 如愿以偿"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "deal",
+        "resolvedKey": "deal",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "diːl",
+          "senses": [
+            "n. 交易，协定，数量，买卖，松木板",
+            "vi. 处理，应付，做生意",
+            "vt. 分配，发牌，给予",
+            "[计] 发牌"
+          ]
+        },
+        "after": {
+          "ipa": "diːl",
+          "senses": [
+            "n. 交易，协定，数量，买卖，松木板",
+            "vi. 处理，应付，做生意",
+            "vt. 分配，发牌，给予",
+            "[计] 发牌"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "kingdom",
+        "resolvedKey": "kingdom",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkiŋdəm",
+          "senses": [
+            "n. 王国，领域",
+            "[医] 界(动物，植物，矿物)"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkiŋdəm",
+          "senses": [
+            "n. 王国，领域",
+            "[医] 界(动物，植物，矿物)"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "toe",
+        "resolvedKey": "toe",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-2",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "təu",
+          "senses": [
+            "n. 足趾，趾部，脚趾",
+            "vt. 以趾踏触，用脚尖走",
+            "vi. 动脚尖"
+          ]
+        },
+        "after": {
+          "ipa": "təu",
+          "senses": [
+            "n. 足趾，趾部，脚趾",
+            "vt. 以趾踏触，用脚尖走",
+            "vi. 动脚尖"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "analysis",
+        "resolvedKey": "analysis",
+        "books": [
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈnæləsis",
+          "senses": [
+            "n. 分析",
+            "[计] 分析机；分析员；分析；分析程序"
+          ]
+        },
+        "after": {
+          "ipa": "əˈnæləsis",
+          "senses": [
+            "n. 分析",
+            "[计] 分析机；分析员；分析；分析程序"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ],
+    "kaoyan-syllabus-2": [
+      {
+        "word": "projector",
+        "resolvedKey": "projector",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "prəˈdʒektə",
+          "senses": [
+            "n. 计划人，发起人，规划人，放映机，映画器，幻灯机，幻灯，探照灯，发射器",
+            "[计] 投影仪"
+          ]
+        },
+        "after": {
+          "ipa": "prəˈdʒektə",
+          "senses": [
+            "n. 计划人，发起人，规划人，放映机，映画器，幻灯机，幻灯，探照灯，发射器",
+            "[计] 投影仪"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "narrate",
+        "resolvedKey": "narrate",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-3",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "nəˈreit",
+          "senses": [
+            "v. 说故事，说明，叙述"
+          ]
+        },
+        "after": {
+          "ipa": "nəˈreit",
+          "senses": [
+            "v. 说故事，说明，叙述"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "queer",
+        "resolvedKey": "queer",
+        "books": [
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "kwiə",
+          "senses": [
+            "n. 怪人，同性恋者",
+            "adj. 奇怪的，不舒服的，可疑的",
+            "vt. 搞糟"
+          ]
+        },
+        "after": {
+          "ipa": "kwiə",
+          "senses": [
+            "n. 怪人，同性恋者",
+            "adj. 奇怪的，不舒服的，可疑的",
+            "vt. 搞糟"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "hatred",
+        "resolvedKey": "hatred",
+        "books": [
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈheitrid",
+          "senses": [
+            "n. 憎恨，仇恨，憎恶",
+            "[法] 敌意，憎恨，憎恶"
+          ]
+        },
+        "after": {
+          "ipa": "ˈheitrid",
+          "senses": [
+            "n. 憎恨，仇恨，憎恶",
+            "[法] 敌意，憎恨，憎恶"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "humorous",
+        "resolvedKey": "humorous",
+        "books": [
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈhjuːmərəs",
+          "senses": [
+            "adj. 富幽默感的，滑稽的，诙谐的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈhjuːmərəs",
+          "senses": [
+            "adj. 富幽默感的，滑稽的，诙谐的"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "gauge",
+        "resolvedKey": "gauge",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ɡeidʒ",
+          "senses": [
+            "n. 标准度量，计量器",
+            "vt. 精确计量，估计",
+            "[计] 线规"
+          ]
+        },
+        "after": {
+          "ipa": "ɡeidʒ",
+          "senses": [
+            "n. 标准度量，计量器",
+            "vt. 精确计量，估计",
+            "[计] 线规"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "rocket",
+        "resolvedKey": "rocket",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈrɒkit",
+          "senses": [
+            "n. 火箭，烟火",
+            "vi. 急升，猛涨，飞驰",
+            "vt. 用火箭运载"
+          ]
+        },
+        "after": {
+          "ipa": "ˈrɒkit",
+          "senses": [
+            "n. 火箭，烟火",
+            "vi. 急升，猛涨，飞驰",
+            "vt. 用火箭运载"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "underneath",
+        "resolvedKey": "underneath",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˌʌndəˈniːθ",
+          "senses": [
+            "adv. 在下面",
+            "prep. 在...的下面"
+          ]
+        },
+        "after": {
+          "ipa": "ˌʌndəˈniːθ",
+          "senses": [
+            "adv. 在下面",
+            "prep. 在...的下面"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ],
+    "toefl-core": [
+      {
+        "word": "plague",
+        "resolvedKey": "plague",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "pleiɡ",
+          "senses": [
+            "n. 瘟疫，天罚，麻烦，灾祸",
+            "vt. 折磨，使苦恼，使得灾祸"
+          ]
+        },
+        "after": {
+          "ipa": "pleiɡ",
+          "senses": [
+            "n. 瘟疫，天罚，麻烦，灾祸",
+            "vt. 折磨，使苦恼，使得灾祸"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "era",
+        "resolvedKey": "era",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈiərə",
+          "senses": [
+            "n. 时代，纪元，时期"
+          ]
+        },
+        "after": {
+          "ipa": "ˈiərə",
+          "senses": [
+            "n. 时代，纪元，时期"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "complicated",
+        "resolvedKey": "complicated",
+        "books": [
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkɒmplikeitid",
+          "senses": [
+            "adj. 复杂的",
+            "[医] 并发的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkɒmplikeitid",
+          "senses": [
+            "adj. 复杂的",
+            "[医] 并发的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "brass",
+        "resolvedKey": "brass",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "rule_cleaned",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "全库结构规则清洗（去除多余音标分隔/括号/冗余领域义/DOS旧义）",
+        "before": {
+          "ipa": "bræs.brɑːs",
+          "senses": [
+            "n. 黄铜，黄铜制品",
+            "adj. 黄铜的，铜管乐器的",
+            "v. 镀以黄铜，支付"
+          ]
+        },
+        "after": {
+          "ipa": "bræs; brɑːs",
+          "senses": [
+            "n. 黄铜，黄铜制品",
+            "adj. 黄铜的，铜管乐器的",
+            "v. 镀以黄铜，支付"
+          ]
+        },
+        "extensionFields": [
+          "pronunciations"
+        ]
+      },
+      {
+        "word": "subsidiary",
+        "resolvedKey": "subsidiary",
+        "books": [
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "səbˈsidiəri",
+          "senses": [
+            "n. 子公司，附件，辅助者",
+            "adj. 辅助的，次要的，津贴的"
+          ]
+        },
+        "after": {
+          "ipa": "səbˈsidiəri",
+          "senses": [
+            "n. 子公司，附件，辅助者",
+            "adj. 辅助的，次要的，津贴的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "allege",
+        "resolvedKey": "allege",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈledʒ",
+          "senses": [
+            "vt. 宣称，主张，提出，断言",
+            "[法] 断言，指称，指证"
+          ]
+        },
+        "after": {
+          "ipa": "əˈledʒ",
+          "senses": [
+            "vt. 宣称，主张，提出，断言",
+            "[法] 断言，指称，指证"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "crater",
+        "resolvedKey": "crater",
+        "books": [
+          "ielts-core",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkreitə",
+          "senses": [
+            "n. 火山口，环行山，弹坑",
+            "[化] 焊口；火山石；弧坑；焰口"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkreitə",
+          "senses": [
+            "n. 火山口，环行山，弹坑",
+            "[化] 焊口；火山石；弧坑；焰口"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "render",
+        "resolvedKey": "render",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-frequency",
+          "cet6-full-2",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "ˈrendə",
+          "senses": [
+            "vt. 回报，给于，付给，汇报，提出，舍弃，反映，表示，表演，致使，执行，实施",
+            "vi. 给予补偿",
+            "n. 交纳，打底"
+          ]
+        },
+        "after": {
+          "ipa": "ˈrendə",
+          "senses": [
+            "vt. 使成为，使处于某状态；提供，给予；表达；翻译；渲染"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "secondarySenses",
+          "derivations"
+        ]
+      }
+    ],
+    "toefl-syllabus-1": [
+      {
+        "word": "nail",
+        "resolvedKey": "nail",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "neil",
+          "senses": [
+            "n. 钉子，指甲",
+            "vt. 用钉钉牢，使固定，截住，揭露"
+          ]
+        },
+        "after": {
+          "ipa": "neil",
+          "senses": [
+            "n. 钉子，指甲",
+            "vt. 用钉钉牢，使固定，截住，揭露"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "faction",
+        "resolvedKey": "faction",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈfækʃən",
+          "senses": [
+            "n. 小派系，内讧",
+            "[法] 宗派，派别，小集团"
+          ]
+        },
+        "after": {
+          "ipa": "ˈfækʃən",
+          "senses": [
+            "n. 小派系，内讧",
+            "[法] 宗派，派别，小集团"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "magnetic",
+        "resolvedKey": "magnetic",
+        "books": [
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "mæɡˈnetik",
+          "senses": [
+            "adj. 有磁性的，有吸引力的，催眠术的",
+            "[医] 磁[性]的"
+          ]
+        },
+        "after": {
+          "ipa": "mæɡˈnetik",
+          "senses": [
+            "adj. 有磁性的，有吸引力的，催眠术的",
+            "[医] 磁[性]的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "pressure",
+        "resolvedKey": "pressure",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "kaoyan-syllabus-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈpreʃə",
+          "senses": [
+            "n. 压，榨，按，强制，压力，压迫，压强",
+            "vt. 迫使，使增压，密封"
+          ]
+        },
+        "after": {
+          "ipa": "ˈpreʃə",
+          "senses": [
+            "n. 压，榨，按，强制，压力，压迫，压强",
+            "vt. 迫使，使增压，密封"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "quarter",
+        "resolvedKey": "quarter",
+        "books": [
+          "cet4-syllabus-1",
+          "cet6-full-1",
+          "toefl-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "ˈkwɒːtə",
+          "senses": [
+            "n. 四分之一，一刻钟，季度，地区",
+            "vt. 四等分，肢解",
+            "vi. 驻扎，住宿"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkwɒːtə",
+          "senses": [
+            "n. 四分之一；一刻钟；季度；地区，住处",
+            "vt. 把……分成四份；驻扎"
+          ]
+        },
+        "extensionFields": [
+          "secondarySenses",
+          "derivations"
+        ]
+      },
+      {
+        "word": "remaining",
+        "resolvedKey": "remaining",
+        "books": [
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_codex",
+        "codexBaseline": true,
+        "curatedRevised": false,
+        "reason": "Codex 基线音标补充（207） + Codex 基线释义修订（123）",
+        "before": {
+          "ipa": "",
+          "senses": [
+            "[电] 剩余的"
+          ]
+        },
+        "after": {
+          "ipa": "rɪˈmeɪnɪŋ",
+          "senses": [
+            "adj. 剩下的，余下的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "cite",
+        "resolvedKey": "cite",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-1",
+          "cet6-frequency",
+          "cet6-full-1",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-frequency",
+          "kaoyan-syllabus-1",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "curated_revised",
+        "codexBaseline": false,
+        "curatedRevised": true,
+        "reason": "人工精修常用核心释义与词性排序",
+        "before": {
+          "ipa": "sait",
+          "senses": [
+            "vt. 引用，引证，表彰",
+            "[建] 引证，指引"
+          ]
+        },
+        "after": {
+          "ipa": "sait",
+          "senses": [
+            "vt. 引用，引证；传唤；表彰"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples",
+          "confusables",
+          "derivations"
+        ]
+      },
+      {
+        "word": "blast",
+        "resolvedKey": "blast",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-1"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "blæst",
+          "senses": [
+            "n. 一阵风，爆炸，枯萎病",
+            "vt. 炸，使枯萎",
+            "vi. 炸，猛攻，猛烈抨击，枯萎"
+          ]
+        },
+        "after": {
+          "ipa": "blæst",
+          "senses": [
+            "n. 一阵风，爆炸，枯萎病",
+            "vt. 炸，使枯萎",
+            "vi. 炸，猛攻，猛烈抨击，枯萎"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "toefl-syllabus-2": [
+      {
+        "word": "analogy",
+        "resolvedKey": "analogy",
+        "books": [
+          "cet6-frequency",
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-awl",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈnælədʒi",
+          "senses": [
+            "n. 相似，类似",
+            "[计] 模拟"
+          ]
+        },
+        "after": {
+          "ipa": "əˈnælədʒi",
+          "senses": [
+            "n. 相似，类似",
+            "[计] 模拟"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "dart",
+        "resolvedKey": "dart",
+        "books": [
+          "cet6-full-2",
+          "cet6-new",
+          "ielts-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "dɑːt",
+          "senses": [
+            "n. 飞镖，投射",
+            "vt. 投射",
+            "vi. 疾走，突进"
+          ]
+        },
+        "after": {
+          "ipa": "dɑːt",
+          "senses": [
+            "n. 飞镖，投射",
+            "vt. 投射",
+            "vi. 疾走，突进"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "flock",
+        "resolvedKey": "flock",
+        "books": [
+          "cet4-frequency",
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "ielts-core",
+          "kaoyan-syllabus-2",
+          "toefl-core",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "flɒk",
+          "senses": [
+            "n. 兽群，鸟群，一群人，大量，棉束",
+            "vi. 成群而行，聚集",
+            "vt. 用棉束填满"
+          ]
+        },
+        "after": {
+          "ipa": "flɒk",
+          "senses": [
+            "n. 兽群，鸟群，一群人，大量，棉束",
+            "vi. 成群而行，聚集",
+            "vt. 用棉束填满"
+          ]
+        },
+        "extensionFields": [
+          "collocations",
+          "examples"
+        ]
+      },
+      {
+        "word": "naughty",
+        "resolvedKey": "naughty",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈnɒːti",
+          "senses": [
+            "adj. 顽皮的，没规矩的，不适当的，下流的"
+          ]
+        },
+        "after": {
+          "ipa": "ˈnɒːti",
+          "senses": [
+            "adj. 顽皮的，没规矩的，不适当的，下流的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "yen",
+        "resolvedKey": "yen",
+        "books": [
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "jen",
+          "senses": [
+            "n. 日元(日本货币单位)，渴望，嗜好",
+            "vi. 渴望"
+          ]
+        },
+        "after": {
+          "ipa": "jen",
+          "senses": [
+            "n. 日元(日本货币单位)，渴望，嗜好",
+            "vi. 渴望"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "taunt",
+        "resolvedKey": "taunt",
+        "books": [
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "tɒːnt",
+          "senses": [
+            "n. 辱骂，嘲弄",
+            "vt. 嘲弄，奚落",
+            "adj. 很高的"
+          ]
+        },
+        "after": {
+          "ipa": "tɒːnt",
+          "senses": [
+            "n. 辱骂，嘲弄",
+            "vt. 嘲弄，奚落",
+            "adj. 很高的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "sever",
+        "resolvedKey": "sever",
+        "books": [
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈsevə",
+          "senses": [
+            "vt. 切断，脱离，分开，使分离，断绝，中断",
+            "vi. 断，裂开"
+          ]
+        },
+        "after": {
+          "ipa": "ˈsevə",
+          "senses": [
+            "vt. 切断，脱离，分开，使分离，断绝，中断",
+            "vi. 断，裂开"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "stain",
+        "resolvedKey": "stain",
+        "books": [
+          "cet4-syllabus-2",
+          "cet6-full-2",
+          "kaoyan-syllabus-2",
+          "toefl-syllabus-2"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "stein",
+          "senses": [
+            "n. 污染，污点，着色剂",
+            "vt. 沾染，染污，着色",
+            "vi. 变脏"
+          ]
+        },
+        "after": {
+          "ipa": "stein",
+          "senses": [
+            "n. 污染，污点，着色剂",
+            "vt. 沾染，染污，着色",
+            "vi. 变脏"
+          ]
+        },
+        "extensionFields": []
+      }
+    ],
+    "toefl-syllabus-3": [
+      {
+        "word": "addicted",
+        "resolvedKey": "addicted",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈdiktid",
+          "senses": [
+            "adj. 沉溺于...的，无法摆脱(某种嗜好)的",
+            "[法] 嗜，好，惯于"
+          ]
+        },
+        "after": {
+          "ipa": "əˈdiktid",
+          "senses": [
+            "adj. 沉溺于...的，无法摆脱(某种嗜好)的",
+            "[法] 嗜，好，惯于"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "dehydration",
+        "resolvedKey": "dehydration",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˌdiːhaiˈdreiʃən",
+          "senses": [
+            "n. 脱水",
+            "[化] 脱水；脱水作用"
+          ]
+        },
+        "after": {
+          "ipa": "ˌdiːhaiˈdreiʃən",
+          "senses": [
+            "n. 脱水",
+            "[化] 脱水；脱水作用"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "overload",
+        "resolvedKey": "overload",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˌəuvəˈləud",
+          "senses": [
+            "vt. 超载，过载，超过负荷",
+            "n. 超载，负荷过多"
+          ]
+        },
+        "after": {
+          "ipa": "ˌəuvəˈləud",
+          "senses": [
+            "vt. 超载，过载，超过负荷",
+            "n. 超载，负荷过多"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "abrasive",
+        "resolvedKey": "abrasive",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "əˈbreisiv",
+          "senses": [
+            "n. 研磨料",
+            "adj. 有研磨作用的"
+          ]
+        },
+        "after": {
+          "ipa": "əˈbreisiv",
+          "senses": [
+            "n. 研磨料",
+            "adj. 有研磨作用的"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "lode",
+        "resolvedKey": "lode",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ləud",
+          "senses": [
+            "n. 矿脉，水路，排水沟"
+          ]
+        },
+        "after": {
+          "ipa": "ləud",
+          "senses": [
+            "n. 矿脉，水路，排水沟"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "figment",
+        "resolvedKey": "figment",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈfiɡmənt",
+          "senses": [
+            "n. 虚构的事"
+          ]
+        },
+        "after": {
+          "ipa": "ˈfiɡmənt",
+          "senses": [
+            "n. 虚构的事"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      },
+      {
+        "word": "craftspeople",
+        "resolvedKey": "craftspeople",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "ˈkrɑːftspiːpl",
+          "senses": [
+            "n. 工匠；手艺人；工艺师"
+          ]
+        },
+        "after": {
+          "ipa": "ˈkrɑːftspiːpl",
+          "senses": [
+            "n. 工匠；手艺人；工艺师"
+          ]
+        },
+        "extensionFields": []
+      },
+      {
+        "word": "distend",
+        "resolvedKey": "distend",
+        "books": [
+          "toefl-syllabus-3"
+        ],
+        "status": "retained_verified",
+        "codexBaseline": false,
+        "curatedRevised": false,
+        "reason": "保留原词典释义与音标，通过结构与覆盖检查",
+        "before": {
+          "ipa": "diˈstend",
+          "senses": [
+            "v. (使)膨胀，(使)扩张"
+          ]
+        },
+        "after": {
+          "ipa": "diˈstend",
+          "senses": [
+            "v. (使)膨胀，(使)扩张"
+          ]
+        },
+        "extensionFields": [
+          "derivations"
+        ]
+      }
+    ]
+  }
+}

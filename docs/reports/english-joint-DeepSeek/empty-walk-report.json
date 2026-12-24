@@ -1,0 +1,71 @@
+{
+  "startedAt": "2026-12-20T14:16:19.023Z",
+  "checks": [
+    {
+      "name": "fresh profile has no seeded demo data",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "empty learning profile shows honest insufficient-evidence note and no fabricated recommendations",
+      "pass": true,
+      "detail": "根据你的真实学习记录\n\n接下来可以练这些\n查看依据\n\n目前练习记录还不多，先从一次精听、翻译或跟读开始；有了真实作答后建议才会更有针对性。"
+    },
+    {
+      "name": "empty profile evidence drawer states there is no evidence yet",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow: empty coach home 1280",
+      "pass": true,
+      "detail": "{\"innerWidth\":1280,\"scrollWidth\":1280,\"bodyScrollWidth\":1280}"
+    },
+    {
+      "name": "empty history dialog explains how to start",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "empty English word review shows guidance without knowledge cards",
+      "pass": true,
+      "detail": "Learning OS\n快速跳转\nCtrl K\n今天\n课程\n英语\n备考\n足迹\n检索\n消息提醒\n设置\n读\n词\n练\n词本\n背单词\n背单词 \n?\n怎么用\n今日复习\n学新词\n我的词书\n今日复习\n\n词本里还没有单词\n\n先去读一篇文章，点击并收藏不认识的词，之后就能按记忆曲线在这里复习。\n\n去书架读文章"
+    },
+    {
+      "name": "empty flashcard review shows distinct empty state and back path",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no-AI send degrades gracefully with local tools listed",
+      "pass": true,
+      "detail": "未配置 AI：目前可使用本地朗读、切换工具、表达库与离线词典；配置模型后可解锁讲解、批改、出题与生成材料。\nAI 设置\n× | 请帮我翻译这句话并讲解一下\nCoach\n\n当前尚未在「设置 › AI 与服务」中配置可用的 AI 模型，因此无法进行自由对话讲解、智能出题、写作批改或生成新素材。\n\n本地仍可直接使用：朗读控制（如「读一下」「停」）、切换练习模式、恢复暂停练习、查看表达库与离线词典查词。"
+    },
+    {
+      "name": "workspace still exposes local tool switching while AI is absent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow: no-ai workspace 1280",
+      "pass": true,
+      "detail": "{\"innerWidth\":1280,\"scrollWidth\":1280,\"bodyScrollWidth\":1280}"
+    }
+  ],
+  "errors": [
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/api/v1/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/gw/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/api/v1/health",
+    "log.error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) http://127.0.0.1:5298/gw/health"
+  ],
+  "screenshots": [
+    "19-empty-coach-home.png",
+    "19b-empty-history.png",
+    "20-empty-word-review.png",
+    "21-empty-flashcards.png",
+    "22-no-ai-degraded.png"
+  ],
+  "finishedAt": "2026-12-20T14:16:29.409Z"
+}
