@@ -47,7 +47,7 @@
       {#each plan.spaceIds as id}<option value={id}>{names[id] ?? '课程'}</option>{/each}
     </select>
   {/if}
-  <input hidden type="file" aria-label="导入备考资料" bind:this={picker} accept=".pdf,.txt,.md,.docx,.pptx,.xlsx,.csv,.html,.htm" onchange={add} />
+  <input hidden type="file" aria-label="导入备考资料" bind:this={picker} accept=".pdf,.txt,.md,.docx,.pptx,.ppt,.xlsx,.csv,.html,.htm" onchange={add} />
   <button type="button" class="btn btn-sm" disabled={busy} onclick={() => picker.click()}>{busy ? '正在导入…' : '导入资料'}</button>
   <button type="button" class="btn btn-sm" aria-expanded={showBrowser} onclick={() => (showBrowser = !showBrowser)}>
     {showBrowser ? '收起网页资料' : '浏览网页资料'}

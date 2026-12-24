@@ -485,7 +485,7 @@
       type="file"
       class="sr-only"
       multiple
-      accept=".pdf,.docx,.pptx,.xlsx,.csv,.md,.txt,.html,.htm"
+      accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.md,.txt,.html,.htm"
       onchange={onFileInputChange}
     />
     <div class="dropzone-left">
@@ -494,7 +494,7 @@
       </span>
       <div>
         <div class="dropzone-title">拖拽文件到此处，或点击上传到本课程</div>
-        <div class="dropzone-sub">支持 PDF、DOCX、PPTX、XLSX、CSV、Markdown、TXT、HTML（单文件 ≤ {MAX_IMPORT_LABEL}）</div>
+        <div class="dropzone-sub">支持 PDF、PPT/PPTX、DOCX、XLSX、CSV、Markdown、TXT、HTML（单文件 ≤ {MAX_IMPORT_LABEL}）</div>
       </div>
     </div>
     <div class="dropzone-right">

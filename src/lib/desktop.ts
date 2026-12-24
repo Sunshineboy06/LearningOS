@@ -20,6 +20,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.ppt': 'application/vnd.ms-powerpoint',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.csv': 'text/csv',
   '.txt': 'text/plain',
@@ -40,7 +41,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.vtt': 'text/vtt'
 };
 
-const DOC_IMPORT_EXTS = new Set(['.pdf', '.docx', '.pptx', '.xlsx', '.csv', '.txt', '.md', '.html', '.htm']);
+const DOC_IMPORT_EXTS = new Set(['.pdf', '.docx', '.pptx', '.ppt', '.xlsx', '.csv', '.txt', '.md', '.html', '.htm']);
 
 let initPromise: Promise<void> | null = null;
 

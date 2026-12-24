@@ -45,7 +45,7 @@
     { id: 'fill_blank', label: '填空' },
     { id: 'short_answer', label: '简答' }
   ];
-  const ACCEPT = '.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.html,.htm';
+  const ACCEPT = '.pdf,.docx,.pptx,.ppt,.xlsx,.csv,.txt,.md,.html,.htm';
 
   let courses = $derived(spaces.filter((s) => plan.spaceIds.includes(s.id)));
 

@@ -5,6 +5,7 @@ import { db } from '../db';
 import { bookmarkletSource, importFile, importHtml, importText, listenForBookmarklet } from './index';
 import { ImportError } from './errors';
 import articleHtml from './fixtures/article.html?raw';
+import { buildLegacyPptFixture } from './fixtures/legacyPpt';
 
 const textEncoder = new TextEncoder();
 
@@ -240,6 +241,25 @@ describe('HTML and file import', () => {
 
     const updated = await updateArticleMeta(pptxArticle.id, { lastPage: 2, studyStatus: 'in_progress' });
     expect(updated).toMatchObject({ lastPage: 2, studyStatus: 'in_progress' });
+  });
+
+  it('imports legacy binary .ppt files as slide materials', async () => {
+    const article = await importFile(new File([buildLegacyPptFixture()], '旧版课件.ppt'), {
+      spaceId: 'space-1'
+    });
+    expect(article).toMatchObject({
+      title: '旧版标题',
+      kind: 'pptx',
+      source: '旧版课件.ppt',
+      sourceType: 'slides',
+      pageCount: 2,
+      lastPage: 1
+    });
+    expect(article.rawMarkdown).toContain('## 旧版标题');
+    expect(article.rawMarkdown).toContain('## Slide 2');
+    const pages = await getArticlePages(article.id);
+    expect(pages).toHaveLength(2);
+    expect(pages[1].text).toContain('Legacy bullet');
   });
 
   it('persists raw PDF binary blob, paginated text, and scanned PDFs via pdf.ts', async () => {

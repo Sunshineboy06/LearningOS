@@ -818,7 +818,7 @@
         <input
           bind:this={uploadInput}
           type="file"
-          accept=".pdf,.docx,.pptx,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,text/*,application/pdf"
+          accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,text/*,application/pdf"
           multiple
           hidden
           onchange={pickFiles}

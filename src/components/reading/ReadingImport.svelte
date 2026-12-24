@@ -279,7 +279,7 @@
         bind:this={fileInputEl}
         id="reading-import-file"
         type="file"
-        accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.html,.htm"
+        accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.txt,.md,.html,.htm"
         class="sr-only"
         tabindex="-1"
         aria-label="选择 PDF、Word、PPT、Excel、CSV、TXT、MD 或 HTML 文件导入"

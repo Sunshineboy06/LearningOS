@@ -343,7 +343,7 @@ export async function parseFile(file: File, opts?: ImportOptions) {
     );
   }
 
-  if (extension === 'docx' || extension === 'pptx' || extension === 'xlsx' || extension === 'csv') {
+  if (extension === 'docx' || extension === 'pptx' || extension === 'ppt' || extension === 'xlsx' || extension === 'csv') {
     const ooxml = await import('../ooxml');
     try {
       const parsed =
@@ -353,19 +353,21 @@ export async function parseFile(file: File, opts?: ImportOptions) {
             ? await ooxml.parseDocx(await file.arrayBuffer(), baseTitle)
             : extension === 'pptx'
               ? await ooxml.parsePptx(await file.arrayBuffer(), baseTitle)
-              : await ooxml.parseXlsx(await file.arrayBuffer(), baseTitle);
+              : extension === 'ppt'
+                ? (await import('../legacy-ppt')).parsePpt(await file.arrayBuffer(), baseTitle)
+                : await ooxml.parseXlsx(await file.arrayBuffer(), baseTitle);
 
       if (!parsed.blocks.length && !parsed.markdown.trim()) {
         throw new ImportError('empty', '文档中没有可提取的文字');
       }
 
       const defaultSourceType: MaterialSourceType | undefined =
-        opts?.sourceType ?? (extension === 'pptx' ? 'slides' : undefined);
+        opts?.sourceType ?? (extension === 'pptx' || extension === 'ppt' ? 'slides' : undefined);
 
       return prepared(
         {
           title: cleanImportedTitle([parsed.title, baseTitle, cleanedFileName], '未命名资料'),
-          kind: extension,
+          kind: extension === 'ppt' ? 'pptx' : extension,
           source: cleanedFileName,
           blocks: parsed.blocks,
           rawMarkdown: parsed.markdown,
@@ -379,12 +381,15 @@ export async function parseFile(file: File, opts?: ImportOptions) {
     } catch (error) {
       if (error instanceof ImportError) throw error;
       if (error instanceof ooxml.OoxmlSizeError) throw new ImportError('too-large', error.message);
+      if (extension === 'ppt' && error instanceof ooxml.OoxmlError && error.code === 'empty') {
+        throw new ImportError('empty', error.message);
+      }
       throw new ImportError('parse', `无法解析 ${extension.toUpperCase()} 文件，请检查文件是否损坏`);
     }
   }
 
   if (extension !== 'txt' && extension !== 'md' && extension !== 'html' && extension !== 'htm') {
-    throw new ImportError('unsupported', '请导入 PDF、DOCX、PPTX、XLSX、CSV、TXT、MD 或 HTML 文件');
+    throw new ImportError('unsupported', '请导入 PDF、PPT、PPTX、DOCX、XLSX、CSV、TXT、MD 或 HTML 文件');
   }
 
   const text = await readTextFile(file);
