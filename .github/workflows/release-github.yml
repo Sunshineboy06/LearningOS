@@ -1,0 +1,50 @@
+name: Publish GitHub Release from R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (e.g. 319.1.1)"
+        required: true
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-github.yml
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version || '319.1.1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ env.VERSION }}
+
+      - name: Download release assets from R2
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/release-assets
+          base="https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev"
+          curl -fsSL "$base/releases/LearningOS-${VERSION}-x64-setup.exe" -o "/tmp/release-assets/LearningOS-${VERSION}-x64-setup.exe"
+          curl -fsSL "$base/releases/LearningOS-${VERSION}-x64-setup.exe.sig" -o "/tmp/release-assets/LearningOS-${VERSION}-x64-setup.exe.sig"
+          curl -fsSL "$base/latest.json" -o /tmp/release-assets/latest.json
+          python3 -c "import json,os; d=json.load(open('/tmp/release-assets/latest.json')); assert d['version']==os.environ['VERSION'], d.get('version'); print('manifest', d['version'], d['size'], d['sha256'])"
+          sha256sum /tmp/release-assets/*
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          notes="docs/reports/release-${VERSION}/cnb-body.md"
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            gh release edit "v${VERSION}" --title "Learning OS V${VERSION}" --notes-file "$notes" --latest
+          else
+            gh release create "v${VERSION}" --verify-tag --title "Learning OS V${VERSION}" --notes-file "$notes" --latest
+          fi
+          gh release upload "v${VERSION}" /tmp/release-assets/* --clobber
+          gh release view "v${VERSION}" --json tagName,isLatest,assets
