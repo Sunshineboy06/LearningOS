@@ -498,6 +498,15 @@ a:hover {
   text-underline-offset: 3px;
 }
 
+::highlight(lo-quote) {
+  background-color: var(--green-wash);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--green-700);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
 /* Exam tag chip */
 .exam-chip {
   display: inline-flex;

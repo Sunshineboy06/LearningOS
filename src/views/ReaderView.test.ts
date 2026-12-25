@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { ensureSampleArticle, listArticles, createSpace, importFile, importReadableHtml, importText } from '../lib';
+import { ensureSampleArticle, listArticles, createSpace, importFile, importReadableHtml, importText, saveAiProvider } from '../lib';
 import { getReadRatioV2 } from '../components/reader/materialText';
 import ReaderView from './ReaderView.svelte';
 
@@ -379,6 +379,182 @@ describe('ReaderView new-user reading flow', () => {
           text: expect.stringContaining('Retrieval practice')
         })
       );
+    } finally {
+      Range.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
+  it('attaches a selected passage to 边读边问 when 提问 is clicked and focuses the composer', async () => {
+    const highlights = new Map<string, { ranges: Range[] }>();
+    vi.stubGlobal('CSS', {
+      highlights: {
+        set: (name: string, highlight: { ranges: Range[] }) => highlights.set(name, highlight),
+        delete: (name: string) => highlights.delete(name)
+      }
+    });
+    vi.stubGlobal(
+      'Highlight',
+      class {
+        ranges: Range[];
+        constructor(...ranges: Range[]) {
+          this.ranges = ranges;
+        }
+      }
+    );
+    saveAiProvider({ label: 'local', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'test', model: 'fake' });
+    const article = await importText(
+      'Retrieval practice makes the memory stronger than rereading the chapter again and again.',
+      'Selection ask article',
+      { readingNamespace: 'reading' }
+    );
+    const rangeRect = { ...rect(160), left: 60, right: 260, width: 200, height: 24 };
+    const originalRect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ ...rangeRect, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    try {
+      app = mount(ReaderView, {
+        target: document.body,
+        props: {
+          articleId: article.id,
+          onBack: vi.fn(),
+          onGoSettings: vi.fn()
+        }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const block = document.querySelector<HTMLElement>('[data-block-index="0"]');
+      const textNode = block?.firstChild;
+      expect(textNode).toBeTruthy();
+      const range = document.createRange();
+      range.setStart(textNode!, 0);
+      range.setEnd(textNode!, 24);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const ask = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button')).find(
+        (node) => node.textContent?.trim() === '提问'
+      );
+      expect(ask).toBeTruthy();
+      const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button')).find(
+        (node) => node.textContent?.trim() === '取消'
+      );
+      expect(cancel).toBeTruthy();
+      ask!.click();
+      flushSync();
+      expect(document.querySelector('.selection-toolbar')).toBeNull();
+      expect(window.getSelection()?.isCollapsed).toBe(true);
+      expect(highlights.get('lo-quote')?.ranges[0]?.toString()).toContain('Retrieval practice');
+      await vi.waitFor(() => expect(document.querySelector('.pane-right')).not.toBeNull());
+      await vi.waitFor(
+        () => expect(document.querySelector('.material-quote')?.textContent).toContain('Retrieval practice'),
+        { timeout: 8000 }
+      );
+      await vi.waitFor(
+        () => expect(document.activeElement?.id).toBe('reader-chat-input'),
+        { timeout: 8000 }
+      );
+      document.querySelector<HTMLButtonElement>('[aria-label="取消引用原文"]')!.click();
+      await vi.waitFor(() => expect(highlights.has('lo-quote')).toBe(false));
+    } finally {
+      Range.prototype.getBoundingClientRect = originalRect;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    }
+  });
+
+  it('cancels a text selection when clicking blank space in the article', async () => {
+    const article = await importText(
+      'Retrieval practice makes the memory stronger than rereading the chapter again and again.',
+      'Selection cancel article',
+      { readingNamespace: 'reading' }
+    );
+    const rangeRect = { ...rect(160), left: 60, right: 260, width: 200, height: 24 };
+    const originalRect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ ...rangeRect, toJSON: () => ({}) }) as DOMRect;
+    try {
+      app = mount(ReaderView, {
+        target: document.body,
+        props: {
+          articleId: article.id,
+          onBack: vi.fn(),
+          onGoSettings: vi.fn()
+        }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const block = document.querySelector<HTMLElement>('[data-block-index="0"]');
+      const textNode = block?.firstChild;
+      expect(textNode).toBeTruthy();
+      const range = document.createRange();
+      range.setStart(textNode!, 0);
+      range.setEnd(textNode!, 24);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const articleEl = document.querySelector<HTMLElement>('.reader-article')!;
+      articleEl.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+      flushSync();
+      expect(document.querySelector('.selection-toolbar')).toBeNull();
+      expect(window.getSelection()?.isCollapsed).toBe(true);
+    } finally {
+      Range.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
+  it('cancels a text selection from the 取消 toolbar button', async () => {
+    const article = await importText(
+      'Retrieval practice makes the memory stronger than rereading the chapter again and again.',
+      'Selection cancel button article',
+      { readingNamespace: 'reading' }
+    );
+    const rangeRect = { ...rect(160), left: 60, right: 260, width: 200, height: 24 };
+    const originalRect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ ...rangeRect, toJSON: () => ({}) }) as DOMRect;
+    try {
+      app = mount(ReaderView, {
+        target: document.body,
+        props: {
+          articleId: article.id,
+          onBack: vi.fn(),
+          onGoSettings: vi.fn()
+        }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.reader-article')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const block = document.querySelector<HTMLElement>('[data-block-index="0"]');
+      const textNode = block?.firstChild;
+      expect(textNode).toBeTruthy();
+      const range = document.createRange();
+      range.setStart(textNode!, 0);
+      range.setEnd(textNode!, 24);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+        timeout: 8000
+      });
+      const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button')).find(
+        (node) => node.textContent?.trim() === '取消'
+      );
+      expect(cancel).toBeTruthy();
+      cancel!.click();
+      flushSync();
+      expect(document.querySelector('.selection-toolbar')).toBeNull();
+      expect(window.getSelection()?.isCollapsed).toBe(true);
     } finally {
       Range.prototype.getBoundingClientRect = originalRect;
     }

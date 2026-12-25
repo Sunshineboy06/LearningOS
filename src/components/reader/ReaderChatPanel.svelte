@@ -2523,9 +2523,11 @@
       bind:value={inputText}
       class="composer-input"
       rows="1"
-      placeholder={hasUsableAi
-        ? `${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`
-        : '请先在设置中配好 AI…'}
+      placeholder={!hasUsableAi
+        ? '请先在设置中配好 AI…'
+        : activeMaterialSelection
+          ? '对这段话提问，或写下你的想法（Enter 发送）'
+          : `${thinkingModeMeta(thinkingMode).placeholder}（Enter 发送）`}
       disabled={!hasUsableAi}
       onkeydown={handleKeyDown}
       oninput={handleTextareaInput}

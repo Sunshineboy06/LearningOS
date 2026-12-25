@@ -6,6 +6,8 @@
   interface Props {
     anchorRect: AnchorRect;
     copied: boolean;
+    onAsk?: () => void;
+    onCancel?: () => void;
     onTranslate?: () => void;
     onSpeak?: () => void;
     onPractice?: () => void;
@@ -23,6 +25,8 @@
   let {
     anchorRect,
     copied,
+    onAsk,
+    onCancel,
     onTranslate,
     onSpeak,
     onPractice,
@@ -154,8 +158,16 @@
   onpointerdown={(e) => e.preventDefault()}
 >
   <div class="tool-row">
+    {#if onAsk}
+      <button type="button" class="tool-btn is-primary" onclick={onAsk}>
+        <Icon name="sparkles" size={14} />
+        <span>提问</span>
+      </button>
+
+      <span class="sep" aria-hidden="true"></span>
+    {/if}
     {#if onTranslate && onSpeak}
-      <button type="button" class="tool-btn is-primary" onclick={onTranslate}>
+      <button type="button" class="tool-btn" class:is-primary={!onAsk} onclick={onTranslate}>
         <Icon name="translate" size={15} />
         <span>翻译</span>
       </button>
@@ -201,6 +213,20 @@
       >
         <Icon name="bookmark" size={14} />
         <span>摘录入库</span>
+      </button>
+    {/if}
+
+    {#if onCancel}
+      <span class="sep" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="tool-btn is-cancel"
+        title="取消选中"
+        aria-label="取消选中"
+        onclick={onCancel}
+      >
+        <Icon name="close" size={13} />
+        <span>取消</span>
       </button>
     {/if}
   </div>
@@ -347,6 +373,10 @@
   .tool-btn.is-active {
     background: var(--green-wash);
     color: var(--green-800);
+  }
+
+  .tool-btn.is-cancel {
+    color: var(--ink-2);
   }
 
   .sep {

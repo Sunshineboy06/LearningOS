@@ -319,7 +319,34 @@
   let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
   let materialSelection = $state<MaterialSelectionQuote | null>(null);
   let lastPinnedSelection = '';
+  let quoteRange: Range | null = null;
   let selectionArticleId = untrack(() => article?.id ?? '');
+
+  function clearQuoteHighlight() {
+    quoteRange = null;
+    setHighlight('lo-quote', []);
+  }
+
+  function markQuoteRange(range: Range | null) {
+    if (
+      range &&
+      range.startContainer.isConnected &&
+      range.endContainer.isConnected &&
+      !range.collapsed
+    ) {
+      quoteRange = range.cloneRange();
+      setHighlight('lo-quote', [quoteRange]);
+    } else {
+      clearQuoteHighlight();
+    }
+  }
+
+  function cloneCurrentSelectionRange(): Range | null {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    return range.collapsed ? null : range.cloneRange();
+  }
 
   function pinMaterialSelection(
     text: string,
@@ -344,6 +371,7 @@
   function clearMaterialSelection() {
     materialSelection = null;
     lastPinnedSelection = '';
+    clearQuoteHighlight();
   }
 
   $effect(() => {
@@ -550,6 +578,8 @@
     CSS.highlights.delete('lo-reading');
     CSS.highlights.delete('lo-reading-word');
     CSS.highlights.delete('lo-kb-word');
+    CSS.highlights.delete('lo-quote');
+    quoteRange = null;
   }
 
   function setFontSize(value: number) {
@@ -1550,16 +1580,7 @@
       else setRightOpen(true);
       void loadChatPanel();
       if (action === 'focus') {
-        const started = Date.now();
-        const tryFocus = () => {
-          const input = document.querySelector<HTMLTextAreaElement>('#reader-chat-input');
-          if (input) {
-            input.focus();
-            return;
-          }
-          if (Date.now() - started < 1600) setTimeout(tryFocus, 30);
-        };
-        setTimeout(tryFocus, 30);
+        focusChatInput();
       }
     };
     window.addEventListener('ice-reader-chat-command', onChatCommand);
@@ -3327,6 +3348,11 @@
     }
   }
 
+  function cancelSelection() {
+    window.getSelection()?.removeAllRanges();
+    closeToolbar();
+  }
+
   function closeTranslation() {
     translateAbort?.abort();
     translateAbort = null;
@@ -3468,11 +3494,36 @@
     toolbarRange = valid.range;
     toolbarRect = valid.rect;
     toolbarOpen = true;
-    pinMaterialSelection(valid.text, valid.context, selectionPage, selectionBlockIndex);
     wakeChrome();
     void loadSelectionToolbar();
     // Speculatively warm up translation card once user makes a valid selection
     void loadTranslationCard();
+  }
+
+  function focusChatInput() {
+    const started = Date.now();
+    const tryFocus = () => {
+      const input = document.querySelector<HTMLTextAreaElement>('#reader-chat-input');
+      if (input) {
+        input.focus();
+        return;
+      }
+      if (Date.now() - started < 3000) setTimeout(tryFocus, 30);
+    };
+    setTimeout(tryFocus, 30);
+  }
+
+  function handleToolbarAsk() {
+    const text = toolbarText.trim();
+    if (!text) return;
+    const range = toolbarRange ?? cloneCurrentSelectionRange();
+    pinMaterialSelection(text, toolbarContext, selectionPage, selectionBlockIndex);
+    markQuoteRange(range);
+    if (isNarrow) mobileDrawer = 'chat';
+    else setRightOpen(true);
+    void loadChatPanel();
+    cancelSelection();
+    focusChatInput();
   }
 
   async function runTranslation(text: string, context: string) {
@@ -4306,9 +4357,7 @@
     }
 
     if (toolbarOpen && !target.closest('.selection-toolbar')) {
-      if (!articleEl?.contains(target)) {
-        closeToolbar();
-      }
+      cancelSelection();
     }
 
     if (translationOpen && window.innerWidth >= 720) {
@@ -4434,7 +4483,7 @@
       }
       if (toolbarOpen) {
         e.preventDefault();
-        closeToolbar();
+        cancelSelection();
         return;
       }
       if (cardOpen) {
@@ -4554,7 +4603,6 @@
     selectionBlockIndex = null;
     selectionPage = currentPage;
     toolbarOpen = true;
-    pinMaterialSelection(trimmed, trimmed, currentPage, null);
     void loadSelectionToolbar();
     void loadTranslationCard();
   }
@@ -6842,6 +6890,8 @@
   <LoadedSelectionToolbar
     anchorRect={toolbarRect}
     copied={toolbarCopied}
+    onAsk={handleToolbarAsk}
+    onCancel={cancelSelection}
     onTranslate={courseMode ? undefined : handleToolbarTranslate}
     onSpeak={courseMode ? undefined : handleToolbarSpeak}
     onPractice={!courseMode && onOpenEnglishPractice ? handleToolbarPractice : undefined}
