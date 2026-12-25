@@ -25,6 +25,7 @@
     onDesktopOpenCompanion,
     checkDesktopUpdate,
     installDesktopUpdate,
+    syncHfutAi4sHelper,
     type AccountUser,
     type DesktopUpdate,
     type SyncStatus
@@ -427,6 +428,23 @@
     };
     window.addEventListener('lo:desktop-update-found', onFound);
     return () => window.removeEventListener('lo:desktop-update-found', onFound);
+  });
+
+  // Local HFUT AI4S helper discovery: desktop-only, async after first paint, silent when
+  // absent. Focus checks are throttled inside syncHfutAi4sHelper (15s).
+  $effect(() => {
+    if (!desktopShell) return;
+    const startupTimer = setTimeout(() => {
+      void syncHfutAi4sHelper();
+    }, 800);
+    const onFocus = () => {
+      void syncHfutAi4sHelper();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearTimeout(startupTimer);
+      window.removeEventListener('focus', onFocus);
+    };
   });
 
   let accountUser = $state<AccountUser | null>(null);

@@ -610,13 +610,23 @@ export {
   estimateTokensFromText,
   recordAiUsage,
   getMonthlyAiUsage,
-  onProvidersChanged
+  onProvidersChanged,
+  HFUT_HELPER_PROVIDER_ID,
+  HFUT_HELPER_PROVIDER_LABEL,
+  HFUT_HELPER_SYNC_THROTTLE_MS,
+  getHfutHelperState,
+  onHfutHelperState,
+  applyHfutHelperProbe,
+  syncHfutAi4sHelper
 } from './ai-providers';
 export type {
   SaveAiProviderInput,
   AiBudgetPatch,
   MonthlyAiUsage,
-  RecordAiUsageInput
+  RecordAiUsageInput,
+  HfutHelperProbe,
+  HfutHelperSyncState,
+  HfutHelperSyncResult
 } from './ai-providers';
 
 // Sentence / passage translation (M3).

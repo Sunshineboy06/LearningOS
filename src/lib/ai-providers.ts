@@ -1,6 +1,7 @@
 import { gatewayProviders, isProviderUsable } from './gateway';
 import { db } from './db';
-import { providersChanged } from './events';
+import { isDesktopShell } from './desktop-env';
+import { providersChanged, type Unsubscribe } from './events';
 import type {
   AiBudgetConfig,
   AiBudgetUsage,
@@ -15,6 +16,69 @@ const PROVIDERS_STORAGE_KEY = 'lo.ai.providers';
 const BUDGET_STORAGE_KEY = 'lo.ai.budget';
 const LEGACY_PROVIDER_ID = 'default';
 const BETA_DEFAULT_PROVIDER_ID = 'beta-deepseek-default';
+
+export const HFUT_HELPER_PROVIDER_ID = 'hfut-ai4s-helper';
+export const HFUT_HELPER_PROVIDER_LABEL = '合肥工业大学 AI4S 平台（校外助手）';
+export const HFUT_HELPER_APP_ID = 'hfut-ai4s-helper';
+const HFUT_HELPER_PROBE_COMMAND = 'probe_hfut_ai4s_helper';
+export const HFUT_HELPER_SYNC_THROTTLE_MS = 15_000;
+
+export interface HfutHelperProbe {
+  app?: string;
+  name?: string;
+  version?: string;
+  ready?: boolean;
+  sessionState?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  hasApiKey?: boolean;
+  defaultModel?: string;
+  models?: string[];
+  updatedAt?: string;
+  port?: number;
+}
+
+export interface HfutHelperSyncState {
+  phase: 'unknown' | 'checking' | 'online' | 'offline';
+  online: boolean;
+  checking: boolean;
+  ready: boolean;
+  sessionState: string;
+  hasApiKey: boolean;
+  baseUrl: string;
+  port: number | null;
+  model: string;
+  models: string[];
+  synced: boolean;
+  helperName: string;
+  helperVersion: string;
+  lastSyncAt: number | null;
+  lastError: string | null;
+}
+
+export interface HfutHelperSyncResult {
+  state: HfutHelperSyncState;
+  action: 'created' | 'updated' | 'unchanged' | 'skipped';
+  changed: boolean;
+}
+
+const EMPTY_HFUT_HELPER_STATE: HfutHelperSyncState = {
+  phase: 'unknown',
+  online: false,
+  checking: false,
+  ready: false,
+  sessionState: '',
+  hasApiKey: false,
+  baseUrl: '',
+  port: null,
+  model: '',
+  models: [],
+  synced: false,
+  helperName: '合肥工业大学AI4S使用助手',
+  helperVersion: '',
+  lastSyncAt: null,
+  lastError: null
+};
 
 export const onProvidersChanged = providersChanged.subscribe;
 
@@ -362,6 +426,245 @@ export function setDefaultAiProvider(id: string): AiProviderConfig | null {
   writeStoredProviders(updated, true);
   providersChanged.emit();
   return updated.find((p) => p.id === id) ?? null;
+}
+
+// ---------- HFUT AI4S helper (local bridge for off-campus use) ----------
+
+let hfutHelperState: HfutHelperSyncState = { ...EMPTY_HFUT_HELPER_STATE };
+const hfutHelperListeners = new Set<(state: HfutHelperSyncState) => void>();
+let hfutHelperProbeInFlight: Promise<HfutHelperSyncResult> | null = null;
+let lastHfutHelperProbeAt = 0;
+
+export function getHfutHelperState(): HfutHelperSyncState {
+  return hfutHelperState;
+}
+
+export function onHfutHelperState(cb: (state: HfutHelperSyncState) => void): Unsubscribe {
+  hfutHelperListeners.add(cb);
+  return () => hfutHelperListeners.delete(cb);
+}
+
+function setHfutHelperState(patch: Partial<HfutHelperSyncState>): void {
+  const next = { ...hfutHelperState, ...patch };
+  if (JSON.stringify(next) === JSON.stringify(hfutHelperState)) return;
+  hfutHelperState = next;
+  for (const cb of hfutHelperListeners) {
+    try {
+      cb(hfutHelperState);
+    } catch {
+      // A UI observer must not interrupt sync.
+    }
+  }
+}
+
+function isLoopbackHelperUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'http:' &&
+      (url.hostname === '127.0.0.1' || url.hostname === 'localhost') &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function helperPortFromBaseUrl(value: string): number | null {
+  try {
+    const port = Number(new URL(value).port);
+    return Number.isInteger(port) && port > 0 ? port : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeHelperProbe(raw: HfutHelperProbe): Required<Pick<HfutHelperProbe, 'name' | 'version' | 'ready' | 'sessionState' | 'baseUrl' | 'apiKey' | 'hasApiKey' | 'models'>> & HfutHelperProbe {
+  const rawBaseUrl = typeof raw.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '';
+  const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '';
+  const models: string[] = [];
+  if (Array.isArray(raw.models)) {
+    for (const item of raw.models) {
+      if (typeof item !== 'string') continue;
+      const clean = item.trim();
+      if (clean && !models.includes(clean)) models.push(clean);
+    }
+  }
+  const rawPort = typeof raw.port === 'number' && Number.isFinite(raw.port) ? Math.round(raw.port) : 0;
+  const baseUrl = isLoopbackHelperUrl(rawBaseUrl) ? rawBaseUrl : '';
+  const port = rawPort > 0 ? rawPort : helperPortFromBaseUrl(baseUrl);
+  const defaultModel = typeof raw.defaultModel === 'string' ? raw.defaultModel.trim() : '';
+  return {
+    app: HFUT_HELPER_APP_ID,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '合肥工业大学AI4S使用助手',
+    version: typeof raw.version === 'string' ? raw.version.trim() : '',
+    ready: Boolean(raw.ready),
+    sessionState: typeof raw.sessionState === 'string' ? raw.sessionState.trim() : '',
+    baseUrl,
+    apiKey,
+    hasApiKey: Boolean(raw.hasApiKey) || Boolean(apiKey),
+    defaultModel: defaultModel || undefined,
+    models,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt.trim() : undefined,
+    port: port ?? undefined
+  };
+}
+
+/** Apply a helper probe result. Exported separately so sync can be tested without Tauri. */
+export function applyHfutHelperProbe(probe: HfutHelperProbe | null, now = Date.now()): HfutHelperSyncResult {
+  if (!probe) {
+    setHfutHelperState({
+      phase: 'offline',
+      online: false,
+      checking: false,
+      ready: false,
+      sessionState: '',
+      hasApiKey: false,
+      baseUrl: '',
+      port: null,
+      model: '',
+      models: [],
+      synced: false,
+      lastError: null
+    });
+    return { state: hfutHelperState, action: 'skipped', changed: false };
+  }
+
+  const clean = normalizeHelperProbe(probe);
+  const baseUrl = clean.baseUrl;
+  const existing = manualProviders().find((p) => p.id === HFUT_HELPER_PROVIDER_ID);
+  const models = clean.models.length > 0 ? clean.models : (existing?.models ?? []);
+  const model = clean.defaultModel || existing?.model || models[0] || '';
+  const baseState: Partial<HfutHelperSyncState> = {
+    phase: 'online',
+    online: true,
+    checking: false,
+    ready: clean.ready,
+    sessionState: clean.sessionState,
+    hasApiKey: clean.hasApiKey,
+    baseUrl,
+    port: clean.port ?? helperPortFromBaseUrl(baseUrl),
+    model: model || existing?.model || '',
+    models,
+    helperName: clean.name,
+    helperVersion: clean.version
+  };
+
+  const hasKey = Boolean(clean.hasApiKey && clean.apiKey && baseUrl);
+  if (!hasKey || !model) {
+    let lastError: string | null = null;
+    if (hasKey && !model) lastError = '尚未从助手获取到可用模型';
+    else if (clean.hasApiKey && !hasKey) lastError = '助手的 API 密钥或本地服务地址无效，请检查助手设置';
+    setHfutHelperState({
+      ...baseState,
+      synced: false,
+      lastSyncAt: hfutHelperState.lastSyncAt,
+      lastError
+    });
+    return { state: hfutHelperState, action: 'skipped', changed: false };
+  }
+
+  const current = manualProviders();
+  const otherProviders = current.filter((p) => p.id !== HFUT_HELPER_PROVIDER_ID);
+  const hasUsable = listAiProviders().some((p) => isProviderUsable(p));
+  const shouldBeDefault = existing ? Boolean(existing.isDefault) : !hasUsable;
+  const existingModels = existing?.models ?? [];
+  const sameModels = existingModels.length === models.length && existingModels.every((item, index) => item === models[index]);
+  const changed = Boolean(
+    !existing ||
+    existing.baseUrl !== baseUrl ||
+    existing.apiKey !== clean.apiKey ||
+    existing.model !== model ||
+    !sameModels
+  );
+
+  let action: HfutHelperSyncResult['action'] = 'unchanged';
+  if (changed) {
+    const next: AiProviderConfig = {
+      id: HFUT_HELPER_PROVIDER_ID,
+      label: existing?.label?.trim() || HFUT_HELPER_PROVIDER_LABEL,
+      baseUrl,
+      apiKey: clean.apiKey,
+      model,
+      ...(models.length > 0 ? { models: [...models] } : {}),
+      enabled: existing?.enabled ?? true,
+      isDefault: shouldBeDefault,
+      ...(existing?.inputPricePerMillion !== undefined ? { inputPricePerMillion: existing.inputPricePerMillion } : {}),
+      ...(existing?.outputPricePerMillion !== undefined ? { outputPricePerMillion: existing.outputPricePerMillion } : {}),
+      ...(existing?.preferredFor ? { preferredFor: [...existing.preferredFor] } : {}),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    const updated = shouldBeDefault
+      ? [...otherProviders.map((p) => ({ ...p, isDefault: false })), next]
+      : [...otherProviders, next];
+    writeStoredProviders(updated, true);
+    providersChanged.emit();
+    action = existing ? 'updated' : 'created';
+  }
+
+  setHfutHelperState({ ...baseState, synced: true, lastSyncAt: now, lastError: null });
+  return { state: hfutHelperState, action, changed };
+}
+
+async function invokeHfutHelperProbe(): Promise<HfutHelperProbe | null> {
+  if (!isDesktopShell()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const result = await invoke<HfutHelperProbe | null>(HFUT_HELPER_PROBE_COMMAND);
+    if (!result || typeof result !== 'object') return null;
+    if (result.app && result.app !== HFUT_HELPER_APP_ID) return null;
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Probe the local HFUT AI4S helper and sync its provider config. Desktop-only and silent when
+ * the helper is absent; focus-triggered calls are throttled, while force bypasses the window.
+ */
+export async function syncHfutAi4sHelper(options: {
+  force?: boolean;
+  probe?: () => Promise<HfutHelperProbe | null>;
+} = {}): Promise<HfutHelperSyncResult> {
+  if (!options.probe && !isDesktopShell()) {
+    return { state: hfutHelperState, action: 'skipped', changed: false };
+  }
+  if (hfutHelperProbeInFlight) return hfutHelperProbeInFlight;
+  const now = Date.now();
+  if (!options.force && lastHfutHelperProbeAt > 0 && now - lastHfutHelperProbeAt < HFUT_HELPER_SYNC_THROTTLE_MS) {
+    return { state: hfutHelperState, action: 'skipped', changed: false };
+  }
+  lastHfutHelperProbeAt = now;
+  setHfutHelperState({ phase: hfutHelperState.online ? 'online' : 'checking', checking: true });
+  hfutHelperProbeInFlight = (async () => {
+    try {
+      const probe = await (options.probe ?? invokeHfutHelperProbe)();
+      return applyHfutHelperProbe(probe);
+    } catch {
+      return applyHfutHelperProbe(null);
+    } finally {
+      hfutHelperProbeInFlight = null;
+      setHfutHelperState({ checking: false });
+    }
+  })();
+  return hfutHelperProbeInFlight;
+}
+
+/** Reset module-level helper state between tests. */
+export function resetHfutHelperSyncState(): void {
+  hfutHelperProbeInFlight = null;
+  lastHfutHelperProbeAt = 0;
+  hfutHelperState = { ...EMPTY_HFUT_HELPER_STATE };
+  for (const cb of hfutHelperListeners) {
+    try {
+      cb(hfutHelperState);
+    } catch {
+      // ignore observers
+    }
+  }
 }
 
 export function resolveAiProvider(preferredId?: string, feature?: AiFeatureKind): AiProviderConfig | null {

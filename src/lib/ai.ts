@@ -485,6 +485,35 @@ function buildErrorFromData(
       return new AiError('http', message, status);
     }
   }
+  const helperCode = [
+    providerError?.code,
+    providerError?.type,
+    data?.code,
+    typeof data?.error === 'string' ? data.error : undefined,
+    fallbackBody
+  ]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ');
+  const webVpnError = /webvpn_(not_logged_in|session_expired)/i.exec(helperCode)?.[1]?.toLowerCase();
+  if (status === 401 && webVpnError) {
+    const candidates = [
+      providerError?.message,
+      providerError?.msg,
+      data?.message,
+      data?.msg,
+      extractDetailString(data?.detail)
+    ];
+    const rawHelperMessage = candidates.find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim() ?? '';
+    const detail = apiKey ? rawHelperMessage.replaceAll(apiKey, '[已隐藏]').trim() : rawHelperMessage.trim();
+    const reason = webVpnError === 'session_expired' ? 'WebVPN 登录已过期' : '尚未登录 WebVPN';
+    return new AiError(
+      'http',
+      `合肥工业大学 AI4S 使用助手提示：${reason}，请打开「合肥工业大学AI4S使用助手」重新登录后再试${
+        detail ? `（${Array.from(detail).slice(0, 120).join('')}）` : ''
+      }`,
+      status
+    );
+  }
   const providerMessage =
     providerError?.message ??
     providerError?.msg ??

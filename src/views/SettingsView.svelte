@@ -51,6 +51,7 @@
   import AccountSettingsCard from '../components/AccountSettingsCard.svelte';
   import BackupAttachments from '../components/settings/BackupAttachments.svelte';
   import AiSetup from '../components/settings/AiSetup.svelte';
+  import HfutHelperStatus from '../components/settings/HfutHelperStatus.svelte';
   import DataBackendCard from '../components/settings/DataBackendCard.svelte';
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
@@ -1262,6 +1263,7 @@
                   <a class="hfut-jump" href={HFUT_MODELS_URL} target="_blank" rel="noopener noreferrer">查看模型列表</a>
                   <a class="hfut-jump" href={HFUT_HELP_URL} target="_blank" rel="noopener noreferrer">接入说明</a>
                 </div>
+                <HfutHelperStatus compact showOfflineHint />
               </div>
             {/if}
           </div>

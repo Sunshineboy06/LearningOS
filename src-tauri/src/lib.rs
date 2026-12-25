@@ -1,3 +1,4 @@
+mod hfut_helper;
 mod study_browser;
 mod study_browser_view;
 use serde::{Deserialize, Serialize};
@@ -2186,6 +2187,7 @@ pub fn run() {
             study_browser_view::study_browser_eval,
             study_browser_view::study_browser_shell_target,
             get_desktop_config,
+            hfut_helper::probe_hfut_ai4s_helper,
             open_book_browser,
             open_reading_browser,
             read_dropped_file,

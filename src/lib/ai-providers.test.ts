@@ -10,16 +10,22 @@ import {
   testAiConnection
 } from './ai';
 import {
+  applyHfutHelperProbe,
   deleteAiProvider,
   getAiBudget,
+  getHfutHelperState,
   getMonthlyAiUsage,
+  HFUT_HELPER_PROVIDER_ID,
+  HFUT_HELPER_PROVIDER_LABEL,
   listAiProviders,
   onProvidersChanged,
   recordAiUsage,
+  resetHfutHelperSyncState,
   resolveAiProvider,
   saveAiProvider,
   setAiBudget,
-  setDefaultAiProvider
+  setDefaultAiProvider,
+  syncHfutAi4sHelper
 } from './ai-providers';
 import { AiError } from './types';
 
@@ -43,6 +49,7 @@ function sseResponse(chunks: string[], status = 200): Response {
 
 beforeEach(async () => {
   localStorage.clear();
+  resetHfutHelperSyncState();
   await db.aiUsageLogs.clear();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -153,6 +160,179 @@ describe('multi-AI providers and legacy sync', () => {
       model: 'DeepSeek-V4.1-Flash'
     });
     expect(bare.baseUrl).toBe('http://172.31.243.207/v1');
+  });
+});
+
+describe('HFUT AI4S helper auto discovery and sync', () => {
+  const readyProbe = {
+    app: 'hfut-ai4s-helper',
+    name: '合肥工业大学AI4S使用助手',
+    version: '1.1.0',
+    ready: true,
+    sessionState: 'connected',
+    baseUrl: 'http://127.0.0.1:8787/v1',
+    apiKey: 'sk-helper-1',
+    hasApiKey: true,
+    defaultModel: 'DeepSeek-V4.1-Flash',
+    models: ['DeepSeek-V4.1-Flash', 'GLM-5.3'],
+    port: 8787
+  };
+
+  it('creates the helper provider, stays idempotent and updates in place when the port changes', () => {
+    const events = vi.fn();
+    const unsub = onProvidersChanged(events);
+
+    const first = applyHfutHelperProbe(readyProbe, 1000);
+    expect(first).toMatchObject({ action: 'created', changed: true });
+    expect(events).toHaveBeenCalledTimes(1);
+    const created = listAiProviders().find((p) => p.id === HFUT_HELPER_PROVIDER_ID);
+    expect(created).toMatchObject({
+      id: HFUT_HELPER_PROVIDER_ID,
+      label: HFUT_HELPER_PROVIDER_LABEL,
+      baseUrl: 'http://127.0.0.1:8787/v1',
+      apiKey: 'sk-helper-1',
+      model: 'DeepSeek-V4.1-Flash',
+      models: ['DeepSeek-V4.1-Flash', 'GLM-5.3'],
+      enabled: true,
+      isDefault: true,
+      createdAt: 1000
+    });
+    expect(getHfutHelperState()).toMatchObject({
+      online: true,
+      ready: true,
+      sessionState: 'connected',
+      hasApiKey: true,
+      baseUrl: 'http://127.0.0.1:8787/v1',
+      port: 8787,
+      model: 'DeepSeek-V4.1-Flash',
+      synced: true
+    });
+
+    const same = applyHfutHelperProbe(readyProbe, 2000);
+    expect(same).toMatchObject({ action: 'unchanged', changed: false });
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(listAiProviders().filter((p) => p.id === HFUT_HELPER_PROVIDER_ID)).toHaveLength(1);
+
+    const moved = applyHfutHelperProbe(
+      {
+        ...readyProbe,
+        baseUrl: 'http://127.0.0.1:8789/v1',
+        apiKey: 'sk-helper-2',
+        defaultModel: 'GLM-5.3',
+        models: ['GLM-5.3', 'Qwen3.8-Flash'],
+        port: 8789
+      },
+      3000
+    );
+    expect(moved).toMatchObject({ action: 'updated', changed: true });
+    expect(events).toHaveBeenCalledTimes(2);
+    const updated = listAiProviders().find((p) => p.id === HFUT_HELPER_PROVIDER_ID);
+    expect(updated).toMatchObject({
+      baseUrl: 'http://127.0.0.1:8789/v1',
+      apiKey: 'sk-helper-2',
+      model: 'GLM-5.3',
+      models: ['GLM-5.3', 'Qwen3.8-Flash'],
+      isDefault: true,
+      createdAt: created?.createdAt,
+      updatedAt: 3000
+    });
+    expect(listAiProviders()).toHaveLength(1);
+    expect(getHfutHelperState()).toMatchObject({ port: 8789, baseUrl: 'http://127.0.0.1:8789/v1', model: 'GLM-5.3' });
+    expect(getAiSettings()).toEqual({
+      baseUrl: 'http://127.0.0.1:8789/v1',
+      apiKey: 'sk-helper-2',
+      model: 'GLM-5.3'
+    });
+    unsub();
+  });
+
+  it('does not steal the default from an existing usable provider', () => {
+    const existing = saveAiProvider({
+      label: 'DeepSeek 主力',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-ds',
+      model: 'deepseek-chat'
+    });
+    const result = applyHfutHelperProbe(readyProbe, 5000);
+    expect(result.action).toBe('created');
+    expect(listAiProviders().find((p) => p.id === HFUT_HELPER_PROVIDER_ID)?.isDefault).toBe(false);
+    expect(listAiProviders().find((p) => p.id === existing.id)?.isDefault).toBe(true);
+    expect(listAiProviders().filter((p) => p.isDefault)).toHaveLength(1);
+
+    const events = vi.fn();
+    const unsub = onProvidersChanged(events);
+    const second = applyHfutHelperProbe({ ...readyProbe, port: 8791, baseUrl: 'http://127.0.0.1:8791/v1' }, 6000);
+    expect(second.action).toBe('updated');
+    expect(listAiProviders().find((p) => p.id === HFUT_HELPER_PROVIDER_ID)?.isDefault).toBe(false);
+    expect(listAiProviders().find((p) => p.id === existing.id)?.isDefault).toBe(true);
+    expect(events).toHaveBeenCalledTimes(1);
+    unsub();
+  });
+
+  it('becomes default when existing providers are not usable yet', () => {
+    saveAiProvider({
+      label: '未填 Key 的服务商',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: '',
+      model: 'deepseek-chat'
+    });
+    applyHfutHelperProbe(readyProbe, 7000);
+    const providers = listAiProviders();
+    expect(providers.find((p) => p.id === HFUT_HELPER_PROVIDER_ID)?.isDefault).toBe(true);
+    expect(providers.filter((p) => p.isDefault)).toHaveLength(1);
+  });
+
+  it('shows a pending state without touching providers when the helper is not ready', () => {
+    const events = vi.fn();
+    const unsub = onProvidersChanged(events);
+    const result = applyHfutHelperProbe({
+      ...readyProbe,
+      ready: false,
+      sessionState: 'disconnected',
+      apiKey: '',
+      hasApiKey: false,
+      defaultModel: ''
+    });
+    expect(result).toMatchObject({ action: 'skipped', changed: false });
+    expect(events).not.toHaveBeenCalled();
+    expect(listAiProviders()).toHaveLength(0);
+    expect(getHfutHelperState()).toMatchObject({
+      online: true,
+      ready: false,
+      sessionState: 'disconnected',
+      hasApiKey: false,
+      synced: false
+    });
+    unsub();
+  });
+
+  it('skips silently when the helper is absent and throttles focus probes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, 1, 10, 0, 0));
+    const probe = vi.fn(async () => null);
+    const first = await syncHfutAi4sHelper({ probe });
+    expect(first).toMatchObject({ action: 'skipped', changed: false });
+    expect(first.state.online).toBe(false);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(listAiProviders()).toHaveLength(0);
+
+    await syncHfutAi4sHelper({ probe });
+    expect(probe).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date(2026, 0, 1, 10, 0, 15));
+    await syncHfutAi4sHelper({ probe });
+    expect(probe).toHaveBeenCalledTimes(2);
+
+    await syncHfutAi4sHelper({ probe, force: true });
+    expect(probe).toHaveBeenCalledTimes(3);
+    expect(getHfutHelperState().online).toBe(false);
+  });
+
+  it('does nothing outside the desktop shell without a probe override', async () => {
+    const result = await syncHfutAi4sHelper();
+    expect(result).toMatchObject({ action: 'skipped', changed: false });
+    expect(listAiProviders()).toHaveLength(0);
+    expect(getHfutHelperState().online).toBe(false);
   });
 });
 
@@ -449,6 +629,34 @@ describe('OpenAI-compatible proxy and reasoning model resilience', () => {
     await expect(complete(localSettings, [{ role: 'user', content: 'hi' }], 32)).rejects.toMatchObject({
       code: 'parse',
       message: expect.stringContaining('/v1')
+    });
+  });
+
+  it('explains WebVPN login failures from the HFUT AI4S helper', async () => {
+    const helperSettings = {
+      baseUrl: 'http://127.0.0.1:8787/v1',
+      apiKey: 'sk-helper-secret',
+      model: 'DeepSeek-V4.1-Flash'
+    };
+    fetchMock
+      .mockResolvedValueOnce(Response.json(
+        { error: { code: 'webvpn_not_logged_in', message: '请先登录 WebVPN' } },
+        { status: 401 }
+      ))
+      .mockResolvedValueOnce(Response.json(
+        { code: 'webvpn_session_expired', message: '会话已过期' },
+        { status: 401 }
+      ));
+
+    await expect(complete(helperSettings, [{ role: 'user', content: 'hi' }], 32)).rejects.toMatchObject({
+      code: 'http',
+      status: 401,
+      message: expect.stringContaining('尚未登录 WebVPN')
+    });
+    await expect(streamComplete(helperSettings, [{ role: 'user', content: 'hi' }])).rejects.toMatchObject({
+      code: 'http',
+      status: 401,
+      message: expect.stringContaining('WebVPN 登录已过期')
     });
   });
 

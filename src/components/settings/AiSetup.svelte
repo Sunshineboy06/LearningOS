@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { AI_PRESETS, listAiProviders, saveAiProvider } from '../../lib';
+  import { onMount } from 'svelte';
+  import { AI_PRESETS, listAiProviders, saveAiProvider, syncHfutAi4sHelper } from '../../lib';
   import GatewayAccountCard from '../GatewayAccountCard.svelte';
+  import HfutHelperStatus from './HfutHelperStatus.svelte';
   import Icon from '../Icon.svelte';
   let {onSaved}: {onSaved?:()=>void} = $props();
+  onMount(() => {
+    void syncHfutAi4sHelper({ force: true });
+  });
   let baseUrl = $state(AI_PRESETS[0].baseUrl);
   let model = $state(AI_PRESETS[0].model);
   let apiKey = $state('');
@@ -37,6 +42,7 @@
 </script>
 
 <section class="tile-card setup">
+  {#if activePreset !== 'hfut-ai4s'}<HfutHelperStatus />{/if}
   <div class="login-row">
     <div>
       <h2>用账号登录</h2>
@@ -79,6 +85,7 @@
             <a class="preset-jump" href={HFUT_MODELS_URL} target="_blank" rel="noopener noreferrer">查看模型列表</a>
             <a class="preset-jump" href={HFUT_HELP_URL} target="_blank" rel="noopener noreferrer">接入说明</a>
           </div>
+          <HfutHelperStatus compact showOfflineHint />
         </div>
       {/if}
       <label>接口地址<input class="field-input" type="url" required bind:value={baseUrl} /></label>
