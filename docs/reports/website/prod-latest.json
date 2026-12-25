@@ -1,14 +1,14 @@
 {
-  "version": "319.0.7",
-  "notes": "V319.0.7：Ice 个人管家升级为桌宠与独立快捷对话窗，可操作整个学习空间、上传/生成/修改文件并显示 Token 用量；今日推送默认人民日报每日完整电子报 PDF 与 Quanta 科普外刊，译文手动开启后随阅读位置自动续译并自动清理过期推送；背单词全屏沉浸学习，英语 Coach、词典、AI 输出与 LaTeX 排版增强；本版进一步移除高开销的液态玻璃折射与大面积背景模糊、降低动画与桌面 Ice 空闲占用，并支持桌面 Ice 四档大小调节。",
-  "pub_date": "2026-12-23T07:23:59.760Z",
-  "size": 67354203,
-  "sha256": "b1be98da201939e8c3301d8b07b90d9ab8687dbbd86a197339db12a3b4cff5af",
+  "version": "319.1.1",
+  "notes": "V319.1.1：Ice 个人管家全面升级——响应更快，新增背单词、回收站恢复、全局搜索、学习统计、通知等能力，支持跨会话续做、定时任务与浏览器操控，生成文件可预览并另存到本地；新增学习记忆画像与 AI 整理，支持老版 PPT 导入、图片型 PDF 与传图识字、可交互 2D 动态与 3D 图示、学习浏览器、听力五阶梯与 Kokoro 自然语音，并完成全站体验整改。",
+  "pub_date": "2026-12-25T00:06:04.273Z",
+  "size": 131474130,
+  "sha256": "90c5672bb6d9d9164ea0a0c4401b8b36ef5ecaf3646d127c3c6daf22064c2012",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOG1DQThoTmVubDJlWGlLeTJvS2J5ZGo5MW4zMncwTmYrWnFpNGM1ejZab0ZJelArL0VBMUlBRjU1S3RIZjh4Sk54TXJic1piTkhVVmxGVXdMcHNMMWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDEwNjMyCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjAuN194NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjAuNwphZ09ENEF5MVFsZlJvWkdJMVhJd1VDdmQxNCt5V2FhQTlpd0djZUJLM3pZek1QQkxVTnkxcW1paS9nZTdnbCtVRFJ4aEI4T20xQnJrMi85Z09mNXdCQT09Cg==",
-      "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.0.7/LearningOS-319.0.7-x64-setup.exe",
-      "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.0.7-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZDJTYU83NXdVOHVTV0ttTk52OE5xMitJMk5mRXBsL3lIcjlLbHBwWWhTMUgrZjNZTmMyaGlGVUZ6dzdpZkczZm1Vd2NHUEdtV1BWcDFVRG1rZ3JjeWpUQ0hpcUp6YkFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTU3MTQzCWZpbGU6TGVhcm5pbmcgT1NfMzE5LjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MzE5LjEuMQpqSDRNNlA3ZW80NUxIekdIZUp4NG8vcHdoQUFnU3JDU2NCTGdVVElUUCtHWDNYTkdJdWluN2NRMEY3RmlqTXN2R0hSVFQ5UWhHSWpEbFAyMEJxNCtCdz09Cg==",
+      "url": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.1/LearningOS-319.1.1-x64-setup.exe",
+      "backup_url": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/LearningOS-319.1.1-x64-setup.exe"
     }
   }
 }
