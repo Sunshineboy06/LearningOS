@@ -1,6 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { onArticlesChanged, openReadingBrowser, type BookshelfItem, type BookshelfSettings } from '../../lib';
+  import {
+    ENGLISH_PUSH_PRESETS,
+    isPeopleEpaperUrl,
+    onArticlesChanged,
+    openReadingBrowser,
+    type BookshelfItem,
+    type BookshelfSettings,
+    type EnglishPushDirection
+  } from '../../lib';
   import Icon from '../Icon.svelte';
   import AnimatedList from '../motion/AnimatedList.svelte';
   import DailyPushCard from './DailyPushCard.svelte';
@@ -39,9 +47,15 @@
   let dismissedKeys = $state<Set<string>>(readDismissedPushKeys());
   let lastDismissed = $state<BookshelfItem | null>(null);
 
+  const DIRECTION_ORDER: EnglishPushDirection[] = ['cet', 'kaoyan', 'toefl', 'ielts'];
+  const PRESET_SOURCE_URLS = new Set(
+    Object.values(ENGLISH_PUSH_PRESETS).flatMap((preset) => preset.sources)
+  );
+
   let settingsOpen = $state(false);
   let formEnabled = $state(false);
-  let formLimit = $state<number | null>(3);
+  let formLimit = $state<number | null>(2);
+  let formExam = $state<EnglishPushDirection>('cet');
   let formSourcesText = $state('');
   let savingSettings = $state(false);
   let disabling = $state(false);
@@ -51,7 +65,7 @@
 
   let pushEnabled = $derived(settings?.enabled ?? false);
   let configuredSourceCount = $derived(settings?.sources.length ?? 0);
-  let dailyLimit = $derived(settings?.dailyLimit ?? 3);
+  let englishLimit = $derived(settings?.englishLimit ?? 2);
 
   let visibleItems = $derived(
     (daily?.items ?? []).filter((item) => !dismissedKeys.has(pushKey(item)))
@@ -61,8 +75,21 @@
 
   function syncForm(next: BookshelfSettings) {
     formEnabled = next.enabled;
-    formLimit = next.dailyLimit;
+    formLimit = next.englishLimit ?? 2;
+    formExam = next.englishExam ?? 'cet';
     formSourcesText = next.sources.join('\n');
+  }
+
+  function selectDirection(next: EnglishPushDirection) {
+    if (formExam === next) return;
+    formExam = next;
+    const lines = formSourcesText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const epaper = lines.filter((url) => isPeopleEpaperUrl(url));
+    const custom = lines.filter((url) => !isPeopleEpaperUrl(url) && !PRESET_SOURCE_URLS.has(url));
+    formSourcesText = [...new Set([...epaper, ...ENGLISH_PUSH_PRESETS[next].sources, ...custom])].join('\n');
   }
 
   async function reloadDaily() {
@@ -107,33 +134,51 @@
     }
   }
 
+  let pendingForceRefresh = false;
+  let refreshWaiters: Array<() => void> = [];
+
   async function runRefresh(force: boolean) {
-    if (refreshing) return;
+    if (refreshing) {
+      if (force) pendingForceRefresh = true;
+      await new Promise<void>((resolve) => refreshWaiters.push(resolve));
+      return;
+    }
     refreshing = true;
     refreshError = '';
     actionError = '';
-    if (force) lastMessage = '';
-    refreshStage = force
-      ? `正在读取 ${configuredSourceCount} 个来源并提取正文…`
-      : '正在按本地日期检查今日推送…';
+    let nextForce = force;
     try {
-      const next = await client.refresh(force ? { force: true } : undefined);
-      if (disposed) return;
-      daily = next;
-      if (force) {
-        lastMessage =
-          next.errors.length > 0
-            ? `刷新完成，有 ${next.errors.length} 个来源失败并已跳过`
-            : '今日推送已更新';
-      }
-    } catch (err) {
-      if (disposed) return;
-      refreshError = err instanceof Error ? err.message : '刷新今日推送失败，请稍后重试';
+      do {
+        pendingForceRefresh = false;
+        if (nextForce) lastMessage = '';
+        refreshStage = nextForce
+          ? `正在读取 ${configuredSourceCount} 个来源并提取正文…`
+          : '正在按本地日期检查今日推送…';
+        try {
+          const next = await client.refresh(nextForce ? { force: true } : undefined);
+          if (disposed) return;
+          daily = next;
+          if (nextForce) {
+            lastMessage =
+              next.errors.length > 0
+                ? `刷新完成，有 ${next.errors.length} 个来源失败并已跳过`
+                : '今日推送已更新';
+          }
+        } catch (err) {
+          if (disposed) return;
+          refreshError = err instanceof Error ? err.message : '刷新今日推送失败，请稍后重试';
+          break;
+        }
+        nextForce = true;
+      } while (pendingForceRefresh && !disposed);
     } finally {
       if (!disposed) {
         refreshing = false;
         refreshStage = '';
       }
+      const waiters = refreshWaiters;
+      refreshWaiters = [];
+      for (const resolve of waiters) resolve();
     }
   }
 
@@ -210,7 +255,7 @@
   }
 
   function openSettings() {
-    const base = settings ?? { enabled: false, sources: [], dailyLimit: 3 };
+    const base: BookshelfSettings = settings ?? { enabled: false, sources: [], dailyLimit: 3, englishExam: 'cet', englishLimit: 2 };
     syncForm(base);
     settingsError = '';
     actionError = '';
@@ -227,20 +272,23 @@
     if (savingSettings || disabling) return;
     settingsError = '';
     const limit = Number(formLimit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
-      settingsError = '每日推送篇数需为 1–20 的整数。';
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5) {
+      settingsError = '每日英文篇数需为 1–5 的整数。';
       return;
     }
     const sources = formSourcesText
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
+    const dailyLimit = limit + (sources.some((source) => isPeopleEpaperUrl(source)) ? 1 : 0);
     savingSettings = true;
     try {
       const saved = await client.setSettings({
         enabled: formEnabled,
         sources,
-        dailyLimit: limit
+        dailyLimit,
+        englishExam: formExam,
+        englishLimit: limit
       });
       if (disposed) return;
       settings = saved;
@@ -249,6 +297,15 @@
       lastMessage = saved.enabled ? '推送设置已保存' : '每日推送已关闭';
       await reloadDaily();
       if (daily) daily = { ...daily, enabled: saved.enabled };
+      if (saved.enabled) {
+        await runRefresh(true);
+        if (!disposed) {
+          lastMessage =
+            refreshError || (daily?.errors.length ?? 0) > 0
+              ? '推送设置已保存'
+              : '推送设置已保存，今日推送已更新';
+        }
+      }
     } catch (err) {
       if (disposed) return;
       settingsError = err instanceof Error ? err.message : '保存推送设置失败，请检查来源链接。';
@@ -347,7 +404,7 @@
         {/if}
       </div>
       <p class="daily-sub">
-        {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；推送内容已保存到本机，离线可读。过期推送自动清理，读过的推送请确认后再删除，最多保留 7 天。
+        {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；英文按所选方向（{ENGLISH_PUSH_PRESETS[settings?.englishExam ?? 'cet'].label}）推送，内容已保存到本机，离线可读。过期推送自动清理，读过的推送请确认后再删除，最多保留 7 天。
       </p>
     </div>
 
@@ -465,13 +522,34 @@
         <span>开启每日推送（每天首次打开自动检查一次）</span>
       </label>
 
+      <fieldset class="direction-group">
+        <legend>英语推送方向</legend>
+        <div class="direction-grid">
+          {#each DIRECTION_ORDER as dir (dir)}
+            <label class="direction-option" class:is-selected={formExam === dir}>
+              <input
+                type="radio"
+                name="daily-english-exam"
+                value={dir}
+                checked={formExam === dir}
+                onchange={() => selectDirection(dir)}
+              />
+              <span class="direction-copy">
+                <strong>{ENGLISH_PUSH_PRESETS[dir].label}</strong>
+                <span>{ENGLISH_PUSH_PRESETS[dir].summary}</span>
+              </span>
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+
       <label class="field-row">
-        <span>每日最多推送篇数（1–20）</span>
+        <span>每日英文篇数（1–5）</span>
         <input
           class="field-input limit-input"
           type="number"
           min="1"
-          max="20"
+          max="5"
           step="1"
           bind:value={formLimit}
         />
@@ -481,14 +559,14 @@
         <span>来源链接（每行一个公开的 RSS/Atom 订阅地址或网站首页）</span>
         <textarea
           class="field-textarea"
-          rows="4"
+          rows="5"
           placeholder={'https://example.com/feed\nhttps://example.org/articles'}
           bind:value={formSourcesText}
         ></textarea>
       </label>
 
       <p class="settings-hint">
-        已预置人民日报电子报（每天自动抓取要闻、人文、文化、国际、综合板块并合并为一份 PDF 电子报）与 Sixth Tone 英文日报，可自由增删。订阅地址会自动解析最新文章；电子报会自动下载所选板块 PDF 原版并导入阅读器，译文需手动开启，开启后随阅读位置自动推进。过期推送会自动清理：未读的直接删除，读过的先确认，最多保留 7 天；已保存的推送长期保留。
+        已预置人民日报电子报（每天自动抓取要闻、人文、文化、国际、综合板块并合并为一份 PDF 电子报），英文来源按所选方向自动填入：四六级、考研英语、托福、雅思各预置 3 个不同网站，每天轮换其中 2 个站点各取 1 篇（也可继续调高每日英文篇数），可自由增删。切换方向会更新预置英文来源，并保留人民日报电子报和你自己添加的来源。订阅地址会自动解析最新文章；电子报会自动下载所选板块 PDF 原版并导入阅读器，译文需手动开启，开启后随阅读位置自动推进。过期推送会自动清理：未读的直接删除，读过的先确认，最多保留 7 天；已保存的推送长期保留。
       </p>
 
       {#if settingsError}
@@ -524,7 +602,7 @@
       <span class="spinner" aria-hidden="true"></span>
       <span class="refresh-stage">{refreshStage || '正在更新今日推送…'}</span>
       <span class="refresh-meta">
-        来源 {configuredSourceCount} 个 · 今日上限 {dailyLimit} 篇
+        来源 {configuredSourceCount} 个 · 每日英文 {englishLimit} 篇
       </span>
       <div
         class="progress-track"
@@ -555,7 +633,7 @@
     <div class="push-empty tile-card">
       <p class="empty-title">每日推送已关闭</p>
       <p class="empty-desc">
-        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报每日精选电子报（仅抓取要闻、人文、文化、国际、综合板块并合并为一份 PDF）与 Sixth Tone 英文日报，可在推送设置里增删。译文需在阅读器里手动开启，开启后随阅读位置自动翻译。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
+        开启后每天首次进入阅读空间会自动检查并更新今日推送，不需要手动点击；已预置人民日报每日精选电子报（仅抓取要闻、人文、文化、国际、综合板块并合并为一份 PDF），英文按所选考试方向（四六级 / 考研英语 / 托福 / 雅思）从预置来源轮换取文。译文需在阅读器里手动开启，开启后随阅读位置自动翻译。只有获取失败或想立即更新时才需要手动点击「立即刷新」。已保存的推送始终可以离线阅读。
       </p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary" onclick={openSettingsToEnable}>开启并配置来源</button>
@@ -590,7 +668,7 @@
         <div class="push-empty tile-card">
           <p class="empty-title">今天还没有推送</p>
           <p class="empty-desc">
-            已配置 {configuredSourceCount} 个来源，点击「立即刷新」获取今天的文章；每天最多推送 {dailyLimit} 篇。
+            已配置 {configuredSourceCount} 个来源，点击「立即刷新」获取今天的文章；每天最多推送 {englishLimit} 篇英文（英文来自所选方向的不同网站）。
           </p>
           <div class="empty-actions">
             <button type="button" class="btn btn-primary" onclick={manualRefresh}>立即刷新</button>
@@ -804,6 +882,77 @@
   .check-row input {
     margin-top: 3px;
     accent-color: var(--green-700);
+  }
+
+  .direction-group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .direction-group legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .direction-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  @media (max-width: 560px) {
+    .direction-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .direction-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .direction-option.is-selected {
+    border-color: color-mix(in srgb, var(--green-700) 45%, var(--rule));
+    background: var(--green-wash);
+  }
+
+  .direction-option input {
+    margin-top: 2px;
+    accent-color: var(--green-700);
+    flex: none;
+  }
+
+  .direction-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .direction-copy strong {
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .direction-copy span {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
   }
 
   .field-row {

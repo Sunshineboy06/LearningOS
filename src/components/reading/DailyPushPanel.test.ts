@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { ENGLISH_PUSH_PRESETS } from '../../lib';
 import type { BookshelfDaily, BookshelfItem, BookshelfSettings } from '../../lib';
 import DailyPushPanel from './DailyPushPanel.svelte';
 import type { BookshelfClient } from './bookshelfClient';
@@ -326,7 +327,9 @@ describe('DailyPushPanel', () => {
     expect(setSettingsCalls[0]).toEqual({
       enabled: true,
       sources: ['https://example.com/a', 'https://example.org/b?x=1'],
-      dailyLimit: 5
+      dailyLimit: 5,
+      englishExam: 'cet',
+      englishLimit: 5
     });
 
     const formAfterError = document.querySelector('#daily-push-settings') as HTMLFormElement;
@@ -336,7 +339,9 @@ describe('DailyPushPanel', () => {
     expect(setSettingsCalls[1]).toEqual({
       enabled: true,
       sources: ['https://example.com/a', 'https://example.org/b'],
-      dailyLimit: 5
+      dailyLimit: 5,
+      englishExam: 'cet',
+      englishLimit: 5
     });
     expect(document.querySelector('#daily-push-settings')).toBeNull();
 
@@ -345,10 +350,123 @@ describe('DailyPushPanel', () => {
     expect(setSettingsCalls[2]).toEqual({
       enabled: false,
       sources: ['https://example.com/a', 'https://example.org/b'],
-      dailyLimit: 5
+      dailyLimit: 5,
+      englishExam: 'cet',
+      englishLimit: 5
     });
     expect(document.querySelector('.daily-enable-push')).toBeTruthy();
     expect(document.querySelector('.push-empty')?.textContent).toContain('开启并配置来源');
+  });
+
+  it('marks exam-directed English pushes with their direction', async () => {
+    const item = makeItem('exam', { examDirection: 'kaoyan' });
+    const client = makeClient(makeDaily([item]), defaultSettings);
+    mountPanel({ client });
+    await wait(() => expect(document.querySelector('.push-direction')?.textContent).toContain('考研英语'));
+  });
+
+  it('switches exam direction presets while keeping e-paper and custom sources, then refreshes', async () => {
+    const epaper = 'https://paper.people.com.cn/rmrb/pc/layout/index.html';
+    const custom = 'https://custom.example.test/feed';
+    let settings: BookshelfSettings = {
+      enabled: true,
+      sources: [epaper, ...ENGLISH_PUSH_PRESETS.cet.sources, custom],
+      dailyLimit: 3,
+      englishExam: 'cet',
+      englishLimit: 2
+    };
+    const daily = makeDaily([makeItem('a')]);
+    const setCalls: BookshelfSettings[] = [];
+    const refreshCalls: Array<{ force?: boolean; signal?: AbortSignal } | undefined> = [];
+    const client: BookshelfClient = {
+      getDaily: async () => daily,
+      getSettings: async () => settings,
+      refresh: async (options) => {
+        refreshCalls.push(options);
+        return daily;
+      },
+      setSettings: async (next) => {
+        setCalls.push(next);
+        settings = next;
+        return next;
+      }
+    };
+
+    mountPanel({ client });
+    await wait(() => expect(body()).toContain('推送文章 a'));
+    button('推送设置').click();
+    flushSync();
+    const form = document.querySelector('#daily-push-settings') as HTMLFormElement;
+    const ieltsRadio = form.querySelector('input[type="radio"][value="ielts"]') as HTMLInputElement;
+    expect(ieltsRadio).toBeTruthy();
+    ieltsRadio.checked = true;
+    ieltsRadio.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    const textarea = form.querySelector('textarea') as HTMLTextAreaElement;
+    expect(textarea.value.split('\n')).toEqual([epaper, ...ENGLISH_PUSH_PRESETS.ielts.sources, custom]);
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(setCalls).toHaveLength(1));
+    expect(setCalls[0]).toEqual({
+      enabled: true,
+      sources: [epaper, ...ENGLISH_PUSH_PRESETS.ielts.sources, custom],
+      dailyLimit: 3,
+      englishExam: 'ielts',
+      englishLimit: 2
+    });
+    await wait(() => expect(refreshCalls).toEqual([{ force: true }]));
+  });
+
+  it('runs a queued forced refresh after an in-flight automatic refresh when settings are saved', async () => {
+    const oldItem = makeItem('old', { title: '旧方向文章' });
+    const newItem = makeItem('new', { title: '新方向文章', examDirection: 'kaoyan' });
+    let resolveFirst!: (daily: BookshelfDaily) => void;
+    const firstPending = new Promise<BookshelfDaily>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const refreshOptions: Array<{ force?: boolean; signal?: AbortSignal } | undefined> = [];
+    let refreshCount = 0;
+    let savedSettings: BookshelfSettings | null = null;
+    const client: BookshelfClient = {
+      getDaily: async () => makeDaily([oldItem]),
+      getSettings: async () => ({
+        enabled: true,
+        sources: ['https://example.com/a'],
+        dailyLimit: 3,
+        englishExam: 'cet',
+        englishLimit: 2
+      }),
+      refresh: async (options) => {
+        refreshOptions.push(options);
+        refreshCount += 1;
+        if (refreshCount === 1) return firstPending;
+        return makeDaily([newItem]);
+      },
+      setSettings: async (next) => {
+        savedSettings = next;
+        return next;
+      }
+    };
+
+    mountPanel({ client, autoRefresh: true });
+    await wait(() => expect(refreshOptions.length).toBe(1));
+    expect(refreshOptions[0]).toBeUndefined();
+
+    button('推送设置').click();
+    flushSync();
+    const form = document.querySelector('#daily-push-settings') as HTMLFormElement;
+    const kaoyanRadio = form.querySelector('input[type="radio"][value="kaoyan"]') as HTMLInputElement;
+    kaoyanRadio.checked = true;
+    kaoyanRadio.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await wait(() => expect(savedSettings?.englishExam).toBe('kaoyan'));
+    expect(refreshOptions).toEqual([undefined]);
+
+    resolveFirst(makeDaily([oldItem]));
+    await wait(() => expect(body()).toContain('新方向文章'));
+    expect(refreshOptions).toEqual([undefined, { force: true }]);
+    expect(body()).toContain('推送设置已保存');
   });
 
   it('renders honest empty states for disabled push, missing sources, and no items today', async () => {

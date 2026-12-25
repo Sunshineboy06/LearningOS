@@ -1,4 +1,4 @@
-import type { BookshelfProgress, BookshelfSettings, BookshelfDaily, BookshelfItem, ReadingNamespace, ArticleSummary, NewArticle } from '../types';
+import type { BookshelfProgress, BookshelfSettings, BookshelfDaily, BookshelfItem, ReadingNamespace, ArticleSummary, NewArticle, EnglishPushDirection, EnglishPushPreset } from '../types';
 import { createArticle, listArticles, getArticle } from '../articles';
 import { formatLocalDate } from '../planner';
 import { db } from '../db';
@@ -6,7 +6,7 @@ import { isDesktopShell } from '../desktop-env';
 import { request, token } from '../storage/api';
 
 const settingsKey = 'ice.bookshelf.settings.v1';
-const statusKey = 'ice.bookshelf.status.v4';
+const statusKey = 'ice.bookshelf.status.v5';
 const cleanupSnoozeKey = 'lo.reading.push.cleanupSnooze.v1';
 const READ_RETENTION_DAYS = 7;
 const today = () => formatLocalDate(new Date());
@@ -18,7 +18,69 @@ export const PEOPLE_DAILY_EPAPER_SOURCE = 'https://paper.people.com.cn/rmrb/pc/l
 export const PEOPLE_DAILY_EPAPER_SECTIONS = ['要闻', '人文', '文化', '国际', '综合'] as const;
 const PEOPLE_DAILY_EPAPER_SUMMARY_MARK = '精选要闻/人文/文化/国际/综合';
 export const SIXTH_TONE_RSS_SOURCE = 'https://api.sixthtone.com/cont/output/rssApi';
-export const DEFAULT_BOOKSHELF_SOURCES = [
+// Each direction ships at least two independent website sources (verified direct 200, no redirect).
+// The 3-source pools rotate two different sites per day; dailyLimit stays the hard total cap.
+export const ENGLISH_PUSH_PRESETS: Record<EnglishPushDirection, EnglishPushPreset> = {
+  cet: {
+    label: '四六级',
+    summary: '短篇新闻、校园与社会文化，词汇难度贴近四级到六级。',
+    sources: [
+      'https://www.chinadaily.com.cn/',
+      'https://api.sixthtone.com/cont/output/rssApi',
+      'https://www.bjreview.com/'
+    ]
+  },
+  kaoyan: {
+    label: '考研英语',
+    summary: '社科、教育与科技议论文，长难句和论证密度更高。',
+    sources: [
+      'https://theconversation.com/articles.atom',
+      'https://aeon.co/feed.rss',
+      'https://psyche.co/feed.rss'
+    ]
+  },
+  toefl: {
+    label: '托福',
+    summary: '自然科学、历史与科技说明文，学术词汇密度更高。',
+    sources: [
+      'https://www.quantamagazine.org/feed/',
+      'https://www.smithsonianmag.com/rss/latest_articles/',
+      'https://news.mit.edu/rss/topic/research'
+    ]
+  },
+  ielts: {
+    label: '雅思',
+    summary: '环境、社会与文化类学术说明文，贴近雅思阅读题材。',
+    sources: [
+      'https://theconversation.com/articles.atom',
+      'https://aeon.co/feed.rss',
+      'https://www.smithsonianmag.com/rss/latest_articles/'
+    ]
+  }
+};
+export const ENGLISH_PUSH_DIRECTIONS: EnglishPushDirection[] = ['cet', 'kaoyan', 'toefl', 'ielts'];
+const ENGLISH_LIMIT_DEFAULT = 2;
+const ENGLISH_LIMIT_MAX = 5;
+const MIN_PRESET_ARTICLE_WORDS = 120;
+
+function englishWordCount(text: string): number {
+  return text.split(/\s+/).filter((word) => /[A-Za-z]/.test(word)).length;
+}
+
+function isNonReadingPath(url: string): boolean {
+  try {
+    return /\/(?:videos?|podcasts?|audio)\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+function defaultSourcesFor(direction: EnglishPushDirection): string[] {
+  return [PEOPLE_DAILY_EPAPER_SOURCE, ...ENGLISH_PUSH_PRESETS[direction].sources];
+}
+export const DEFAULT_BOOKSHELF_SOURCES = defaultSourcesFor('cet');
+
+const PREVIOUS_CURRENT_DEFAULT_SOURCES = [
   PEOPLE_DAILY_EPAPER_SOURCE,
   SIXTH_TONE_RSS_SOURCE
 ];
@@ -68,11 +130,31 @@ function isRetiredDefaultPush(url: string, activeHosts: string[]) {
   return !activeHosts.some(active => sameSite(host, active));
 }
 
-const defaults: BookshelfSettings = {
-  enabled: true,
-  sources: [...DEFAULT_BOOKSHELF_SOURCES],
-  dailyLimit: 3
-};
+function normalizeDirection(value: unknown): EnglishPushDirection | undefined {
+  return typeof value === 'string' && (ENGLISH_PUSH_DIRECTIONS as string[]).includes(value)
+    ? value as EnglishPushDirection
+    : undefined;
+}
+
+function normalizeEnglishLimit(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= ENGLISH_LIMIT_MAX ? parsed : undefined;
+}
+
+async function defaultExamDirection(): Promise<EnglishPushDirection> {
+  try {
+    const row = await db.metadata.get('vocab.goalState');
+    const parsed = row?.value ? JSON.parse(row.value) as { goals?: unknown } : null;
+    if (Array.isArray(parsed?.goals)) {
+      for (const goal of parsed.goals) {
+        if (goal === 'cet4' || goal === 'cet6') return 'cet';
+        if (goal === 'kaoyan' || goal === 'toefl' || goal === 'ielts') return goal;
+      }
+    }
+  } catch { /* Fall back to the default direction. */ }
+  return 'cet';
+}
 
 // Browser fetch does not expose resolved addresses. Reject literals, local suffixes
 // and common wildcard DNS aliases both on configuration and on every refresh.
@@ -130,7 +212,17 @@ function sameRequestedUrl(a: string, b: string) {
 
 export async function getBookshelfSettings(): Promise<BookshelfSettings> {
   const row = await db.metadata.get(settingsKey);
-  if (!row?.value) return structuredClone(defaults);
+  const fallbackDirection = await defaultExamDirection();
+  const fallbackSources = defaultSourcesFor(fallbackDirection);
+  if (!row?.value) {
+    return {
+      enabled: true,
+      sources: fallbackSources,
+      dailyLimit: 3,
+      englishExam: fallbackDirection,
+      englishLimit: ENGLISH_LIMIT_DEFAULT
+    };
+  }
   try {
     const stored = JSON.parse(row.value) as Partial<BookshelfSettings>;
     const sources = Array.isArray(stored.sources) ? stored.sources.filter((s): s is string => typeof s === 'string') : [];
@@ -141,25 +233,49 @@ export async function getBookshelfSettings(): Promise<BookshelfSettings> {
     const outdatedDefaults = sameSourceSet(sources, LEGACY_DEFAULT_BOOKSHELF_SOURCES) ||
       sameSourceSet(sources, OLD_FEED_DEFAULTS) ||
       sameSourceSet(sources, PREVIOUS_DEFAULT_BOOKSHELF_SOURCES) ||
-      sameSourceSet(sources, PREVIOUS_QUANTA_DEFAULT_SOURCES);
+      sameSourceSet(sources, PREVIOUS_QUANTA_DEFAULT_SOURCES) ||
+      sameSourceSet(sources, PREVIOUS_CURRENT_DEFAULT_SOURCES);
+    const direction = normalizeDirection(stored.englishExam) ?? fallbackDirection;
+    const englishLimit = normalizeEnglishLimit(stored.englishLimit) ?? ENGLISH_LIMIT_DEFAULT;
+    const directionSources = defaultSourcesFor(direction);
     const next: BookshelfSettings = {
-      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : defaults.enabled,
+      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
       dailyLimit: Number.isInteger(stored.dailyLimit) ? Number(stored.dailyLimit) : 3,
-      sources: outdatedDefaults ? [...DEFAULT_BOOKSHELF_SOURCES] : (cleanedSources.length ? cleanedSources : [...DEFAULT_BOOKSHELF_SOURCES])
+      sources: outdatedDefaults ? directionSources : (cleanedSources.length ? cleanedSources : directionSources),
+      englishExam: direction,
+      englishLimit
     };
-    if (outdatedDefaults || cleanedSources.length !== sources.length) {
+    const sourcesChanged = outdatedDefaults || cleanedSources.length !== sources.length;
+    const directionChanged = normalizeDirection(stored.englishExam) !== direction;
+    const limitChanged = normalizeEnglishLimit(stored.englishLimit) !== englishLimit;
+    if (sourcesChanged || directionChanged || limitChanged) {
       await db.metadata.put({ key: settingsKey, value: JSON.stringify(next) });
-      await db.metadata.delete(statusKey);
+      if (sourcesChanged) await db.metadata.delete(statusKey);
     }
     return next;
   } catch {
-    return structuredClone(defaults);
+    return {
+      enabled: true,
+      sources: fallbackSources,
+      dailyLimit: 3,
+      englishExam: fallbackDirection,
+      englishLimit: ENGLISH_LIMIT_DEFAULT
+    };
   }
 }
 export async function setBookshelfSettings(settings: BookshelfSettings) {
   if (typeof settings.enabled !== 'boolean' || !Number.isInteger(settings.dailyLimit) || settings.dailyLimit < 1 ||
     settings.dailyLimit > 20 || !Array.isArray(settings.sources) || settings.sources.length > 50) throw new Error('请检查推送设置');
-  const next = { enabled: settings.enabled, dailyLimit: settings.dailyLimit, sources: [...new Set(settings.sources.map(normalize))] };
+  const direction = settings.englishExam === undefined ? 'cet' : normalizeDirection(settings.englishExam);
+  const englishLimit = settings.englishLimit === undefined ? ENGLISH_LIMIT_DEFAULT : normalizeEnglishLimit(settings.englishLimit);
+  if (!direction || !englishLimit) throw new Error('请检查推送设置');
+  const next: BookshelfSettings = {
+    enabled: settings.enabled,
+    dailyLimit: settings.dailyLimit,
+    sources: [...new Set(settings.sources.map(normalize))],
+    englishExam: direction,
+    englishLimit
+  };
   await db.metadata.put({ key: settingsKey, value: JSON.stringify(next) });
   return next;
 }
@@ -188,6 +304,10 @@ async function toggle(articleId: string, kind: 'saved' | 'dismissed', enabled: b
 export const saveBookshelfItem = (articleId: string, saved = true) => toggle(articleId, 'saved', saved);
 export const dismissBookshelfItem = (articleId: string, dismissed = true) => toggle(articleId, 'dismissed', dismissed);
 type PushedItemFields = Omit<BookshelfItem, 'articleId'>;
+
+function isEpaperPushItem(push: Partial<Pick<BookshelfItem, 'source' | 'url'>>): boolean {
+  return push.source === '人民日报电子版' || (typeof push.url === 'string' && isPeopleEpaperUrl(push.url));
+}
 
 function isFullEpaperItem(push: PushedItemFields): boolean {
   return push.source === '人民日报电子版' && /^人民日报 .*（\d+版）$/.test(push.title);
@@ -324,6 +444,7 @@ export async function getBookshelfDaily(): Promise<BookshelfDaily> {
   const dismissed = preferences('dismissed').items;
   const legacyHomepageUrls = new Set(LEGACY_DEFAULT_BOOKSHELF_SOURCES);
   const activeHosts = activeSourceHosts(settings.sources);
+  const activeDirection = settings.englishExam ?? 'cet';
   const fullIssueKeys = new Set(
     articles
       .filter((a) => a.dailyPush?.date === date && isFullEpaperItem(a.dailyPush))
@@ -336,6 +457,9 @@ export async function getBookshelfDaily(): Promise<BookshelfDaily> {
       const push = a.dailyPush;
       if (!push || push.date !== date || dismissed.has(push.contentHash) ||
         legacyHomepageUrls.has(push.url) || isRetiredDefaultPush(push.url, activeHosts)) return [];
+      // Pushes saved before exam directions existed count as legacy CET English pushes.
+      const directionMatches = isEpaperPushItem(push) || (push.examDirection ?? 'cet') === activeDirection;
+      if (!directionMatches) return [];
       if (isSingleEpaperItem(push) && fullIssueKeys.has(epaperIssueKey(push))) return [];
       // Older builds merged every edition; hide those so only the selected sections remain.
       if (isLegacyFullEpaperItem(push)) return [];
@@ -801,12 +925,31 @@ function report(event: BookshelfProgress) {
     try { listener({ ...event }); } catch { /* An observer cannot abort ingestion. */ }
   }
 }
+let pendingForceRefresh = false;
 export function refreshBookshelf(options: { force?: boolean; signal?: AbortSignal; onProgress?: (e: BookshelfProgress) => void; } = {}) {
   if (options.onProgress) listeners.add(options.onProgress);
-  refreshing ??= refresh(options).finally(() => { refreshing = undefined; });
-  return refreshing.finally(() => {
+  if (refreshing) {
+    if (options.force) pendingForceRefresh = true;
+    return refreshing.finally(() => {
+      if (options.onProgress) listeners.delete(options.onProgress);
+    });
+  }
+  // A forced request (for example after switching exam direction) waits for the in-flight
+  // refresh and then runs again with the latest settings instead of being dropped.
+  const run = (async () => {
+    let result = await refresh(options);
+    while (pendingForceRefresh) {
+      pendingForceRefresh = false;
+      result = await refresh({ force: true });
+    }
+    return result;
+  })().finally(() => {
+    pendingForceRefresh = false;
+    refreshing = undefined;
     if (options.onProgress) listeners.delete(options.onProgress);
   });
+  refreshing = run;
+  return run;
 }
 export async function importBookshelfUrl(url: string, signal?: AbortSignal) {
   const target = normalize(url);
@@ -817,23 +960,44 @@ export async function importBookshelfUrl(url: string, signal?: AbortSignal) {
   const prior = existing.items.find(i => i.url === target);
   if (prior) return prior;
   if (refreshing) return;
+  pendingForceRefresh = false;
   refreshing = refresh({ force: true, signal, target }).finally(() => { refreshing = undefined; });
   return (await refreshing).items.find(i => i.url === target);
 }
 async function refresh({ force, signal, target }: { force?: boolean; signal?: AbortSignal; target?: string; }) {
   report({ phase: 'check' });
   const current = await getBookshelfDaily();
-  if (!current.enabled || (!force && current.lastPushDate === current.date)) { report({ phase: 'done' }); return current; }
   const config = await getBookshelfSettings();
+  const activeDirection = config.englishExam ?? 'cet';
+  let statusDirection = '';
+  try {
+    const raw = (await db.metadata.get(statusKey))?.value;
+    statusDirection = raw ? String((JSON.parse(raw) as { direction?: unknown }).direction ?? '') : '';
+  } catch { /* A corrupt status only costs one extra check. */ }
+  if (!current.enabled || (!force && current.lastPushDate === current.date && statusDirection === activeDirection)) {
+    report({ phase: 'done' });
+    return current;
+  }
   const activeHosts = activeSourceHosts(config.sources);
+  const dismissed = preferences('dismissed').items;
   const errors: string[] = [];
   const urls = new Set<string>(), hashes = new Set<string>();
-  let count = 0;
+  let count = 0, epaperCount = 0, englishCount = 0;
   for (const row of await listArticles()) {
     const legacyFull = row.dailyPush ? isLegacyFullEpaperItem(row.dailyPush) : false;
-    if (row.dailyPush?.date === current.date && !legacyFull && !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
+    if (row.dailyPush?.date === current.date && !dismissed.has(row.dailyPush.contentHash) && !legacyFull &&
+      !LEGACY_DEFAULT_BOOKSHELF_SOURCES.includes(row.dailyPush.url) &&
       !isRetiredDefaultPush(row.dailyPush.url, activeHosts) &&
-      !isSingleEpaperItem(row.dailyPush)) count++;
+      !isSingleEpaperItem(row.dailyPush)) {
+      const push = row.dailyPush;
+      if (isEpaperPushItem(push)) {
+        count++;
+        if (isFullEpaperItem(push)) epaperCount++;
+      } else if ((push.examDirection ?? 'cet') === activeDirection) {
+        count++;
+        englishCount++;
+      }
+    }
     if (!legacyFull && row.source) {
       const sourceUrl = normalizeArticleUrl(row.source);
       if (sourceUrl) urls.add(sourceUrl);
@@ -846,6 +1010,24 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
     }
   }
 
+  // Rotate English sources by local date so each day picks two different websites from the
+  // direction pool; custom-only source lists keep the user's order.
+  const englishSources = config.sources.filter(source => !isPeopleEpaperUrl(source));
+  let orderedEnglish = englishSources;
+  if (!target && englishSources.length > 1 &&
+    englishSources.some(source => ENGLISH_PUSH_PRESETS[activeDirection].sources.includes(source))) {
+    const day = localDateNumber(current.date) ?? 0;
+    const offset = ((day % englishSources.length) + englishSources.length) % englishSources.length;
+    orderedEnglish = [...englishSources.slice(offset), ...englishSources.slice(0, offset)];
+    if (hostKey(orderedEnglish[0]) === hostKey(orderedEnglish[1])) {
+      const swapAt = orderedEnglish.findIndex((source, i) => i > 1 && hostKey(source) !== hostKey(orderedEnglish[0]));
+      if (swapAt > 1) [orderedEnglish[1], orderedEnglish[swapAt]] = [orderedEnglish[swapAt], orderedEnglish[1]];
+    }
+  }
+  const orderedSources = target
+    ? config.sources.filter(source => source === target)
+    : [...config.sources.filter(isPeopleEpaperUrl), ...orderedEnglish];
+
   interface SourceState {
     source: string;
     index: number;
@@ -854,8 +1036,7 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
     failed: boolean;
     exhausted: boolean;
   }
-  const states: SourceState[] = config.sources
-    .filter(source => !target || source === target)
+  const states: SourceState[] = orderedSources
     .map(source => ({
       source,
       index: config.sources.indexOf(source) + 1,
@@ -873,6 +1054,10 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
       if (!live.enabled || !live.sources.includes(state.source)) break;
       if (count >= live.dailyLimit) break;
       if (state.failed || state.exhausted) continue;
+      const isEpaperState = isPeopleEpaperUrl(state.source);
+      const presetSource = !isEpaperState && ENGLISH_PUSH_PRESETS[activeDirection].sources.includes(state.source);
+      const liveEnglishLimit = Math.min(live.englishLimit ?? ENGLISH_LIMIT_DEFAULT, live.dailyLimit);
+      if (isEpaperState ? epaperCount >= 1 : englishCount >= liveEnglishLimit) continue;
       const progress = { index: state.index, total: config.sources.length, url: state.source };
       if (!state.candidates) {
         try {
@@ -890,12 +1075,16 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
       if (!state.candidates.length) { state.exhausted = true; continue; }
       if (state.cursor >= state.candidates.length) { state.exhausted = true; continue; }
 
-      while (state.cursor < state.candidates.length && count < live.dailyLimit) {
+      while (state.cursor < state.candidates.length && count < live.dailyLimit &&
+        (isEpaperState ? epaperCount < 1 : englishCount < liveEnglishLimit)) {
         const candidate = state.candidates[state.cursor++];
         const latest = await getBookshelfSettings();
         if (!latest.enabled || !latest.sources.includes(state.source) || count >= latest.dailyLimit) break;
+        const latestEnglishLimit = Math.min(latest.englishLimit ?? ENGLISH_LIMIT_DEFAULT, latest.dailyLimit);
+        if (isEpaperState ? epaperCount >= 1 : englishCount >= latestEnglishLimit) break;
         signal?.throwIfAborted();
         if (urls.has(candidate.url)) continue;
+        if (presetSource && isNonReadingPath(candidate.url)) continue;
         if (candidate.epaper || isPeopleEpaperUrl(candidate.url)) {
           try {
             report({ phase: 'extract', ...progress });
@@ -940,7 +1129,8 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
             const file = new File([pdfData], fileName, { type: 'application/pdf' });
             const { article, assets } = await parseFile(file, { readingNamespace: 'reading' });
             const latestBeforeSave = await getBookshelfSettings();
-            if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit) break;
+            if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit ||
+              epaperCount >= 1) break;
             signal?.throwIfAborted();
             report({ phase: 'save', ...progress });
             const title = candidate.title || article.title;
@@ -966,6 +1156,7 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
             urls.add(candidate.url);
             hashes.add(contentHash);
             count++;
+            epaperCount++;
             break;
           } catch (error) {
             signal?.throwIfAborted();
@@ -1005,10 +1196,16 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
             };
             text = fallbackText;
           }
+          if (presetSource && englishWordCount(text) < MIN_PRESET_ARTICLE_WORDS) {
+            urls.add(candidate.url);
+            continue;
+          }
           const contentHash = await hash(text || candidate.url);
           if (hashes.has(contentHash)) { urls.add(candidate.url); continue; }
           const latestBeforeSave = await getBookshelfSettings();
-          if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit) break;
+          const saveEnglishLimit = Math.min(latestBeforeSave.englishLimit ?? ENGLISH_LIMIT_DEFAULT, latestBeforeSave.dailyLimit);
+          if (!latestBeforeSave.enabled || !latestBeforeSave.sources.includes(state.source) || count >= latestBeforeSave.dailyLimit ||
+            englishCount >= saveEnglishLimit) break;
           signal?.throwIfAborted();
           report({ phase: 'save', ...progress });
           const stamp = candidate.publishedAt ||
@@ -1021,12 +1218,14 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
             author: article.byline,
             summary: displayText.slice(0, 180),
             minutes: Math.max(1, Math.ceil(displayText.length / 650)),
+            examDirection: latestBeforeSave.englishExam ?? activeDirection,
             ...(stamp ? { publishedAt: stamp } : {})
           };
           await createArticle({ ...article, source: article.source || candidate.url, readingNamespace: 'reading', dailyPush: push });
           urls.add(candidate.url);
           hashes.add(contentHash);
           count++;
+          englishCount++;
           break;
         } catch {
           signal?.throwIfAborted();
@@ -1037,7 +1236,7 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
       else anyPending = true;
     }
   }
-  if (!target) await db.metadata.put({ key: statusKey, value: JSON.stringify({ lastPushDate: current.date, errors }) });
+  if (!target) await db.metadata.put({ key: statusKey, value: JSON.stringify({ lastPushDate: current.date, errors, direction: activeDirection }) });
   const result = await getBookshelfDaily();
   report({ phase: 'done' });
   return result;

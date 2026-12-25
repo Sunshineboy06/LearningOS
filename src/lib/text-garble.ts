@@ -126,8 +126,12 @@ function tryLatinRepair(text: string): string[] {
   for (const b of bytes) if (b >= 0x80) { hasHigh = true; break; }
   if (!hasHigh) return [];
   const hasMarker = MOJIBAKE_MARKER.test(text);
+  const denseHighBytes = hasDenseLatinMojibake(text);
   const candidates: string[] = [];
   for (const encoding of ['utf-8', 'gbk']) {
+    // A lone smart quote in English (’ → CP1252 0x92) plus the next ASCII letter can form a
+    // valid GBK pair; only try GBK when the text is actually dense with high bytes.
+    if (encoding === 'gbk' && !hasMarker && !denseHighBytes) continue;
     const decoded = tryDecodeBytes(bytes, encoding);
     if (!decoded || decoded === text) continue;
     // Only accept results that recovered CJK content or removed an obvious mojibake marker.

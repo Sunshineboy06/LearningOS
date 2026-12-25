@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BookshelfItem } from '../../lib';
+  import { ENGLISH_PUSH_PRESETS, type BookshelfItem } from '../../lib';
   import Icon from '../Icon.svelte';
   import SpotlightCard from '../motion/SpotlightCard.svelte';
 
@@ -21,6 +21,9 @@
 <article class="push-card" aria-labelledby={titleId}>
   <div class="push-top">
     <span class="push-source">{item.source || '今日推送'}</span>
+    {#if item.examDirection}
+      <span class="push-direction">{ENGLISH_PUSH_PRESETS[item.examDirection].label}</span>
+    {/if}
     {#if item.author}<span class="push-author">{item.author}</span>{/if}
     <span class="push-minutes">约 {item.minutes} 分钟</span>
   </div>
@@ -124,6 +127,17 @@
   .push-source {
     font-weight: 650;
     color: var(--green-700);
+  }
+
+  .push-direction {
+    padding: 1px 7px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
   }
 
   .push-author {

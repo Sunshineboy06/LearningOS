@@ -1342,7 +1342,7 @@ export { renderPrintableHtml, exportPdfBytes } from './print-html';
 export type { PdfExportResult } from './print-html';
 export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';
 export { validDependencyPackage } from './ice/deps';
-export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles, confirmDeleteExpiredDailyPushes, snoozeExpiredDailyPushes } from './ice/bookshelf';
+export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBookshelfSettings, getBookshelfDaily, refreshBookshelf, listReadingArticles, confirmDeleteExpiredDailyPushes, snoozeExpiredDailyPushes, ENGLISH_PUSH_PRESETS, ENGLISH_PUSH_DIRECTIONS, PEOPLE_DAILY_EPAPER_SOURCE, isPeopleEpaperUrl } from './ice/bookshelf';
 export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
   confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext, organizeMemoriesWithAi } from './ice/memory';
 export { createIceDirectoryBackend } from './ice/files';

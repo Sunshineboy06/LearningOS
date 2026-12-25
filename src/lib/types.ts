@@ -3034,7 +3034,21 @@ export interface IceMemoryState {
   conflicts: IceMemoryConflict[]; batches: IceMemoryBatch[]; memories: LongTermMemory[];
 }
 export type ReadingNamespace = 'reading' | 'english';
-export interface BookshelfSettings { enabled: boolean; sources: string[]; dailyLimit: number; }
+export type EnglishPushDirection = 'cet' | 'kaoyan' | 'toefl' | 'ielts';
+export interface EnglishPushPreset {
+  label: string;
+  summary: string;
+  sources: string[];
+}
+export interface BookshelfSettings {
+  enabled: boolean;
+  sources: string[];
+  dailyLimit: number;
+  /** English daily reading direction; defaults from the user's vocab goal, then 'cet'. */
+  englishExam?: EnglishPushDirection;
+  /** Max English (non e-paper) articles per day, 1–5; default 2. */
+  englishLimit?: number;
+}
 export interface BookshelfProgress {
   phase: 'check' | 'fetch' | 'extract' | 'save' | 'failed' | 'done'; index?: number; total?: number; url?: string;
 }
@@ -3042,6 +3056,8 @@ export interface BookshelfItem {
   saved?: boolean;
   namespace: 'reading'; articleId: string; title: string; url: string; contentHash: string; date: string;
   author?: string; publishedAt?: string; source: string; summary: string; minutes: number;
+  /** Exam direction that selected this English daily push. */
+  examDirection?: EnglishPushDirection;
 }
 export interface BookshelfDaily {
   date: string;

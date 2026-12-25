@@ -18,6 +18,21 @@ describe('garbled text detection and repair', () => {
     }
   });
 
+  it('does not turn typographic punctuation in English titles into CJK characters', () => {
+    for (const text of [
+      'What does it take to see the world with a skater’s eye?',
+      'China’s economy — and what’s next',
+      '“Quoted” headlines and it’s fine',
+      'A skateboarder’s guide to risk'
+    ]) {
+      const result = repairGarbledText(text);
+      expect(result.text, text).toBe(text);
+      expect(result.garbled, text).toBe(false);
+      expect(result.repaired, text).toBe(false);
+      expect(cleanImportedTitle([text], 'fallback')).toBe(text);
+    }
+  });
+
   it('repairs UTF-8 decoded as Latin-1/Windows-1252', () => {
     const mojibake = '\u00e8\u00b5\u0084\u00e6\u0096\u0099\u00e5\u00af\u00bc\u00e5\u0085\u00a5\u00e5\u0091\u00bd\u00e5\u0090\u008d\u00e6\u00b5\u008b\u00e8\u00af\u0095';
     const result = repairGarbledText(mojibake);

@@ -288,9 +288,13 @@ it('enables daily push by default, keeps saved settings, and never fetches while
   expect(initial).toEqual({
     enabled: true,
     dailyLimit: 3,
+    englishExam: 'cet',
+    englishLimit: 2,
     sources: [
       'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-      'https://api.sixthtone.com/cont/output/rssApi'
+      'https://www.chinadaily.com.cn/',
+      'https://api.sixthtone.com/cont/output/rssApi',
+      'https://www.bjreview.com/'
     ]
   });
   await lib.setBookshelfSettings({ ...initial, enabled: false });
@@ -308,6 +312,8 @@ it('enables daily push by default, keeps saved settings, and never fetches while
   expect(await lib.getBookshelfSettings()).toEqual({
     enabled: true,
     dailyLimit: 2,
+    englishExam: 'cet',
+    englishLimit: 2,
     sources: ['https://feeds.example.test/atom.xml']
   });
   await db.metadata.put({
@@ -321,6 +327,8 @@ it('enables daily push by default, keeps saved settings, and never fetches while
   expect(await lib.getBookshelfSettings()).toEqual({
     enabled: false,
     dailyLimit: 2,
+    englishExam: 'cet',
+    englishLimit: 2,
     sources: ['https://feeds.example.test/atom.xml']
   });
 });
@@ -344,7 +352,9 @@ it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', 
   expect(migrated.enabled).toBe(false);
   expect(migrated.sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://api.sixthtone.com/cont/output/rssApi'
+    'https://www.chinadaily.com.cn/',
+    'https://api.sixthtone.com/cont/output/rssApi',
+    'https://www.bjreview.com/'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -362,7 +372,9 @@ it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', 
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://api.sixthtone.com/cont/output/rssApi'
+    'https://www.chinadaily.com.cn/',
+    'https://api.sixthtone.com/cont/output/rssApi',
+    'https://www.bjreview.com/'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -378,7 +390,9 @@ it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', 
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://api.sixthtone.com/cont/output/rssApi'
+    'https://www.chinadaily.com.cn/',
+    'https://api.sixthtone.com/cont/output/rssApi',
+    'https://www.bjreview.com/'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -393,7 +407,9 @@ it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', 
   });
   expect((await lib.getBookshelfSettings()).sources).toEqual([
     'https://paper.people.com.cn/rmrb/pc/layout/index.html',
-    'https://api.sixthtone.com/cont/output/rssApi'
+    'https://www.chinadaily.com.cn/',
+    'https://api.sixthtone.com/cont/output/rssApi',
+    'https://www.bjreview.com/'
   ]);
   await db.metadata.put({
     key: 'ice.bookshelf.settings.v1',
@@ -423,6 +439,8 @@ it('parses Atom/RSS feeds plus same-site listing links with migrated defaults', 
   await lib.setBookshelfSettings({
     enabled: true,
     dailyLimit: 3,
+    englishExam: 'cet',
+    englishLimit: 3,
     sources: ['https://feeds.example.test/atom.xml', 'https://news.example.test/']
   });
   const atom = `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom">
