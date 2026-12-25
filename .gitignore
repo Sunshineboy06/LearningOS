@@ -33,3 +33,18 @@ public/tts/*.wasm
 public/tts/*.data
 public/tts/ort*.mjs
 public/tts/piper_phonemize.js
+
+# internal working docs and agent memory (kept locally, not published)
+.agents/
+.team/
+.claude/
+AGENTS.md
+legacy/
+docs/reports/
+docs/requests/
+docs/tasks/
+docs/BRIEF.md
+docs/marketing/
+docs/design/*
+!docs/design/vision.md
+!docs/design/privacy.md

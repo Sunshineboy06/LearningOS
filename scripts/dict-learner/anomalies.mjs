@@ -3,7 +3,7 @@
 // wordbook primary keys or user learning progress.
 //
 // Usage:
-//   node scripts/dict-learner/anomalies.mjs [--out docs/reports/english-joint-Antigravity/anomalies-trace.json]
+//   node scripts/dict-learner/anomalies.mjs [--out scripts/.cache/dict-audit/anomalies-trace.json]
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

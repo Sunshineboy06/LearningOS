@@ -44,7 +44,7 @@ function argValue(name) {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
-const OUT_DIR = resolve(argValue('--out') ?? 'docs/reports/personal-agent-234-DeepSeek-C');
+const OUT_DIR = resolve(argValue('--out') ?? 'scripts/.cache/dict-audit');
 const BEFORE_DIR = argValue('--before') ? resolve(argValue('--before')) : null;
 
 function sha256Hex(value) {

@@ -1,4 +1,0 @@
-(x.innerText	root=False	r3Quarantine=True	r3Sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	r4Quarantine=False
-0){	root=False	r3Quarantine=True	r3Sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	r4Quarantine=False
-LearningOS-English-Coach.zip	root=False	r3Quarantine=True	r3Sha256=ecbd8d7b2f3d233d34a0fb8d4632deba7799a94ea48d75e98df4943312fc5b9d	r4Quarantine=False
-[h	root=False	r3Quarantine=False	r3Sha256=	r4Quarantine=True

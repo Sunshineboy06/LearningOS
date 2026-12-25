@@ -947,8 +947,7 @@ for (const word of reworkReviewedPass) {
   }
 }
 
-// Words that really belong to the deterministic 60-word blind sample (seed learningos-r2-2026-12-21)
-// from docs/reports/personal-agent-234-DeepSeek-C/blind-sample.json.
+// Words that really belong to the deterministic 60-word blind sample (seed learningos-r2-2026-12-21).
 const blindSampleWords = [
   'restore', 'launch', 'greater', 'cite', 'blog', 'easier',
   'gang', 'era', 'dense', 'define',

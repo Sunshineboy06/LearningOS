@@ -4,7 +4,7 @@
 //   3. 58,226 full offline dictionary entries
 //
 // Usage:
-//   node scripts/dict-learner/audit.mjs [--out docs/reports/english-joint-Antigravity/audit-baseline.json]
+//   node scripts/dict-learner/audit.mjs [--out scripts/.cache/dict-audit/audit-baseline.json]
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

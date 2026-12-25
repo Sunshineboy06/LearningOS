@@ -228,7 +228,7 @@ it('publishes reviewed A7 corrections and keeps audit statuses separate from str
 
   // The audit ledger distinguishes structural pass from semantic review: never label all
   // structurally valid words as semantically verified.
-  const audit = read(resolve('docs/reports/personal-agent-234-DeepSeek-C/audit-summary.json'));
+  const audit = read(resolve('scripts/dict-learner/fixtures/audit-summary.json'));
   expect(audit.scopes.highFreq889.structure.passed).toBe(889);
   expect(audit.scopes.highFreq889.semantics.reviewed).toBeGreaterThan(0);
   expect(audit.scopes.highFreq889.semantics.pending).toBeGreaterThan(0);

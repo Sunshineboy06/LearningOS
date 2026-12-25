@@ -1,7 +1,0 @@
-personal-agent-Codex/probe.config.mjs exit=0
-personal-agent-retest-Codex/intent.config.mjs exit=0
-personal-agent-retest2-Codex/context.config.mjs exit=0
-personal-agent-retest3-Codex/scope.config.mjs exit=0
-personal-agent-retest4-Codex/scope2.config.mjs exit=0
-personal-agent-retest5-Codex/scope3.config.mjs exit=0
-personal-agent-Codex/pdf.config.mjs exit=0
