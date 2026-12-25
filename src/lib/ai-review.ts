@@ -43,8 +43,17 @@ export interface TextReviewResult {
   aiReviewed: boolean;
 }
 
-export function diagramFenceIssues(text: string): string[] {
-  const issues: string[] = [];
+interface BrokenDiagramFence {
+  fullMatch: string;
+  start: number;
+  end: number;
+  kind: 'diagram' | 'scene3d';
+  label: string;
+  issue: string;
+}
+
+function findBrokenDiagramFences(text: string): BrokenDiagramFence[] {
+  const broken: BrokenDiagramFence[] = [];
   const fenceRe = /```[ \t]*([A-Za-z][\w-]*)[ \t]*\r?\n([\s\S]*?)```/g;
   for (const match of text.matchAll(fenceRe)) {
     const lang = match[1].trim().toLowerCase();
@@ -56,16 +65,35 @@ export function diagramFenceIssues(text: string): string[] {
     if (!kind) continue;
     const code = match[2].trim();
     const label = kind === 'scene3d' ? SCENE3D_FENCE : DIAGRAM_FENCE;
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
     if (!code) {
-      issues.push(`【图示校验】${label} 内容为空`);
+      broken.push({ fullMatch: match[0], start, end, kind, label, issue: `【图示校验】${label} 内容为空` });
       continue;
     }
     const parsed = kind === 'scene3d' ? parseScene3DSpec(code) : parseDiagramSpec(code);
-    if (!parsed.ok) issues.push(`【图示校验】${label} 渲染失败：${parsed.error}`);
+    if (!parsed.ok) {
+      broken.push({ fullMatch: match[0], start, end, kind, label, issue: `【图示校验】${label} 渲染失败：${parsed.error}` });
+    }
   }
+  return broken;
+}
+
+export function diagramFenceIssues(text: string): string[] {
+  const issues = findBrokenDiagramFences(text).map((item) => item.issue);
+  const fenceRe = /```[ \t]*([A-Za-z][\w-]*)[ \t]*\r?\n([\s\S]*?)```/g;
   const remaining = text.replace(fenceRe, '');
   const openFence = /```[ \t]*(lo-diagram|lo-scene3d)[ \t]*\r?\n/i.exec(remaining);
   if (openFence) issues.push(`【图示校验】${openFence[1].toLowerCase()} 代码块没有闭合或内容没有写完`);
+  // Also validate block-level HTML figure JSON specs when present.
+  const blockSpecRe = /<figure\b[^>]*\bdata-lo-kind\s*=\s*["'](diagram|scene3d)["'][^>]*>[\s\S]*?<pre\b[^>]*class\s*=\s*["'][^"']*\blo-figure-spec\b[^"']*["'][^>]*>([\s\S]*?)<\/pre>[\s\S]*?<\/figure>/gi;
+  for (const match of remaining.matchAll(blockSpecRe)) {
+    const kind = match[1].toLowerCase() === 'scene3d' ? 'scene3d' : 'diagram';
+    const raw = match[2].trim();
+    const label = kind === 'scene3d' ? SCENE3D_FENCE : DIAGRAM_FENCE;
+    const parsed = kind === 'scene3d' ? parseScene3DSpec(raw) : parseDiagramSpec(raw);
+    if (!parsed.ok) issues.push(`【图示校验】${label} 渲染失败：${parsed.error}`);
+  }
   return issues;
 }
 
@@ -89,7 +117,13 @@ function diagramRequirementIssues(text: string, requirement?: DiagramRequirement
   return [`【图示校验】本轮用户明确要求画图，但回答缺少可渲染的 \`\`\`${DIAGRAM_FENCE} 图块；请根据回答内容生成一个合法的 ${DIAGRAM_FENCE} JSON 图块，替换纯文字或 ASCII 字符画，保留其余讲解`];
 }
 
-function localCheck(text: string, requirement?: DiagramRequirement): { text: string; issues: string[]; fatal: string[]; changed: boolean } {
+function localCheck(text: string, requirement?: DiagramRequirement): {
+  text: string;
+  issues: string[];
+  fatal: string[];
+  mathWarnings: string[];
+  changed: boolean;
+} {
   const garbled = repairGarbledText(text);
   const math = auditMathMarkdown(garbled.text);
   const diagrams = [
@@ -99,14 +133,16 @@ function localCheck(text: string, requirement?: DiagramRequirement): { text: str
   const fatal = [...math.fatal];
   if (garbled.remaining) fatal.push('garbled-text');
   const issues = [...new Set([...fatal, ...math.warnings, ...diagrams])];
-  return { text: math.normalized, issues, fatal, changed: garbled.repaired || math.changed };
+  return { text: math.normalized, issues, fatal, mathWarnings: math.warnings, changed: garbled.repaired || math.changed };
 }
 
 /**
  * Reviews generated text before it is shown or saved:
  * 1. deterministic local mojibake repair and LaTeX normalization/audit;
- * 2. one AI proofreading pass only when local checks still find problems;
- * 3. final local check. `ok` is false only when fatal garble/math issues remain.
+ * 2. localized single-fence repair when only broken diagram fence(s) exist in a long answer,
+ *    avoiding expensive full-document rewrites and truncation risk;
+ * 3. otherwise one full AI proofreading pass only when local checks still find problems;
+ * 4. final local check. `ok` is false only when fatal garble/math issues remain.
  */
 export async function reviewGeneratedText(
   input: string,
@@ -118,16 +154,44 @@ export async function reviewGeneratedText(
 
   if (state.issues.length > 0 && opts.repair && !opts.signal?.aborted) {
     try {
-      const fixedRaw = await opts.repair(state.text, state.issues);
-      if (fixedRaw && fixedRaw.trim()) {
-        const fixed = localCheck(fixedRaw, opts.requiredDiagram);
-        const improved =
-          fixed.fatal.length < state.fatal.length ||
-          (fixed.fatal.length === state.fatal.length && fixed.issues.length < state.issues.length);
-        if (improved) {
-          state = fixed;
-          repaired = true;
-          aiReviewed = true;
+      const brokenFences = findBrokenDiagramFences(state.text);
+      const onlyBrokenFences =
+        state.fatal.length === 0 &&
+        state.mathWarnings.length === 0 &&
+        brokenFences.length === 1 &&
+        brokenFences.length === state.issues.length &&
+        state.text.length > 1600;
+
+      if (onlyBrokenFences) {
+        const target = brokenFences[0];
+        const fixedBlock = await opts.repair(target.fullMatch, [target.issue]);
+        if (fixedBlock && fixedBlock.trim()) {
+          const fenceMatch = /```[ \t]*([A-Za-z][\w-]*)[ \t]*\r?\n[\s\S]*?```/.exec(fixedBlock);
+          const candidate = fenceMatch
+            ? state.text.slice(0, target.start) + fenceMatch[0] + state.text.slice(target.end)
+            : fixedBlock;
+          const fixed = localCheck(candidate, opts.requiredDiagram);
+          const improved =
+            fixed.fatal.length < state.fatal.length ||
+            (fixed.fatal.length === state.fatal.length && fixed.issues.length < state.issues.length);
+          if (improved) {
+            state = fixed;
+            repaired = true;
+            aiReviewed = true;
+          }
+        }
+      } else {
+        const fixedRaw = await opts.repair(state.text, state.issues);
+        if (fixedRaw && fixedRaw.trim()) {
+          const fixed = localCheck(fixedRaw, opts.requiredDiagram);
+          const improved =
+            fixed.fatal.length < state.fatal.length ||
+            (fixed.fatal.length === state.fatal.length && fixed.issues.length < state.issues.length);
+          if (improved) {
+            state = fixed;
+            repaired = true;
+            aiReviewed = true;
+          }
         }
       }
     } catch (error) {

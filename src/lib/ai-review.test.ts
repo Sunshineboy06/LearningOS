@@ -128,4 +128,23 @@ describe('AI output review', () => {
     expect(untouched).not.toHaveBeenCalled();
     expect(clean.issues).toEqual([]);
   });
+
+  it('repairs a single broken diagram fence locally in a long answer without sending the whole prose', async () => {
+    const longProse = '这里是很长的数学推导正文，包含完整步骤。'.repeat(100);
+    const badFence = '```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":"missingVar","y":0}]}\n```';
+    const goodFence = '```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":0,"y":0}]}\n```';
+    const full = `${longProse}\n\n${badFence}\n\n结尾总结。`;
+    const repair = vi.fn(async (payload: string) => {
+      expect(payload.length).toBeLessThan(300);
+      expect(payload).toContain('missingVar');
+      return goodFence;
+    });
+    const reviewed = await reviewGeneratedText(full, { repair });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(reviewed.aiReviewed).toBe(true);
+    expect(reviewed.text).toContain(longProse);
+    expect(reviewed.text).toContain(goodFence);
+    expect(reviewed.text).toContain('结尾总结。');
+    expect(reviewed.issues).toEqual([]);
+  });
 });

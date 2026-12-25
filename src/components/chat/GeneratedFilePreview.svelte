@@ -129,9 +129,16 @@
     notice = '';
     error = '';
     try {
+      let payload: string | Uint8Array = binary ? binary.bytes : (text ?? '');
+      // Export controlled HTML files as self-contained styled documents (embedded CSS + MathML + static SVG)
+      // so opening the saved file in any external browser looks crisp instead of unstyled raw fragments.
+      if (!binary && kind === 'html' && text !== null && !/<!doctype\s+html/i.test(text.trimStart())) {
+        const base = displayTitle.replace(/\.html?$/i, '') || '文档';
+        payload = await renderPrintableHtml('', text, base);
+      }
       const result = await saveWorkspaceFileAs(
         path,
-        binary ? binary.bytes : (text ?? ''),
+        payload,
         displayTitle,
         binary?.mime || mimeForFileName(displayTitle)
       );

@@ -1,18 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import {
-    cleanDiagramLabel,
-    clipDiagramEdgeEndpoints,
+    buildDiagramScene,
     compileDiagramExpression,
     downloadSvgFigure,
     formatDiagramNumber,
+    INTERACTIVE_DIAGRAM_THEME,
     interpolateDiagramText,
-    layoutDiagramGraph,
     renderDiagramSvgString,
     safeFigureFilename,
-    sampleDiagramVectorField,
-    type DiagramColor,
-    type DiagramElement,
+    type DiagramRenderScene,
     type DiagramSpec
   } from '../lib';
 
@@ -27,16 +24,6 @@
 
   const W = 420;
   const H = 300;
-
-  const COLOR: Record<DiagramColor, string> = {
-    accent: 'var(--accent, #2f7d65)',
-    blue: 'var(--blue-600, #2f6fb0)',
-    green: 'var(--green-700, #2c7a5b)',
-    red: 'var(--danger, #b42318)',
-    orange: 'var(--brass, #b7791f)',
-    purple: '#6b4fa0',
-    gray: 'var(--ink-3, #667085)'
-  };
 
   function defaultsForParams(): Record<string, number> {
     return Object.fromEntries(spec.params.map((param) => [param.id, param.value]));
@@ -82,7 +69,6 @@
   );
 
   const expressionCache = new Map<string, (scope: Record<string, number>) => number>();
-  const mapper = $derived(buildMapper(spec));
   const hasLabels = $derived(
     spec.elements.some((el) => {
       if (el.label !== undefined) return true;
@@ -92,37 +78,6 @@
   const anyInteractiveParam = $derived(spec.params.some((param) => param.interactive !== false));
   const hasSteps = $derived(spec.steps.length > 0);
   const needsControls = $derived(hasSteps || hasAnimation || anyInteractiveParam || hasLabels);
-
-  function buildMapper(s: DiagramSpec) {
-    const isGraph = s.type === 'graph';
-    const pad = isGraph ? { l: 24, r: 24, t: 22, b: 22 } : { l: 44, r: 18, t: 22, b: 34 };
-    const availW = W - pad.l - pad.r;
-    const availH = H - pad.t - pad.b;
-    const { xMin, xMax, yMin, yMax, equalAspect } = s.view;
-    if (equalAspect) {
-      const scale = Math.min(availW / (xMax - xMin), availH / (yMax - yMin));
-      const width = (xMax - xMin) * scale;
-      const height = (yMax - yMin) * scale;
-      const left = pad.l + (availW - width) / 2;
-      const top = pad.t + (availH - height) / 2;
-      return {
-        left,
-        top,
-        width,
-        height,
-        sx: (x: number) => left + (x - xMin) * scale,
-        sy: (y: number) => top + height - (y - yMin) * scale
-      };
-    }
-    return {
-      left: pad.l,
-      top: pad.t,
-      width: availW,
-      height: availH,
-      sx: (x: number) => pad.l + ((x - xMin) / (xMax - xMin)) * availW,
-      sy: (y: number) => pad.t + availH - ((y - yMin) / (yMax - yMin)) * availH
-    };
-  }
 
   function ev(expr: number | string | undefined, extra: Record<string, number> = {}): number {
     if (expr === undefined) return NaN;
@@ -165,693 +120,22 @@
   let visibleIds = $derived(overview ? null : visibleIdsForStep(stepIndex));
   const stepPosition = $derived(overview ? -1 : stepIndex);
 
-  interface RenderShape {
-    key: string;
-    kind: 'polygon' | 'polyline' | 'path' | 'circle' | 'rect' | 'line';
-    points?: string;
-    d?: string;
-    cx?: number;
-    cy?: number;
-    r?: number;
-    x?: number;
-    y?: number;
-    width?: number;
-    height?: number;
-    x1?: number;
-    y1?: number;
-    x2?: number;
-    y2?: number;
-    stroke?: string;
-    fill?: string;
-    strokeWidth?: number;
-    opacity?: number;
-    dashed?: boolean;
-  }
+  let model = $derived(
+    buildDiagramScene(spec, {
+      width: W,
+      height: H,
+      params: paramValues,
+      visibleIds,
+      labelsHidden,
+      revealedLabels,
+      showTicks,
+      showAllLabels,
+      theme: INTERACTIVE_DIAGRAM_THEME,
+      curveKind: 'path'
+    })
+  );
 
-  interface RenderLabel {
-    key: string;
-    x: number;
-    y: number;
-    text: string;
-    anchor: 'start' | 'middle' | 'end';
-    color?: string;
-    size?: number;
-    weight?: number;
-    masked?: boolean;
-    fixed?: boolean;
-    priority?: 'essential' | 'core' | 'aux';
-    fullText?: string;
-  }
-
-  function finitePoint(x: number, y: number): boolean {
-    return Number.isFinite(x) && Number.isFinite(y);
-  }
-
-  function estimateTextWidth(value: string, size: number): number {
-    let width = 0;
-    for (const char of value) {
-      width += /[\u2e80-\u9fff\uff00-\uffef]/.test(char) ? size : size * 0.58;
-    }
-    return Math.max(size, width);
-  }
-
-  interface LabelBox {
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-  }
-
-  function labelBox(label: RenderLabel, dx = 0, dy = 0): LabelBox {
-    const size = label.size ?? 11;
-    const width = estimateTextWidth(label.text, size) + 4;
-    const height = size + 4;
-    const x = label.x + dx;
-    const baseY = label.y + dy;
-    const x1 = label.anchor === 'start' ? x - 2 : label.anchor === 'middle' ? x - width / 2 : x - width + 2;
-    return { x1, y1: baseY - height + 1, x2: x1 + width, y2: baseY + 1 };
-  }
-
-  function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
-    return a.x1 < b.x2 + 2 && a.x2 + 2 > b.x1 && a.y1 < b.y2 + 2 && a.y2 + 2 > b.y1;
-  }
-
-  function avoidLabelOverlap(labels: RenderLabel[]): RenderLabel[] {
-    const offsets: Array<[number, number]> = [
-      [0, 0], [0, -14], [0, 14], [14, 0], [-14, 0],
-      [16, -12], [-16, -12], [16, 12], [-16, 12],
-      [0, -28], [0, 28], [28, 0], [-28, 0]
-    ];
-    const occupied: LabelBox[] = [];
-    const movable: RenderLabel[] = [];
-    for (const label of labels) {
-      if (label.fixed) occupied.push(labelBox(label));
-      else movable.push(label);
-    }
-    const placed = new Map<string, { x: number; y: number }>();
-    for (const label of movable) {
-      let best: { dx: number; dy: number; overlap: number } | null = null;
-      for (const [dx, dy] of offsets) {
-        const box = labelBox(label, dx, dy);
-        const outside = box.x1 < 2 || box.y1 < 2 || box.x2 > W - 2 || box.y2 > H - 2;
-        if (outside) continue;
-        const overlap = occupied.reduce((sum, item) => sum + (boxesOverlap(box, item) ? 1 : 0), 0);
-        if (overlap === 0) {
-          best = { dx, dy, overlap: 0 };
-          break;
-        }
-        if (!best || overlap < best.overlap) best = { dx, dy, overlap };
-      }
-      const dx = best?.dx ?? 0;
-      const dy = best?.dy ?? 0;
-      placed.set(label.key, { x: label.x + dx, y: label.y + dy });
-      occupied.push(labelBox(label, dx, dy));
-    }
-    return labels.map((label) => {
-      const moved = placed.get(label.key);
-      return moved ? { ...label, x: moved.x, y: moved.y } : label;
-    });
-  }
-
-  function pointsText(points: Array<[number, number]>): string {
-    return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  }
-
-  function addArrowHead(
-    shapes: RenderShape[],
-    key: string,
-    from: [number, number],
-    to: [number, number],
-    color: string,
-    size = 7
-  ) {
-    const dx = to[0] - from[0];
-    const dy = to[1] - from[1];
-    const len = Math.hypot(dx, dy);
-    if (!Number.isFinite(len) || len < 1e-6) return;
-    const ux = dx / len;
-    const uy = dy / len;
-    const tip = to;
-    const left = [to[0] - ux * size - uy * size * 0.45, to[1] - uy * size + ux * size * 0.45] as [number, number];
-    const right = [to[0] - ux * size + uy * size * 0.45, to[1] - uy * size - ux * size * 0.45] as [number, number];
-    shapes.push({
-      key: key + '-head',
-      kind: 'polygon',
-      points: pointsText([tip, left, right]),
-      fill: color,
-      stroke: color,
-      strokeWidth: 0.8
-    });
-  }
-
-  function addLineArrow(
-    shapes: RenderShape[],
-    key: string,
-    a: [number, number],
-    b: [number, number],
-    color: string,
-    both: boolean
-  ) {
-    addArrowHead(shapes, key + '-end', a, b, color);
-    if (both) addArrowHead(shapes, key + '-start', b, a, color);
-  }
-
-  function sampleCurve(
-    expr: string,
-    from: number,
-    to: number,
-    count = 64,
-    exprX?: string
-  ): Array<[number, number]> {
-    const pts: Array<[number, number]> = [];
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) return pts;
-    for (let i = 0; i <= count; i++) {
-      const t = from + ((to - from) * i) / count;
-      const scope: Record<string, number> = exprX ? { t } : { x: t };
-      const x = exprX ? ev(exprX, scope) : t;
-      const y = ev(expr, scope);
-      if (Number.isFinite(x) && Number.isFinite(y)) pts.push([x, y]);
-      else if (pts.length > 1) {
-        // Break the stroke at a non-finite hole by moving on; tiny gaps are acceptable here.
-        pts.push([NaN, NaN]);
-      }
-    }
-    return pts;
-  }
-
-  function splitFinitePolylines(points: Array<[number, number]>, sx: (x: number) => number, sy: (y: number) => number): string[] {
-    const lines: string[] = [];
-    let current: string[] = [];
-    for (const [x, y] of points) {
-      if (!finitePoint(x, y)) {
-        if (current.length > 1) lines.push(current.join(' L '));
-        current = [];
-        continue;
-      }
-      const px = sx(x);
-      const py = sy(y);
-      if (!finitePoint(px, py)) {
-        if (current.length > 1) lines.push(current.join(' L '));
-        current = [];
-        continue;
-      }
-      current.push(`${current.length === 0 ? 'M' : ''}${px.toFixed(1)} ${py.toFixed(1)}`);
-    }
-    if (current.length > 1) lines.push(current.join(' L '));
-    return lines;
-  }
-
-  let model = $derived.by(() => {
-    const shapes: RenderShape[] = [];
-    const labels: RenderLabel[] = [];
-    const visible = (el: DiagramElement) => !el.id || visibleIds === null || visibleIds.has(el.id);
-    const addLabel = (
-      key: string,
-      x: number,
-      y: number,
-      value: string,
-      opts: {
-        anchor?: 'start' | 'middle' | 'end';
-        color?: string;
-        size?: number;
-        weight?: number;
-        maskable?: boolean;
-        fixed?: boolean;
-        priority?: 'essential' | 'core' | 'aux';
-        maxChars?: number;
-      } = {}
-    ) => {
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const masked = labelsHidden && (opts.maskable ?? true) && !revealedLabels.has(key);
-      const display = cleanDiagramLabel(value, opts.maxChars ?? 18);
-      labels.push({
-        key,
-        x,
-        y,
-        text: masked ? '？' : display,
-        fullText: !masked && display !== value ? value : undefined,
-        anchor: opts.anchor ?? 'start',
-        color: opts.color,
-        size: opts.size ?? 11,
-        weight: opts.weight,
-        masked,
-        fixed: opts.fixed,
-        priority: opts.priority ?? 'core'
-      });
-    };
-
-    const plot = spec.type === 'plot';
-    const view = spec.view;
-
-    // Grid & axes for plot diagrams.
-    if (plot) {
-      const gridColor = 'var(--rule, #d9ddd7)';
-      if (view.grid) {
-        for (let i = 1; i <= 3; i++) {
-          const t = i / 4;
-          const gx = mapper.left + mapper.width * t;
-          const gy = mapper.top + mapper.height * t;
-          shapes.push({ key: `grid-v-${i}`, kind: 'line', x1: gx, y1: mapper.top, x2: gx, y2: mapper.top + mapper.height, stroke: gridColor, strokeWidth: 0.7, opacity: 0.55 });
-          shapes.push({ key: `grid-h-${i}`, kind: 'line', x1: mapper.left, y1: gy, x2: mapper.left + mapper.width, y2: gy, stroke: gridColor, strokeWidth: 0.7, opacity: 0.55 });
-        }
-      }
-      const showZeroX = view.yMin <= 0 && view.yMax >= 0;
-      const showZeroY = view.xMin <= 0 && view.xMax >= 0;
-      const axisColor = 'var(--ink-3, #667085)';
-      const yAxisX = showZeroY ? mapper.sx(0) : mapper.left;
-      const xAxisY = showZeroX ? mapper.sy(0) : mapper.top + mapper.height;
-      shapes.push({ key: 'axis-y', kind: 'line', x1: yAxisX, y1: mapper.top, x2: yAxisX, y2: mapper.top + mapper.height, stroke: axisColor, strokeWidth: 1 });
-      shapes.push({ key: 'axis-x', kind: 'line', x1: mapper.left, y1: xAxisY, x2: mapper.left + mapper.width, y2: xAxisY, stroke: axisColor, strokeWidth: 1 });
-      // Sparse ticks with values on the x/y axes.
-      for (let i = 0; i <= 4; i++) {
-        const t = i / 4;
-        const xVal = view.xMin + (view.xMax - view.xMin) * t;
-        const yVal = view.yMin + (view.yMax - view.yMin) * t;
-        const px = mapper.left + mapper.width * t;
-        const py = mapper.top + mapper.height * (1 - t);
-        shapes.push({ key: `tick-x-${i}`, kind: 'line', x1: px, y1: xAxisY - 3, x2: px, y2: xAxisY + 3, stroke: axisColor, strokeWidth: 1 });
-        shapes.push({ key: `tick-y-${i}`, kind: 'line', x1: yAxisX - 3, y1: py, x2: yAxisX + 3, y2: py, stroke: axisColor, strokeWidth: 1 });
-        if (showTicks) {
-          addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
-          addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
-        }
-      }
-      if (view.xLabel) addLabel('view-x-label', mapper.left + mapper.width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
-      if (view.yLabel) addLabel('view-y-label', yAxisX + 7, mapper.top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
-    }
-
-    // Pre-compute graph node positions so edges can reference them.
-    const nodePositions = new Map<string, { x: number; y: number; shape: 'circle' | 'box'; color: string; label: string; state?: 'mastered' | 'learning' | 'weak' }>();
-    if (!plot) {
-      const nodes = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'node' }> => el.kind === 'node');
-      const edges = spec.elements.filter((el): el is Extract<DiagramElement, { kind: 'edge' }> => el.kind === 'edge');
-      const auto = layoutDiagramGraph(nodes, edges);
-      nodes.forEach((node, index) => {
-        const fallback = auto.get(node.id) ?? {
-          x: (index % Math.max(1, Math.ceil(Math.sqrt(nodes.length)))) * 30 + 20,
-          y: 80 - Math.floor(index / Math.max(1, Math.ceil(Math.sqrt(nodes.length)))) * 30
-        };
-        const x = node.x === undefined ? fallback.x : ev(node.x);
-        const y = node.y === undefined ? fallback.y : ev(node.y);
-        nodePositions.set(node.id, {
-          x,
-          y,
-          shape: node.shape ?? 'box',
-          color: node.color ?? 'accent',
-          label: text(node.label),
-          state: node.state
-        });
-      });
-    }
-
-    const elements = spec.elements;
-    for (let index = 0; index < elements.length; index++) {
-      const el = elements[index];
-      if (!visible(el)) continue;
-      const key = el.id ?? `el-${index}`;
-      const color = COLOR[el.color ?? 'accent'];
-
-      if (el.kind === 'point') {
-        const x = ev(el.x);
-        const y = ev(el.y);
-        if (!finitePoint(x, y)) continue;
-        const px = mapper.sx(x);
-        const py = mapper.sy(y);
-        shapes.push({
-          key,
-          kind: 'circle',
-          cx: px,
-          cy: py,
-          r: 4,
-          fill: el.hollow ? 'var(--surface, #fff)' : color,
-          stroke: color,
-          strokeWidth: 1.5
-        });
-        if (el.label) addLabel(`label-${key}`, px + 7, py - 6, text(el.label), { color });
-      } else if (el.kind === 'line') {
-        const fx = ev(el.from[0]);
-        const fy = ev(el.from[1]);
-        const tx = ev(el.to[0]);
-        const ty = ev(el.to[1]);
-        if (!finitePoint(fx, fy) || !finitePoint(tx, ty)) continue;
-        const a: [number, number] = [mapper.sx(fx), mapper.sy(fy)];
-        const b: [number, number] = [mapper.sx(tx), mapper.sy(ty)];
-        shapes.push({
-          key,
-          kind: 'line',
-          x1: a[0],
-          y1: a[1],
-          x2: b[0],
-          y2: b[1],
-          stroke: color,
-          strokeWidth: el.width ?? 1.5,
-          dashed: el.dashed
-        });
-        if (el.arrow) addLineArrow(shapes, key, a, b, color, el.arrow === 'both');
-        if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'middle', color });
-      } else if (el.kind === 'curve' || el.kind === 'region') {
-        if (el.kind === 'curve') {
-          const from = ev(el.from ?? (el.exprX ? 0 : view.xMin));
-          const to = ev(el.to ?? (el.exprX ? 1 : view.xMax));
-          if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
-          const points = sampleCurve(el.expr, from, to, 64, el.exprX);
-          const paths = splitFinitePolylines(points, mapper.sx, mapper.sy);
-          paths.forEach((d, i) => {
-            shapes.push({
-              key: paths.length > 1 ? `${key}-${i}` : key,
-              kind: 'path',
-              d,
-              stroke: color,
-              strokeWidth: el.width ?? 1.8,
-              dashed: el.dashed
-            });
-          });
-          if (el.label) {
-            const mid = points.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))[Math.floor(points.length / 2)];
-            const sample = mid ?? points.find(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
-            if (sample) addLabel(`label-${key}`, mapper.sx(sample[0]), mapper.sy(sample[1]) - 7, text(el.label), { anchor: 'middle', color });
-          }
-          continue;
-        }
-        // Region: polygon from points, between (vertical) or betweenY (horizontal).
-        let polyPoints: Array<[number, number]> = [];
-        let centroid: [number, number] | null = null;
-        if (el.points) {
-          polyPoints = el.points.map(([xe, ye]) => [ev(xe), ev(ye)]);
-        } else if (el.between) {
-          const from = ev(el.between.from);
-          const to = ev(el.between.to);
-          if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) continue;
-          const top: Array<[number, number]> = [];
-          const bottom: Array<[number, number]> = [];
-          for (let i = 0; i <= 64; i++) {
-            const x = from + ((to - from) * i) / 64;
-            const yTop = ev(el.between.top, { x });
-            const yBottom = ev(el.between.bottom, { x });
-            if (Number.isFinite(yTop)) top.push([x, yTop]);
-            if (Number.isFinite(yBottom)) bottom.push([x, yBottom]);
-          }
-          polyPoints = [...top, ...bottom.reverse()];
-          const mid = top[Math.floor(top.length / 2)];
-          if (mid) centroid = [mapper.sx(mid[0]), mapper.sy((ev(el.between.top, { x: mid[0] }) + ev(el.between.bottom, { x: mid[0] })) / 2)];
-        } else if (el.betweenY) {
-          const from = ev(el.betweenY.from);
-          const to = ev(el.betweenY.to);
-          if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) continue;
-          const left: Array<[number, number]> = [];
-          const right: Array<[number, number]> = [];
-          for (let i = 0; i <= 64; i++) {
-            const y = from + ((to - from) * i) / 64;
-            const xLeft = ev(el.betweenY.left, { y });
-            const xRight = ev(el.betweenY.right, { y });
-            if (Number.isFinite(xLeft)) left.push([xLeft, y]);
-            if (Number.isFinite(xRight)) right.push([xRight, y]);
-          }
-          polyPoints = [...left, ...right.reverse()];
-          const mid = left[Math.floor(left.length / 2)];
-          if (mid) centroid = [mapper.sx((ev(el.betweenY.left, { y: mid[1] }) + ev(el.betweenY.right, { y: mid[1] })) / 2), mapper.sy(mid[1])];
-        }
-        const mapped = polyPoints.map(([x, y]) => [mapper.sx(x), mapper.sy(y)] as [number, number]).filter(([x, y]) => finitePoint(x, y));
-        if (mapped.length >= 3) {
-          shapes.push({
-            key,
-            kind: 'polygon',
-            points: pointsText(mapped),
-            fill: COLOR[el.fill ?? 'accent'],
-            stroke: el.color ? COLOR[el.color] : undefined,
-            opacity: el.opacity ?? 0.24
-          });
-          if (el.label) {
-            if (!centroid) {
-              const avg = mapped.reduce((acc, [x, y]) => [acc[0] + x, acc[1] + y], [0, 0]);
-              centroid = [avg[0] / mapped.length, avg[1] / mapped.length];
-            }
-            addLabel(`label-${key}`, centroid[0], centroid[1], text(el.label), { anchor: 'middle', color: color, weight: 600 });
-          }
-        }
-      } else if (el.kind === 'sector') {
-        const cx = ev(el.cx);
-        const cy = ev(el.cy);
-        const r = ev(el.r);
-        const innerR = el.innerR === undefined ? 0 : ev(el.innerR);
-        const start = ev(el.startAngle);
-        const end = ev(el.endAngle);
-        if (!finitePoint(cx, cy) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(innerR) || innerR < 0) continue;
-        if (!Number.isFinite(start) || !Number.isFinite(end) || start === end) continue;
-        const span = end - start;
-        const stepsCount = Math.min(72, Math.max(8, Math.ceil(Math.abs(span) / 5)));
-        const outer: Array<[number, number]> = [];
-        for (let i = 0; i <= stepsCount; i++) {
-          const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
-          outer.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
-        }
-        const pts: Array<[number, number]> = [...outer];
-        if (innerR > 0) {
-          for (let i = stepsCount; i >= 0; i--) {
-            const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
-            pts.push([cx + innerR * Math.cos(angle), cy + innerR * Math.sin(angle)]);
-          }
-        } else {
-          pts.push([cx, cy]);
-        }
-        const mapped = pts.map(([x, y]) => [mapper.sx(x), mapper.sy(y)] as [number, number]).filter(([x, y]) => finitePoint(x, y));
-        if (mapped.length >= 3) {
-          shapes.push({
-            key,
-            kind: 'polygon',
-            points: pointsText(mapped),
-            fill: COLOR[el.fill ?? 'accent'],
-            stroke: el.color ? COLOR[el.color] : COLOR[el.fill ?? 'accent'],
-            opacity: el.opacity ?? 0.25,
-            strokeWidth: 1
-          });
-          if (el.label) {
-            const midAngle = ((start + span / 2) * Math.PI) / 180;
-            const midR = innerR > 0 ? (innerR + r) / 2 : r * 0.62;
-            addLabel(`label-${key}`, mapper.sx(cx + midR * Math.cos(midAngle)), mapper.sy(cy + midR * Math.sin(midAngle)), text(el.label), { anchor: 'middle', color });
-          }
-        }
-      } else if (el.kind === 'arc') {
-        const cx = ev(el.cx);
-        const cy = ev(el.cy);
-        const r = ev(el.r);
-        const start = ev(el.startAngle);
-        const end = ev(el.endAngle);
-        if (!finitePoint(cx, cy) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(start) || !Number.isFinite(end) || start === end) continue;
-        const span = end - start;
-        const stepsCount = Math.min(72, Math.max(8, Math.ceil(Math.abs(span) / 5)));
-        const pts: Array<[number, number]> = [];
-        for (let i = 0; i <= stepsCount; i++) {
-          const angle = ((start + (span * i) / stepsCount) * Math.PI) / 180;
-          pts.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
-        }
-        const mappedPreview = pts.map(([x, y]) => mapper.sx(x) + ',' + mapper.sy(y));
-        if (mappedPreview.length > 1) {
-          shapes.push({ key, kind: 'polyline', points: mappedPreview.join(' '), stroke: color, strokeWidth: el.width ?? 1.8, dashed: el.dashed });
-          if (el.label) {
-            const mid = pts[Math.floor(pts.length / 2)];
-            addLabel(`label-${key}`, mapper.sx(mid[0]), mapper.sy(mid[1]) - 7, text(el.label), { anchor: 'middle', color });
-          }
-        }
-      } else if (el.kind === 'label') {
-        const x = ev(el.x);
-        const y = ev(el.y);
-        if (!finitePoint(x, y)) continue;
-        const anchor = el.align === 'left' ? 'start' : el.align === 'right' ? 'end' : el.align === 'center' ? 'middle' : 'start';
-        addLabel(key, mapper.sx(x), mapper.sy(y), text(el.text), { anchor, color });
-      } else if (el.kind === 'seq') {
-        const n = el.items.length;
-        const x0 = el.x === undefined ? 0 : ev(el.x);
-        const y0 = el.y === undefined ? (view.yMin + view.yMax) / 2 : ev(el.y);
-        const cw = el.cellWidth === undefined ? 1 : ev(el.cellWidth);
-        const ch = el.cellHeight === undefined ? 0.8 : ev(el.cellHeight);
-        const loRaw = el.lo === undefined ? 0 : ev(el.lo);
-        const hiRaw = el.hi === undefined ? n - 1 : ev(el.hi);
-        const midRaw = el.mid === undefined ? NaN : ev(el.mid);
-        const lo = Number.isFinite(loRaw) ? Math.max(0, Math.min(n - 1, Math.floor(loRaw))) : 0;
-        const hi = Number.isFinite(hiRaw) ? Math.max(0, Math.min(n - 1, Math.floor(hiRaw))) : n - 1;
-        const mid = Number.isFinite(midRaw) ? Math.round(midRaw) : NaN;
-        if (!finitePoint(x0, y0) || !Number.isFinite(cw) || cw <= 0 || !Number.isFinite(ch) || ch <= 0) continue;
-        for (let i = 0; i < n; i++) {
-          const xa = mapper.sx(x0 + i * cw);
-          const xb = mapper.sx(x0 + (i + 1) * cw);
-          const ya = mapper.sy(y0 - ch / 2);
-          const yb = mapper.sy(y0 + ch / 2);
-          if (![xa, xb, ya, yb].every(Number.isFinite)) continue;
-          const active = lo <= hi && i >= lo && i <= hi;
-          shapes.push({
-            key: `${key}-cell-${i}`,
-            kind: 'rect',
-            x: Math.min(xa, xb) + 1.5,
-            y: Math.min(ya, yb) + 1.5,
-            width: Math.max(1, Math.abs(xb - xa) - 3),
-            height: Math.max(1, Math.abs(yb - ya) - 3),
-            fill: active ? 'var(--green-wash, #edf5f1)' : 'var(--surface, #fff)',
-            stroke: i === mid ? 'var(--accent, #2f7d65)' : active ? 'var(--ink-3, #667085)' : 'var(--rule, #d9ddd7)',
-            strokeWidth: i === mid ? 2.2 : 1,
-            opacity: active ? 1 : 0.45
-          });
-          addLabel(
-            `${key}-cell-label-${i}`,
-            (Math.min(xa, xb) + Math.max(xa, xb)) / 2,
-            (Math.min(ya, yb) + Math.max(ya, yb)) / 2 + 3,
-            formatDiagramNumber(ev(el.items[i])),
-            { anchor: 'middle', color: active ? 'var(--ink, #1d2420)' : 'var(--ink-3, #667085)', size: 11, weight: i === mid ? 700 : 500, fixed: true, priority: 'essential', maxChars: 8 }
-          );
-        }
-        if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0 + ch / 2) - 5, text(el.label), { anchor: 'start', color });
-      } else if (el.kind === 'vector') {
-        const fx = ev(el.from[0]);
-        const fy = ev(el.from[1]);
-        const tx = ev(el.to[0]);
-        const ty = ev(el.to[1]);
-        if (!finitePoint(fx, fy) || !finitePoint(tx, ty)) continue;
-        const a: [number, number] = [mapper.sx(fx), mapper.sy(fy)];
-        const b: [number, number] = [mapper.sx(tx), mapper.sy(ty)];
-        if (el.showComponents) {
-          const compColor = 'var(--ink-3, #667085)';
-          const corner: [number, number] = [b[0], a[1]];
-          shapes.push({ key: `${key}-cx`, kind: 'line', x1: a[0], y1: a[1], x2: corner[0], y2: corner[1], stroke: compColor, strokeWidth: 1, dashed: true, opacity: 0.7 });
-          shapes.push({ key: `${key}-cy`, kind: 'line', x1: corner[0], y1: corner[1], x2: b[0], y2: b[1], stroke: compColor, strokeWidth: 1, dashed: true, opacity: 0.7 });
-        }
-        shapes.push({ key, kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, strokeWidth: el.width ?? 2, dashed: el.dashed, opacity: el.opacity });
-        addArrowHead(shapes, key, a, b, color);
-        if (el.label) addLabel(`label-${key}`, (a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 6, text(el.label), { anchor: 'start', color, weight: 600 });
-      } else if (el.kind === 'vectorField') {
-        const samples = sampleDiagramVectorField(el, (expr, extra) => ev(expr, extra), {
-          xMin: view.xMin, xMax: view.xMax, yMin: view.yMin, yMax: view.yMax
-        });
-        if (samples.length === 0) continue;
-        const cols = Math.max(3, Math.min(12, Math.round(el.cols ?? 7)));
-        const rows = Math.max(3, Math.min(12, Math.round(el.rows ?? 7)));
-        const maxArrow = Math.min(mapper.width / cols, mapper.height / rows) * 0.46;
-        const maxMagnitude = Math.max(1e-9, ...samples.map((sample) => sample.magnitude));
-        samples.forEach((sample, i) => {
-          if (sample.magnitude < 1e-9) return;
-          const px = mapper.sx(sample.x);
-          const py = mapper.sy(sample.y);
-          if (!finitePoint(px, py)) return;
-          const factor = el.normalize ? 1 : sample.magnitude / maxMagnitude;
-          const len = Math.max(2.5, Math.min(maxArrow * 1.6, maxArrow * factor * (el.scale ?? 1)));
-          if (len < 1.2) return;
-          const tip: [number, number] = [px + (sample.dx / sample.magnitude) * len, py - (sample.dy / sample.magnitude) * len];
-          const segKey = `${key}-${i}`;
-          shapes.push({ key: segKey, kind: 'line', x1: px, y1: py, x2: tip[0], y2: tip[1], stroke: color, strokeWidth: 1.2, opacity: el.opacity ?? 0.85 });
-          addArrowHead(shapes, segKey, [px, py], tip, color, 4.5);
-        });
-        if (el.label) addLabel(`label-${key}`, mapper.left + 4, mapper.top - 8, text(el.label), { anchor: 'start', color, weight: 600 });
-      } else if (el.kind === 'bar') {
-        const x = ev(el.x);
-        const y = ev(el.y);
-        const w = ev(el.width);
-        const h = ev(el.height);
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w === 0) continue;
-        const p1 = [mapper.sx(x), mapper.sy(y)] as [number, number];
-        const p2 = [mapper.sx(x + w), mapper.sy(y + h)] as [number, number];
-        if (!finitePoint(p1[0], p1[1]) || !finitePoint(p2[0], p2[1])) continue;
-        const left = Math.min(p1[0], p2[0]);
-        const top = Math.min(p1[1], p2[1]);
-        const width = Math.max(1, Math.abs(p2[0] - p1[0]));
-        const height = Math.max(1, Math.abs(p2[1] - p1[1]));
-        shapes.push({ key, kind: 'rect', x: left, y: top, width, height, fill: COLOR[el.color ?? 'accent'], stroke: color, strokeWidth: 1, opacity: el.opacity ?? 0.72 });
-        if (el.label) addLabel(`label-${key}`, left + width / 2, top - 4, text(el.label), { anchor: 'middle', color, weight: 600 });
-      } else if (el.kind === 'matrix') {
-        const rows = el.rows;
-        const cols = Math.max(...rows.map((row) => row.length));
-        const cw = el.cellWidth === undefined ? 0.72 : ev(el.cellWidth);
-        const ch = el.cellHeight === undefined ? 0.58 : ev(el.cellHeight);
-        const x0 = el.x === undefined ? (view.xMin + view.xMax) / 2 - (cols * cw) / 2 : ev(el.x);
-        const y0 = el.y === undefined ? (view.yMin + view.yMax) / 2 + (rows.length * ch) / 2 : ev(el.y);
-        if (!Number.isFinite(cw) || cw <= 0 || !Number.isFinite(ch) || ch <= 0 || !Number.isFinite(x0) || !Number.isFinite(y0)) continue;
-        rows.forEach((row, r) => row.forEach((cell, c) => {
-          const xa = mapper.sx(x0 + c * cw);
-          const xb = mapper.sx(x0 + (c + 1) * cw);
-          const ya = mapper.sy(y0 - r * ch);
-          const yb = mapper.sy(y0 - (r + 1) * ch);
-          if (![xa, xb, ya, yb].every(Number.isFinite)) return;
-          const left = Math.min(xa, xb);
-          const top = Math.min(ya, yb);
-          const width = Math.max(1, Math.abs(xb - xa));
-          const height = Math.max(1, Math.abs(yb - ya));
-          shapes.push({ key: `${key}-${r}-${c}`, kind: 'rect', x: left + 0.8, y: top + 0.8, width: width - 1.6, height: height - 1.6, fill: 'var(--surface, #fff)', stroke: color, strokeWidth: 1, opacity: 0.96 });
-          addLabel(`${key}-v-${r}-${c}`, left + width / 2, top + height / 2 + 3.5, typeof cell === 'number' ? formatDiagramNumber(cell) : text(cell), { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 500, fixed: true, priority: 'essential', maxChars: 8 });
-        }));
-        if (el.label) addLabel(`label-${key}`, mapper.sx(x0), mapper.sy(y0) - 5, text(el.label), { anchor: 'start', color });
-      } else if (el.kind === 'trace') {
-        const at = ev(el.at);
-        if (!Number.isFinite(at)) continue;
-        const y = ev(el.expr, { x: at });
-        if (!finitePoint(at, y)) continue;
-        const px = mapper.sx(at);
-        const py = mapper.sy(y);
-        const span = (el.to !== undefined ? ev(el.to) : view.xMax) - (el.from !== undefined ? ev(el.from) : view.xMin);
-        if (el.tangent) {
-          const h = Math.max(1e-5, Math.abs(span) / 5000);
-          const slope = (ev(el.expr, { x: at + h }) - y) / h;
-          if (Number.isFinite(slope)) {
-            const dx = Math.abs(span) * 0.18;
-            const a: [number, number] = [mapper.sx(at - dx), mapper.sy(y - slope * dx)];
-            const b: [number, number] = [mapper.sx(at + dx), mapper.sy(y + slope * dx)];
-            if (finitePoint(a[0], a[1]) && finitePoint(b[0], b[1])) {
-              shapes.push({ key: `${key}-tangent`, kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: COLOR.orange, strokeWidth: 1.4, dashed: true });
-              addArrowHead(shapes, `${key}-dir`, [px, py], [(px + b[0]) / 2, (py + b[1]) / 2], COLOR.orange);
-              addLabel(`${key}-tangent-label`, b[0] + 3, b[1] - 4, `斜率 ${formatDiagramNumber(slope)}`, { anchor: 'start', color: COLOR.orange, size: 9.5 });
-            }
-          }
-        }
-        shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 5, fill: color, stroke: 'var(--surface, #fff)', strokeWidth: 1.6 });
-        if (el.label) addLabel(`label-${key}`, px + 8, py - 7, text(el.label), { anchor: 'start', color, weight: 600 });
-      } else if (el.kind === 'node') {
-        const pos = nodePositions.get(el.id);
-        if (!pos) continue;
-        const px = mapper.sx(pos.x);
-        const py = mapper.sy(pos.y);
-        if (!finitePoint(px, py)) continue;
-        const stateColor = pos.state === 'mastered' ? 'var(--green-700, #2c7a5b)' : pos.state === 'learning' ? 'var(--brass, #b7791f)' : pos.state === 'weak' ? 'var(--danger, #b42318)' : undefined;
-        const stateFill = pos.state === 'mastered' ? '#edf7f1' : pos.state === 'learning' ? '#fff8e6' : pos.state === 'weak' ? '#fbecea' : 'var(--surface, #fff)';
-        const nodeColor = stateColor ?? COLOR[pos.color as DiagramColor] ?? color;
-        if (pos.shape === 'circle') {
-          shapes.push({ key, kind: 'circle', cx: px, cy: py, r: 16, fill: stateFill, stroke: nodeColor, strokeWidth: 1.8 });
-        } else {
-          const labelLen = Array.from(pos.label).length;
-          const w = Math.max(34, Math.min(160, labelLen * 11 + 14));
-          shapes.push({ key, kind: 'rect', x: px - w / 2, y: py - 14, width: w, height: 28, fill: stateFill, stroke: nodeColor, strokeWidth: 1.8, opacity: 1 });
-        }
-        addLabel(`label-${key}`, px, py + 3.5, pos.label, { anchor: 'middle', color: 'var(--ink, #1d2420)', size: 10.5, weight: 600, fixed: true, priority: 'essential', maxChars: 12 });
-      } else if (el.kind === 'edge') {
-        const a = nodePositions.get(el.from);
-        const b = nodePositions.get(el.to);
-        if (!a || !b) continue;
-        const ax = mapper.sx(a.x);
-        const ay = mapper.sy(a.y);
-        const bx = mapper.sx(b.x);
-        const by = mapper.sy(b.y);
-        if (!finitePoint(ax, ay) || !finitePoint(bx, by)) continue;
-        const clipped = clipDiagramEdgeEndpoints(ax, ay, a.label, a.shape, bx, by, b.label, b.shape);
-        shapes.push({ key, kind: 'line', x1: clipped.start[0], y1: clipped.start[1], x2: clipped.end[0], y2: clipped.end[1], stroke: color, strokeWidth: 1.5, dashed: el.dashed });
-        if (el.directed) addArrowHead(shapes, key, clipped.start, clipped.end, color, 6);
-        if (el.label) addLabel(`label-${key}`, (clipped.start[0] + clipped.end[0]) / 2, (clipped.start[1] + clipped.end[1]) / 2 - 6, text(el.label), { anchor: 'middle', color });
-      }
-    }
-
-    const coreLabels = labels.filter((label) => label.priority === 'core');
-    const allowedCore = spec.density === 'detailed' || showAllLabels ? coreLabels : coreLabels.slice(0, 6);
-    const allowedCoreKeys = new Set(allowedCore.map((label) => label.key));
-    const keptLabels = labels.filter((label) => {
-      if (label.priority === 'essential') return true;
-      if (label.priority === 'aux') return true;
-      return allowedCoreKeys.has(label.key);
-    });
-    const hiddenLabelCount = coreLabels.length - allowedCore.length;
-    return {
-      shapes,
-      labels: avoidLabelOverlap(keptLabels),
-      totalCoreLabels: coreLabels.length,
-      hiddenLabelCount
-    };
-  });
-
-  // Draw the SVG imperatively from the validated model. Svelte's block updates inside inline SVG
+  // Draw the SVG imperatively from the validated scene IR. Svelte's block updates inside inline SVG
   // can drop newly added <text> nodes; a small action redraws shapes and labels atomically.
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -863,7 +147,7 @@
     if (value !== undefined) node.setAttribute(name, String(value));
   }
 
-  function drawDiagram(node: SVGElement, data: { shapes: RenderShape[]; labels: RenderLabel[] }): void {
+  function drawDiagram(node: SVGElement, data: DiagramRenderScene): void {
     const existing = new Map<string, SVGElement>();
     for (const child of Array.from(node.children)) {
       const key = child.getAttribute('data-render-key');
@@ -887,7 +171,7 @@
     setAttr(background, 'width', W);
     setAttr(background, 'height', H);
     setAttr(background, 'rx', 10);
-    setAttr(background, 'fill', 'var(--surface, #fff)');
+    setAttr(background, 'fill', data.background);
 
     for (const shape of data.shapes) {
       const el = acquire(`shape:${shape.key}`, shape.kind);
@@ -920,7 +204,7 @@
         setAttr(el, 'y', shape.y);
         setAttr(el, 'width', shape.width);
         setAttr(el, 'height', shape.height);
-        setAttr(el, 'rx', 4);
+        setAttr(el, 'rx', shape.rx ?? 4);
         setAttr(el, 'fill', shape.fill);
         setAttr(el, 'stroke', shape.stroke);
         setAttr(el, 'stroke-width', shape.strokeWidth ?? 1);
@@ -945,9 +229,9 @@
       setAttr(el, 'y', label.y);
       setAttr(el, 'text-anchor', label.anchor);
       setAttr(el, 'fill', label.color ?? 'var(--ink, #1d2420)');
-      setAttr(el, 'font-size', label.size ?? 11);
-      setAttr(el, 'font-weight', label.weight ?? 500);
-      setAttr(el, 'stroke', '#ffffff');
+      setAttr(el, 'font-size', label.size);
+      setAttr(el, 'font-weight', label.weight);
+      setAttr(el, 'stroke', data.halo);
       setAttr(el, 'stroke-width', '3');
       setAttr(el, 'stroke-linejoin', 'round');
       setAttr(el, 'stroke-opacity', '0.9');
@@ -974,10 +258,10 @@
     }
   }
 
-  function diagramSvg(node: SVGElement, initial: { shapes: RenderShape[]; labels: RenderLabel[] }) {
+  function diagramSvg(node: SVGElement, initial: DiagramRenderScene) {
     drawDiagram(node, initial);
     return {
-      update(next: { shapes: RenderShape[]; labels: RenderLabel[] }) {
+      update(next: DiagramRenderScene) {
         drawDiagram(node, next);
       }
     };

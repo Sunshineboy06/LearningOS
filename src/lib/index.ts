@@ -440,6 +440,18 @@ export type {
   Scene3DProjection
 } from './scene3d';
 export {
+  buildDiagramScene,
+  INTERACTIVE_DIAGRAM_THEME,
+  STATIC_DIAGRAM_THEME
+} from './visual/engine2d';
+export type {
+  DiagramThemePalette,
+  RenderShape,
+  RenderLabel,
+  DiagramRenderScene,
+  BuildDiagramSceneOptions
+} from './visual/engine2d';
+export {
   renderDiagramSvgString,
   renderDiagramStaticFigure,
   renderScene3DStaticFigure,
@@ -1325,6 +1337,7 @@ export {
   deleteIceWorkspaceFile,
   importIceWorkspaceFile
 } from './ice/workspace';
+export { polishHtmlAst, protectMathLessThanInHtml } from './document-polish';
 export { renderPrintableHtml, exportPdfBytes } from './print-html';
 export type { PdfExportResult } from './print-html';
 export type { IceWorkspaceFile, IceUploadedFile } from './ice/workspace';

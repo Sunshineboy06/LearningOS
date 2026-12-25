@@ -17,13 +17,13 @@ import { DANGEROUS_KEY_RE, asPoint, asVec, fieldPair, pick, rangePair, splitTopL
 
 export const SCENE3D_FENCE = 'lo-scene3d';
 export const SCENE3D_VERSION = 1;
-export const SCENE3D_MAX_CHARS = 24000;
+export const SCENE3D_MAX_CHARS = 28000;
 export const SCENE3D_MAX_ELEMENTS = 60;
 export const SCENE3D_MAX_PARAMS = 6;
 export const SCENE3D_MAX_STEPS = 20;
 const MAX_NUMBER = 1_000_000;
 const MAX_STRING = 300;
-const MAX_EXPR_LENGTH = 160;
+const MAX_EXPR_LENGTH = 240;
 const MAX_JSON_DEPTH = 12;
 const MAX_JSON_NODES = 5000;
 const ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
@@ -775,6 +775,22 @@ function normalizeSceneRoot(input: unknown): unknown {
     elementsRaw = Object.entries(elementsRaw).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
   }
   if (Array.isArray(elementsRaw)) root.elements = elementsRaw.map((item, index) => normalizeSceneElement(item, index));
+  const idMap = new Map<string, string>();
+  const usedIds = new Set<string>();
+  if (Array.isArray(root.elements)) {
+    root.elements.forEach((el, index) => {
+      if (!isPlainObject(el) || typeof el.id !== 'string' || !el.id.trim()) return;
+      const original = el.id.trim();
+      let id = original;
+      if (!ID_RE.test(id)) {
+        id = `s${index + 1}`;
+        while (usedIds.has(id)) id = `${id}_${usedIds.size}`;
+        el.id = id;
+        idMap.set(original, id);
+      }
+      usedIds.add(id);
+    });
+  }
   if (isPlainObject(root.params)) {
     root.params = Object.entries(root.params).map(([key, val]) => isPlainObject(val) ? { id: val.id ?? key, ...val } : val);
   }
@@ -784,7 +800,12 @@ function normalizeSceneRoot(input: unknown): unknown {
   if (isPlainObject(viewsRaw)) root.views = [normalizeSceneCamera(viewsRaw)];
   else if (Array.isArray(viewsRaw)) root.views = viewsRaw.map((item) => normalizeSceneCamera(item));
   if (Array.isArray(root.steps)) {
-    root.steps = root.steps.map((item, index) => {
+    const remapIds = (list: unknown): unknown => {
+      const arr = toStringList(list);
+      if (!Array.isArray(arr) || idMap.size === 0) return arr;
+      return arr.map((item) => (typeof item === 'string' ? (idMap.get(item) ?? idMap.get(item.trim()) ?? item) : item));
+    };
+    root.steps = root.steps.map((item) => {
       if (typeof item === 'string') return { label: item };
       if (!isPlainObject(item)) return item;
       const out: Record<string, unknown> = { ...item };
@@ -792,8 +813,8 @@ function normalizeSceneRoot(input: unknown): unknown {
       if (out.detail === undefined) out.detail = pick(item, ['description', 'desc', 'note', 'explanation']);
       if (out.show === undefined) out.show = pick(item, ['visible', 'visibleIds', 'showIds', 'reveal']);
       if (out.hide === undefined) out.hide = pick(item, ['hidden', 'hiddenIds', 'hideIds']);
-      out.show = toStringList(out.show);
-      out.hide = toStringList(out.hide);
+      out.show = remapIds(out.show);
+      out.hide = remapIds(out.hide);
       out.camera = normalizeSceneCamera(out.camera);
       return out;
     });

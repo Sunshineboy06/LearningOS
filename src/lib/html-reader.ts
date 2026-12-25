@@ -3,6 +3,8 @@
  * Never executes scripts, never loads remote resources, never returns a string for {@html}.
  */
 
+import { protectMathLessThanInHtml } from './document-polish';
+
 export interface HtmlTextNode { kind: 'text'; text: string; }
 export interface HtmlElementNode {
   kind: 'el';
@@ -42,11 +44,12 @@ const ID_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article
 
 /** Built-in document layout classes allowed through the sanitizer (screen CSS lives in HtmlReader, print CSS in print-html). */
 export const DOC_CLASS_NAMES = [
-  'lo-doc', 'lo-cover', 'lo-cover-title', 'lo-cover-sub', 'lo-cover-meta',
-  'lo-toc', 'lo-toc-title', 'lo-section', 'lo-page-break', 'lo-grid', 'lo-card', 'lo-card-title',
+  'lo-doc', 'lo-cover', 'is-compact', 'lo-cover-title', 'lo-cover-sub', 'lo-cover-meta', 'lo-meta-bar',
+  'lo-toc', 'lo-toc-title', 'lo-section', 'lo-page-break', 'lo-grid', 'lo-compare', 'lo-card', 'lo-card-title',
+  'lo-theorem', 'lo-answer-fold', 'lo-badge',
   'lo-callout', 'is-key', 'is-definition', 'is-note', 'is-tip', 'is-warn', 'is-mistake', 'is-extra', 'is-example', 'is-question', 'is-answer', 'is-summary',
   'lo-goals', 'lo-steps', 'lo-tag', 'lo-muted', 'lo-print-only', 'lo-screen-only',
-  'lo-figure', 'lo-figure-diagram', 'lo-figure-scene3d', 'lo-figure-grid', 'lo-figure-panel', 'lo-figure-step', 'is-multi', 'is-scene3d'
+  'lo-figure', 'lo-figure-diagram', 'lo-figure-scene3d', 'lo-figure-spec', 'lo-figure-grid', 'lo-figure-panel', 'lo-figure-step', 'is-multi', 'is-scene3d'
 ] as const;
 const DOC_CLASS_SET = new Set<string>(DOC_CLASS_NAMES);
 
@@ -69,7 +72,7 @@ const TAG_ATTRS: Record<string, Set<string>> = {
   colgroup: new Set(['span']),
   details: new Set(['open']),
   time: new Set(['datetime']),
-  figure: new Set(['data-lo-diagram', 'data-lo-scene3d']),
+  figure: new Set(['data-lo-diagram', 'data-lo-scene3d', 'data-lo-kind']),
 };
 
 const STYLE_PROPS = new Set([
@@ -222,6 +225,29 @@ function sanitizeElement(el: Element, budget: { count: number }): HtmlNode[] {
       if (value && value.length <= 24000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) {
         attrs[name] = value;
       }
+    } else if (tag === 'figure' && name === 'data-lo-kind') {
+      const kind = attr.value.trim().toLowerCase();
+      if (kind === 'diagram' || kind === 'scene3d') attrs[name] = kind;
+    }
+  }
+  // Support block-level JSON figure specs:
+  // `<figure class="lo-figure" data-lo-kind="diagram"><pre class="lo-figure-spec">{...}</pre></figure>`
+  // This avoids HTML attribute quote truncation (e.g. `f'(x)` inside single-quoted attributes).
+  if (tag === 'figure' && !attrs['data-lo-diagram'] && !attrs['data-lo-scene3d']) {
+    const declaredKind = attrs['data-lo-kind'] === 'scene3d'
+      ? 'scene3d'
+      : attrs['data-lo-kind'] === 'diagram'
+        ? 'diagram'
+        : null;
+    const specEl = el.querySelector('pre.lo-figure-spec, code.lo-figure-spec, pre.lo-diagram, code.lo-diagram, pre.lo-scene3d, code.lo-scene3d');
+    const inferredKind = declaredKind
+      ?? (specEl?.classList.contains('lo-scene3d') ? 'scene3d'
+        : specEl?.classList.contains('lo-diagram') ? 'diagram' : null);
+    const rawText = (specEl ? specEl.textContent : declaredKind ? el.textContent : '')?.trim() ?? '';
+    if (inferredKind && rawText && rawText.length <= 24000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(rawText)) {
+      attrs[inferredKind === 'scene3d' ? 'data-lo-scene3d' : 'data-lo-diagram'] = rawText;
+      delete attrs['data-lo-kind'];
+      return [{ kind: 'el', tag, attrs, children: [] }];
     }
   }
   if (tag === 'img' && !attrs.src) {
@@ -306,7 +332,8 @@ export function serializeHtmlNodes(nodes: HtmlNode[]): string {
 }
 
 function cleanDocument(html: string): Document {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const safeInput = protectMathLessThanInHtml(html);
+  const doc = new DOMParser().parseFromString(safeInput, 'text/html');
   for (const node of Array.from(doc.querySelectorAll('script, style, iframe, object, embed, link, meta, base'))) {
     node.remove();
   }

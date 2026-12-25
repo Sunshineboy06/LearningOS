@@ -1,5 +1,6 @@
 import { latexToMathNodes, parseMarkdown, sanitizeUrl, splitMathSegments, type MathNode, type MdBlock, type MdInline } from './markdown';
 import { sanitizeReadableHtml, type HtmlNode } from './html-reader';
+import { polishHtmlAst } from './document-polish';
 import { DIAGRAM_FENCE, parseDiagramSpec } from './diagram';
 import { SCENE3D_FENCE, parseScene3DSpec } from './scene3d';
 import { renderDiagramStaticFigure, renderScene3DStaticFigure, renderStatementFigure } from './diagram-static';
@@ -168,85 +169,345 @@ function markdownBody(markdown: string, title: string): string {
     if (entry.level <= 2 || tocWanted) headingIds.set(entry.block, `doc-sec-${index + 1}`);
   });
   const date = new Date().toLocaleDateString('zh-CN');
-  const cover = `<header class="lo-cover"><h1 class="lo-cover-title">${escapeHtml(title)}</h1><p class="lo-cover-meta">Learning OS · ${escapeHtml(date)}</p></header>`;
+  const compactCover = headings.length < 3 && markdown.length < 1400;
+  const cover = `<header class="lo-cover${compactCover ? ' is-compact' : ''}"><h1 class="lo-cover-title">${escapeHtml(title)}</h1><p class="lo-cover-meta">Learning OS · ${escapeHtml(date)}</p></header>`;
   const toc = tocWanted
     ? `<nav class="lo-toc"><div class="lo-toc-title">目录</div><ol>${headings.map((entry, index) =>
       `<li class="lo-toc-l${entry.level}"><a href="#doc-sec-${index + 1}">${escapeHtml(entry.text)}</a></li>`).join('')}</ol></nav>`
     : '';
-  return `${cover}${toc}${bodyBlocks.map((block) => blockHtml(block, headingIds)).join('\n')}`;
+  return `<article class="lo-doc">${cover}${toc}${bodyBlocks.map((block) => blockHtml(block, headingIds)).join('\n')}</article>`;
 }
 
 const DOC_STYLES = `
-  @page { size: A4; margin: 18mm 16mm 20mm; }
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm;
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 8.5pt;
+      color: #6a7a90;
+    }
+  }
+  @page :first {
+    @bottom-center { content: none; }
+  }
   * { box-sizing: border-box; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { margin: 0; color: #1f2328; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif; font-size: 11pt; line-height: 1.75; }
-  main { max-width: 174mm; margin: 0 auto; }
-  h1, h2, h3, h4, h5, h6 { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; line-height: 1.35; margin: 1.2em 0 0.55em; page-break-after: avoid; break-after: avoid; }
-  h1 { font-size: 21pt; margin-top: 0; } h2 { font-size: 16pt; border-bottom: 1px solid #d0d7de; padding-bottom: 0.25em; } h3 { font-size: 13pt; } h4 { font-size: 11.5pt; }
-  p { margin: 0.55em 0; orphans: 3; widows: 3; }
-  li { orphans: 3; widows: 3; }
-  ul, ol { padding-left: 1.6em; margin: 0.55em 0; }
-  li { margin: 0.25em 0; }
-  blockquote { margin: 0.8em 0; padding: 0.5em 1em; border-left: 3px solid #8c959f; background: #f6f8fa; color: #444c56; }
-  blockquote > :first-child { margin-top: 0; } blockquote > :last-child { margin-bottom: 0; }
-  code { font-family: "Cascadia Mono", "Consolas", monospace; font-size: 0.92em; background: #f3f4f6; padding: 0.1em 0.3em; border-radius: 3px; }
-  pre { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; padding: 0.8em 1em; overflow: hidden; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; break-inside: avoid; }
-  pre code { background: transparent; padding: 0; font-size: 9.5pt; }
-  table { border-collapse: collapse; width: 100%; margin: 0.8em 0; font-size: 10pt; page-break-inside: auto; }
+  body {
+    margin: 0;
+    color: #1b2230;
+    background: #ffffff;
+    font-family: "Literata", "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    font-size: 10.75pt;
+    line-height: 1.78;
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+  main { max-width: 176mm; margin: 0 auto; }
+  @media screen {
+    body {
+      background: #eef3f8;
+      padding: 28px 18px 48px;
+      font-size: 15.5px;
+    }
+    main {
+      max-width: 820px;
+      background: #ffffff;
+      border: 1px solid #d7e2ee;
+      border-radius: 16px;
+      padding: 40px 48px 52px;
+      box-shadow: 0 12px 36px rgba(19, 57, 106, 0.08);
+    }
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Nunito", "Instrument Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.35;
+    color: #122847;
+    margin: 1.35em 0 0.55em;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  h1 { font-size: 20pt; margin-top: 0; letter-spacing: -0.01em; }
+  h2 {
+    font-size: 14.5pt;
+    padding-bottom: 0.3em;
+    border-bottom: 1.5px solid #dce6f2;
+    margin-top: 1.6em;
+  }
+  h3 { font-size: 12pt; color: #1b3d6d; margin-top: 1.25em; }
+  h4 { font-size: 11pt; color: #2b486b; }
+  p { margin: 0.58em 0; orphans: 3; widows: 3; }
+  li { orphans: 3; widows: 3; margin: 0.28em 0; }
+  ul, ol { padding-left: 1.55em; margin: 0.58em 0; }
+  strong { color: #10243e; font-weight: 700; }
+  blockquote {
+    margin: 0.85em 0;
+    padding: 0.65em 1.05em;
+    border-left: 3.5px solid #8fa3bc;
+    background: #f6f9fc;
+    color: #3d4c61;
+    border-radius: 0 8px 8px 0;
+  }
+  blockquote > :first-child { margin-top: 0; }
+  blockquote > :last-child { margin-bottom: 0; }
+  code {
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    font-size: 0.88em;
+    background: #f1f5f9;
+    color: #1e3a5f;
+    padding: 0.12em 0.36em;
+    border-radius: 4px;
+  }
+  pre {
+    background: #f6f8fb;
+    border: 1px solid #dde6f0;
+    border-radius: 8px;
+    padding: 0.85em 1.05em;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  pre code { background: transparent; color: inherit; padding: 0; font-size: 9.2pt; }
+  /* Three-line academic table style */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.95em 0;
+    font-size: 9.8pt;
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    border-top: 1.8px solid #13396a;
+    border-bottom: 1.5px solid #13396a;
+    page-break-inside: auto;
+  }
   thead { display: table-header-group; }
   tfoot { display: table-footer-group; }
   tr { page-break-inside: avoid; break-inside: avoid; }
-  th, td { border: 1px solid #c8ced5; padding: 0.45em 0.6em; vertical-align: top; }
-  th { background: #f1f3f5; font-weight: 600; }
-  img { max-width: 100%; height: auto; }
+  th, td {
+    border-bottom: 1px solid #e2e9f1;
+    padding: 0.5em 0.7em;
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    background: #f3f7fc;
+    color: #13396a;
+    font-weight: 700;
+    border-bottom: 1.2px solid #b8cae0;
+  }
+  tbody tr:nth-child(even) td { background: #fafcfe; }
+  img { max-width: 100%; height: auto; border-radius: 6px; }
   figure { margin: 1em 0; break-inside: avoid; page-break-inside: avoid; }
-  figcaption { margin-top: 0.4em; font-size: 0.88em; color: #6a7a90; text-align: center; }
-  .lo-figure { margin: 0.9em 0; padding: 3mm; border: 1px solid #dce4ec; border-radius: 8px; background: #fff; }
-  .lo-figure-grid { display: grid; grid-template-columns: 1fr; gap: 3mm; align-items: start; }
+  figcaption { margin-top: 0.45em; font-size: 0.88em; color: #5b6d85; text-align: center; }
+  .lo-figure {
+    margin: 1em 0;
+    padding: 3.5mm;
+    border: 1px solid #dce5f0;
+    border-radius: 10px;
+    background: #ffffff;
+  }
+  .lo-figure-grid { display: grid; grid-template-columns: 1fr; gap: 3.5mm; align-items: start; }
   .lo-figure-grid.is-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lo-figure-grid.is-scene3d .lo-figure-panel:first-child { grid-column: 1 / -1; }
   .lo-figure-panel { min-width: 0; }
   .lo-figure-panel svg { display: block; width: 100%; height: auto; max-width: 100%; }
-  .lo-figure-step { margin-top: 2mm; text-align: center; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 0.84em; color: #526075; }
+  .lo-figure-step { margin-top: 2mm; text-align: center; font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; font-size: 0.84em; color: #526075; }
   .lo-figure figcaption { margin-top: 2.5mm; font-size: 0.88em; color: #526075; text-align: center; }
   .lo-figure-error { margin: 0.7em 0; padding: 2.5mm 3.5mm; border: 1px dashed #c0392b; border-radius: 6px; font-size: 0.87em; color: #9f2a1f; background: #fff7f6; }
-  math { font-family: "Cambria Math", "STIX Two Math", serif; font-size: 1.05em; }
-  math[display="block"] { display: block; margin: 0.7em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
-  a { color: #0969da; text-decoration: none; }
-  hr { border: 0; border-top: 1px solid #d0d7de; margin: 1.2em 0; }
+  math { font-family: "Cambria Math", "Latin Modern Math", "STIX Two Math", serif; font-size: 1.05em; }
+  math[display="block"] {
+    display: block;
+    margin: 0.85em 0;
+    padding: 0.55em 0.9em;
+    text-align: center;
+    background: #f8fafd;
+    border: 1px solid #e4ecf5;
+    border-radius: 8px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  a { color: #1e57a8; text-decoration: none; }
+  hr { border: 0; border-top: 1px solid #dce5f0; margin: 1.4em 0; }
+  details {
+    margin: 0.85em 0;
+    padding: 0.6em 0.95em;
+    border: 1px solid #dbe5f0;
+    border-radius: 8px;
+    background: #f9fbfd;
+    break-inside: avoid;
+  }
+  summary {
+    cursor: pointer;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-weight: 600;
+    color: #13396a;
+  }
+  @media print {
+    details > :not(summary) { display: block !important; }
+  }
   .print-title { display: none; }
-  .lo-cover { text-align: center; padding: 24mm 0 10mm; border-bottom: 2px solid #1e57a8; margin-bottom: 9mm; break-after: avoid; }
-  .lo-cover-title { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 26pt; line-height: 1.3; margin: 0 0 5mm; color: #13396a; border: 0; padding: 0; }
-  .lo-cover-sub { font-size: 13pt; color: #46556b; margin: 0.4em 0; }
-  .lo-cover-meta { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 10pt; color: #6a7a90; letter-spacing: 0.04em; margin: 0.8em 0 0; }
-  .lo-toc { margin: 0 0 9mm; padding: 5mm 6mm; background: #f5f8fc; border: 1px solid #d5e0ec; border-radius: 8px; break-inside: avoid; }
-  .lo-toc-title { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-weight: 700; font-size: 12pt; color: #13396a; margin-bottom: 0.4em; }
-  .lo-toc ol { list-style: none; padding: 0; margin: 0; column-count: 2; column-gap: 10mm; }
-  .lo-toc li { margin: 0.28em 0; break-inside: avoid; }
+  /* Editorial cover & compact header */
+  .lo-cover {
+    text-align: left;
+    padding: 12mm 8mm 8mm;
+    border-left: 4px solid #13396a;
+    border-bottom: 1px solid #d5e0ec;
+    background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 70%);
+    border-radius: 0 10px 10px 0;
+    margin-bottom: 8mm;
+    break-after: avoid;
+  }
+  .lo-cover.is-compact {
+    padding: 5mm 6mm 4.5mm;
+    margin-bottom: 5mm;
+  }
+  .lo-cover-title {
+    font-family: "Nunito", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 22pt;
+    font-weight: 800;
+    line-height: 1.28;
+    margin: 0 0 3.5mm;
+    color: #102a4e;
+    border: 0;
+    padding: 0;
+  }
+  .lo-cover.is-compact .lo-cover-title { font-size: 17.5pt; margin-bottom: 2mm; }
+  .lo-cover-sub { font-size: 11.5pt; color: #46556b; margin: 0.25em 0; }
+  .lo-cover-meta, .lo-meta-bar {
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 9.2pt;
+    color: #5f7189;
+    letter-spacing: 0.03em;
+    margin: 0.6em 0 0;
+  }
+  .lo-toc {
+    margin: 0 0 8mm;
+    padding: 4.5mm 6mm;
+    background: #f6f9fd;
+    border: 1px solid #d7e3f0;
+    border-radius: 10px;
+    break-inside: avoid;
+  }
+  .lo-toc-title {
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-weight: 700;
+    font-size: 10.5pt;
+    color: #13396a;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.45em;
+  }
+  .lo-toc ol { list-style: none; padding: 0; margin: 0; column-count: 2; column-gap: 9mm; }
+  .lo-toc li { margin: 0.24em 0; break-inside: avoid; font-size: 9.8pt; }
   .lo-toc a { color: #1b2230; border-bottom: 1px dotted #b4c6dc; }
   .lo-toc-l1 { font-weight: 700; }
-  .lo-toc-l3 { padding-left: 1.1em; font-size: 10pt; }
+  .lo-toc-l3 { padding-left: 1em; font-size: 9.2pt; color: #4a5b73; }
   .lo-section { margin: 0 0 7mm; }
-  .lo-callout { margin: 0.9em 0; padding: 0.65em 1em; border-left: 4px solid #2b7fff; background: #f0f6ff; border-radius: 0 8px 8px 0; break-inside: avoid; page-break-inside: avoid; }
-  .lo-callout.is-key { border-left-color: #d99a1e; background: #fff8e6; }
-  .lo-callout.is-definition { border-left-color: #2b7fff; background: #f0f6ff; }
-  .lo-callout.is-note { border-left-color: #2b7fff; background: #f0f6ff; }
-  .lo-callout.is-tip { border-left-color: #257d64; background: #e9f6f1; }
-  .lo-callout.is-warn { border-left-color: #b45309; background: #fff4e5; }
-  .lo-callout.is-mistake { border-left-color: #c0392b; background: #fbecea; }
-  .lo-callout.is-extra { border-left-color: #5a4a9a; background: #f3f1fb; }
-  .lo-callout.is-example { border-left-color: #5a4a9a; background: #f3f1fb; }
-  .lo-callout.is-question { border-left-color: #7c8a9c; background: #f8fafc; }
-  .lo-callout.is-answer { border-left-color: #257d64; background: #eef8f4; }
-  .lo-callout.is-summary { border-left-color: #13396a; background: #eef4fc; }
-  .lo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; margin: 0.9em 0; }
-  .lo-card { border: 1px solid #d5e0ec; border-radius: 8px; padding: 3mm 4mm; background: #fff; break-inside: avoid; page-break-inside: avoid; }
-  .lo-card-title { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-weight: 700; color: #13396a; margin-bottom: 0.3em; }
+  /* Semantic callouts with crisp eyebrow labels */
+  .lo-callout {
+    position: relative;
+    margin: 0.9em 0;
+    padding: 0.7em 1.05em;
+    border-left: 3.5px solid #2b7fff;
+    border-top: 1px solid #e6eef8;
+    border-right: 1px solid #e6eef8;
+    border-bottom: 1px solid #e6eef8;
+    background: #f5f9ff;
+    border-radius: 0 9px 9px 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .lo-callout::before {
+    display: block;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.3em;
+    color: #1e57a8;
+  }
+  .lo-callout > :first-child { margin-top: 0; }
+  .lo-callout > :last-child { margin-bottom: 0; }
+  .lo-callout.is-key { border-left-color: #c88719; border-color: #f3e3be; border-left-width: 3.5px; background: #fffbf0; }
+  .lo-callout.is-key::before { content: "核心重点"; color: #9c6509; }
+  .lo-callout.is-definition { border-left-color: #1e57a8; border-color: #d6e4f7; border-left-width: 3.5px; background: #f3f8ff; }
+  .lo-callout.is-definition::before { content: "定义"; color: #13396a; }
+  .lo-callout.is-note { border-left-color: #3b82f6; border-color: #dbeafe; border-left-width: 3.5px; background: #f6faff; }
+  .lo-callout.is-note::before { content: "说明"; color: #1d4ed8; }
+  .lo-callout.is-tip { border-left-color: #257d64; border-color: #cdebe0; border-left-width: 3.5px; background: #f0faf6; }
+  .lo-callout.is-tip::before { content: "方法提示"; color: #1a634e; }
+  .lo-callout.is-warn { border-left-color: #b45309; border-color: #f5dec0; border-left-width: 3.5px; background: #fff8ee; }
+  .lo-callout.is-warn::before { content: "条件警示"; color: #9a3f07; }
+  .lo-callout.is-mistake { border-left-color: #c0392b; border-color: #f3d2ce; border-left-width: 3.5px; background: #fff5f4; }
+  .lo-callout.is-mistake::before { content: "易错诊断"; color: #9f2519; }
+  .lo-callout.is-extra { border-left-color: #6b4fa0; border-color: #e3dbf4; border-left-width: 3.5px; background: #f8f6fd; }
+  .lo-callout.is-extra::before { content: "拓展选学"; color: #543b85; }
+  .lo-callout.is-example { border-left-color: #5a4a9a; border-color: #e1dbf3; border-left-width: 3.5px; background: #f8f7fd; }
+  .lo-callout.is-example::before { content: "典型例题"; color: #473680; }
+  .lo-callout.is-question { border-left-color: #64748b; border-color: #e2e8f0; border-left-width: 3.5px; background: #f8fafc; }
+  .lo-callout.is-question::before { content: "题目"; color: #334155; }
+  .lo-callout.is-answer { border-left-color: #257d64; border-color: #cfece1; border-left-width: 3.5px; background: #f2faf6; }
+  .lo-callout.is-answer::before { content: "参考解析"; color: #17604b; }
+  .lo-callout.is-summary { border-left-color: #13396a; border-color: #d2e0f0; border-left-width: 3.5px; background: #f2f6fc; }
+  .lo-callout.is-summary::before { content: "小结"; color: #13396a; }
+  .lo-theorem {
+    margin: 0.95em 0;
+    padding: 0.75em 1.05em;
+    border: 1px solid #cbdcf0;
+    border-top: 3px solid #13396a;
+    border-radius: 8px;
+    background: #f8fbff;
+    break-inside: avoid;
+  }
+  .lo-grid, .lo-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; margin: 0.9em 0; }
+  .lo-card {
+    border: 1px solid #d7e3f0;
+    border-radius: 9px;
+    padding: 3.5mm 4.5mm;
+    background: #ffffff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .lo-card-title {
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-weight: 700;
+    font-size: 10.2pt;
+    color: #13396a;
+    margin-bottom: 0.35em;
+  }
   .lo-goals { padding-left: 1.35em; }
-  .lo-steps > li { margin: 0.42em 0; }
-  .lo-tag { display: inline-block; padding: 0.08em 0.5em; border-radius: 99px; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 0.8em; background: #e6f0fe; color: #1e57a8; border: 1px solid #c5ddff; }
-  .lo-muted { color: #6a7a90; }
+  .lo-steps { counter-reset: lo-step; list-style: none; padding-left: 0; }
+  .lo-steps > li { position: relative; padding-left: 2em; margin: 0.5em 0; }
+  .lo-steps > li::before {
+    counter-increment: lo-step;
+    content: counter(lo-step);
+    position: absolute;
+    left: 0;
+    top: 0.15em;
+    width: 1.45em;
+    height: 1.45em;
+    border-radius: 99px;
+    background: #e6f0fe;
+    color: #13396a;
+    font-family: "Noto Sans SC", sans-serif;
+    font-size: 0.8em;
+    font-weight: 700;
+    line-height: 1.45em;
+    text-align: center;
+  }
+  .lo-tag, .lo-badge {
+    display: inline-block;
+    padding: 0.08em 0.52em;
+    border-radius: 99px;
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 0.78em;
+    font-weight: 600;
+    background: #e9f2fe;
+    color: #164c96;
+    border: 1px solid #c6dcfa;
+    vertical-align: middle;
+  }
+  .lo-muted { color: #64748b; }
   .lo-page-break { break-after: page; page-break-after: always; }
   .lo-screen-only { display: none !important; }
   .lo-print-only { display: revert !important; }
@@ -258,7 +519,8 @@ export async function renderPrintableHtml(markdown: string, html: string, title:
     body = markdownBody(markdown, title);
   } else if (html.trim()) {
     const safe = sanitizeReadableHtml(html);
-    body = htmlNodesHtml(safe.nodes);
+    const polished = polishHtmlAst(safe.nodes);
+    body = htmlNodesHtml(polished);
   } else {
     body = '';
   }

@@ -6,7 +6,7 @@
     type HtmlElementNode,
     type HtmlNode
   } from '../../lib/html-reader';
-  import { latexToMathNodes, openExternalLink, splitMathSegments } from '../../lib';
+  import { latexToMathNodes, openExternalLink, polishHtmlAst, splitMathSegments } from '../../lib';
   import MathMl from '../MathMl.svelte';
   import StaticFigure from './StaticFigure.svelte';
 
@@ -29,7 +29,7 @@
   }: Props = $props();
 
   let parsed = $derived(parseReadableHtml(source, title));
-  let nodes = $derived(parsed.nodes);
+  let nodes = $derived(polishHtmlAst(parsed.nodes));
   let linkError = $state('');
 
   const MAX_ALIGN_LOOKAHEAD = 512;
@@ -158,6 +158,14 @@
     <StaticFigure kind="diagram" raw={node.attrs['data-lo-diagram']} />
   {:else if node.tag === 'figure' && typeof node.attrs['data-lo-scene3d'] === 'string'}
     <StaticFigure kind="scene3d" raw={node.attrs['data-lo-scene3d']} />
+  {:else if node.tag === 'table'}
+    <div class="lo-table-wrap">
+      <svelte:element this={node.tag} {...attrsFor(node)}>
+        {#each node.children as child}
+          {@render renderNode(child)}
+        {/each}
+      </svelte:element>
+    </div>
   {:else if node.tag === 'br' || node.tag === 'hr'}
     <svelte:element this={node.tag} {...attrsFor(node)}></svelte:element>
   {:else}
@@ -237,19 +245,36 @@
     margin: 1em 0;
   }
   .html-reader :global(pre code) { background: transparent; padding: 0; font-size: 0.9em; }
+  .lo-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    margin: 1.05em 0;
+  }
   .html-reader :global(table) {
     border-collapse: collapse;
-    width: max-content;
-    min-width: 100%;
-    margin: 1em 0;
+    width: 100%;
+    min-width: 320px;
+    margin: 0;
     font-size: 0.92em;
-    font-family: "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-family: var(--sans, "Noto Sans SC", "Microsoft YaHei", sans-serif);
+    border-top: 2px solid color-mix(in srgb, var(--primary, #13396a) 75%, transparent);
+    border-bottom: 1.5px solid color-mix(in srgb, var(--primary, #13396a) 65%, transparent);
   }
-  .html-reader :global(table) { display: block; overflow-x: auto; max-width: 100%; }
-  .html-reader :global(tbody), .html-reader :global(thead), .html-reader :global(tfoot) { display: table; width: 100%; border-collapse: collapse; }
-  .html-reader :global(tr) { display: table-row; }
-  .html-reader :global(th), .html-reader :global(td) { border: 1px solid var(--border-subtle, #d9dee5); padding: 0.5em 0.7em; vertical-align: top; }
-  .html-reader :global(th) { background: var(--surface-soft, rgba(127, 140, 160, 0.1)); font-weight: 650; }
+  .html-reader :global(th), .html-reader :global(td) {
+    border-bottom: 1px solid var(--border-subtle, var(--rule, #d9dee5));
+    padding: 0.55em 0.78em;
+    vertical-align: top;
+    text-align: left;
+  }
+  .html-reader :global(th) {
+    background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent);
+    color: var(--text-strong, var(--ink, #13396a));
+    font-weight: 650;
+    border-bottom: 1.2px solid color-mix(in srgb, var(--primary, #13396a) 35%, transparent);
+  }
+  .html-reader :global(tbody tr:nth-child(even) td) {
+    background: color-mix(in srgb, var(--ink, #1b2230) 2.5%, transparent);
+  }
   .html-reader :global(a) { color: var(--accent, #3568e0); text-decoration: underline; text-underline-offset: 2px; }
   .html-reader :global(hr) { border: 0; border-top: 1px solid var(--border-subtle, #e3e7ec); margin: 1.4em 0; }
   .html-reader :global(img) { max-width: 100%; height: auto; border-radius: 8px; margin: 0.6em 0; }
@@ -277,86 +302,149 @@
     border-radius: 10px;
   }
 
-  /* Built-in controlled document layout classes (lo-*), shared with print-html.ts. */
+  /* Built-in controlled document layout classes (lo-*), aligned with print-html.ts. */
   .html-reader :global(.lo-doc) { max-width: 780px; margin: 0 auto; }
   .html-reader :global(.lo-cover) {
-    text-align: center;
-    padding: 1.6em 1.2em 1.3em;
+    text-align: left;
+    padding: 1.5em 1.4em 1.25em;
     margin-bottom: 1.5em;
-    border-bottom: 2px solid color-mix(in srgb, var(--accent, #2b7fff) 55%, transparent);
-    background: color-mix(in srgb, var(--accent, #2b7fff) 5%, transparent);
-    border-radius: 12px 12px 0 0;
+    border-left: 4px solid var(--primary, #13396a);
+    border-bottom: 1px solid var(--border-subtle, var(--rule, #d5e0ec));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent) 0%, transparent 72%);
+    border-radius: 0 12px 12px 0;
+  }
+  .html-reader :global(.lo-cover.is-compact) {
+    padding: 0.95em 1.15em 0.85em;
+    margin-bottom: 1.1em;
   }
   .html-reader :global(.lo-cover-title) {
-    font-family: "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-    font-size: 1.9em;
+    font-family: var(--sans, "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif);
+    font-size: 1.85em;
+    font-weight: 800;
     line-height: 1.28;
     margin: 0 0 0.35em;
     padding: 0;
     border: 0;
-    color: var(--text-strong, #14181d);
+    color: var(--text-strong, var(--ink, #14181d));
   }
-  .html-reader :global(.lo-cover-sub) { font-size: 1.05em; color: var(--ink-2, #46556b); margin: 0.3em 0; }
-  .html-reader :global(.lo-cover-meta) {
-    font-family: "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-    font-size: 0.85em;
-    letter-spacing: 0.04em;
-    color: var(--text-muted, #68727f);
-    margin: 0.8em 0 0;
+  .html-reader :global(.lo-cover.is-compact .lo-cover-title) {
+    font-size: 1.48em;
+    margin-bottom: 0.2em;
+  }
+  .html-reader :global(.lo-cover-sub) { font-size: 1.02em; color: var(--ink-2, #46556b); margin: 0.28em 0; }
+  .html-reader :global(.lo-cover-meta),
+  .html-reader :global(.lo-meta-bar) {
+    font-family: var(--sans, "Instrument Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif);
+    font-size: 0.84em;
+    letter-spacing: 0.03em;
+    color: var(--text-muted, var(--ink-3, #68727f));
+    margin: 0.7em 0 0;
   }
   .html-reader :global(.lo-toc) {
     margin: 0 0 1.6em;
-    padding: 0.9em 1.15em;
+    padding: 0.95em 1.2em;
     border: 1px solid var(--border-subtle, var(--rule, #e3e7ec));
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface-subtle, rgba(127, 140, 160, 0.06));
   }
-  .html-reader :global(.lo-toc-title) { font-family: var(--sans, sans-serif); font-weight: 700; color: var(--ink, #1b2230); margin-bottom: 0.3em; }
-  .html-reader :global(.lo-toc ol) { list-style: none; padding-left: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.1em 1.2em; }
-  .html-reader :global(.lo-toc li) { margin: 0.24em 0; }
+  .html-reader :global(.lo-toc-title) { font-family: var(--sans, sans-serif); font-size: 0.92em; letter-spacing: 0.06em; font-weight: 700; color: var(--primary, var(--ink, #1b2230)); margin-bottom: 0.4em; }
+  .html-reader :global(.lo-toc ol) { list-style: none; padding-left: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.14em 1.2em; }
+  .html-reader :global(.lo-toc li) { margin: 0.24em 0; font-size: 0.94em; }
   .html-reader :global(.lo-toc a) { color: var(--ink, #1b2230); text-decoration: none; border-bottom: 1px dotted var(--rule-strong, #b4c6dc); }
   .html-reader :global(.lo-toc a:hover) { color: var(--accent, #2b7fff); border-bottom-color: var(--accent, #2b7fff); }
-  .html-reader :global(.lo-toc-l3) { padding-left: 1em; font-size: 0.92em; }
-  .html-reader :global(.lo-section) { margin-bottom: 1.4em; }
+  .html-reader :global(.lo-toc-l3) { padding-left: 1em; font-size: 0.9em; }
+  .html-reader :global(.lo-section) { margin-bottom: 1.55em; }
   .html-reader :global(.lo-callout) {
-    margin: 0.9em 0;
-    padding: 0.65em 1em;
-    border-left: 4px solid var(--accent, #2b7fff);
-    background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent);
-    border-radius: 0 8px 8px 0;
+    position: relative;
+    margin: 1em 0;
+    padding: 0.75em 1.1em;
+    border: 1px solid color-mix(in srgb, var(--accent, #2b7fff) 18%, transparent);
+    border-left: 3.5px solid var(--accent, #2b7fff);
+    background: color-mix(in srgb, var(--accent, #2b7fff) 6%, transparent);
+    border-radius: 0 10px 10px 0;
+  }
+  .html-reader :global(.lo-callout::before) {
+    display: block;
+    font-family: var(--sans, "Noto Sans SC", sans-serif);
+    font-size: 0.76em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.32em;
+    color: var(--accent, #2b7fff);
   }
   .html-reader :global(.lo-callout > :first-child) { margin-top: 0; }
   .html-reader :global(.lo-callout > :last-child) { margin-bottom: 0; }
-  .html-reader :global(.lo-callout.is-key) { border-left-color: var(--brass, #d99a1e); background: color-mix(in srgb, var(--brass, #d99a1e) 10%, transparent); }
-  .html-reader :global(.lo-callout.is-definition) { border-left-color: var(--accent, #2b7fff); background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent); }
-  .html-reader :global(.lo-callout.is-note) { border-left-color: var(--accent, #2b7fff); background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent); }
-  .html-reader :global(.lo-callout.is-tip) { border-left-color: var(--success, #257d64); background: color-mix(in srgb, var(--success, #257d64) 8%, transparent); }
-  .html-reader :global(.lo-callout.is-warn) { border-left-color: var(--warn, #b45309); background: color-mix(in srgb, var(--warn, #b45309) 9%, transparent); }
-  .html-reader :global(.lo-callout.is-mistake) { border-left-color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 8%, transparent); }
-  .html-reader :global(.lo-callout.is-extra) { border-left-color: #5a4a9a; background: color-mix(in srgb, #5a4a9a 8%, transparent); }
-  .html-reader :global(.lo-callout.is-example) { border-left-color: #5a4a9a; background: color-mix(in srgb, #5a4a9a 8%, transparent); }
-  .html-reader :global(.lo-callout.is-question) { border-left-color: #7c8a9c; background: color-mix(in srgb, #7c8a9c 8%, transparent); }
-  .html-reader :global(.lo-callout.is-answer) { border-left-color: var(--success, #257d64); background: color-mix(in srgb, var(--success, #257d64) 6%, transparent); }
-  .html-reader :global(.lo-callout.is-summary) { border-left-color: var(--green-700, #1e57a8); background: color-mix(in srgb, var(--green-700, #1e57a8) 8%, transparent); }
-  .html-reader :global(.lo-grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.9em; margin: 1em 0; }
+  .html-reader :global(.lo-callout.is-key) { border-color: color-mix(in srgb, #c88719 26%, transparent); border-left-color: #c88719; border-left-width: 3.5px; background: color-mix(in srgb, #c88719 9%, transparent); }
+  .html-reader :global(.lo-callout.is-key::before) { content: "核心重点"; color: #b5770f; }
+  .html-reader :global(.lo-callout.is-definition) { border-color: color-mix(in srgb, var(--accent, #2b7fff) 22%, transparent); border-left-color: var(--accent, #2b7fff); border-left-width: 3.5px; background: color-mix(in srgb, var(--accent, #2b7fff) 7%, transparent); }
+  .html-reader :global(.lo-callout.is-definition::before) { content: "定义"; color: var(--accent, #1e57a8); }
+  .html-reader :global(.lo-callout.is-note) { border-color: color-mix(in srgb, var(--accent, #2b7fff) 20%, transparent); border-left-color: var(--accent, #2b7fff); border-left-width: 3.5px; background: color-mix(in srgb, var(--accent, #2b7fff) 6%, transparent); }
+  .html-reader :global(.lo-callout.is-note::before) { content: "说明"; color: var(--accent, #2b7fff); }
+  .html-reader :global(.lo-callout.is-tip) { border-color: color-mix(in srgb, var(--success, #257d64) 24%, transparent); border-left-color: var(--success, #257d64); border-left-width: 3.5px; background: color-mix(in srgb, var(--success, #257d64) 8%, transparent); }
+  .html-reader :global(.lo-callout.is-tip::before) { content: "方法提示"; color: var(--success, #257d64); }
+  .html-reader :global(.lo-callout.is-warn) { border-color: color-mix(in srgb, #b45309 24%, transparent); border-left-color: #b45309; border-left-width: 3.5px; background: color-mix(in srgb, #b45309 8%, transparent); }
+  .html-reader :global(.lo-callout.is-warn::before) { content: "条件警示"; color: #b45309; }
+  .html-reader :global(.lo-callout.is-mistake) { border-color: color-mix(in srgb, var(--danger, #c0392b) 24%, transparent); border-left-color: var(--danger, #c0392b); border-left-width: 3.5px; background: color-mix(in srgb, var(--danger, #c0392b) 8%, transparent); }
+  .html-reader :global(.lo-callout.is-mistake::before) { content: "易错诊断"; color: var(--danger, #c0392b); }
+  .html-reader :global(.lo-callout.is-extra) { border-color: color-mix(in srgb, #6b4fa0 24%, transparent); border-left-color: #6b4fa0; border-left-width: 3.5px; background: color-mix(in srgb, #6b4fa0 8%, transparent); }
+  .html-reader :global(.lo-callout.is-extra::before) { content: "拓展选学"; color: #6b4fa0; }
+  .html-reader :global(.lo-callout.is-example) { border-color: color-mix(in srgb, #5a4a9a 24%, transparent); border-left-color: #5a4a9a; border-left-width: 3.5px; background: color-mix(in srgb, #5a4a9a 8%, transparent); }
+  .html-reader :global(.lo-callout.is-example::before) { content: "典型例题"; color: #5a4a9a; }
+  .html-reader :global(.lo-callout.is-question) { border-color: color-mix(in srgb, #64748b 24%, transparent); border-left-color: #64748b; border-left-width: 3.5px; background: color-mix(in srgb, #64748b 7%, transparent); }
+  .html-reader :global(.lo-callout.is-question::before) { content: "题目"; color: var(--ink-2, #475569); }
+  .html-reader :global(.lo-callout.is-answer) { border-color: color-mix(in srgb, var(--success, #257d64) 22%, transparent); border-left-color: var(--success, #257d64); border-left-width: 3.5px; background: color-mix(in srgb, var(--success, #257d64) 6%, transparent); }
+  .html-reader :global(.lo-callout.is-answer::before) { content: "参考解析"; color: var(--success, #257d64); }
+  .html-reader :global(.lo-callout.is-summary) { border-color: color-mix(in srgb, var(--primary, #13396a) 22%, transparent); border-left-color: var(--primary, #13396a); border-left-width: 3.5px; background: color-mix(in srgb, var(--primary, #13396a) 7%, transparent); }
+  .html-reader :global(.lo-callout.is-summary::before) { content: "小结"; color: var(--primary, #13396a); }
+  .html-reader :global(.lo-theorem) {
+    margin: 1em 0;
+    padding: 0.85em 1.1em;
+    border: 1px solid color-mix(in srgb, var(--primary, #13396a) 22%, transparent);
+    border-top: 3px solid var(--primary, #13396a);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent, #2b7fff) 5%, transparent);
+  }
+  .html-reader :global(.lo-grid),
+  .html-reader :global(.lo-compare) { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.95em; margin: 1em 0; }
   .html-reader :global(.lo-card) {
     border: 1px solid var(--border-subtle, var(--rule, #e3e7ec));
     border-radius: 10px;
-    padding: 0.8em 1em;
+    padding: 0.85em 1.05em;
     background: var(--surface-subtle, rgba(127, 140, 160, 0.05));
   }
-  .html-reader :global(.lo-card-title) { font-family: var(--sans, sans-serif); font-weight: 700; color: var(--green-700, #1e57a8); margin-bottom: 0.25em; }
+  .html-reader :global(.lo-card-title) { font-family: var(--sans, sans-serif); font-weight: 700; color: var(--green-700, #1e57a8); margin-bottom: 0.3em; }
   .html-reader :global(.lo-goals) { padding-left: 1.4em; }
-  .html-reader :global(.lo-steps > li) { margin: 0.4em 0; }
-  .html-reader :global(.lo-tag) {
-    display: inline-block;
-    padding: 0.05em 0.5em;
+  .html-reader :global(.lo-steps) { counter-reset: lo-step; list-style: none; padding-left: 0; }
+  .html-reader :global(.lo-steps > li) { position: relative; padding-left: 2.05em; margin: 0.55em 0; }
+  .html-reader :global(.lo-steps > li::before) {
+    counter-increment: lo-step;
+    content: counter(lo-step);
+    position: absolute;
+    left: 0;
+    top: 0.2em;
+    width: 1.45em;
+    height: 1.45em;
     border-radius: 99px;
+    background: color-mix(in srgb, var(--accent, #2b7fff) 14%, transparent);
+    color: var(--primary, #13396a);
     font-family: var(--sans, sans-serif);
     font-size: 0.8em;
+    font-weight: 700;
+    line-height: 1.45em;
+    text-align: center;
+  }
+  .html-reader :global(.lo-tag),
+  .html-reader :global(.lo-badge) {
+    display: inline-block;
+    padding: 0.06em 0.52em;
+    border-radius: 99px;
+    font-family: var(--sans, sans-serif);
+    font-size: 0.78em;
+    font-weight: 600;
     background: color-mix(in srgb, var(--accent, #2b7fff) 12%, transparent);
     color: var(--green-700, #1e57a8);
     border: 1px solid color-mix(in srgb, var(--accent, #2b7fff) 25%, transparent);
+    vertical-align: middle;
   }
   .html-reader :global(.lo-muted) { color: var(--text-muted, #68727f); }
   .html-reader :global(.lo-print-only) { display: none; }

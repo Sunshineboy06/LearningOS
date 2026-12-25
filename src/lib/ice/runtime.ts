@@ -184,21 +184,34 @@ export class IceRuntime {
   }
 
   async batch(calls: IceToolCall[], execute: Execute, after?: (result: IceToolResult, call: IceToolCall) => void) {
-    const parallel = calls.length > 1 && calls.every((call) => {
+    const isParallelizable = (call: IceToolCall) => {
       const cap = capability(call.name);
       return cap?.readOnly === true && cap.effects.length === 0;
-    });
-    if (parallel) {
-      const results = await Promise.all(calls.map((call) => this.dispatch(call, execute)));
-      results.forEach((result, i) => after?.(result, calls[i]));
-      return results;
-    }
+    };
+    // Segment mixed batches: consecutive pure read-only calls run in parallel,
+    // while writes or UI-effect calls execute strictly in order.
     const results: IceToolResult[] = [];
-    for (const call of calls) {
+    let i = 0;
+    while (i < calls.length) {
+      if (this.options.signal?.aborted) break;
+      if (isParallelizable(calls[i])) {
+        let j = i + 1;
+        while (j < calls.length && isParallelizable(calls[j])) j++;
+        if (j - i > 1) {
+          const slice = calls.slice(i, j);
+          const batchResults = await Promise.all(slice.map((call) => this.dispatch(call, execute)));
+          batchResults.forEach((result, offset) => {
+            results.push(result);
+            after?.(result, slice[offset]);
+          });
+          i = j;
+          continue;
+        }
+      }
+      const call = calls[i++];
       const result = await this.dispatch(call, execute);
       results.push(result);
       after?.(result, call);
-      if (this.options.signal?.aborted) break;
     }
     return results;
   }

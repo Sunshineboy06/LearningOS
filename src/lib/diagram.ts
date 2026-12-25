@@ -5,10 +5,11 @@
 
 import { parseLooseJson } from './loose-json';
 import { DANGEROUS_KEY_RE, asPoint, fieldPair, pick, rangePair, toStringList } from './diagram-normalize';
+import { EXPR_CONSTANTS, EXPR_FUNCTIONS, compileMathExpression, evaluateMathExpression } from './visual/expr';
 
 export const DIAGRAM_FENCE = 'lo-diagram';
 export const DIAGRAM_VERSION = 1;
-export const DIAGRAM_MAX_CHARS = 14000;
+export const DIAGRAM_MAX_CHARS = 18000;
 export const DIAGRAM_MAX_ELEMENTS = 70;
 export const DIAGRAM_MAX_PARAMS = 6;
 export const DIAGRAM_MAX_STEPS = 40;
@@ -18,9 +19,7 @@ const MAX_JSON_DEPTH = 12;
 const MAX_JSON_NODES = 3000;
 const MAX_NUMBER = 1_000_000;
 const MAX_STRING = 300;
-const MAX_EXPR_LENGTH = 160;
-const MAX_EXPR_DEPTH = 24;
-const MAX_EXPR_TOKENS = 180;
+const MAX_EXPR_LENGTH = 240;
 
 export type NumExpr = number | string;
 export type PointExpr = [NumExpr, NumExpr];
@@ -251,7 +250,7 @@ export function clipDiagramEdgeEndpoints(
   };
 }
 
-/** Layered dependency layout shared by the interactive and static graph renderers. */
+/** Layered Sugiyama-style dependency layout shared by interactive and static graph renderers. */
 export function layoutDiagramGraph(
   nodes: DiagramGraphNodeInput[],
   edges: Array<{ from: string; to: string }>
@@ -260,51 +259,64 @@ export function layoutDiagramGraph(
   if (nodes.length === 0) return positions;
   const ids = nodes.map((node) => node.id);
   const known = new Set(ids);
-  const adjacency = new Map<string, string[]>();
+  const outgoing = new Map<string, string[]>();
+  const incoming = new Map<string, string[]>();
   const indegree = new Map<string, number>();
   for (const id of ids) {
-    adjacency.set(id, []);
+    outgoing.set(id, []);
+    incoming.set(id, []);
     indegree.set(id, 0);
   }
   for (const edge of edges) {
-    if (!known.has(edge.from) || !known.has(edge.to)) continue;
-    adjacency.get(edge.from)!.push(edge.to);
+    if (!known.has(edge.from) || !known.has(edge.to) || edge.from === edge.to) continue;
+    outgoing.get(edge.from)!.push(edge.to);
+    incoming.get(edge.to)!.push(edge.from);
     indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
   }
+
+  // Topological longest-path layering for DAG edges, falling back safely on cycles.
   const depth = new Map<string, number>();
-  const queue: string[] = [];
-  for (const id of ids) {
-    if ((indegree.get(id) ?? 0) === 0) {
-      depth.set(id, 0);
-      queue.push(id);
+  const deg = new Map(indegree);
+  const ready: string[] = ids.filter((id) => (deg.get(id) ?? 0) === 0);
+  const topoOrder: string[] = [];
+  for (const id of ready) depth.set(id, 0);
+  while (ready.length > 0) {
+    const cur = ready.shift()!;
+    topoOrder.push(cur);
+    const curDepth = depth.get(cur) ?? 0;
+    for (const next of outgoing.get(cur) ?? []) {
+      const candidate = Math.min(ids.length, curDepth + 1);
+      if ((depth.get(next) ?? -1) < candidate) depth.set(next, candidate);
+      const nextDeg = (deg.get(next) ?? 1) - 1;
+      deg.set(next, nextDeg);
+      if (nextDeg === 0) ready.push(next);
     }
   }
-  if (queue.length === 0) {
-    depth.set(ids[0], 0);
-    queue.push(ids[0]);
-  }
-  const expand = () => {
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      const currentDepth = depth.get(current) ?? 0;
-      for (const next of adjacency.get(current) ?? []) {
-        if (depth.has(next)) continue;
-        depth.set(next, Math.min(ids.length, currentDepth + 1));
-        queue.push(next);
+  // Assign any remaining cycle members via BFS from already-placed or unvisited seeds.
+  if (topoOrder.length < ids.length) {
+    const bfsQueue: string[] = [...topoOrder];
+    for (const id of ids) {
+      if (!depth.has(id)) {
+        depth.set(id, 0);
+        bfsQueue.push(id);
+      }
+      while (bfsQueue.length > 0) {
+        const cur = bfsQueue.shift()!;
+        const curDepth = depth.get(cur) ?? 0;
+        for (const next of outgoing.get(cur) ?? []) {
+          if (depth.has(next)) continue;
+          depth.set(next, Math.min(ids.length, curDepth + 1));
+          bfsQueue.push(next);
+        }
       }
     }
-  };
-  expand();
-  for (const id of ids) {
-    if (!depth.has(id)) {
-      depth.set(id, 0);
-      queue.push(id);
-      expand();
-    }
   }
+
   const explicit = new Map<string, number>();
   for (const node of nodes) {
-    if (node.level !== undefined && Number.isFinite(node.level)) explicit.set(node.id, Math.max(0, Math.round(node.level)));
+    if (node.level !== undefined && Number.isFinite(node.level)) {
+      explicit.set(node.id, Math.max(0, Math.round(node.level)));
+    }
   }
   const layers = new Map<number, string[]>();
   for (const id of ids) {
@@ -312,12 +324,48 @@ export function layoutDiagramGraph(
     if (!layers.has(level)) layers.set(level, []);
     layers.get(level)!.push(id);
   }
+
   const orderedDepths = [...layers.keys()].sort((a, b) => a - b);
+  // Two-pass barycenter ordering to reduce edge crossings between adjacent layers.
+  const rankIndex = new Map<string, number>();
+  const syncRanks = () => {
+    for (const level of orderedDepths) {
+      (layers.get(level) ?? []).forEach((id, idx) => rankIndex.set(id, idx));
+    }
+  };
+  syncRanks();
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < orderedDepths.length; i++) {
+      const layer = layers.get(orderedDepths[i]) ?? [];
+      layer.sort((a, b) => {
+        const parentsA = incoming.get(a) ?? [];
+        const parentsB = incoming.get(b) ?? [];
+        const scoreA = parentsA.length ? parentsA.reduce((s, p) => s + (rankIndex.get(p) ?? 0), 0) / parentsA.length : (rankIndex.get(a) ?? 0);
+        const scoreB = parentsB.length ? parentsB.reduce((s, p) => s + (rankIndex.get(p) ?? 0), 0) / parentsB.length : (rankIndex.get(b) ?? 0);
+        return scoreA - scoreB;
+      });
+      syncRanks();
+    }
+    for (let i = orderedDepths.length - 2; i >= 0; i--) {
+      const layer = layers.get(orderedDepths[i]) ?? [];
+      layer.sort((a, b) => {
+        const kidsA = outgoing.get(a) ?? [];
+        const kidsB = outgoing.get(b) ?? [];
+        const scoreA = kidsA.length ? kidsA.reduce((s, c) => s + (rankIndex.get(c) ?? 0), 0) / kidsA.length : (rankIndex.get(a) ?? 0);
+        const scoreB = kidsB.length ? kidsB.reduce((s, c) => s + (rankIndex.get(c) ?? 0), 0) / kidsB.length : (rankIndex.get(b) ?? 0);
+        return scoreA - scoreB;
+      });
+      syncRanks();
+    }
+  }
+
   const maxDepth = Math.max(0, orderedDepths.length - 1);
   orderedDepths.forEach((level, row) => {
     const layer = layers.get(level) ?? [];
+    const padX = layer.length >= 4 ? 7 : 12;
+    const spanX = 100 - padX * 2;
     layer.forEach((id, col) => {
-      const x = ((col + 1) / (layer.length + 1)) * 76 + 12;
+      const x = layer.length === 1 ? 50 : padX + ((col + 0.5) / layer.length) * spanX;
       const y = maxDepth === 0 ? 50 : 86 - (row / maxDepth) * 72;
       positions.set(id, { x, y });
     });
@@ -413,258 +461,16 @@ export interface DiagramSpec {
 }
 
 export type DiagramParseResult =
-  | { ok: true; spec: DiagramSpec }
+  | { ok: true; spec: DiagramSpec; warnings?: string[] }
   | { ok: false; error: string };
 
-// ---------- Safe arithmetic expressions (no eval / dynamic code) ----------
+// ---------- Safe arithmetic expressions (delegated to shared visual/expr compiler) ----------
 
-type ExprFn = (scope: Record<string, number>) => number;
+const CONSTANTS = EXPR_CONSTANTS;
+const FUNCTIONS = EXPR_FUNCTIONS;
 
-interface ExprToken {
-  type: 'num' | 'id' | 'op' | 'eof';
-  value: string;
-}
-
-const CONSTANTS: Record<string, number> = { pi: Math.PI, tau: Math.PI * 2, e: Math.E };
-
-const FUNCTIONS: Record<string, { arity: number | 'variadic'; fn: (args: number[]) => number }> = {
-  sqrt: { arity: 1, fn: ([x]) => Math.sqrt(x) },
-  abs: { arity: 1, fn: ([x]) => Math.abs(x) },
-  sin: { arity: 1, fn: ([x]) => Math.sin(x) },
-  cos: { arity: 1, fn: ([x]) => Math.cos(x) },
-  tan: { arity: 1, fn: ([x]) => Math.tan(x) },
-  asin: { arity: 1, fn: ([x]) => Math.asin(x) },
-  acos: { arity: 1, fn: ([x]) => Math.acos(x) },
-  atan: { arity: 1, fn: ([x]) => Math.atan(x) },
-  arcsin: { arity: 1, fn: ([x]) => Math.asin(x) },
-  arccos: { arity: 1, fn: ([x]) => Math.acos(x) },
-  arctan: { arity: 1, fn: ([x]) => Math.atan(x) },
-  sind: { arity: 1, fn: ([x]) => Math.sin((x * Math.PI) / 180) },
-  cosd: { arity: 1, fn: ([x]) => Math.cos((x * Math.PI) / 180) },
-  tand: { arity: 1, fn: ([x]) => Math.tan((x * Math.PI) / 180) },
-  floor: { arity: 1, fn: ([x]) => Math.floor(x) },
-  ceil: { arity: 1, fn: ([x]) => Math.ceil(x) },
-  round: { arity: 1, fn: ([x]) => Math.round(x) },
-  ln: { arity: 1, fn: ([x]) => Math.log(x) },
-  log: { arity: 1, fn: ([x]) => Math.log10(x) },
-  exp: { arity: 1, fn: ([x]) => Math.exp(x) },
-  sign: { arity: 1, fn: ([x]) => Math.sign(x) },
-  pow: { arity: 2, fn: ([x, y]) => Math.pow(x, y) },
-  min: { arity: 'variadic', fn: (args) => Math.min(...args) },
-  max: { arity: 'variadic', fn: (args) => Math.max(...args) },
-  clamp: { arity: 3, fn: ([x, lo, hi]) => Math.min(hi, Math.max(lo, x)) }
-};
-
-function tokenizeExpression(source: string): ExprToken[] {
-  const tokens: ExprToken[] = [];
-  let i = 0;
-  const push = (type: ExprToken['type'], value: string) => {
-    tokens.push({ type, value });
-    if (tokens.length > MAX_EXPR_TOKENS) throw new Error('表达式过长');
-  };
-  while (i < source.length) {
-    const ch = source[i];
-    if (/\s/.test(ch)) {
-      i++;
-      continue;
-    }
-    const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(i));
-    if (number) {
-      push('num', number[0]);
-      i += number[0].length;
-      continue;
-    }
-    const ident = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(i));
-    if (ident) {
-      push('id', ident[0]);
-      i += ident[0].length;
-      continue;
-    }
-    if ('+-*/^(),'.includes(ch)) {
-      push('op', ch);
-      i++;
-      continue;
-    }
-    throw new Error('表达式包含不允许的字符');
-  }
-  push('eof', '');
-  return tokens;
-}
-
-/** Compiles a restricted arithmetic expression (numbers, named params, fixed functions only). */
-const EXPRESSION_COMPILE_CACHE_LIMIT = 4000;
-const expressionCompileCache = new Map<string, ExprFn>();
-
-export function compileDiagramExpression(source: string, allowedVars: Iterable<string> = []): ExprFn {
-  const rawSource = String(source ?? '');
-  const vars = Array.from(new Set(allowedVars)).sort();
-  const cacheKey = vars.join('\u0001') + '\u0000' + rawSource;
-  const cached = expressionCompileCache.get(cacheKey);
-  if (cached) return cached;
-  const compiled = compileDiagramExpressionUncached(rawSource, vars);
-  if (expressionCompileCache.size >= EXPRESSION_COMPILE_CACHE_LIMIT) {
-    const oldest = expressionCompileCache.keys().next().value;
-    if (oldest !== undefined) expressionCompileCache.delete(oldest);
-  }
-  expressionCompileCache.set(cacheKey, compiled);
-  return compiled;
-}
-
-function compileDiagramExpressionUncached(source: string, allowedVars: Iterable<string>): ExprFn {
-  const expr = String(source ?? '').trim()
-    .replace(/π/g, 'pi')
-    .replace(/[×·]/g, '*')
-    .replace(/÷/g, '/')
-    .replace(/−/g, '-')
-    .replace(/\*\*/g, '^');
-  if (!expr) throw new Error('表达式为空');
-  if (expr.length > MAX_EXPR_LENGTH) throw new Error('表达式过长');
-  const vars = new Set(allowedVars);
-  const tokens = tokenizeExpression(expr);
-  let pos = 0;
-  let depth = 0;
-  let steps = 0;
-
-  const peek = () => tokens[pos];
-  const tick = () => {
-    if (++steps > MAX_EXPR_TOKENS * 4) throw new Error('表达式过于复杂');
-  };
-  const expectOp = (value: string) => {
-    const token = tokens[pos];
-    if (!token || token.type !== 'op' || token.value !== value) throw new Error(`缺少 ${value}`);
-    pos++;
-  };
-  const enter = () => {
-    if (++depth > MAX_EXPR_DEPTH) throw new Error('表达式嵌套过深');
-  };
-  const leave = () => {
-    depth--;
-  };
-
-  const parsePrimary = (): ExprFn => {
-    tick();
-    const token = peek();
-    if (!token) throw new Error('表达式不完整');
-    if (token.type === 'num') {
-      pos++;
-      const value = Number(token.value);
-      if (!Number.isFinite(value)) throw new Error('数值无效');
-      return () => value;
-    }
-    if (token.type === 'op' && token.value === '(') {
-      pos++;
-      enter();
-      const inner = parseAdditive();
-      leave();
-      expectOp(')');
-      return inner;
-    }
-    if (token.type === 'id') {
-      pos++;
-      const name = token.value;
-      if (peek()?.type === 'op' && peek().value === '(') {
-        pos++;
-        const spec = FUNCTIONS[name];
-        if (!spec) throw new Error(`不支持的函数 ${name}`);
-        const args: ExprFn[] = [];
-        if (!(peek()?.type === 'op' && peek().value === ')')) {
-          for (;;) {
-            args.push(parseAdditive());
-            if (peek()?.type === 'op' && peek().value === ',') {
-              pos++;
-              continue;
-            }
-            break;
-          }
-        }
-        expectOp(')');
-        if (spec.arity !== 'variadic' && args.length !== spec.arity) throw new Error(`函数 ${name} 参数个数不对`);
-        if (spec.arity === 'variadic' && args.length === 0) throw new Error(`函数 ${name} 缺少参数`);
-        return (scope) => {
-          const values = args.map((arg) => arg(scope));
-          if (values.some((value) => !Number.isFinite(value))) return NaN;
-          return spec.fn(values);
-        };
-      }
-      if (Object.hasOwn(CONSTANTS, name)) {
-        const value = CONSTANTS[name];
-        return () => value;
-      }
-      if (!vars.has(name)) throw new Error(`未知变量 ${name}`);
-      return (scope) => {
-        const value = scope[name];
-        return typeof value === 'number' ? value : NaN;
-      };
-    }
-    throw new Error('表达式不完整');
-  };
-
-  const parsePower = (): ExprFn => {
-    const base = parsePrimary();
-    if (peek()?.type === 'op' && peek().value === '^') {
-      pos++;
-      enter();
-      const exponent = parseUnary();
-      leave();
-      return (scope) => {
-        const a = base(scope);
-        const b = exponent(scope);
-        return Number.isFinite(a) && Number.isFinite(b) ? Math.pow(a, b) : NaN;
-      };
-    }
-    return base;
-  };
-
-  const parseUnary = (): ExprFn => {
-    const token = peek();
-    if (token?.type === 'op' && (token.value === '+' || token.value === '-')) {
-      pos++;
-      enter();
-      const operand = parseUnary();
-      leave();
-      return token.value === '-' ? (scope) => -operand(scope) : operand;
-    }
-    return parsePower();
-  };
-
-  const parseMultiplicative = (): ExprFn => {
-    let left = parseUnary();
-    while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/')) {
-      tick();
-      const op = tokens[pos++].value;
-      const right = parseUnary();
-      const prev = left;
-      left = op === '*'
-        ? (scope) => prev(scope) * right(scope)
-        : (scope) => prev(scope) / right(scope);
-    }
-    return left;
-  };
-
-  function parseAdditive(): ExprFn {
-    let left = parseMultiplicative();
-    while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
-      tick();
-      const op = tokens[pos++].value;
-      const right = parseMultiplicative();
-      const prev = left;
-      left = op === '+'
-        ? (scope) => prev(scope) + right(scope)
-        : (scope) => prev(scope) - right(scope);
-    }
-    return left;
-  }
-
-  const fn = parseAdditive();
-  if (peek().type !== 'eof') throw new Error('表达式有多余内容');
-  return fn;
-}
-
-export function evaluateDiagramExpression(source: string, scope: Record<string, number> = {}): number {
-  const fn = compileDiagramExpression(source, Object.keys(scope));
-  const value = fn(scope);
-  return Number.isFinite(value) ? value : NaN;
-}
+export const compileDiagramExpression = compileMathExpression;
+export const evaluateDiagramExpression = evaluateMathExpression;
 
 export function formatDiagramNumber(value: number): string {
   if (!Number.isFinite(value)) return '?';
@@ -1474,33 +1280,61 @@ function normalizeDiagramRoot(input: unknown): unknown {
     });
   }
 
-  if (type === 'graph' && Array.isArray(root.elements)) {
-    const labelToId = new Map<string, string>();
+  // Remap non-ASCII / numeric / overlong element IDs to safe internal IDs and keep steps/edges aligned.
+  if (Array.isArray(root.elements)) {
+    const idMap = new Map<string, string>();
     const usedIds = new Set<string>();
     root.elements.forEach((el, index) => {
-      if (!isPlainObject(el) || el.kind !== 'node') return;
-      const label = String(pick(el, ['label', 'name', 'text', 'title']) ?? '');
-      let id = typeof el.id === 'string' ? el.id.trim() : '';
-      if (!ID_RE.test(id)) {
+      if (!isPlainObject(el)) return;
+      if (type === 'graph' && el.kind === 'node') {
+        const label = String(pick(el, ['label', 'name', 'text', 'title']) ?? '');
+        let id = typeof el.id === 'string' ? el.id.trim() : '';
         const original = id || label;
-        id = `n${index + 1}`;
-        if (original) labelToId.set(original, id);
+        if (!ID_RE.test(id)) {
+          id = `n${index + 1}`;
+        }
+        if (usedIds.has(id)) id = `n${index + 1}_${usedIds.size}`;
         el.id = id;
+        usedIds.add(id);
+        if (original) idMap.set(original, id);
+        if (label) idMap.set(label, id);
+      } else if (typeof el.id === 'string' && el.id.trim()) {
+        const original = el.id.trim();
+        let id = original;
+        if (!ID_RE.test(id)) {
+          id = `el${index + 1}`;
+          while (usedIds.has(id)) id = `${id}_${usedIds.size}`;
+          el.id = id;
+          idMap.set(original, id);
+        }
+        usedIds.add(id);
       }
-      if (usedIds.has(id)) id = `n${index + 1}_${usedIds.size}`;
-      el.id = id;
-      usedIds.add(id);
-      if (label) labelToId.set(label, id);
     });
-    root.elements.forEach((el) => {
-      if (!isPlainObject(el) || el.kind !== 'edge') return;
-      for (const [key, canonical] of [['from', 'from'], ['to', 'to'], ['source', 'from'], ['target', 'to'], ['start', 'from'], ['end', 'to']] as const) {
-        const value = el[key];
-        if (typeof value !== 'string') continue;
-        const mapped = labelToId.get(value);
-        if (mapped) el[canonical] = mapped;
-      }
-    });
+    if (type === 'graph') {
+      root.elements.forEach((el) => {
+        if (!isPlainObject(el) || el.kind !== 'edge') return;
+        for (const [key, canonical] of [['from', 'from'], ['to', 'to'], ['source', 'from'], ['target', 'to'], ['start', 'from'], ['end', 'to']] as const) {
+          const value = el[key];
+          if (typeof value !== 'string') continue;
+          const mapped = idMap.get(value) ?? idMap.get(value.trim());
+          if (mapped) el[canonical] = mapped;
+        }
+      });
+    }
+    if (Array.isArray(root.steps) && idMap.size > 0) {
+      const remapIds = (list: unknown): unknown => {
+        const arr = toStringList(list);
+        if (!Array.isArray(arr)) return list;
+        return arr.map((item) => (typeof item === 'string' ? (idMap.get(item) ?? idMap.get(item.trim()) ?? item) : item));
+      };
+      root.steps = root.steps.map((step) => {
+        if (!isPlainObject(step)) return step;
+        const copy = { ...step };
+        if (copy.show !== undefined) copy.show = remapIds(copy.show);
+        if (copy.hide !== undefined) copy.hide = remapIds(copy.hide);
+        return copy;
+      });
+    }
   }
 
   root.view = normalizeViewInput(root.view);
@@ -2040,6 +1874,111 @@ function parseSteps(raw: unknown, ids: Set<string>, params: DiagramParam[]): Dia
   });
 }
 
+/** Computes an automatic padded view box when a plot omits `view`, so elements stay framed. */
+function inferPlotView(elements: DiagramElement[], paramDefaults: Record<string, number>): DiagramView {
+  let xMin = Infinity;
+  let xMax = -Infinity;
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  const ev = (expr: NumExpr | undefined, extra: Record<string, number> = {}): number => {
+    if (expr === undefined) return NaN;
+    if (typeof expr === 'number') return Number.isFinite(expr) ? expr : NaN;
+    try {
+      return evaluateDiagramExpression(expr, { ...paramDefaults, ...extra });
+    } catch {
+      return NaN;
+    }
+  };
+  const track = (x: number, y: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e5 || Math.abs(y) > 1e5) return;
+    if (x < xMin) xMin = x;
+    if (x > xMax) xMax = x;
+    if (y < yMin) yMin = y;
+    if (y > yMax) yMax = y;
+  };
+  for (const el of elements) {
+    if (el.kind === 'point' || el.kind === 'label') {
+      track(ev(el.x), ev(el.y));
+    } else if (el.kind === 'line' || el.kind === 'vector') {
+      track(ev(el.from[0]), ev(el.from[1]));
+      track(ev(el.to[0]), ev(el.to[1]));
+    } else if (el.kind === 'arc' || el.kind === 'sector') {
+      const cx = ev(el.cx);
+      const cy = ev(el.cy);
+      const r = Math.abs(ev(el.r));
+      if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 0) {
+        track(cx - r, cy - r);
+        track(cx + r, cy + r);
+      }
+    } else if (el.kind === 'bar') {
+      const x = ev(el.x);
+      const y = ev(el.y);
+      const w = ev(el.width);
+      const h = ev(el.height);
+      track(x, y);
+      track(x + w, y + h);
+    } else if (el.kind === 'region') {
+      if (el.points) {
+        for (const [px, py] of el.points) track(ev(px), ev(py));
+      } else if (el.between) {
+        const from = ev(el.between.from);
+        const to = ev(el.between.to);
+        if (Number.isFinite(from) && Number.isFinite(to) && from !== to) {
+          for (let i = 0; i <= 12; i++) {
+            const x = from + ((to - from) * i) / 12;
+            track(x, ev(el.between.top, { x }));
+            track(x, ev(el.between.bottom, { x }));
+          }
+        }
+      } else if (el.betweenY) {
+        const from = ev(el.betweenY.from);
+        const to = ev(el.betweenY.to);
+        if (Number.isFinite(from) && Number.isFinite(to) && from !== to) {
+          for (let i = 0; i <= 12; i++) {
+            const y = from + ((to - from) * i) / 12;
+            track(ev(el.betweenY.left, { y }), y);
+            track(ev(el.betweenY.right, { y }), y);
+          }
+        }
+      }
+    } else if (el.kind === 'curve') {
+      const from = ev(el.from ?? (el.exprX ? 0 : -5));
+      const to = ev(el.to ?? (el.exprX ? 1 : 5));
+      if (Number.isFinite(from) && Number.isFinite(to) && from !== to) {
+        for (let i = 0; i <= 16; i++) {
+          const t = from + ((to - from) * i) / 16;
+          const x = el.exprX ? ev(el.exprX, { t }) : t;
+          const y = ev(el.expr, el.exprX ? { t } : { x });
+          track(x, y);
+        }
+      }
+    } else if (el.kind === 'trace') {
+      const at = ev(el.at);
+      track(at, ev(el.expr, { x: at }));
+    } else if (el.kind === 'seq') {
+      const x0 = ev(el.x ?? 0);
+      const y0 = ev(el.y ?? 0);
+      const cw = ev(el.cellWidth ?? 1);
+      const ch = ev(el.cellHeight ?? 0.8);
+      track(x0, y0 - ch / 2);
+      track(x0 + el.items.length * cw, y0 + ch / 2);
+    }
+  }
+  if (![xMin, xMax, yMin, yMax].every(Number.isFinite)) {
+    return { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
+  }
+  const dx = xMax - xMin;
+  const dy = yMax - yMin;
+  const padX = dx > 1e-6 ? dx * 0.14 : 1;
+  const padY = dy > 1e-6 ? dy * 0.14 : 1;
+  return {
+    xMin: xMin - padX,
+    xMax: xMax + padX,
+    yMin: yMin - padY,
+    yMax: yMax + padY
+  };
+}
+
 /** Parses and validates a versioned diagram JSON payload. Never throws. */
 export function parseDiagramSpec(raw: string): DiagramParseResult {
   try {
@@ -2053,6 +1992,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     if (inferredType !== 'plot' && inferredType !== 'graph') fail('图形类型无效');
     const diagramType: 'plot' | 'graph' = inferredType;
     const title = readStr(value.title, 'title', 120);
+    const hasExplicitView = isPlainObject(value.view);
     const view = parseView(value.view, diagramType);
     const params = parseParams(value.params);
     const animation = parseAnimation(value.animation, params);
@@ -2064,6 +2004,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     const elements: DiagramElement[] = [];
     const ids = new Set<string>();
     const nodeIds = new Set<string>();
+    const warnings: string[] = [];
     let firstElementError: string | undefined;
     value.elements.forEach((item, index) => {
       try {
@@ -2071,6 +2012,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
         if (element.id !== undefined) {
           if (ids.has(element.id)) {
             firstElementError ??= `图元标识 ${element.id} 重复`;
+            warnings.push(`跳过重复图元 ${element.id}`);
             return;
           }
           ids.add(element.id);
@@ -2080,6 +2022,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
       } catch (error) {
         if (!(error instanceof DiagramError)) throw error;
         firstElementError ??= error.message;
+        warnings.push(error.message);
       }
     });
     if (value.elements.length > 0 && elements.length === 0) fail(firstElementError ?? '图形数据无效');
@@ -2089,15 +2032,19 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
         element.kind !== 'edge' || (nodeIds.has(element.from) && nodeIds.has(element.to)));
       if (kept.length !== before) {
         if (!kept.some((element) => element.kind === 'node')) fail('边引用了不存在的节点');
+        warnings.push('已跳过引用不存在节点的边');
         elements.length = 0;
         elements.push(...kept);
       }
     }
+    const finalView = diagramType === 'plot' && !hasExplicitView && elements.length > 0
+      ? inferPlotView(elements, paramDefaults)
+      : view;
     const steps = parseSteps(value.steps, ids, params);
     const spec: DiagramSpec = {
       version: DIAGRAM_VERSION,
       type: diagramType,
-      view,
+      view: finalView,
       params,
       elements,
       steps
@@ -2112,7 +2059,7 @@ export function parseDiagramSpec(raw: string): DiagramParseResult {
     const predict = readStr(value.predict, 'predict', 160);
     if (predict !== undefined) spec.predict = predict;
     if (value.hideLabels !== undefined) spec.hideLabels = readBool(value.hideLabels, 'hideLabels');
-    return { ok: true, spec };
+    return warnings.length ? { ok: true, spec, warnings } : { ok: true, spec };
   } catch (error) {
     if (error instanceof DiagramError) return { ok: false, error: error.message };
     return { ok: false, error: '图形数据无效' };

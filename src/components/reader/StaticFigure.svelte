@@ -42,17 +42,17 @@
 
 <style>
   .lo-figure {
-    margin: 1em 0;
-    padding: 12px;
-    border: 1px solid var(--rule, #e4e7e2);
-    border-radius: 10px;
-    background: var(--card, #fff);
+    margin: 1.1em 0;
+    padding: 14px;
+    border: 1px solid var(--border-subtle, var(--rule, #e4e7e2));
+    border-radius: 12px;
+    background: var(--surface-subtle, var(--card, #fff));
   }
 
   .lo-figure-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 12px;
     align-items: start;
   }
 
@@ -66,6 +66,10 @@
 
   .lo-figure-panel {
     min-width: 0;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 4px;
+    border: 1px solid var(--border-subtle, rgba(127, 140, 160, 0.16));
   }
 
   .lo-figure-panel img {
@@ -76,16 +80,16 @@
   }
 
   .lo-figure-step {
-    margin-top: 5px;
+    margin-top: 6px;
     text-align: center;
     font-size: 11.5px;
     color: var(--ink-2, #4b5563);
   }
 
   .lo-figure figcaption {
-    margin-top: 8px;
+    margin-top: 9px;
     text-align: center;
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 1.6;
     color: var(--ink-2, #4b5563);
   }
@@ -95,8 +99,8 @@
     padding: 10px 12px;
     border: 1px dashed var(--danger, #b42318);
     border-radius: 8px;
-    background: #fff7f6;
-    color: #9f2a1f;
+    background: var(--danger-wash, #fff7f6);
+    color: var(--danger, #9f2a1f);
     font-size: 12px;
   }
 

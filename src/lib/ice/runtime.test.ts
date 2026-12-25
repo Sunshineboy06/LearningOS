@@ -818,3 +818,36 @@ it('parses DSML parameters with JSON values and strips the markup from surroundi
   const truncated = parseDsml('先做一步。<｜｜DSML｜｜invoke name="ui.click"><｜｜DSML｜｜parameter name="target" string="true">ct');
   expect(truncated).toEqual({ reply: '先做一步。', calls: [] });
 });
+
+it('runs consecutive read-only calls in parallel even when mixed with a trailing write call', async () => {
+  const runtime = new lib.IceRuntime();
+  const order: string[] = [];
+  let activeReads = 0;
+  let maxConcurrentReads = 0;
+  const results = await runtime.batch([
+    { id: 'r1', name: 'courses.list', args: {} },
+    { id: 'r2', name: 'exam.list_plans', args: {} },
+    { id: 'w1', name: 'courses.create', args: { name: '新课' } }
+  ], async (call) => {
+    order.push(`start:${call.name}`);
+    if (call.name !== 'courses.create') {
+      activeReads++;
+      maxConcurrentReads = Math.max(maxConcurrentReads, activeReads);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      activeReads--;
+    }
+    order.push(`end:${call.name}`);
+    return { ok: true, data: { name: call.name } };
+  });
+  expect(results).toHaveLength(3);
+  expect(maxConcurrentReads).toBe(2);
+  expect(order.indexOf('start:courses.create')).toBeGreaterThan(order.indexOf('end:courses.list'));
+  expect(order.indexOf('start:courses.create')).toBeGreaterThan(order.indexOf('end:exam.list_plans'));
+});
+
+it('does not falsely trigger write-claim retry on pure how-to questions', async () => {
+  model(message('你把第三步的符号改一下，这样就改好了，流程也全部完成了。'));
+  const out = await lib.runIceTurn({ content: '怎么修改这个公式的排版？', context });
+  expect(out.ok).toBe(true);
+  expect(requests).toHaveLength(1);
+});

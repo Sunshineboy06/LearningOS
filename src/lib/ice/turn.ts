@@ -310,7 +310,8 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       signal: input.signal,
       feature: bound ? 'chat' : 'other',
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
-      maxTokens: 4096,
+      // Scale repair token budget with the input length so long answers are never truncated at 4096.
+      maxTokens: Math.min(ICE_MAX_TOKENS, Math.max(4096, estimateTokensFromText(text) * 2 + 1024)),
       temperature: 0.1
     });
     interface RoundStream {
@@ -423,9 +424,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       + '\n后台任务：用户要求稍后/到点/定时/在后台执行任务时调用 background.schedule（runAt 用 YYYY-MM-DDTHH:mm 或 delayMinutes）；适合查询、整理、写笔记等不需要界面点击或文件授权确认的任务，完成后写入通知中心，可用 background.list 查看结果、background.cancel 取消。'
       + '\n上下文默认值：当前页面上下文里的 spaceId、lessonId、articleId、examPlanId 会自动补作相应工具的默认目标，用户未指定其他目标时直接调用。'
       + '\n工具使用：需要应用数据、检索资料或界面操作时直接调用工具；问候、闲聊、概念解释等直接回答即可，不要调用工具。'
-      + '\n过程反馈：开始处理需要工具的问题时，先用一句简短的话说明准备做什么，然后立刻调用工具；需要说明进展时，把简短说明写在同一轮回复正文中并同时发起工具调用，不要只调用工具、整个过程一句话不说，最后才回复。中途在有新发现、方向变化、受阻或完成一个阶段时选择性补充一句进展即可，不必逐条汇报简单步骤。'
-      + '\n检索与去重：search.global 等搜索每次只查真正不同的关键词，不要反复搜同一件事。已获得结果或连续搜索没有带来新信息时，停止搜索，直接基于已有信息回答；缺少材料时明确说明需要用户补充什么。程序会跳过重复读取并停止无新信息的检索循环。'
-      + '\n文件修改：修改工作区文本优先核对当前片段；刚写过的 HTML 若需大段重排或结构变化，直接用 files.write mode:"overwrite" 重写完整文件。写入已存在文件时明确使用 mode:"append" 或 mode:"overwrite"，不要重复 create；files.patch 找不到原文时先 files.read 或改用 overwrite，不要连续重试同一段。';
+      + '\n过程反馈：开始处理需要工具的问题时，先用一句简短的话说明准备做什么，然后立刻调用工具；需要说明进展时，把简短说明写在同一轮回复正文中并同时发起工具调用，不要只调用工具、整个过程一句话不说，最后才回复。中途在有新发现、方向变化、受阻或完成一个阶段时选择性补充一句进展即可，不必逐条汇报简单步骤。';
     const selectionGuide = selectionDirect
       ? '\n【选区直接回答】选中原文、页码和少量上下文已完整提供，直接围绕它回答，不要先检索文字、搜索资料或重复读取当前页面；本轮已关闭重复检索工具，只有明确需要保存、修改、打开、搜索其他资料或界面操作时才调用对应工具。'
       : '';
@@ -464,8 +463,12 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     let progressPrefix = '';
     const writeClaim = /(?:已经?|帮你|为你|成功|都)(?:重新|覆盖)?(?:修改|更新|保存|创建|删除|移除|生成|写入|导入|修复|重排|重写|替换|清空|开启|关闭|移动|归类|同步|另存|添加|改掉|写好|写进|覆盖|改好|修好)|(?:改好|修好|写好|生成好|重排好|改完|修完|完成修改|完成修复|完成重排)了?|(?:保存|修改|更新|创建|删除|生成|导入|修复|重排|写入|替换)成功/;
     const writeIntent = /(?:修|改|删|添加|创建|生成|保存|更新|重排|排版|乱码|导入|移动|归类|关闭|开启|设置|整理|替换|覆盖|写入|写进|另存|同步|优化|处理)/;
+    const questionOnlyIntent = /^(?:请问|想问|问一下|怎么|如何|为什么|为啥|能否|能不能|可不可以|怎样|介绍一下|解释一下)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
-    const claimsUnperformedWrite = (text: string) => writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
+    const claimsUnperformedWrite = (text: string) => {
+      if (questionOnlyIntent.test(input.content.trim()) && !/帮我|替我|给我/.test(input.content)) return false;
+      return writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
+    };
     let roundStream = newRoundStream();
     const streamOptions: StreamCompleteOptions & { maxTokens: number } = {
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
