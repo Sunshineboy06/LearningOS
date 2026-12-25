@@ -47,4 +47,4 @@ jobs:
             gh release create "v${VERSION}" --verify-tag --title "Learning OS V${VERSION}" --notes-file "$notes" --latest
           fi
           gh release upload "v${VERSION}" /tmp/release-assets/* --clobber
-          gh release view "v${VERSION}" --json tagName,isLatest,assets
+          gh release view "v${VERSION}"
