@@ -144,6 +144,26 @@ it('enables tools found by ice.search_capabilities in the same turn and keeps re
   }
 });
 
+it('accepts search aliases and an omitted query instead of failing validation', async () => {
+  const aliased = await lib.executeIceTool({ name: 'ice.search_capabilities', args: { keywords: ['闪卡'], limit: 3 } });
+  expect(aliased.ok).toBe(true);
+  if (!aliased.ok) throw new Error(aliased.message);
+  expect((aliased.data as { name: string }[]).map(c => c.name)).toContain('review.create_flashcard');
+
+  model(
+    message('', [native('ice__search_capabilities', {})]),
+    message('已找到相关能力。')
+  );
+  const out = await lib.runIceTurn({ content: '把这道题保存到错题本', context });
+  expect(out.ok).toBe(true);
+  const step = out.steps.find(s => s.name === 'ice.search_capabilities');
+  const result = step?.result;
+  expect(result?.ok).toBe(true);
+  if (!result || !result.ok) throw new Error(result?.ok === false ? result.message : 'search did not run');
+  const names = (result.data as { name: string }[]).map(c => c.name);
+  expect(names.some(name => name.startsWith('wrongs.'))).toBe(true);
+});
+
 it('lists only compact names and titles without loading all tools', async () => {
   const listed = await lib.executeIceTool({ name: 'ice.list_capabilities', args: {} });
   expect(listed.ok).toBe(true);

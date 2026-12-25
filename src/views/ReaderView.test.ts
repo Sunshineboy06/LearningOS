@@ -457,6 +457,45 @@ describe('ReaderView new-user reading flow', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   });
 
+  it('collapses the chat pane into the right-edge ball when dragged right past the threshold', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    await mountSample();
+    document.querySelector<HTMLButtonElement>('button[data-tour="reader-chat"]')!.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pane-right')).not.toBeNull());
+
+    const handle = document.querySelector<HTMLElement>('.resize-handle[aria-label^="调整问答栏宽度"]')!;
+    const pointer = (type: string, clientX: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        clientX: { value: clientX },
+        button: { value: 0 },
+        pointerId: { value: 1 }
+      });
+      handle.dispatchEvent(event);
+    };
+    pointer('pointerdown', 1000);
+    pointer('pointermove', 1320);
+    flushSync();
+    expect(document.querySelector<HTMLElement>('.pane-right')?.style.width).toBe('60px');
+    expect(document.querySelector('.drag-glass.chat-glass')).not.toBeNull();
+
+    pointer('pointerup', 1320);
+    flushSync();
+    expect(document.querySelector('.pane-right')).toBeNull();
+    expect(document.querySelector('.resize-handle[aria-label^="调整问答栏宽度"]')).toBeNull();
+    expect(localStorage.getItem('lo.readerPanels.rightWidth')).toBe('380');
+    const ball = document.querySelector<HTMLButtonElement>('.chat-edge');
+    expect(ball).not.toBeNull();
+    expect(ball!.getAttribute('aria-label')).toBe('展开边读边问');
+
+    ball!.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pane-right')).not.toBeNull());
+    expect(document.querySelector('.chat-edge')).toBeNull();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+  });
+
   it('opens the learning browser as a drawer on narrow screens without changing the desktop preference', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 });
     await mountSample();

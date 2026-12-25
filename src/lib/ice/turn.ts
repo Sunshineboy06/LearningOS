@@ -6,7 +6,7 @@ import { parseControlMessage, LEGACY_OUTLINE_PREFIX } from '../agent/protocol';
 import { estimateTokensFromText } from '../ai-providers';
 import { modelContextWindow } from '../model-context';
 import { adapt, scopeOptions, success } from './gateway';
-import { capability, fail, pageCapabilityNames } from './manifest';
+import { capability, fail, normalizeSearchArgs, pageCapabilityNames } from './manifest';
 import { isDocumentRequest } from '../companion';
 import { chooseDocumentFormat, documentSkillPromptSummary, matchDocumentSkill } from './document-skills';
 import { IceRuntime, compressedWriteEcho } from './runtime';
@@ -579,6 +579,9 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       // The legacy protocol never chooses the plan. Bind it before normal gateway validation.
       const legacy = new Map<IceToolCall, IceToolCall>();
       const normalized = calls.map(call => {
+        if (call.name === 'ice.search_capabilities') {
+          call = { ...call, args: normalizeSearchArgs(call.args, input.content) };
+        }
         if (call.name !== 'outline') return applyContextDefaults(call);
         const examPlanId = bound?.outline?.examPlan?.id ?? opts.context.examPlanId;
         const mapped = applyContextDefaults({ ...call, name: 'exam.generate_outline', args: { examPlanId } });

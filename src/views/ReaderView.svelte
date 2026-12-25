@@ -1052,6 +1052,7 @@
   const RIGHT_WIDTH_DEFAULT = 380;
   const RIGHT_WIDTH_MIN = 280;
   const RIGHT_WIDTH_MAX = 620;
+  const RIGHT_WIDTH_COLLAPSE = 120;
   const BILINGUAL_WIDTH_DEFAULT = 0.5;
   const BILINGUAL_RATIO_MIN = 0.25;
   const BILINGUAL_RATIO_MAX = 0.85;
@@ -1378,14 +1379,17 @@
   let glassSide = $derived(pendingWidth == null || pendingWidth === dragStartWidth ? null : pendingWidth < dragStartWidth ? 'chat' : 'body');
 
   function resizeRight(delta: number) {
+    const dragging = dragBackup?.target === 'right';
     const left = leftOpen && !focusMode ? leftWidth + 9 : 0;
     const browserPart = browserOpen && !isNarrow ? browserWidth + 9 : 0;
-    const maxWidth = dragBackup?.target === 'right'
+    const maxWidth = dragging
       ? Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
       : Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - left - browserPart - 320);
-    const start = pendingWidth ?? (dragBackup?.target === 'right' ? dragStartWidth : Math.min(rightWidth, maxWidth));
-    const next = Math.min(maxWidth, Math.max(RIGHT_WIDTH_MIN, Math.round(start - delta)));
-    if (dragBackup?.target === 'right') {
+    const start = pendingWidth ?? (dragging ? dragStartWidth : Math.min(rightWidth, maxWidth));
+    // During a drag the pane may shrink past its resting minimum so the pointer can pull it
+    // all the way into the edge ball; keyboard resizing still stops at the usable minimum.
+    const next = Math.min(maxWidth, Math.max(dragging ? 0 : RIGHT_WIDTH_MIN, Math.round(start - delta)));
+    if (dragging) {
       // The layout follows the pointer live; the frosted glass only marks the side being squeezed.
       // Saving waits for the drop, and Esc restores the width from before the drag.
       pendingWidth = next;
@@ -1420,7 +1424,8 @@
     const value = target === 'left' ? leftWidth : target === 'right' ? rightWidth : target === 'browser' ? browserWidth : bilingualRatio;
     if (target === 'right') {
       const pane = workbenchEl?.querySelector('.pane-right');
-      dragStartWidth = pane ? Math.round(pane.getBoundingClientRect().width) : rightWidth;
+      const measured = pane ? Math.round(pane.getBoundingClientRect().width) : 0;
+      dragStartWidth = measured > 0 ? measured : rightWidth;
     }
     dragBackup = { target, value };
   }
@@ -1465,7 +1470,7 @@
       }
     } else if (backup.target === 'right' && rightOpen) {
       const wbWidth = workbenchWidth();
-      if (wbWidth > 0 && rightWidth / wbWidth >= BILINGUAL_COLLAPSE_AT) {
+      if (rightWidth <= RIGHT_WIDTH_COLLAPSE || (wbWidth > 0 && rightWidth / wbWidth >= BILINGUAL_COLLAPSE_AT)) {
         setRightOpen(false);
         rightWidth = RIGHT_WIDTH_DEFAULT;
         persistPanel('rightWidth', rightWidth);
@@ -5138,6 +5143,12 @@
     </div>
     {/if}
   </header>
+  {/if}
+
+  {#if !focusMode && article && !isNarrow && !rightOpen && !(browserOpen && browserSide === 'right')}
+    <button class="chat-edge" data-ice-reader-chat-toggle aria-label="展开边读边问" onclick={toggleChat}>
+      <span class="edge-slide"><span class="edge-glass" use:liquid={EDGE_GLASS}>问</span></span>
+    </button>
   {/if}
 
   {#if !focusMode && ttsError}

@@ -1,6 +1,6 @@
 import { streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from '../ai';
 import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
-import { autoEnableCapabilityNames, capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, listIceCapabilities, validate } from './manifest';
+import { autoEnableCapabilityNames, capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, listIceCapabilities, normalizeSearchArgs, validate } from './manifest';
 
 type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
 type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; finishReason?: string; };
@@ -126,6 +126,10 @@ export class IceRuntime {
   }
 
   async dispatch(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
+    if (call.name === 'ice.search_capabilities') {
+      const args = normalizeSearchArgs(call.args);
+      call = { ...call, args };
+    }
     const start = Date.now();
     const step: IceToolStep = { id: call.id || crypto.randomUUID(), name: call.name, title: capability(call.name)?.title ?? '未知能力', status: 'running', ...(call.args ? { args: call.args } : {}) };
     this.options.onEvent?.({ type: 'step', step: { ...step } });

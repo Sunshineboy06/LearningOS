@@ -401,6 +401,46 @@ export function searchIceCapabilities(query: string, mode: IceMode = 'ice'): Ice
   });
   return scored.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.cap);
 }
+const SEARCH_QUERY_KEYS = ['query', 'queries', 'keywords', 'keyword', 'q', 'queryText', 'text', 'search', 'terms', '关键词', '搜索词', 'query_text'];
+const SEARCH_QUERY_LIMIT = 240;
+
+/** Host-side tolerance for search calls: models often use aliases, arrays or empty args. */
+export function normalizeSearchArgs(args: unknown, fallbackQuery = ''): Record<string, unknown> {
+  const parts: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === 'string') {
+      const text = value.trim();
+      if (text) parts.push(text);
+    } else if (typeof value === 'number') {
+      parts.push(String(value));
+    } else if (Array.isArray(value)) {
+      value.forEach(collect);
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(collect);
+    }
+  };
+  if (args && typeof args === 'object' && !Array.isArray(args)) {
+    const record = args as Record<string, unknown>;
+    for (const key of SEARCH_QUERY_KEYS) {
+      if (Object.hasOwn(record, key)) {
+        collect(record[key]);
+        if (parts.length) break;
+      }
+    }
+    if (!parts.length) {
+      for (const value of Object.values(record)) {
+        if (typeof value === 'string' || Array.isArray(value)) collect(value);
+        if (parts.length) break;
+      }
+    }
+  } else if (typeof args === 'string' || Array.isArray(args)) {
+    collect(args);
+  }
+  if (!parts.length && fallbackQuery.trim()) parts.push(fallbackQuery.trim());
+  const query = Array.from(new Set(parts)).join(' ').replace(/\s+/g, ' ').trim().slice(0, SEARCH_QUERY_LIMIT);
+  return query ? { query } : {};
+}
+
 export function fail(code: string, message: string, suggestions: string[] = []): IceToolError {
   return { ok: false, code, message, suggestions, recoverable: code !== 'denied' };
 }
