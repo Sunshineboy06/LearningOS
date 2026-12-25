@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the leading v (e.g. 319.1.1)"
+        description: "Version without the leading v (e.g. 319.1.2)"
         required: true
   push:
     branches: [main]
@@ -18,7 +18,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ inputs.version || '319.1.1' }}
+      VERSION: ${{ inputs.version || '319.1.2' }}
     steps:
       - uses: actions/checkout@v4
         with:

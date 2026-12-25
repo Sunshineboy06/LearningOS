@@ -1,6 +1,6 @@
 # 历史版本归档（Legacy Archive）
 
-本目录集中存放已淘汰版本的**可回溯源码、设计文档与 Git 历史**，仅作架构演进与历史对照参考；当前运行与开发均以仓库根目录的 `learningosNext`（Svelte 5 + Vite + Node 本地服务 + Tauri v2 桌面壳）为准，当前正式版为 V319.1.1，功能与运行说明见[根目录 README](../README.md)。
+本目录集中存放已淘汰版本的**可回溯源码、设计文档与 Git 历史**，仅作架构演进与历史对照参考；当前运行与开发均以仓库根目录的 `learningosNext`（Svelte 5 + Vite + Node 本地服务 + Tauri v2 桌面壳）为准，当前正式版为 V319.1.2，功能与运行说明见[根目录 README](../README.md)。
 
 ## 1. 旧版 LearningOS（Python + React 学习系统）
 

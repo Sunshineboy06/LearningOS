@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf3f9">
+  <title>AI4S 使用助手下载 — 合肥工业大学AI4S使用助手（Windows / macOS）</title>
+  <meta name="description" content="合肥工业大学AI4S使用助手官方下载：Windows 与 macOS（Apple Silicon / Intel）双端支持，登录学校 WebVPN 后在本机提供标准 OpenAI 兼容接口，免客户端 VPN、免抓包，把学校 AI4S 接入 Learning OS 等 AI 工具。">
+  <meta name="keywords" content="合肥工业大学,AI4S,AI4S使用助手,合工大AI4S,WebVPN,OpenAI兼容接口,Learning OS">
+  <meta name="robots" content="index,follow">
+  <meta name="applicable-device" content="pc,mobile">
+  <link rel="canonical" href="https://learningos2026.xyz/ai4s/">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Learning OS">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="AI4S 使用助手下载 — 合肥工业大学AI4S使用助手">
+  <meta property="og:description" content="Windows 与 macOS 双端支持：登录学校 WebVPN，在本机提供标准 OpenAI 兼容接口，把学校 AI4S 接入 Learning OS、Cherry Studio、Chatbox、Cursor 与 Claude Code。">
+  <meta property="og:url" content="https://learningos2026.xyz/ai4s/">
+  <meta property="og:image" content="https://learningos2026.xyz/images/ai4s-helper-logo.png">
+  <meta property="og:image:width" content="256">
+  <meta property="og:image:height" content="256">
+  <meta property="og:image:alt" content="AI4S 使用助手图标">
+  <link rel="image_src" href="https://learningos2026.xyz/images/ai4s-helper-logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="AI4S 使用助手下载 — 合肥工业大学AI4S使用助手">
+  <meta name="twitter:description" content="Windows 与 macOS 双端支持：登录学校 WebVPN，在本机提供标准 OpenAI 兼容接口，把学校 AI4S 接入 Learning OS 等 AI 工具。">
+  <meta name="twitter:image" content="https://learningos2026.xyz/images/ai4s-helper-logo.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "合肥工业大学AI4S使用助手",
+    "alternateName": "AI4S 使用助手",
+    "operatingSystem": "Windows, macOS",
+    "applicationCategory": "UtilitiesApplication",
+    "url": "https://learningos2026.xyz/ai4s/",
+    "downloadUrl": "https://learningos2026.xyz/ai4s/#download",
+    "description": "登录合肥工业大学 WebVPN 后，在本机提供标准 OpenAI 兼容接口，让 Learning OS、Cherry Studio、Chatbox、Cursor 与 Claude Code 等工具在校外也能使用学校 AI4S 大模型。",
+    "inLanguage": "zh-CN",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "CNY"
+    },
+    "publisher": {
+      "@id": "https://learningos2026.xyz/#organization"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/src/site.css">
+  <script type="module" src="/src/site.js"></script>
+  <style>
+    .nav-actions .ai4s-back-home { gap: 6px; }
+    .ai4s-back-home svg { flex: none; }
+    .nav-panel .ai4s-panel-home {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* ---------- 首屏 ---------- */
+    .ai4s-hero { padding: 62px 0 44px; }
+    .ai4s-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: clamp(28px, 4.4vw, 56px);
+      align-items: center;
+    }
+    .ai4s-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      padding: 5px 12px 5px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--mat-edge);
+      background: var(--mat-fill);
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 700;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .ai4s-eyebrow img { width: 22px; height: 22px; border-radius: 6px; display: block; }
+    .ai4s-hero h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(32px, 4.3vw, 50px);
+      line-height: 1.15;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+    .ai4s-hero p.lede {
+      margin: 16px 0 0;
+      max-width: 36em;
+      font-size: 15px;
+      line-height: 1.78;
+      color: var(--ink-2);
+      text-wrap: pretty;
+    }
+    .ai4s-hero-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .ai4s-hero-actions .ai4s-home-btn {
+      border: 1.5px solid color-mix(in srgb, var(--brand) 58%, transparent);
+      color: var(--brand-ink);
+      background: var(--mat-fill);
+      font-weight: 750;
+    }
+    .ai4s-hero-actions .ai4s-home-btn:hover {
+      border-color: var(--brand);
+      background: var(--primary-wash);
+    }
+    .ai4s-hero-meta {
+      margin: 16px 0 0;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-2);
+    }
+
+    /* 右侧工作流程示意卡 */
+    .ai4s-hero-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      padding: 16px;
+      border-radius: 22px;
+      background: var(--mat-fill);
+      border: 1px solid var(--mat-edge);
+      box-shadow: var(--mat-lift);
+      backdrop-filter: blur(22px) saturate(1.15);
+      -webkit-backdrop-filter: blur(22px) saturate(1.15);
+    }
+    .ai4s-window-bar { display: flex; align-items: center; gap: 10px; }
+    .ai4s-window-dots { display: inline-flex; gap: 5px; flex: none; }
+    .ai4s-window-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
+    .ai4s-window-title {
+      min-width: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ai4s-window-tag {
+      margin-left: auto;
+      flex: none;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      color: var(--ink-2);
+      font-size: 10.5px;
+      font-weight: 650;
+    }
+    .ai4s-mini-hero {
+      padding: 16px;
+      border-radius: 16px;
+      background:
+        radial-gradient(120% 150% at 100% 0%, color-mix(in srgb, var(--brand) 16%, transparent) 0%, transparent 60%),
+        var(--paper-2);
+      border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--rule));
+    }
+    .ai4s-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--mat-fill);
+      border: 1px solid var(--rule);
+      color: var(--brand-ink);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .ai4s-state i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #1a9b6c;
+      box-shadow: 0 0 0 3px rgba(26, 155, 108, 0.16);
+    }
+    .ai4s-mini-title {
+      margin: 12px 0 0;
+      font-family: var(--font-display);
+      font-size: 22px;
+      line-height: 1.28;
+      font-weight: 400;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+    .ai4s-mini-sub {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--ink-2);
+    }
+    .ai4s-mini-steps { display: flex; flex-direction: column; gap: 8px; }
+    .ai4s-mini-steps li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--paper-2);
+      border: 1px solid var(--rule);
+    }
+    .ai4s-mini-steps b {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--primary-wash);
+      color: var(--primary);
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+    .ai4s-mini-steps li > div { flex: 1; min-width: 0; }
+    .ai4s-mini-steps strong { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+    .ai4s-mini-steps span { display: block; margin-top: 1px; font-size: 11px; color: var(--ink-2); overflow-wrap: anywhere; }
+    .ai4s-mini-steps code { font-size: 11px; color: var(--brand-ink); }
+    .ai4s-mini-steps em {
+      flex: none;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-style: normal;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .ai4s-mini-steps .is-ok { background: var(--primary-wash); color: var(--brand-ink); }
+    .ai4s-mini-steps .is-live { background: #e7f6ee; color: #127848; }
+    .ai4s-baseurl {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      border: 1px solid var(--rule);
+    }
+    .ai4s-baseurl span { font-size: 11px; font-weight: 700; color: var(--ink-2); }
+    .ai4s-baseurl code {
+      flex: 1 1 150px;
+      min-width: 0;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--brand-ink);
+      overflow-wrap: anywhere;
+    }
+    .copy-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      padding: 0 11px;
+      flex: none;
+      border-radius: 99px;
+      border: 1px solid var(--rule);
+      background: var(--paper, #fff);
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .copy-pill:hover { border-color: var(--brand); color: var(--brand-ink); }
+    .copy-pill[data-copied] { border-color: #127848; color: #127848; }
+
+    /* ---------- 内页区块 ---------- */
+    .ai4s-body { padding-top: 8px; padding-bottom: 96px; }
+    .ai4s-section { margin-bottom: 68px; }
+    .ai4s-section:last-child { margin-bottom: 0; }
+    .ai4s-section-head { margin-bottom: 24px; }
+    .ai4s-section-head .eyebrow { margin-bottom: 10px; }
+    .ai4s-section-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(28px, 3vw, 38px);
+      line-height: 1.2;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+    .ai4s-section-sub {
+      margin: 12px 0 0;
+      max-width: 48em;
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--ink-2);
+    }
+
+    /* 功能亮点 */
+    .ai4s-feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .ai4s-feature {
+      padding: 20px;
+      border-radius: 18px;
+      background: var(--mat-fill);
+      border: 1px solid var(--mat-edge);
+      box-shadow: var(--mat-lift);
+      backdrop-filter: blur(18px) saturate(1.12);
+      -webkit-backdrop-filter: blur(18px) saturate(1.12);
+    }
+    .ai4s-feature-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 13px;
+      border-radius: 10px;
+      background: var(--primary-wash);
+      color: var(--primary);
+    }
+    .ai4s-feature h3 {
+      margin: 0 0 7px;
+      font-size: 16px;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .ai4s-feature p { margin: 0; font-size: 13.5px; line-height: 1.72; color: var(--ink-2); }
+    .ai4s-feature code,
+    .ai4s-step code,
+    .ai4s-callout code,
+    .ai4s-faq-item code {
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.06));
+      color: var(--brand-ink);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    /* 下载卡片 */
+    .ai4s-download-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: stretch;
+    }
+    .ai4s-dl-card { display: flex; flex-direction: column; gap: 15px; min-width: 0; }
+    .ai4s-dl-head { display: flex; align-items: center; gap: 14px; }
+    .ai4s-dl-head img {
+      width: 46px;
+      height: 46px;
+      flex: none;
+      padding: 3px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid var(--rule);
+    }
+    .ai4s-dl-head h3 {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .ai4s-dl-head span { display: block; margin-top: 1px; font-size: 12.5px; color: var(--ink-2); }
+    .ai4s-dl-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .ai4s-sha-label {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink-2);
+    }
+    .ai4s-dl-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ai4s-dl-actions [aria-disabled='true'] { pointer-events: none; }
+    .ai4s-dl-note { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+    .ai4s-dl-note + .ai4s-dl-note { margin-top: -6px; }
+    .ai4s-inline-code {
+      display: block;
+      margin-top: 6px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      border: 1px solid var(--rule);
+      color: var(--brand-ink);
+      font-size: 11.5px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .ai4s-mac-rows { display: flex; flex-direction: column; gap: 10px; }
+    .ai4s-mac-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.045));
+      border: 1px solid var(--rule);
+    }
+    .ai4s-mac-row[hidden] { display: none !important; }
+    .ai4s-mac-copy { flex: 1; min-width: 0; }
+    .ai4s-mac-copy strong { display: block; font-size: 13.5px; font-weight: 750; color: var(--ink); }
+    .ai4s-mac-copy strong span { margin-left: 4px; font-size: 11px; font-weight: 600; color: var(--ink-2); }
+    .ai4s-mac-meta { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-2); }
+    .ai4s-mac-copy .sha-line { margin-top: 5px; font-size: 10.5px; }
+    .ai4s-mac-row .pill { flex: none; }
+    .ai4s-dl-status { margin-top: 14px; }
+    .ai4s-dl-status [hidden] { display: none !important; }
+    .ai4s-release-notes { margin: 8px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); text-wrap: pretty; }
+    .ai4s-release-notes[hidden] { display: none !important; }
+    .ai4s-android-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding: 16px 20px; }
+    .ai4s-android-icon {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      flex: none;
+      border-radius: 12px;
+      background: var(--primary-wash);
+      color: var(--primary);
+    }
+    .ai4s-android-copy { flex: 1 1 260px; min-width: 0; }
+    .ai4s-android-copy strong { display: block; font-size: 15px; font-weight: 750; color: var(--ink); }
+    .ai4s-android-copy span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+    .backup-link.ai4s-cnb-link { display: none; margin-top: 8px; }
+    .backup-link.ai4s-cnb-link.is-visible { display: inline-flex; }
+
+    /* 使用步骤 */
+    .ai4s-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .ai4s-step { display: flex; flex-direction: column; min-width: 0; }
+    .ai4s-step-num {
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--brand-ink);
+    }
+    .ai4s-step h3 { margin: 0 0 8px; font-size: 17px; font-weight: 750; letter-spacing: -0.01em; color: var(--ink); }
+    .ai4s-step p { margin: 0; font-size: 13.5px; line-height: 1.72; color: var(--ink-2); }
+    .ai4s-copy-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .ai4s-copy-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      border: 1px solid var(--rule);
+    }
+    .ai4s-copy-row span { flex: none; font-size: 11px; font-weight: 700; color: var(--ink-2); }
+    .ai4s-copy-row code {
+      flex: 1 1 140px;
+      min-width: 0;
+      padding: 0;
+      background: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--brand-ink);
+      overflow-wrap: anywhere;
+    }
+    .ai4s-steps-note {
+      margin: 16px 0 0;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--ink-2);
+    }
+    .ai4s-steps-note b { color: var(--ink); }
+
+    /* Learning OS 引导 */
+    .panel.ai4s-callout {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin: 56px 0 64px;
+      background:
+        radial-gradient(90% 140% at 100% 0%, color-mix(in srgb, var(--brand) 13%, transparent) 0%, transparent 62%),
+        var(--mat-fill);
+    }
+    .ai4s-callout-copy { min-width: 0; flex: 1 1 360px; }
+    .ai4s-callout .eyebrow { margin-bottom: 10px; }
+    .panel.ai4s-callout h2 {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-size: clamp(24px, 2.6vw, 32px);
+      line-height: 1.24;
+      font-weight: 400;
+      color: var(--ink);
+    }
+    .ai4s-callout .muted { margin: 0; max-width: 40em; }
+    .ai4s-callout-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    /* 常见问题 */
+    .ai4s-faq { display: flex; flex-direction: column; gap: 10px; }
+    .ai4s-faq-item {
+      padding: 0 16px;
+      border-radius: 14px;
+      background: var(--mat-fill);
+      border: 1px solid var(--mat-edge);
+    }
+    .ai4s-faq-item summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+      cursor: pointer;
+      list-style: none;
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .ai4s-faq-item summary::-webkit-details-marker { display: none; }
+    .ai4s-faq-item summary::after {
+      content: '+';
+      flex: none;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--brand-ink);
+    }
+    .ai4s-faq-item[open] summary::after { content: '−'; }
+    .ai4s-faq-item p { margin: 0; padding: 0 0 15px; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
+
+    @media (max-width: 980px) {
+      .ai4s-hero-grid,
+      .ai4s-download-grid,
+      .ai4s-steps { grid-template-columns: minmax(0, 1fr); }
+      .ai4s-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ai4s-hero { padding-top: 44px; }
+    }
+    @media (max-width: 640px) {
+      .ai4s-feature-grid { grid-template-columns: minmax(0, 1fr); }
+      .ai4s-hero-actions .pill { width: 100%; }
+      .ai4s-dl-actions .pill { width: 100%; }
+      .ai4s-mac-row { flex-direction: column; align-items: stretch; }
+      .ai4s-mac-row .pill { width: 100%; }
+      .ai4s-callout { padding: 22px 18px; }
+      .ai4s-callout-actions { width: 100%; }
+      .ai4s-callout-actions .pill { width: 100%; }
+      .ai4s-dl-meta { gap: 8px; }
+      .ai4s-dl-meta .meta-box { padding: 10px 11px; }
+      .ai4s-dl-meta .meta-box strong { font-size: 13px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ai4s-hero-card, .ai4s-feature, .ai4s-dl-card, .ai4s-step { transition: none; }
+    }
+  </style>
+</head>
+<body data-page="ai4s">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header is-solid" data-site-header>
+    <div class="nav-inner">
+      <a class="brand" href="/" aria-label="Learning OS 首页">
+        <img src="/favicon.svg" alt="" aria-hidden="true">Learning OS
+      </a>
+      <nav class="site-nav" aria-label="页面导航">
+        <a href="#features">功能</a>
+        <a href="#download">下载</a>
+        <a href="#steps">使用步骤</a>
+        <a href="#faq">常见问题</a>
+        <a href="/hfut/">接入指南</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-primary ai4s-back-home" href="/" aria-label="返回 Learning OS 主站">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+          <span class="cta-long">返回 Learning OS 主站</span><span class="cta-short">返回主站</span>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航" aria-expanded="false" data-nav-toggle>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-panel" aria-label="移动导航">
+      <a href="#features">功能</a>
+      <a href="#download">下载</a>
+      <a href="#steps">使用步骤</a>
+      <a href="#faq">常见问题</a>
+      <a href="/hfut/">接入指南</a>
+      <a class="ai4s-panel-home" href="/">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        返回 Learning OS 主站
+      </a>
+    </nav>
+  </header>
+
+  <main id="main" class="inner-page">
+    <section class="page-hero ai4s-hero">
+      <div class="wrap">
+        <div class="ai4s-hero-grid">
+          <div class="ai4s-hero-copy">
+            <span class="ai4s-eyebrow">
+              <img src="/images/ai4s-helper-logo.png" alt="" width="22" height="22">
+              合肥工业大学 · AI4S 使用助手
+            </span>
+            <h1>在校外，也能<span class="nw">顺畅</span><br>用上<span class="nw">学校 AI4S</span></h1>
+            <p class="lede">
+              「合肥工业大学AI4S使用助手」为 Windows 与 macOS 打造：登录学校 WebVPN 后，在本机提供标准 OpenAI 兼容接口，免客户端 VPN、免抓包，把学校 AI4S 平台（每日 1 亿免费 Token）接入 Learning OS 或其他 AI 工具。
+            </p>
+            <div class="ai4s-hero-actions">
+              <a class="pill pill-primary pill-large" href="#download">下载 AI4S 使用助手
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </a>
+              <a class="pill pill-outline pill-large ai4s-home-btn" href="/">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+                返回 Learning OS 主站
+              </a>
+            </div>
+            <p class="ai4s-hero-meta">Windows 10 / 11 · macOS 11 及以上（Apple Silicon / Intel）· 纯本机运行，不上传账号与对话</p>
+          </div>
+
+          <aside class="ai4s-hero-card" aria-label="AI4S 使用助手工作流程示意">
+            <div class="ai4s-window-bar">
+              <span class="ai4s-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ai4s-window-title">合肥工业大学AI4S使用助手</span>
+              <span class="ai4s-window-tag">流程示意</span>
+            </div>
+            <div class="ai4s-mini-hero">
+              <div class="ai4s-state"><i aria-hidden="true"></i>准备就绪 · 本机 127.0.0.1:8787</div>
+              <p class="ai4s-mini-title">三步连上学校 AI4S，<br>校外也能用上大模型</p>
+              <p class="ai4s-mini-sub">按 1 → 2 → 3 顺序操作，约 30 秒就能把学校 AI4S 接进 Learning OS 或其他 AI 工具。</p>
+            </div>
+            <ol class="ai4s-mini-steps">
+              <li>
+                <b>1</b>
+                <div><strong>登录合工大 WebVPN</strong><span>统一身份认证，后台自动保活</span></div>
+                <em class="is-ok">已完成</em>
+              </li>
+              <li>
+                <b>2</b>
+                <div><strong>填入 AI4S 密钥</strong><span>验证一次并加密保存在本机</span></div>
+                <em class="is-ok">已完成</em>
+              </li>
+              <li>
+                <b>3</b>
+                <div><strong>在客户端中使用</strong><span><code>http://127.0.0.1:8787/v1</code></span></div>
+                <em class="is-live">运行中</em>
+              </li>
+            </ol>
+            <div class="ai4s-baseurl">
+              <span>本机 Base URL</span>
+              <code id="hero-base-url">http://127.0.0.1:8787/v1</code>
+              <button type="button" class="copy-pill" data-copy-target="hero-base-url">复制</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-body ai4s-body">
+      <div class="wrap">
+        <!-- 功能亮点 -->
+        <section id="features" class="ai4s-section" aria-labelledby="features-title">
+          <div class="ai4s-section-head" data-reveal>
+            <span class="eyebrow"><i></i>为什么用它</span>
+            <h2 id="features-title" class="ai4s-section-title">把学校 AI4S，安静地接到手边的工具里</h2>
+            <p class="ai4s-section-sub">为校外网络准备的本机助手：一次登录、一次保存密钥，之后像本地服务一样随时可用。</p>
+          </div>
+          <div class="ai4s-feature-grid">
+            <article class="ai4s-feature" data-reveal style="--d:0ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <h3>免客户端 VPN，免抓包</h3>
+              <p>内置学校 WebVPN 登录并自动提取 HttpOnly Cookie，不用申请客户端 VPN，也不用对着开发者工具手动抓包。</p>
+            </article>
+            <article class="ai4s-feature" data-reveal style="--d:60ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/><path d="M12 6v6l4 2"/></svg>
+              </span>
+              <h3>登录一次，后台常驻</h3>
+              <p>关闭窗口后安静隐藏在右下角托盘 / 顶部菜单栏，8 分钟自动保活；WebVPN 过期时在托盘里重新登录即可。</p>
+            </article>
+            <article class="ai4s-feature" data-reveal style="--d:120ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              </span>
+              <h3>密钥本机加密保存</h3>
+              <p>学号密码与 <code>sk-</code> 密钥分别用 Windows DPAPI / macOS 钥匙串加密保存在本机，下次打开自动预填，也可一键清除。</p>
+            </article>
+            <article class="ai4s-feature" data-reveal style="--d:0ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8"/><path d="M8 15h6"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg>
+              </span>
+              <h3>标准 OpenAI 兼容接口</h3>
+              <p>在本机提供 <code>http://127.0.0.1:8787/v1</code>，兼容 Learning OS、Cherry Studio、Chatbox、Cursor、Claude Code、Codex 与 OpenAI SDK。</p>
+            </article>
+            <article class="ai4s-feature" data-reveal style="--d:60ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z"/><path d="m4 12 8 4.5 8-4.5"/><path d="m4 16.5 8 4.5 8-4.5"/></svg>
+              </span>
+              <h3>与 Learning OS 自动同步</h3>
+              <p>在支持自动同步的 Learning OS 中，运行助手后会自动识别本机接口地址、已验证密钥与可用模型，也可在 设置 › AI 手动填写。</p>
+            </article>
+            <article class="ai4s-feature" data-reveal style="--d:120ms">
+              <span class="ai4s-feature-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <h3>端口自愈，只在本机</h3>
+              <p>8787 被占用时自动顺延到 8788–8792，并写入发现文件；只监听 <code>127.0.0.1</code>，不收集、不上传学号密码、Cookie 或对话内容。</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- 下载 -->
+        <section id="download" class="ai4s-section" aria-labelledby="download-title">
+          <div class="ai4s-section-head" data-reveal>
+            <span class="eyebrow"><i></i>下载</span>
+            <h2 id="download-title" class="ai4s-section-title">选择你的系统</h2>
+            <p class="ai4s-section-sub">Windows 与 macOS 双端功能对等，安装包托管在 CNB，国内直连下载；版本号与下载链接读取自本页更新清单。</p>
+          </div>
+
+          <div class="ai4s-download-grid">
+            <article class="panel ai4s-dl-card" data-reveal>
+              <div class="ai4s-dl-head">
+                <img src="/images/ai4s-helper-logo.png" alt="" aria-hidden="true" width="46" height="46">
+                <div>
+                  <h3>AI4S 使用助手 for Windows</h3>
+                  <span>Windows 10 / 11 · 64 位</span>
+                </div>
+              </div>
+              <div class="ai4s-dl-meta">
+                <div class="meta-box"><small>版本</small><strong data-ai4s-version>1.2.4</strong></div>
+                <div class="meta-box"><small>发布日期</small><strong data-ai4s-date>2026年12月25日</strong></div>
+                <div class="meta-box"><small>适用系统</small><strong>Windows 10 / 11 · 64 位</strong></div>
+              </div>
+              <div class="ai4s-dl-actions">
+                <a class="pill pill-primary pill-large" data-ai4s-download="windows_x64" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-Windows-x64.exe" target="_blank" rel="noopener">下载 Windows 版 (.exe)</a>
+              </div>
+              <p class="ai4s-dl-note">单文件便携版，下载后直接双击运行，无需安装。首次运行如出现 SmartScreen 提示，可点「更多信息 → 仍要运行」。</p>
+              <p class="ai4s-dl-note">需要 WebView2 Runtime：Windows 11 已自带，Windows 10 如缺少会提示安装。</p>
+            </article>
+
+            <article class="panel ai4s-dl-card" data-reveal style="--d:80ms">
+              <div class="ai4s-dl-head">
+                <img src="/images/ai4s-helper-logo.png" alt="" aria-hidden="true" width="46" height="46">
+                <div>
+                  <h3>AI4S 使用助手 for macOS</h3>
+                  <span>macOS 11 及以上 · Apple Silicon / Intel</span>
+                </div>
+              </div>
+              <div class="ai4s-dl-meta">
+                <div class="meta-box"><small>版本</small><strong data-ai4s-version>1.2.4</strong></div>
+                <div class="meta-box"><small>发布日期</small><strong data-ai4s-date>2026年12月25日</strong></div>
+                <div class="meta-box"><small>系统芯片</small><strong>Apple Silicon / Intel</strong></div>
+              </div>
+
+              <div class="ai4s-mac-rows">
+                <div class="ai4s-mac-row" data-ai4s-mac-row="macos_arm64">
+                  <div class="ai4s-mac-copy">
+                    <strong>Apple Silicon <span>M1 / M2 / M3 / M4</span></strong>
+                    <span class="ai4s-mac-meta">macOS 11 及以上</span>
+                  </div>
+                  <a class="pill pill-primary" data-ai4s-download="macos_arm64" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-AppleSilicon.dmg" target="_blank" rel="noopener">下载 .dmg</a>
+                </div>
+                <div class="ai4s-mac-row" data-ai4s-mac-row="macos_x64">
+                  <div class="ai4s-mac-copy">
+                    <strong>Intel 芯片 <span>Intel Mac</span></strong>
+                    <span class="ai4s-mac-meta">macOS 11 及以上</span>
+                  </div>
+                  <a class="pill pill-primary" data-ai4s-download="macos_x64" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-Intel.dmg" target="_blank" rel="noopener">下载 .dmg</a>
+                </div>
+              </div>
+
+              <p class="ai4s-dl-note">下载 <code>.dmg</code> 后打开并拖入「应用程序」。未做 Apple 公证，首次打开如提示「无法验证开发者」或「已损坏」，请在终端执行一次：</p>
+              <code class="ai4s-inline-code">xattr -cr "/Applications/合肥工业大学AI4S使用助手.app"</code>
+              <p class="ai4s-dl-note">也可在「系统设置 → 隐私与安全性」里点击「仍要打开」。</p>
+            </article>
+          </div>
+
+          <div class="panel ai4s-android-bar" data-reveal>
+            <span class="ai4s-android-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+            </span>
+            <div class="ai4s-android-copy">
+              <strong>AI4S 使用助手 for Android</strong>
+              <span>真机内测中，测试通过后在本页开放 APK 下载。</span>
+            </div>
+            <a class="pill pill-soft is-disabled" data-ai4s-download="android_apk" aria-disabled="true">内测中 · 即将上线</a>
+          </div>
+
+          <p class="download-status ai4s-dl-status" data-ai4s-status role="status">正在读取最新版本信息…</p>
+          <p class="ai4s-release-notes" data-ai4s-notes hidden></p>
+          <a class="backup-link ai4s-cnb-link" data-ai4s-cnb-link href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases" target="_blank" rel="noopener">在 CNB 查看全部版本 →</a>
+        </section>
+
+        <!-- 使用步骤 -->
+        <section id="steps" class="ai4s-section" aria-labelledby="steps-title">
+          <div class="ai4s-section-head" data-reveal>
+            <span class="eyebrow"><i></i>使用步骤</span>
+            <h2 id="steps-title" class="ai4s-section-title">三步连上学校 AI4S</h2>
+            <p class="ai4s-section-sub">按 1 → 2 → 3 顺序完成，之后保持助手在托盘 / 菜单栏运行即可。</p>
+          </div>
+          <div class="ai4s-steps">
+            <article class="panel ai4s-step" data-reveal>
+              <span class="ai4s-step-num">STEP 01</span>
+              <h3>登录学校 WebVPN</h3>
+              <p>打开助手，点击「登录 WebVPN」，在弹出的学校统一身份认证窗口登录。可勾选本机加密记住学号和密码，下次打开自动预填。</p>
+            </article>
+            <article class="panel ai4s-step" data-reveal style="--d:70ms">
+              <span class="ai4s-step-num">STEP 02</span>
+              <h3>验证并保存 AI4S 密钥</h3>
+              <p>点「打开平台取密钥」进入 AI4S 平台「模型服务 → API 密钥」新建并复制 <code>sk-...</code>，回到助手粘贴后点「验证并保存」。</p>
+            </article>
+            <article class="panel ai4s-step" data-reveal style="--d:140ms">
+              <span class="ai4s-step-num">STEP 03</span>
+              <h3>在客户端中开始使用</h3>
+              <p>在 Learning OS、Cherry Studio、Chatbox、Cursor 等工具中填入本机地址与自己的 <code>sk-</code> 密钥；Claude Code 使用不带 <code>/v1</code> 的地址。</p>
+              <div class="ai4s-copy-rows">
+                <div class="ai4s-copy-row">
+                  <span>Base URL</span>
+                  <code id="step-base-url">http://127.0.0.1:8787/v1</code>
+                  <button type="button" class="copy-pill" data-copy-target="step-base-url">复制</button>
+                </div>
+                <div class="ai4s-copy-row">
+                  <span>Claude Code</span>
+                  <code id="step-claude-url">http://127.0.0.1:8787</code>
+                  <button type="button" class="copy-pill" data-copy-target="step-claude-url">复制</button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <p class="ai4s-steps-note" data-reveal>
+            Learning OS 支持自动同步：运行助手后进入 <b>设置 › AI</b> 即可看到「已自动同步校外助手」，无需手工填写地址与密钥。若 8787 被占用，助手会自动顺延端口，其他客户端请以助手首页显示的 Base URL 为准。
+          </p>
+        </section>
+
+        <!-- Learning OS 引导 -->
+        <section class="panel ai4s-callout" aria-labelledby="callout-title" data-reveal>
+          <div class="ai4s-callout-copy">
+            <span class="eyebrow"><i></i>Learning OS × AI4S</span>
+            <h2 id="callout-title">把这份算力，接进你的学习工作台</h2>
+            <p class="muted">校园网内可直接连接学校 AI4S；在校外配合本助手，Learning OS 会自动同步接口地址、已验证密钥与模型列表。查看完整接入步骤与校园网直连方式。</p>
+          </div>
+          <div class="ai4s-callout-actions">
+            <a class="pill pill-primary pill-large" href="/">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+              返回 Learning OS 主站
+            </a>
+            <a class="pill pill-outline pill-large" href="/hfut/">查看校友接入指南</a>
+          </div>
+        </section>
+
+        <!-- 常见问题 -->
+        <section id="faq" class="ai4s-section" aria-labelledby="faq-title">
+          <div class="ai4s-section-head" data-reveal>
+            <span class="eyebrow"><i></i>常见问题</span>
+            <h2 id="faq-title" class="ai4s-section-title">下载与使用前，你可能想知道</h2>
+          </div>
+          <div class="ai4s-faq">
+            <details class="ai4s-faq-item" open>
+              <summary>账号、密码和密钥安全吗？</summary>
+              <p>安全。助手只在本机 <code>127.0.0.1</code> 上提供服务，学号密码与 <code>sk-</code> 密钥分别用 Windows DPAPI / macOS 钥匙串加密保存在本机，不收集、不上传任何学号密码、Cookie 或对话内容；随时可以在助手里一键清除已存密钥或登录态。</p>
+            </details>
+            <details class="ai4s-faq-item">
+              <summary>哪里获取自己的 AI4S API 密钥？</summary>
+              <p>在助手里完成 WebVPN 登录后，点击「打开平台取密钥」进入学校 AI4S 平台，在「模型服务 → API 密钥」新建或复制你自己的 <code>sk-...</code> 密钥，回到助手粘贴并点「验证并保存」。</p>
+            </details>
+            <details class="ai4s-faq-item">
+              <summary>用了一阵子后提示 WebVPN 会话过期怎么办？</summary>
+              <p>打开右下角托盘 / 顶部菜单栏里的助手，点击「登录 WebVPN」重新完成统一身份认证即可。助手每 8 分钟自动保活，重新登录后 Learning OS 及其他客户端里的配置无需修改。</p>
+            </details>
+            <details class="ai4s-faq-item">
+              <summary>为什么拿到的 Base URL 端口不是 8787？</summary>
+              <p>助手默认优先使用 <code>127.0.0.1:8787</code>，被占用时会自动顺延尝试 8787–8792，并把实际端口写入运行时发现文件。Learning OS 会自动发现实际端口；其他客户端请以助手首页显示的 Base URL 为准。</p>
+            </details>
+            <details class="ai4s-faq-item">
+              <summary>macOS 首次打开提示「无法验证开发者」或「已损坏」？</summary>
+              <p>由于开源个人分发未购买 Apple 商业开发者公证证书，将助手拖入「应用程序」后，在终端执行一次 <code>xattr -cr "/Applications/合肥工业大学AI4S使用助手.app"</code> 即可正常打开；也可以在「系统设置 → 隐私与安全性」里点击「仍要打开」。</p>
+            </details>
+            <details class="ai4s-faq-item">
+              <summary>Windows 首次运行提示未知发布者或 SmartScreen？</summary>
+              <p>安装包未做商业代码签名，首次运行可能被 SmartScreen 提示拦截。点击「更多信息 → 仍要运行」即可继续使用。</p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-dots" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="footer-top">
+        <h2>回到 Learning OS，继续安静地学习。</h2>
+        <a class="pill pill-primary pill-large" href="/">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+          返回 Learning OS 主站
+        </a>
+      </div>
+      <div class="footer-rule"></div>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="/"><img src="/favicon.svg" alt="" aria-hidden="true">Learning OS</a>
+          <p class="footer-tagline">本地优先的个人学习工作台。<br>英语阅读与大学课程，安静地放在一起。</p>
+        </div>
+        <div class="footer-col">
+          <h3>产品</h3>
+          <a href="/#features">功能</a>
+          <a href="/download/">下载 Learning OS</a>
+          <a href="/changelog/">更新日志</a>
+        </div>
+        <div class="footer-col">
+          <h3>AI4S 助手</h3>
+          <a href="#download">下载 AI4S 使用助手</a>
+          <a href="/hfut/">Learning OS 接入指南</a>
+          <a href="#faq">常见问题</a>
+        </div>
+        <div class="footer-col">
+          <h3>资源</h3>
+          <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+          <a href="/privacy/">隐私说明</a>
+          <a href="mailto:tianhu060830@gmail.com">联系邮箱</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> Learning OS · 本地优先，开源</span>
+        <span>学进去，用出来。</span>
+      </div>
+      <div class="footer-legal">
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">赣ICP备2026025570号-1</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a class="psb-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=34019102001581" target="_blank" rel="noopener"><img src="/images/psb-beian.png" alt="" aria-hidden="true" width="18" height="20">皖公网安备34019102001581号</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /* ---------- 复制本机地址 ---------- */
+    document.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-copy-target]');
+      if (!btn) return;
+      const target = document.getElementById(btn.getAttribute('data-copy-target'));
+      if (!target) return;
+      const text = target.textContent.trim();
+      if (!text) return;
+      const old = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;opacity:0';
+        document.body.append(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      btn.setAttribute('data-copied', '');
+      btn.textContent = '已复制';
+      setTimeout(() => {
+        btn.removeAttribute('data-copied');
+        btn.textContent = old;
+      }, 1600);
+    });
+
+    /* ---------- 下载清单 latest.json ---------- */
+    (() => {
+      const statusEl = document.querySelector('[data-ai4s-status]');
+      if (!statusEl) return;
+      const versionEls = [...document.querySelectorAll('[data-ai4s-version]')];
+      const dateEls = [...document.querySelectorAll('[data-ai4s-date]')];
+      const notesEl = document.querySelector('[data-ai4s-notes]');
+      const cnbLink = document.querySelector('[data-ai4s-cnb-link]');
+      const labels = {
+        windows_x64: '下载 Windows 版 (.exe)',
+        macos_arm64: '下载 .dmg',
+        macos_x64: '下载 .dmg',
+        android_apk: '下载 Android 版 (.apk)'
+      };
+      const keys = ['windows_x64', 'macos_arm64', 'macos_x64', 'android_apk'];
+
+      const formatDate = (raw) => {
+        if (!raw) return '—';
+        const d = new Date(raw);
+        return Number.isNaN(d.getTime())
+          ? '—'
+          : d.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+      };
+      const setStatus = (text, isError = false) => {
+        statusEl.textContent = text;
+        statusEl.classList.toggle('is-error', isError);
+      };
+      const setButton = (key, url) => {
+        document.querySelectorAll(`[data-ai4s-download="${key}"]`).forEach((btn) => {
+          if (url) {
+            btn.setAttribute('href', url);
+            btn.removeAttribute('aria-disabled');
+            btn.classList.remove('is-disabled');
+            btn.textContent = labels[key] || '下载';
+          } else {
+            btn.removeAttribute('href');
+            btn.setAttribute('aria-disabled', 'true');
+            btn.classList.add('is-disabled');
+            btn.textContent = key === 'android_apk' ? '内测中 · 即将上线' : '即将开放下载';
+          }
+        });
+      };
+
+      fetch('./latest.json', { cache: 'no-store' })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          const version = String(data.version || '').trim();
+          versionEls.forEach((el) => { el.textContent = version || '—'; });
+          dateEls.forEach((el) => { el.textContent = formatDate(data.pub_date); });
+          const downloads = data.downloads && typeof data.downloads === 'object' ? data.downloads : {};
+          let available = 0;
+          keys.forEach((key) => {
+            const url = typeof downloads[key] === 'string' ? downloads[key].trim() : '';
+            setButton(key, url);
+            if (url) available++;
+          });
+          const notes = String(data.notes || '').trim();
+          if (notesEl) {
+            notesEl.textContent = notes ? `更新内容：${notes}` : '';
+            notesEl.hidden = !notes;
+          }
+          if (cnbLink) cnbLink.classList.toggle('is-visible', Boolean(version || available));
+          if (available > 0) {
+            setStatus('已读取最新版本信息。');
+          } else {
+            setStatus('Windows 与 macOS 安装包即将上传，稍后开放下载；可以先看看下方的使用步骤。');
+          }
+        })
+        .catch(() => {
+          setStatus('暂时读取不到版本信息，下载链接仍可直接使用；请稍后再试。', true);
+        });
+    })();
+  </script>
+</body>
+</html>

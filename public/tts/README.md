@@ -1,6 +1,6 @@
 # 本地朗读（Piper）资源
 
-`src/lib/piper.ts` 通过本目录的 `piper-worker.js` 离线朗读英文，运行时不联网。以下说明对应当前正式版 V319.1.1 / Beta 319.1.1 的语音方案（2026-12-25）。
+`src/lib/piper.ts` 通过本目录的 `piper-worker.js` 离线朗读英文，运行时不联网。以下说明对应当前正式版 V319.1.2 / Beta 319.1.2 的语音方案（2026-12-25）。
 
 版本库只保存小文件，包括静态 MP3 试听样片、`piper-worker.js`（我们自己的 worker）、各语音的 `*.onnx.json`（模型配置）与
 `MODEL_CARD*.txt`（模型来源与许可）。下面这些第三方大文件共约 156 MB，被 `.gitignore` 排除，

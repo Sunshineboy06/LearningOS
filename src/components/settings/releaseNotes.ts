@@ -1,6 +1,6 @@
 // In-app release notes and contact details. Keep this file in sync with package.json and
 // src-tauri/tauri.conf.json when a new version is released.
-export const APP_VERSION = '319.1.1';
+export const APP_VERSION = '319.1.2';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
 export const OFFICIAL_SITE = 'https://learningos2026.xyz';
@@ -25,6 +25,46 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '319.1.2',
+    date: '2026-12-25',
+    title: '交互图解、全页拖放导入与阅读分栏升级',
+    summary: '本次更新新增离线交互图解（参数滑块、切换与高清存图），支持把文件拖到任意页面保存到书架、课程或自定义文件夹，阅读分栏与学习浏览器更紧凑顺手；同时接入合肥工业大学 AI4S 使用助手自动同步，每日英文推送按考试方向分流，并完善 Ice 与阅读选区提问体验。',
+    sections: [
+      {
+        title: '交互图解与图示',
+        items: [
+          '新增离线交互知识图解：支持参数滑块、分段切换、实时指标卡与 Canvas / SVG 绘图，内置科学绘图引擎（等比例坐标、刻度网格、曲线、向量与角度标注、动画小球），自动跟随明暗主题。',
+          '图卡片可放大全屏查看、展开与复制源码，并导出高清 PNG；导出讲义或 PDF 时自动转为静态矢量图。',
+          '图解在严格隔离的本地沙盒中运行，禁止外链、网络请求与嵌套页面；模型输出会自动校验并在缺失或损坏时修复。旧 2D 图示与 3D 场景继续兼容，原理图可隐藏坐标轴。'
+        ]
+      },
+      {
+        title: '拖入文件与阅读分栏',
+        items: [
+          '任意页面把本地文件拖入窗口，松手后选择保存到书架（未分类 / 英语资料）、课程资料或自建文件夹，支持新建文件夹、批量保存与失败原因提示；支持 PDF、Word、PPT（含老版 .ppt）、Excel、CSV、TXT、MD、HTML。',
+          '阅读页双栏 / 三栏布局更紧凑：阅读、学习浏览器与边读边问共用 40px 顶栏，分隔条收窄，正文紧贴分栏边缘，分栏时阅读工具条移至左下角。',
+          '学习浏览器默认显示在右侧，按界面缩放比例同步画面位置与尺寸；边读边问栏向右拖窄松手可收起成「问」球，点击重新展开。'
+        ]
+      },
+      {
+        title: 'AI 服务与每日英文推送',
+        items: [
+          '桌面版自动发现本机运行中的「合肥工业大学AI4S使用助手」，同步其本机服务地址、端口与密钥为 AI 服务商（已有其他可用默认服务商时不抢占）；设置 › AI 可查看连接状态、端口与模型数量，并「立即重新同步」；WebVPN 未登录或过期时提示前往助手重新登录，未安装助手时完全不打扰。',
+          '每日英文推送新增四六级、考研英语、托福、雅思四个考试方向：每方向预置 3 个来源、每日轮换 2 个不同站点各 1 篇，默认每天 2 篇；切换方向只替换预置英文来源，保留人民日报电子报与自定义来源，自动跳过视频 / 播客页与过短正文。',
+          '阅读选区工具栏新增「提问」与「取消」，选区提问直接带原文引用，保留原文标记；修复英文标题弯引号误判为乱码，以及隐藏文章后刷新不补位的问题。'
+        ]
+      },
+      {
+        title: 'Ice 与文档',
+        items: [
+          '2D 图示底层统一到离线交互图解，Ice 生成的 HTML / Markdown 文档与讲义在导出前自动整理版式（多余标题合并、短封面紧凑排版、目录与锚点检查、残留 Markdown 标记转换），HTML / PDF 导出更整齐。',
+          'Ice 能力检索兼容 keywords / q 等常见参数别名，空参数自动回退到本轮用户输入；边读边问栏搜索与收起更稳定。'
+        ]
+      }
+    ],
+    items: []
+  },
   {
     version: '319.1.1',
     date: '2026-12-25',

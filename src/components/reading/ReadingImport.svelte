@@ -59,7 +59,6 @@
   let importing = $state(false);
   let importStatus = $state('');
   let importError = $state('');
-  let dragDepth = $state(0);
   let fileInputEl = $state<HTMLInputElement | null>(null);
   let lastPickSignal = 0;
   let showImportHint = $state(false);
@@ -318,53 +317,7 @@
       bookmarkletHint = '无法自动写入剪贴板，请直接把「导入 Learning OS」按钮拖到书签栏。';
     }
   }
-
-  function hasFiles(e: DragEvent): boolean {
-    return Array.from(e.dataTransfer?.types ?? []).includes('Files');
-  }
-
-  function onWindowDragEnter(e: DragEvent) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    dragDepth += 1;
-  }
-
-  function onWindowDragOver(e: DragEvent) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-  }
-
-  function onWindowDragLeave(e: DragEvent) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    dragDepth = Math.max(0, dragDepth - 1);
-  }
-
-  function onWindowDrop(e: DragEvent) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    dragDepth = 0;
-    const file = e.dataTransfer?.files?.[0];
-    if (file) void processFile(file);
-  }
 </script>
-
-<svelte:window
-  ondragenter={onWindowDragEnter}
-  ondragover={onWindowDragOver}
-  ondragleave={onWindowDragLeave}
-  ondrop={onWindowDrop}
-/>
-
-{#if dragDepth > 0}
-  <div class="drop-overlay" aria-live="polite">
-    <div class="drop-box">
-      <Icon name="upload" size={28} />
-      <p class="drop-title">松开即可导入到阅读空间</p>
-      <p class="drop-hint">支持 PDF、Word、PPT、Excel、CSV、TXT、MD、HTML 文件</p>
-    </div>
-  </div>
-{/if}
 
 <section class="import-panel" aria-labelledby="reading-import-heading" data-reading-section="import">
   <header class="import-head">
@@ -976,42 +929,6 @@
 
   .import-note a {
     color: var(--green-700);
-  }
-
-  .drop-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: var(--backdrop);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    pointer-events: none;
-  }
-
-  .drop-box {
-    background: var(--card);
-    border: 2px dashed var(--green-700);
-    border-radius: 16px;
-    padding: 32px 40px;
-    text-align: center;
-    color: var(--green-700);
-    box-shadow: var(--shadow-card);
-    max-width: 100%;
-  }
-
-  .drop-title {
-    margin: 10px 0 4px;
-    font-size: 17px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  .drop-hint {
-    margin: 0;
-    font-size: 13px;
-    color: var(--ink-2);
   }
 
   @media (max-width: 719px) {

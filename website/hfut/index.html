@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf3f9">
+  <title>合工大校友专属 · Learning OS × AI4S 使用与适配指南</title>
+  <meta name="description" content="合肥工业大学校友专属页面：介绍如何配合合肥工业大学AI4S使用助手，在校园网内外将学校 AI4S 科研平台大模型无缝接入 Learning OS。">
+  <!-- 仅通过合肥工业大学AI4S使用助手内链接直达，不开放给搜索引擎收录 -->
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/src/site.css">
+  <script type="module" src="/src/site.js"></script>
+  <style>
+    .alumni-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--primary-wash);
+      color: var(--primary);
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .hero-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .scene-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .scene-card {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      border: 1px solid var(--rule);
+    }
+    .scene-card h3 {
+      font-size: 15.5px;
+      font-weight: 750;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+    .scene-card p {
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--ink-2);
+    }
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .kv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.05));
+      border: 1px solid var(--rule);
+    }
+    .kv-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .kv-meta small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-2);
+      margin-bottom: 2px;
+    }
+    .kv-meta code {
+      display: block;
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--brand-ink);
+      overflow-wrap: anywhere;
+    }
+    .copy-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 99px;
+      border: 1px solid var(--rule);
+      background: var(--paper, #fff);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      flex: none;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .copy-pill:hover {
+      border-color: var(--brand);
+      color: var(--brand-ink);
+    }
+    .copy-pill[data-copied] {
+      border-color: #127848;
+      color: #127848;
+    }
+    .mode-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      background: var(--primary-wash);
+      color: var(--primary);
+    }
+    .hfut-downloads {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .hfut-downloads .pill.is-disabled { opacity: 0.55; pointer-events: none; }
+    .hfut-inline-link { color: var(--brand-ink); font-weight: 700; }
+    .hfut-inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .faq-item {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--mat-well, rgba(19, 57, 106, 0.04));
+      border: 1px solid var(--rule);
+    }
+    .faq-item strong {
+      display: block;
+      font-size: 14.5px;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+    .faq-item p {
+      font-size: 13.5px;
+      line-height: 1.72;
+      color: var(--ink-2);
+    }
+    .section-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    @media (max-width: 900px) {
+      .grid-2,
+      .scene-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+</head>
+<body data-page="hfut">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header is-solid" data-site-header>
+    <div class="nav-inner">
+      <a class="brand" href="/" aria-label="Learning OS 首页">
+        <img src="/favicon.svg" alt="" aria-hidden="true">Learning OS
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/download/">下载</a>
+        <a href="/privacy/">隐私</a>
+        <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-soft" href="/changelog/">更新日志</a>
+        <a class="pill pill-primary" href="/download/"><span class="cta-long">下载 Windows 版</span><span class="cta-short">下载</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航" aria-expanded="false" data-nav-toggle>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-panel" aria-label="移动导航">
+      <a href="/#features">功能</a>
+      <a href="/download/">下载</a>
+      <a href="/privacy/">隐私</a>
+      <a href="/changelog/">更新日志</a>
+      <a href="https://github.com/Sunshineboy06/LearningOS" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" class="inner-page">
+    <section class="page-hero">
+      <div class="wrap">
+        <span class="alumni-badge">合工大校友专属直达页 · 由「合肥工业大学AI4S使用助手」引导进入</span>
+        <h1>用学校 AI4S 免费算力，<br>点亮你的 Learning OS</h1>
+        <p class="lede">
+          Learning OS 是一款由校友开发、面向大学生的<strong>本地优先 AI 学习系统</strong>。把课件、板书、英文外刊、四六级写译、期末备考与 Ice 个人学习管家安静地收在一处；接入合工大 AI4S 科研一体化平台（每日 1 亿免费 Token）后，校内直连、校外配合助手都能丝滑使用。
+        </p>
+        <div class="hero-actions-row">
+          <a class="pill pill-primary pill-large" href="/download/">下载 Learning OS（Windows 版）
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </a>
+          <a class="pill pill-outline" href="/">了解 Learning OS 全部功能</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-body">
+      <div class="wrap section-stack">
+        <!-- 0. 下载 AI4S 使用助手 -->
+        <article class="panel" id="ai4s-download">
+          <span class="mode-pill">最新版本 v1.2.4 · 2026-12-25</span>
+          <h2>下载「合肥工业大学AI4S使用助手」</h2>
+          <p class="muted">Windows 与 macOS 桌面端统一版本，安装包托管在 CNB，国内直连下载；Android 版正在真机内测，测试通过后开放下载。</p>
+          <div class="hfut-downloads">
+            <a class="pill pill-primary" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-Windows-x64.exe" target="_blank" rel="noopener">Windows x64（.exe）</a>
+            <a class="pill pill-primary" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-AppleSilicon.dmg" target="_blank" rel="noopener">macOS Apple Silicon（.dmg）</a>
+            <a class="pill pill-outline" href="https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-Intel.dmg" target="_blank" rel="noopener">macOS Intel（.dmg）</a>
+            <span class="pill pill-soft is-disabled" aria-disabled="true">Android 内测中 · 即将上线</span>
+          </div>
+          <p class="muted" style="margin-top:12px">本次更新：修复学校 WrdVPN SSE 尾部截断处理中丢失工具调用（tool_calls / Anthropic tool_use）与停止原因（stop_reason）的问题，让流式工具调用与多轮对话更稳定。</p>
+          <a class="backup-link" href="/ai4s/">查看官网下载页与最新版本 →</a>
+        </article>
+
+        <!-- 1. 为什么推荐给合工大同学 -->
+        <article class="panel">
+          <h2>为什么推荐搭配 Learning OS 使用 AI4S？</h2>
+          <p class="muted">合工大 AI4S 科研平台为在校师生提供了充足的每日免费 Token（如 DeepSeek-V4.1-Flash、GLM-5.3、Qwen3.8-Flash 等）。相比单纯在聊天框里一问一答，Learning OS 能把这份免费算力真正落进日常上课、英语和期末复习里：</p>
+          <div class="scene-grid">
+            <div class="scene-card">
+              <h3>一讲一页课堂 &amp; 3D 数学图解</h3>
+              <p>把每门课的 PPT、PDF、板书照片与录音转写收在同一讲里。高数、线代、大物卡住时划选公式直接问，复杂空间曲面还能直接画成可拖拽旋转的 3D 图示。</p>
+            </div>
+            <div class="scene-card">
+              <h3>外刊精读、盲听与四六级批改</h3>
+              <p>内置人民日报与英文外刊推送，点词查释义连原句收进词本；同一篇文章继续盲听、逐句精听与跟读复述，四六级作文和翻译直接交给 AI 逐句批改。</p>
+            </div>
+            <div class="scene-card">
+              <h3>考前突击与错题闭环</h3>
+              <p>新建一场期中/期末考，勾上这学期要考的几讲，平时零散留下的提问、板书和错题会自动汇总成诊断练习、考前一晚清单与早晨速记。</p>
+            </div>
+            <div class="scene-card">
+              <h3>Ice 个人管家 &amp; 本地优先</h3>
+              <p>所有资料和笔记默认留在本机「文档 / LearningOS-Data」，不依赖云端账号。Ice 桌面管家可以结合你正在看的资料整理笔记、创建闪卡与安排学习任务。</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- 2. 校外与校内双场景适配 -->
+        <div class="grid-2">
+          <!-- 场景 A：校外使用 -->
+          <article class="panel">
+            <span class="mode-pill">场景 A · 校外网络 / 宿舍手机热点（推荐）</span>
+            <h2>配合「合肥工业大学AI4S使用助手」</h2>
+            <p class="muted">在校外无法直接访问学校内网 IP 时，通过本机助手走你的个人 WebVPN 会话安全转发，无需申请客户端 VPN：</p>
+            <ol class="steps">
+              <li><b>打开助手并登录 WebVPN</b>：先在上方<a class="hfut-inline-link" href="#ai4s-download">下载并运行 AI4S 使用助手</a>，完成第 1 步合工大统一身份认证，并保持程序在右下角托盘运行。</li>
+              <li><b>验证并同步 API 密钥</b>：在助手第 2 步粘贴你在学校 AI4S 平台申请的 <code>sk-...</code> 密钥并点击「验证并同步」（支持自动同步的 Learning OS 版本可直接一键识别，无需重复填写）。</li>
+              <li><b>在 Learning OS 中手动接入（或核对）</b>：打开 Learning OS → <b>设置 › AI › 自己填 API Key</b>，填入下方参数并点击「保存服务商」：</li>
+            </ol>
+            <div class="kv-list">
+              <div class="kv-item">
+                <div class="kv-meta">
+                  <small>接口地址（校外走本地助手）</small>
+                  <code id="offcampus-url">http://127.0.0.1:8787/v1</code>
+                </div>
+                <button type="button" class="copy-pill" data-copy-target="offcampus-url">复制</button>
+              </div>
+              <div class="kv-item">
+                <div class="kv-meta">
+                  <small>推荐模型名称</small>
+                  <code id="offcampus-model">DeepSeek-V4.1-Flash</code>
+                </div>
+                <button type="button" class="copy-pill" data-copy-target="offcampus-model">复制</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- 场景 B：校园网直连 -->
+          <article class="panel">
+            <span class="mode-pill">场景 B · 教室 / 图书馆 / 校园网内直连</span>
+            <h2>校园网环境免助手直连</h2>
+            <p class="muted">当你连着学校校园网（Wi-Fi 或有线网）时，Learning OS 已经内置了合工大 AI4S 官方预设，可以不经过本地代理直接访问：</p>
+            <ol class="steps">
+              <li><b>进入 AI 配置页</b>：打开 Learning OS → <b>设置 › AI › 自己填 API Key</b>。</li>
+              <li><b>一键选择内置预设</b>：在「常用平台」里直接点击 <b>合肥工业大学 AI4S 平台</b>，系统会自动填好校内接口地址。</li>
+              <li><b>填入密钥并保存</b>：粘贴你的 <code>sk-...</code> 密钥，确认模型名称后点击「保存服务商」。</li>
+              <li><b>双环境无缝切换技巧</b>：建议同时把「校内直连」和「校外助手」两个服务商都保存下来，在教室和校外按需切换默认服务商即可。</li>
+            </ol>
+            <div class="kv-list">
+              <div class="kv-item">
+                <div class="kv-meta">
+                  <small>校内直连接口地址</small>
+                  <code id="campus-url">http://172.31.243.207/v1</code>
+                </div>
+                <button type="button" class="copy-pill" data-copy-target="campus-url">复制</button>
+              </div>
+              <div class="kv-item">
+                <div class="kv-meta">
+                  <small>备选模型 ID（按平台开放权限填写）</small>
+                  <code id="campus-models">GLM-5.3 / GLM-5.3-Flash / Qwen3.8-Flash</code>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 3. 自动同步机制说明 -->
+        <article class="panel">
+          <h2>关于 AI4S 助手与 Learning OS 的自动同步</h2>
+          <p class="muted">
+            为减少校友在两款软件之间来回复制地址和密钥的麻烦，<b>合肥工业大学AI4S使用助手</b> 在本机提供了受来源白名单保护的只读同步端点（仅监听 <code>127.0.0.1:8787</code>，仅允许本机桌面端访问，公网网页无法读取）：
+          </p>
+          <ul class="check-list" style="margin-top: 12px;">
+            <li>在助手里完成「登录 WebVPN」并「验证并同步」你的 <code>sk-</code> 密钥后，本机同步状态会自动点亮。</li>
+            <li>已适配自动同步的 Learning OS 版本在启动或进入「设置 › AI」时，会自动检测到本机运行的 AI4S 助手，一键同步接口地址、已验证密钥与可用模型列表。</li>
+            <li>所有凭据仅保存在你自己的电脑本机，随时可在助手里一键「清除已存密钥」或「清除当前登录态」。</li>
+          </ul>
+        </article>
+
+        <!-- 4. 常见问题 -->
+        <article class="panel">
+          <h2>合工大校友常见问题</h2>
+          <div class="faq-list">
+            <div class="faq-item">
+              <strong>1. 哪里获取自己的学校 AI4S API 密钥？</strong>
+              <p>在「合肥工业大学AI4S使用助手」登录后，直接点击按钮「打开 AI4S 平台复制密钥」即可在内置窗口打开学校 AI4S 控制台，在「模型服务 → API 密钥」新建或复制你自己的 <code>sk-...</code> 密钥。</p>
+            </div>
+            <div class="faq-item">
+              <strong>2. 用了一阵子后 Learning OS 提示 WebVPN 会话过期怎么办？</strong>
+              <p>学校 WebVPN 会话每隔一段时间会自动失效。只需点开右下角托盘里的「合肥工业大学AI4S使用助手」，点击「一键重新登录」完成认证即可恢复，Learning OS 里的配置无需任何修改。</p>
+            </div>
+            <div class="faq-item">
+              <strong>3. 为什么页面上部分模型显示“暂不可用”或调用失败？</strong>
+              <p>先在助手中点击「测试 / 验证并同步」查看你的密钥放行了哪些模型（通常 <code>DeepSeek-V4.1-Flash</code> 最常用）。若提示未授权，在学校 AI4S 平台「模型服务」确认该密钥是否勾选放行了对应模型即可。</p>
+            </div>
+            <div class="faq-item">
+              <strong>4. 数据和账号安全吗？</strong>
+              <p>安全。助手只监听你本机的 <code>127.0.0.1</code>，不收集、不上传任何学号密码、Cookie 或对话内容；Learning OS 同样是本地优先开源软件，资料与笔记完全存放在你自己的电脑里。</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-dots" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="footer-top">
+        <h2>平时的每一点认真，都算数。</h2>
+        <a class="pill pill-primary pill-large" href="/download/">下载 Learning OS
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      <div class="footer-rule"></div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> Learning OS · 本地优先，开源</span>
+        <span>学进去，用出来。</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-copy-target]');
+      if (!btn) return;
+      const target = document.getElementById(btn.getAttribute('data-copy-target'));
+      if (!target) return;
+      const text = target.textContent.trim();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const old = btn.textContent;
+        btn.setAttribute('data-copied', '');
+        btn.textContent = '已复制';
+        setTimeout(() => {
+          btn.removeAttribute('data-copied');
+          btn.textContent = old;
+        }, 1600);
+      } catch {
+        // Fallback when clipboard permission is restricted
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;opacity:0';
+        document.body.append(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+    });
+  </script>
+</body>
+</html>

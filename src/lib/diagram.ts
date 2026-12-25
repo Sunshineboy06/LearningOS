@@ -47,6 +47,7 @@ export interface DiagramView {
   xLabel?: string;
   yLabel?: string;
   grid?: boolean;
+  axes?: boolean;
   equalAspect?: boolean;
 }
 
@@ -770,7 +771,7 @@ function parseView(raw: unknown, type: 'plot' | 'graph'): DiagramView {
     ? { xMin: 0, xMax: 100, yMin: 0, yMax: 100 }
     : { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
   if (!isPlainObject(raw)) return fallback;
-  checkKeys(raw, ['xMin', 'xMax', 'yMin', 'yMax', 'xLabel', 'yLabel', 'grid', 'equalAspect'], 'view');
+  checkKeys(raw, ['xMin', 'xMax', 'yMin', 'yMax', 'xLabel', 'yLabel', 'grid', 'axes', 'equalAspect'], 'view');
   let xMin = raw.xMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.xMin, 'view.xMin');
   let xMax = raw.xMax === undefined ? (type === 'graph' ? 100 : 1) : readNumberish(raw.xMax, 'view.xMax');
   let yMin = raw.yMin === undefined ? (type === 'graph' ? 0 : -1) : readNumberish(raw.yMin, 'view.yMin');
@@ -785,6 +786,7 @@ function parseView(raw: unknown, type: 'plot' | 'graph'): DiagramView {
   if (xLabel !== undefined) view.xLabel = xLabel;
   if (yLabel !== undefined) view.yLabel = yLabel;
   if (raw.grid !== undefined) view.grid = readBool(raw.grid, 'view.grid');
+  if (raw.axes !== undefined) view.axes = readBool(raw.axes, 'view.axes');
   if (raw.equalAspect !== undefined) view.equalAspect = readBool(raw.equalAspect, 'view.equalAspect');
   return view;
 }
@@ -918,6 +920,7 @@ function normalizeViewInput(raw: unknown): unknown {
   if (out.xLabel === undefined) out.xLabel = pick(raw, ['xLabel', 'xlabel', 'xAxis', 'xAxisLabel', 'xTitle']);
   if (out.yLabel === undefined) out.yLabel = pick(raw, ['yLabel', 'ylabel', 'yAxis', 'yAxisLabel', 'yTitle']);
   if (out.grid === undefined) out.grid = pick(raw, ['grid', 'showGrid', 'withGrid']);
+  if (out.axes === undefined) out.axes = pick(raw, ['axes', 'showAxes', 'withAxes']);
   const aspect = pick(raw, ['equalAspect', 'aspect', 'preserveAspect', 'equal']);
   if (typeof aspect === 'string') {
     const normalized = aspect.trim().toLowerCase();

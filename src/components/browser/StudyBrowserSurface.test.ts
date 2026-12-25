@@ -168,4 +168,34 @@ describe('StudyBrowserSurface', () => {
     );
     expect(mocks.onOpen).toHaveBeenCalled();
   });
+
+  it('scales native bounds by the interface zoom for the pane surface', async () => {
+    localStorage.setItem('lo.uiZoom', '1.25');
+    const rect = { left: 0, top: 80, width: 400, height: 300, right: 400, bottom: 380, x: 0, y: 80, toJSON: () => ({}) } as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      await mountSurface({ surface: 'pane' });
+      await vi.waitFor(() => expect(mocks.setBounds).toHaveBeenCalledWith('pane', 0, 100, 500, 375));
+
+      localStorage.setItem('lo.uiZoom', '1');
+      window.dispatchEvent(new CustomEvent('lo:ui-zoom', { detail: { scale: 1 } }));
+      await vi.waitFor(() => expect(mocks.setBounds).toHaveBeenLastCalledWith('pane', 0, 80, 400, 300));
+    } finally {
+      spy.mockRestore();
+      localStorage.removeItem('lo.uiZoom');
+    }
+  });
+
+  it('keeps the shell window bounds unscaled because that window never applies interface zoom', async () => {
+    localStorage.setItem('lo.uiZoom', '1.25');
+    const rect = { left: 0, top: 50, width: 400, height: 300, right: 400, bottom: 350, x: 0, y: 50, toJSON: () => ({}) } as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      await mountSurface({ surface: 'window' });
+      await vi.waitFor(() => expect(mocks.setBounds).toHaveBeenCalledWith('window', 0, 50, 400, 300));
+    } finally {
+      spy.mockRestore();
+      localStorage.removeItem('lo.uiZoom');
+    }
+  });
 });

@@ -32,7 +32,7 @@ export interface VisualDecision {
 }
 
 const NO_VISUAL = /(?:不要|别|不用|无需)(?:再)?(?:画|绘图|配图|图示|图|动画|演示)|只要文字|文字就行|纯文字|不需要图/;
-const EXPLICIT_VISUAL = /(?:画(?:个|一个|张|一下|出(?:来)?|成|给我)|画图|配(?:个|一个|张)?图|来(?:一)?[张个幅][^，。；！？\n]{0,8}图|用[^，。；！？\n]{0,8}图(?:画|说明|表示|解释|展示|呈现)|图示|可视化|演示(?:一下|一遍)?|动画|动图|可交互|交互式|动态图|直观(?:展示|看看|理解)|用图(?:说明|表示|解释))/;
+const EXPLICIT_VISUAL = /(?:画(?:个|一个|张|一下|出(?:来)?|成|给我)|画图|配(?:个|一个|张)?图|(?:生成|制作|做|创建|给(?:我)?|来|输出|展示)(?:个|一个|张|一张|幅|一幅|一下)?[^，。；！？\n]{0,14}(?:图|图示|图形|图表|示意图|轨迹图|波形图|曲线图|原理图|电路图|结构图|分布图|对比图|流程图|模拟|仿真)|用[^，。；！？\n]{0,8}图(?:画|说明|表示|解释|展示|呈现)|图示|可视化|演示(?:一下|一遍)?|动画|动图|可交互|交互式|动态图|直观(?:展示|看看|理解)|用图(?:说明|表示|解释))/;
 const CONFUSION = /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/;
 const ARTIFACT_OR_ACTION = /(?:保存|写入|导出|生成|整理|制作|创建|删除|打开|读取|搜索|翻译|润色|改写|总结|概括|列出|罗列|提取|错题本|资料库|知识库|笔记|闪卡|模拟题|试卷|讲义|考点梳理|PDF)/i;
 const EMOTION = /(?:心情|难过|焦虑|压力|崩溃|好累|累了|不想学|鼓励|安慰|陪我聊|郁闷|开心)/;
@@ -45,7 +45,7 @@ const CATEGORY_RULES: Array<{ category: VisualCategory; re: RegExp; }> = [
   { category: 'geometry', re: /(?:几何|三角形|四边形|圆|圆周|球|圆锥|圆柱|平面|空间|坐标系|曲线|曲面|切线|法线|投影|旋转|平移|对称|反射|极坐标|积分区域|面积元|体积元|弧长|夹角|距离公式)/ },
   { category: 'probability', re: /(?:概率|分布|期望|方差|正态|二项|泊松|抽样|回归|估计|置信区间|假设检验|协方差|相关系数|贝叶斯)/ },
   { category: 'algorithms', re: /(?:算法|排序|查找|二叉树|平衡树|红黑树|图论|最短路径|栈|队列|链表|递归|哈希|复杂度|动态规划|状态机|搜索树|并查集|前缀和)/ },
-  { category: 'physics', re: /(?:受力|运动学|速度|加速度|牛顿|电场|磁场|电路|电流|电压|电阻|波动|干涉|衍射|折射|能量守恒|动量|热力学|熵|洛伦兹|电磁感应)/ },
+  { category: 'physics', re: /(?:受力|运动学|斜抛|平抛|抛体|轨迹|速度|加速度|牛顿|简谐|弹簧|单摆|驻波|波节|波腹|谐波|电场|磁场|螺线管|电路|电流|电压|电阻|PN\s*结|半导体|二极管|波动|干涉|衍射|折射|反射|透镜|光学|能量守恒|动量|热力学|热机|气体|熵|洛伦兹|电磁感应)/i },
   { category: 'mechanism', re: /(?:机制|过程|循环|反应|代谢|信号通路|细胞|分子|原子|轨道|相变|工作原理|流程|传递|反馈)/ },
   { category: 'process', re: /(?:流程图|决策树|状态机|时序图|泳道图|数据流图|故障排查|操作流程|工作流程|步骤图|如何选择)/ },
   { category: 'comparison', re: /(?:区别|对比|对照|区分|异同|联系与区别|正例|反例)/ },
@@ -116,10 +116,10 @@ function buildDirective(
     : '';
   const kindHint = kind ? `首张优先${KIND_LABELS[kind]}` : '';
   const count = maxDiagrams > 1 ? '1–2' : '1';
-  const fence = is3D ? 'lo-scene3d' : 'lo-diagram';
+  const fence = is3D ? 'lo-scene3d' : 'lo-visual';
   const medium = is3D
-    ? '```lo-scene3d 可旋转的 3D 场景（必要时再配一张 2D 截面/投影 lo-diagram 或第二个场景）'
-    : '可交互的 ```lo-diagram 图';
+    ? '```lo-scene3d 可旋转的 3D 场景（必要时再配一张 2D 截面/投影 lo-visual 或 lo-diagram）'
+    : '原生交互图解 ```lo-visual（兼容 lo-diagram）';
   const placement = '每张图只回答一个具体问题，放在对应讲解段落附近（图文邻近），不要堆到文末；图前用一两句说明看什么，图后接着解释';
   if (level === 'require') {
     return `【本轮图形策略】必须配 ${count} 张${medium}来解释关键关系（不要只画装饰图）${kindHint ? `，${kindHint}` : ''}；${placement}；优先把可变参数做成滑块或步骤播放，并在必要时设置 predict。` + changeAngle + followUp;
@@ -149,7 +149,8 @@ export function decideVisualPolicy(input: VisualPolicyInput): VisualDecision {
   const maxDiagrams = MULTI_DIAGRAM.test(latest) ? 2 : 1;
   const withKind = kind ? { kind } : {};
   const with3D = is3D ? { is3D } : {};
-  if (EXPLICIT_VISUAL.test(latest)) {
+  const saveExistingVisual = /(?:把|将).{0,8}(?:图|图示|图表).{0,6}(?:保存|写入|导出|存到|删|删除)/.test(latest);
+  if (!saveExistingVisual && EXPLICIT_VISUAL.test(latest)) {
     return {
       level: 'require', ...(category ? { category } : {}), ...withKind, ...with3D, reason: 'explicit_request',
       directive: buildDirective('require', kind, maxDiagrams, input, is3D), maxDiagrams
@@ -199,7 +200,7 @@ export function diagramHistoryFromAssistant(assistantText: string, userText: str
   previousDiagramKind?: '2d' | '3d' | 'both';
   diagramFollowUp: boolean;
 } {
-  const had2D = /```\s*(?:lo-)?diagram|\[\[diagram/i.test(assistantText);
+  const had2D = /```\s*(?:lo-)?(?:visual|widget|interactive|diagram)|\[\[diagram/i.test(assistantText);
   const had3D = /```\s*lo-scene3d/i.test(assistantText);
   const previousHadDiagram = had2D || had3D;
   const previousDiagramKind = had2D && had3D ? 'both' : had3D ? '3d' : had2D ? '2d' : undefined;
@@ -210,6 +211,6 @@ export function diagramHistoryFromAssistant(assistantText: string, userText: str
 /** True when the turn required a diagram but the answer did not include one. */
 export function shouldOfferDiagramInteraction(userText: string, assistantText: string): boolean {
   if (!userText?.trim() || !assistantText?.trim()) return false;
-  if (/```\s*(?:lo-)?(?:scene3d|diagram)|\[\[diagram/i.test(assistantText)) return false;
+  if (/```\s*(?:lo-)?(?:visual|widget|interactive|scene3d|diagram)|\[\[diagram/i.test(assistantText)) return false;
   return decideVisualPolicy({ latest: userText }).level === 'require';
 }

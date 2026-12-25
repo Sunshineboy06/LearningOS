@@ -564,13 +564,17 @@ describe('ReaderView new-user reading flow', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     await mountSample();
     expect(document.querySelector('.pane-browser')).toBeNull();
+    expect(document.querySelector('.pane-center')?.classList.contains('has-side-pane')).toBe(false);
 
     const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="学习浏览器"]')!;
     toggle.click();
     flushSync();
-    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-left')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-right')).not.toBeNull());
     expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBe('1');
     expect(document.querySelector('.pane-center')).not.toBeNull();
+    expect(document.querySelector('.pane-center')?.classList.contains('has-side-pane')).toBe(true);
+    expect(document.querySelector('.reader-page')?.classList.contains('has-left-browser')).toBe(false);
+    expect(document.querySelector('.reader-page')?.classList.contains('split-view')).toBe(true);
 
     await vi.waitFor(() => expect(document.querySelector('.pane-browser .sb-surface')).not.toBeNull(), {
       timeout: 8000
@@ -579,17 +583,21 @@ describe('ReaderView new-user reading flow', () => {
 
     document.querySelector<HTMLButtonElement>('button[aria-label="左右交换学习浏览器位置"]')!.click();
     flushSync();
-    expect(document.querySelector('.pane-browser.is-right')).not.toBeNull();
-    expect(localStorage.getItem('lo.readerPanels.browserSideLeft')).toBe('0');
+    expect(document.querySelector('.pane-browser.is-left')).not.toBeNull();
+    expect(document.querySelector('.reader-page')?.classList.contains('has-left-browser')).toBe(true);
+    expect(localStorage.getItem('lo.readerPanels.browserSideLeft')).toBe('1');
 
     document.querySelector<HTMLButtonElement>('button[aria-label="关闭学习浏览器"]')!.click();
     flushSync();
     expect(document.querySelector('.pane-browser')).toBeNull();
+    expect(document.querySelector('.pane-center')?.classList.contains('has-side-pane')).toBe(false);
+    expect(document.querySelector('.reader-page')?.classList.contains('split-view')).toBe(false);
     expect(localStorage.getItem('lo.readerPanels.browserOpen')).toBe('0');
 
     toggle.click();
     flushSync();
-    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-right')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-left')).not.toBeNull());
+    expect(document.querySelector('.pane-center')?.classList.contains('has-side-pane')).toBe(true);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   });
 
@@ -604,12 +612,12 @@ describe('ReaderView new-user reading flow', () => {
 
     layoutButton('双栏').click();
     flushSync();
-    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-left')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.pane-browser.is-right')).not.toBeNull());
     expect(document.querySelector('.pane-right')).toBeNull();
     expect(layoutButton('双栏').getAttribute('aria-pressed')).toBe('true');
 
     const handle = document.querySelector<HTMLElement>('.resize-handle[aria-label^="调整学习浏览器宽度"]')!;
-    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     flushSync();
     expect(localStorage.getItem('lo.readerPanels.browserWidth')).toBe('436');
 

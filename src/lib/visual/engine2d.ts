@@ -266,7 +266,8 @@ export function buildDiagramScene(spec: DiagramSpec, options: BuildDiagramSceneO
   const showAllLabels = options.showAllLabels ?? (spec.density === 'detailed');
 
   const isGraph = spec.type === 'graph';
-  const pad = isGraph ? { l: 24, r: 24, t: 22, b: 22 } : { l: 44, r: 18, t: 22, b: 34 };
+  const showAxes = !isGraph && spec.view.axes !== false;
+  const pad = isGraph || !showAxes ? { l: 24, r: 24, t: 22, b: 22 } : { l: 44, r: 18, t: 22, b: 34 };
   const availW = W - pad.l - pad.r;
   const availH = H - pad.t - pad.b;
   const view = spec.view;
@@ -353,7 +354,7 @@ export function buildDiagramScene(spec: DiagramSpec, options: BuildDiagramSceneO
     });
   };
 
-  // 1. Axes & grid for plot diagrams
+  // 1. Axes & grid for plot diagrams (omitted when view.axes === false for schematic figures)
   if (!isGraph) {
     if (view.grid) {
       for (let i = 1; i <= 3; i++) {
@@ -364,31 +365,33 @@ export function buildDiagramScene(spec: DiagramSpec, options: BuildDiagramSceneO
         shapes.push({ key: `grid-h-${i}`, kind: 'line', x1: left, y1: gy, x2: left + width, y2: gy, stroke: baseTheme.rule, strokeWidth: 0.7, opacity: 0.55 });
       }
     }
-    const showZeroX = view.yMin <= 0 && view.yMax >= 0;
-    const showZeroY = view.xMin <= 0 && view.xMax >= 0;
-    const axisColor = baseTheme.inkMuted;
-    const yAxisX = showZeroY ? sx(0) : left;
-    const xAxisY = showZeroX ? sy(0) : top + height;
-    shapes.push({ key: 'axis-y', kind: 'line', x1: yAxisX, y1: top, x2: yAxisX, y2: top + height, stroke: axisColor, strokeWidth: 1 });
-    shapes.push({ key: 'axis-x', kind: 'line', x1: left, y1: xAxisY, x2: left + width, y2: xAxisY, stroke: axisColor, strokeWidth: 1 });
-    addArrowHead(shapes, 'axis-y-tip', [yAxisX, top + 10], [yAxisX, top], axisColor, 5);
-    addArrowHead(shapes, 'axis-x-tip', [left + width - 10, xAxisY], [left + width, xAxisY], axisColor, 5);
+    if (showAxes) {
+      const showZeroX = view.yMin <= 0 && view.yMax >= 0;
+      const showZeroY = view.xMin <= 0 && view.xMax >= 0;
+      const axisColor = baseTheme.inkMuted;
+      const yAxisX = showZeroY ? sx(0) : left;
+      const xAxisY = showZeroX ? sy(0) : top + height;
+      shapes.push({ key: 'axis-y', kind: 'line', x1: yAxisX, y1: top, x2: yAxisX, y2: top + height, stroke: axisColor, strokeWidth: 1 });
+      shapes.push({ key: 'axis-x', kind: 'line', x1: left, y1: xAxisY, x2: left + width, y2: xAxisY, stroke: axisColor, strokeWidth: 1 });
+      addArrowHead(shapes, 'axis-y-tip', [yAxisX, top + 10], [yAxisX, top], axisColor, 5);
+      addArrowHead(shapes, 'axis-x-tip', [left + width - 10, xAxisY], [left + width, xAxisY], axisColor, 5);
 
-    for (let i = 0; i <= 4; i++) {
-      const t = i / 4;
-      const xVal = view.xMin + (view.xMax - view.xMin) * t;
-      const yVal = view.yMin + (view.yMax - view.yMin) * t;
-      const px = left + width * t;
-      const py = top + height * (1 - t);
-      shapes.push({ key: `tick-x-${i}`, kind: 'line', x1: px, y1: xAxisY - 3, x2: px, y2: xAxisY + 3, stroke: axisColor, strokeWidth: 1 });
-      shapes.push({ key: `tick-y-${i}`, kind: 'line', x1: yAxisX - 3, y1: py, x2: yAxisX + 3, y2: py, stroke: axisColor, strokeWidth: 1 });
-      if (showTicks) {
-        addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
-        addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        const xVal = view.xMin + (view.xMax - view.xMin) * t;
+        const yVal = view.yMin + (view.yMax - view.yMin) * t;
+        const px = left + width * t;
+        const py = top + height * (1 - t);
+        shapes.push({ key: `tick-x-${i}`, kind: 'line', x1: px, y1: xAxisY - 3, x2: px, y2: xAxisY + 3, stroke: axisColor, strokeWidth: 1 });
+        shapes.push({ key: `tick-y-${i}`, kind: 'line', x1: yAxisX - 3, y1: py, x2: yAxisX + 3, y2: py, stroke: axisColor, strokeWidth: 1 });
+        if (showTicks) {
+          addLabel(`tick-label-x-${i}`, px, xAxisY + 13, formatDiagramNumber(xVal), { anchor: 'middle', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
+          addLabel(`tick-label-y-${i}`, yAxisX - 6, py + 3, formatDiagramNumber(yVal), { anchor: 'end', color: axisColor, size: 8.5, maskable: false, fixed: true, priority: 'aux', maxChars: 8 });
+        }
       }
+      if (view.xLabel) addLabel('view-x-label', left + width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
+      if (view.yLabel) addLabel('view-y-label', yAxisX + 7, top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
     }
-    if (view.xLabel) addLabel('view-x-label', left + width - 2, xAxisY + 25, view.xLabel, { anchor: 'end', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
-    if (view.yLabel) addLabel('view-y-label', yAxisX + 7, top + 8, view.yLabel, { anchor: 'start', color: axisColor, size: 10, maskable: false, fixed: true, priority: 'essential', maxChars: 12 });
   }
 
   // 2. Precompute graph node positions and detect bidirectional edge pairs

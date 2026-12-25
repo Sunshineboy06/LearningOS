@@ -11,7 +11,7 @@
       "label": "main", "title": "Learning OS Dev",
       "width": 1280, "height": 840, "minWidth": 800, "minHeight": 500,
       "decorations": false, "transparent": true, "backgroundColor": "#00000000",
-      "dragDropEnabled": true, "visible": true
+      "dragDropEnabled": false, "visible": true
     }],
     "security": {
       "csp": {

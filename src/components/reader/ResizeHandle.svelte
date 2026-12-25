@@ -169,12 +169,12 @@
   }
 
   .resize-handle.is-vertical {
-    width: 9px;
+    width: 5px;
     cursor: col-resize;
   }
 
   .resize-handle.is-horizontal {
-    height: 9px;
+    height: 5px;
     cursor: row-resize;
   }
 

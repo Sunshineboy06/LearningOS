@@ -147,4 +147,18 @@ describe('AI output review', () => {
     expect(reviewed.text).toContain('结尾总结。');
     expect(reviewed.issues).toEqual([]);
   });
+
+  it('accepts valid lo-visual interactive widgets for drawing requests and flags unsafe external URLs', async () => {
+    const valid = '讲解：\n```lo-visual\n<!-- title: 驻波演示 -->\n<svg viewBox="0 0 400 200"><path d="M0 100 Q 100 20 200 100"/></svg>\n```';
+    const untouched = vi.fn(async () => '不应调用');
+    const clean = await reviewGeneratedText(valid, { repair: untouched, requiredDiagram: {} });
+    expect(untouched).not.toHaveBeenCalled();
+    expect(clean.issues).toEqual([]);
+
+    const unsafe = '讲解：\n```lo-visual\n<svg><image href="https://evil.example/a.png"/></svg>\n```';
+    const repair = vi.fn(async () => valid);
+    const fixed = await reviewGeneratedText(unsafe, { repair, requiredDiagram: {} });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(fixed.issues).toEqual([]);
+  });
 });

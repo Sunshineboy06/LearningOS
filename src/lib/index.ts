@@ -452,6 +452,20 @@ export type {
   BuildDiagramSceneOptions
 } from './visual/engine2d';
 export {
+  VISUAL_FENCE,
+  VISUAL_MAX_CHARS,
+  VISUAL_PROMPT_GUIDE,
+  parseVisualSpec,
+  buildVisualSandboxDoc,
+  renderVisualStaticHtml
+} from './visual/sandbox';
+export type {
+  VisualThemeMode,
+  VisualSpec,
+  VisualParseResult,
+  BuildVisualSandboxOptions
+} from './visual/sandbox';
+export {
   renderDiagramSvgString,
   renderDiagramStaticFigure,
   renderScene3DStaticFigure,

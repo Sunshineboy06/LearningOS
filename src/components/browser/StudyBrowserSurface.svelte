@@ -125,14 +125,36 @@
     });
   }
 
+  // The host page's interface zoom scales every CSS pixel, while the native child webview is
+  // positioned in unzoomed logical pixels. Without multiplying by the zoom factor a 125% zoomed
+  // interface leaves the page covering only 1/1.25 of its pane. The standalone shell window
+  // never applies the main window's zoom.
+  function readInterfaceZoom(): number {
+    if (surface === 'window') return 1;
+    try {
+      const raw = Number(localStorage.getItem('lo.uiZoom'));
+      if (Number.isFinite(raw) && raw >= 0.8 && raw <= 1.5) return raw;
+    } catch {
+      // Storage unavailable: assume 100%.
+    }
+    return 1;
+  }
+
   function syncBounds() {
     if (!desktop || !hostEl) return;
     const rect = hostEl.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return;
-    const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+    const zoom = readInterfaceZoom();
+    const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)},${zoom}`;
     if (key === lastRect) return;
     lastRect = key;
-    void browserSurfaceSetBounds(surface, rect.left, rect.top, rect.width, rect.height).catch(() => {});
+    void browserSurfaceSetBounds(
+      surface,
+      rect.left * zoom,
+      rect.top * zoom,
+      rect.width * zoom,
+      rect.height * zoom
+    ).catch(() => {});
   }
 
   $effect(() => {
@@ -151,13 +173,19 @@
     if (!desktop || !el) return;
     const observer = new ResizeObserver(() => scheduleSync());
     observer.observe(el);
+    const onZoom = () => {
+      lastRect = '';
+      scheduleSync();
+    };
     window.addEventListener('resize', scheduleSync);
     window.addEventListener('scroll', scheduleSync, true);
+    window.addEventListener('lo:ui-zoom', onZoom);
     scheduleSync();
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', scheduleSync);
       window.removeEventListener('scroll', scheduleSync, true);
+      window.removeEventListener('lo:ui-zoom', onZoom);
       if (syncFrame) cancelAnimationFrame(syncFrame);
       syncFrame = 0;
     };
@@ -399,8 +427,8 @@
   .sb-toolbar {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
+    gap: 5px;
+    padding: 4px 6px;
     border-bottom: 1px solid var(--rule);
     background: var(--card);
     flex-shrink: 0;
@@ -408,8 +436,8 @@
 
   .sb-icon-btn {
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -417,7 +445,7 @@
     border: 1px solid transparent;
     background: transparent;
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1;
     cursor: pointer;
   }
@@ -441,8 +469,8 @@
   .sb-address {
     width: 100%;
     min-width: 0;
-    height: 30px;
-    padding: 0 10px;
+    height: 28px;
+    padding: 0 9px;
     border-radius: 9px;
     border: 1px solid var(--rule);
     background: var(--paper-2, var(--paper));

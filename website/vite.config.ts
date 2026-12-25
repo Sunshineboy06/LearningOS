@@ -20,7 +20,9 @@ export default defineConfig({
         home: resolve(root, 'index.html'),
         download: resolve(root, 'download/index.html'),
         privacy: resolve(root, 'privacy/index.html'),
-        changelog: resolve(root, 'changelog/index.html')
+        changelog: resolve(root, 'changelog/index.html'),
+        hfut: resolve(root, 'hfut/index.html'),
+        ai4s: resolve(root, 'ai4s/index.html')
       }
     }
   }

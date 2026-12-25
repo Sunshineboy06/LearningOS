@@ -1,0 +1,12 @@
+{
+  "version": "1.2.4",
+  "pub_date": "2026-12-25",
+  "notes": "桌面端 v1.2.4：修复学校 WrdVPN SSE 尾部截断处理中丢失工具调用（tool_calls / Anthropic tool_use）与停止原因（stop_reason）的问题，让流式工具调用与多轮对话更稳定。",
+  "release_page": "https://learningos2026.xyz/ai4s/",
+  "downloads": {
+    "windows_x64": "https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-Windows-x64.exe",
+    "macos_arm64": "https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-AppleSilicon.dmg",
+    "macos_x64": "https://cnb.cool/sunshineboy06/ai4s-helper-release/-/releases/download/v1.2.4/%E5%90%88%E8%82%A5%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6AI4S%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B-macOS-Intel.dmg",
+    "android_apk": ""
+  }
+}

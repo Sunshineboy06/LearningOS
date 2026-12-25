@@ -1,10 +1,12 @@
 <script lang="ts">
   import DiagramBlock from './DiagramBlock.svelte';
   import Scene3DLoader from './Scene3DLoader.svelte';
+  import VisualWidgetBlock from './VisualWidgetBlock.svelte';
   import {
     parseDiagramSpec,
     parseMarkdown,
     parseScene3DSpec,
+    parseVisualSpec,
     repairGarbledText,
     type MathNode,
     type MdBlock,
@@ -40,12 +42,24 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   const diagramCache = new Map<string, ReturnType<typeof parseDiagramSpec>>();
   const sceneCache = new Map<string, ReturnType<typeof parseScene3DSpec>>();
+  const visualCache = new Map<string, ReturnType<typeof parseVisualSpec>>();
 
-  function diagramFenceKind(lang: string): 'diagram' | 'scene3d' | null {
+  function diagramFenceKind(lang: string): 'visual' | 'diagram' | 'scene3d' | null {
     const normalized = lang.trim().toLowerCase();
+    if (['lo-visual', 'lo_visual', 'lo-widget', 'lo-interactive'].includes(normalized)) return 'visual';
     if (['lo-scene3d', 'scene3d', 'lo_scene3d', 'lo-scene-3d'].includes(normalized)) return 'scene3d';
     if (['lo-diagram', 'diagram', 'lo_diagram'].includes(normalized)) return 'diagram';
     return null;
+  }
+
+  function visualResult(code: string) {
+    let result = visualCache.get(code);
+    if (!result) {
+      result = parseVisualSpec(code);
+      if (visualCache.size > 40) visualCache.clear();
+      visualCache.set(code, result);
+    }
+    return result;
   }
 
   function diagramResult(code: string) {
@@ -299,7 +313,28 @@
     {:else if block.type === 'code'}
       {#if diagrams && diagramFenceKind(block.lang)}
         {#if block.unclosed && streaming}
-          <div class="md-diagram-placeholder" role="status">{diagramFenceKind(block.lang) === 'scene3d' ? '正在准备三维场景…' : '正在绘制图形…'}</div>
+          <div class="md-diagram-placeholder" role="status">
+            {diagramFenceKind(block.lang) === 'scene3d'
+              ? '正在准备三维场景…'
+              : diagramFenceKind(block.lang) === 'visual'
+                ? '正在绘制交互图解…'
+                : '正在绘制图形…'}
+          </div>
+        {:else if diagramFenceKind(block.lang) === 'visual'}
+          {@const result = block.unclosed ? { ok: false as const, error: '交互图解内容没有写完' } : visualResult(block.code)}
+          {#if result.ok}
+            {#key block.code}
+              <VisualWidgetBlock spec={result.spec} {compact} />
+            {/key}
+          {:else}
+            <div class="md-diagram-fallback" role="note">
+              <p class="md-diagram-fallback-title">这个交互图解暂时无法显示：{result.error}</p>
+              <details class="md-diagram-source">
+                <summary>查看图解源码</summary>
+                <pre class="md-pre"><code>{block.code}</code></pre>
+              </details>
+            </div>
+          {/if}
         {:else if diagramFenceKind(block.lang) === 'scene3d'}
           {@const result = block.unclosed ? { ok: false as const, error: '图形内容没有写完' } : sceneResult(block.code)}
           {#if result.ok}

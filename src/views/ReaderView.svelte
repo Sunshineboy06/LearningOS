@@ -1146,10 +1146,12 @@
   let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
   let courseChat = $state(false);
   let rightOpen = $state(false);
+  const HANDLE_W = 5;
   const BROWSER_WIDTH_DEFAULT = 420;
   const BROWSER_WIDTH_MIN = 300;
   let browserOpen = $state(loadFlag('browserOpen', false));
-  let browserSide = $state<'left' | 'right'>(loadFlag('browserSideLeft', true) ? 'left' : 'right');
+  // Default to the right side so the learning browser never pushes into the reading area's left dock edge.
+  let browserSide = $state<'left' | 'right'>(loadFlag('browserSideLeft', false) ? 'left' : 'right');
   let browserWidth = $state(loadNumber('browserWidth', BROWSER_WIDTH_DEFAULT, BROWSER_WIDTH_MIN, 1200));
   let browserLastUrl = $state(loadString('browserLastUrl', ''));
   let browserLastTitle = $state('');
@@ -1305,8 +1307,8 @@
   /** Keep at least 320px for the reading column when both study side panes are open. */
   function fitStudyPaneWidths() {
     if (isNarrow) return;
-    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
-    const handles = (browserOpen ? 9 : 0) + (rightOpen ? 9 : 0);
+    const nav = leftOpen && !focusMode ? leftWidth + HANDLE_W : 0;
+    const handles = (browserOpen ? HANDLE_W : 0) + (rightOpen ? HANDLE_W : 0);
     const budget = Math.max(0, workbenchWidth() - nav - handles - 320);
     if (budget <= 0) return;
     let excess = (browserOpen ? browserWidth : 0) + (rightOpen ? rightWidth : 0) - budget;
@@ -1329,6 +1331,11 @@
   }
 
   let columnCount = $derived(1 + (browserOpen ? 1 : 0) + (rightOpen ? 1 : 0));
+  let seamlessReading = $derived(!isNarrow && !focusMode && (browserOpen || rightOpen));
+  let paneRightOffset = $derived(
+    (!isNarrow && rightOpen ? rightWidth + HANDLE_W : 0) +
+    (!isNarrow && browserOpen && browserSide === 'right' ? browserWidth + HANDLE_W : 0)
+  );
 
   function applyLayout(mode: 1 | 2 | 3) {
     if (isNarrow) {
@@ -1381,8 +1388,8 @@
         chatSubOpen = true;
         rightWidthBeforeSplit = rightWidth;
       }
-      const leftPart = leftOpen && !focusMode ? leftWidth + 9 : 0;
-      const maxWidth = Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - leftPart - 320 - 9);
+      const leftPart = leftOpen && !focusMode ? leftWidth + HANDLE_W : 0;
+      const maxWidth = Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - leftPart - 320 - HANDLE_W);
       rightWidth = Math.max(RIGHT_WIDTH_MIN, Math.round(Math.min(maxWidth, Math.max(rightWidth, 760))));
     } else if (chatSubOpen) {
       chatSubOpen = false;
@@ -1410,8 +1417,8 @@
 
   function resizeRight(delta: number) {
     const dragging = dragBackup?.target === 'right';
-    const left = leftOpen && !focusMode ? leftWidth + 9 : 0;
-    const browserPart = browserOpen && !isNarrow ? browserWidth + 9 : 0;
+    const left = leftOpen && !focusMode ? leftWidth + HANDLE_W : 0;
+    const browserPart = browserOpen && !isNarrow ? browserWidth + HANDLE_W : 0;
     const maxWidth = dragging
       ? Math.ceil(workbenchWidth() * BILINGUAL_COLLAPSE_AT) + 1
       : Math.max(RIGHT_WIDTH_MIN, workbenchWidth() - left - browserPart - 320);
@@ -1431,9 +1438,9 @@
   }
 
   function resizeBrowser(delta: number) {
-    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
-    const chat = rightOpen && !isNarrow ? rightWidth + 9 : 0;
-    const maxWidth = Math.max(BROWSER_WIDTH_MIN, workbenchWidth() - nav - chat - 320 - 9);
+    const nav = leftOpen && !focusMode ? leftWidth + HANDLE_W : 0;
+    const chat = rightOpen && !isNarrow ? rightWidth + HANDLE_W : 0;
+    const maxWidth = Math.max(BROWSER_WIDTH_MIN, workbenchWidth() - nav - chat - 320 - HANDLE_W);
     const signed = browserSide === 'left' ? delta : -delta;
     browserWidth = Math.min(maxWidth, Math.max(BROWSER_WIDTH_MIN, Math.round(browserWidth + signed)));
     persistPanel('browserWidth', browserWidth);
@@ -1516,17 +1523,17 @@
   }
 
   function resetBrowserToHalf() {
-    const nav = leftOpen && !focusMode ? leftWidth + 9 : 0;
-    const chat = rightOpen && !isNarrow ? rightWidth + 9 : 0;
-    const available = Math.max(0, workbenchWidth() - nav - chat - 18);
+    const nav = leftOpen && !focusMode ? leftWidth + HANDLE_W : 0;
+    const chat = rightOpen && !isNarrow ? rightWidth + HANDLE_W : 0;
+    const available = Math.max(0, workbenchWidth() - nav - chat - HANDLE_W * 2);
     browserWidth = Math.max(BROWSER_WIDTH_MIN, Math.round(available / 2));
     persistPanel('browserWidth', browserWidth);
   }
 
   function resetRightToHalf() {
     const wbWidth = workbenchWidth();
-    const leftPart = !isNarrow && leftOpen ? leftWidth + 9 : 0;
-    const available = Math.max(0, wbWidth - leftPart - 9);
+    const leftPart = !isNarrow && leftOpen ? leftWidth + HANDLE_W : 0;
+    const available = Math.max(0, wbWidth - leftPart - HANDLE_W);
     const half = Math.round(available / 2);
     const maxWidth = Math.max(
       RIGHT_WIDTH_MAX,
@@ -4814,10 +4821,14 @@
   class:immersive={focusMode}
   class:folded={floatingFolded}
   class:chrome-dormant={chromeDormant && !focusMode}
+  class:has-left-browser={!isNarrow && !focusMode && browserOpen && browserSide === 'left'}
+  class:split-view={seamlessReading}
   data-ice-article-title={article?.title ?? undefined}
   data-ice-page={article ? currentPage : undefined}
   data-ice-page-count={article ? pageCount : undefined}
-  style:--dock-left={leftOpen && !isNarrow ? leftWidth + 9 + 'px' : '0px'}
+  style:--dock-left={leftOpen && !isNarrow ? leftWidth + HANDLE_W + 'px' : '0px'}
+  style:--browser-left={!isNarrow && browserOpen && browserSide === 'left' ? browserWidth + HANDLE_W + 'px' : '0px'}
+  style:--pane-right={paneRightOffset + 'px'}
   onwheel={handleReaderWheel}
   ontouchstart={handleTextTouchStart}
   ontouchend={handleTextTouchEnd}
@@ -4871,10 +4882,8 @@
   <header
     class="reader-topbar"
     data-tour="reader-toolbar"
-    style:--top-right={(!isNarrow && rightOpen ? rightWidth + 9 : 0) +
-      (!isNarrow && browserOpen && browserSide === 'right' ? browserWidth + 9 : 0) +
-      'px'}
-    style:--top-left={!isNarrow && browserOpen && browserSide === 'left' ? browserWidth + 9 + 'px' : '0px'}
+    style:--top-right={paneRightOffset + 'px'}
+    style:--top-left={!isNarrow && browserOpen && browserSide === 'left' ? browserWidth + HANDLE_W + 'px' : '0px'}
     onpointerenter={() => {
       chromeHover = true;
       wakeChrome();
@@ -4883,7 +4892,7 @@
       chromeHover = false;
     }}
   >
-    {#if floatingFolded}
+    {#if floatingFolded && !seamlessReading}
       <button
         type="button"
         class="top-ball top-left"
@@ -4950,7 +4959,7 @@
       </nav>
     {/if}
 
-    {#if article && floatingFolded}
+    {#if article && floatingFolded && !seamlessReading}
       <button
         type="button"
         class="top-ball top-right"
@@ -5372,7 +5381,7 @@
         />
       {/if}
 
-      <div class="pane-center" class:has-pdf={viewMode === 'pdf' && !!pdfData} data-tour="reader-content">
+      <div class="pane-center" class:has-pdf={viewMode === 'pdf' && !!pdfData} class:has-side-pane={seamlessReading} data-tour="reader-content">
         <div
           class="reader-column"
           class:is-sans={fontFamily === 'sans'}
@@ -7036,6 +7045,32 @@
     min-width: 0;
   }
 
+  /* With a study side pane open, the reading surface runs edge to edge up to the divider instead of
+     floating as a rounded card with a wide blank gutter. */
+  .pane-center.has-side-pane {
+    background: var(--card);
+  }
+
+  .pane-center.has-side-pane .reader-column:not(.is-pdf-view) {
+    max-width: none;
+    margin: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .pane-center.has-side-pane .reader-paper {
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+    padding-left: max(56px, calc((100% - 760px) / 2));
+    padding-right: max(56px, calc((100% - 760px) / 2));
+  }
+
+  .workbench :global(.resize-handle.is-vertical) {
+    background: var(--card);
+  }
+
   .pane {
     flex-shrink: 0;
     display: flex;
@@ -7115,9 +7150,43 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 10px 12px;
+    height: 40px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    background: var(--card);
     border-bottom: 1px solid var(--rule);
   }
+
+  /* 边读边问栏头与浏览器、阅读栏头统一为 40px 单行，窄栏里保留关键信息与操作。 */
+  .pane-right :global(.chat-head) {
+    height: 40px;
+    padding: 0 8px 0 10px;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+  }
+
+  .pane-right :global(.chat-title-wrap) {
+    flex-wrap: nowrap;
+    align-items: center;
+    height: 100%;
+    gap: 5px;
+    overflow: hidden;
+  }
+
+  .pane-right :global(.chat-title) { white-space: nowrap; }
+  .pane-right :global(.chat-title-icon) { flex-shrink: 0; }
+  .pane-right :global(.reading-pill) { display: none; }
+  .pane-right :global(.memory-pill) {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .pane-right :global(.memory-pill span) { display: none; }
+  .pane-right :global(.recall-entry) { flex-shrink: 0; }
+  .pane-right :global(.chat-head > .icon-btn) { flex-shrink: 0; }
 
   .pane-title {
     font-size: 12.5px;
@@ -9636,8 +9705,16 @@
        left dock folds or unfolds. */
     .reader-page:not(.immersive) .pane-center { padding-left:64px; }
     .reader-page:not(.immersive) .pane-center.has-pdf { padding-left:60px; }
+    /* In split layouts the reading surface sits right against its neighbours; the dock floats over
+       the paper's left margin (bottom-left) instead of reserving a vertical gutter. */
+    .reader-page.split-view:not(.immersive) .pane-center,
+    .reader-page.split-view:not(.immersive) .pane-center.has-pdf { padding-left:0; }
+    /* Keep the first column of text clear of the floating dock that now sits on the paper. */
+    .reader-page.split-view .pane-center.has-side-pane .reader-paper {
+      padding-left:max(68px, calc((100% - 760px) / 2));
+    }
     .reader-dock {
-      left:calc(var(--dock-left) + 6px); bottom:auto; top:calc(var(--reader-top) + var(--reader-room) / 2);
+      left:calc(var(--dock-left) + var(--browser-left, 0px) + 6px); bottom:auto; top:calc(var(--reader-top) + var(--reader-room) / 2);
       translate:0 -50%; flex-direction:column; gap:4px;
     }
     .dock-pill { flex-direction:column; border-radius:23px; gap:1px; }
@@ -9648,6 +9725,61 @@
     .type-panel { bottom:0; left:calc(100% + 12px); right:auto; transform-origin:bottom left; }
     .reader-dock .type-btn { width:44px; height:44px; }
     .reader-dock :global(.type-aa) { font-size:15px; }
+  }
+
+  /* ---- 双栏 / 三栏：浏览器、阅读、问答三栏共用 40px 顶部栏，内容紧贴顶部，边框与留白收窄 ---- */
+  .reader-page.split-view .reader-topbar {
+    top: var(--titlebar-h, 0px);
+    left: calc(var(--dock-left, 0px) + var(--browser-left, 0px));
+    right: var(--pane-right, 0px);
+    height: 40px;
+    padding: 0 8px;
+    align-items: center;
+    background: var(--card);
+    border-bottom: 1px solid var(--rule);
+    pointer-events: auto;
+    container-type: inline-size;
+  }
+  .reader-page.split-view .reader-topbar .top-pill,
+  .reader-page.split-view .reader-topbar .reader-tabbar {
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-radius: 0;
+    padding: 0;
+  }
+  .reader-page.split-view .reader-topbar .top-pill::before,
+  .reader-page.split-view .reader-topbar .reader-tabbar::before { display: none; }
+  .reader-page.split-view .reader-topbar .top-left { max-width: min(36%, 360px); }
+  .reader-page.split-view .reader-topbar .topbar-tools { gap: 2px; }
+  .reader-page.split-view .reader-topbar .topbar-btn { height: 30px; padding: 0 8px; font-size: 12px; gap: 4px; }
+  .reader-page.split-view .reader-topbar .layout-switch { height: 30px; }
+  .reader-page.split-view .reader-topbar .layout-btn { height: 24px; padding: 0 7px; font-size: 11.5px; }
+  .reader-page.split-view .reader-topbar .top-fold { display: none; }
+  .reader-page.split-view .reader-topbar .topbar-title { font-size: 13px; }
+  .reader-page.split-view .reader-topbar .reader-tab { height: 30px; }
+  /* 三栏较窄时顶部按钮只留图标，避免挤压或溢出到相邻栏。 */
+  @container (max-width: 560px) {
+    .reader-page.split-view .reader-topbar .topbar-btn-label { display: none; }
+    .reader-page.split-view .reader-topbar .topbar-btn { padding: 0 7px; }
+  }
+  .reader-page.split-view.chrome-dormant .reader-topbar { opacity: 1; transform: none; pointer-events: auto; }
+  .reader-page.split-view .chrome-dot { display: none; }
+  .reader-page.split-view:not(.immersive) .reader-column:not(.is-pdf-view) { padding-top: 40px; }
+  .reader-page.split-view .reader-column.is-pdf-view { padding-top: 40px; }
+  .reader-page.split-view .reader-column.is-pdf-view .pdf-stage { height: calc(var(--reader-room) - 48px); }
+  .reader-page.split-view .reader-column.is-pdf-view .pdf-stage :global(.pdf-viewport) {
+    padding-top: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .reader-page.split-view .reader-column.is-pdf-view .pdf-stage :global(.pdf-zoom-capsule) { top: 10px; }
+  /* 阅读悬浮工具条在分栏时收到底部左侧，不再占据正文视觉中心。 */
+  .reader-page.split-view .reader-dock {
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    translate: 0 0;
   }
   @media (max-width:719px) {
     .reader-page:not(.immersive) { padding-bottom:120px; }

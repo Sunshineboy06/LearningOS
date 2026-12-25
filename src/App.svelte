@@ -149,6 +149,7 @@
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
+  import FileDropSaver from './components/FileDropSaver.svelte';
   import TodayView from './views/TodayView.svelte';
 
   type SectionKey = AppSectionKey;
@@ -2213,6 +2214,8 @@
   {#if desktopShell}
     <IceDeskBridge />
   {/if}
+  <!-- Global file-drop saver: any page accepts files dropped from the OS and asks where to file them. -->
+  <FileDropSaver onNavigate={navigate} />
   <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} hideOrb={desktopShell} />
 </div>
 

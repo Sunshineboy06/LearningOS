@@ -201,13 +201,17 @@ describe('ReaderView HTML article integration', () => {
     selection.removeAllRanges();
     selection.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const toolbarButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'));
+    expect(toolbarButtons.some((button) => button.textContent?.includes('问 AI'))).toBe(false);
+    toolbarButtons.find((button) => button.textContent?.includes('提问'))!.click();
     await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
       timeout: 4000
     });
     expect(document.querySelector('.material-quote')?.textContent).toContain('引用原文');
     expect(document.querySelector('.material-quote')?.textContent).toContain('Second paragraph');
-    const toolbarButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'));
-    expect(toolbarButtons.some((button) => button.textContent?.includes('问 AI'))).toBe(false);
   });
 
   it('selects a Chinese formula sentence in rendered Markdown and pins a clean quote', async () => {
@@ -235,10 +239,15 @@ describe('ReaderView HTML article integration', () => {
     selection.removeAllRanges();
     selection.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+      timeout: 4000
+    });
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'))
+      .find((button) => button.textContent?.includes('提问'))!
+      .click();
     await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
       timeout: 4000
     });
-    expect(document.querySelector('.selection-toolbar')).not.toBeNull();
     const quote = document.querySelector('.material-quote')?.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(quote).toContain('引用原文');
     expect(quote).not.toContain('计算');
@@ -272,6 +281,12 @@ describe('ReaderView HTML article integration', () => {
     selection.removeAllRanges();
     selection.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
+    await vi.waitFor(() => expect(document.querySelector('.selection-toolbar')).not.toBeNull(), {
+      timeout: 4000
+    });
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.selection-toolbar button'))
+      .find((button) => button.textContent?.includes('提问'))!
+      .click();
     await vi.waitFor(() => expect(document.querySelector('.material-quote')).not.toBeNull(), {
       timeout: 4000
     });

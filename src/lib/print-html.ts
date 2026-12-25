@@ -3,6 +3,7 @@ import { sanitizeReadableHtml, type HtmlNode } from './html-reader';
 import { polishHtmlAst } from './document-polish';
 import { DIAGRAM_FENCE, parseDiagramSpec } from './diagram';
 import { SCENE3D_FENCE, parseScene3DSpec } from './scene3d';
+import { VISUAL_FENCE, renderVisualStaticHtml } from './visual/sandbox';
 import { renderDiagramStaticFigure, renderScene3DStaticFigure, renderStatementFigure } from './diagram-static';
 import { isDesktopShell } from './desktop-env';
 import { request, token } from './storage/api';
@@ -83,6 +84,10 @@ function blockHtml(block: MdBlock, headingIds?: Map<MdBlock, string>): string {
       return `<${tag}${start}>${items}</${tag}>`;
     }
     case 'code': {
+      const lang = block.lang.trim().toLowerCase();
+      if (lang === VISUAL_FENCE || lang === 'lo_visual' || lang === 'lo-widget' || lang === 'lo-interactive') {
+        return renderVisualStaticHtml(block.code);
+      }
       if (block.lang === DIAGRAM_FENCE) {
         const parsed = parseDiagramSpec(block.code);
         return parsed.ok ? renderDiagramStaticFigure(parsed.spec) : `<div class="lo-figure-error" role="note">图形数据无效：${escapeHtml(parsed.error)}</div>`;

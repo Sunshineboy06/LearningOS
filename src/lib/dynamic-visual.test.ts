@@ -193,5 +193,9 @@ describe('diagram follow-ups and export helpers', () => {
     expect(field).toMatchObject({ level: 'require', kind: 'vector', reason: 'explicit_request' });
     expect(field.is3D).toBeUndefined();
     expect(field.directive).toContain('lo-diagram');
+
+    const projectile = decideVisualPolicy({ latest: '生成一个斜抛运动轨迹图，可以切换抛射角度研究物理关系' });
+    expect(projectile).toMatchObject({ level: 'require', category: 'physics', reason: 'explicit_request' });
+    expect(projectile.directive).toContain('lo-visual');
   });
 });
