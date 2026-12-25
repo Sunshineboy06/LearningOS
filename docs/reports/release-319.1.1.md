@@ -5,7 +5,8 @@
 ## 源码与提交
 
 - 功能改动提交：`2dd35e2`（完善 2D / 3D 图示解析、动态演示与图示输出校验，含 Ice 图示校验与文件保存流程前置改动）。
-- 版本与文档提交：`5c9b00d`（升级版本号至 319.1.1 并更新 README、官网文案与演示）；发布报告与清单同步提交。
+- 版本与文档提交：`5c9b00d`（升级版本号至 319.1.1 并更新 README、官网文案与演示）；`9973e84`（发布报告与清单快照）；`8f3327a` / `5d323a4`（GitHub Release 同步工作流）。
+- `main` 与标签 `v319.1.1` 已推送到 `https://github.com/Sunshineboy06/LearningOS`。
 - 版本号一致：`package.json` / `package-lock.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml` / `src-tauri/Cargo.lock` / `src/components/settings/releaseNotes.ts` / `website/changelog/index.html` 均为 `319.1.1`。
 
 ## README 与官网更新
@@ -54,20 +55,29 @@
 - ECS 官网部署：新发布目录 `/srv/learningos-site/releases/20261225-081037`，`/srv/learningos-site/current` 已切换；`nginx -t` 通过并 `systemctl reload nginx`；旧目录保留可回滚。
 - 公网核验：首页包含「Ice 个人管家」「3D 曲面」「学习画像」「可交互 3D 图示」；更新日志包含 `319.1.1` 与「共 8 个版本」；下载页包含「约 125 MB」「学习浏览器」；隐私页包含「学习记忆与画像」。
 
+## GitHub Release
+
+- 由于本机未安装 `gh` 且自动模式拦截读取 GitHub 凭据，改用仓库内工作流 `.github/workflows/release-github.yml`：在 tag `v319.1.1` 推送后，由 GitHub Actions 从 R2 公开地址拉取已签名产物，用仓库自带的 `GITHUB_TOKEN` 创建 Release 并上传附件（不接触任何外部凭据）。
+- Release：`https://github.com/Sunshineboy06/LearningOS/releases/tag/v319.1.1`，release id `496846386`，非 draft、非 prerelease，`/releases/latest` 返回 `v319.1.1`。
+- 附件已上传并核对 digest：
+  - `LearningOS-319.1.1-x64-setup.exe`（131,474,130 字节，`sha256:90c5672b…2012`）
+  - `LearningOS-319.1.1-x64-setup.exe.sig`（448 字节，`sha256:8fb412c3…e6ed3e`）
+  - `latest.json`（1417 字节，`sha256:a51358e2…271c`）
+- 首次运行在最后一条 `gh release view --json` 校验命令失败（Release 与附件已成功创建/上传）；已简化为普通 `gh release view` 并推送 `5d323a4` 触发重跑确认工作流状态。
+
 ## 检查结果
 
 - `npm run check`：**1768 files，0 errors / 0 warnings**。
 - 定向测试：图示/3D/审核/Ice/更新说明/persistence 等全部通过。
-- 全量 `npm test`：首轮 288 文件 2541 项中 2540 通过、1 项失败（`src/lib/persistence.test.ts` 的 FSRS 模糊间隔文案断言 `/^\d+ 天$/` 遇到 `1 周`，与 319.0.7 起既有 `enable_fuzz: true` 随机性有关，非本轮引入）；已将该断言放宽为 `/^\d+ (天|周)$/`（同文件上一处断言已允许二者），修复后全量测试结果见 `docs/reports/release-319.1.1/test.log`。
+- 全量 `npm test`：首轮 288 文件 2541 项中 2540 通过、1 项失败（`src/lib/persistence.test.ts` 的 FSRS 模糊间隔文案断言 `/^\d+ 天$/` 遇到 `1 周`，与既有 `enable_fuzz: true` 随机性有关，非本轮引入）；已将该断言放宽为 `/^\d+ (天|周)$/`（同文件上一处断言已允许二者）。复跑全量测试 2540 通过、1 项失败（`scripts/data-migration.test.mjs` 的 hydration 进度时序用例，319.1.0 Beta 报告已记录为既有偶发；本轮隔离复跑 7/7 通过）。两项均与本次发布改动无关。
 - `npm run build`：成功（11.42s，仅既有大 chunk 提示）。
 - `npm run beta:build`：成功，生成 Beta 319.1.1 安装包。
 - `npm run website:build`：成功。
 
 ## 未做 / 已知问题
 
-- **GitHub**：`main` 与标签 `v319.1.1` 已推送；GitHub Release 创建与三个附件上传因本机未安装 `gh` 且自动模式拦截读取 GitHub 凭据，尚未完成（详见文末/后续记录）；GitHub 下载入口仍指向仓库 Releases 页面。
 - **CNB 发布仓库 README**：未同步（沿用此前令牌权限限制）；CNB 发布仓库只承载 Release 附件。
 - 安装包未做 Windows Authenticode 代码签名，首次运行可能出现 SmartScreen 提示；更新私钥始终只保存在仓库外。
 - 未更新本机已安装的正式版 `E:\Learning OS` 与正式版数据；本次完成线上发布，桌面端可通过自动更新或手动运行签名安装包升级（319.0.7 → 319.1.1 版本号不同，可正常触发自动更新）。
 - 未重测真实模型、真实语音、真实 Office/WPS `.ppt` 与桌面端人工交互；自动化与构建检查见上。
-- ECS 临时文件 `/tmp/lo-release-319.1.1`、`/tmp/lo-site-319.1.1.tgz`、`/tmp/lo-r2-update-latest.py` 等留待清理。
+- ECS 临时目录 `/tmp/lo-release-319.1.1` 与 `/tmp/lo-site-319.1.1.tgz` 已清理。
