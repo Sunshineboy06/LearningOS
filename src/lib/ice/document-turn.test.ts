@@ -137,6 +137,16 @@ it('keeps both HTML and PDF tools available when the user explicitly asks for bo
   expect(toolNames).toContain('files__export_pdf');
 });
 
+it('does not pop the format dialog for deleting already-generated documents', async () => {
+  const ui = vi.fn(async (_effect: unknown) => ({ ok: true, approved: true, scope: 'once' as const }));
+  const out = await lib.runIceTurn({ content: '帮我删除今天生成的数学分析文档', context, ui });
+  expect(out.ok).toBe(true);
+  expect(ui).not.toHaveBeenCalled();
+  const system = String(requests[0].messages[0].content);
+  expect(system).not.toContain('【文档技能】');
+  expect(system).not.toContain('输出格式：');
+});
+
 it('reuses an explicit format from history on follow-ups and serves skill templates in that format', async () => {
   const seen: Record<string, any>[] = [];
   const replies = [

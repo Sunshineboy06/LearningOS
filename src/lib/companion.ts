@@ -24,15 +24,20 @@ const ARTIFACT_EN = /\b(?:write|create|make|generate|compose|produce|draft|prepa
 const STRONG_DOC_NOUN = /(?:文档|手册|指南|讲稿|教案|课件|讲义|复习册|复习包|复习资料|习题册|练习册|论文|综述|报告|试卷|模拟题|练习题|考点|考纲|资料|错题本|错题集|速查表|教材|教科书|科普文章|资料包)/;
 const NON_ARTIFACT_REQUEST = /(?:写|生成|做|来|出)一?[段个句篇]?[^，。；！？\n]{0,10}(?:代码|函数|脚本|程序|命令|正则|邮件|消息|文案|短句)|(?:简单|简短|简要|快速)(?:总结|概括)|总结(?:一下)?(?:这|上|下)(?:段|篇|句|部分)/;
 const DOC_CONTINUATION = /(?:继续|接着|往下)(?:写|补|补全|生成|完善|整理|排版|追加|输出)?|续写|补全|把剩下的|剩下的[^，。；！？\n]{0,6}(?:写|补|生成)完|接着上面|继续完成|写完(?:剩余|剩下)|补完/;
+const EXISTING_ARTIFACT_MODIFIER = /(?:生成|写|做|整理|制作|导出|保存|新建|创建|补全|排版)(?:出来|好)?的/g;
+const FILE_MAINTENANCE_REQUEST = /(?:删除|删掉|删了|清掉|清理|清空|移除|移走|重命名|改名|撤销|回收站|抹掉)/;
+const GENERATION_ACTION_REQUEST = /(?:写|补|续写|生成|完善|整理|排版|重排|导出|输出|追加|做完|写完|补完)/;
 
 /** True when the user asks for a complete study artifact rather than a short explanation. */
 export function isArtifactRequest(latest: string): boolean {
   const text = latest.trim();
   if (!text) return false;
-  if (/对照覆盖清单|继续补全这份资料/.test(text)) return true;
-  if (NON_ARTIFACT_REQUEST.test(text) && !STRONG_DOC_NOUN.test(text)) return false;
-  if (/(?:生成|整理|做成|做成一份|来一份|出一份|写一份|做一份).{0,12}(?:pdf|文件|资料|文档)/i.test(text)) return true;
-  return ARTIFACT_REQUEST.test(text) || ARTIFACT_EN.test(text);
+  // Relative clauses like “今天生成的数学分析文档” describe existing files; they are not a request to generate one.
+  const intent = text.replace(EXISTING_ARTIFACT_MODIFIER, '');
+  if (/对照覆盖清单|继续补全这份资料/.test(intent)) return true;
+  if (NON_ARTIFACT_REQUEST.test(intent) && !STRONG_DOC_NOUN.test(intent)) return false;
+  if (/(?:生成|整理|做成|做成一份|来一份|出一份|写一份|做一份).{0,12}(?:pdf|文件|资料|文档)/i.test(intent)) return true;
+  return ARTIFACT_REQUEST.test(intent) || ARTIFACT_EN.test(intent);
 }
 
 /** Keeps document mode on follow-ups like “继续写 / 继续补全” when an earlier user turn asked for a document. */
@@ -41,6 +46,8 @@ export function isDocumentRequest(latest: string, recentUserTexts: readonly stri
   if (!text) return false;
   if (isArtifactRequest(text)) return true;
   if (!DOC_CONTINUATION.test(text)) return false;
+  const intent = text.replace(EXISTING_ARTIFACT_MODIFIER, '');
+  if (FILE_MAINTENANCE_REQUEST.test(intent) && !GENERATION_ACTION_REQUEST.test(intent)) return false;
   return recentUserTexts.some((prior) => typeof prior === 'string' && isArtifactRequest(prior));
 }
 

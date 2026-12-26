@@ -70,6 +70,19 @@ describe('Ice document skills', () => {
     expect(lib.isDocumentRequest('这两个概念有什么区别？', ['帮我生成一份复习提纲'])).toBe(false);
   });
 
+  it('does not mistake references to existing generated documents for a generation request', () => {
+    expect(lib.isDocumentRequest('帮我删除今天生成的数学分析文档')).toBe(false);
+    expect(lib.isDocumentRequest('帮我把今天生成的讲义删掉')).toBe(false);
+    expect(lib.isArtifactRequest('清理昨天生成的文档')).toBe(false);
+    expect(lib.isArtifactRequest('删除我写的讲义')).toBe(false);
+    expect(lib.isArtifactRequest('删除之前导出的 PDF')).toBe(false);
+    expect(lib.isDocumentRequest('把剩下的文档删除', ['帮我生成一份复习提纲'])).toBe(false);
+    expect(lib.isDocumentRequest('继续删除今天生成的文档', ['帮我生成一份复习提纲'])).toBe(false);
+    expect(lib.isDocumentRequest('继续写完剩下的章节', ['帮我生成一份复习提纲'])).toBe(true);
+    expect(lib.isDocumentRequest('重新生成讲义，工作区有旧 PDF 就删掉')).toBe(true);
+    expect(lib.isDocumentRequest('清理旧版 PDF 后生成讲义')).toBe(true);
+  });
+
   it('exposes ice.list_skills and ice.read_skill tools', async () => {
     const ui = vi.fn(async () => ({ ok: true }));
     const listed = await lib.executeIceTool({ name: 'ice.list_skills', args: {} }, { sessionId: 's-skills', ui });
