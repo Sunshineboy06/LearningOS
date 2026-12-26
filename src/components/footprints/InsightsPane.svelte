@@ -84,19 +84,21 @@
   }
 </script>
 
-<div class="filter-bar">
-  <label class="sr-only" for="insights-space-filter">按课程筛选</label>
-  <select
-    id="insights-space-filter"
-    class="v-input narrow"
-    value={spaceFilter}
-    aria-label="按课程筛选"
-    onchange={(e) => (spaceFilter = e.currentTarget.value)}
-  >
-    <option value="">全部课程</option>
-    {#each spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-  </select>
-</div>
+{#if spaces.length > 0}
+  <div class="filter-bar">
+    <label class="sr-only" for="insights-space-filter">按课程筛选</label>
+    <select
+      id="insights-space-filter"
+      class="v-input narrow"
+      value={spaceFilter}
+      aria-label="按课程筛选"
+      onchange={(e) => (spaceFilter = e.currentTarget.value)}
+    >
+      <option value="">全部课程</option>
+      {#each spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+    </select>
+  </div>
+{/if}
 
 <section class="v-section first" data-tour="insights-list">
   <h2 class="v-section-title">盲区洞察 <small>只在证据足够时才说话</small></h2>

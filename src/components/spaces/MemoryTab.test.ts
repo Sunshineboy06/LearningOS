@@ -40,8 +40,7 @@ import {
   makeState,
   makeSummary,
   q,
-  setFieldValue,
-  tabByText
+  setFieldValue
 } from '../memory/testSupport';
 import { localDayRange } from '../memory/memoryView';
 
@@ -121,7 +120,7 @@ describe('MemoryTab wrapper', () => {
     flushSync();
     await vi.waitFor(() => expect(document.body.textContent).toContain('这门课的记忆'));
 
-    clickButton('写一条');
+    clickButton('手动记一条');
     const form = q<HTMLFormElement>('form.add-card');
     setFieldValue(q<HTMLTextAreaElement>('textarea[aria-label="新记忆内容"]', form), '这门课先看例题');
     setFieldValue(q<HTMLSelectElement>('select[aria-label="新记忆分类"]', form), 'habit');
@@ -175,8 +174,7 @@ describe('MemoryTab wrapper', () => {
     app = mount(MemoryTab, { target: document.body, props: { spaceId: 'sp1' } });
     flushSync();
     await vi.waitFor(() => expect(document.body.textContent).toContain('这门课的记忆'));
-    tabByText('高级').click();
-    flushSync();
+    clickButton('管理');
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按数据类型筛选"]'), 'behavior');
     const dateStr = localDateString(today.getTime());
     setFieldValue(q<HTMLInputElement>('input[aria-label="按日期筛选"]'), dateStr);

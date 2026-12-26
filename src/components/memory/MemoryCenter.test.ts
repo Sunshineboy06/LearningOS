@@ -42,7 +42,50 @@ function openTab(label: string) {
   flushSync();
 }
 
-describe('MemoryCenter classification and filters', () => {
+function openManage() {
+  const btn = document.querySelector<HTMLButtonElement>('button[aria-label="管理"]');
+  if (!btn) throw new Error('Manage button not found');
+  if (btn.getAttribute('aria-expanded') !== 'true') {
+    btn.click();
+    flushSync();
+  }
+}
+
+function openOrganizeMenu() {
+  const btn = q<HTMLButtonElement>('button.organize-btn');
+  if (btn.getAttribute('aria-expanded') !== 'true') {
+    btn.click();
+    flushSync();
+  }
+}
+
+function openFilterBar() {
+  if (document.querySelector('.light-filter-bar')) return;
+  const trigger = q<HTMLButtonElement>('button[aria-label="筛选与搜索"]');
+  trigger.click();
+  flushSync();
+}
+
+function openRowActions(id: string) {
+  const row = q<HTMLLIElement>(`#mem-${id}`);
+  const trigger = row.querySelector<HTMLButtonElement>('[data-memory-action="more"]');
+  if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+    trigger.click();
+    flushSync();
+  }
+  return row;
+}
+
+function openArchivedDrawer() {
+  const details = q<HTMLDetailsElement>('details.archived-drawer');
+  if (!details.open) {
+    details.querySelector('summary')?.click();
+    flushSync();
+  }
+  return details;
+}
+
+describe('MemoryCenter classification, archive drawer and adaptive filters', () => {
   function richState() {
     const m1 = makeMemory({
       id: 'm1',
@@ -113,28 +156,49 @@ describe('MemoryCenter classification and filters', () => {
     });
   }
 
-  it('shows confirmed/candidate/archived/conflict tabs with evidence, confidence and last use', async () => {
+  it('converges to 3 intuitive tabs with inline conflicts at top of 待确认 and archived drawer under 已记住', async () => {
     const handle = makeApi({ state: richState(), spaces: [makeSpace(), makeSpace({ id: 'sp2', name: '高等数学' })] });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    expect(tabs).toHaveLength(3);
     expect(tabByText('已记住').textContent).toContain('2');
-    expect(tabByText('待确认').textContent).toContain('2');
-    expect(tabByText('不再使用').textContent).toContain('1');
-    expect(tabByText('和之前不一致').textContent).toContain('1');
+    // 2 candidates + 1 unresolved conflict = 3 pending items
+    expect(tabByText('待确认').textContent).toContain('3');
+    expect(tabByText('个人画像')).toBeTruthy();
+
     expect(document.body.textContent).toContain('依据：来自第三次对话');
     const confirmedCard = q<HTMLLIElement>('#mem-m1');
-    expect(confirmedCard.querySelector('.meta')?.textContent).not.toContain('置信度');
+    expect(confirmedCard.querySelector('.meta-line')?.textContent).not.toContain('置信度');
     expect(confirmedCard.querySelector('details')?.textContent).toContain('置信度：82%');
     expect(confirmedCard.querySelector('details')?.textContent).toContain('来源记录：src-m1');
     expect(document.body.textContent).toContain('最近一次被 AI 用到');
     expect(document.body.textContent).toContain('期末目标 90 分');
 
+    // Archived memories live in a calm collapsible section at bottom of 已记住
+    const archivedDrawer = openArchivedDrawer();
+    expect(archivedDrawer.textContent).toContain('不再使用的记忆（1）');
+    expect(archivedDrawer.textContent).toContain('旧习惯：晚上复习');
+    expect(buttonIn(q('#mem-m4'), '重新启用')).toBeTruthy();
+
+    // Pending tab shows conflicts gently on top, followed by candidates
     openTab('待确认');
+    const conflictSection = q<HTMLElement>('.conflict-section');
+    expect(conflictSection.textContent).toContain('和之前不一致（1）');
+    expect(conflictSection.textContent).toContain('之前的记录（已记住）');
+    expect(conflictSection.textContent).toContain('新的说法');
+    const conflictCard = q<HTMLElement>('[data-conflict-id="cf1"]');
+    expect(conflictCard.querySelector('.conflict-compare')?.textContent).not.toContain('置信度');
+    expect(conflictCard.querySelector('details')?.textContent).toContain('置信度：60%');
+    expect(buttonIn(conflictCard, '保留旧的')).toBeTruthy();
+    expect(buttonIn(conflictCard, '换成新的')).toBeTruthy();
+    expect(buttonIn(conflictCard, '合并…')).toBeTruthy();
+    expect(buttonIn(conflictCard, '两条都保留')).toBeTruthy();
+
     expect(document.body.textContent).toContain('矩阵乘法顺序');
     expect(document.body.textContent).toContain('特征值与特征向量别混');
     expect(document.body.textContent).toContain('来源证据：evt-src-1');
-    expect(document.body.textContent).toContain('和之前不一致');
     expect(document.body.textContent).toContain('要不要记住这条？');
     expect(document.body.textContent).toContain('摘要：用户提到矩阵乘法顺序容易混');
     const conflictedCard = q<HTMLLIElement>('#mem-cand-cand1');
@@ -144,31 +208,20 @@ describe('MemoryCenter classification and filters', () => {
     );
     const storeCandidateCard = q<HTMLLIElement>('#mem-m3');
     expect(buttonIn(storeCandidateCard, '记住')).toBeTruthy();
-
-    openTab('不再使用');
-    expect(document.body.textContent).toContain('旧习惯：晚上复习');
-    expect(buttonIn(q('#mem-m4'), '重新启用')).toBeTruthy();
-
-    openTab('和之前不一致');
-    expect(document.body.textContent).toContain('之前的记录（已记住）');
-    expect(document.body.textContent).toContain('新的说法');
-    expect(document.body.textContent).toContain('和之前的记录不一致：保留旧的、换成新的，还是都保留？');
-    const conflictCard = q<HTMLElement>('[data-conflict-id="cf1"]');
-    expect(conflictCard.querySelector('.conflict-compare')?.textContent).not.toContain('置信度');
-    expect(conflictCard.querySelector('details')?.textContent).toContain('置信度：60%');
-    expect(buttonIn(document, '保留旧的')).toBeTruthy();
-    expect(buttonIn(document, '换成新的')).toBeTruthy();
-    expect(buttonIn(document, '合并…')).toBeTruthy();
-    expect(buttonIn(document, '两条都保留')).toBeTruthy();
   });
 
-  it('filters by course, category and search query', async () => {
+  it('hides the filter bar when memory count is small, opens on demand, and auto-shows when memories grow', async () => {
     const handle = makeApi({
       state: richState(),
       spaces: [makeSpace(), makeSpace({ id: 'sp2', name: '高等数学' })]
     });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
+
+    // 5 total records (< 6 threshold): calm blank space, filter bar hidden by default
+    expect(document.querySelector('.light-filter-bar')).toBeNull();
+    openFilterBar();
+    expect(document.querySelector('.light-filter-bar')).not.toBeNull();
 
     const scopeSelect = q<HTMLSelectElement>('select[aria-label="按课程筛选"]');
     setFieldValue(scopeSelect, 'global');
@@ -186,28 +239,53 @@ describe('MemoryCenter classification and filters', () => {
     setFieldValue(search, '直觉');
     expect(document.body.textContent).toContain('讲证明前先给直觉');
     expect(document.body.textContent).not.toContain('期末目标 90 分');
+
+    // Auto-shows when >= 6 memories
+    unmount(app!);
+    app = null;
+    document.body.innerHTML = '';
+    const many = Array.from({ length: 6 }, (_, i) =>
+      makeMemory({ id: `m${i + 1}`, content: `记忆条目 ${i + 1}` })
+    );
+    const bigHandle = makeApi({ state: makeState({ memories: many }), spaces: [makeSpace()] });
+    mountCenter({ api: bigHandle.api });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('记忆条目 1'));
+    expect(document.querySelector('.light-filter-bar')).not.toBeNull();
+  });
+
+  it('does not render conflict section or archived drawer when none exist', async () => {
+    const handle = makeApi({
+      state: makeState({ memories: [makeMemory({ id: 'm1', content: '唯一一条记忆' })] }),
+      spaces: [makeSpace()]
+    });
+    mountCenter({ api: handle.api });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('唯一一条记忆'));
+    expect(document.querySelector('details.archived-drawer')).toBeNull();
+
+    openTab('待确认');
+    expect(document.querySelector('.conflict-section')).toBeNull();
+    expect(document.body.textContent).toContain('暂无待确认的记忆');
   });
 });
 
-describe('MemoryCenter plain-language tabs and extraction entry', () => {
-  it('uses six plain-language tabs and keeps a single master switch on every tab', async () => {
+describe('MemoryCenter converged header actions and extraction menu', () => {
+  it('converges top actions into 整理记忆 menu + 手动记一条 + 管理 drawer with a single master switch', async () => {
     const handle = makeApi({ state: makeState(), spaces: [makeSpace(), makeSpace({ id: 'sp2', name: '高等数学' })] });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(tabByText('已记住')).toBeTruthy());
 
-    for (const label of ['已记住', '待确认', '不再使用', '和之前不一致', '画像', '高级']) {
-      expect(tabByText(label)).toBeTruthy();
-    }
-    const tabTexts = Array.from(document.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent ?? '');
-    expect(tabTexts.some((text) => /已确认|候选|已归档|冲突|行为与摘要/.test(text))).toBe(false);
-    expect(document.querySelectorAll('button[role="switch"]')).toHaveLength(1);
+    const tabTexts = Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent ?? '');
+    expect(tabTexts.map((t) => t.trim())).toEqual(['已记住', '待确认', '个人画像']);
+    expect(tabTexts.some((text) => /已确认|候选|已归档|冲突|行为与摘要|高级/.test(text))).toBe(false);
 
-    openTab('高级');
+    // Master switch is calmly tucked inside the manage drawer (no giant top switch card when enabled)
+    expect(document.querySelectorAll('button[role="switch"]')).toHaveLength(0);
+    openManage();
     expect(document.querySelectorAll('button[role="switch"]')).toHaveLength(1);
     expect(q<HTMLButtonElement>('button[role="switch"]').getAttribute('aria-label')).toBe('让 AI 使用学习记忆');
   });
 
-  it('lets the user extract memories from this course conversation in space mode', async () => {
+  it('lets the user extract memories from this course conversation in space mode via the 整理记忆 menu', async () => {
     const onChanged = vi.fn();
     const handle = makeApi({
       state: makeState(),
@@ -224,14 +302,15 @@ describe('MemoryCenter plain-language tabs and extraction entry', () => {
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null, onChanged });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
-    clickButton('从本课程对话提炼记忆');
+    openOrganizeMenu();
+    clickButton('从本课程对话提炼');
     await vi.waitFor(() => expect(handle.api.analyzeSpaceMemories).toHaveBeenCalledWith('sp1'));
     await vi.waitFor(() => expect(document.body.textContent).toContain('已提炼 1 条待确认记忆'));
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(tabByText('待确认').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('offers extraction only after a course is selected in footprints mode', async () => {
+  it('lets footprints mode choose a course directly inside the 整理记忆 menu without needing a filter bar', async () => {
     const handle = makeApi({
       state: makeState(),
       spaces: [makeSpace(), makeSpace({ id: 'sp2', name: '高等数学' })]
@@ -239,26 +318,14 @@ describe('MemoryCenter plain-language tabs and extraction entry', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
-    const extractButtons = () =>
-      Array.from(document.querySelectorAll('button')).filter((button) =>
-        button.textContent?.includes('从本课程对话提炼记忆')
-      );
-    expect(document.body.textContent).toContain('先选一门课程后可提炼');
-    expect(extractButtons()).toHaveLength(0);
-
-    const scopeSelect = q<HTMLSelectElement>('select[aria-label="按课程筛选"]');
-    setFieldValue(scopeSelect, 'global');
-    expect(document.body.textContent).toContain('先选一门课程后可提炼');
-    expect(extractButtons()).toHaveLength(0);
-
-    setFieldValue(scopeSelect, 'sp1');
-    expect(document.body.textContent).not.toContain('先选一门课程后可提炼');
-    expect(extractButtons()).toHaveLength(1);
-    clickButton('从本课程对话提炼记忆');
-    await vi.waitFor(() => expect(handle.api.analyzeSpaceMemories).toHaveBeenCalledWith('sp1'));
+    openOrganizeMenu();
+    const courseSelect = q<HTMLSelectElement>('select[aria-label="选择要提炼的课程"]');
+    setFieldValue(courseSelect, 'sp2');
+    clickButton('从「高等数学」对话提炼');
+    await vi.waitFor(() => expect(handle.api.analyzeSpaceMemories).toHaveBeenCalledWith('sp2'));
   });
 
-  it('disables extraction and shows the existing AI hint when AI is not configured', async () => {
+  it('disables AI extraction items and shows the existing AI hint when AI is not configured', async () => {
     const handle = makeApi(
       { state: makeState(), spaces: [makeSpace()] },
       { aiConfigured: vi.fn(() => false) }
@@ -266,7 +333,8 @@ describe('MemoryCenter plain-language tabs and extraction entry', () => {
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
-    const extract = buttonIn(document, '从本课程对话提炼记忆');
+    openOrganizeMenu();
+    const extract = buttonIn(document, '从本课程对话提炼');
     expect(extract.disabled).toBe(true);
     expect(document.body.textContent).toContain(
       '还没配好 AI。可以用账号登录，也可以自己填 API Key；仍可手动录入与冲突检测'
@@ -278,18 +346,16 @@ describe('MemoryCenter plain-language tabs and extraction entry', () => {
 });
 
 describe('MemoryCenter empty, unavailable and error states', () => {
-  it('shows clear empty states for every classification and the data panel', async () => {
+  it('shows clear empty states for every view and the manage data panel', async () => {
     const handle = makeApi({ state: makeState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
     openTab('待确认');
     expect(document.body.textContent).toContain('暂无待确认的记忆');
-    openTab('不再使用');
-    expect(document.body.textContent).toContain('暂无不再使用的记忆');
-    openTab('和之前不一致');
-    expect(document.body.textContent).toContain('没有待处理的不一致');
-    openTab('高级');
+    openTab('个人画像');
+    expect(document.body.textContent).toContain('目前还没有足够的证据形成画像');
+    openManage();
     expect(document.body.textContent).toContain('行为与对话摘要');
     expect(document.body.textContent).toContain('当前筛选：0 条事件 · 0 条摘要');
     expect(document.body.textContent).toContain('还没有整理记录');
@@ -320,12 +386,13 @@ describe('MemoryCenter empty, unavailable and error states', () => {
 });
 
 describe('MemoryCenter switch and manual memory flow', () => {
-  it('keeps the master switch and disables consolidation when memory is off', async () => {
+  it('keeps the master switch in manage drawer, shows calm paused strip and disables 整理记忆 when off', async () => {
     const handle = makeApi({ state: makeState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
-    await vi.waitFor(() => expect(document.body.textContent).toContain('AI 正在参考你的学习记忆'));
 
+    openManage();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('AI 正在参考你的学习记忆'));
     const toggle = q<HTMLButtonElement>('button[role="switch"][aria-label="让 AI 使用学习记忆"]');
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     toggle.click();
@@ -334,13 +401,14 @@ describe('MemoryCenter switch and manual memory flow', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(document.body.textContent).toContain('学习记忆已关闭');
     expect(document.body.textContent).toContain('已关闭：AI 不再读取记忆');
-    expect(buttonIn(document, '记忆整理').disabled).toBe(true);
+    expect(q<HTMLButtonElement>('button.organize-btn').disabled).toBe(true);
 
-    toggle.click();
-    flushSync();
+    // Closing manage drawer surfaces the quiet paused strip with quick re-enable
+    clickButton('管理');
+    expect(document.querySelector('.paused-strip')?.textContent).toContain('学习记忆已关闭');
+    clickButton('重新开启');
     expect(handle.api.setEnabled).toHaveBeenCalledWith(true);
-    expect(document.body.textContent).toContain('AI 正在参考你的学习记忆');
-    expect(buttonIn(document, '记忆整理').disabled).toBe(false);
+    expect(q<HTMLButtonElement>('button.organize-btn').disabled).toBe(false);
   });
 
   it('creates a manual memory with evidence, tags and lock state', async () => {
@@ -362,7 +430,7 @@ describe('MemoryCenter switch and manual memory flow', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
-    clickButton('写一条');
+    clickButton('手动记一条');
     const form = q<HTMLFormElement>('form.add-card');
     setFieldValue(q<HTMLTextAreaElement>('textarea[aria-label="新记忆内容"]', form), '复习时先做题再看答案');
     setFieldValue(q<HTMLSelectElement>('select[aria-label="新记忆分类"]', form), 'confusion');
@@ -403,7 +471,7 @@ describe('MemoryCenter edit, lock, archive and forget', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    const card1 = q<HTMLLIElement>('#mem-m1');
+    const card1 = openRowActions('m1');
     clickButton('编辑', card1);
     const textarea = q<HTMLTextAreaElement>('#mem-m1 textarea[aria-label="记忆内容"]');
     setFieldValue(textarea, '讲证明前先给直觉，再给反例');
@@ -419,7 +487,7 @@ describe('MemoryCenter edit, lock, archive and forget', () => {
     });
     await vi.waitFor(() => expect(document.body.textContent).toContain('已保存修改。'));
 
-    clickButton('锁定', q('#mem-m1'));
+    clickButton('锁定', openRowActions('m1'));
     await vi.waitFor(() => expect(handle.api.toggleLock).toHaveBeenCalledWith('m1', true));
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(
@@ -427,7 +495,7 @@ describe('MemoryCenter edit, lock, archive and forget', () => {
       )
     );
 
-    const lockedCard = q<HTMLLIElement>('#mem-m2');
+    const lockedCard = openRowActions('m2');
     expect(lockedCard.textContent).toContain('锁定，不让自动整理改动');
     expect(buttonIn(lockedCard, '不再使用').disabled).toBe(true);
     expect(buttonIn(lockedCard, '忘记').disabled).toBe(true);
@@ -435,7 +503,7 @@ describe('MemoryCenter edit, lock, archive and forget', () => {
     await vi.waitFor(() => expect(handle.api.toggleLock).toHaveBeenCalledWith('m2', false));
     await vi.waitFor(() => expect(document.body.textContent).toContain('已解锁。'));
 
-    clickButton('不再使用', q('#mem-m1'));
+    clickButton('不再使用', openRowActions('m1'));
     await vi.waitFor(() => expect(handle.api.rejectMemory).toHaveBeenCalledWith('m1'));
     await vi.waitFor(() => expect(document.body.textContent).toContain('已移入「不再使用」，AI 不再参考这条。'));
   });
@@ -447,19 +515,19 @@ describe('MemoryCenter edit, lock, archive and forget', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('可以忘记的偏好'));
 
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     expect(buttonIn(q('#mem-m1'), '确认忘记')).toBeTruthy();
     clickButton('取消', q('#mem-m1'));
     expect(handle.api.deleteMemory).not.toHaveBeenCalled();
 
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() => expect(handle.api.deleteMemory).toHaveBeenCalledWith('m1'));
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('已移入回收站，30 天内可以恢复。')
     );
 
-    openTab('不再使用');
+    openArchivedDrawer();
     expect(document.body.textContent).toContain('已归档的习惯');
     clickButton('重新启用', q('#mem-m4'));
     await vi.waitFor(() => expect(handle.api.confirmMemory).toHaveBeenCalledWith('m4'));
@@ -489,7 +557,8 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    clickButton('记忆整理');
+    openOrganizeMenu();
+    clickButton('整理最近行为与摘要');
     expect(buttonIn(document, '整理中…').disabled).toBe(true);
     expect(document.body.textContent).toContain('正在整理行为与对话摘要');
 
@@ -534,7 +603,8 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
 
-    clickButton('记忆整理');
+    openOrganizeMenu();
+    clickButton('整理最近行为与摘要');
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('整理完成：没有新的行为或对话数据需要整理。')
     );
@@ -543,7 +613,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     );
   });
 
-  it('confirms a clean candidate and routes conflicted candidates to the conflict tab', async () => {
+  it('confirms a clean candidate and keeps conflicted candidates routed to the inline conflict section', async () => {
     const candClean = makeIceCandidate({ id: 'cand2', content: '先做题再看答案', summaryId: 's2', batchId: 'b2' });
     const candBlocked = makeIceCandidate({ id: 'cand1', content: '存在冲突的候选', summaryId: 's1', batchId: 'b1' });
     const state = makeState({
@@ -574,7 +644,8 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
 
     const blockedCard = q<HTMLLIElement>('#mem-cand-cand1');
     clickButton('去处理不一致', blockedCard);
-    expect(tabByText('和之前不一致').getAttribute('aria-selected')).toBe('true');
+    expect(tabByText('待确认').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-conflict-id="cf1"]')).not.toBeNull();
     expect(handle.api.confirmCandidate).toHaveBeenCalledTimes(1);
   });
 
@@ -603,7 +674,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     {
       const handle = setup();
       await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-      openTab('和之前不一致');
+      openTab('待确认');
       clickButton('保留旧的');
       await vi.waitFor(() =>
         expect(handle.api.resolveConflict).toHaveBeenCalledWith('cf1', 'keep_existing', undefined)
@@ -617,7 +688,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     {
       const handle = setup();
       await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-      openTab('和之前不一致');
+      openTab('待确认');
       clickButton('换成新的');
       await vi.waitFor(() =>
         expect(handle.api.resolveConflict).toHaveBeenCalledWith('cf1', 'replace', undefined)
@@ -630,7 +701,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     {
       const handle = setup();
       await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-      openTab('和之前不一致');
+      openTab('待确认');
       clickButton('合并…');
       const editor = q<HTMLTextAreaElement>('textarea[aria-label="合并后的记忆内容"]');
       expect(editor.value).toBe('讲证明前先给直觉；矩阵乘法顺序');
@@ -651,7 +722,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     {
       const handle = setup();
       await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-      openTab('和之前不一致');
+      openTab('待确认');
       clickButton('两条都保留');
       await vi.waitFor(() =>
         expect(handle.api.resolveConflict).toHaveBeenCalledWith('cf1', 'keep_both', undefined)
@@ -677,7 +748,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('和之前不一致');
+    openTab('待确认');
     expect(buttonIn(document, '换成新的').disabled).toBe(true);
     expect(buttonIn(document, '合并…').disabled).toBe(true);
     expect(buttonIn(document, '保留旧的').disabled).toBe(false);
@@ -702,13 +773,13 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    clickButton('不再使用', q('#mem-m1'));
+    clickButton('不再使用', openRowActions('m1'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('该记忆已锁定')
     );
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('和之前不一致');
+    openTab('待确认');
     clickButton('合并…');
     const editor = q<HTMLTextAreaElement>('textarea[aria-label="合并后的记忆内容"]');
     setFieldValue(editor, '   ');
@@ -747,7 +818,7 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null });
     await vi.waitFor(() => expect(document.body.textContent).toContain('矩阵可以交换'));
 
-    openTab('和之前不一致');
+    openTab('待确认');
     await vi.waitFor(() => expect(document.body.textContent).toContain('重复或矛盾检查'));
     clickButton('换成新的');
     await vi.waitFor(() => expect(handle.api.confirmMemory).toHaveBeenCalledWith('m2'));
@@ -778,13 +849,13 @@ describe('MemoryCenter consolidation and conflict resolution', () => {
     );
     mountCenter({ api: handle.api, mode: 'footprints', spaceId: 'sp1' });
     await vi.waitFor(() => expect(handle.api.detectConflicts).toHaveBeenCalledWith('sp1'));
-    await vi.waitFor(() => expect(tabByText('和之前不一致').textContent).toContain('1'));
-    openTab('和之前不一致');
+    await vi.waitFor(() => expect(tabByText('待确认').textContent).toContain('2'));
+    openTab('待确认');
     expect(document.body.textContent).toContain('重复或矛盾检查');
   });
 });
 
-describe('MemoryDataPanel inside MemoryCenter', () => {
+describe('MemoryDataPanel inside MemoryCenter manage drawer', () => {
   function dataState() {
     const base = new Date();
     base.setHours(12, 0, 0, 0);
@@ -871,7 +942,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     mountCenter({ api: handle.api, download });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('高级');
+    openManage();
     expect(document.body.textContent).toContain('当前筛选：3 条事件 · 2 条摘要');
     expect(document.body.textContent).toContain('生成 2 条候选 · 冲突 1 处 · 摘要 2 条');
 
@@ -931,7 +1002,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('高级');
+    openManage();
     clickButton('清除…');
     const firstDialog = q('[role="alertdialog"]');
     expect(firstDialog.textContent).toContain('清除全部 3 条行为/对话事件');
@@ -966,7 +1037,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('高级');
+    openManage();
     clickButton('撤销批次');
     await vi.waitFor(() => expect(handle.api.undoBatch).toHaveBeenCalledWith('b1'));
     await vi.waitFor(() => expect(document.body.textContent).toContain('已撤销该次整理：生成的候选与摘要已撤回。'));
@@ -1003,7 +1074,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     vi.mocked(handle.api.undoBatch).mockResolvedValue(false);
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     clickButton('撤销批次');
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain(
@@ -1020,7 +1091,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     expect(document.body.textContent).toContain('当前筛选：1 条事件 · 1 条摘要');
 
     clickButton('清除…');
@@ -1045,7 +1116,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按数据类型筛选"]'), 'behavior');
     const dateStr = localDateString(today);
     setFieldValue(q<HTMLInputElement>('input[aria-label="按日期筛选"]'), dateStr);
@@ -1072,7 +1143,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     clickButton('清除…');
     const dialog = q('[role="alertdialog"]');
     expect(dialog.textContent).toContain('行为与摘要作用范围：全部课程（含无课程范围条目）');
@@ -1090,7 +1161,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按课程筛选行为数据"]'), 'sp2');
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按数据类型筛选"]'), 'behavior');
     const dateStr = localDateString(yesterday);
@@ -1117,7 +1188,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api, mode: 'space', spaceId: 'sp1', heading: null });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="清除范围"]'), 'memories');
     clickButton('清除…');
     const dialog = q('[role="alertdialog"]');
@@ -1150,7 +1221,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
     const getStateBefore = vi.mocked(handle.api.getState).mock.calls.length;
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="清除范围"]'), 'all');
     clickButton('清除…');
     clickButton('确认清除', q('[role="alertdialog"]'));
@@ -1198,7 +1269,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="清除范围"]'), 'memories');
     clickButton('清除…');
     clickButton('确认清除', q('[role="alertdialog"]'));
@@ -1206,8 +1277,9 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('已清理 1 条关联的整理候选与冲突')
     );
-    openTab('和之前不一致');
-    expect(document.body.textContent).toContain('没有待处理的不一致');
+    openTab('待确认');
+    expect(document.querySelector('.conflict-section')).toBeNull();
+    expect(document.body.textContent).toContain('暂无待确认的记忆');
   });
 
   it('reports bulk conflict cleanup failure honestly and marks the conflict stale', async () => {
@@ -1232,7 +1304,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
     vi.mocked(handle.api.rejectCandidate).mockRejectedValueOnce(new Error('写入失败'));
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     setFieldValue(q<HTMLSelectElement>('select[aria-label="清除范围"]'), 'memories');
     clickButton('清除…');
     clickButton('确认清除', q('[role="alertdialog"]'));
@@ -1240,7 +1312,7 @@ describe('MemoryDataPanel inside MemoryCenter', () => {
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('关联的整理冲突未能清理')
     );
     expect(document.body.textContent).not.toContain('已清理 1 条关联的整理候选与冲突');
-    openTab('和之前不一致');
+    openTab('待确认');
     expect(document.body.textContent).toContain('已过时的不一致（1）');
     expect(document.body.textContent).toContain('已过时');
     expect(
@@ -1278,7 +1350,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     const handle = makeApi({ state: makeState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
-    clickButton('写一条');
+    clickButton('手动记一条');
     const form = q<HTMLFormElement>('form.add-card');
     const textarea = q<HTMLTextAreaElement>('textarea[aria-label="新记忆内容"]', form);
     setFieldValue(textarea, '我的邮箱是 student@example.com');
@@ -1311,7 +1383,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     const handle = makeApi({ state: makeState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
-    clickButton('写一条');
+    clickButton('手动记一条');
     const form = q<HTMLFormElement>('form.add-card');
     setFieldValue(q<HTMLTextAreaElement>('textarea[aria-label="新记忆内容"]', form), '正常学习偏好');
     setFieldValue(q<HTMLInputElement>('input[aria-label="新记忆依据"]', form), '电话 13800138000');
@@ -1342,7 +1414,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    clickButton('编辑', q('#mem-m1'));
+    clickButton('编辑', openRowActions('m1'));
     setFieldValue(q<HTMLTextAreaElement>('#mem-m1 textarea[aria-label="记忆内容"]'), '访问 https://example.com/x 查看');
     clickButton('保存', q('#mem-m1'));
     expect(handle.api.updateMemory).not.toHaveBeenCalled();
@@ -1350,14 +1422,14 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     expect(document.querySelector('#mem-m1 textarea[aria-label="记忆内容"]')).toBeTruthy();
     clickButton('取消', q('#mem-m1'));
 
-    clickButton('编辑', q('#mem-m2'));
+    clickButton('编辑', openRowActions('m2'));
     setFieldValue(q<HTMLTextAreaElement>('#mem-m2 textarea[aria-label="记忆内容"]'), 'password=abc123');
     clickButton('保存', q('#mem-m2'));
     expect(handle.api.updateMemory).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('敏感信息');
     clickButton('取消', q('#mem-m2'));
 
-    openTab('和之前不一致');
+    openTab('待确认');
     clickButton('合并…');
     const editor = q<HTMLTextAreaElement>('textarea[aria-label="合并后的记忆内容"]');
     setFieldValue(editor, '合并后包含 13800138000');
@@ -1379,7 +1451,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
     const getStateBefore = vi.mocked(handle.api.getState).mock.calls.length;
 
-    clickButton('编辑', q('#mem-m1'));
+    clickButton('编辑', openRowActions('m1'));
     setFieldValue(q<HTMLTextAreaElement>('#mem-m1 textarea[aria-label="记忆内容"]'), '新的内容');
     clickButton('保存', q('#mem-m1'));
     await vi.waitFor(() =>
@@ -1389,26 +1461,26 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     expect(document.querySelector('#mem-m1 textarea[aria-label="记忆内容"]')).toBeTruthy();
     clickButton('取消', q('#mem-m1'));
 
-    clickButton('锁定', q('#mem-m1'));
+    clickButton('锁定', openRowActions('m1'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('锁定状态更新失败')
     );
     expect(document.body.textContent).not.toContain('已锁定，不让自动整理改动');
 
-    clickButton('不再使用', q('#mem-m1'));
+    clickButton('不再使用', openRowActions('m1'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('移入「不再使用」失败')
     );
     expect(document.body.textContent).not.toContain('已移入「不再使用」，AI 不再参考这条。');
 
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('未能忘记这条记忆')
     );
     expect(document.body.textContent).not.toContain('已移入回收站');
 
-    openTab('不再使用');
+    openArchivedDrawer();
     clickButton('重新启用', q('#mem-m4'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('确认失败')
@@ -1437,14 +1509,13 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
-    openTab('和之前不一致');
+    openTab('待确认');
     clickButton('保留旧的');
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('处理不一致失败')
     );
     expect(document.body.textContent).not.toContain('已保留旧的记录，丢弃了新的说法。');
 
-    openTab('待确认');
     clickButton('记住', q('#mem-cand-cand2'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain('记住失败')
@@ -1484,15 +1555,15 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
     const getStateBefore = vi.mocked(handle.api.getState).mock.calls.length;
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() => expect(handle.api.rejectCandidate).toHaveBeenCalledWith('cand1'));
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('已清理 1 条关联的待确认记忆与不一致')
     );
     expect(vi.mocked(handle.api.getState).mock.calls.length).toBeGreaterThan(getStateBefore);
-    openTab('和之前不一致');
-    expect(document.body.textContent).toContain('没有待处理的不一致');
+    openTab('待确认');
+    expect(document.querySelector('.conflict-section')).toBeNull();
   });
 
   it('marks conflicts stale and reports cleanup failure honestly when rejectCandidate fails', async () => {
@@ -1526,7 +1597,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() =>
       expect(document.querySelector('[role="alert"]')?.textContent).toContain(
@@ -1534,7 +1605,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
       )
     );
     expect(document.body.textContent).not.toContain('已清理 1 条关联的待确认记忆与不一致');
-    openTab('和之前不一致');
+    openTab('待确认');
     expect(document.body.textContent).toContain('已过时的不一致（1）');
     expect(document.body.textContent).toContain('已过时');
     expect(
@@ -1546,7 +1617,7 @@ describe('MemoryCenter failure receipts and sensitive content guard', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('已移除过时的不一致和新的说法。')
     );
-    expect(document.body.textContent).toContain('没有待处理的不一致');
+    expect(document.querySelector('.conflict-section')).toBeNull();
   });
 });
 
@@ -1567,7 +1638,7 @@ describe('MemoryCenter accessibility', () => {
     const handle = makeApi({ state: dataState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('高级');
+    openManage();
     clickButton('清除…');
     const dialog = q('[role="alertdialog"]');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
@@ -1588,7 +1659,7 @@ describe('MemoryCenter accessibility', () => {
     const handle = makeApi({ state: makeState({ memories: [m1] }) });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('可以忘记的偏好'));
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     const dialog = q('#mem-m1 [role="alertdialog"]');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const titleId = dialog.getAttribute('aria-labelledby');
@@ -1604,7 +1675,7 @@ describe('MemoryCenter accessibility', () => {
     );
     expect(handle.api.deleteMemory).not.toHaveBeenCalled();
 
-    clickButton('忘记', q('#mem-m1'));
+    clickButton('忘记', openRowActions('m1'));
     clickButton('取消', q('#mem-m1'));
     await vi.waitFor(() =>
       expect(document.activeElement?.getAttribute('aria-label')).toBe('忘记这条记忆')
@@ -1616,14 +1687,14 @@ describe('MemoryCenter accessibility', () => {
     const handle = makeApi({ state: makeState({ memories: [m1] }) });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    clickButton('编辑', q('#mem-m1'));
+    clickButton('编辑', openRowActions('m1'));
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('记忆内容'));
     clickButton('取消', q('#mem-m1'));
     await vi.waitFor(() =>
       expect(document.activeElement?.getAttribute('data-memory-action')).toBe('edit')
     );
 
-    clickButton('编辑', q('#mem-m1'));
+    clickButton('编辑', openRowActions('m1'));
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('记忆内容'));
     setFieldValue(
       q<HTMLTextAreaElement>('#mem-m1 textarea[aria-label="记忆内容"]'),
@@ -1636,7 +1707,7 @@ describe('MemoryCenter accessibility', () => {
     );
   });
 
-  it('supports roving tabindex and arrow/Home/End navigation on the tablist', async () => {
+  it('supports roving tabindex and arrow/Home/End navigation across the 3 tabs', async () => {
     const handle = makeApi({ state: makeState() });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(tabByText('已记住')).toBeTruthy());
@@ -1653,9 +1724,9 @@ describe('MemoryCenter accessibility', () => {
 
     tabByText('待确认').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     flushSync();
-    await vi.waitFor(() => expect(tabByText('高级').getAttribute('aria-selected')).toBe('true'));
-    await vi.waitFor(() => expect(document.activeElement).toBe(tabByText('高级')));
-    tabByText('高级').dispatchEvent(
+    await vi.waitFor(() => expect(tabByText('个人画像').getAttribute('aria-selected')).toBe('true'));
+    await vi.waitFor(() => expect(document.activeElement).toBe(tabByText('个人画像')));
+    tabByText('个人画像').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
     );
     flushSync();
@@ -1664,15 +1735,15 @@ describe('MemoryCenter accessibility', () => {
 
     tabByText('已记住').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     flushSync();
-    await vi.waitFor(() => expect(tabByText('高级').getAttribute('aria-selected')).toBe('true'));
-    tabByText('高级').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    await vi.waitFor(() => expect(tabByText('个人画像').getAttribute('aria-selected')).toBe('true'));
+    tabByText('个人画像').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     flushSync();
     await vi.waitFor(() => expect(tabByText('已记住').getAttribute('aria-selected')).toBe('true'));
   });
 });
 
 describe('MemoryCenter learner profile, evidence dates and AI organization', () => {
-  it('shows the derived learner profile per scope and renders evidence, dates and blanks', async () => {
+  it('shows only populated profile dimensions as cards and keeps sparse/unknown dimensions calmly tucked away', async () => {
     const updatedAt = new Date(2026, 11, 20, 12, 0, 0).getTime();
     const handle = makeApi(
       { state: makeState(), spaces: [makeSpace(), makeSpace({ id: 'sp2', name: '高等数学' })] },
@@ -1708,16 +1779,17 @@ describe('MemoryCenter learner profile, evidence dates and AI organization', () 
     );
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(tabByText('已记住')).toBeTruthy());
-    openTab('画像');
+    openTab('个人画像');
     await vi.waitFor(() => expect(document.body.textContent).toContain('大三计算机专业学生'));
     expect(handle.api.buildLearnerProfile).toHaveBeenCalledWith(undefined);
+    // Only the populated section gets a card (no 5 empty white cards)
+    expect(document.querySelectorAll('.profile-card')).toHaveLength(1);
     expect(document.body.textContent).toContain('依据：我是大三计算机的');
     expect(document.body.textContent).toContain('全局 · 2026-12-20');
     expect(document.body.textContent).toContain('尚未确定学习目标或考试目标');
-    expect(document.body.textContent).toContain('英语学习证据还不足');
-    const englishCard = q<HTMLElement>('[data-profile-section="english"]');
-    expect(englishCard.textContent).toContain('英语学习证据还不足');
-    expect(englishCard.textContent).not.toContain('尚未提及身份背景');
+    const englishUnknown = q<HTMLElement>('details.profile-unknown [data-profile-section="english"]');
+    expect(englishUnknown.textContent).toContain('英语学习证据还不足');
+    expect(englishUnknown.textContent).not.toContain('尚未提及身份背景');
     expect(document.body.textContent).toContain('刷新画像');
 
     setFieldValue(q<HTMLSelectElement>('select[aria-label="按课程筛选"]'), 'sp1');
@@ -1748,7 +1820,7 @@ describe('MemoryCenter learner profile, evidence dates and AI organization', () 
     const handle = makeApi({ state });
     mountCenter({ api: handle.api });
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    openTab('和之前不一致');
+    openTab('待确认');
     expect(document.body.textContent).toContain('依据：第三次对话原句');
     expect(document.body.textContent).toContain('依据：昨天说希望直接看推导');
     expect(document.body.textContent).toContain('记录于 2026-12-20');
@@ -1778,7 +1850,8 @@ describe('MemoryCenter learner profile, evidence dates and AI organization', () 
     });
     mountCenter({ api: handle.api, onChanged });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
-    clickButton('AI 整理记忆');
+    openOrganizeMenu();
+    clickButton('AI 归并整理');
     await vi.waitFor(() =>
       expect(handle.api.organizeMemoriesWithAi).toHaveBeenCalledWith({ includeGlobal: true })
     );
@@ -1804,7 +1877,8 @@ describe('MemoryCenter learner profile, evidence dates and AI organization', () 
     });
     mountCenter({ api: handle.api, onChanged });
     await vi.waitFor(() => expect(document.body.textContent).toContain('还没有已记住的记忆'));
-    clickButton('从全部对话提炼记忆');
+    openOrganizeMenu();
+    clickButton('从全部对话提炼');
     await vi.waitFor(() =>
       expect(handle.api.analyzeLearnerMemories).toHaveBeenCalledWith({ spaceId: null })
     );

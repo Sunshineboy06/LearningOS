@@ -527,7 +527,7 @@
   <section class="records" aria-label="整理批次">
     <h3 class="group-title">整理批次（{batches.length}）</h3>
     {#if batches.length === 0}
-      <p class="v-hint">还没有整理记录。点击「记忆整理」后会在此显示生成条数，并可按批次撤销。</p>
+      <p class="v-hint">还没有整理记录。点击「整理记忆」后会在此显示生成条数，并可按批次撤销。</p>
     {:else}
       <ul class="batch-list">
         {#each batches as batch (batch.id)}
@@ -641,7 +641,15 @@
   }
   .dismiss:focus-visible { outline: 2px solid var(--color-cyan, #2b7fff); outline-offset: 2px; }
 
-  .filters-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .filters-card {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: color-mix(in srgb, var(--paper, #edf3f9) 50%, transparent);
+    border: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
+    border-radius: 10px;
+  }
   .group-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
   .filter-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -664,8 +672,8 @@
   .event-item, .batch-row {
     padding: 10px 12px;
     border-radius: 10px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
+    border: 1px solid var(--glass-edge, rgba(255, 255, 255, 0.85));
+    background: var(--glass-fill, rgba(255, 255, 255, 0.72));
     min-width: 0;
   }
   .meta { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }

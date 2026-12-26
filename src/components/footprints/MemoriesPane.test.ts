@@ -84,8 +84,18 @@ function mountPane(props: Record<string, unknown> = {}) {
   flushSync();
 }
 
+function openRowActions(id: string) {
+  const row = q<HTMLLIElement>(`#mem-${id}`);
+  const trigger = row.querySelector<HTMLButtonElement>('[data-memory-action="more"]');
+  if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+    trigger.click();
+    flushSync();
+  }
+  return row;
+}
+
 describe('MemoriesPane wrapper', () => {
-  it('loads the memory state through the contract adapter and keeps focusId', async () => {
+  it('loads the memory state through the contract adapter and expands archived focusId', async () => {
     const m1 = makeMemory({ id: 'm1', spaceId: 'sp1', content: '正在用的记忆' });
     const m4 = makeMemory({ id: 'm4', spaceId: 'sp1', status: 'rejected', content: '已归档的记忆' });
     mocks.getIceMemoryState.mockResolvedValue(makeState({ memories: [m1, m4] }));
@@ -101,9 +111,9 @@ describe('MemoriesPane wrapper', () => {
     expect(mocks.listSpaces).toHaveBeenCalledWith({ includeArchived: true });
     expect(document.querySelector('h2.mc-heading')).toBeNull();
     expect(document.body.textContent).not.toContain('记忆中心');
-    expect(tabByText('不再使用').getAttribute('aria-selected')).toBe('true');
-    expect(document.body.textContent).toContain('已归档的记忆');
-    expect(document.body.textContent).not.toContain('正在用的记忆');
+    expect(tabByText('已记住').getAttribute('aria-selected')).toBe('true');
+    const drawer = q<HTMLDetailsElement>('details.archived-drawer');
+    expect(drawer.open).toBe(true);
     expect(q('#mem-m4').classList.contains('is-focus')).toBe(true);
     expect(clickButton('重新启用', q('#mem-m4'))).toBeTruthy();
     await vi.waitFor(() => expect(mocks.confirmMemory).toHaveBeenCalledWith('m4'));
@@ -121,6 +131,7 @@ describe('MemoriesPane wrapper', () => {
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
 
+    clickButton('管理');
     const toggle = q<HTMLButtonElement>('button[role="switch"][aria-label="让 AI 使用学习记忆"]');
     toggle.click();
     flushSync();
@@ -130,8 +141,10 @@ describe('MemoriesPane wrapper', () => {
     toggle.click();
     flushSync();
     expect(mocks.setMemoryEnabled).toHaveBeenCalledWith(true);
+    clickButton('管理');
 
-    clickButton('不再使用', q('#mem-m1'));
+    const row = openRowActions('m1');
+    clickButton('不再使用', row);
     await vi.waitFor(() => expect(mocks.rejectMemory).toHaveBeenCalledWith('m1'));
     await vi.waitFor(() => expect(document.body.textContent).toContain('已移入「不再使用」，AI 不再参考这条。'));
 
@@ -141,7 +154,8 @@ describe('MemoriesPane wrapper', () => {
         batches: [makeBatch({ id: 'b9', summaryIds: ['s9'], candidateIds: ['cand9'], conflictIds: ['cf9'] })]
       })
     );
-    clickButton('记忆整理');
+    clickButton('整理记忆');
+    clickButton('整理最近行为与摘要');
     await vi.waitFor(() => expect(mocks.consolidateIceMemory).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('整理完成：生成 1 条待确认记忆，有 1 处和之前的记录不一致。')
@@ -163,8 +177,7 @@ describe('MemoriesPane wrapper', () => {
 
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    tabByText('高级').click();
-    flushSync();
+    clickButton('管理');
     clickButton('导出全部（JSON）');
     await vi.waitFor(() => expect(mocks.exportIceMemoryData).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
@@ -172,7 +185,7 @@ describe('MemoriesPane wrapper', () => {
     );
   });
 
-  it('clears the whole journal without filter from the footprints data panel', async () => {
+  it('clears the whole journal without filter from the footprints manage drawer', async () => {
     const m1 = makeMemory({ id: 'm1', spaceId: 'sp1', content: '讲证明前先给直觉' });
     const e1 = makeEvent({ id: 'e1', spaceId: 'sp1' });
     const e2 = makeEvent({ id: 'e2', text: '未归属课程的全局事件', spaceId: undefined });
@@ -183,8 +196,7 @@ describe('MemoriesPane wrapper', () => {
 
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    tabByText('高级').click();
-    flushSync();
+    clickButton('管理');
     clickButton('清除…');
     const dialog = q('[role="alertdialog"]');
     expect(dialog.textContent).toContain('全部课程（含无课程范围条目）');
@@ -218,15 +230,17 @@ describe('MemoriesPane wrapper', () => {
 
     mountPane();
     await vi.waitFor(() => expect(document.body.textContent).toContain('讲证明前先给直觉'));
-    clickButton('忘记', q('#mem-m1'));
+    const row = openRowActions('m1');
+    clickButton('忘记', row);
     clickButton('确认忘记', q('#mem-m1'));
     await vi.waitFor(() => expect(mocks.rejectIceMemoryCandidate).toHaveBeenCalledWith('cand1'));
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain('已清理 1 条关联的待确认记忆与不一致')
     );
     expect(mocks.getIceMemoryState.mock.calls.length).toBeGreaterThanOrEqual(2);
-    tabByText('和之前不一致').click();
+    tabByText('待确认').click();
     flushSync();
-    expect(document.body.textContent).toContain('没有待处理的不一致');
+    expect(document.querySelector('.conflict-section')).toBeNull();
+    expect(document.body.textContent).toContain('暂无待确认的记忆');
   });
 });

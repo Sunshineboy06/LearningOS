@@ -1,27 +1,24 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
   import TextShimmer from '../motion/TextShimmer.svelte';
+  import MemoryConflictSection from './MemoryConflictSection.svelte';
   import MemoryDataPanel from './MemoryDataPanel.svelte';
+  import MemoryItemRow from './MemoryItemRow.svelte';
+  import MemoryProfileSection from './MemoryProfileSection.svelte';
   import MemoryToggle from './MemoryToggle.svelte';
   import {
     CATEGORIES,
     CATEGORY_LABELS,
     EMPTY_MEMORY_STATE,
-    EVENT_KIND_LABELS,
     LOCKED_MEMORY_LABEL,
-    PROFILE_SECTION_LABELS,
     PROFILE_SECTION_ORDER,
-    SOURCE_LABELS,
     batchSummaryText,
     cleanupConflictsForDeletedMemories,
     conflictStaleReason,
     downloadText as defaultDownload,
     findSensitiveMemoryField,
-    formatPercent,
     isMemoryLockedLocal,
-    localDate,
     matchesSpace,
     sensitiveMemoryMessage,
     type DownloadText,
@@ -70,11 +67,10 @@
   const TABS: Array<{ key: MemoryTabKey; label: string }> = [
     { key: 'confirmed', label: '已记住' },
     { key: 'candidate', label: '待确认' },
-    { key: 'archived', label: '不再使用' },
-    { key: 'conflicts', label: '和之前不一致' },
-    { key: 'profile', label: '画像' },
-    { key: 'data', label: '高级' }
+    { key: 'profile', label: '个人画像' }
   ];
+
+  const FILTER_AUTO_SHOW_THRESHOLD = 6;
 
   let rawState = $state<IceMemoryState | null>(null);
   let spaces = $state<StudySpace[]>([]);
@@ -88,6 +84,11 @@
   let scope = $state('all');
   let category = $state<MemoryCategory | 'all'>('all');
   let query = $state('');
+  let filtersOpen = $state(false);
+  let archivedOpen = $state(false);
+  let organizeMenuOpen = $state(false);
+  let manageOpen = $state(false);
+  let menuCourseId = $state('');
 
   let notice = $state('');
   let error = $state('');
@@ -101,7 +102,7 @@
   let profile = $state<LearnerMemoryProfile | null>(null);
   let profileLoading = $state(false);
 
-  // Manual create form (keeps the original 「写一条」 flow and the richer space form).
+  // Manual create form.
   let adding = $state(false);
   let newContent = $state('');
   let newCategory = $state<MemoryCategory>('preference');
@@ -120,10 +121,10 @@
   let mergingConflictId = $state<string | null>(null);
   let mergeText = $state('');
 
+  let organizeWrapEl = $state<HTMLDivElement | null>(null);
   let focused = '';
   let loadSeq = 0;
 
-  // Keep the old MemoriesPane behavior: when opened with a course id, default the scope to it.
   $effect(() => {
     if (mode === 'space' && spaceId) {
       scope = spaceId;
@@ -131,6 +132,16 @@
     } else {
       scope = spaceId || 'all';
       newScope = spaceId || '';
+    }
+  });
+
+  $effect(() => {
+    if (spaces.length === 0) {
+      menuCourseId = '';
+      return;
+    }
+    if (!menuCourseId || !spaces.some((s) => s.id === menuCourseId)) {
+      menuCourseId = spaces[0].id;
     }
   });
 
@@ -192,7 +203,8 @@
   });
   let extractSpaceId = $derived.by(() => {
     if (mode === 'space') return spaceId ?? null;
-    return scope !== 'all' && scope !== 'global' ? scope : null;
+    if (scope !== 'all' && scope !== 'global') return scope;
+    return menuCourseId || null;
   });
 
   $effect(() => {
@@ -253,18 +265,6 @@
       : 0
   );
 
-  function unknownHint(section: keyof LearnerMemoryProfile['sections']): string {
-    const known = profile?.unknown.find((note) => {
-      if (section === 'identity') return note.includes('身份背景');
-      if (section === 'goal') return note.includes('学习目标');
-      if (section === 'preference') return note.includes('学习偏好');
-      if (section === 'habit') return note.includes('学习习惯');
-      if (section === 'confusion') return note.includes('易混');
-      if (section === 'english') return note.includes('英语学习证据');
-      return false;
-    });
-    return known ?? '暂无证据，保持留白';
-  }
   let spaceName = $derived(new Map(spaces.map((space) => [space.id, space.name])));
   let memoryById = $derived(new Map(current.memories.map((memory) => [memory.id, memory])));
   let candidateById = $derived(new Map(current.candidates.map((candidate) => [candidate.id, candidate])));
@@ -323,11 +323,22 @@
   );
   let archivedCount = $derived(scopedMemories.filter((memory) => memory.status === 'rejected').length);
   let conflictCount = $derived(unresolvedConflicts.length + activeDetectedConflicts.length);
-  let dataCount = $derived.by(() => {
-    const events = current.events.filter((event) => matchesSpace(event.spaceId, effectiveScope)).length;
-    const summaries = current.summaries.filter((summary) => matchesSpace(summary.spaceId, effectiveScope)).length;
-    return events + summaries;
-  });
+  let pendingTotalCount = $derived(candidateCount + conflictCount);
+
+  let totalRecordCount = $derived(current.memories.length + current.candidates.length);
+  let hasActiveFilter = $derived(
+    (mode !== 'space' && scope !== 'all') || category !== 'all' || query.trim().length > 0
+  );
+  let showFilterBar = $derived(
+    tab !== 'profile' &&
+      (totalRecordCount >= FILTER_AUTO_SHOW_THRESHOLD || hasActiveFilter || filtersOpen)
+  );
+  let canToggleFilterBar = $derived(
+    tab !== 'profile' &&
+      totalRecordCount > 0 &&
+      totalRecordCount < FILTER_AUTO_SHOW_THRESHOLD &&
+      !hasActiveFilter
+  );
 
   function textMatches(value: string | undefined, q: string): boolean {
     return !q || (value ?? '').toLowerCase().includes(q);
@@ -400,21 +411,25 @@
   );
   let canUndoLast = $derived(Boolean(lastBatch && lastBatchStored));
 
+  let organizeWorking = $derived(consolidating || extracting || extractingAll || organizing);
+  let organizeButtonLabel = $derived(
+    consolidating
+      ? '整理中…'
+      : extracting || extractingAll
+        ? '提炼中…'
+        : organizing
+          ? 'AI 整理中…'
+          : '整理记忆'
+  );
+
   function tabCount(key: MemoryTabKey): number {
     if (key === 'confirmed') return confirmedCount;
-    if (key === 'candidate') return candidateCount;
-    if (key === 'archived') return archivedCount;
-    if (key === 'conflicts') return conflictCount;
-    if (key === 'profile') return profileItemCount;
-    return dataCount;
+    if (key === 'candidate') return pendingTotalCount;
+    return profileItemCount;
   }
 
   function scopeLabel(memory: LongTermMemory): string {
     return memory.spaceId ? (spaceName.get(memory.spaceId) ?? '已删除的课程') : '全局';
-  }
-
-  function displayedTags(memory: LongTermMemory): string[] {
-    return (memory.tags ?? []).filter((tag) => tag !== 'locked');
   }
 
   function summaryEvents(candidate: IceMemoryCandidate) {
@@ -448,6 +463,18 @@
       : '已关闭：AI 不再读取记忆，也不再记录行为/对话摘要或自动整理；已有数据仍可查看、导出和删除。';
   }
 
+  function jumpToConflict(conflictId?: string) {
+    tab = 'candidate';
+    void tick().then(() => {
+      const target = conflictId
+        ? document.querySelector<HTMLElement>(`[data-conflict-id="${conflictId}"]`)
+        : document.querySelector<HTMLElement>('.conflict-section');
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+  }
+
   async function focusMemoryEditInput(id: string) {
     await tick();
     document
@@ -458,10 +485,11 @@
 
   async function focusMemoryEditButton(id: string) {
     await tick();
-    document
-      .getElementById(`mem-${id}`)
-      ?.querySelector<HTMLButtonElement>('[data-memory-action="edit"]')
-      ?.focus();
+    const row = document.getElementById(`mem-${id}`);
+    const target =
+      row?.querySelector<HTMLButtonElement>('[data-memory-action="edit"]') ??
+      row?.querySelector<HTMLButtonElement>('[data-memory-action="more"]');
+    target?.focus();
   }
 
   async function focusForgetConfirmButton(id: string) {
@@ -474,10 +502,11 @@
 
   async function focusForgetTrigger(id: string) {
     await tick();
-    document
-      .getElementById(`mem-${id}`)
-      ?.querySelector<HTMLButtonElement>('[data-memory-action="forget"]')
-      ?.focus();
+    const row = document.getElementById(`mem-${id}`);
+    const target =
+      row?.querySelector<HTMLButtonElement>('[data-memory-action="forget"]') ??
+      row?.querySelector<HTMLButtonElement>('[data-memory-action="more"]');
+    target?.focus();
   }
 
   async function focusActiveTabAfterDelete() {
@@ -545,9 +574,10 @@
     }
   }
 
-  async function extractFromCourse() {
+  async function extractFromCourse(explicitSpaceId?: string) {
     const currentApi = api;
-    const targetSpace = extractSpaceId;
+    const targetSpace = explicitSpaceId ?? extractSpaceId;
+    organizeMenuOpen = false;
     if (!currentApi || !targetSpace || extracting || busy || !enabled || !hasAi) return;
     const analyze = currentApi.analyzeSpaceMemories;
     if (!analyze) {
@@ -581,6 +611,7 @@
 
   async function extractFromAll() {
     const currentApi = api;
+    organizeMenuOpen = false;
     if (!currentApi || extractingAll || busy || !enabled || !hasAi) return;
     const analyze = currentApi.analyzeLearnerMemories;
     if (!analyze) {
@@ -621,6 +652,7 @@
 
   async function runOrganizeWithAi() {
     const currentApi = api;
+    organizeMenuOpen = false;
     if (!currentApi || organizing || busy || !enabled || !hasAi) return;
     const organize = currentApi.organizeMemoriesWithAi;
     if (!organize) {
@@ -654,6 +686,7 @@
 
   async function runConsolidate() {
     const currentApi = api;
+    organizeMenuOpen = false;
     if (!currentApi || consolidating || busy || !enabled) return;
     consolidating = true;
     busy = 'consolidate';
@@ -869,7 +902,7 @@
       onChanged?.();
       if (cleanup.failed > 0 || cleanup.errors.length > 0) {
         notice = '';
-        error = `已移入回收站，但有 ${Math.max(cleanup.failed, 1)} 条关联的不一致未能清理（${cleanup.errors[0] ?? '未知错误'}），请在「和之前不一致」页处理。`;
+        error = `已移入回收站，但有 ${Math.max(cleanup.failed, 1)} 条关联的不一致未能清理（${cleanup.errors[0] ?? '未知错误'}），请在「待确认」顶部处理。`;
       } else {
         notice =
           cleanup.rejected > 0
@@ -895,10 +928,11 @@
   async function confirmIceCandidate(candidate: IceMemoryCandidate) {
     const currentApi = api;
     if (!currentApi) return;
-    if (candidateConflict(candidate.id)) {
-      error = '这条待确认记忆和之前的记录不一致，请先在「和之前不一致」中处理。';
+    const conflict = candidateConflict(candidate.id);
+    if (conflict) {
+      error = '这条待确认记忆和之前的记录不一致，请先在上方「和之前不一致」中处理。';
       notice = '';
-      tab = 'conflicts';
+      jumpToConflict(conflict.id);
       return;
     }
     await runAction(
@@ -1080,6 +1114,27 @@
   }
 
   $effect(() => {
+    if (!organizeMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (organizeWrapEl && !organizeWrapEl.contains(event.target as Node)) {
+        organizeMenuOpen = false;
+      }
+    };
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        organizeMenuOpen = false;
+      }
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeydown);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeydown);
+    };
+  });
+
+  $effect(() => {
     const forgetId = confirmingDeleteId;
     if (!forgetId) return;
     const handleKeydown = (event: KeyboardEvent) => {
@@ -1110,7 +1165,14 @@
     const memory = rawState.memories.find((item) => item.id === id);
     if (!memory) return;
     focused = id;
-    tab = memory.status === 'confirmed' ? 'confirmed' : memory.status === 'candidate' ? 'candidate' : 'archived';
+    if (memory.status === 'candidate') {
+      tab = 'candidate';
+    } else if (memory.status === 'rejected') {
+      tab = 'confirmed';
+      archivedOpen = true;
+    } else {
+      tab = 'confirmed';
+    }
     scope = 'all';
     category = 'all';
     query = '';
@@ -1121,6 +1183,13 @@
       }
     });
   });
+
+  function clearFilters() {
+    if (mode !== 'space') scope = 'all';
+    category = 'all';
+    query = '';
+    filtersOpen = false;
+  }
 </script>
 
 <section class="memory-center" aria-label="学习记忆">
@@ -1129,7 +1198,7 @@
   {/if}
 
   {#if !api}
-    <div class="v-empty tile-card unavailable" role="status">
+    <div class="quiet-empty unavailable" role="status">
       <strong>学习记忆暂不可用</strong>
       <p>
         {unavailableMessage ??
@@ -1137,106 +1206,242 @@
       </p>
     </div>
   {:else if api}
-    <section class="switch-card" class:is-off={!enabled} aria-label="学习记忆总开关">
-      <div class="switch-text">
-        <strong>{enabled ? 'AI 正在参考你的学习记忆' : '学习记忆已关闭'}</strong>
-        <p>
-          {#if enabled}
-            Ice 会在本地记下学习行为和对话摘要，整理出待确认的记忆；你确认的记忆会用于伴学、规划和翻译。每次被用到都会记下时间。
-          {:else}
-            AI 现在不会读取任何一条记忆，也不会记录新的行为/对话摘要或自动整理。已有记忆和数据都还在，可随时查看、导出或删除。
-          {/if}
-        </p>
+    {#if !enabled && !manageOpen}
+      <div class="paused-strip" role="status">
+        <span>
+          <strong>学习记忆已关闭</strong> — AI 不再读取或记录新的行为与对话摘要，已有记忆仍可查看、导出或删除。
+        </span>
+        <button type="button" class="quiet-link" onclick={toggleEnabled}>重新开启</button>
       </div>
-      <MemoryToggle checked={enabled} label="让 AI 使用学习记忆" onchange={toggleEnabled} />
-    </section>
+    {/if}
 
-    <div class="mc-hero">
-      <div class="hero-actions">
+    <div class="mc-bar">
+      <div class="mc-tabs" role="tablist" aria-label="记忆视图">
+        {#each TABS as item, index (item.key)}
+          {@const count = tabCount(item.key)}
+          <button
+            type="button"
+            role="tab"
+            id={`mc-tab-${item.key}`}
+            aria-controls="mc-panel"
+            aria-selected={tab === item.key}
+            tabindex={tab === item.key ? 0 : -1}
+            class="mc-tab"
+            class:is-active={tab === item.key}
+            onclick={() => (tab = item.key)}
+            onkeydown={(event) => handleTabKeydown(event, index)}
+          >
+            <span>{item.label}</span>
+            {#if count > 0}
+              <small class="tab-count">{count}</small>
+            {/if}
+            {#if item.key === 'candidate' && conflictCount > 0}
+              <span class="conflict-dot" title={`含 ${conflictCount} 处和之前不一致`} aria-hidden="true"></span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+
+      <div class="mc-actions">
+        {#if canToggleFilterBar}
+          <button
+            type="button"
+            class="icon-action"
+            aria-label="筛选与搜索"
+            aria-expanded={filtersOpen}
+            title="筛选与搜索记忆"
+            onclick={() => (filtersOpen = !filtersOpen)}
+          >
+            <Icon name="search" size={15} />
+          </button>
+        {/if}
+
+        <div class="organize-wrap" bind:this={organizeWrapEl}>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm organize-btn"
+            disabled={organizeWorking || busy !== null || loading || !enabled}
+            aria-busy={organizeWorking}
+            aria-haspopup="menu"
+            aria-expanded={organizeMenuOpen}
+            title={!enabled ? '记忆功能已关闭，可在右上角「管理」中开启' : '选择整理或提炼记忆的方式'}
+            onclick={() => (organizeMenuOpen = !organizeMenuOpen)}
+          >
+            <Icon name="sparkles" size={14} />
+            <span>{organizeButtonLabel}</span>
+            <Icon name={organizeMenuOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+          </button>
+
+          {#if organizeMenuOpen}
+            <div class="organize-menu" role="menu" aria-label="整理记忆方式">
+              <button
+                type="button"
+                role="menuitem"
+                class="menu-item"
+                disabled={consolidating || busy !== null || !enabled}
+                onclick={() => void runConsolidate()}
+              >
+                <span class="menu-title">整理最近行为与摘要</span>
+                <span class="menu-sub">本地规则归档，不消耗 AI 额度</span>
+              </button>
+
+              {#if mode === 'space' && spaceId}
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  disabled={extracting || busy !== null || !enabled || !hasAi}
+                  onclick={() => void extractFromCourse(spaceId)}
+                >
+                  <span class="menu-title">从本课程对话提炼</span>
+                  <span class="menu-sub">从本课程的 Ice 对话里发现值得记住的要点</span>
+                </button>
+              {:else if mode !== 'space' && api.analyzeSpaceMemories}
+                <div class="menu-course-group">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    disabled={extracting || busy !== null || !enabled || !hasAi || !extractSpaceId}
+                    onclick={() => void extractFromCourse()}
+                  >
+                    <span class="menu-title">
+                      {extractSpaceId && spaceName.get(extractSpaceId)
+                        ? `从「${spaceName.get(extractSpaceId)}」对话提炼`
+                        : '从本课程对话提炼'}
+                    </span>
+                    <span class="menu-sub">
+                      {spaces.length === 0
+                        ? '还没有课程，建课后可按课程提炼'
+                        : '从指定课程对话里提炼学习偏好与易混点'}
+                    </span>
+                  </button>
+                  {#if spaces.length > 1 && (scope === 'all' || scope === 'global')}
+                    <div class="menu-course-pick">
+                      <select
+                        class="v-input menu-select"
+                        value={menuCourseId}
+                        onchange={(event) => (menuCourseId = selectValue(event))}
+                        aria-label="选择要提炼的课程"
+                      >
+                        {#each spaces as space (space.id)}
+                          <option value={space.id}>{space.name}</option>
+                        {/each}
+                      </select>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+
+              {#if mode !== 'space' && api.analyzeLearnerMemories}
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  disabled={extractingAll || busy !== null || !enabled || !hasAi}
+                  onclick={() => void extractFromAll()}
+                >
+                  <span class="menu-title">从全部对话提炼</span>
+                  <span class="menu-sub">覆盖英语教练、足迹提问与全局对话</span>
+                </button>
+              {/if}
+
+              {#if api.organizeMemoriesWithAi}
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  disabled={organizing || busy !== null || !enabled || !hasAi}
+                  onclick={() => void runOrganizeWithAi()}
+                >
+                  <span class="menu-title">AI 归并整理</span>
+                  <span class="menu-sub">查找重复与矛盾；只产待确认，不改写已记住</span>
+                </button>
+              {/if}
+
+              {#if !hasAi}
+                <p class="menu-hint">
+                  还没配好 AI。可以用账号登录，也可以自己填 API Key；仍可手动录入与冲突检测
+                </p>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
         <button
           type="button"
-          class="btn btn-primary btn-sm"
-          disabled={consolidating || busy !== null || loading || !enabled}
-          aria-busy={consolidating}
-          title={!enabled ? '记忆功能已关闭，先开启自动记忆与整理' : '整理最近的学习行为与对话摘要'}
-          onclick={runConsolidate}
-        >
-          <Icon name="sparkles" size={15} />
-          {consolidating ? '整理中…' : '记忆整理'}
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm"
+          class="quiet-action"
           disabled={loading}
           aria-expanded={adding}
           onclick={() => (adding = !adding)}
         >
-          <Icon name={adding ? 'minus' : 'plus'} size={14} />{adding ? '收起' : '写一条'}
+          <Icon name={adding ? 'minus' : 'plus'} size={14} />
+          <span>{adding ? '收起' : '手动记一条'}</span>
         </button>
-        {#if extractSpaceId}
-          <button
-            type="button"
-            class="btn btn-sm"
-            disabled={extracting || busy !== null || loading || !enabled || !hasAi}
-            aria-busy={extracting}
-            title={!hasAi
-              ? '还没配好 AI，配置后才能从课程对话提炼记忆'
-              : !enabled
-                ? '记忆功能已关闭，先开启自动记忆与整理'
-                : '从本课程的 Ice 对话里提炼值得记住的内容'}
-            onclick={extractFromCourse}
-          >
-            <Icon name="sparkles" size={15} />
-            {extracting ? '提炼中…' : '从本课程对话提炼记忆'}
-          </button>
-        {:else}
-          <span class="v-hint extract-hint">先选一门课程后可提炼</span>
-        {/if}
-        {#if mode !== 'space' && api.analyzeLearnerMemories}
-          <button
-            type="button"
-            class="btn btn-sm"
-            disabled={extractingAll || busy !== null || loading || !enabled || !hasAi}
-            aria-busy={extractingAll}
-            title={!hasAi
-              ? '还没配好 AI，配置后才能从全部对话提炼记忆'
-              : !enabled
-                ? '记忆功能已关闭，先开启自动记忆与整理'
-                : '从英语教练、足迹提问与全局对话中提炼跨课程记忆'}
-            onclick={extractFromAll}
-          >
-            <Icon name="sparkles" size={15} />
-            {extractingAll ? '提炼中…' : '从全部对话提炼记忆'}
-          </button>
-        {/if}
-        {#if api.organizeMemoriesWithAi}
-          <button
-            type="button"
-            class="btn btn-sm"
-            disabled={organizing || busy !== null || loading || !enabled || !hasAi}
-            aria-busy={organizing}
-            title={!hasAi
-              ? '还没配好 AI，配置后才能使用 AI 整理记忆'
-              : !enabled
-                ? '记忆功能已关闭，先开启自动记忆与整理'
-                : '让 AI 找出重复、更正与矛盾；只生成待确认记忆和不一致，不会直接改写已记住的记忆'}
-            onclick={runOrganizeWithAi}
-          >
-            <Icon name="sparkles" size={15} />
-            {organizing ? 'AI 整理中…' : 'AI 整理记忆'}
-          </button>
-        {/if}
+
+        <button
+          type="button"
+          class="quiet-action is-manage"
+          class:is-open={manageOpen}
+          aria-expanded={manageOpen}
+          aria-label="管理"
+          title="记忆总开关、行为记录与导出清理"
+          onclick={() => (manageOpen = !manageOpen)}
+        >
+          <Icon name="settings" size={14} />
+          <span>管理</span>
+        </button>
       </div>
     </div>
-    {#if !hasAi}
-      <p class="v-hint extract-hint">
-        还没配好 AI。可以用账号登录，也可以自己填 API Key；仍可手动录入与冲突检测
-      </p>
+
+    {#if manageOpen}
+      <section class="manage-drawer" aria-label="记忆管理与数据">
+        <div class="drawer-head">
+          <div class="drawer-switch-row">
+            <div class="switch-copy">
+              <strong>{enabled ? 'AI 正在参考你的学习记忆' : '学习记忆已关闭'}</strong>
+              <p>
+                {#if enabled}
+                  Ice 会在本地记下学习行为和对话摘要，整理出待确认记忆；你确认的记忆用于伴学、规划与翻译。
+                {:else}
+                  AI 不会读取任何记忆，也不记录新的行为与对话摘要；已有数据仍可查看、导出或删除。
+                {/if}
+              </p>
+            </div>
+            <MemoryToggle checked={enabled} label="让 AI 使用学习记忆" onchange={toggleEnabled} />
+          </div>
+          <button
+            type="button"
+            class="icon-action close-drawer"
+            aria-label="关闭管理面板"
+            onclick={() => (manageOpen = false)}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+
+        <MemoryDataPanel
+          api={api}
+          memoryState={current}
+          {spaces}
+          {mode}
+          fixedSpaceId={mode === 'space' ? spaceId : undefined}
+          {download}
+          onRefresh={loadState}
+          {onChanged}
+        />
+      </section>
     {/if}
 
-    {#if consolidating || organizing}
+    {#if consolidating || organizing || extracting || extractingAll}
       <p class="status-line">
-        <TextShimmer text={organizing ? '正在让 AI 检查重复、更正与矛盾，结果马上出来…' : '正在整理行为与对话摘要，结果马上出来…'} />
+        <TextShimmer
+          text={organizing
+            ? '正在让 AI 检查重复、更正与矛盾，结果马上出来…'
+            : extracting || extractingAll
+              ? '正在从对话中提炼值得记住的内容…'
+              : '正在整理行为与对话摘要，结果马上出来…'}
+        />
       </p>
     {/if}
 
@@ -1246,15 +1451,15 @@
         <span>{batchSummaryText(batch)}</span>
         <span class="banner-actions">
           {#if batch.candidateIds.length > 0}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'candidate')}>查看待确认</button>
+            <button type="button" class="quiet-link" onclick={() => (tab = 'candidate')}>查看待确认</button>
           {/if}
           {#if batch.conflictIds.length > 0}
-            <button type="button" class="btn btn-sm btn-ghost" onclick={() => (tab = 'conflicts')}>查看不一致</button>
+            <button type="button" class="quiet-link" onclick={() => jumpToConflict()}>查看不一致</button>
           {/if}
           {#if canUndoLast}
             <button
               type="button"
-              class="btn btn-sm"
+              class="quiet-link"
               disabled={busy !== null}
               onclick={() => undoBatch(batch.id)}
             >
@@ -1315,7 +1520,7 @@
             {/each}
           </select>
           {#if mode === 'space'}
-            <span class="chip">{spaceName.get(spaceId ?? '') ?? '当前课程'}</span>
+            <span class="scope-pill">{spaceName.get(spaceId ?? '') ?? '当前课程'}</span>
           {:else}
             <select
               class="v-input"
@@ -1363,33 +1568,23 @@
           <button type="submit" class="btn btn-primary btn-sm" disabled={!newContent.trim() || busy !== null}>
             {busy === 'new' ? '保存中…' : '保存'}
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick={() => (adding = false)}>取消</button>
+          <button type="button" class="quiet-action" onclick={() => (adding = false)}>取消</button>
         </div>
       </form>
     {/if}
 
-    <div class="toolbar">
-      <div class="v-tabs" role="tablist" aria-label="记忆分类">
-        {#each TABS as item, index (item.key)}
-          <button
-            type="button"
-            role="tab"
-            id={`mc-tab-${item.key}`}
-            aria-controls="mc-panel"
-            aria-selected={tab === item.key}
-            tabindex={tab === item.key ? 0 : -1}
-            class="v-tab"
-            onclick={() => (tab = item.key)}
-            onkeydown={(event) => handleTabKeydown(event, index)}
-          >
-            {item.label}<small>{tabCount(item.key)}</small>
-          </button>
-        {/each}
-      </div>
-      {#if tab !== 'data'}
-        {#if mode !== 'space'}
+    {#if showFilterBar}
+      <div class="light-filter-bar" role="search" aria-label="筛选记忆">
+        <input
+          class="v-input search-input"
+          type="search"
+          placeholder="搜索记忆内容或依据…"
+          bind:value={query}
+          aria-label="搜索记忆"
+        />
+        {#if mode !== 'space' && spaces.length > 0}
           <select
-            class="v-input scope"
+            class="v-input filter-select"
             value={scope}
             onchange={(event) => (scope = selectValue(event))}
             aria-label="按课程筛选"
@@ -1401,730 +1596,481 @@
             {/each}
           </select>
         {/if}
-        {#if tab === 'confirmed' || tab === 'candidate' || tab === 'archived'}
-          <select
-            class="v-input cat-filter"
-            value={category}
-            onchange={(event) => (category = selectValue(event) as MemoryCategory | 'all')}
-            aria-label="按分类筛选"
-          >
-            <option value="all">全部分类</option>
-            {#each CATEGORIES as item (item)}
-              <option value={item}>{CATEGORY_LABELS[item]}</option>
-            {/each}
-          </select>
+        <select
+          class="v-input filter-select"
+          value={category}
+          onchange={(event) => (category = selectValue(event) as MemoryCategory | 'all')}
+          aria-label="按分类筛选"
+        >
+          <option value="all">全部分类</option>
+          {#each CATEGORIES as item (item)}
+            <option value={item}>{CATEGORY_LABELS[item]}</option>
+          {/each}
+        </select>
+        {#if hasActiveFilter}
+          <button type="button" class="quiet-link" onclick={clearFilters}>清除筛选</button>
         {/if}
-        <input
-          class="v-input search"
-          type="search"
-          placeholder="搜索记忆…"
-          bind:value={query}
-          aria-label="搜索记忆"
-        />
-      {/if}
-    </div>
+      </div>
+    {/if}
 
     <div id="mc-panel" class="panel" role="tabpanel" aria-labelledby={`mc-tab-${tab}`}>
       {#if loading && !rawState}
         <p class="v-hint">正在读取记忆数据…</p>
       {:else if loadError && !rawState}
-        <div class="v-empty tile-card" role="alert">
+        <div class="quiet-empty" role="alert">
           <strong>读取记忆数据失败</strong>
           <p>{loadError}</p>
           <button type="button" class="btn btn-sm" onclick={() => void loadState()}>重试</button>
         </div>
       {:else if tab === 'confirmed'}
         {#if visibleConfirmed.length === 0}
-          <div class="v-empty">
+          <div class="quiet-empty">
             <strong>{confirmedCount > 0 ? '没有符合筛选条件的已记住记忆' : '还没有已记住的记忆'}</strong>
-            {confirmedCount > 0
-              ? '换个课程、分类或搜索关键词试试。'
-              : '确认待确认的记忆或点「写一条」添加后，AI 会在伴学、规划和翻译时参考这些记忆。'}
+            <p>
+              {confirmedCount > 0
+                ? '换个课程、分类或搜索关键词试试。'
+                : '确认待确认记忆，或点右上角「手动记一条」写下你的学习偏好与目标，AI 会在伴学、规划与翻译时安静参考。'}
+            </p>
           </div>
         {:else}
-          <ul class="list">
+          <ul class="archive-list">
             {#each visibleConfirmed as memory (memory.id)}
-              {@render memoryCard(memory, 'confirmed')}
+              <MemoryItemRow
+                kind="confirmed"
+                {memory}
+                {mode}
+                {spaces}
+                scopeText={scopeLabel(memory)}
+                {focusId}
+                {busy}
+                {editingId}
+                {editText}
+                {editCategory}
+                {editScope}
+                {confirmingDeleteId}
+                onEditTextChange={(v) => (editText = v)}
+                onEditCategoryChange={(v) => (editCategory = v)}
+                onEditScopeChange={(v) => (editScope = v)}
+                onStartEdit={startEdit}
+                onCancelEdit={cancelEdit}
+                onSaveEdit={saveEdit}
+                onConfirmStore={confirmStoreMemory}
+                onArchive={archiveMemory}
+                onToggleLock={toggleMemoryLock}
+                onStartForget={startForget}
+                onCancelForget={cancelForget}
+                onForget={forgetMemory}
+                onConfirmIceCandidate={confirmIceCandidate}
+                onUndoBatch={undoBatch}
+                onJumpToConflict={jumpToConflict}
+              />
             {/each}
           </ul>
         {/if}
-      {:else if tab === 'candidate'}
-        {#if visibleIceCandidates.length === 0 && visibleStoreCandidates.length === 0}
-          <div class="v-empty">
-            <strong>{candidateCount > 0 ? '没有符合筛选条件的待确认记忆' : '暂无待确认的记忆'}</strong>
-            {#if candidateCount > 0}
-              换个课程、分类或搜索关键词试试。
-            {:else if enabled}
-              点击上方「记忆整理」把最近的学习行为与对话摘要整理成待确认的记忆，也可以点「写一条」自己添加，或在选中课程后点「从本课程对话提炼记忆」。
+
+        {#if archivedCount > 0}
+          <details class="archived-drawer" bind:open={archivedOpen}>
+            <summary>
+              <span>不再使用的记忆（{archivedCount}）</span>
+              <span class="archived-hint">AI 不再参考，随时可重新启用</span>
+            </summary>
+            {#if visibleArchived.length === 0}
+              <p class="archived-empty">当前筛选条件下没有不再使用的记忆。</p>
             {:else}
-              记忆功能已关闭，开启后才可记录与整理待确认的记忆；已有待确认记忆仍可确认或不再使用。
+              <ul class="archive-list archived-list">
+                {#each visibleArchived as memory (memory.id)}
+                  <MemoryItemRow
+                    kind="archived"
+                    {memory}
+                    {mode}
+                    {spaces}
+                    scopeText={scopeLabel(memory)}
+                    {focusId}
+                    {busy}
+                    {editingId}
+                    {editText}
+                    {editCategory}
+                    {editScope}
+                    {confirmingDeleteId}
+                    onEditTextChange={(v) => (editText = v)}
+                    onEditCategoryChange={(v) => (editCategory = v)}
+                    onEditScopeChange={(v) => (editScope = v)}
+                    onStartEdit={startEdit}
+                    onCancelEdit={cancelEdit}
+                    onSaveEdit={saveEdit}
+                    onConfirmStore={confirmStoreMemory}
+                    onArchive={archiveMemory}
+                    onToggleLock={toggleMemoryLock}
+                    onStartForget={startForget}
+                    onCancelForget={cancelForget}
+                    onForget={forgetMemory}
+                    onConfirmIceCandidate={confirmIceCandidate}
+                    onUndoBatch={undoBatch}
+                    onJumpToConflict={jumpToConflict}
+                  />
+                {/each}
+              </ul>
             {/if}
+          </details>
+        {/if}
+      {:else if tab === 'candidate'}
+        <MemoryConflictSection
+          actionableConflicts={visibleConflicts}
+          staleConflicts={visibleStaleConflicts}
+          detectedConflicts={visibleDetectedConflicts}
+          {memoryById}
+          {candidateById}
+          {busy}
+          {mergingConflictId}
+          {mergeText}
+          onMergeTextChange={(v) => (mergeText = v)}
+          onResolveIceConflict={resolveIceConflict}
+          onStartMerge={startMerge}
+          onCancelMerge={cancelMerge}
+          onCleanupStale={cleanupStaleConflict}
+          onResolveDetected={resolveDetectedConflict}
+        />
+
+        {#if visibleIceCandidates.length === 0 && visibleStoreCandidates.length === 0 && visibleConflicts.length === 0 && visibleStaleConflicts.length === 0 && visibleDetectedConflicts.length === 0}
+          <div class="quiet-empty">
+            <strong>{pendingTotalCount > 0 ? '没有符合筛选条件的待确认记忆' : '暂无待确认的记忆'}</strong>
+            <p>
+              {#if pendingTotalCount > 0}
+                换个课程、分类或搜索关键词试试。
+              {:else if enabled}
+                点右上角「整理记忆」可把近期学习行为与对话整理成待确认记忆，也可以直接「手动记一条」。
+              {:else}
+                学习记忆已关闭，开启后才会继续记录与整理；已有待确认记忆仍可确认或停用。
+              {/if}
+            </p>
           </div>
         {:else}
           {#if visibleIceCandidates.length > 0}
-            <h3 class="group-title">整理出来的（{visibleIceCandidates.length}）</h3>
-            <ul class="list">
-              {#each visibleIceCandidates as candidate (candidate.id)}
-                {@const conflict = candidateConflict(candidate.id)}
-                {@const summary = summaryById.get(candidate.summaryId)}
-                {@const events = summaryEvents(candidate)}
-                {@const itemBusy = busy === `cand:${candidate.id}`}
-                <li
-                  id={`mem-cand-${candidate.id}`}
-                  class="item tile-card"
-                  class:is-conflict={Boolean(conflict)}
-                >
-                  <div class="meta">
-                    <span class="chip cat">{CATEGORY_LABELS[candidate.category]}</span>
-                    <span class="chip">{scopeLabel(candidate)}</span>
-                    <span class="chip">{SOURCE_LABELS[candidate.sourceType] ?? candidate.sourceType}</span>
-                    {#if conflict}<span class="chip warn">和之前不一致</span>{/if}
-                  </div>
-                  <p class="content">{candidate.content}</p>
-                  {#if candidate.evidence}<p class="evidence">来源证据：{candidate.evidence}</p>{/if}
-                  {#if summary || events.length > 0 || candidate.confidence !== undefined}
-                    <details class="source-detail">
-                      <summary>查看来源与细节</summary>
-                      {#if candidate.confidence !== undefined}
-                        <p class="source-line">置信度：{formatPercent(candidate.confidence)}</p>
-                      {/if}
-                      {#if summary}<p class="source-line">摘要：{summary.text}</p>{/if}
-                      {#each events as event (event.id)}
-                        <p class="source-line">
-                          {EVENT_KIND_LABELS[event.kind]} · {CATEGORY_LABELS[event.category]} · {event.text}
-                          <span class="muted">（{formatRelativeTime(event.createdAt)}）</span>
-                        </p>
-                      {/each}
-                    </details>
-                  {/if}
-                  <p class="candidate-question">要不要记住这条？</p>
-                  <div class="foot">
-                    <span class="when">整理于 {formatRelativeTime(candidate.createdAt)}</span>
-                    <span class="actions">
-                      {#if conflict}
-                        <button type="button" class="btn btn-sm" onclick={() => (tab = 'conflicts')}>
-                          去处理不一致
-                        </button>
-                      {:else}
-                        <button
-                          type="button"
-                          class="btn btn-primary btn-sm"
-                          disabled={busy !== null}
-                          onclick={() => confirmIceCandidate(candidate)}
-                        >
-                          {itemBusy ? '处理中…' : '记住'}
-                        </button>
-                      {/if}
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-sm"
-                        disabled={busy !== null}
-                        onclick={() => undoBatch(candidate.batchId)}
-                      >
-                        {busy === `undo:${candidate.batchId}` ? '撤销中…' : '撤销这次整理'}
-                      </button>
-                    </span>
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if visibleStoreCandidates.length > 0}
-            <h3 class="group-title">其他待确认（{visibleStoreCandidates.length}）</h3>
-            <ul class="list">
-              {#each visibleStoreCandidates as memory (memory.id)}
-                {@render memoryCard(memory, 'candidate')}
-              {/each}
-            </ul>
-          {/if}
-        {/if}
-      {:else if tab === 'archived'}
-        {#if visibleArchived.length === 0}
-          <div class="v-empty">
-            <strong>{archivedCount > 0 ? '没有符合筛选条件的不再使用的记忆' : '暂无不再使用的记忆'}</strong>
-            {archivedCount > 0
-              ? '换个课程、分类或搜索关键词试试。'
-              : '不再让 AI 参考的记忆会放在这里，必要时可以重新启用。'}
-          </div>
-        {:else}
-          <ul class="list">
-            {#each visibleArchived as memory (memory.id)}
-              {@render memoryCard(memory, 'archived')}
-            {/each}
-          </ul>
-        {/if}
-      {:else if tab === 'conflicts'}
-        {#if visibleConflicts.length === 0 && visibleDetectedConflicts.length === 0 && visibleStaleConflicts.length === 0}
-          <div class="v-empty">
-            <strong>{conflictCount > 0 ? '没有符合筛选条件的不一致' : '没有待处理的不一致'}</strong>
-            {conflictCount > 0
-              ? '换个搜索关键词试试。'
-              : '整理时如果新的说法和已有记忆对不上，会出现在这里，由你决定保留旧的、换成新的，还是都保留。'}
-          </div>
-        {:else}
-          {#if visibleConflicts.length > 0}
-            <h3 class="group-title">整理时发现的不一致（{visibleConflicts.length}）</h3>
-            <div class="conflict-list">
-              {#each visibleConflicts as conflict (conflict.id)}
-                {@const existing = memoryById.get(conflict.existingMemoryId)}
-                {@const candidate =
-                  (conflict.candidateMemoryId ? candidateById.get(conflict.candidateMemoryId) : undefined) ??
-                  (conflict.candidateMemoryId ? memoryById.get(conflict.candidateMemoryId) : undefined)}
-                {@const existingLocked = existing ? isMemoryLockedLocal(existing) : false}
-                {@const existingEvidenceText = conflict.existingEvidence ?? existing?.evidence}
-                {@const candidateEvidenceText = conflict.candidateEvidence ?? candidate?.evidence}
-                {@const existingTime = conflict.existingUpdatedAt ?? existing?.updatedAt}
-                {@const candidateTime = conflict.candidateUpdatedAt ?? candidate?.updatedAt ?? conflict.detectedAt}
-                <article class="conflict-card tile-card" data-conflict-id={conflict.id}>
-                  <div class="conflict-top">
-                    <span class="chip warn">和之前不一致</span>
-                    <span class="conflict-reason">{conflict.reason}</span>
-                    <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
-                  </div>
-                  <p class="conflict-question">和之前的记录不一致：保留旧的、换成新的，还是都保留？</p>
-                  <div class="conflict-compare">
-                    <div class="compare-side">
-                      <div class="compare-label">
-                        <span>
-                          之前的记录（{existing?.status === 'confirmed'
-                            ? '已记住'
-                            : existing?.status === 'candidate'
-                              ? '待确认'
-                              : '状态未知'}）
-                        </span>
-                        {#if existingLocked}
-                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
-                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
-                          </span>
-                        {/if}
-                      </div>
-                      <p>{conflict.existingContent}</p>
-                      {#if existingTime}<p class="compare-meta">记录于 {localDate(existingTime)}</p>{/if}
-                      {#if existingEvidenceText}<p class="evidence">依据：{existingEvidenceText}</p>{/if}
-                    </div>
-                    <div class="compare-side">
-                      <div class="compare-label">
-                        <span>新的说法</span>
-                      </div>
-                      <p>{conflict.candidateContent}</p>
-                      {#if candidateTime}<p class="compare-meta">记录于 {localDate(candidateTime)}</p>{/if}
-                      {#if candidateEvidenceText}<p class="evidence">依据：{candidateEvidenceText}</p>{/if}
-                    </div>
-                  </div>
-                  {#if candidate?.confidence !== undefined}
-                    <details class="source-detail">
-                      <summary>技术细节</summary>
-                      <p class="source-line">置信度：{formatPercent(candidate.confidence)}</p>
-                    </details>
-                  {/if}
-                  {#if mergingConflictId === conflict.id}
-                    <div class="merge-editor">
-                      <textarea
-                        class="v-input"
-                        rows="3"
-                        bind:value={mergeText}
-                        aria-label="合并后的记忆内容"
-                      ></textarea>
-                      <div class="row end">
-                        <button
-                          type="button"
-                          class="btn btn-primary btn-sm"
-                          disabled={!mergeText.trim() || busy !== null || existingLocked}
-                          onclick={() => resolveIceConflict(conflict, 'merge', mergeText.trim())}
-                        >
-                          确认合并
-                        </button>
-                        <button
-                          type="button"
-                          class="btn btn-ghost btn-sm"
-                          onclick={() => cancelMerge(conflict.id)}
-                        >
-                          取消
-                        </button>
-                      </div>
-                    </div>
-                  {:else}
-                    <div class="conflict-actions">
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        disabled={busy !== null}
-                        onclick={() => resolveIceConflict(conflict, 'keep_existing')}
-                      >
-                        保留旧的
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        disabled={busy !== null || existingLocked}
-                        title={existingLocked ? '旧的记录已锁定，请先解锁后再替换' : '换成新的说法'}
-                        onclick={() => resolveIceConflict(conflict, 'replace')}
-                      >
-                        换成新的
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        data-conflict-action="merge"
-                        disabled={busy !== null || existingLocked}
-                        title={existingLocked ? '旧的记录已锁定，请先解锁后再合并' : '编辑合并后的内容'}
-                        onclick={() => startMerge(conflict)}
-                      >
-                        合并…
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-sm"
-                        disabled={busy !== null}
-                        onclick={() => resolveIceConflict(conflict, 'keep_both')}
-                      >
-                        两条都保留
-                      </button>
-                    </div>
-                  {/if}
-                </article>
-              {/each}
-            </div>
-          {/if}
-          {#if visibleStaleConflicts.length > 0}
-            <h3 class="group-title">已过时的不一致（{visibleStaleConflicts.length}）</h3>
-            <p class="v-hint">
-              这些不一致涉及的记忆已删除或变化，无法再选择保留旧的、换成新的或合并；可以清理还留有新说法的不一致。
-            </p>
-            <div class="conflict-list">
-              {#each visibleStaleConflicts as conflict (conflict.id)}
-                {@const staleReason = conflictStaleReason(conflict, memoryById, candidateById)}
-                {@const candidateExists = Boolean(
-                  conflict.candidateMemoryId &&
-                    (candidateById.get(conflict.candidateMemoryId) ??
-                      memoryById.get(conflict.candidateMemoryId))
-                )}
-                <article class="conflict-card tile-card is-stale" data-conflict-id={conflict.id}>
-                  <div class="conflict-top">
-                    <span class="chip warn">已过时</span>
-                    <span class="conflict-reason">{conflict.reason}</span>
-                    <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
-                  </div>
-                  <p class="stale-note">原因：{staleReason ?? '关联记忆已变化'}。这条不一致不再提供保留、替换或合并操作。</p>
-                  <div class="conflict-compare">
-                    <div class="compare-side">
-                      <div class="compare-label"><span>之前的记录（已过时）</span></div>
-                      <p>{conflict.existingContent}</p>
-                    </div>
-                    <div class="compare-side">
-                      <div class="compare-label"><span>新的说法（已过时）</span></div>
-                      <p>{conflict.candidateContent}</p>
-                    </div>
-                  </div>
-                  {#if candidateExists}
-                    <div class="conflict-actions">
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-sm"
-                        disabled={busy !== null}
-                        onclick={() => cleanupStaleConflict(conflict)}
-                      >
-                        {busy === `stale:${conflict.id}` ? '清理中…' : '忽略并移除这条不一致'}
-                      </button>
-                    </div>
-                  {:else}
-                    <p class="stale-note">新的说法已不存在，无法通过界面清理这条不一致。</p>
-                  {/if}
-                </article>
-              {/each}
-            </div>
-          {/if}
-          {#if visibleDetectedConflicts.length > 0}
-            <h3 class="group-title">重复或矛盾检查（{visibleDetectedConflicts.length}）</h3>
-            <div class="conflict-list">
-              {#each visibleDetectedConflicts as conflict (conflict.id)}
-                {@const existingMemory = memoryById.get(conflict.existingMemoryId)}
-                {@const candidateMemory = conflict.candidateMemoryId
-                  ? memoryById.get(conflict.candidateMemoryId)
-                  : undefined}
-                {@const existingLocked = existingMemory ? isMemoryLockedLocal(existingMemory) : false}
-                {@const candidateLocked = candidateMemory ? isMemoryLockedLocal(candidateMemory) : false}
-                {@const existingEvidenceText = conflict.existingEvidence ?? existingMemory?.evidence}
-                {@const candidateEvidenceText = conflict.candidateEvidence ?? candidateMemory?.evidence}
-                {@const existingTime = conflict.existingUpdatedAt ?? existingMemory?.updatedAt}
-                {@const candidateTime = conflict.candidateUpdatedAt ?? candidateMemory?.updatedAt}
-                <article class="conflict-card tile-card">
-                  <div class="conflict-top">
-                    <span class="chip warn">
-                      {conflict.conflictKind === 'contradiction' ? '说法矛盾' : '很像重复'}
-                    </span>
-                    <span class="conflict-reason">{conflict.reason}</span>
-                    <span class="when">{formatRelativeTime(conflict.detectedAt)}</span>
-                  </div>
-                  <p class="conflict-question">这两条记忆意思有些重合：保留哪一条？</p>
-                  <div class="conflict-compare">
-                    <div class="compare-side">
-                      <div class="compare-label">
-                        <span>之前的记录（{existingMemory?.status === 'confirmed' ? '已记住' : '待确认'}）</span>
-                        {#if existingLocked}
-                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
-                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
-                          </span>
-                        {/if}
-                      </div>
-                      <p>{conflict.existingContent}</p>
-                      {#if existingTime}<p class="compare-meta">记录于 {localDate(existingTime)}</p>{/if}
-                      {#if existingEvidenceText}<p class="evidence">依据：{existingEvidenceText}</p>{/if}
-                    </div>
-                    <div class="compare-side">
-                      <div class="compare-label">
-                        <span>新的说法（{candidateMemory?.status === 'confirmed' ? '已记住' : '待确认'}）</span>
-                        {#if candidateLocked}
-                          <span class="chip lock" title={LOCKED_MEMORY_LABEL}>
-                            <Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}
-                          </span>
-                        {/if}
-                      </div>
-                      <p>{conflict.candidateContent}</p>
-                      {#if candidateTime}<p class="compare-meta">记录于 {localDate(candidateTime)}</p>{/if}
-                      {#if candidateEvidenceText}<p class="evidence">依据：{candidateEvidenceText}</p>{/if}
-                    </div>
-                  </div>
-                  <details class="source-detail">
-                    <summary>技术细节</summary>
-                    <p class="source-line">相似度：{formatPercent(conflict.similarity)}</p>
-                  </details>
-                  <div class="conflict-actions">
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      disabled={busy !== null || candidateLocked || !conflict.candidateMemoryId}
-                      title={candidateLocked ? '新的说法已锁定，请先解锁后再停用' : '保留旧的记录，新的说法移入「不再使用」'}
-                      onclick={() => resolveDetectedConflict(conflict, 'existing')}
-                    >
-                      保留旧的
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      disabled={busy !== null || existingLocked}
-                      title={existingLocked ? '旧的记录已锁定，请先解锁后再停用' : '保留新的说法，旧的记录移入「不再使用」'}
-                      onclick={() => resolveDetectedConflict(conflict, 'candidate')}
-                    >
-                      换成新的
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      disabled={busy !== null}
-                      onclick={() => resolveDetectedConflict(conflict, 'both')}
-                    >
-                      两条都保留
-                    </button>
-                  </div>
-                </article>
-              {/each}
-            </div>
-          {/if}
-        {/if}
-      {:else if tab === 'profile'}
-        {#if !api.buildLearnerProfile}
-          <div class="v-empty">
-            <strong>暂无学习者画像</strong>
-            <p>当前接口暂不支持生成画像；已确认的记忆与学习证据仍可正常查看。</p>
-          </div>
-        {:else if profileLoading && !profile}
-          <p class="v-hint">正在根据已确认记忆与学习证据生成画像…</p>
-        {:else if profile}
-          <div class="profile-head">
-            <p class="v-hint">
-              画像由已确认的记忆与真实学习证据在本地生成，不调用 AI、不编造；没有证据的维度保持留白。
-            </p>
-            <button type="button" class="btn btn-sm" disabled={profileLoading} onclick={() => void loadProfile()}>
-              {profileLoading ? '刷新中…' : '刷新画像'}
-            </button>
-          </div>
-          {#if profile.insufficientEvidence}
-            <p class="notice" role="status">证据还不足：先确认几条记忆，或完成一些英语练习，画像会更完整。</p>
-          {/if}
-          <div class="profile-grid">
-            {#each PROFILE_SECTION_ORDER as section (section)}
-              {@const items = profile.sections[section] ?? []}
-              <section class="profile-card tile-card" data-profile-section={section}>
-                <h3>{PROFILE_SECTION_LABELS[section]}</h3>
-                {#if items.length > 0}
-                  <ul>
-                    {#each items as item, index (`${section}-${index}`)}
-                      <li>
-                        <p>{item.text}</p>
-                        {#if item.evidence}<p class="evidence">依据：{item.evidence}</p>{/if}
-                        <p class="compare-meta">
-                          {item.scope === 'global' ? '全局' : (spaceName.get(item.spaceId ?? '') ?? '课程')} · {localDate(item.updatedAt)}
-                        </p>
-                      </li>
-                    {/each}
-                  </ul>
-                {:else}
-                  <p class="muted profile-blank">{unknownHint(section)}</p>
-                {/if}
-              </section>
-            {/each}
-          </div>
-          {#if profile.unknown.length > 0}
-            <details class="profile-unknown">
-              <summary>尚未了解的维度（{profile.unknown.length}）</summary>
-              <ul>
-                {#each profile.unknown as note (note)}<li>{note}</li>{/each}
+            <div class="group-block">
+              <h3 class="group-title">整理出来的（{visibleIceCandidates.length}）</h3>
+              <ul class="archive-list">
+                {#each visibleIceCandidates as candidate (candidate.id)}
+                  <MemoryItemRow
+                    kind="ice-candidate"
+                    {candidate}
+                    candidateConflict={candidateConflict(candidate.id)}
+                    candidateSummary={summaryById.get(candidate.summaryId)}
+                    candidateEvents={summaryEvents(candidate)}
+                    {mode}
+                    {spaces}
+                    scopeText={scopeLabel(candidate)}
+                    {focusId}
+                    {busy}
+                    {editingId}
+                    {editText}
+                    {editCategory}
+                    {editScope}
+                    {confirmingDeleteId}
+                    onEditTextChange={(v) => (editText = v)}
+                    onEditCategoryChange={(v) => (editCategory = v)}
+                    onEditScopeChange={(v) => (editScope = v)}
+                    onStartEdit={startEdit}
+                    onCancelEdit={cancelEdit}
+                    onSaveEdit={saveEdit}
+                    onConfirmStore={confirmStoreMemory}
+                    onArchive={archiveMemory}
+                    onToggleLock={toggleMemoryLock}
+                    onStartForget={startForget}
+                    onCancelForget={cancelForget}
+                    onForget={forgetMemory}
+                    onConfirmIceCandidate={confirmIceCandidate}
+                    onUndoBatch={undoBatch}
+                    onJumpToConflict={jumpToConflict}
+                  />
+                {/each}
               </ul>
-            </details>
+            </div>
           {/if}
-        {:else}
-          <div class="v-empty">
-            <strong>暂时无法生成画像</strong>
-            <p>可以稍后点「刷新画像」重试。</p>
-          </div>
+
+          {#if visibleStoreCandidates.length > 0}
+            <div class="group-block">
+              <h3 class="group-title">其他待确认（{visibleStoreCandidates.length}）</h3>
+              <ul class="archive-list">
+                {#each visibleStoreCandidates as memory (memory.id)}
+                  <MemoryItemRow
+                    kind="candidate"
+                    {memory}
+                    {mode}
+                    {spaces}
+                    scopeText={scopeLabel(memory)}
+                    {focusId}
+                    {busy}
+                    {editingId}
+                    {editText}
+                    {editCategory}
+                    {editScope}
+                    {confirmingDeleteId}
+                    onEditTextChange={(v) => (editText = v)}
+                    onEditCategoryChange={(v) => (editCategory = v)}
+                    onEditScopeChange={(v) => (editScope = v)}
+                    onStartEdit={startEdit}
+                    onCancelEdit={cancelEdit}
+                    onSaveEdit={saveEdit}
+                    onConfirmStore={confirmStoreMemory}
+                    onArchive={archiveMemory}
+                    onToggleLock={toggleMemoryLock}
+                    onStartForget={startForget}
+                    onCancelForget={cancelForget}
+                    onForget={forgetMemory}
+                    onConfirmIceCandidate={confirmIceCandidate}
+                    onUndoBatch={undoBatch}
+                    onJumpToConflict={jumpToConflict}
+                  />
+                {/each}
+              </ul>
+            </div>
+          {/if}
         {/if}
       {:else}
-        <MemoryDataPanel
-          api={api}
-          memoryState={current}
+        <MemoryProfileSection
+          supported={Boolean(api.buildLearnerProfile)}
+          loading={profileLoading}
+          {profile}
           {spaces}
           {mode}
-          fixedSpaceId={mode === 'space' ? spaceId : undefined}
-          {download}
-          onRefresh={loadState}
-          {onChanged}
+          {scope}
+          onScopeChange={(next) => (scope = next)}
+          onRefresh={() => void loadProfile()}
         />
       {/if}
     </div>
   {/if}
 </section>
 
-{#snippet memoryCard(memory: LongTermMemory, kind: 'confirmed' | 'candidate' | 'archived')}
-  {@const locked = isMemoryLockedLocal(memory)}
-  {@const itemBusy = busy === `mem:${memory.id}`}
-  {@const tags = displayedTags(memory)}
-  <li
-    id={`mem-${memory.id}`}
-    class="item tile-card"
-    class:is-locked={locked}
-    class:is-focus={memory.id === focusId}
-    class:is-archived={kind === 'archived'}
-  >
-    <div class="meta">
-      <span class="chip cat">{CATEGORY_LABELS[memory.category]}</span>
-      <span class="chip">{scopeLabel(memory)}</span>
-      <span class="chip">{SOURCE_LABELS[memory.sourceType] ?? memory.sourceType}</span>
-      {#if locked}<span class="chip lock" title={LOCKED_MEMORY_LABEL}><Icon name="pin" size={11} />{LOCKED_MEMORY_LABEL}</span>{/if}
-      {#if kind === 'archived'}<span class="chip">不再使用</span>{/if}
-    </div>
-
-    {#if editingId === memory.id}
-      <div class="edit">
-        <textarea class="v-input" rows="3" bind:value={editText} aria-label="记忆内容"></textarea>
-        <div class="row">
-          <select
-            class="v-input"
-            value={editCategory}
-            onchange={(event) => (editCategory = selectValue(event) as MemoryCategory)}
-            aria-label="记忆分类"
-          >
-            {#each CATEGORIES as item (item)}
-              <option value={item}>{CATEGORY_LABELS[item]}</option>
-            {/each}
-          </select>
-          {#if mode !== 'space'}
-            <select
-              class="v-input"
-              value={editScope}
-              onchange={(event) => (editScope = selectValue(event))}
-              aria-label="适用范围"
-            >
-              <option value="">全局（所有课程）</option>
-              {#each spaces as space (space.id)}
-                <option value={space.id}>只用于 {space.name}</option>
-              {/each}
-            </select>
-          {/if}
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            disabled={!editText.trim() || busy !== null}
-            onclick={() => saveEdit(memory)}
-          >
-            {itemBusy ? '保存中…' : '保存'}
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick={() => cancelEdit(memory.id)}>
-            取消
-          </button>
-        </div>
-      </div>
-    {:else}
-      <p class="content">{memory.content}</p>
-    {/if}
-
-    {#if memory.evidence}<p class="evidence">依据：{memory.evidence}</p>{/if}
-    {#if memory.sourceId || memory.confidence !== undefined}
-      <details class="source-detail">
-        <summary>技术细节</summary>
-        {#if memory.confidence !== undefined}
-          <p class="source-line">置信度：{formatPercent(memory.confidence)}</p>
-        {/if}
-        {#if memory.sourceId}<p class="source-line">来源记录：{memory.sourceId}</p>{/if}
-      </details>
-    {/if}
-    {#if tags.length > 0}
-      <div class="tag-row">
-        {#each tags as tag (tag)}<span class="tag-chip">#{tag}</span>{/each}
-      </div>
-    {/if}
-
-    <div class="foot">
-      <span class="when">
-        {#if memory.lastUsedAt}
-          最近一次被 AI 用到：{formatRelativeTime(memory.lastUsedAt)} · 更新于 {formatRelativeTime(memory.updatedAt)}
-        {:else if kind === 'confirmed'}
-          还没被 AI 用到过 · 更新于 {formatRelativeTime(memory.updatedAt)}
-        {:else}
-          更新于 {formatRelativeTime(memory.updatedAt)}
-        {/if}
-      </span>
-      <span class="actions">
-        {#if editingId !== memory.id}
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            data-memory-action="edit"
-            disabled={busy !== null}
-            onclick={() => startEdit(memory)}
-          >
-            编辑
-          </button>
-        {/if}
-        {#if kind !== 'confirmed'}
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            disabled={busy !== null}
-            onclick={() => confirmStoreMemory(memory)}
-          >
-            {itemBusy ? '处理中…' : kind === 'archived' ? '重新启用' : '记住'}
-          </button>
-        {/if}
-        {#if kind !== 'archived'}
-          <button
-            type="button"
-            class="btn btn-sm"
-            disabled={busy !== null}
-            title={locked ? `已${LOCKED_MEMORY_LABEL}，点此解锁` : LOCKED_MEMORY_LABEL}
-            onclick={() => toggleMemoryLock(memory, locked)}
-          >
-            <Icon name="pin" size={13} />{locked ? '解锁' : '锁定'}
-          </button>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            disabled={busy !== null || locked}
-            title={locked ? '先解锁才能移入「不再使用」' : '不再让 AI 参考这条，移入「不再使用」'}
-            onclick={() => archiveMemory(memory)}
-          >
-            不再使用
-          </button>
-        {/if}
-        {#if confirmingDeleteId === memory.id && !locked}
-          <span
-            class="confirm-inline"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={`forget-title-${memory.id}`}
-            aria-describedby={`forget-desc-${memory.id}`}
-          >
-            <span id={`forget-title-${memory.id}`} class="visually-hidden">确认忘记这条记忆</span>
-            <span id={`forget-desc-${memory.id}`} class="visually-hidden">忘记后将移入回收站，30 天内可以恢复。</span>
-            <button
-              type="button"
-              class="btn btn-sm btn-danger"
-              data-memory-action="confirm-forget"
-              disabled={busy !== null}
-              onclick={() => void forgetMemory(memory)}
-            >
-              <Icon name="trash" size={14} />{itemBusy ? '删除中…' : '确认忘记'}
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-ghost"
-              data-memory-action="cancel-forget"
-              onclick={() => cancelForget(memory.id)}
-            >
-              取消
-            </button>
-          </span>
-        {:else}
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            data-memory-action="forget"
-            aria-label="忘记这条记忆"
-            title={locked ? '先解锁才能忘记' : '移入回收站，30 天内可恢复'}
-            disabled={busy !== null || locked}
-            onclick={() => startForget(memory)}
-          >
-            <Icon name="trash" size={14} />忘记
-          </button>
-        {/if}
-      </span>
-    </div>
-  </li>
-{/snippet}
-
 <style>
-  .memory-center { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .mc-heading { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.01em; }
-
-  .unavailable { text-align: left; padding: 18px 20px; }
-  .unavailable p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
-
-  .switch-card {
+  .memory-center {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 16px;
-    flex-wrap: wrap;
-    padding: 16px 18px;
-    border-radius: 12px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
+    min-width: 0;
   }
-  .switch-card.is-off { background: var(--paper); border-style: dashed; }
-  .switch-text { flex: 1 1 240px; min-width: 0; }
-  .switch-text strong { font-size: 15px; color: var(--ink); }
-  .switch-text p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+  .mc-heading {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
 
-  .mc-hero {
+  .paused-strip {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--glass-fill, rgba(255, 255, 255, 0.72)) 75%, transparent);
+    border: 1px dashed var(--rule-strong, #c2d1e2);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .paused-strip strong { color: var(--ink); font-weight: 600; }
+
+  .mc-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+  }
+  .mc-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     flex-wrap: wrap;
   }
-  .hero-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .extract-hint { font-size: 12px; color: var(--ink-3); }
-  .candidate-question, .conflict-question {
-    margin: 0;
+  .mc-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .mc-tab:hover {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--ink);
+  }
+  .mc-tab.is-active {
+    background: var(--glass-fill-hover, rgba(255, 255, 255, 0.86));
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .tab-count {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .mc-tab.is-active .tab-count { color: var(--green-700); }
+  .conflict-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--phase-sunset-accent, #d9705a);
+  }
+
+  .mc-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .icon-action:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    color: var(--ink);
+  }
+
+  .quiet-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .quiet-action:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    color: var(--ink);
+  }
+  .quiet-action.is-open {
+    background: var(--glass-fill-hover, rgba(255, 255, 255, 0.86));
+    color: var(--ink);
+  }
+  .quiet-action:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .organize-wrap { position: relative; }
+  .organize-btn { gap: 5px; }
+  .organize-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    width: 288px;
+    max-width: calc(100vw - 32px);
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--paper-2, #ffffff);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow-float);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .menu-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+  .menu-item:hover:not(:disabled) {
+    background: var(--primary-wash, #e6f0fe);
+  }
+  .menu-item:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  .menu-title {
     font-size: 13px;
     font-weight: 600;
     color: var(--ink);
   }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 1px 8px;
-    border-radius: 999px;
+  .menu-sub {
     font-size: 11.5px;
-    color: var(--ink-2);
-    background: var(--paper);
-    border: 1px solid var(--rule);
-    white-space: nowrap;
+    line-height: 1.45;
+    color: var(--ink-3);
   }
-  .chip.cat { color: var(--green-700); border-color: transparent; background: var(--primary-wash); }
-  .chip.lock { color: var(--brass-ink, #1a56b8); border-color: transparent; background: var(--brass-wash, #eaf2ff); }
-  .chip.warn { color: var(--danger); border-color: transparent; background: var(--danger-wash); }
+  .menu-course-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .menu-course-pick {
+    padding: 0 10px 6px;
+  }
+  .menu-select {
+    width: 100%;
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .menu-hint {
+    margin: 4px 0 0;
+    padding: 6px 10px 4px;
+    border-top: 1px solid var(--rule);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .manage-drawer {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--glass-fill, rgba(255, 255, 255, 0.74));
+    border: 1px solid var(--glass-edge, rgba(255, 255, 255, 0.88));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  }
+  .drawer-switch-row {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .switch-copy strong { font-size: 14px; color: var(--ink); }
+  .switch-copy p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
+  .close-drawer { flex-shrink: 0; }
 
   .status-line { margin: 0; font-size: 12.5px; color: var(--ink-2); }
   .batch-banner {
@@ -2135,12 +2081,26 @@
     flex-wrap: wrap;
     padding: 10px 14px;
     border-radius: 10px;
-    border: 1px solid color-mix(in srgb, var(--color-cyan, #2b7fff) 35%, var(--rule));
-    background: var(--primary-wash);
+    background: color-mix(in srgb, var(--primary-wash) 75%, var(--glass-fill));
     font-size: 13px;
     color: var(--ink);
   }
-  .banner-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .banner-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .quiet-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    border: none;
+    padding: 3px 6px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--green-700);
+    cursor: pointer;
+  }
+  .quiet-link:hover:not(:disabled) { background: color-mix(in srgb, var(--green-700) 10%, transparent); }
+  .quiet-link:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .notice, .alert {
     display: flex;
@@ -2156,172 +2116,143 @@
     padding: 4px;
     border-radius: 6px;
     color: var(--ink-3);
+    background: transparent;
+    border: none;
+    cursor: pointer;
     flex-shrink: 0;
   }
 
   .add-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--glass-fill-hover, rgba(255, 255, 255, 0.85));
+    border: 1px solid var(--glass-edge, rgba(255, 255, 255, 0.88));
   }
-  .row { display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .row.end { justify-content: flex-end; }
   .row select { width: auto; max-width: 220px; }
   .row .grow { flex: 1 1 180px; min-width: 0; }
-  .checkbox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
-
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .toolbar .v-tabs { flex: 1 1 auto; margin: 0; }
-  .v-tab small { margin-left: 4px; font-size: 11px; color: var(--ink-3); }
-  .scope { width: auto; max-width: 200px; }
-  .cat-filter { width: auto; max-width: 160px; }
-  .search { width: 180px; min-width: 0; flex: 1 1 140px; max-width: 240px; }
-
-  .panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .group-title { margin: 8px 0 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
-
-  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .item {
-    padding: 12px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-    display: flex;
-    flex-direction: column;
+  .scope-pill {
+    font-size: 12px;
+    color: var(--ink-2);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--paper) 75%, transparent);
+  }
+  .checkbox-label {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
-    scroll-margin: 80px;
-    min-width: 0;
-  }
-  .item.is-focus {
-    border-color: var(--color-cyan, #4aa3c7);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-cyan, #4aa3c7) 25%, transparent);
-  }
-  .item.is-locked { border-left: 3px solid var(--brass, #b08a3e); }
-  .item.is-archived { opacity: 0.92; }
-  .item.is-conflict { border-color: color-mix(in srgb, var(--brass) 55%, var(--rule)); }
-
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; }
-  .content { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
-  .evidence {
-    margin: 0;
-    padding: 6px 10px;
-    border-left: 2.5px solid var(--accent);
-    background: var(--paper-2);
-    border-radius: 0 7px 7px 0;
     font-size: 12.5px;
     color: var(--ink-2);
-    overflow-wrap: anywhere;
-  }
-  .source-line { margin: 0; font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
-  .muted { color: var(--ink-3); }
-  .source-detail { font-size: 12.5px; color: var(--ink-2); min-width: 0; }
-  .source-detail summary { cursor: pointer; font-weight: 600; color: var(--ink-2); padding: 2px 0; }
-  .source-detail summary:focus-visible { outline: 2px solid var(--color-cyan, #2b7fff); outline-offset: 2px; border-radius: 4px; }
-  .source-detail .source-line { margin-top: 4px; }
-
-  .edit { display: flex; flex-direction: column; gap: 8px; }
-  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  .when { font-size: 12px; color: var(--ink-3); }
-  .actions { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .confirm-inline { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .tag-row { display: inline-flex; flex-wrap: wrap; gap: 5px; }
-  .tag-chip {
-    padding: 1px 7px;
-    border-radius: 6px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-    font-size: 11px;
-    color: var(--ink-2);
+    cursor: pointer;
   }
 
-  .conflict-list { display: flex; flex-direction: column; gap: 10px; }
-  .conflict-card {
-    border-color: color-mix(in srgb, var(--brass) 55%, var(--rule));
-    background: color-mix(in srgb, var(--brass-wash) 45%, var(--card));
+  .light-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .search-input {
+    flex: 1 1 180px;
+    min-width: 0;
+    max-width: 280px;
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .filter-select {
+    width: auto;
+    max-width: 180px;
+    font-size: 12.5px;
+    padding: 6px 10px;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .group-block {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-width: 0;
   }
-  .conflict-card.is-stale { opacity: 0.88; border-style: dashed; }
-  .stale-note { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; }
-  .conflict-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-  .conflict-reason { color: var(--ink-2); overflow-wrap: anywhere; }
-  .conflict-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .compare-side {
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    min-width: 0;
-  }
-  .compare-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    flex-wrap: wrap;
-    font-size: 11.5px;
+  .group-title {
+    margin: 4px 0 0;
+    font-size: 13px;
     font-weight: 600;
-    color: var(--ink-3);
-    margin-bottom: 4px;
+    color: var(--ink-2);
   }
-  .compare-side p { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.5; overflow-wrap: anywhere; }
-  .conflict-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .merge-editor { display: flex; flex-direction: column; gap: 8px; }
-  .compare-meta { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
-  .compare-side .compare-meta { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
-  .compare-side .evidence { margin-top: 6px; }
+  .archive-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
 
-  .profile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .profile-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-width: 0; }
-  .profile-card h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
-  .profile-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .profile-card li { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule); }
-  .profile-card li:first-child { padding-top: 0; border-top: 0; }
-  .profile-card li p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
-  .profile-blank { margin: 0; font-size: 12.5px; line-height: 1.55; }
-  .profile-unknown { font-size: 12.5px; color: var(--ink-2); }
-  .profile-unknown summary { cursor: pointer; font-weight: 600; }
-  .profile-unknown ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+  .quiet-empty {
+    padding: 32px 20px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--glass-fill, rgba(255, 255, 255, 0.72)) 65%, transparent);
+    border: 1px solid var(--glass-edge, rgba(255, 255, 255, 0.85));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .quiet-empty strong {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .quiet-empty p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--ink-3);
+    max-width: 56ch;
+  }
 
-  .memory-center :is(button, select, input, textarea):focus-visible {
+  .archived-drawer {
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  }
+  .archived-drawer summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    padding: 4px 2px;
+    user-select: none;
+  }
+  .archived-drawer summary:hover { color: var(--ink); }
+  .archived-hint { font-size: 12px; font-weight: 400; color: var(--ink-3); }
+  .archived-list { margin-top: 10px; }
+  .archived-empty { margin: 10px 0 0; font-size: 13px; color: var(--ink-3); }
+
+  .memory-center :is(button, select, input, textarea, summary):focus-visible {
     outline: 2px solid var(--color-cyan, #2b7fff);
     outline-offset: 2px;
   }
 
-  @media (max-width: 720px) {
-    .conflict-compare { grid-template-columns: 1fr; }
-    .profile-grid { grid-template-columns: 1fr; }
+  @media (max-width: 640px) {
+    .mc-bar { align-items: flex-start; }
+    .organize-menu { right: auto; left: 0; }
+    .search-input, .filter-select { width: 100%; max-width: 100%; flex: 1 1 100%; }
   }
-  @media (max-width: 480px) {
-    .switch-card { padding: 12px; }
-    .toolbar .v-tabs { flex: 1 1 100%; }
-    .scope, .cat-filter, .search { width: 100%; max-width: 100%; flex: 1 1 100%; }
-    .item { padding: 10px 12px; }
-    .actions { width: 100%; }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .memory-center :is(button, select, input, textarea, summary) { transition: none; }
   }

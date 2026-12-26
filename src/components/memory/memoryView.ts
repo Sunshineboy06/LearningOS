@@ -15,7 +15,7 @@ import type {
   StudySpace
 } from '../../lib';
 
-export type MemoryTabKey = 'confirmed' | 'candidate' | 'archived' | 'conflicts' | 'profile' | 'data';
+export type MemoryTabKey = 'confirmed' | 'candidate' | 'profile';
 export type MemoryConflictResolution = NonNullable<IceMemoryConflict['resolution']>;
 export type MemoryClearScope = 'journal' | 'memories' | 'all';
 export type EventKindFilter = 'all' | 'behavior' | 'conversation';

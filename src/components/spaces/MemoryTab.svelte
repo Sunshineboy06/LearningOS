@@ -44,12 +44,12 @@
 </script>
 
 <div class="memory-tab">
-  <section class="memory-hero tile-card" aria-label="长期记忆管理控制台">
+  <section class="memory-hero tile-card" aria-label="本课程长期记忆">
     <div class="hero-top">
       <div>
         <h2 class="section-title">跨会话长期记忆沉淀</h2>
         <p class="section-desc">
-          沉淀本课程的学习偏好、身份背景、易混概念、专业术语与目标。已确认记忆由系统提供给伴学、规划、考试冲刺与英语教练，并在「画像」页签汇总。
+          沉淀本课程的学习偏好、身份背景、易混概念、专业术语与目标。已确认记忆由系统提供给伴学、规划、考试冲刺与英语教练，并在「个人画像」汇总。
         </p>
       </div>
       <div class="hero-actions">

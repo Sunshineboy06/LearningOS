@@ -27,29 +27,31 @@
   const COPY = {
     questions: {
       title: '我的所有问题',
-      sub: '默认展示知识卡点。快捷提问、画图等操作请求不会占用这里（除非你把它的回答标为没懂）；每条会带着当时问的那一段和回答，点开能回到原来的页面，也能标记自己是否真的弄懂了。'
+      sub: '跨资料与课程沉淀下的知识卡点，点开即可回到当时的原页面与完整对话。'
     },
     insights: {
       title: '成长',
-      sub: '我是怎么学会的，又总在哪里卡住。只根据真实记录说话，数据少的时候保持安静。'
+      sub: '记录我是怎么学会的、又常在哪里卡住；只在证据充足时开口，数据少时保持安静。'
     },
     notes: {
       title: '知识库',
-      sub: '我已经沉淀下来的东西。'
+      sub: '已经沉淀下来的笔记与总结，随时可回溯出处或自由编辑。'
     },
     timeline: {
       title: '时间线',
-      sub: '按日期倒序记录阅读、摘录、闪卡复习、模考诊断与知识演进，点击任意足迹直达原位置。'
+      sub: '按日期倒序记录阅读、摘录、闪卡复习、模考诊断与知识演进，点按直达原位置。'
     },
     stats: {
       title: '学习数据',
-      sub: '各课程的掌握度与薄弱点；学习趋势和学习周报收在「更多数据」里，需要时再展开。'
+      sub: '各课程的掌握度与薄弱点；趋势与周报安静收在「更多数据」里按需展开。'
     },
     memory: {
       title: '学习记忆',
-      sub: 'Ice 记住的偏好、课程与学习习惯；可以确认、修改或清除，也能从课程对话里提炼。'
+      sub: 'Ice 在本地记住你的学习偏好、目标与易混点，随时可修改、锁定或停用。'
     }
   } as const;
+
+  let isGrowthBranch = $derived(tab !== 'questions' && tab !== 'notes');
 
   let header = $derived(
     tab === 'questions' || tab === 'notes' || tab === 'timeline' || tab === 'stats' || tab === 'memory'
@@ -77,9 +79,55 @@
 
 <div class="v-page is-narrow footprints" data-tour="footprints-page">
   {#if !noteId}
-    <header class="v-head" data-tour="footprints-head">
-      <h1 class="v-title">{header.title} <Guide id={subviewGuideId}/></h1>
-      <p class="v-sub">{header.sub}</p>
+    <header class="v-head footprints-head" class:has-chapters={isGrowthBranch} data-tour="footprints-head">
+      <div class="head-copy">
+        <h1 class="v-title">{header.title} <Guide id={subviewGuideId} /></h1>
+        <p class="v-sub">{header.sub}</p>
+      </div>
+
+      {#if isGrowthBranch}
+        <nav class="chapter-nav" aria-label="成长记录" data-tour="footprints-growth">
+          <div class="chapter-group" role="group" aria-label="认知与记忆">
+            <a
+              class="chapter-link"
+              href="#/footprints?tab=insights"
+              aria-current={tab === 'insights' ? 'page' : undefined}
+            >
+              <Icon name="sparkles" size={14} />
+              <span>盲区与成长</span>
+            </a>
+            <a
+              class="chapter-link"
+              href="#/footprints?tab=memory"
+              aria-current={tab === 'memory' ? 'page' : undefined}
+            >
+              <Icon name="brain" size={14} />
+              <span>学习记忆</span>
+            </a>
+          </div>
+
+          <span class="chapter-divider" aria-hidden="true"></span>
+
+          <div class="chapter-group is-secondary" role="group" aria-label="历史档案">
+            <a
+              class="chapter-link"
+              href="#/footprints?tab=timeline"
+              aria-current={tab === 'timeline' ? 'page' : undefined}
+            >
+              <Icon name="timeline" size={14} />
+              <span>时间线</span>
+            </a>
+            <a
+              class="chapter-link"
+              href="#/footprints?tab=stats"
+              aria-current={tab === 'stats' ? 'page' : undefined}
+            >
+              <Icon name="analytics" size={14} />
+              <span>学习数据</span>
+            </a>
+          </div>
+        </nav>
+      {/if}
     </header>
   {/if}
 
@@ -87,32 +135,106 @@
     <InquiryPane focusId={inquiryId} {onOpenArticle} {onNavigate} />
   {:else if tab === 'notes'}
     <NotesPane {noteId} {onNavigate} {returnTo} />
+  {:else if tab === 'memory'}
+    <MemoriesPane {spaceId} focusId={memoryId} />
+  {:else if tab === 'timeline'}
+    {#await import('./TimelineView.svelte') then view}
+      <view.default {onNavigate} />
+    {/await}
+  {:else if tab === 'stats'}
+    <!-- B6: trend and accuracy, course mastery and the weekly report, moved here from the old statistics page. -->
+    {#await import('./AnalyticsView.svelte') then view}
+      <view.default part="growth" {onNavigate} />
+    {/await}
   {:else}
-    <nav class="growth" aria-label="成长记录" data-tour="footprints-growth">
-      <a class="btn btn-sm" href="#/footprints?tab=insights" aria-current={tab==='insights'?'page':undefined}><Icon name="analytics" size={16} />盲区洞察与学习过程</a>
-      <a class="btn btn-sm" href="#/footprints?tab=memory" aria-current={tab==='memory'?'page':undefined}><Icon name="brain" size={16} />学习记忆</a>
-      <a class="btn btn-sm" href="#/footprints?tab=timeline" aria-current={tab==='timeline'?'page':undefined}><Icon name="timeline" size={16} />时间线</a>
-      <a class="btn btn-sm" href="#/footprints?tab=stats" aria-current={tab==='stats'?'page':undefined}><Icon name="analytics" size={16} />学习数据</a>
-    </nav>
-    {#if tab === 'memory'}
-      <MemoriesPane {spaceId} focusId={memoryId} />
-    {:else if tab === 'timeline'}
-      {#await import('./TimelineView.svelte') then view}
-        <view.default {onNavigate} />
-      {/await}
-    {:else if tab === 'stats'}
-      <!-- B6: trend and accuracy, course mastery and the weekly report, moved here from the old statistics page. -->
-      {#await import('./AnalyticsView.svelte') then view}
-        <view.default part="growth" {onNavigate} />
-      {/await}
-    {:else}
-      <InsightsPane {onNavigate} onGoSettings={() => onGoSettings('ai')} />
-    {/if}
+    <InsightsPane {onNavigate} onGoSettings={() => onGoSettings('ai')} />
   {/if}
 </div>
 
 <style>
-  .growth { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
-  .growth a[aria-current] { background:var(--green-wash); color:var(--green-700); }
-  .footprints { max-width: 960px; }
+  .footprints {
+    max-width: 960px;
+  }
+  .footprints-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .footprints-head.has-chapters {
+    margin-bottom: 24px;
+  }
+  .head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .head-copy .v-sub {
+    max-width: 68ch;
+  }
+
+  .chapter-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 4px 0 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+  }
+  .chapter-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .chapter-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--rule);
+    margin: 0 2px 6px;
+  }
+
+  .chapter-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 10px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    text-decoration: none;
+    border-radius: 7px 7px 0 0;
+    transition: color 150ms ease, background-color 150ms ease;
+  }
+  .chapter-link:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .chapter-link[aria-current='page'] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .chapter-link[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--green-700, #1e57a8);
+  }
+  .chapter-link:focus-visible {
+    outline: 2px solid var(--color-cyan, #2b7fff);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 600px) {
+    .chapter-divider { display: none; }
+    .chapter-nav { gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapter-link { transition: none; }
+  }
 </style>
