@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import type { IceDeskStateView } from '../components/ice/desk/deskTauri';
+
+const mocks = vi.hoisted(() => ({
+  state: { hidden: false, petScale: 1, panelOpen: false } as IceDeskStateView,
+  hiddenCalls: [] as boolean[],
+  scaleCalls: [] as number[],
+  failToggle: false,
+  stateListener: null as ((state: IceDeskStateView) => void) | null
+}));
+
+vi.mock('../components/ice/desk/deskTauri', () => ({
+  getIceDeskState: async () => mocks.state,
+  setIceDeskHidden: async (hidden: boolean) => {
+    mocks.hiddenCalls.push(hidden);
+    if (mocks.failToggle) throw new Error('toggle failed');
+    mocks.state = { ...mocks.state, hidden };
+    return mocks.state;
+  },
+  setIceDeskPetScale: async (petScale: number) => {
+    mocks.scaleCalls.push(petScale);
+    mocks.state = { ...mocks.state, petScale };
+    return mocks.state;
+  },
+  listenDeskState: async (handler: (state: IceDeskStateView) => void) => {
+    mocks.stateListener = handler;
+    return () => {
+      if (mocks.stateListener === handler) mocks.stateListener = null;
+    };
+  }
+}));
+
+import IceAppearanceView from './IceAppearanceView.svelte';
+
+let app: ReturnType<typeof mount> | null = null;
+
+function setDesktopShell(enabled: boolean) {
+  if (enabled) {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  } else {
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  }
+}
+
+async function waitForListener() {
+  await vi.waitFor(() => expect(mocks.stateListener).toBeTypeOf('function'), {
+    timeout: 3000,
+    interval: 10
+  });
+  flushSync();
+}
+
+function switchButton(): HTMLButtonElement {
+  const node = document.querySelector<HTMLButtonElement>('[data-ice-visibility-toggle] button[role="switch"]');
+  if (!node) throw new Error('找不到桌面显示开关');
+  return node;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  mocks.state = { hidden: false, petScale: 1, panelOpen: false };
+  mocks.hiddenCalls = [];
+  mocks.scaleCalls = [];
+  mocks.failToggle = false;
+  mocks.stateListener = null;
+  setDesktopShell(false);
+});
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  document.body.innerHTML = '';
+  localStorage.clear();
+  setDesktopShell(false);
+});
+
+describe('IceAppearanceView', () => {
+  it('toggles desktop visibility, syncs external updates, rolls back errors, and changes scale', async () => {
+    setDesktopShell(true);
+    mocks.state = { hidden: true, petScale: 1, panelOpen: false };
+    app = mount(IceAppearanceView, { target: document.body });
+    flushSync();
+    await waitForListener();
+
+    const toggle = switchButton();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(document.body.textContent).toContain('已隐藏');
+
+    toggle.click();
+    await vi.waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));
+    expect(mocks.hiddenCalls).toEqual([false]);
+    expect(document.body.textContent).toContain('桌面显示中');
+
+    mocks.stateListener?.({ hidden: true, petScale: 1.25, panelOpen: false });
+    flushSync();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    mocks.failToggle = true;
+    toggle.click();
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('切换 Ice 形象显示状态失败'));
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    const largeBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.scale-chip')).find(
+      (b) => b.textContent?.trim() === '特大'
+    )!;
+    largeBtn.click();
+    await vi.waitFor(() => expect(largeBtn.getAttribute('aria-pressed')).toBe('true'));
+    expect(mocks.scaleCalls).toEqual([1.5]);
+  });
+
+  it('displays all five skins and persists user selection in the appearance page', () => {
+    setDesktopShell(true);
+    app = mount(IceAppearanceView, { target: document.body });
+    flushSync();
+
+    const cards = Array.from(document.querySelectorAll<HTMLButtonElement>('.skin-card'));
+    expect(cards.map((c) => c.querySelector('.skin-name')?.textContent?.trim())).toEqual([
+      '云朵奶娃',
+      '小熊冰',
+      '企鹅冰',
+      '樱花冰',
+      '太空冰'
+    ]);
+    expect(cards[0].getAttribute('aria-pressed')).toBe('true');
+
+    cards[3].click();
+    flushSync();
+    expect(cards[3].getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('lo.ice.pet.skin')).toBe('sakura');
+    expect(document.querySelector('.status-skin-name')?.textContent).toBe('樱花冰');
+  });
+
+  it('still allows browsing and choosing skins in plain browser mode with desktop switch disabled', () => {
+    app = mount(IceAppearanceView, { target: document.body });
+    flushSync();
+
+    const toggle = switchButton();
+    expect(toggle.disabled).toBe(true);
+    expect(document.body.textContent).toContain('仅桌面端可悬浮显示');
+
+    const cards = Array.from(document.querySelectorAll<HTMLButtonElement>('.skin-card'));
+    cards[2].click();
+    flushSync();
+    expect(localStorage.getItem('lo.ice.pet.skin')).toBe('penguin');
+  });
+});

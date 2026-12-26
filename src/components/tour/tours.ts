@@ -62,7 +62,7 @@ export const TOURS = {
       },
       {
         title: 'Ice：住在桌面上的个人学习管家',
-        body: '主页的 Ice 悬浮球可以呼出伴学；桌面桌宠会记住待办、在合适的时候提醒你，也支持语音输入（Ctrl + Alt + M）。课堂、阅读和备考里按 Ctrl + J 也能叫出伴学。',
+        body: '点击左下角「Ice 形象」可随时手动开关桌面陪伴形象、调整大小与切换皮肤；主页的悬浮球与课堂、阅读、备考里的快捷键（Ctrl + J）也能随时呼出 Ice 伴学。',
         selector: '[data-tour="global-ice"]',
         selectors: ['.utilities'],
         placement: 'bottom'

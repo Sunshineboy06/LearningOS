@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { EnglishCoachEvidenceProfile, EnglishCoachHomeState, EnglishCoachMode } from '../../../lib';
   import Icon from '../../Icon.svelte';
-  import IceAvatar from '../../ice/avatar/IceAvatar.svelte';
   import { BlurText, TextShimmer } from '../../motion';
   import { formatRelativeTime } from '../../format';
   import CoachComposer from './CoachComposer.svelte';
@@ -71,7 +70,7 @@
 <div class="coach-home" data-tour="english-home">
   <header class="home-head" data-tour="english-home-head">
     <div class="home-brand">
-      <p class="home-eyebrow"><IceAvatar state="idle" size={18} name="Coach" decorative={true} />英语练 · Coach</p>
+      <p class="home-eyebrow"><img src="./ice/skins/listen.webp" width="32" height="48" alt="" data-ice-avatar="coach" />英语练 · Coach</p>
       <h1 class="home-title"><BlurText text="今天，想怎么练英语？" /></h1>
       <p class="home-sub">
         直接告诉 Coach 你想做什么：读一段、听一段、译一句、写一段或复习表达。它会结合当前材料和草稿，把工具带到你身边。

@@ -17,6 +17,7 @@ export type SettingsFocus =
 export type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
 export type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
 export type ReviewTab = 'learn' | 'words' | 'books' | 'cards';
+export type NotificationsTab = 'alerts' | 'tasks';
 export type SearchMode = 'all' | 'keyword' | 'semantic';
 
 export const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>([
@@ -69,7 +70,8 @@ export type Route =
   | { name: 'review'; tab?: ReviewTab; spaceId?: string; cardId?: string }
   | { name: 'words'; q?: string }
   | { name: 'sites' }
-  | { name: 'notifications' }
+  | { name: 'notifications'; tab?: NotificationsTab }
+  | { name: 'ice-appearance' }
   | { name: 'search'; q?: string; mode?: SearchMode; spaceId?: string; types?: string[] }
   | { name: 'convert' }
   | { name: 'settings'; focus?: SettingsFocus }
@@ -270,7 +272,11 @@ export function parseHash(hash: string): Route {
   if (clean === '/timeline') return { name: 'footprints', tab: 'timeline' };
   // B6: the statistics page moved into 足迹 › 成长 › 学习数据; old links land there.
   if (clean === '/analytics') return { name: 'footprints', tab: 'stats' };
-  if (clean === '/notifications') return { name: 'notifications' };
+  if (clean === '/notifications') {
+    const rawTab = params.get('tab')?.trim().toLowerCase();
+    return rawTab === 'tasks' ? { name: 'notifications', tab: 'tasks' } : { name: 'notifications' };
+  }
+  if (clean === '/ice-appearance') return { name: 'ice-appearance' };
   if (clean === '/search') {
     const q = params.get('q')?.trim() || undefined;
     const mode = normalizeSearchMode(params.get('mode'));
@@ -378,6 +384,9 @@ export function routeToHash(r: Route): string {
   }
   if (r.name === 'words') {
     return r.q ? `/words?q=${encodeURIComponent(r.q)}` : '/words';
+  }
+  if (r.name === 'notifications') {
+    return r.tab === 'tasks' ? '/notifications?tab=tasks' : '/notifications';
   }
   return `/${r.name}`;
 }

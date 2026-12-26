@@ -122,7 +122,6 @@
   } from './components/navigation';
   import IceHost from './components/ice/host/IceHost.svelte';
   import IceDeskBridge from './components/ice/desk/IceDeskBridge.svelte';
-  import IcePetToggle from './components/ice/desk/IcePetToggle.svelte';
   import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
     appRouteSection,
@@ -577,6 +576,7 @@
   let LoadedWords = $state<typeof import('./views/WordsView.svelte').default | null>(null);
   let LoadedSites = $state<typeof import('./views/SitesView.svelte').default | null>(null);
   let LoadedNotifications = $state<typeof import('./views/NotificationsView.svelte').default | null>(null);
+  let LoadedIceAppearance = $state<typeof import('./views/IceAppearanceView.svelte').default | null>(null);
   let LoadedSearch = $state<typeof import('./views/SearchView.svelte').default | null>(null);
   let LoadedConvert = $state<typeof import('./views/ConvertView.svelte').default | null>(null);
   let LoadedSettings = $state<typeof import('./views/SettingsView.svelte').default | null>(null);
@@ -626,6 +626,8 @@
         return LoadedSites !== null;
       case 'notifications':
         return LoadedNotifications !== null;
+      case 'ice-appearance':
+        return LoadedIceAppearance !== null;
       case 'search':
         return LoadedSearch !== null;
       case 'convert':
@@ -690,6 +692,9 @@
             break;
           case 'notifications':
             LoadedNotifications = (await import('./views/NotificationsView.svelte')).default;
+            break;
+          case 'ice-appearance':
+            LoadedIceAppearance = (await import('./views/IceAppearanceView.svelte')).default;
             break;
           case 'search':
             LoadedSearch = (await import('./views/SearchView.svelte')).default;
@@ -1413,7 +1418,7 @@
   // L4: every top-level page reserves the same header band; tabbed sections fill it with tabs.
   const BAND_ROUTES = new Set<AppRoute['name']>([
     'spaces', 'space-detail', 'english', 'words', 'review',
-    'exam', 'footprints', 'search', 'settings', 'notifications'
+    'exam', 'footprints', 'search', 'settings', 'notifications', 'ice-appearance'
   ]);
   let showPageBand = $derived(
     BAND_ROUTES.has(route.name) && !(route.name === 'review' && route.tab === 'cards')
@@ -1780,6 +1785,9 @@
         <button type="button" class="tool" title="快速跳转与命令" aria-label="快速跳转与命令" data-tour="global-jump" onclick={() => (paletteOpen = true)}>
           <Icon name="command" size={17} />
         </button>
+        <a class="tool" href="#/ice-appearance" title="Ice 形象" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined}>
+          <Icon name="sparkles" size={17} />
+        </a>
         <a class="tool" href="#/notifications" title="消息提醒" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={17} />
           {#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
@@ -1859,9 +1867,9 @@
         </div>
       </nav>
       <div class="utilities" data-tour="global-utilities">
-        {#if route.name === 'today'}
-          <div class="utilities-item" data-tour="global-ice"><IcePetToggle /></div>
-        {/if}
+        <a class="destination" href="#/ice-appearance" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined} onmouseenter={() => warm('ice-appearance', '#/ice-appearance')} onfocus={() => warm('ice-appearance', '#/ice-appearance')}>
+          <Icon name="sparkles" size={18} /><span>Ice 形象</span>
+        </a>
         <a class="destination" href="#/notifications" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={18} /><span>消息提醒</span>
           {#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
@@ -1999,9 +2007,12 @@
       <LoadedSites />
     {:else if route.name === 'notifications' && LoadedNotifications}
       <LoadedNotifications
+        initialTab={route.tab}
         onNavigate={navigate}
         onUpdated={() => void refreshAlerts(false)}
       />
+    {:else if route.name === 'ice-appearance' && LoadedIceAppearance}
+      <LoadedIceAppearance />
     {:else if route.name === 'search' && LoadedSearch}
       <LoadedSearch
         initialQuery={route.q}
@@ -2331,6 +2342,9 @@
     </div>
     <div class="group-label">个人</div>
     <div class="sheet-links">
+      <a class="destination" href="#/ice-appearance" onclick={() => moreDialog.close()}>
+        <Icon name="sparkles" />Ice 形象
+      </a>
       <a class="destination" href="#/notifications" onclick={() => moreDialog.close()}>
         <Icon name="bell" />消息提醒{#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
       </a>
@@ -2479,7 +2493,6 @@
   .destination b.nav-badge:not(.is-due), .tool b.nav-badge:not(.is-due) { color: var(--ink-2); background: var(--glass-fill); }
   .side-nav :global(.motion-nav-item b.nav-badge:not(.is-due)) { color: var(--ink-2); background: var(--glass-fill); }
   .utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
-  .utilities-item { display: flex; }
   .page-band {
     width: 100%;
     max-width: var(--content-max);

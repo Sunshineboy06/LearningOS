@@ -132,7 +132,7 @@ export function appRouteSection(r: AppRoute): AppSectionKey | null {
   if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';
   if (r.name === 'exam') return 'exam';
   if (r.name === 'footprints') return 'footprints';
-  if (r.name === 'notifications' || r.name === 'search' || r.name === 'convert') return 'utility';
+  if (r.name === 'notifications' || r.name === 'ice-appearance' || r.name === 'search' || r.name === 'convert') return 'utility';
   if (r.name === 'settings' || r.name === 'privacy') return 'settings';
   return null;
 }
@@ -150,6 +150,7 @@ export function isMainAppRoute(r: AppRoute): boolean {
     case 'sites':
     case 'settings':
     case 'notifications':
+    case 'ice-appearance':
     case 'search':
     case 'convert':
     case 'import':
@@ -245,6 +246,8 @@ export function titleForAppRoute(r: AppRoute): string {
       return '发现文章';
     case 'notifications':
       return '消息提醒';
+    case 'ice-appearance':
+      return 'Ice 形象';
     case 'search':
       return '全局检索';
     case 'convert':

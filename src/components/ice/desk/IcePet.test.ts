@@ -213,6 +213,42 @@ describe('Cloud Ice interactions', () => {
     }
   });
 
+  it('does not wave when native hover repeats while the pointer is down', async () => {
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      mocks.hoverHandler?.(true);
+      document.querySelector('.pet-button')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0, buttons: 1, pointerId: 5 }));
+      mocks.hoverHandler?.(true);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pose()).toBe('idle');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('greets once on a deliberate hover and yields to a task', async () => {
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      mocks.hoverHandler?.(true);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(pose()).toBe('hello');
+      await vi.advanceTimersByTimeAsync(3700);
+      expect(pose()).toBe('eye');
+      mocks.hoverHandler?.(false);
+      flushSync();
+      mocks.hoverHandler?.(true);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(pose()).toBe('hello');
+      mocks.patchHandler?.({ epoch: 1, seq: 2, kind: 'snapshot', snapshot: {
+        ...snapshot(false), seq: 2, motion: 'think'
+      } });
+      flushSync();
+      expect(pose()).toBe('think');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('settles after one completion and leaves the panel listening', async () => {
     mocks.snapshot = { ...snapshot(true), motion: 'done' };
     vi.useFakeTimers();

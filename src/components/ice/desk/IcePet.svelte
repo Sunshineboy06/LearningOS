@@ -83,17 +83,30 @@
     Number.isFinite(petScale) ? Math.min(1.5, Math.max(0.75, petScale)) : 1
   );
   let spriteActive = $derived(petVisible && !docHidden);
-  let resting = $derived<'listen' | 'eye' | 'idle'>(snapshot?.panelOpen ? 'listen' : hintHovered ? 'eye' : 'idle');
+  let greeting = $state(false);
+  let resting = $derived<'listen' | 'hello' | 'eye' | 'idle'>(snapshot?.panelOpen ? 'listen' : hintHovered ? (greeting ? 'hello' : 'eye') : 'idle');
   let responded = $state(false);
   let tap = $state<'jump' | 'bounce' | null>(null);
   let tapTimer: ReturnType<typeof setTimeout> | undefined;
   let approval = $derived(!!snapshot?.pendingApproval || snapshot?.notice === 'approval' || motion === 'question');
   let atRest = $derived(motion === 'idle' || (responded && (motion === 'done' || motion === 'celebrate')));
-  let visual = $derived.by<IceDeskMotion | 'walk' | 'eye' | 'jump'>(() => {
+  let visual = $derived.by<IceDeskMotion | 'hello' | 'walk' | 'eye' | 'jump'>(() => {
     if (walkFrame !== null) return 'walk';
     if (approval || snapshot?.notice === 'error' || snapshot?.activeTurn?.phase === 'error') return 'question';
     if (atRest) return tap === 'jump' ? 'jump' : resting;
     return motion;
+  });
+
+  $effect(() => {
+    if (!hintHovered || !spriteActive || snapshot?.panelOpen || !atRest || approval ||
+        walkFrame !== null || tap || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const start = setTimeout(() => { greeting = true; }, 350);
+    const finish = setTimeout(() => { greeting = false; }, 3950);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(finish);
+      greeting = false;
+    };
   });
 
   function endTap() {
@@ -254,7 +267,7 @@
   }
 
   function startHint() {
-    if (hintHovered || walkFrame !== null) return;
+    if (hintHovered || dragPointer !== null || walkFrame !== null) return;
     hintIndex = hintCursor;
     hintCursor = hintCursor === 0 ? 1 : 0;
     hintHovered = true;

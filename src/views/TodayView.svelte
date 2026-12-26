@@ -629,6 +629,9 @@
         <p class="greeting font-talk"><BlurText text={greeting} label={greeting} /></p>
       {/if}
     </div>
+    {#if airSky === 'night' && !airIntroActive}
+      <img class="night-ice" src="./ice/skins/night.webp" alt="" />
+    {/if}
     <aside class="air-sky-rail" aria-label="主页天空时辰切换" data-tour="today-sky">
       {#each AIR_SKY_OPTIONS as opt (opt.id)}
         <button
@@ -787,6 +790,8 @@
     gap: 20px;
     grid-template-columns: minmax(0, 1fr);
   }
+  .night-ice { position: absolute; inset: auto 19% 8% auto; height: 68%; z-index: 2; pointer-events: none; }
+  @media (max-width: 880px) { .night-ice { display: none; } }
   .today-head {
     min-height: clamp(168px, 21vh, 224px);
     position: relative;

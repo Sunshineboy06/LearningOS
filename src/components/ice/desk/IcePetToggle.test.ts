@@ -72,6 +72,23 @@ afterEach(() => {
 });
 
 describe('IcePetToggle', () => {
+  it('offers only the default and four general outfits in the wardrobe', async () => {
+    setDesktopShell(true);
+    app = mount(IcePetToggle, { target: document.body });
+    flushSync();
+    const dialog = document.querySelector('dialog')!;
+    dialog.showModal = vi.fn();
+    document.querySelector<HTMLButtonElement>('.wardrobe')!.click();
+    flushSync();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    const options = [...dialog.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    expect(options.map(b => b.textContent?.trim())).toEqual(['云朵奶娃','小熊冰','企鹅冰','樱花冰','太空冰']);
+    options[2].click();
+    flushSync();
+    expect(options[2].getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('lo.ice.pet.skin')).toBe('penguin');
+    localStorage.removeItem('lo.ice.pet.skin');
+  });
   it('renders in the desktop shell, reflects saved state, and toggles the pet window', async () => {
     setDesktopShell(true);
     mocks.state = { hidden: true, petScale: 1, panelOpen: false };

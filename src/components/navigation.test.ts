@@ -56,6 +56,15 @@ describe('parseHash / routeToHash navigation contract', () => {
     expect(routeToHash({ name: 'review' })).toBe('/review');
   });
 
+  it('parses and formats notifications and ice-appearance routes', () => {
+    expect(parseHash('#/ice-appearance')).toEqual({ name: 'ice-appearance' });
+    expect(routeToHash({ name: 'ice-appearance' })).toBe('/ice-appearance');
+    expect(parseHash('#/notifications')).toEqual({ name: 'notifications' });
+    expect(parseHash('#/notifications?tab=tasks')).toEqual({ name: 'notifications', tab: 'tasks' });
+    expect(routeToHash({ name: 'notifications' })).toBe('/notifications');
+    expect(routeToHash({ name: 'notifications', tab: 'tasks' })).toBe('/notifications?tab=tasks');
+  });
+
   it('maps old course flashcard targets to the knowledge flashcard page', () => {
     expect(parseHash('#/spaces/space-1?tab=flashcards')).toEqual({
       name: 'review',

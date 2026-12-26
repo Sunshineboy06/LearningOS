@@ -1,13 +1,16 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { STRIDE } from './petGait';
+  import { preferences, watchSkin, type Skin } from './petSkin';
+  import { paintPortrait, usesPortrait, loadRig, paintSkin, type SkinRig } from './skinMotion';
   import { idleFrame } from './petIdle';
   import type { IceDeskMotion } from '../../../lib';
 
-  type SpriteMotion = IceDeskMotion | 'eye' | 'walk' | 'jump';
-  type SpriteName = 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye' | 'walk' | 'celebrate' | 'jump';
+  type SpriteMotion = IceDeskMotion | 'hello' | 'eye' | 'walk' | 'jump';
+  type SpriteName = 'hello' | 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye' | 'walk' | 'celebrate' | 'jump';
 
   const SPRITE_FOR_MOTION: Record<SpriteMotion, SpriteName> = {
+    hello: 'hello',
     jump: 'jump',
     walk: 'walk',
     eye: 'eye',
@@ -46,6 +49,7 @@
   let activeName: SpriteName | null = null;
   let activeFlag = untrack(() => active);
   let strideFrame = $derived(walkFrame ?? 0);
+  let skin = $state<Skin>('cloud');
 
   $effect(() => {
     if (spriteName !== 'walk') return;
@@ -69,6 +73,9 @@
     let mounted = true;
     let isActive = active;
     let image: HTMLImageElement | undefined;
+    let rig: SkinRig | undefined;
+    let pendingRig: Promise<SkinRig> | undefined;
+    let requested: Skin = 'cloud';
     let sequence = 0;
     let frameIndex = 0;
     let currentName: SpriteName = spriteName;
@@ -85,10 +92,10 @@
 
     function paint() {
       stopTimer();
-      if (!mounted || !isActive || !canvas || !image || document.hidden) return;
+      if (!mounted || !isActive || !canvas || (!image && (!rig || skin === 'cloud')) || document.hidden) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const idle = currentName === 'idle' ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
+      const idle = currentName === 'idle' || (skin === 'cloud' && currentName === 'eye') ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
       const frame = idle?.index ?? (currentName === 'walk'
         ? (reduced?.matches ? (leftward ? STRIDE : 0) + STRIDE / 2 : strideFrame)
         : reduced?.matches ? 28 : frameIndex % FRAME_COUNT);
@@ -98,7 +105,13 @@
       const sx = (index % columns) * FRAME_WIDTH;
       const sy = Math.floor(index / columns) * FRAME_HEIGHT;
       ctx.clearRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT);
-      ctx.drawImage(image, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
+      if (rig && skin !== 'cloud') {
+        paintSkin(ctx, rig, skin, currentName, index, !!reduced?.matches);
+      } else if (image && usesPortrait(currentName,'cloud')) {
+        paintPortrait(ctx,image,'cloud',currentName,index,!!reduced?.matches);
+      } else if (image) {
+        ctx.drawImage(image, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
+      }
       if (jumping && frameIndex >= 17) return;
       if (!reduced?.matches && currentName !== 'walk') {
         frameIndex++;
@@ -111,6 +124,10 @@
       stopTimer();
       currentName = name;
       frameIndex = 0;
+      if (rig && skin !== 'cloud') {
+        paint();
+        return;
+      }
       const cached = cache.get(name);
       if (cached) {
         image = cached;
@@ -120,7 +137,7 @@
       const img = new Image();
       image = undefined;
       img.decoding = 'async';
-      img.src = `./ice/motion/${name}.webp`;
+      img.src = usesPortrait(name,'cloud') ? './ice/skins/cloud.webp' : `./ice/motion/${name === 'eye' ? 'idle' : name}.webp`;
       const ready = typeof img.decode === 'function' ? img.decode() : undefined;
       void Promise.resolve(ready)
         .then(() => {
@@ -165,10 +182,33 @@
     controller = { activate, setActive, paint };
     activeName = spriteName;
     isActive = activeFlag;
-    activate(spriteName);
+    function changeSkin() {
+      const next = preferences().current;
+      if (requested === next) return;
+      requested = next;
+      if (next === 'cloud') {
+        skin = next;
+        activate(currentName);
+        return;
+      }
+      void (pendingRig ??= loadRig()).then(decoded => {
+        if (!mounted || requested !== next) return;
+        rig = decoded;
+        skin = next;
+        activate(currentName);
+      }).catch(() => {
+        if (!mounted || requested !== next) return;
+        requested = skin = 'cloud';
+        pendingRig = undefined;
+        activate(currentName);
+      });
+    }
+    const stopWatching = watchSkin(changeSkin);
+    if (requested === 'cloud') activate(spriteName);
 
     return () => {
       mounted = false;
+      stopWatching();
       controller = null;
       stopTimer();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -183,6 +223,7 @@
   bind:this={canvas}
   class="ice-sprite {className}"
   data-sprite={spriteName}
+  data-skin={skin}
   data-direction={spriteName === 'walk' ? (leftward ? 'left' : 'right') : undefined}
   width={FRAME_WIDTH}
   height={FRAME_HEIGHT}

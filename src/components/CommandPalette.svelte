@@ -265,6 +265,16 @@
       run: () => go('#/convert')
     },
     {
+      id: 'page-ice-appearance',
+      group: 'pages',
+      title: 'Ice 形象',
+      subtitle: '手动开关桌面 Ice 形象、调整大小与切换外观皮肤',
+      meta: '#/ice-appearance',
+      keywords: 'ice appearance pet skin wardrobe 形象 桌宠 皮肤 换装 衣橱',
+      icon: 'sparkles',
+      run: () => go('#/ice-appearance')
+    },
+    {
       id: 'page-settings',
       group: 'pages',
       title: '系统设置',
