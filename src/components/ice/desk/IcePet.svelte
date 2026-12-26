@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { PetGait } from './petGait';
   import Icon from '../../Icon.svelte';
   import type { IceDeskMotion, IceDeskPatch, IceDeskSnapshot } from '../../../lib';
   import IceSprite from './IceSprite.svelte';
@@ -11,6 +12,7 @@
     listenDeskPatch,
     listenDeskState,
     listenPetHover,
+    listenPetMove,
     sendDeskIntent,
     setIceDeskHidden,
     setIceDeskHitRects,
@@ -31,6 +33,12 @@
   let startY = 0;
   let ignoreClick = false;
   let moving = false;
+  let lastPosition: { x: number; y: number } | null = null;
+  let walkFrame = $state<number | null>(null);
+  let leftward = $state(false);
+  let gait = new PetGait();
+  let walkRequest = 0;
+  let dragId = 0;
   let hintHovered = $state(false);
   let hintIndex = $state(0);
   let hintCursor = 0;
@@ -75,9 +83,78 @@
     Number.isFinite(petScale) ? Math.min(1.5, Math.max(0.75, petScale)) : 1
   );
   let spriteActive = $derived(petVisible && !docHidden);
+  let resting = $derived<'listen' | 'eye' | 'idle'>(snapshot?.panelOpen ? 'listen' : hintHovered ? 'eye' : 'idle');
+  let responded = $state(false);
+  let tap = $state<'jump' | 'bounce' | null>(null);
+  let tapTimer: ReturnType<typeof setTimeout> | undefined;
+  let approval = $derived(!!snapshot?.pendingApproval || snapshot?.notice === 'approval' || motion === 'question');
+  let atRest = $derived(motion === 'idle' || (responded && (motion === 'done' || motion === 'celebrate')));
+  let visual = $derived.by<IceDeskMotion | 'walk' | 'eye' | 'jump'>(() => {
+    if (walkFrame !== null) return 'walk';
+    if (approval || snapshot?.notice === 'error' || snapshot?.activeTurn?.phase === 'error') return 'question';
+    if (atRest) return tap === 'jump' ? 'jump' : resting;
+    return motion;
+  });
+
+  function endTap() {
+    clearTimeout(tapTimer);
+    tap = null;
+  }
+
+  function reactToTap() {
+    if (tap || !spriteActive || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    tap = visual === resting && atRest ? 'jump' : 'bounce';
+    tapTimer = setTimeout(endTap, tap === 'jump' ? 540 : 280);
+  }
+
+  $effect(() => {
+    responded = false;
+    if (motion !== 'done' && motion !== 'celebrate') return;
+    // A completed snapshot may stay current until the next message.
+    const timer = setTimeout(() => { responded = true; }, motion === 'done' ? 2460 : 3350);
+    return () => clearTimeout(timer);
+  });
+
+  function resetWalk() {
+    if (walkRequest) cancelAnimationFrame(walkRequest);
+    walkRequest = 0;
+    walkFrame = null;
+    gait = new PetGait();
+  }
+
+  function paintStride() {
+    walkRequest = 0;
+    const phase = gait.tick(performance.now());
+    if (phase === null || !spriteActive) {
+      walkFrame = null;
+      return;
+    }
+    walkFrame = gait.frame;
+    walkRequest = requestAnimationFrame(paintStride);
+  }
+
+  function stride(dx: number, dy: number) {
+    if (!spriteActive || (!dx && !dy)) return;
+    gait.move(dx / scale, dy / scale, performance.now());
+    leftward = gait.left;
+    if (!walkRequest) paintStride();
+  }
+
+  function onWindowMove(x: number, y: number) {
+    const previous = lastPosition;
+    lastPosition = { x, y };
+    if (!moving || !previous) return;
+    const dpi = window.devicePixelRatio || 1;
+    stride((x - previous.x) / dpi, (y - previous.y) / dpi);
+  }
 
   function applyState(state: IceDeskStateView) {
     petVisible = !state.hidden;
+    if (state.hidden) {
+      endTap();
+      moving = false;
+      resetWalk();
+    }
     if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
       petScale = state.petScale;
     }
@@ -112,6 +189,8 @@
     startY = event.clientY;
     ignoreClick = false;
     moving = false;
+    dragId++;
+    resetWalk();
     try {
       (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
     } catch {
@@ -120,16 +199,27 @@
   }
 
   function onPointerMove(event: PointerEvent) {
+    if (moving && dragPointer === null && event.buttons === 0) moving = false;
     if (dragPointer !== event.pointerId || moving) return;
     if (Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return;
     moving = true;
+    endTap();
     ignoreClick = true;
-    void startDeskWindowDrag().catch(() => {});
+    lastPosition = null;
+    stride(event.clientX - startX, event.clientY - startY);
+    const id = dragId;
+    void startDeskWindowDrag().catch(() => {
+      if (id !== dragId) return;
+      moving = false;
+      resetWalk();
+    });
   }
 
   function onPointerUp(event: PointerEvent) {
     if (dragPointer !== event.pointerId) return;
     dragPointer = null;
+    // Native drag takes pointer capture and can cancel DOM events before the first move.
+    if (event.type === 'pointerup') moving = false;
     try {
       (event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId);
     } catch {
@@ -137,12 +227,13 @@
     }
   }
 
-  async function openPanel() {
+  async function openPanel(event: MouseEvent) {
     stopHint();
     if (ignoreClick) {
       ignoreClick = false;
       return;
     }
+    if (event.currentTarget === petButtonEl) reactToTap();
     try {
       await sendDeskIntent({ type: snapshot?.panelOpen ? 'close_panel' : 'open_panel' });
     } catch {
@@ -163,7 +254,7 @@
   }
 
   function startHint() {
-    if (hintHovered) return;
+    if (hintHovered || walkFrame !== null) return;
     hintIndex = hintCursor;
     hintCursor = hintCursor === 0 ? 1 : 0;
     hintHovered = true;
@@ -231,6 +322,11 @@
     const cleanups: Array<() => void> = [];
     const onVisibility = () => {
       docHidden = document.hidden;
+      if (docHidden) {
+        endTap();
+        moving = false;
+        resetWalk();
+      }
     };
     const onResize = () => scheduleHitRects();
     document.addEventListener('visibilitychange', onVisibility);
@@ -240,6 +336,10 @@
     scheduleHitRects();
 
     if (isDeskTauriWindow()) {
+      void listenPetMove(onWindowMove).then((off) => {
+        if (active) cleanups.push(off);
+        else off();
+      }).catch(() => {});
       void (async () => {
         const offPatch = await listenDeskPatch((patch: IceDeskPatch) => {
           if (!active) return;
@@ -280,6 +380,9 @@
     }
     return () => {
       active = false;
+      endTap();
+      dragId++;
+      resetWalk();
       if (hitFrame) {
         cancelAnimationFrame(hitFrame);
         hitFrame = 0;
@@ -319,6 +422,7 @@
       <button
         type="button"
         class="pet-button"
+        class:is-tapped={tap === 'bounce'}
         aria-label={petLabel}
         bind:this={petButtonEl}
         onpointerenter={startHint}
@@ -331,8 +435,8 @@
         oncontextmenu={onMainWindowContextMenu}
       >
         <span class="pet-aura" aria-hidden="true"></span>
-        <IceSprite motion={motion} width={76} height={152} class="pet-sprite" active={spriteActive} />
-        {#if snapshot?.notice === 'approval' || motion === 'question'}
+        <IceSprite motion={visual} {walkFrame} {leftward} width={76} height={152} class="pet-sprite" active={spriteActive} />
+        {#if approval}
           <span class="pet-approval-dot" aria-hidden="true">!</span>
         {:else if snapshot?.notice === 'done'}
           <span class="pet-done-dot" aria-hidden="true">✓</span>
@@ -518,6 +622,17 @@
 
   .pet-button:hover :global(.pet-sprite) {
     transform: translateY(-2px);
+  }
+
+  .pet-button.is-tapped :global(.pet-sprite) {
+    animation: pet-tap 270ms ease-in-out;
+  }
+
+  @keyframes pet-tap {
+    20% { translate: 0 2px; }
+    52% { translate: 0 -6px; }
+    85% { translate: 0 1px; }
+    100% { translate: 0 0; }
   }
 
   .pet-window.is-busy .pet-aura {

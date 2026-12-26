@@ -1,10 +1,16 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { STRIDE } from './petGait';
+  import { idleFrame } from './petIdle';
   import type { IceDeskMotion } from '../../../lib';
 
-  type SpriteName = 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye';
+  type SpriteMotion = IceDeskMotion | 'eye' | 'walk' | 'jump';
+  type SpriteName = 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye' | 'walk' | 'celebrate' | 'jump';
 
-  const SPRITE_FOR_MOTION: Record<IceDeskMotion, SpriteName> = {
+  const SPRITE_FOR_MOTION: Record<SpriteMotion, SpriteName> = {
+    jump: 'jump',
+    walk: 'walk',
+    eye: 'eye',
     idle: 'idle',
     listen: 'listen',
     think: 'think',
@@ -13,32 +19,39 @@
     talk: 'talk',
     done: 'nod',
     question: 'question',
-    celebrate: 'nod'
+    celebrate: 'celebrate'
   };
 
   const FRAME_WIDTH = 144;
   const FRAME_HEIGHT = 288;
   const FRAME_COLUMNS = 12;
   const FRAME_COUNT = 72;
-  // Idle stays deliberately slow so the always-on desktop pet does not repaint 10 times a second.
-  const IDLE_FRAME_MS = 260;
-  const ACTIVE_FRAME_MS = 60;
+  const ACTIVE_FRAME_MS = 50;
 
   interface Props {
-    motion: IceDeskMotion;
+    motion: SpriteMotion;
+    walkFrame?: number | null;
+    leftward?: boolean;
     width?: number;
     height?: number;
     class?: string;
     active?: boolean;
   }
 
-  let { motion, width = 72, height = 144, class: className = '', active = true }: Props = $props();
+  let { motion, walkFrame = null, leftward = false, width = 72, height = 144, class: className = '', active = true }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let spriteName = $derived<SpriteName>(SPRITE_FOR_MOTION[motion] ?? 'idle');
-  let controller: { activate: (name: SpriteName) => void; setActive: (on: boolean) => void } | null = null;
+  let controller: { activate: (name: SpriteName) => void; setActive: (on: boolean) => void; paint: () => void } | null = null;
   let activeName: SpriteName | null = null;
   let activeFlag = untrack(() => active);
+  let strideFrame = $derived(walkFrame ?? 0);
+
+  $effect(() => {
+    if (spriteName !== 'walk') return;
+    void strideFrame;
+    untrack(() => controller?.paint());
+  });
 
   $effect(() => {
     const name = spriteName;
@@ -75,19 +88,27 @@
       if (!mounted || !isActive || !canvas || !image || document.hidden) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const frame = reduced?.matches ? 28 : frameIndex % FRAME_COUNT;
-      const sx = (frame % FRAME_COLUMNS) * FRAME_WIDTH;
-      const sy = Math.floor(frame / FRAME_COLUMNS) * FRAME_HEIGHT;
+      const idle = currentName === 'idle' ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
+      const frame = idle?.index ?? (currentName === 'walk'
+        ? (reduced?.matches ? (leftward ? STRIDE : 0) + STRIDE / 2 : strideFrame)
+        : reduced?.matches ? 28 : frameIndex % FRAME_COUNT);
+      const jumping = currentName === 'jump';
+      const columns = jumping ? 6 : FRAME_COLUMNS;
+      const index = jumping && reduced?.matches ? 0 : frame;
+      const sx = (index % columns) * FRAME_WIDTH;
+      const sy = Math.floor(index / columns) * FRAME_HEIGHT;
       ctx.clearRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT);
       ctx.drawImage(image, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
-      if (!reduced?.matches) {
-        frameIndex = (frameIndex + 1) % FRAME_COUNT;
-        timer = setTimeout(paint, currentName === 'idle' ? IDLE_FRAME_MS : ACTIVE_FRAME_MS);
+      if (jumping && frameIndex >= 17) return;
+      if (!reduced?.matches && currentName !== 'walk') {
+        frameIndex++;
+        timer = setTimeout(paint, idle?.delay ?? (jumping ? 30 : ACTIVE_FRAME_MS));
       }
     }
 
     function activate(name: SpriteName) {
       const id = ++sequence;
+      stopTimer();
       currentName = name;
       frameIndex = 0;
       const cached = cache.get(name);
@@ -97,6 +118,7 @@
         return;
       }
       const img = new Image();
+      image = undefined;
       img.decoding = 'async';
       img.src = `./ice/motion/${name}.webp`;
       const ready = typeof img.decode === 'function' ? img.decode() : undefined;
@@ -114,7 +136,7 @@
           paint();
         })
         .catch(() => {
-          // Missing motion art simply leaves the last painted frame in place.
+          if (mounted && id === sequence && name !== 'idle') activate('idle');
         });
     }
 
@@ -124,12 +146,14 @@
       if (!on) {
         stopTimer();
       } else if (mounted) {
+        if (currentName === 'idle') frameIndex = 0;
         paint();
       }
     }
 
     function onVisibility() {
       if (!document.hidden) {
+        if (currentName === 'idle') frameIndex = 0;
         paint();
       } else {
         stopTimer();
@@ -138,7 +162,7 @@
 
     document.addEventListener('visibilitychange', onVisibility);
     reduced?.addEventListener?.('change', paint);
-    controller = { activate, setActive };
+    controller = { activate, setActive, paint };
     activeName = spriteName;
     isActive = activeFlag;
     activate(spriteName);
@@ -158,6 +182,8 @@
 <canvas
   bind:this={canvas}
   class="ice-sprite {className}"
+  data-sprite={spriteName}
+  data-direction={spriteName === 'walk' ? (leftward ? 'left' : 'right') : undefined}
   width={FRAME_WIDTH}
   height={FRAME_HEIGHT}
   style={`width: ${width}px; height: ${height}px;`}

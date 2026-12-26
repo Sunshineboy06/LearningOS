@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
   sent: [] as IceDeskIntent[],
   mainToggled: 0,
+  drag: vi.fn(async () => {}),
+  moved: null as ((x: number, y: number) => void) | null,
   hitRects: [] as Array<Array<{ x: number; y: number; width: number; height: number }>>,
   patchHandler: null as ((patch: IceDeskPatch) => void) | null,
   hoverHandler: null as ((hovered: boolean) => void) | null
@@ -19,6 +21,7 @@ vi.mock('./deskTauri', () => ({
     mocks.patchHandler = handler;
     return () => {};
   },
+  listenPetMove: async (fn: (x: number, y: number) => void) => { mocks.moved = fn; return () => { mocks.moved = null; }; },
   listenDeskState: async () => () => {},
   listenPetHover: async (handler: (hovered: boolean) => void) => {
     mocks.hoverHandler = handler;
@@ -34,7 +37,7 @@ vi.mock('./deskTauri', () => ({
   setIceDeskHitRects: async (rects: Array<{ x: number; y: number; width: number; height: number }>) => {
     mocks.hitRects.push(rects);
   },
-  startDeskWindowDrag: async () => {}
+  startDeskWindowDrag: mocks.drag
 }));
 
 import IcePet from './IcePet.svelte';
@@ -188,5 +191,113 @@ describe('IcePet', () => {
     } finally {
       Element.prototype.getBoundingClientRect = original;
     }
+  });
+});
+
+describe('Cloud Ice interactions', () => {
+  const pose = () => document.querySelector('canvas')?.dataset.sprite;
+  it('responds to hover, the open panel, approval and errors without masking work', async () => {
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    expect(pose()).toBe('idle');
+    mocks.hoverHandler?.(true);
+    flushSync();
+    expect(pose()).toBe('eye');
+    for (const [i, motion] of (['idle', 'think', 'tool', 'talk', 'celebrate', 'done', 'idle'] as const).entries()) {
+      const seq = i + 2;
+      mocks.patchHandler?.({ epoch: 1, seq, kind: 'snapshot', snapshot: {
+        ...snapshot(true), seq, motion, notice: i === 6 ? 'error' : undefined
+      } });
+      flushSync();
+      expect(pose()).toBe(['listen', 'think', 'read', 'talk', 'celebrate', 'nod', 'question'][i]);
+    }
+  });
+
+  it('settles after one completion and leaves the panel listening', async () => {
+    mocks.snapshot = { ...snapshot(true), motion: 'done' };
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      flushSync();
+      expect(pose()).toBe('nod');
+      await vi.advanceTimersByTimeAsync(2700);
+      flushSync();
+      expect(pose()).toBe('listen');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('unwinds a rejected drag and ignores unrelated window moves', async () => {
+    mocks.drag.mockRejectedValueOnce(new Error('unavailable'));
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+    for (const [type, clientX] of [['pointerdown', 30], ['pointermove', 10]] as const) {
+      button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX }));
+    }
+    await settle();
+    mocks.moved?.(0, 0);
+    mocks.moved?.(120, 0);
+    flushSync();
+    expect(pose()).toBe('idle');
+    expect(mocks.sent).toEqual([]);
+  });
+
+  it('uses native movement after capture cancellation and settles on the latest task', async () => {
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+    const pointer = (type: string, clientX: number) => {
+      button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 4, clientX }));
+      flushSync();
+    };
+    pointer('pointerdown', 50);
+    pointer('pointermove', 54);
+    expect(pose()).toBe('idle');
+    pointer('pointermove', 62);
+    expect(pose()).toBe('walk');
+    pointer('pointercancel', 62);
+    mocks.moved?.(200, 100);
+    mocks.moved?.(140, 110);
+    mocks.patchHandler?.({epoch: 1, seq: 2, kind: 'snapshot', snapshot: {...snapshot(false), seq: 2, motion: 'talk'}});
+    flushSync();
+    expect(pose()).toBe('walk');
+    expect(document.querySelector('canvas')?.dataset.direction).toBe('left');
+    button.click();
+    expect(mocks.sent).toEqual([]);
+    await settle(340);
+    expect(pose()).toBe('talk');
+  });
+});
+
+describe('Ice click feedback', () => {
+  it('jumps without delaying the intent and lands on the updated state', async () => {
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+    button.click();
+    expect(mocks.sent).toEqual([{ type: 'open_panel' }]);
+    mocks.patchHandler?.({kind: 'snapshot', epoch: 1, seq: 2, snapshot: {...snapshot(true), seq: 2}});
+    flushSync();
+    expect(document.querySelector('canvas')?.dataset.sprite).toBe('jump');
+    await settle(640);
+    expect(document.querySelector('canvas')?.dataset.sprite).toBe('listen');
+  });
+
+  it('keeps the approval pose and ignores bubble and right clicks for motion feedback', async () => {
+    mocks.snapshot = { ...snapshot(false), notice: 'approval' };
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+    button.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true}));
+    document.querySelector<HTMLButtonElement>('.pet-bubble')!.click();
+    flushSync();
+    expect(button.classList.contains('is-tapped')).toBe(false);
+    button.click();
+    flushSync();
+    expect(button.classList.contains('is-tapped')).toBe(true);
+    expect(document.querySelector('canvas')?.dataset.sprite).toBe('question');
   });
 });

@@ -98,6 +98,11 @@ export async function listenDeskIntent(
   return listen<IceDeskIntent>('ice-desk:intent', (event) => handler(event.payload), { target });
 }
 
+export async function listenPetMove(handler: (x: number, y: number) => void): Promise<() => void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow().onMoved(({ payload }) => handler(payload.x, payload.y));
+}
+
 export async function startDeskWindowDrag(): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().startDragging();
