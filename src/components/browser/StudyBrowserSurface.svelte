@@ -214,7 +214,10 @@
       offState = unlistenState;
       if (surface === 'window') {
         const unlistenOpen = await onBrowserShellOpen((target) => {
-          void navigateTo(target.url, target.title);
+          void navigateTo(target.url, target.title).then(() => {
+            lastRect = '';
+            scheduleSync();
+          });
         });
         if (disposed) { unlistenOpen(); return; }
         offOpen = unlistenOpen;

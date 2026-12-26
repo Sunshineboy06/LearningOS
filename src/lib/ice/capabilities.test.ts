@@ -39,7 +39,7 @@ it('marks browser and background tools with accurate read/write flags for batch 
   for (const name of ['browser.read', 'browser.find', 'background.list']) {
     expect(capability(name)?.readOnly).toBe(true);
   }
-  for (const name of ['browser.click', 'browser.fill', 'browser.navigate', 'browser.scroll', 'library.open_in_browser']) {
+  for (const name of ['browser.click', 'browser.fill', 'browser.navigate', 'browser.scroll', 'browser.close', 'library.open_in_browser']) {
     expect(capability(name)?.readOnly).toBe(false);
   }
   expect(capability('library.open_in_browser')?.effects.length ?? 0).toBeGreaterThan(0);

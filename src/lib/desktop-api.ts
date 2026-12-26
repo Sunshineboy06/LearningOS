@@ -36,7 +36,27 @@ export function normalizePublicBrowserUrl(url: string): string {
   return target.href;
 }
 
-export async function openReadingBrowser(url: string, title = ''): Promise<void> {
+export interface OpenReadingBrowserOptions {
+  /** Open or reuse the study browser silently without showing or stealing focus (for Ice research). */
+  background?: boolean;
+}
+
+export interface StudyBrowserStatus {
+  windowOpen: boolean;
+  windowVisible: boolean;
+  windowReady: boolean;
+  paneReady: boolean;
+  loading: boolean;
+  navSeq: number;
+  url?: string;
+  title?: string;
+}
+
+export async function openReadingBrowser(
+  url: string,
+  title = '',
+  options?: OpenReadingBrowserOptions
+): Promise<void> {
   const href = normalizePublicBrowserUrl(url);
   const cleanTitle = title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
   if (!isDesktopShell()) {
@@ -44,7 +64,23 @@ export async function openReadingBrowser(url: string, title = ''): Promise<void>
     return;
   }
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('open_reading_browser', { url: href, title: cleanTitle });
+  await invoke('open_reading_browser', {
+    url: href,
+    title: cleanTitle,
+    ...(options?.background ? { background: true } : {})
+  });
+}
+
+export async function closeReadingBrowser(): Promise<boolean> {
+  if (!isDesktopShell()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return Boolean(await invoke<boolean>('study_browser_close'));
+}
+
+export async function getStudyBrowserStatus(): Promise<StudyBrowserStatus | null> {
+  if (!isDesktopShell()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return (await invoke<StudyBrowserStatus>('study_browser_status')) ?? null;
 }
 
 export type StudyBrowserSurfaceKey = 'pane' | 'window';

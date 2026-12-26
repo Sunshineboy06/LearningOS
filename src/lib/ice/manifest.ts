@@ -23,7 +23,7 @@ const fields: Record<string, Field> = {
   entityType: { type: 'string', enum: ['article', 'space', 'flashcard', 'knowledge_point', 'study_task', 'question', 'wrong_question', 'exam', 'memory', 'lesson', 'note', 'exam_plan'] }
 };
 for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty', 'delayMinutes', 'weekday']) fields[k] = { type: 'integer' };
-for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly']) fields[k] = { type: 'boolean' };
+for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly', 'show', 'submit']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
   const properties: Record<string, Field> = {};
@@ -145,13 +145,14 @@ register('library.update_article', '修改资料标题、移动课程或更新 M
 register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
 register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
-register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频（统一持久化窗口，保留登录数据）；用户要求用内置浏览器打开链接、网站或看视频时调用', 'url title?', true, ['open_panel'], '浏览器打开回执');
+register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频供用户查看（弹出持久化窗口并保留登录数据）；仅当用户希望亲自打开网站、链接或看视频时调用', 'url title?', true, ['open_panel'], '浏览器打开回执');
 register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', false, [], '当前页面快照');
-register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置）', 'ref', true, [], '点击回执');
-register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read）', 'ref text', true, [], '填写回执');
-register('browser.navigate', '在内置学习浏览器中打开新网址，或执行后退/前进/刷新（打开新网址用 url，后退等用 action）', 'url? action?', true, [], '浏览回执');
+register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置并等待页面响应）', 'ref', true, [], '点击回执');
+register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read；传 submit: true 可自动提交搜索或表单）', 'ref text submit?', true, [], '填写回执');
+register('browser.navigate', '在内置学习浏览器中打开网页进行查阅或搜索（默认后台静默加载，任务结束后自动关闭；需要显示窗口给用户看时传 show: true），或执行后退/前进/刷新', 'url? action? show?', true, [], '浏览回执');
 register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', false, [], '查找结果');
 register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', true, [], '滚动位置');
+register('browser.close', '关闭应用内置学习浏览器独立窗口', '', true, [], '关闭回执');
 register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（支持单次 once 或周期 daily/weekly，每周可用 weekday 0-6 指定周日到周六；完成后写入通知中心，可用 background.list 查看进度与结果）', 'title? prompt runAt? delayMinutes? recurrence? weekday?', true, [], '后台任务记录');
 register('background.list', '列出已安排、运行中或已完成的 Ice 后台任务及周期/进度摘要', '', false, [], '后台任务列表');
 register('background.cancel', '取消尚未执行、正在执行或周期重复中的后台任务', 'id', true, [], '后台任务记录');
@@ -287,7 +288,7 @@ const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly stri
   { pattern: /高亮|滚动|点击|勾选|聚焦/, groups: ['ui'] },
   { pattern: /安装|依赖|npm|pip/, groups: ['deps'] },
   { pattern: /资料|文章|文献|阅读|导入|资料库|教材|电子书|找书|搜书|zlib|zlibrary/, groups: ['library'] },
-  { pattern: /浏览器|网页|网址|链接|网站|视频/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll'] },
+  { pattern: /浏览器|网页|网址|链接|网站|视频|上网|联网|网上搜|百度|谷歌|必应|维基/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'browser.close'] },
   { pattern: /后台任务|定时任务|后台执行|稍后执行|到点|预约任务|定时执行|过.{1,4}(?:分钟|小时)|每天.{0,8}(?:帮|执行|整理|提醒)/, groups: ['background'] },
   { pattern: /笔记|知识库/, groups: ['notes'] },
   { pattern: /保存|存到|存入|记下来|记到|收进|归档|帮我记|写入|收藏/, names: ['study.save', 'study.undo', 'notes.create', 'notes.append', 'notes.update', 'library.save_markdown', 'files.write'] },
@@ -342,7 +343,7 @@ const GROUP_KEYWORDS: Record<string, readonly string[]> = {
   bookshelf: ['推送', '每日', '周刊', '外刊', '资讯', '书架', '订阅'],
   settings: ['设置', '配置', '主题', '服务商', '账号', '登录', '版本', '升级', '记忆开关'],
   library: ['资料', '文章', '文献', '阅读', '导入', '资料库', '教材', '电子书', '找书', '搜书', 'zlib', 'zlibrary', '网页', '网址', '链接', '网站', '视频', '浏览器'],
-  browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频'],
+  browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频', '关闭', '上网', '联网'],
   background: ['后台任务', '定时任务', '定时', '后台', '稍后', '到点', '预约'],
   files: ['文件', '工作区', 'pdf', '导出', '讲义', '文档', '报告', '手册', '提纲', '排版', '重排', '乱码', 'markdown', 'html', '模板'],
   study: ['保存', '存到', '存入', '记下来', '记到', '收进', '归档', '收藏', '撤销'],

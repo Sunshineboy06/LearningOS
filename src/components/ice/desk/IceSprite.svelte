@@ -73,6 +73,7 @@
     let mounted = true;
     let isActive = active;
     let image: HTMLImageElement | undefined;
+    let imageFor: SpriteName | null = null;
     let rig: SkinRig | undefined;
     let pendingRig: Promise<SkinRig> | undefined;
     let requested: Skin = 'cloud';
@@ -80,6 +81,8 @@
     let frameIndex = 0;
     let currentName: SpriteName = spriteName;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let idleRetryCount = 0;
     const cache = new Map<SpriteName, HTMLImageElement>();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -90,9 +93,18 @@
       }
     }
 
+    function stopRetry() {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    }
+
     function paint() {
       stopTimer();
-      if (!mounted || !isActive || !canvas || (!image && (!rig || skin === 'cloud')) || document.hidden) return;
+      const usingSkin = Boolean(rig && skin !== 'cloud');
+      const readyImage = image && imageFor === currentName ? image : undefined;
+      if (!mounted || !isActive || !canvas || (!usingSkin && !readyImage) || document.hidden) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const idle = currentName === 'idle' || (skin === 'cloud' && currentName === 'eye') ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
@@ -105,12 +117,12 @@
       const sx = (index % columns) * FRAME_WIDTH;
       const sy = Math.floor(index / columns) * FRAME_HEIGHT;
       ctx.clearRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT);
-      if (rig && skin !== 'cloud') {
-        paintSkin(ctx, rig, skin, currentName, index, !!reduced?.matches);
-      } else if (image && usesPortrait(currentName,'cloud')) {
-        paintPortrait(ctx,image,'cloud',currentName,index,!!reduced?.matches);
-      } else if (image) {
-        ctx.drawImage(image, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
+      if (usingSkin && rig) {
+        paintSkin(ctx, rig, skin as Exclude<Skin, 'cloud'>, currentName, index, !!reduced?.matches);
+      } else if (readyImage && usesPortrait(currentName, 'cloud')) {
+        paintPortrait(ctx, readyImage, 'cloud', currentName, index, !!reduced?.matches);
+      } else if (readyImage) {
+        ctx.drawImage(readyImage, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
       }
       if (jumping && frameIndex >= 17) return;
       if (!reduced?.matches && currentName !== 'walk') {
@@ -122,38 +134,55 @@
     function activate(name: SpriteName) {
       const id = ++sequence;
       stopTimer();
+      stopRetry();
       currentName = name;
       frameIndex = 0;
       if (rig && skin !== 'cloud') {
+        idleRetryCount = 0;
         paint();
         return;
       }
       const cached = cache.get(name);
       if (cached) {
         image = cached;
+        imageFor = name;
+        idleRetryCount = 0;
         paint();
         return;
       }
       const img = new Image();
-      image = undefined;
       img.decoding = 'async';
-      img.src = usesPortrait(name,'cloud') ? './ice/skins/cloud.webp' : `./ice/motion/${name === 'eye' ? 'idle' : name}.webp`;
+      img.src = usesPortrait(name, 'cloud') ? './ice/skins/cloud.webp' : `./ice/motion/${name === 'eye' ? 'idle' : name}.webp`;
       const ready = typeof img.decode === 'function' ? img.decode() : undefined;
       void Promise.resolve(ready)
         .then(() => {
           if (!mounted || id !== sequence) return;
           cache.set(name, img);
-          while (cache.size > 2) {
+          while (cache.size > 6) {
             const oldest = cache.keys().next().value as SpriteName | undefined;
             if (!oldest) break;
             cache.delete(oldest);
           }
           image = img;
+          imageFor = name;
+          idleRetryCount = 0;
           frameIndex = 0;
           paint();
         })
         .catch(() => {
-          if (mounted && id === sequence && name !== 'idle') activate('idle');
+          if (!mounted || id !== sequence) return;
+          if (name !== 'idle') {
+            activate('idle');
+            return;
+          }
+          if (idleRetryCount < 3) {
+            const delay = [500, 1500, 3000][idleRetryCount] ?? 3000;
+            idleRetryCount++;
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              if (mounted && id === sequence) activate('idle');
+            }, delay);
+          }
         });
     }
 
@@ -211,10 +240,12 @@
       stopWatching();
       controller = null;
       stopTimer();
+      stopRetry();
       document.removeEventListener('visibilitychange', onVisibility);
       reduced?.removeEventListener?.('change', paint);
       cache.clear();
       image = undefined;
+      imageFor = null;
     };
   });
 </script>

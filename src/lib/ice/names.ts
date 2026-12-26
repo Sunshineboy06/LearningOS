@@ -109,6 +109,7 @@ export const ICE_CAPABILITY_NAMES = [
   'browser.navigate',
   'browser.find',
   'browser.scroll',
+  'browser.close',
   'background.schedule',
   'background.list',
   'background.cancel',

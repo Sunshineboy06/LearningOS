@@ -2,10 +2,13 @@ import type { IceToolResult } from '../types';
 import {
   browserSurfaceAction,
   browserSurfaceEval,
+  closeReadingBrowser,
+  getStudyBrowserStatus,
   isDesktopShell,
   normalizePublicBrowserUrl,
   openReadingBrowser,
   type StudyBrowserAction,
+  type StudyBrowserStatus,
   type StudyBrowserSurfaceKey
 } from '../desktop-api';
 import { fail } from './manifest';
@@ -15,13 +18,30 @@ const ok = (data: unknown): IceToolResult => ({ ok: true, data });
 const SURFACES: readonly StudyBrowserSurfaceKey[] = ['window', 'pane'];
 const REF_RE = /^e\d{1,4}$/;
 const SCRIPT_TAIL = '\n';
+const POLL_INTERVAL_MS = 120;
+const NAVIGATE_READY_TIMEOUT_MS = 12_000;
+const INTERACTION_SETTLE_TIMEOUT_MS = 8_000;
+const NAV_DETECT_WINDOW_MS = 360;
+const SPA_SETTLE_MS = 220;
+
 const READ_SCRIPT = `(function(){
   try {
     var old = document.querySelectorAll('[data-ice-ref]');
     for (var i = 0; i < old.length; i++) old[i].removeAttribute('data-ice-ref');
-    var nodes = Array.prototype.slice.call(document.querySelectorAll(
+    var rawNodes = Array.prototype.slice.call(document.querySelectorAll(
       'a[href],button,input,textarea,select,[role="button"],[role="link"],[contenteditable="true"],summary'
-    )).slice(0, 150);
+    ));
+    var nodes = [];
+    for (var k = 0; k < rawNodes.length && nodes.length < 150; k++) {
+      var cand = rawNodes[k];
+      if (cand.tagName === 'INPUT' && cand.type === 'hidden') continue;
+      if (cand.hidden || cand.getAttribute('aria-hidden') === 'true') continue;
+      if (typeof getComputedStyle === 'function') {
+        var style = getComputedStyle(cand);
+        if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      }
+      nodes.push(cand);
+    }
     var elements = [];
     for (var j = 0; j < nodes.length; j++) {
       var el = nodes[j];
@@ -72,8 +92,8 @@ function clickScript(ref: string): string {
   })(${JSON.stringify(ref)})`;
 }
 
-function fillScript(ref: string, text: string): string {
-  return `(function(ref, text){
+function fillScript(ref: string, text: string, submit = false): string {
+  return `(function(ref, text, submit){
     try {
       var el = document.querySelector('[data-ice-ref="' + ref + '"]');
       if (!el) return JSON.stringify({ ok: false, error: '元素已失效，请先调用 browser.read 重新读取页面' });
@@ -99,12 +119,26 @@ function fillScript(ref: string, text: string): string {
       }
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
+      var submitted = false;
+      if (submit) {
+        try {
+          if (typeof el.focus === 'function') el.focus();
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          if (el.form) {
+            if (typeof el.form.requestSubmit === 'function') el.form.requestSubmit();
+            else if (typeof el.form.submit === 'function') el.form.submit();
+          }
+          submitted = true;
+        } catch (_) {}
+      }
       var value = el.type === 'password' ? '' : String(el.value || el.textContent || '').slice(0, 120);
-      return JSON.stringify({ ok: true, value: value, url: location.href, title: document.title });
+      return JSON.stringify({ ok: true, value: value, submitted: submitted, url: location.href, title: document.title });
     } catch (e) {
       return JSON.stringify({ ok: false, error: String((e && e.message) || e) });
     }
-  })(${JSON.stringify(ref)}, ${JSON.stringify(text)})`;
+  })(${JSON.stringify(ref)}, ${JSON.stringify(text)}, ${JSON.stringify(submit)})`;
 }
 
 function findScript(query: string): string {
@@ -142,6 +176,69 @@ function scrollScript(direction: string): string {
   })(${JSON.stringify(direction)})`;
 }
 
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function safeBrowserStatus(): Promise<StudyBrowserStatus | null> {
+  if (!isDesktopShell()) return null;
+  try {
+    return await getStudyBrowserStatus();
+  } catch {
+    return null;
+  }
+}
+
+async function waitForBrowserSettle(opts: {
+  timeoutMs: number;
+  prevNavSeq?: number;
+  detectWindowMs?: number;
+  requireSurfaceReady?: boolean;
+  signal?: AbortSignal;
+}): Promise<StudyBrowserStatus | null> {
+  if (!isDesktopShell()) return null;
+  const deadline = Date.now() + opts.timeoutMs;
+  const detectDeadline = opts.detectWindowMs ? Date.now() + opts.detectWindowMs : 0;
+  let last = await safeBrowserStatus();
+  if (!last) return null;
+  let sawNavOrLoading = opts.prevNavSeq === undefined
+    ? true
+    : last.loading || last.navSeq !== opts.prevNavSeq;
+
+  while (Date.now() < deadline && !opts.signal?.aborted) {
+    const readySurface = last.windowReady || last.paneReady;
+    if (opts.prevNavSeq !== undefined && !sawNavOrLoading) {
+      if (last.loading || last.navSeq !== opts.prevNavSeq) {
+        sawNavOrLoading = true;
+      } else if (Date.now() >= detectDeadline) {
+        // Click or action did not start a full navigation; return promptly after brief SPA settle.
+        return last;
+      }
+    }
+    const surfaceOk = opts.requireSurfaceReady ? readySurface : true;
+    if (sawNavOrLoading && surfaceOk && !last.loading) {
+      await abortableSleep(SPA_SETTLE_MS, opts.signal);
+      return (await safeBrowserStatus()) ?? last;
+    }
+    await abortableSleep(POLL_INTERVAL_MS, opts.signal);
+    const next = await safeBrowserStatus();
+    if (!next) return last;
+    last = next;
+  }
+  return last;
+}
+
 interface BrowserEvalResult {
   surface: StudyBrowserSurfaceKey;
   raw: string;
@@ -174,12 +271,33 @@ function parseEvalJson(raw: string): Record<string, unknown> | undefined {
   }
 }
 
-const NO_BROWSER = '内置学习浏览器页面尚未就绪；请先调用 library.open_in_browser 或 browser.navigate 打开网址，稍等片刻再调用 browser.read';
+const NO_BROWSER = '内置学习浏览器页面尚未就绪；请先调用 browser.navigate 打开网址';
 
-export async function runBrowserCapability(name: string, args: Record<string, unknown>): Promise<IceToolResult> {
+export async function runBrowserCapability(
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<IceToolResult> {
+  if (name === 'browser.close') {
+    if (!isDesktopShell()) {
+      return { ok: true, data: { closed: false }, summary: '当前为网页版，无需关闭内置浏览器窗口' };
+    }
+    try {
+      const closed = await closeReadingBrowser();
+      return {
+        ok: true,
+        data: { closed },
+        summary: closed ? '已关闭学习浏览器窗口' : '学习浏览器窗口已处于关闭状态'
+      };
+    } catch (error) {
+      return fail('execution_failed', error instanceof Error && error.message ? error.message : '关闭学习浏览器失败');
+    }
+  }
+
   if (name === 'browser.navigate') {
     const url = typeof args.url === 'string' ? args.url.trim() : '';
     const action = typeof args.action === 'string' ? args.action : '';
+    const show = args.show === true;
     if (!url && !action) return fail('invalid_input', '请提供 url，或提供 action（back/forward/reload）', ['url', 'action']);
     if (url) {
       let href: string;
@@ -189,13 +307,35 @@ export async function runBrowserCapability(name: string, args: Record<string, un
         return fail('invalid_input', error instanceof Error ? error.message : '仅支持打开公开网页链接', ['url']);
       }
       try {
-        await openReadingBrowser(href);
+        await openReadingBrowser(href, '', { background: !show });
       } catch (error) {
         return fail('execution_failed', error instanceof Error && error.message ? error.message : '学习浏览器未能打开');
       }
-      return { ok: true, data: { opened: true, url: href }, summary: `已用学习浏览器打开 ${href}` };
+      const status = await waitForBrowserSettle({
+        timeoutMs: NAVIGATE_READY_TIMEOUT_MS,
+        requireSurfaceReady: true,
+        signal
+      });
+      if (signal?.aborted) return fail('cancelled', '操作已停止');
+      const finalUrl = status?.url || href;
+      const title = status?.title || '';
+      const ready = status ? (status.windowReady && !status.loading) : true;
+      return {
+        ok: true,
+        data: {
+          opened: true,
+          url: finalUrl,
+          ...(title ? { title } : {}),
+          ready,
+          background: !show
+        },
+        summary: show
+          ? `已用学习浏览器打开 ${title || finalUrl}`
+          : `已在后台加载 ${title || finalUrl}`
+      };
     }
     if (!['back', 'forward', 'reload'].includes(action)) return fail('invalid_input', 'action 只支持 back、forward、reload', ['action']);
+    const before = await safeBrowserStatus();
     try {
       let done = false;
       let last = '';
@@ -209,25 +349,40 @@ export async function runBrowserCapability(name: string, args: Record<string, un
         }
       }
       if (!done) return fail('execution_failed', last || NO_BROWSER);
-      return ok({ action });
+      const after = await waitForBrowserSettle({
+        timeoutMs: INTERACTION_SETTLE_TIMEOUT_MS,
+        prevNavSeq: before?.navSeq,
+        detectWindowMs: NAV_DETECT_WINDOW_MS,
+        signal
+      });
+      if (signal?.aborted) return fail('cancelled', '操作已停止');
+      return ok({
+        action,
+        ...(after?.url ? { url: after.url } : {}),
+        ...(after?.title ? { title: after.title } : {})
+      });
     } catch {
       return fail('execution_failed', '学习浏览器操作失败');
     }
   }
 
   let script: string;
+  let shouldSettleAfter = false;
   if (name === 'browser.read') {
     script = READ_SCRIPT;
   } else if (name === 'browser.click') {
     const ref = typeof args.ref === 'string' ? args.ref.trim() : '';
     if (!REF_RE.test(ref)) return fail('invalid_input', '请用 browser.read 返回的元素 ref（如 e1）', ['ref']);
     script = clickScript(ref);
+    shouldSettleAfter = true;
   } else if (name === 'browser.fill') {
     const ref = typeof args.ref === 'string' ? args.ref.trim() : '';
     if (!REF_RE.test(ref)) return fail('invalid_input', '请用 browser.read 返回的元素 ref（如 e1）', ['ref']);
     const text = typeof args.text === 'string' ? args.text : String(args.text ?? '');
     if (text.length > 10_000) return fail('invalid_input', '填写内容过长', ['text']);
-    script = fillScript(ref, text);
+    const submit = args.submit === true;
+    script = fillScript(ref, text, submit);
+    shouldSettleAfter = submit;
   } else if (name === 'browser.find') {
     const query = typeof args.query === 'string' ? args.query.trim() : '';
     if (!query) return fail('invalid_input', '请提供要查找的文字', ['query']);
@@ -244,6 +399,19 @@ export async function runBrowserCapability(name: string, args: Record<string, un
     return fail('not_supported', '学习浏览器页面操作需要在桌面应用中运行；网页版只能用系统浏览器打开链接');
   }
 
+  if (name === 'browser.read') {
+    const status = await safeBrowserStatus();
+    if (status && (status.windowOpen && (!status.windowReady || status.loading))) {
+      await waitForBrowserSettle({
+        timeoutMs: INTERACTION_SETTLE_TIMEOUT_MS,
+        requireSurfaceReady: true,
+        signal
+      });
+      if (signal?.aborted) return fail('cancelled', '操作已停止');
+    }
+  }
+
+  const before = shouldSettleAfter ? await safeBrowserStatus() : null;
   let evaluated: BrowserEvalResult;
   try {
     evaluated = await evalFirstAvailable(script);
@@ -254,15 +422,127 @@ export async function runBrowserCapability(name: string, args: Record<string, un
   if (!data) return fail('execution_failed', '浏览器页面没有返回可读结果，请确认页面已加载后重试');
   if (typeof data.error === 'string' && data.error) return fail('execution_failed', data.error);
   if (data.ok === false) return fail('execution_failed', typeof data.error === 'string' && data.error ? data.error : '浏览器页面操作未完成');
+
+  if (shouldSettleAfter) {
+    const after = await waitForBrowserSettle({
+      timeoutMs: INTERACTION_SETTLE_TIMEOUT_MS,
+      prevNavSeq: before?.navSeq,
+      detectWindowMs: NAV_DETECT_WINDOW_MS,
+      signal
+    });
+    if (signal?.aborted) return fail('cancelled', '操作已停止');
+    if (after?.url) data.url = after.url;
+    if (after?.title) data.title = after.title;
+  }
+
   const surface = evaluated.surface;
   if (name === 'browser.read') {
     const elements = Array.isArray(data.elements) ? data.elements : [];
     return { ok: true, data: { ...data, surface }, summary: `已读取「${String(data.title || '网页')}」：${elements.length} 个可交互元素` };
   }
   if (name === 'browser.click') return { ok: true, data: { ...data, surface }, summary: `已点击 ${String(data.tag || '元素')}${data.label ? `「${String(data.label)}」` : ''}` };
-  if (name === 'browser.fill') return { ok: true, data: { ...data, surface }, summary: '已填写并触发表单输入事件' };
+  if (name === 'browser.fill') return { ok: true, data: { ...data, surface }, summary: data.submitted ? '已填写并提交表单' : '已填写并触发表单输入事件' };
   if (name === 'browser.find') return { ok: true, data: { ...data, surface }, summary: `找到 ${String(data.count ?? 0)} 处匹配` };
   return { ok: true, data: { ...data, surface }, summary: `已滚动页面（scrollY=${String(data.scrollY ?? 0)}）` };
 }
 
+const BROWSER_OPENING_TOOLS = new Set(['browser.navigate', 'library.open_in_browser', 'library.search_books']);
+const BROWSER_AUTOMATION_TOOLS = new Set(['browser.read', 'browser.find', 'browser.click', 'browser.fill', 'browser.scroll']);
+const USER_KEEP_BROWSER_RE = /(?:用|在).{0,6}浏览器.{0,8}(?:打开|看|播放|浏览)|(?:打开|进入|访问).{0,16}(?:网页|网站|链接|视频|b站|bilibili|mooc|youtube|官网|页面)|看视频|给我看|留着浏览器|保留浏览器|别关浏览器|不要关浏览器/i;
+
+export interface IceBrowserSessionDeps {
+  getStatus?: () => Promise<StudyBrowserStatus | null>;
+  closeWindow?: () => Promise<boolean>;
+}
+
+/**
+ * Tracks standalone study-browser ownership within one Ice turn so temporary browser windows
+ * opened for searching or reading are deterministically closed when the turn ends, while
+ * preserving windows the user already had open or explicitly asked to view.
+ */
+export class IceBrowserSession {
+  private snapshotted = false;
+  private existedVisibleBeforeTurn = false;
+  private openedByTurn = false;
+  private keepOpenForUser = false;
+  private openedViaOpenInBrowser = false;
+  private usedAutomationAfterOpen = false;
+  private readonly getStatus: () => Promise<StudyBrowserStatus | null>;
+  private readonly closeWindow: () => Promise<boolean>;
+
+  constructor(deps: IceBrowserSessionDeps = {}) {
+    this.getStatus = deps.getStatus ?? safeBrowserStatus;
+    this.closeWindow = deps.closeWindow ?? closeReadingBrowser;
+  }
+
+  static isOpeningTool(name: string, args: Record<string, unknown>): boolean {
+    if (!BROWSER_OPENING_TOOLS.has(name)) return false;
+    if (name === 'browser.navigate') return typeof args.url === 'string' && args.url.trim().length > 0;
+    return true;
+  }
+
+  async beforeTool(name: string, args: Record<string, unknown>): Promise<void> {
+    if (this.snapshotted || !IceBrowserSession.isOpeningTool(name, args)) return;
+    this.snapshotted = true;
+    try {
+      const status = await this.getStatus();
+      this.existedVisibleBeforeTurn = Boolean(status?.windowOpen && status?.windowVisible);
+    } catch {
+      this.existedVisibleBeforeTurn = false;
+    }
+  }
+
+  recordTool(name: string, args: Record<string, unknown>, result: IceToolResult): void {
+    if (name === 'browser.close' && result.ok) {
+      this.openedByTurn = false;
+      this.keepOpenForUser = false;
+      this.openedViaOpenInBrowser = false;
+      this.usedAutomationAfterOpen = false;
+      return;
+    }
+    const rejectedBeforeOpen = !result.ok && (
+      result.code === 'invalid_input' || result.code === 'not_supported' || result.code === 'denied'
+    );
+    if (name === 'library.search_books' && !rejectedBeforeOpen) {
+      if (!this.existedVisibleBeforeTurn) this.openedByTurn = true;
+      this.keepOpenForUser = true;
+      return;
+    }
+    if (name === 'library.open_in_browser' && !rejectedBeforeOpen) {
+      if (!this.existedVisibleBeforeTurn) this.openedByTurn = true;
+      this.openedViaOpenInBrowser = true;
+      this.usedAutomationAfterOpen = false;
+      return;
+    }
+    if (name === 'browser.navigate' && typeof args.url === 'string' && args.url.trim() && !rejectedBeforeOpen) {
+      if (!this.existedVisibleBeforeTurn) this.openedByTurn = true;
+      if (args.show === true) this.keepOpenForUser = true;
+      return;
+    }
+    if (BROWSER_AUTOMATION_TOOLS.has(name) && this.openedByTurn) {
+      this.usedAutomationAfterOpen = true;
+    }
+  }
+
+  shouldAutoClose(userPrompt: string): boolean {
+    if (!this.openedByTurn || this.keepOpenForUser) return false;
+    if (this.openedViaOpenInBrowser) {
+      if (!this.usedAutomationAfterOpen) return false;
+      if (USER_KEEP_BROWSER_RE.test(userPrompt)) return false;
+    }
+    return true;
+  }
+
+  async cleanup(userPrompt: string): Promise<boolean> {
+    if (!this.shouldAutoClose(userPrompt)) return false;
+    this.openedByTurn = false;
+    try {
+      return await this.closeWindow();
+    } catch {
+      return false;
+    }
+  }
+}
+
 export const BROWSER_EVAL_SCRIPTS = { READ_SCRIPT, clickScript, fillScript, findScript, scrollScript };
+

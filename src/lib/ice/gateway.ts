@@ -99,7 +99,7 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
     return { ok: true, data: { ...data, opened: effect.ok }, summary: effect.ok ? '已创建并打开' : '已创建，页面未打开，请勿重复创建', effects: effect.ok ? effect.effects : [] };
   };
   if (name.startsWith('coach.')) return fail('denied', '请在英语会话中执行');
-  if (name.startsWith('browser.')) return runBrowserCapability(name, args);
+  if (name.startsWith('browser.')) return runBrowserCapability(name, args, opts.signal);
   if (name.startsWith('background.')) {
     const { runBackgroundCapability } = await import('./background');
     return runBackgroundCapability(name, args);

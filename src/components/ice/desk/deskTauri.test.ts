@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow }));
 
-import { prepareDeskPatch, listenDeskIntent, listenDeskPatch, listenDeskState, toggleMainWindow } from './deskTauri';
+import { prepareDeskPatch, listenDeskIntent, listenDeskPatch, listenDeskState, listenPetDragEnd, startPetDrag, toggleMainWindow } from './deskTauri';
 
 describe('deskTauri event subscriptions', () => {
   beforeEach(() => {
@@ -22,6 +22,24 @@ describe('deskTauri event subscriptions', () => {
   it('toggles the main window through the desktop command', async () => {
     await toggleMainWindow();
     expect(invoke).toHaveBeenCalledWith('ice_desk_toggle_main', undefined);
+  });
+
+  it('starts native pet drag and subscribes to drag-end on the current window', async () => {
+    invoke.mockResolvedValueOnce(true);
+    const started = await startPetDrag();
+    expect(started).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('ice_desk_start_pet_drag', undefined);
+
+    const onEnd = vi.fn();
+    await listenPetDragEnd(onEnd);
+    expect(listen).toHaveBeenLastCalledWith(
+      'ice-desk:pet-drag-end',
+      expect.any(Function),
+      { target: { kind: 'WebviewWindow', label: 'ice-panel' } }
+    );
+    const endHandler = listen.mock.calls.at(-1)?.[1] as () => void;
+    endHandler();
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
   it('binds patch and intent listeners to the current WebviewWindow', async () => {

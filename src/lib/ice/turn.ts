@@ -10,6 +10,7 @@ import { capability, fail, normalizeSearchArgs, pageCapabilityNames } from './ma
 import { isDocumentRequest } from '../companion';
 import { chooseDocumentFormat, documentSkillPromptSummary, matchDocumentSkill } from './document-skills';
 import { IceRuntime, compressedWriteEcho } from './runtime';
+import { IceBrowserSession } from './browser';
 import { decideVisualPolicy } from '../visual-policy';
 
 const DSML_BAR = '[|｜]+';
@@ -281,21 +282,27 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     return filled ? { ...call, args: filled } : call;
   };
   const start = Date.now();
+  const browserSession = new IceBrowserSession();
   const benignError = (name: string, result: IceToolResult) =>
     !result.ok && (
       (result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX))
       || (name === 'files.delete' && result.code === 'not_found' && result.message === '工作区中没有这个文件')
+      || (capability(name)?.group === 'browser' && runtime.steps.some(s => s.result?.ok && s.name === 'browser.read'))
     );
-  const finish = (content: string, error?: IceToolError) => {
+  const finish = async (content: string, error?: IceToolError) => {
+    await browserSession.cleanup(input.content);
     // Include validation failures and exceptions captured by dispatch, even after successful reads.
     // A later successful write supersedes earlier failed write attempts the model recovered from.
     if (input.mode !== 'coach' && error?.code !== 'cancelled') {
       let lastWriteOk = -1;
       runtime.steps.forEach((step, index) => {
-        if (step.result?.ok && capability(step.name)?.readOnly === false) lastWriteOk = index;
+        const cap = capability(step.name);
+        if (step.result?.ok && cap?.readOnly === false && cap.group !== 'browser') lastWriteOk = index;
       });
-      const failures = runtime.steps.slice(lastWriteOk + 1).flatMap(({ name, result }) =>
-        result && !result.ok && capability(name)?.readOnly === false ? [{ name, result }] : []);
+      const failures = runtime.steps.slice(lastWriteOk + 1).flatMap(({ name, result }) => {
+        const cap = capability(name);
+        return result && !result.ok && cap?.readOnly === false && cap.group !== 'browser' ? [{ name, result }] : [];
+      });
       if (failures.length && !(content.trim() && failures.every(f => benignError(f.name, f.result)))) {
         const messages = [...new Set(failures.map(f => f.result.message))].join('\n');
         content = messages;
@@ -696,6 +703,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           return fail('denied', `${REPEAT_BLOCK_PREFIX}${call.name} 本轮已有 ${missingCount} 次找不到目标，请停止重试同一类操作并继续完成其他步骤。`);
         }
         const original = legacy.get(call);
+        await browserSession.beforeTool(call.name, call.args);
         const result = await adapt(call, opts, input.content, original && (async plan => {
           const { validateToolArgs, AgentAuthorizationError } = await import('../agent/policy');
           const validated = validateToolArgs('outline', original.args);
@@ -728,6 +736,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           terminal = '考点梳理已生成并保存。';
           return success(sheet);
         }));
+        browserSession.recordTool(call.name, call.args, result);
         if (trackedWrite && result.ok) writes.add(key);
         if (cacheableRead && result.ok) readCallCache.set(key, result);
         if (!cacheableRead && result.ok) {

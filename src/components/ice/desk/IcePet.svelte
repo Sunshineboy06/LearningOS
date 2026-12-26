@@ -11,12 +11,13 @@
     isDeskTauriWindow,
     listenDeskPatch,
     listenDeskState,
+    listenPetDragEnd,
     listenPetHover,
     listenPetMove,
     sendDeskIntent,
     setIceDeskHidden,
     setIceDeskHitRects,
-    startDeskWindowDrag,
+    startPetDrag,
     toggleMainWindow,
     type IceDeskHitRect,
     type IceDeskStateView
@@ -32,13 +33,14 @@
   let startX = 0;
   let startY = 0;
   let ignoreClick = false;
-  let moving = false;
+  let moving = $state(false);
   let lastPosition: { x: number; y: number } | null = null;
   let walkFrame = $state<number | null>(null);
   let leftward = $state(false);
   let gait = new PetGait();
   let walkRequest = 0;
   let dragId = 0;
+  let petHovered = $state(false);
   let hintHovered = $state(false);
   let hintIndex = $state(0);
   let hintCursor = 0;
@@ -165,7 +167,10 @@
     petVisible = !state.hidden;
     if (state.hidden) {
       endTap();
+      petHovered = false;
+      hintHovered = false;
       moving = false;
+      dragPointer = null;
       resetWalk();
     }
     if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
@@ -196,7 +201,7 @@
 
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    stopHint();
+    hintHovered = false;
     dragPointer = event.pointerId;
     startX = event.clientX;
     startY = event.clientY;
@@ -219,13 +224,26 @@
     endTap();
     ignoreClick = true;
     lastPosition = null;
+    try {
+      (event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // Pointer capture is best-effort.
+    }
+    dragPointer = null;
     stride(event.clientX - startX, event.clientY - startY);
     const id = dragId;
-    void startDeskWindowDrag().catch(() => {
-      if (id !== dragId) return;
-      moving = false;
-      resetWalk();
-    });
+    void startPetDrag()
+      .then((started) => {
+        if (started === false && id === dragId) {
+          moving = false;
+          resetWalk();
+        }
+      })
+      .catch(() => {
+        if (id !== dragId) return;
+        moving = false;
+        resetWalk();
+      });
   }
 
   function onPointerUp(event: PointerEvent) {
@@ -267,13 +285,15 @@
   }
 
   function startHint() {
-    if (hintHovered || dragPointer !== null || walkFrame !== null) return;
+    petHovered = true;
+    if (hintHovered || dragPointer !== null || moving || walkFrame !== null) return;
     hintIndex = hintCursor;
     hintCursor = hintCursor === 0 ? 1 : 0;
     hintHovered = true;
   }
 
   function stopHint() {
+    petHovered = false;
     hintHovered = false;
   }
 
@@ -353,6 +373,14 @@
         if (active) cleanups.push(off);
         else off();
       }).catch(() => {});
+      void listenPetDragEnd(() => {
+        if (!active) return;
+        moving = false;
+        dragPointer = null;
+      }).then((off) => {
+        if (active) cleanups.push(off);
+        else off();
+      }).catch(() => {});
       void (async () => {
         const offPatch = await listenDeskPatch((patch: IceDeskPatch) => {
           if (!active) return;
@@ -409,6 +437,8 @@
   class="pet-window is-{motion}"
   class:is-busy={busy}
   class:is-open={snapshot?.panelOpen}
+  class:is-hovered={petHovered}
+  class:is-dragging={moving || walkFrame !== null}
   style={`--pet-scale: ${scale}`}
   data-ice-pet-window
 >
@@ -461,7 +491,7 @@
         type="button"
         class="pet-hide"
         aria-label="隐藏 Ice 桌宠"
-        title="隐藏 Ice 桌宠（全局快捷键或首页消息提醒上方的开关可恢复）"
+        title="隐藏 Ice 桌宠（可在「Ice 形象」页面或按全局快捷键恢复）"
         bind:this={petHideEl}
         onclick={hidePet}
       >
@@ -713,7 +743,7 @@
     transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
   }
 
-  .pet-window:hover .pet-hide,
+  .pet-window.is-hovered:not(.is-dragging) .pet-hide,
   .pet-hide:focus-visible {
     opacity: 1;
     pointer-events: auto;

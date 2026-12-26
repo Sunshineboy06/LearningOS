@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
   sent: [] as IceDeskIntent[],
   mainToggled: 0,
-  drag: vi.fn(async () => {}),
+  drag: vi.fn(async () => true),
+  dragEnd: null as (() => void) | null,
   moved: null as ((x: number, y: number) => void) | null,
   hitRects: [] as Array<Array<{ x: number; y: number; width: number; height: number }>>,
   patchHandler: null as ((patch: IceDeskPatch) => void) | null,
@@ -22,6 +23,7 @@ vi.mock('./deskTauri', () => ({
     return () => {};
   },
   listenPetMove: async (fn: (x: number, y: number) => void) => { mocks.moved = fn; return () => { mocks.moved = null; }; },
+  listenPetDragEnd: async (fn: () => void) => { mocks.dragEnd = fn; return () => { mocks.dragEnd = null; }; },
   listenDeskState: async () => () => {},
   listenPetHover: async (handler: (hovered: boolean) => void) => {
     mocks.hoverHandler = handler;
@@ -37,7 +39,7 @@ vi.mock('./deskTauri', () => ({
   setIceDeskHitRects: async (rects: Array<{ x: number; y: number; width: number; height: number }>) => {
     mocks.hitRects.push(rects);
   },
-  startDeskWindowDrag: mocks.drag
+  startPetDrag: mocks.drag
 }));
 
 import IcePet from './IcePet.svelte';
@@ -59,6 +61,9 @@ beforeEach(() => {
   mocks.hitRects = [];
   mocks.patchHandler = null;
   mocks.hoverHandler = null;
+  mocks.dragEnd = null;
+  mocks.drag.mockReset();
+  mocks.drag.mockResolvedValue(true);
   mocks.snapshot = snapshot(false);
   localStorage.clear();
 });
@@ -335,5 +340,39 @@ describe('Ice click feedback', () => {
     flushSync();
     expect(button.classList.contains('is-tapped')).toBe(true);
     expect(document.querySelector('canvas')?.dataset.sprite).toBe('question');
+  });
+
+  it('recovers cleanly when native drag returns false or finishes via drag-end, and syncs hover visibility for the hide button', async () => {
+    mocks.drag.mockResolvedValueOnce(false);
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const root = document.querySelector<HTMLElement>('[data-ice-pet-window]')!;
+    const button = document.querySelector<HTMLButtonElement>('.pet-button')!;
+
+    // Hide button follows explicit native hover state instead of sticky CSS :hover.
+    expect(root.classList.contains('is-hovered')).toBe(false);
+    mocks.hoverHandler?.(true);
+    flushSync();
+    expect(root.classList.contains('is-hovered')).toBe(true);
+    mocks.hoverHandler?.(false);
+    flushSync();
+    expect(root.classList.contains('is-hovered')).toBe(false);
+
+    // Quick release before IPC: startPetDrag resolves false -> drag unwinds cleanly.
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, clientX: 40 }));
+    button.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 7, clientX: 60 }));
+    await settle();
+    expect(mocks.drag).toHaveBeenCalledTimes(1);
+    expect(root.classList.contains('is-dragging')).toBe(false);
+
+    // Subsequent drag succeeds and clears dragging state on native drag-end event.
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 8, clientX: 40 }));
+    button.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 8, clientX: 60 }));
+    flushSync();
+    expect(mocks.drag).toHaveBeenCalledTimes(2);
+    expect(root.classList.contains('is-dragging')).toBe(true);
+    mocks.dragEnd?.();
+    await settle(300);
+    expect(root.classList.contains('is-dragging')).toBe(false);
   });
 });

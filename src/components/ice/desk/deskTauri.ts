@@ -103,6 +103,20 @@ export async function listenPetMove(handler: (x: number, y: number) => void): Pr
   return getCurrentWindow().onMoved(({ payload }) => handler(payload.x, payload.y));
 }
 
+/**
+ * Starts the native cursor-following drag loop for the desktop pet window.
+ * Returns false if the primary mouse button was already released before IPC arrived.
+ */
+export async function startPetDrag(): Promise<boolean> {
+  return invokeDeskTauri<boolean>('ice_desk_start_pet_drag');
+}
+
+export async function listenPetDragEnd(handler: () => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  const target = await currentDeskTarget();
+  return listen<void>('ice-desk:pet-drag-end', () => handler(), { target });
+}
+
 export async function startDeskWindowDrag(): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().startDragging();

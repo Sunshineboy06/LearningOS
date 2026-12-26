@@ -46,3 +46,36 @@ it('follows storage events, ignores late decodes and falls back if a costume is 
   await new Promise(resolve => setTimeout(resolve, 0));
   await vi.waitFor(() => expect(skin()).toBe('cloud'));
 });
+
+it('retries idle sprite decode after a transient failure instead of staying blank', async () => {
+  vi.useFakeTimers();
+  try {
+    let attempts = 0;
+    const drawImage = vi.fn();
+    const clearRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect,
+      drawImage
+    } as unknown as CanvasRenderingContext2D);
+    vi.stubGlobal('Image', class {
+      src = '';
+      decode() {
+        attempts += 1;
+        if (attempts === 1) return Promise.reject(new Error('transient'));
+        return Promise.resolve();
+      }
+    });
+    instance = mount(IceSprite, { target: document.body, props: { motion: 'idle', active: true } });
+    flushSync();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(attempts).toBe(1);
+    expect(drawImage).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(600);
+    expect(attempts).toBe(2);
+    expect(drawImage).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+});

@@ -8,11 +8,12 @@ use std::fs;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, DragDropEvent, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, RunEvent,
-    WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager,
+    PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -197,6 +198,173 @@ struct IceDeskState {
     path: PathBuf,
     last_position_save: Mutex<Instant>,
     last_panel_size_save: Mutex<Instant>,
+    pet_dragging: AtomicBool,
+    pet_drag_seq: AtomicU64,
+}
+
+const BOGUS_POSITION_THRESHOLD: f64 = -10_000.0;
+
+fn is_bogus_pet_position(x: f64, y: f64) -> bool {
+    !x.is_finite()
+        || !y.is_finite()
+        || x <= BOGUS_POSITION_THRESHOLD
+        || y <= BOGUS_POSITION_THRESHOLD
+        || x >= 100_000.0
+        || y >= 100_000.0
+}
+
+fn clamp_pet_rect_to_bounds(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    bounds: &[(f64, f64, f64, f64)],
+) -> (f64, f64) {
+    if bounds.is_empty() {
+        return (x, y);
+    }
+    let cx = x + width * 0.5;
+    let cy = y + height * 0.5;
+    let mut best = bounds[0];
+    let mut best_dist_sq = f64::INFINITY;
+    for &(bx, by, bw, bh) in bounds {
+        let right = bx + bw;
+        let bottom = by + bh;
+        let dx = if cx < bx {
+            bx - cx
+        } else if cx > right {
+            cx - right
+        } else {
+            0.0
+        };
+        let dy = if cy < by {
+            by - cy
+        } else if cy > bottom {
+            cy - bottom
+        } else {
+            0.0
+        };
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq < best_dist_sq {
+            best_dist_sq = dist_sq;
+            best = (bx, by, bw, bh);
+            if dist_sq == 0.0 {
+                break;
+            }
+        }
+    }
+    let (bx, by, bw, bh) = best;
+    let max_x = (bx + bw - width).max(bx);
+    let max_y = (by + bh - height).max(by);
+    (x.clamp(bx, max_x), y.clamp(by, max_y))
+}
+
+fn clamp_pet_physical_position(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    areas: &[(i32, i32, i32, i32)],
+) -> (i32, i32) {
+    if areas.is_empty() {
+        return (x, y);
+    }
+    let bounds: Vec<(f64, f64, f64, f64)> = areas
+        .iter()
+        .map(|&(ax, ay, aw, ah)| (ax as f64, ay as f64, aw as f64, ah as f64))
+        .collect();
+    let (cx, cy) = clamp_pet_rect_to_bounds(x as f64, y as f64, width as f64, height as f64, &bounds);
+    (cx.round() as i32, cy.round() as i32)
+}
+
+fn monitor_logical_work_areas(app: &AppHandle) -> Vec<(f64, f64, f64, f64)> {
+    let Ok(monitors) = app.available_monitors() else {
+        return Vec::new();
+    };
+    monitors
+        .into_iter()
+        .filter_map(|monitor| {
+            let scale = monitor.scale_factor().max(0.5);
+            let area = monitor.work_area();
+            let w = area.size.width as f64 / scale;
+            let h = area.size.height as f64 / scale;
+            if w <= 0.0 || h <= 0.0 {
+                return None;
+            }
+            Some((
+                area.position.x as f64 / scale,
+                area.position.y as f64 / scale,
+                w,
+                h,
+            ))
+        })
+        .collect()
+}
+
+fn monitor_physical_work_areas(app: &AppHandle) -> Vec<(i32, i32, i32, i32)> {
+    let Ok(monitors) = app.available_monitors() else {
+        return Vec::new();
+    };
+    monitors
+        .into_iter()
+        .filter_map(|monitor| {
+            let area = monitor.work_area();
+            let w = area.size.width as i32;
+            let h = area.size.height as i32;
+            if w <= 0 || h <= 0 {
+                return None;
+            }
+            Some((area.position.x, area.position.y, w, h))
+        })
+        .collect()
+}
+
+fn pet_hwnd_ptr(pet: &tauri::WebviewWindow) -> *mut std::ffi::c_void {
+    #[cfg(windows)]
+    {
+        pet.hwnd()
+            .map(|handle| handle.0 as *mut std::ffi::c_void)
+            .unwrap_or(std::ptr::null_mut())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pet;
+        std::ptr::null_mut()
+    }
+}
+
+fn ensure_pet_on_screen(app: &AppHandle, pet: &tauri::WebviewWindow) {
+    let areas = monitor_physical_work_areas(app);
+    if areas.is_empty() {
+        return;
+    }
+    let Ok(pos) = pet.outer_position() else {
+        return;
+    };
+    let Ok(size) = pet.outer_size() else {
+        return;
+    };
+    let (nx, ny) = clamp_pet_physical_position(
+        pos.x,
+        pos.y,
+        size.width as i32,
+        size.height as i32,
+        &areas,
+    );
+    if (nx - pos.x).abs() > 2 || (ny - pos.y).abs() > 2 {
+        let _ = pet.set_position(PhysicalPosition::new(nx, ny));
+    }
+}
+
+fn keep_pet_topmost_if_polite(pet: &tauri::WebviewWindow) {
+    let hwnd = pet_hwnd_ptr(pet);
+    if hwnd.is_null() {
+        return;
+    }
+    if win::is_fullscreen_app_active(hwnd) {
+        return;
+    }
+    win::ensure_topmost_noactivate(hwnd);
 }
 
 fn load_ice_prefs(path: &Path) -> IceDeskPrefs {
@@ -222,9 +390,12 @@ fn persist_ice_prefs(state: &IceDeskState) {
 }
 
 fn detached_position_for_pet(app: &AppHandle, prefs: &IceDeskPrefs) -> LogicalPosition<f64> {
+    let (pet_w, pet_h) = pet_logical_size(prefs);
+    let areas = monitor_logical_work_areas(app);
     if let (Some(x), Some(y)) = (prefs.pet_x, prefs.pet_y) {
-        if x.is_finite() && y.is_finite() {
-            return LogicalPosition::new(x, y);
+        if !is_bogus_pet_position(x, y) {
+            let (cx, cy) = clamp_pet_rect_to_bounds(x, y, pet_w, pet_h, &areas);
+            return LogicalPosition::new(cx, cy);
         }
     }
     if let Some(monitor) = app
@@ -233,12 +404,14 @@ fn detached_position_for_pet(app: &AppHandle, prefs: &IceDeskPrefs) -> LogicalPo
         .or_else(|| app.primary_monitor().ok().flatten())
     {
         let scale = monitor.scale_factor().max(0.5);
-        let width = monitor.size().width as f64 / scale;
-        let height = monitor.size().height as f64 / scale;
-        let (pet_w, pet_h) = pet_logical_size(prefs);
+        let area = monitor.work_area();
+        let left = area.position.x as f64 / scale;
+        let top = area.position.y as f64 / scale;
+        let width = area.size.width as f64 / scale;
+        let height = area.size.height as f64 / scale;
         return LogicalPosition::new(
-            (width - pet_w - 24.0).max(12.0),
-            (height * 0.68).clamp(12.0, (height - pet_h - 12.0).max(12.0)),
+            (left + width - pet_w - 24.0).max(left + 12.0),
+            (top + height * 0.68).clamp(top + 12.0, (top + height - pet_h - 12.0).max(top + 12.0)),
         );
     }
     LogicalPosition::new(1120.0, 560.0)
@@ -279,8 +452,12 @@ fn ensure_ice_windows(app: &AppHandle, state: &IceDeskState) {
         if let Err(error) = pet {
             eprintln!("创建 Ice 桌宠窗口失败：{error}");
         } else if let Some(pet) = app.get_webview_window(PET_WINDOW) {
+            win::apply_tool_window_style(pet_hwnd_ptr(&pet));
             // Start click-through until the page reports its interactive rects.
             let _ = pet.set_ignore_cursor_events(true);
+            if !prefs.hidden {
+                keep_pet_topmost_if_polite(&pet);
+            }
         }
     }
     if app.get_webview_window(PANEL_WINDOW).is_none() {
@@ -457,7 +634,10 @@ fn show_pet(app: &AppHandle, hidden: bool) {
         if hidden {
             let _ = pet.hide();
         } else {
+            let _ = pet.unminimize();
+            ensure_pet_on_screen(app, &pet);
             let _ = pet.show();
+            keep_pet_topmost_if_polite(&pet);
             if let Some(snapshot) = app.try_state::<IceDeskState>().and_then(|s| cached_snapshot(&s)) {
                 let _ = app.emit_to(
                     EventTarget::webview_window(PET_WINDOW),
@@ -470,6 +650,9 @@ fn show_pet(app: &AppHandle, hidden: bool) {
 }
 
 fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::PhysicalPosition<i32>) {
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     let app = window.app_handle();
     let Some(state) = app.try_state::<IceDeskState>() else {
         return;
@@ -477,7 +660,7 @@ fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::Physi
     let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
     let x = position.x as f64 / scale;
     let y = position.y as f64 / scale;
-    if !x.is_finite() || !y.is_finite() {
+    if is_bogus_pet_position(x, y) {
         return;
     }
     if let Ok(mut prefs) = state.prefs.lock() {
@@ -496,6 +679,31 @@ fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::Physi
     }
 }
 
+fn save_pet_position_immediate(app: &AppHandle, pet: &tauri::WebviewWindow) {
+    if pet.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let Ok(position) = pet.outer_position() else {
+        return;
+    };
+    let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
+    let x = position.x as f64 / scale;
+    let y = position.y as f64 / scale;
+    if is_bogus_pet_position(x, y) {
+        return;
+    }
+    if let Some(state) = app.try_state::<IceDeskState>() {
+        if let Ok(mut prefs) = state.prefs.lock() {
+            prefs.pet_x = Some(x);
+            prefs.pet_y = Some(y);
+        }
+        if let Ok(mut last) = state.last_position_save.lock() {
+            *last = Instant::now();
+        }
+        persist_ice_prefs(&state);
+    }
+}
+
 fn spawn_pet_hit_test_loop(app: AppHandle) {
     let _ = std::thread::Builder::new()
         .name("ice-pet-hit-test".into())
@@ -503,6 +711,7 @@ fn spawn_pet_hit_test_loop(app: AppHandle) {
             let mut ignore_cursor: Option<bool> = None;
             let mut last_position: Option<(i32, i32)> = None;
             let mut last_hover: Option<bool> = None;
+            let mut last_health_check = Instant::now();
             loop {
                 std::thread::sleep(Duration::from_millis(30));
                 let Some(state) = app.try_state::<IceDeskState>() else {
@@ -512,7 +721,30 @@ fn spawn_pet_hit_test_loop(app: AppHandle) {
                 let Some(pet) = app.get_webview_window(PET_WINDOW) else {
                     continue;
                 };
-                if hidden || !pet.is_visible().unwrap_or(false) {
+                if hidden {
+                    last_position = None;
+                    last_hover = None;
+                    continue;
+                }
+                if state.pet_dragging.load(Ordering::Acquire) {
+                    if ignore_cursor != Some(false) && pet.set_ignore_cursor_events(false).is_ok() {
+                        ignore_cursor = Some(false);
+                    }
+                    last_position = pet.outer_position().ok().map(|p| (p.x, p.y));
+                    continue;
+                }
+                if last_health_check.elapsed() >= Duration::from_secs(2) {
+                    last_health_check = Instant::now();
+                    if pet.is_minimized().unwrap_or(false) {
+                        let _ = pet.unminimize();
+                    }
+                    if !pet.is_visible().unwrap_or(false) {
+                        let _ = pet.show();
+                    }
+                    ensure_pet_on_screen(&app, &pet);
+                    keep_pet_topmost_if_polite(&pet);
+                }
+                if !pet.is_visible().unwrap_or(false) {
                     last_position = None;
                     last_hover = None;
                     continue;
@@ -892,6 +1124,132 @@ fn ice_desk_set_hit_rects(
     Ok(())
 }
 
+/// Native pet drag that tracks physical cursor delta while the primary button is held.
+///
+/// Tauri's default `start_dragging()` relies on tao's `window_state.dragging` lock, which is
+/// only cleared on `WM_EXITSIZEMOVE`; on a click-through, non-focusable pet window a quick
+/// release or hit-test toggle can skip the modal move loop and permanently deadlock dragging.
+#[tauri::command]
+fn ice_desk_start_pet_drag(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: tauri::State<IceDeskState>,
+) -> Result<bool, String> {
+    if webview.label() != PET_WINDOW {
+        return Err("只有 Ice 桌宠可以触发拖动".into());
+    }
+    let Some(pet) = app.get_webview_window(PET_WINDOW) else {
+        return Ok(false);
+    };
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        pet.start_dragging().map_err(|e| format!("无法拖动 Ice：{e}"))?;
+        return Ok(true);
+    }
+    #[cfg(windows)]
+    {
+        if !win::is_primary_mouse_down() {
+            return Ok(false);
+        }
+        let Ok(start_cursor) = app.cursor_position() else {
+            return Ok(false);
+        };
+        let Ok(start_pos) = pet.outer_position() else {
+            return Ok(false);
+        };
+        let Ok(size) = pet.outer_size() else {
+            return Ok(false);
+        };
+        let win_w = size.width as i32;
+        let win_h = size.height as i32;
+        let seq = state.pet_drag_seq.fetch_add(1, Ordering::AcqRel) + 1;
+        state.pet_dragging.store(true, Ordering::Release);
+        let _ = pet.set_ignore_cursor_events(false);
+        win::release_capture();
+
+        let app_handle = app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("ice-pet-drag".into())
+            .spawn(move || {
+                struct DragFinish {
+                    app: AppHandle,
+                    seq: u64,
+                }
+                impl Drop for DragFinish {
+                    fn drop(&mut self) {
+                        if let Some(desk) = self.app.try_state::<IceDeskState>() {
+                            if desk.pet_drag_seq.load(Ordering::Acquire) == self.seq {
+                                desk.pet_dragging.store(false, Ordering::Release);
+                            }
+                        }
+                        if let Some(pet) = self.app.get_webview_window(PET_WINDOW) {
+                            save_pet_position_immediate(&self.app, &pet);
+                            keep_pet_topmost_if_polite(&pet);
+                        }
+                        let _ = self.app.emit_to(
+                            EventTarget::webview_window(PET_WINDOW),
+                            "ice-desk:pet-drag-end",
+                            (),
+                        );
+                    }
+                }
+                let _guard = DragFinish {
+                    app: app_handle.clone(),
+                    seq,
+                };
+                let areas = monitor_physical_work_areas(&app_handle);
+                let mut last_x = start_pos.x;
+                let mut last_y = start_pos.y;
+                loop {
+                    if !win::is_primary_mouse_down() {
+                        break;
+                    }
+                    let Some(desk) = app_handle.try_state::<IceDeskState>() else {
+                        break;
+                    };
+                    if desk.pet_drag_seq.load(Ordering::Acquire) != seq {
+                        break;
+                    }
+                    if desk.prefs.lock().map(|p| p.hidden).unwrap_or(true) {
+                        break;
+                    }
+                    let Some(pet) = app_handle.get_webview_window(PET_WINDOW) else {
+                        break;
+                    };
+                    if !pet.is_visible().unwrap_or(false) {
+                        break;
+                    }
+                    if let Ok(cursor) = app_handle.cursor_position() {
+                        let dx = (cursor.x - start_cursor.x).round() as i32;
+                        let dy = (cursor.y - start_cursor.y).round() as i32;
+                        let (nx, ny) = clamp_pet_physical_position(
+                            start_pos.x + dx,
+                            start_pos.y + dy,
+                            win_w,
+                            win_h,
+                            &areas,
+                        );
+                        if nx != last_x || ny != last_y {
+                            if pet.set_position(PhysicalPosition::new(nx, ny)).is_ok() {
+                                last_x = nx;
+                                last_y = ny;
+                            }
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            });
+        if spawned.is_err() {
+            if state.pet_drag_seq.load(Ordering::Acquire) == seq {
+                state.pet_dragging.store(false, Ordering::Release);
+            }
+            return Ok(false);
+        }
+        Ok(true)
+    }
+}
+
 #[tauri::command]
 fn ice_desk_set_pet_scale(
     webview: tauri::Webview,
@@ -1011,6 +1369,23 @@ mod win {
         fn CloseHandle(h_object: *mut c_void) -> i32;
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MonitorInfo {
+        cb_size: u32,
+        rc_monitor: Rect,
+        rc_work: Rect,
+        dw_flags: u32,
+    }
+
     #[link(name = "user32")]
     extern "system" {
         fn MessageBoxW(
@@ -1019,6 +1394,145 @@ mod win {
             lp_caption: *const u16,
             u_type: u32,
         ) -> i32;
+        fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn GetSystemMetrics(n_index: i32) -> i32;
+        fn ReleaseCapture() -> i32;
+        fn GetWindowLongW(h_wnd: *mut c_void, n_index: i32) -> i32;
+        fn SetWindowLongW(h_wnd: *mut c_void, n_index: i32, dw_new_long: i32) -> i32;
+        fn SetWindowPos(
+            h_wnd: *mut c_void,
+            h_wnd_insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+        fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowRect(h_wnd: *mut c_void, lp_rect: *mut Rect) -> i32;
+        fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
+        fn MonitorFromWindow(h_wnd: *mut c_void, dw_flags: u32) -> *mut c_void;
+        fn GetMonitorInfoW(h_monitor: *mut c_void, lpmi: *mut MonitorInfo) -> i32;
+    }
+
+    pub fn is_primary_mouse_down() -> bool {
+        const SM_SWAPBUTTON: i32 = 23;
+        const VK_LBUTTON: i32 = 0x01;
+        const VK_RBUTTON: i32 = 0x02;
+        unsafe {
+            let vk = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+                VK_RBUTTON
+            } else {
+                VK_LBUTTON
+            };
+            GetAsyncKeyState(vk) < 0
+        }
+    }
+
+    pub fn release_capture() {
+        unsafe {
+            let _ = ReleaseCapture();
+        }
+    }
+
+    pub fn apply_tool_window_style(hwnd: *mut c_void) {
+        if hwnd.is_null() {
+            return;
+        }
+        const GWL_EXSTYLE: i32 = -20;
+        const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
+        const WS_EX_APPWINDOW: i32 = 0x0004_0000;
+        const SWP_NOSIZE: u32 = 0x0001;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_FRAMECHANGED: u32 = 0x0020;
+        unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            let next = (ex | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;
+            if next != ex {
+                let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, next);
+                let _ = SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+        }
+    }
+
+    pub fn ensure_topmost_noactivate(hwnd: *mut c_void) {
+        if hwnd.is_null() {
+            return;
+        }
+        const GWL_EXSTYLE: i32 = -20;
+        const WS_EX_TOPMOST: i32 = 0x0000_0008;
+        const SWP_NOSIZE: u32 = 0x0001;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_NOOWNERZORDER: u32 = 0x0200;
+        let hwnd_topmost = (-1isize) as *mut c_void;
+        unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            if (ex & WS_EX_TOPMOST) == 0 {
+                let _ = SetWindowPos(
+                    hwnd,
+                    hwnd_topmost,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                );
+            }
+        }
+    }
+
+    pub fn is_fullscreen_app_active(pet_hwnd: *mut c_void) -> bool {
+        const MONITOR_DEFAULTTONEAREST: u32 = 2;
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg.is_null() || fg == pet_hwnd {
+                return false;
+            }
+            let mut class_buf = [0u16; 64];
+            let len = GetClassNameW(fg, class_buf.as_mut_ptr(), class_buf.len() as i32);
+            if len > 0 {
+                let class_name = String::from_utf16_lossy(&class_buf[..len as usize]);
+                if matches!(
+                    class_name.as_str(),
+                    "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+                ) {
+                    return false;
+                }
+            }
+            let fg_mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+            let pet_mon = MonitorFromWindow(pet_hwnd, MONITOR_DEFAULTTONEAREST);
+            if fg_mon.is_null() || fg_mon != pet_mon {
+                return false;
+            }
+            let mut fg_rect = Rect::default();
+            if GetWindowRect(fg, &mut fg_rect) == 0 {
+                return false;
+            }
+            let mut info = MonitorInfo {
+                cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                rc_monitor: Rect::default(),
+                rc_work: Rect::default(),
+                dw_flags: 0,
+            };
+            if GetMonitorInfoW(fg_mon, &mut info) == 0 {
+                return false;
+            }
+            fg_rect.left <= info.rc_monitor.left
+                && fg_rect.top <= info.rc_monitor.top
+                && fg_rect.right >= info.rc_monitor.right
+                && fg_rect.bottom >= info.rc_monitor.bottom
+        }
     }
 
     #[repr(C)]
@@ -1193,6 +1707,12 @@ mod win {
     pub fn pick_save_path(_owner: *mut std::ffi::c_void, _suggested_name: &str) -> Result<Option<String>, String> {
         Err("当前系统不支持系统另存为对话框".into())
     }
+
+    pub fn apply_tool_window_style(_hwnd: *mut std::ffi::c_void) {}
+    pub fn ensure_topmost_noactivate(_hwnd: *mut std::ffi::c_void) {}
+    pub fn is_fullscreen_app_active(_pet_hwnd: *mut std::ffi::c_void) -> bool {
+        false
+    }
 }
 
 #[tauri::command]
@@ -1239,8 +1759,9 @@ fn open_study_browser_window(
     app: &tauri::AppHandle,
     target: tauri::Url,
     title: &str,
+    background: bool,
 ) -> Result<(), String> {
-    study_browser_view::open_shell(app, target, title)
+    study_browser_view::open_shell(app, target, title, background)
 }
 
 #[tauri::command]
@@ -1253,7 +1774,7 @@ async fn open_book_browser(webview: tauri::Webview, url: String) -> Result<(), S
     {
         return Err("仅允许从主窗口打开找书入口".into());
     }
-    open_study_browser_window(webview.app_handle(), target, "找书 · 学习浏览器")
+    open_study_browser_window(webview.app_handle(), target, "找书 · 学习浏览器", false)
 }
 
 pub(crate) fn reading_web_origin(url: &tauri::Url) -> bool {
@@ -1553,13 +2074,19 @@ async fn open_reading_browser(
     webview: tauri::Webview,
     url: String,
     title: Option<String>,
+    background: Option<bool>,
 ) -> Result<(), String> {
     let target = tauri::Url::parse(&url).map_err(|_| "地址无效")?;
     if webview.label() != "main" || !reading_web_origin(&target) {
         return Err("仅允许打开公开网页地址".into());
     }
     let window_title = sanitize_reading_title(title);
-    open_study_browser_window(webview.app_handle(), target, &window_title)
+    open_study_browser_window(
+        webview.app_handle(),
+        target,
+        &window_title,
+        background.unwrap_or(false),
+    )
 }
 
 /// True only for release builds whose updater endpoint is actually configured (not the
@@ -2024,16 +2551,7 @@ fn stop_sidecars(state: &DesktopState) {
 fn persist_ice_desk_now(app: &AppHandle) {
     persist_panel_size_now(app);
     if let Some(pet) = app.get_webview_window(PET_WINDOW) {
-        if let Ok(position) = pet.outer_position() {
-            let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
-            if let Some(desk) = app.try_state::<IceDeskState>() {
-                if let Ok(mut prefs) = desk.prefs.lock() {
-                    prefs.pet_x = Some(position.x as f64 / scale);
-                    prefs.pet_y = Some(position.y as f64 / scale);
-                }
-                persist_ice_prefs(&desk);
-            }
-        }
+        save_pet_position_immediate(app, &pet);
     }
 }
 
@@ -2048,14 +2566,7 @@ fn shutdown_for_update(app: &AppHandle) {
     if let Some(browser) = app.try_state::<study_browser::Browser>() {
         browser.close();
     }
-    if let Some(window) = app.get_window(STUDY_BROWSER_WINDOW) {
-        let _ = window.destroy();
-    }
-    if let Some(views) = app.try_state::<study_browser_view::ShellState>() {
-        if let Ok(mut slot) = views.0.lock() {
-            *slot = None;
-        }
-    }
+    study_browser_view::close_shell(app);
     if let Some(state) = app.try_state::<DesktopState>() {
         stop_sidecars(&state);
     }
@@ -2160,6 +2671,8 @@ pub fn run() {
                 path: desk_path,
                 last_position_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
                 last_panel_size_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
+                pet_dragging: AtomicBool::new(false),
+                pet_drag_seq: AtomicU64::new(0),
             });
             let desk_state = app.state::<IceDeskState>();
             ensure_ice_windows(app.handle(), &desk_state);
@@ -2222,6 +2735,9 @@ pub fn run() {
                         }
                     }
                 }
+                WindowEvent::Destroyed if label == STUDY_BROWSER_WINDOW => {
+                    study_browser_view::clear_window_state(window.app_handle());
+                }
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) if label == "main" => {
                     let state = window.state::<DesktopState>();
                     if let Ok(mut guard) = state.dropped_paths.lock() {
@@ -2247,6 +2763,8 @@ pub fn run() {
             study_browser_view::study_browser_action,
             study_browser_view::study_browser_eval,
             study_browser_view::study_browser_shell_target,
+            study_browser_view::study_browser_close,
+            study_browser_view::study_browser_status,
             get_desktop_config,
             hfut_helper::probe_hfut_ai4s_helper,
             open_book_browser,
@@ -2263,6 +2781,7 @@ pub fn run() {
             ice_desk_toggle_main,
             ice_desk_set_hidden,
             ice_desk_set_hit_rects,
+            ice_desk_start_pet_drag,
             ice_desk_set_pet_scale
         ]);
 
@@ -2341,5 +2860,34 @@ mod tests {
         assert!(workspace_file_source(&data, "sub").is_err());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn pet_position_guard_rejects_minimized_and_clamps_to_work_area() {
+        assert!(is_bogus_pet_position(-32000.0, -32000.0));
+        assert!(is_bogus_pet_position(f64::NAN, 100.0));
+        assert!(is_bogus_pet_position(100.0, f64::INFINITY));
+        assert!(!is_bogus_pet_position(-1920.0, 0.0));
+        assert!(!is_bogus_pet_position(522.0, 0.0));
+
+        // Single monitor work area (0, 0, 1920x1040)
+        let single = [(0.0, 0.0, 1920.0, 1040.0)];
+        assert_eq!(clamp_pet_rect_to_bounds(-120.0, -40.0, 164.0, 224.0, &single), (0.0, 0.0));
+        assert_eq!(
+            clamp_pet_rect_to_bounds(2200.0, 1200.0, 164.0, 224.0, &single),
+            (1756.0, 816.0)
+        );
+        assert_eq!(clamp_pet_rect_to_bounds(522.0, 0.0, 164.0, 224.0, &single), (522.0, 0.0));
+
+        // Multi-monitor: dragging into right monitor clamps within that monitor.
+        let dual = [(0, 0, 2560, 1528), (2560, 0, 1920, 1040)];
+        assert_eq!(
+            clamp_pet_physical_position(2800, 1200, 246, 336, &dual),
+            (2800, 704)
+        );
+        assert_eq!(
+            clamp_pet_physical_position(4600, -50, 246, 336, &dual),
+            (4234, 0)
+        );
     }
 }
