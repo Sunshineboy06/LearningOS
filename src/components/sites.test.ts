@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ENGLISH_PUSH_DIRECTIONS, ENGLISH_PUSH_PRESETS, PEOPLE_DAILY_EPAPER_SOURCE } from '../lib';
 import {
@@ -41,6 +43,10 @@ describe('Discover and daily push source integration', () => {
       }
     }
     expect(SITE_LEVELS).toContain('考研');
+    for (const site of DAILY_PUSH_SITES) {
+      expect(site.image, `${site.name} must have a thumbnail image`).toBeTruthy();
+      expect(existsSync(resolve(process.cwd(), 'public', site.image!)), `Missing public/${site.image}`).toBe(true);
+    }
   });
 
   it('puts daily push sources first and prioritizes the active exam direction', () => {

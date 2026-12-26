@@ -63,7 +63,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['cet'],
     desc: '聚焦当代中国社会、青年生活与文化观察的英文深度媒体，叙事自然、词汇贴近四六级。',
     levels: ['四级', '六级'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/sixth-tone.jpg'
   },
   {
     name: 'Beijing Review（北京周报）',
@@ -72,7 +73,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['cet'],
     desc: '老牌中文视角英文新闻周刊，覆盖经济、科技与社会专题，适合积累四六级汉译英表达。',
     levels: ['四级', '六级'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/beijing-review.jpg'
   },
   {
     name: 'The Conversation',
@@ -91,7 +93,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['kaoyan', 'ielts'],
     desc: '人文、哲学与科学思想长文，长难句和思辨密度高，适合考研英语与雅思高分精读。',
     levels: ['考研', '雅思托福'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/aeon.jpg'
   },
   {
     name: 'Psyche',
@@ -100,7 +103,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['kaoyan'],
     desc: 'Aeon 姊妹刊，聚焦心理学、认知与生活哲学的短篇随笔，行文紧凑、论点清晰。',
     levels: ['六级', '考研', '雅思托福'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/psyche.jpg'
   },
   {
     name: 'Quanta Magazine',
@@ -109,7 +113,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['toefl'],
     desc: '美国西蒙斯基金会旗下的数学、物理、生命科学与计算机科普杂志，适合托福和学术阅读。',
     levels: ['六级', '考研', '雅思托福'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/quanta-magazine.jpg'
   },
   {
     name: 'Smithsonian Magazine',
@@ -118,7 +123,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['toefl', 'ielts'],
     desc: '史密森学会主办的历史、自然、考古与科学说明文，题材与托福、雅思阅读高度重合。',
     levels: ['六级', '考研', '雅思托福'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/smithsonian-magazine.jpg'
   },
   {
     name: 'MIT News',
@@ -127,7 +133,8 @@ const DAILY_PUSH_ENGLISH_SITES: Site[] = [
     pushDirections: ['toefl'],
     desc: '麻省理工学院前沿科研新闻，涵盖人工智能、物理、生物与工程，学术词汇扎实。',
     levels: ['六级', '考研', '雅思托福'],
-    import: 'link'
+    import: 'link',
+    image: 'sites/mit-news.jpg'
   }
 ];
 
@@ -138,7 +145,8 @@ const PEOPLE_DAILY_SITE: Site = {
   pushDefault: true,
   desc: '每日自动精选要闻、人文、文化、国际、综合板块并合并为原版 PDF，作为中文深度阅读底稿。',
   levels: ['入门', '四级', '六级', '考研', '雅思托福'],
-  import: 'pdf'
+  import: 'pdf',
+  image: 'sites/people-daily.jpg'
 };
 
 export const DAILY_PUSH_SITES: Site[] = [...DAILY_PUSH_ENGLISH_SITES, PEOPLE_DAILY_SITE];
