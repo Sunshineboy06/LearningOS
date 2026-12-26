@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_GROUPS } from './sites';
+import { ENGLISH_PUSH_DIRECTIONS, ENGLISH_PUSH_PRESETS, PEOPLE_DAILY_EPAPER_SOURCE } from '../lib';
+import {
+  DAILY_PUSH_SITES,
+  SITE_GROUPS,
+  SITE_LEVELS,
+  buildDiscoverGroups,
+  isSiteInPushSources,
+  toggleSitePushSource
+} from './sites';
 
 describe('Bilibili English channel recommendations', () => {
   const group = SITE_GROUPS.find((g) => g.id === 'bilibili');
@@ -18,5 +26,50 @@ describe('Bilibili English channel recommendations', () => {
       const wan = [...site.proof!.matchAll(/([\d.]+)\s*万/g)].map((m) => Number(m[1]));
       expect(Math.max(...wan), `${site.name} should have a 10万+ video`).toBeGreaterThanOrEqual(10);
     }
+  });
+});
+
+describe('Discover and daily push source integration', () => {
+  it('covers every preset daily push English source and People Daily e-paper', () => {
+    const feedUrls = new Set(DAILY_PUSH_SITES.map((s) => s.feedUrl).filter(Boolean));
+    expect(feedUrls.has(PEOPLE_DAILY_EPAPER_SOURCE)).toBe(true);
+    for (const dir of ENGLISH_PUSH_DIRECTIONS) {
+      for (const source of ENGLISH_PUSH_PRESETS[dir].sources) {
+        expect(feedUrls.has(source), `Missing discover entry for ${dir} source: ${source}`).toBe(true);
+        const match = DAILY_PUSH_SITES.find((s) => s.feedUrl === source);
+        expect(match?.pushDirections ?? []).toContain(dir);
+      }
+    }
+    expect(SITE_LEVELS).toContain('考研');
+  });
+
+  it('puts daily push sources first and prioritizes the active exam direction', () => {
+    const groups = buildDiscoverGroups(null, 'toefl');
+    expect(groups[0]?.id).toBe('daily-sources');
+    const firstThreeFeeds = groups[0]!.sites.slice(0, 3).map((s) => s.feedUrl);
+    for (const source of ENGLISH_PUSH_PRESETS.toefl.sources) {
+      expect(firstThreeFeeds).toContain(source);
+    }
+  });
+
+  it('matches and toggles push sources cleanly without duplicates', () => {
+    const quanta = DAILY_PUSH_SITES.find((s) => s.feedUrl === 'https://www.quantamagazine.org/feed/')!;
+    const base = {
+      enabled: false,
+      sources: [PEOPLE_DAILY_EPAPER_SOURCE],
+      dailyLimit: 2,
+      englishExam: 'kaoyan' as const
+    };
+    expect(isSiteInPushSources(quanta, base.sources)).toBe(false);
+
+    const added = toggleSitePushSource(base, quanta);
+    expect(added.added).toBe(true);
+    expect(added.next.enabled).toBe(true);
+    expect(added.next.sources).toEqual([PEOPLE_DAILY_EPAPER_SOURCE, quanta.feedUrl]);
+    expect(isSiteInPushSources(quanta, added.next.sources)).toBe(true);
+
+    const removed = toggleSitePushSource(added.next, quanta);
+    expect(removed.added).toBe(false);
+    expect(removed.next.sources).toEqual([PEOPLE_DAILY_EPAPER_SOURCE]);
   });
 });

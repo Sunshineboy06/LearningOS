@@ -395,7 +395,7 @@
       data-panel="discover"
       data-tour="reading-discover"
     >
-      <DiscoverPane />
+      <DiscoverPane bookshelfClient={bookshelfClient} onGoDaily={() => setTab('daily')} />
     </div>
   {:else}
     <div

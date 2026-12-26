@@ -3,7 +3,15 @@
 // tools for the words and sentences met while reading. Within each group the order is the
 // recommendation order for Chinese CET / IELTS / TOEFL learners.
 
-export type SiteLevel = '入门' | '四级' | '六级' | '雅思托福';
+import {
+  ENGLISH_PUSH_PRESETS,
+  PEOPLE_DAILY_EPAPER_SOURCE,
+  isPeopleEpaperUrl,
+  type BookshelfSettings,
+  type EnglishPushDirection
+} from '../lib';
+
+export type SiteLevel = '入门' | '四级' | '六级' | '考研' | '雅思托福';
 
 /** How material from the site gets into Learning OS. */
 export type SiteImport = 'link' | 'pdf' | 'none';
@@ -14,6 +22,12 @@ export interface Site {
   desc: string;
   levels: SiteLevel[];
   import: SiteImport;
+  /** Public RSS/Atom or e-paper URL used by Daily Push when subscribed. */
+  feedUrl?: string;
+  /** Daily Push exam directions that ship this site as a preset source. */
+  pushDirections?: EnglishPushDirection[];
+  /** True for the default Chinese e-paper source shipped alongside English feeds. */
+  pushDefault?: boolean;
   /** Local homepage screenshot, relative to the app base URL. */
   image?: string;
   /** Usually unreachable from mainland China without a proxy. */
@@ -29,7 +43,105 @@ export interface SiteGroup {
   sites: Site[];
 }
 
-export const SITE_LEVELS: SiteLevel[] = ['入门', '四级', '六级', '雅思托福'];
+export const SITE_LEVELS: SiteLevel[] = ['入门', '四级', '六级', '考研', '雅思托福'];
+
+const DAILY_PUSH_ENGLISH_SITES: Site[] = [
+  {
+    name: 'China Daily',
+    url: 'https://www.chinadaily.com.cn/',
+    feedUrl: 'https://www.chinadaily.com.cn/',
+    pushDirections: ['cet'],
+    desc: '中国日报英文版，讲国内时事、校园与传统文化，四六级翻译和阅读常见表达很多出自这里。',
+    levels: ['四级', '六级'],
+    import: 'link',
+    image: 'sites/china-daily.jpg'
+  },
+  {
+    name: 'Sixth Tone（第六声）',
+    url: 'https://www.sixthtone.com/',
+    feedUrl: 'https://api.sixthtone.com/cont/output/rssApi',
+    pushDirections: ['cet'],
+    desc: '聚焦当代中国社会、青年生活与文化观察的英文深度媒体，叙事自然、词汇贴近四六级。',
+    levels: ['四级', '六级'],
+    import: 'link'
+  },
+  {
+    name: 'Beijing Review（北京周报）',
+    url: 'https://www.bjreview.com/',
+    feedUrl: 'https://www.bjreview.com/',
+    pushDirections: ['cet'],
+    desc: '老牌中文视角英文新闻周刊，覆盖经济、科技与社会专题，适合积累四六级汉译英表达。',
+    levels: ['四级', '六级'],
+    import: 'link'
+  },
+  {
+    name: 'The Conversation',
+    url: 'https://theconversation.com/global',
+    feedUrl: 'https://theconversation.com/articles.atom',
+    pushDirections: ['kaoyan', 'ielts'],
+    desc: '大学学者撰写的社科、教育与科技评述，免费无付费墙，论证结构贴近考研与雅思阅读。',
+    levels: ['六级', '考研', '雅思托福'],
+    import: 'link',
+    image: 'sites/the-conversation.jpg'
+  },
+  {
+    name: 'Aeon',
+    url: 'https://aeon.co/',
+    feedUrl: 'https://aeon.co/feed.rss',
+    pushDirections: ['kaoyan', 'ielts'],
+    desc: '人文、哲学与科学思想长文，长难句和思辨密度高，适合考研英语与雅思高分精读。',
+    levels: ['考研', '雅思托福'],
+    import: 'link'
+  },
+  {
+    name: 'Psyche',
+    url: 'https://psyche.co/',
+    feedUrl: 'https://psyche.co/feed.rss',
+    pushDirections: ['kaoyan'],
+    desc: 'Aeon 姊妹刊，聚焦心理学、认知与生活哲学的短篇随笔，行文紧凑、论点清晰。',
+    levels: ['六级', '考研', '雅思托福'],
+    import: 'link'
+  },
+  {
+    name: 'Quanta Magazine',
+    url: 'https://www.quantamagazine.org/',
+    feedUrl: 'https://www.quantamagazine.org/feed/',
+    pushDirections: ['toefl'],
+    desc: '美国西蒙斯基金会旗下的数学、物理、生命科学与计算机科普杂志，适合托福和学术阅读。',
+    levels: ['六级', '考研', '雅思托福'],
+    import: 'link'
+  },
+  {
+    name: 'Smithsonian Magazine',
+    url: 'https://www.smithsonianmag.com/',
+    feedUrl: 'https://www.smithsonianmag.com/rss/latest_articles/',
+    pushDirections: ['toefl', 'ielts'],
+    desc: '史密森学会主办的历史、自然、考古与科学说明文，题材与托福、雅思阅读高度重合。',
+    levels: ['六级', '考研', '雅思托福'],
+    import: 'link'
+  },
+  {
+    name: 'MIT News',
+    url: 'https://news.mit.edu/',
+    feedUrl: 'https://news.mit.edu/rss/topic/research',
+    pushDirections: ['toefl'],
+    desc: '麻省理工学院前沿科研新闻，涵盖人工智能、物理、生物与工程，学术词汇扎实。',
+    levels: ['六级', '考研', '雅思托福'],
+    import: 'link'
+  }
+];
+
+const PEOPLE_DAILY_SITE: Site = {
+  name: '人民日报电子报',
+  url: PEOPLE_DAILY_EPAPER_SOURCE,
+  feedUrl: PEOPLE_DAILY_EPAPER_SOURCE,
+  pushDefault: true,
+  desc: '每日自动精选要闻、人文、文化、国际、综合板块并合并为原版 PDF，作为中文深度阅读底稿。',
+  levels: ['入门', '四级', '六级', '考研', '雅思托福'],
+  import: 'pdf'
+};
+
+export const DAILY_PUSH_SITES: Site[] = [...DAILY_PUSH_ENGLISH_SITES, PEOPLE_DAILY_SITE];
 
 export const SITE_GROUPS: SiteGroup[] = [
   {
@@ -92,31 +204,9 @@ export const SITE_GROUPS: SiteGroup[] = [
   {
     id: 'outlets',
     title: '外刊原文',
-    desc: '写给母语读者的真实文章，六级和雅思托福阅读的素材来源。',
+    desc: '写给母语读者的真实文章，覆盖四六级、考研、雅思与托福阅读的优质来源。',
     sites: [
-      {
-        name: 'The Conversation',
-        url: 'https://theconversation.com/global',
-        desc: '大学学者写的科普和时评，免费无付费墙，话题与雅思托福学术阅读高度重合。',
-        levels: ['六级', '雅思托福'],
-        import: 'link',
-        image: 'sites/the-conversation.jpg'
-      },
-      {
-        name: 'Quanta Magazine',
-        url: 'https://www.quantamagazine.org/',
-        desc: '美国西蒙斯基金会旗下的数学、物理、生命科学与计算机科普杂志，英文地道、文章偏深度，适合六级以上和雅思托福阅读。',
-        levels: ['六级', '雅思托福'],
-        import: 'link'
-      },
-      {
-        name: 'China Daily',
-        url: 'https://global.chinadaily.com.cn/china',
-        desc: '中国日报英文版，讲国内时事和传统文化，四六级翻译题的表达很多出自这里。',
-        levels: ['四级', '六级'],
-        import: 'link',
-        image: 'sites/china-daily.jpg'
-      },
+      ...DAILY_PUSH_ENGLISH_SITES,
       {
         name: 'AP News',
         url: 'https://apnews.com/',
@@ -129,7 +219,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: 'BBC News',
         url: 'https://www.bbc.com/news',
         desc: '句子规整、篇幅适中的英式新闻，科技和环境栏目适合练长难句。',
-        levels: ['六级', '雅思托福'],
+        levels: ['六级', '考研', '雅思托福'],
         import: 'link',
         image: 'sites/bbc-news.jpg',
         vpn: true
@@ -138,7 +228,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: 'The Guardian',
         url: 'https://www.theguardian.com/international',
         desc: '免费的英国大报，评论和长文观点鲜明，用词更丰富。页面会弹捐助提示，关掉即可。',
-        levels: ['六级', '雅思托福'],
+        levels: ['六级', '考研', '雅思托福'],
         import: 'link',
         image: 'sites/the-guardian.jpg',
         vpn: true
@@ -147,7 +237,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: 'NPR',
         url: 'https://www.npr.org/',
         desc: '美国公共广播，多数报道同时有文字版和音频，可以先读再听。',
-        levels: ['六级', '雅思托福'],
+        levels: ['六级', '考研', '雅思托福'],
         import: 'link',
         image: 'sites/npr.jpg'
       },
@@ -155,7 +245,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: 'Buzzing',
         url: 'https://www.buzzing.cc/',
         desc: '把国外热门新闻和讨论配上中文标题聚合在一起，扫一眼标题再挑感兴趣的读原文。',
-        levels: ['六级', '雅思托福'],
+        levels: ['六级', '考研', '雅思托福'],
         import: 'none',
         image: 'sites/buzzing.jpg'
       },
@@ -163,7 +253,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: 'Longreads',
         url: 'https://longreads.com/',
         desc: '精选长篇非虚构文章，适合周末读一篇完整的故事。',
-        levels: ['雅思托福'],
+        levels: ['考研', '雅思托福'],
         import: 'link',
         image: 'sites/longreads.jpg'
       }
@@ -400,7 +490,7 @@ export const SITE_GROUPS: SiteGroup[] = [
         name: '英语真题在线',
         url: 'https://zhenti.burningvocabulary.cn/',
         desc: '在线查看历年四六级、考研英语和专四专八真题，阅读篇目也能导入来精读。',
-        levels: ['四级', '六级'],
+        levels: ['四级', '六级', '考研'],
         import: 'link',
         image: 'sites/zhenti-online.jpg'
       },
@@ -429,3 +519,75 @@ export const IMPORT_HINT: Record<SiteImport, string> = {
   pdf: '下载 PDF 后导入',
   none: '在原网站使用'
 };
+
+function normalizeSourceUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '').toLowerCase();
+}
+
+export function isSiteInPushSources(site: Site, sources: readonly string[]): boolean {
+  if (!site.feedUrl) return false;
+  if (isPeopleEpaperUrl(site.feedUrl)) {
+    return sources.some((src) => isPeopleEpaperUrl(src));
+  }
+  const target = normalizeSourceUrl(site.feedUrl);
+  return sources.some((src) => normalizeSourceUrl(src) === target);
+}
+
+export function toggleSitePushSource(
+  settings: BookshelfSettings,
+  site: Site
+): { next: BookshelfSettings; added: boolean } {
+  if (!site.feedUrl) return { next: settings, added: false };
+  const exists = isSiteInPushSources(site, settings.sources);
+  if (exists) {
+    const target = normalizeSourceUrl(site.feedUrl);
+    const filtered = settings.sources.filter((src) =>
+      isPeopleEpaperUrl(site.feedUrl!) ? !isPeopleEpaperUrl(src) : normalizeSourceUrl(src) !== target
+    );
+    return {
+      added: false,
+      next: { ...settings, sources: filtered }
+    };
+  }
+  return {
+    added: true,
+    next: {
+      ...settings,
+      enabled: true,
+      sources: [...settings.sources, site.feedUrl]
+    }
+  };
+}
+
+export function sitePushDirectionLabels(site: Site): string[] {
+  const labels = (site.pushDirections ?? []).map((dir) => ENGLISH_PUSH_PRESETS[dir].label);
+  if (site.pushDefault) labels.push('中文电子报');
+  return labels;
+}
+
+export function buildDiscoverGroups(
+  level: SiteLevel | null,
+  activeDirection?: EnglishPushDirection
+): SiteGroup[] {
+  const orderedDaily = [...DAILY_PUSH_SITES].sort((a, b) => {
+    const aMatch = activeDirection && a.pushDirections?.includes(activeDirection) ? 0 : a.pushDefault ? 1 : 2;
+    const bMatch = activeDirection && b.pushDirections?.includes(activeDirection) ? 0 : b.pushDefault ? 1 : 2;
+    return aMatch - bMatch;
+  });
+
+  const dailyGroup: SiteGroup = {
+    id: 'daily-sources',
+    title: '今日推送源',
+    desc: activeDirection
+      ? `整合四六级、考研、托福、雅思全部每日推送源站与人民日报电子报，已将「${ENGLISH_PUSH_PRESETS[activeDirection].label}」方向置顶，可一键加入或移出推送。`
+      : '整合四六级、考研、托福、雅思全部每日推送源站与人民日报电子报，支持一键加入今日推送或直接浏览原站。',
+    sites: orderedDaily
+  };
+
+  return [dailyGroup, ...SITE_GROUPS]
+    .map((group) => ({
+      ...group,
+      sites: level ? group.sites.filter((site) => site.levels.includes(level)) : group.sites
+    }))
+    .filter((group) => group.sites.length > 0);
+}
