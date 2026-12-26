@@ -28,13 +28,23 @@ const EXISTING_ARTIFACT_MODIFIER = /(?:生成|写|做|整理|制作|导出|保�
 const FILE_MAINTENANCE_REQUEST = /(?:删除|删掉|删了|清掉|清理|清空|移除|移走|重命名|改名|撤销|回收站|抹掉)/;
 const GENERATION_ACTION_REQUEST = /(?:写|补|续写|生成|完善|整理|排版|重排|导出|输出|追加|做完|写完|补完)/;
 
+/**
+ * Stable prefix of the host's OWN "continue this artifact" instruction (see ARTIFACT_CONTINUE_PROMPT).
+ * Recognizing it is a protocol check against a host-authored constant, not a guess about user wording.
+ */
+export const ARTIFACT_CONTINUATION_MARKER = '请对照覆盖清单';
+
+export function isArtifactContinuationPrompt(text: string): boolean {
+  return text.trimStart().startsWith(ARTIFACT_CONTINUATION_MARKER);
+}
+
 /** True when the user asks for a complete study artifact rather than a short explanation. */
 export function isArtifactRequest(latest: string): boolean {
   const text = latest.trim();
   if (!text) return false;
   // Relative clauses like “今天生成的数学分析文档” describe existing files; they are not a request to generate one.
   const intent = text.replace(EXISTING_ARTIFACT_MODIFIER, '');
-  if (/对照覆盖清单|继续补全这份资料/.test(intent)) return true;
+  if (isArtifactContinuationPrompt(text)) return true;
   if (NON_ARTIFACT_REQUEST.test(intent) && !STRONG_DOC_NOUN.test(intent)) return false;
   if (/(?:生成|整理|做成|做成一份|来一份|出一份|写一份|做一份).{0,12}(?:pdf|文件|资料|文档)/i.test(intent)) return true;
   return ARTIFACT_REQUEST.test(intent) || ARTIFACT_EN.test(intent);

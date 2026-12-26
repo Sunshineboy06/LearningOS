@@ -605,7 +605,7 @@ it('nudges a fake completion claim without tool calls and executes the real writ
   expect(out.ok).toBe(true);
   expect(out.metrics.toolCalls).toBe(1);
   expect(requests).toHaveLength(3);
-  expect(JSON.stringify(requests[1].messages)).toContain('没有成功调用任何写入工具');
+  expect(JSON.stringify(requests[1].messages)).toContain('本地数据没有改变');
   expect((await lib.getSpace(space.id))?.name).toBe('新名字');
 });
 

@@ -68,6 +68,17 @@ export function detectExpressionDiscussionIntent(text: string): boolean {
   return EXPRESSION_DISCUSSION_RE.test(clean) && !/(?:时态|语法|主谓|倒装|从句).{0,8}(?:对吗|有问题|怎么改)/.test(clean);
 }
 
+/**
+ * Veto-only gate for saving an expression: an explicit refusal or a meta/grammar question blocks the
+ * write. Anything else reaches the user confirmation card, which is the real authorization layer —
+ * the host does not require the learner's wording to match a canned "save" phrase.
+ */
+export function detectExpressionSaveVeto(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  return detectSaveRefusal(clean) || EXPRESSION_META_NON_SAVE_RE.test(clean);
+}
+
 export interface FastPathDecision {
   handled: boolean;
   /** Immediate playback stop detected even when the rest of the message still needs AI. */

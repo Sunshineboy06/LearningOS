@@ -512,6 +512,9 @@ export class IceBrowserSession {
       if (!this.existedVisibleBeforeTurn) this.openedByTurn = true;
       this.openedViaOpenInBrowser = true;
       this.usedAutomationAfterOpen = false;
+      // The model declares ownership through the tool contract instead of the host guessing from the
+      // user's wording: keepOpen means the user wants this window and it survives the turn.
+      if (args.keepOpen === true) this.keepOpenForUser = true;
       return;
     }
     if (name === 'browser.navigate' && typeof args.url === 'string' && args.url.trim() && !rejectedBeforeOpen) {

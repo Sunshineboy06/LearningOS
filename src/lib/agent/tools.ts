@@ -445,7 +445,8 @@ function assertAuthorizedWrite(
     | 'create_study_plan'
     | 'update_study_plan'
     | 'cancel_study_plan',
-  courseName?: string
+  courseName?: string,
+  opts?: { requireExplicitIntent?: boolean }
 ): void {
   const auth = authorizePersistentWrite(
     tool,
@@ -454,7 +455,8 @@ function assertAuthorizedWrite(
       activeClarification: ctx.activeClarification,
       hasExistingOutline: ctx.hasExistingOutline,
       outlineId: ctx.outlineId,
-      courseMap: ctx.courseMap
+      courseMap: ctx.courseMap,
+      ...(opts?.requireExplicitIntent ? { requireExplicitIntent: true } : {})
     },
     courseName
   );
@@ -492,7 +494,11 @@ async function execSaveNote(
   ctx: StudyToolHostContext,
   args: Extract<ValidatedToolArgs, { tool: 'save_note' }>['args']
 ): Promise<ToolExecutionOutput> {
-  assertAuthorizedWrite(ctx, 'save_note', args.courseName);
+  // Copying a third-party web excerpt into the library always needs an explicit user request:
+  // a preview alone is not consent to save.
+  assertAuthorizedWrite(ctx, 'save_note', args.courseName, {
+    requireExplicitIntent: args.target === 'web_excerpt'
+  });
 
   const spaceCheck = resolveTargetSpaceForWrite(ctx, 'save_note', args.courseName);
   if (spaceCheck.needsClarification) {

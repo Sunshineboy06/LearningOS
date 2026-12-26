@@ -23,7 +23,7 @@ const fields: Record<string, Field> = {
   entityType: { type: 'string', enum: ['article', 'space', 'flashcard', 'knowledge_point', 'study_task', 'question', 'wrong_question', 'exam', 'memory', 'lesson', 'note', 'exam_plan'] }
 };
 for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty', 'delayMinutes', 'weekday']) fields[k] = { type: 'integer' };
-for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly', 'show', 'submit']) fields[k] = { type: 'boolean' };
+for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly', 'show', 'submit', 'keepOpen']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
   const properties: Record<string, Field> = {};
@@ -145,7 +145,7 @@ register('library.update_article', '修改资料标题、移动课程或更新 M
 register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
 register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
-register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频供用户查看（弹出持久化窗口并保留登录数据）；仅当用户希望亲自打开网站、链接或看视频时调用', 'url title?', true, ['open_panel'], '浏览器打开回执');
+register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频供用户查看（弹出持久化窗口并保留登录数据）；仅当用户希望亲自打开网站、链接或看视频时调用。用户要自己看/继续浏览这个页面时传 keepOpen: true，窗口在回合结束后保留；只是借浏览器取资料再总结时不传，临时窗口会自动关闭', 'url title? keepOpen?', true, ['open_panel'], '浏览器打开回执');
 register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', false, [], '当前页面快照');
 register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置并等待页面响应）', 'ref', true, [], '点击回执');
 register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read；传 submit: true 可自动提交搜索或表单）', 'ref text submit?', true, [], '填写回执');

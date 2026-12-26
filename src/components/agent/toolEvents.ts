@@ -135,6 +135,11 @@ export interface MergedToolEvent {
 
 const CLARIFY_RE = /请先询问学生|请向学生(?:具体)?确认|请先向学生确认|请先确认是否|向学生确认是否|尚未明确确认|可直接口头出题，或向学生确认|请确认后再执行|尚未明确本次要执行/;
 const REJECTED_RE = /已明确要求不|仅要求临时口头|未授权|已阻止|已拦截|已按你的要求|未包含对应的持久化写入授权|未绑定课程|未检测到|仅要求讨论/;
+/**
+ * Host-internal tone must never reach the UI. The literal rewrites below are a convenience, not the
+ * guarantee: if the host wording changes and no rewrite matches, this falls back to neutral copy.
+ */
+const HOST_TONE_RE = /宿主|未包含(?:对应的)?(?:持久化)?写入授权|未授权修改或写入本地学习数据/;
 
 function stripInternalInstructions(raw: string): string {
   let text = shortText(raw, 160);
@@ -184,6 +189,7 @@ export function failureNoticeText(
       .replace(/^所选课程不在待确认候选范围内，已阻止写入。?$/u, '所选课程不在这次待确认的范围内，本次没有写入。')
       .replace(/^所选课程不在待确认候选范围内，已阻止跨课外发。?$/u, '所选课程不在这次待确认的范围内，没有读取或发送该课程内容。');
   }
+  if (HOST_TONE_RE.test(text)) text = '';
   if (!text) {
     if (tone === 'clarify') {
       const subject =

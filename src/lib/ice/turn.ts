@@ -588,13 +588,21 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     let continuations = 0;
     let continuationPrefix = '';
     let progressPrefix = '';
-    const writeClaim = /(?:已经?|帮你|为你|成功|都)(?:重新|覆盖)?(?:修改|更新|保存|创建|删除|移除|生成|写入|导入|修复|重排|重写|替换|清空|开启|关闭|移动|归类|同步|另存|添加|改掉|写好|写进|覆盖|改好|修好)|(?:改好|修好|写好|生成好|重排好|改完|修完|完成修改|完成修复|完成重排)了?|(?:保存|修改|更新|创建|删除|生成|导入|修复|重排|写入|替换)成功/;
+    // A completion claim needs a perfective marker (已/成功/全部/都 … 好了/完了). An offer or a question
+    // ("要不要我帮你生成一份复习提纲？") is NOT a claim: treating it as one used to make the host accuse the
+    // model of lying and order it to write, which generated documents the user never asked for.
+    const writeClaim = /(?:已经?|成功|全部|都)(?:重新|覆盖)?(?:帮你|为你|给我|把[^，。；！？\n]{0,10})?(?:修改|更新|保存|创建|删除|移除|生成|写入|导入|修复|重排|重写|替换|清空|开启|关闭|移动|归类|同步|另存|添加|改掉|写好|写进|覆盖|改好|修好)|(?:改好|修好|写好|生成好|重排好|改完|修完|完成修改|完成修复|完成重排)了?|(?:保存|修改|更新|创建|删除|生成|导入|修复|重排|写入|替换)(?:成功|好了|完了)/;
     const writeIntent = /(?:修|改|删|添加|创建|生成|保存|更新|重排|排版|乱码|导入|移动|归类|关闭|开启|设置|整理|替换|覆盖|写入|写进|另存|同步|优化|处理)/;
     const questionOnlyIntent = /^(?:请问|想问|问一下|怎么|如何|为什么|为啥|能否|能不能|可不可以|怎样|介绍一下|解释一下)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
+    const offerOrQuestion = /(?:要不要|需不需要|需要我|要我帮|是否需要|想不想|我可以|可以帮你|可以为你|需要的话|随时告诉我|如果你|若你)/;
     const claimsUnperformedWrite = (text: string) => {
       if (questionOnlyIntent.test(input.content.trim()) && !/帮我|替我|给我/.test(input.content)) return false;
-      return writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
+      return text.split(/(?<=[。！？!?\n])/).some((sentence) => {
+        const claim = sentence.trim();
+        if (!claim || /[？?]$/.test(claim) || offerOrQuestion.test(claim)) return false;
+        return writeClaim.test(claim) || (writeIntent.test(input.content) && completionClaim.test(claim));
+      });
     };
     let roundStream = newRoundStream();
     const emitProgressNote = (text: string, round: RoundStream) => {
@@ -702,7 +710,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             }
             messages.push(
               { role: 'assistant', content: reply },
-              { role: 'user', content: '你刚才的回复声称已经完成修改，但本轮没有成功调用任何写入工具，实际数据没有改变。请立即调用合适的工具完成用户请求；如果缺少必要参数或无法完成，请如实说明，不要声称已经完成。' }
+              { role: 'user', content: '本轮没有任何写入工具的成功回执，本地数据没有改变。若用户要求的操作尚未执行，请调用对应工具完成；若用户只是提问或你只是在提议，如实说明即可。' }
             );
             roundStream = newRoundStream(true);
             continue;

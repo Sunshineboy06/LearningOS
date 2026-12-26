@@ -105,7 +105,9 @@ describe('agent tool event helpers', () => {
       { callId: 'c2', tool: 'search', state: 'failed', message: '尚未确认是否读取并发送「数学分析」的内容，宿主已拦截本次外发。请向学生具体确认是否要对照该课程。' }
     ])[0];
     expect(searchClarify.tone).toBe('clarify');
-    expect(terminalLabel(searchClarify)).toBe('尚未确认是否读取并发送「数学分析」的内容，宿主已拦截本次外发。');
+    // Host-internal tone ("宿主已拦截…") must never reach the UI, even when no literal rewrite matches.
+    expect(terminalLabel(searchClarify)).toBe('读取其他课程还需要你确认一次，本次没有执行。');
+    expect(terminalLabel(searchClarify)).not.toContain('宿主');
 
     const rejected = mergeToolEvents([
       { callId: 'c3', tool: 'make_card', state: 'failed', message: '用户已明确要求不制作闪卡，宿主已拦截写入并保留原状。' }

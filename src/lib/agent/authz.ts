@@ -119,6 +119,11 @@ export interface WriteAuthzInput {
   hasExistingOutline?: boolean;
   outlineId?: string;
   courseMap: Map<string, StudySpace>;
+  /**
+   * Set by callers whose payload copies third-party material into the user's library (web excerpts).
+   * Those keep requiring an explicit user request; the additive fall-through never applies to them.
+   */
+  requireExplicitIntent?: boolean;
 }
 
 export type PendingClarificationOutcome =
@@ -263,6 +268,12 @@ const META_INQUIRY_RE =
 const META_LANGUAGE_RE =
   /(?:翻译|译成|翻成|润色|语法分析|改写这句话|分析这句话|解释这句话|造句|仿写)/;
 
+/**
+ * A clause that only asks for an explanation is a discussion frame, not a write request. It stays
+ * realis when the same clause also names a write artifact ("帮我讲讲并做成闪卡").
+ */
+const EXPLAIN_ONLY_RE = /(?:解释|讲解|讲讲|讲一下|讲一遍|讲思路|说明一下|分析一下|说说|聊聊|回顾一下)/;
+
 const HYPOTHESIS_CONSEQUENT_CUE_RE =
   /(?:你会怎么|会怎么|怎么设计|怎么写|怎么排|怎么挑|怎么处理|会怎样|会覆盖|会自动|会同步|行不行|好不好|可以吗|吗\??$|[?？]$)/;
 
@@ -316,6 +327,9 @@ function hasReportedLeadDelegation(stripped: string): boolean {
   if (ASSISTANT_AGENT_DELEGATION_RE.test(stripped) || USER_DIRECT_ASSISTANT_REQUEST_RE.test(stripped)) {
     return false;
   }
+  // A determiner or 把/将 introduces the OBJECT of the sentence, never the speaker who reported a
+  // task. Without this, "这个说法做成一张卡" reads as "这个 + 说(述)" and "把这些要点…" as "把这些 + 要(求)".
+  const isObjectLead = (lead: string): boolean => /^(?:把|将|这|那|该|本|此|上面|刚才)/.test(lead.trim());
   // A noun in the object of 把/将 is not a reporting verb. Preserve
   // the rest of the clause so a later reporting verb is still checked.
   const leadText = stripped.replace(
@@ -325,7 +339,7 @@ function hasReportedLeadDelegation(stripped: string): boolean {
   const quoteLead = leadText.match(
     /^([^，。；！？]{1,14}?)(?:说|提到|告诉我|问我|让|叫|(?<!不)要|要求|拜托|嘱咐|吩咐|交代|催|希望)/
   );
-  if (quoteLead && quoteLead[1].trim() && !isValidUserCommandLead(quoteLead[1])) {
+  if (quoteLead && quoteLead[1].trim() && !isObjectLead(quoteLead[1]) && !isValidUserCommandLead(quoteLead[1])) {
     return true;
   }
   const proxyLead = stripped.match(/^([^，。；！？]{1,14}?)(?:帮我|替我|给我)/);
@@ -333,6 +347,7 @@ function hasReportedLeadDelegation(stripped: string): boolean {
     const subj = proxyLead[1].trim();
     if (
       subj &&
+      !isObjectLead(subj) &&
       !isValidUserCommandLead(subj) &&
       !MATERIAL_TOPIC_PREFIX_RE.test(subj) &&
       (/(?:把|将)/.test(stripped) ||
@@ -460,6 +475,14 @@ const ALL_WRITE_TOOLS: readonly WriteTool[] = [
   'cancel_study_plan'
 ];
 
+/**
+ * Additive, reversible writes: they create a new note/card/outline/question and never destroy or
+ * move existing user data. For these the host only vetoes explicit refusals, cancellations,
+ * untrusted (quoted) instructions and unresolved ownership; it does NOT require the user's wording
+ * to match a canned authorization phrase. Mutating or cross-course tools still need explicit intent.
+ */
+const ADDITIVE_WRITE_TOOLS: readonly WriteTool[] = ['save_note', 'make_card', 'outline', 'questions'];
+
 function normalizeUserText(raw: string): string {
   return raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
 }
@@ -547,6 +570,9 @@ function classifyClauseBaseModality(stripped: string, rawClause: string): Clause
   }
   if (META_LANGUAGE_RE.test(stripped)) {
     return 'meta_language';
+  }
+  if (EXPLAIN_ONLY_RE.test(stripped) && !ALL_WRITE_TOOLS.some((tool) => matchesWriteToolPattern(stripped, tool))) {
+    return 'meta_inquiry';
   }
   if (
     hasReportedLeadDelegation(stripped) ||
@@ -2170,8 +2196,11 @@ export function authorizePersistentWrite(
     };
   }
 
-  // 4. Non-execution frames (quoted, translation, hypothesis, meta, background, reported task, self action) -> denied cleanly.
+  // 4. Non-execution frames (quoted, translation, hypothesis, meta, background, reported task, self action)
+  //    only veto when NOTHING realis is left. A stray narration/condition clause must not cancel an
+  //    explicit request in another clause ("这段推导我要了，放笔记里").
   if (
+    utt.realisClauses.length === 0 &&
     utt.clauses.some(
       (c) =>
         c.modality === 'meta_inquiry' ||
@@ -2201,18 +2230,6 @@ export function authorizePersistentWrite(
   }
 
   if (
-    (tool === 'save_note' || tool === 'make_card') &&
-    utt.realisClauses.some((c) => /(?:记一下|留个底|整理保存|存一下|备忘)/.test(c.stripped))
-  ) {
-    return {
-      allowed: false,
-      kind: 'clarify',
-      clarification: { tool, kind: 'write_confirmation' },
-      reason: '写入对象尚未明确（笔记或复习闪卡），宿主已阻止写入，请先向学生确认一次。'
-    };
-  }
-
-  if (
     tool === 'outline' &&
     utt.realisClauses.some((c) => TARGET_MENTION_OUTLINE_RE.test(c.stripped) && /(?:要不要|是否|行不行|好不好|吗\??)$/.test(c.stripped))
   ) {
@@ -2222,6 +2239,39 @@ export function authorizePersistentWrite(
       clarification: { tool: 'outline', kind: 'write_confirmation' },
       reason: '尚未明确确认是否生成或修改考点版本，宿主已阻止写入，请先向学生确认一次。'
     };
+  }
+
+  // 6. Additive writes into the CURRENT context fall through to the tool layer instead of being denied
+  //    for unfamiliar wording. Refusals, cancellations, quoted/untrusted instructions and
+  //    non-execution-only utterances were already handled above. Two boundaries stay strict:
+  //    the user asked for a DIFFERENT artifact, or the target is a NAMED course (resource ownership
+  //    keeps its own explicit-authorization rules, including bare-destination answers).
+  if (ADDITIVE_WRITE_TOOLS.includes(tool) && utt.realisClauses.length > 0 && !ctx.requireExplicitIntent) {
+    const otherToolAuthorized =
+      utt.realisClauses.some((c) =>
+        ALL_WRITE_TOOLS.some((other) => other !== tool && clauseAuthorizesTool(c, other, ctx))
+      ) ||
+      ALL_WRITE_TOOLS.some(
+        (other) => other !== tool && evaluateDelegatedAnaphoricCandidate(utt, other) === 'authorized'
+      );
+    const courseMentioned = [...ctx.courseMap.values()].some((space) => matchesCourseInText(utt.masked, space.name));
+    // A first-person state report ("我还没整理完" / "我不知道从哪开始") is not a request to the assistant,
+    // even though it is realis. At least one realis clause must actually address the assistant.
+    const asksAssistant = utt.realisClauses.some(
+      (c) =>
+        c.hasExplicitDelegation ||
+        !/^我(?:们)?(?!(?:想|要|需要|希望|打算))/.test(c.stripped.trim())
+    );
+    // A clause that frames the turn as discussion / translation / hypothesis ("先只讨论，不要改稿")
+    // is a scope limit, not a stray narration: it keeps the fall-through closed.
+    const discussionFramed = utt.clauses.some(
+      (c) =>
+        c.modality === 'meta_inquiry' ||
+        c.modality === 'meta_language' ||
+        c.modality === 'irrealis_condition' ||
+        c.modality === 'irrealis_hypothetical'
+    );
+    if (!otherToolAuthorized && !courseMentioned && !requestedCourseName && !discussionFramed && asksAssistant) return { allowed: true };
   }
 
   return {

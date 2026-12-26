@@ -22,7 +22,7 @@ import {
   queryExpressions,
   recordExpressionPracticeEvidence
 } from './expression-coach';
-import { detectExplicitSaveExpressionIntent, detectExpressionDiscussionIntent } from './fast-path';
+import { detectExpressionSaveVeto } from './fast-path';
 import { generateCoachMaterial } from './material-gen';
 import { buildEvidenceProfile } from './personalization';
 import { createCoachQuiz, getQuizHint, gradeQuizAnswer, sanitizeQuizForClient } from './quiz-engine';
@@ -107,11 +107,24 @@ function readRequest(target: string): RegExp {
 const fullRequest = readRequest('(?:全文|整篇(?:文章|材料)?|全部段落|全部内容|所有段落)');
 const firstRequest = readRequest('(?:第[一1]段|首段|开头那段)');
 
+const NEGATION_TOKEN = /不|别|勿|拒绝|禁止|无需|取消|跳过|排除|算了|没(?:有|要|让)|只(?:听|看|按|根据)|假如|如果/;
+const BARE_CANCEL = /^(?:请|那|就|先|嗯|哦)?(?:别|算了|不要|不用|不需要|先不|先别|免了|不必|取消|跳过)(?:了|吧|读|听)?$/;
+const QUOTED_SPAN = /[“”「」"‘’]/;
+
+/**
+ * A reading request is only cancelled by a negation in ITS OWN clause (or a bare cancellation clause).
+ * A negative remark elsewhere ("读全文，不要跳过第三段") must not revoke the request.
+ */
 export function userExplicitlyRequestsFullMaterial(userText: string, fullOnly = false): boolean {
   const clean = userText.normalize('NFKC').replace(/\s+/g, '');
-  if (/不|别|勿|拒绝|禁止|无需|取消|跳过|排除|算了|没(?:有|要|让)|只(?:听|看|按|根据)|假如|如果|[“”「」"‘’]/.test(clean)) return false;
-  return fullRequest.test(clean) || (!fullOnly && firstRequest.test(clean))
-    || /^(?:请|帮我|我想)*从头(?:开始)?(?:听|读|看|播放|出题)(?:一遍|一下|吧)?[。！!？?]?$/.test(clean);
+  if (!clean || QUOTED_SPAN.test(clean)) return false;
+  const clauses = clean.split(/[，。；！？、,;!?]+/).filter(Boolean);
+  if (clauses.some((clause) => BARE_CANCEL.test(clause))) return false;
+  const requestsReading = (clause: string): boolean =>
+    fullRequest.test(clause)
+    || (!fullOnly && firstRequest.test(clause))
+    || /^(?:请|帮我|我想)*从头(?:开始)?(?:听|读|看|播放|出题)(?:一遍|一下|吧)?$/.test(clause);
+  return clauses.some((clause) => requestsReading(clause) && !NEGATION_TOKEN.test(clause));
 }
 
 function activePlaybackScope(detail: EnglishCoachSessionDetail): { startBlock: number; endBlock: number } | undefined {
@@ -606,13 +619,10 @@ export async function executeCoachTool(
           reject('你已说明暂不保存该表达，已取消写入表达库');
           return;
         }
-        const explicitSave = detectExplicitSaveExpressionIntent(state.userText);
-        if (op === 'save' && !explicitSave) {
-          reject('本轮未要求收藏表达，宿主已阻止写入表达库');
-          return;
-        }
-        if (op === 'propose_save' && !explicitSave && !detectExpressionDiscussionIntent(state.userText)) {
-          reject('本轮未涉及收藏或整理表达，已跳过生成收藏预览');
+        // Veto-only: a refusal or a meta/grammar question blocks the write. Every other request goes
+        // to the confirmation card below, which is the actual authorization layer.
+        if (detectExpressionSaveVeto(state.userText)) {
+          reject('本轮是提问或已说明不保存，未写入表达库');
           return;
         }
         const exprText = asStr(args.text);
