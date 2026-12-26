@@ -1998,17 +1998,78 @@ fn start_sidecars(
     ))
 }
 
+fn terminate_child(child: Option<Child>) {
+    if let Some(mut child) = child {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn stop_sidecars_locked(sidecars: &mut Sidecars) {
+    terminate_child(sidecars.data_child.take());
+    terminate_child(sidecars.gateway_child.take());
+    #[cfg(windows)]
+    {
+        // Closing the kill-on-close job also ends any grandchild processes of the sidecars.
+        sidecars._job = None;
+    }
+}
+
 fn stop_sidecars(state: &DesktopState) {
     if let Ok(mut guard) = state.sidecars.lock() {
-        if let Some(mut child) = guard.data_child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if let Some(mut child) = guard.gateway_child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        stop_sidecars_locked(&mut guard);
+    }
+}
+
+fn persist_ice_desk_now(app: &AppHandle) {
+    persist_panel_size_now(app);
+    if let Some(pet) = app.get_webview_window(PET_WINDOW) {
+        if let Ok(position) = pet.outer_position() {
+            let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
+            if let Some(desk) = app.try_state::<IceDeskState>() {
+                if let Ok(mut prefs) = desk.prefs.lock() {
+                    prefs.pet_x = Some(position.x as f64 / scale);
+                    prefs.pet_y = Some(position.y as f64 / scale);
+                }
+                persist_ice_prefs(&desk);
+            }
         }
     }
+}
+
+/// Persist desk state and stop helper processes before the updater launches the installer.
+///
+/// On Windows `tauri-plugin-updater` starts the NSIS installer and exits with
+/// `std::process::exit(0)`, which skips `RunEvent::Exit`; without this the node data service,
+/// gateway, and study-browser worker would keep ports and files locked while the new version
+/// installs and relaunches.
+fn shutdown_for_update(app: &AppHandle) {
+    persist_ice_desk_now(app);
+    if let Some(browser) = app.try_state::<study_browser::Browser>() {
+        browser.close();
+    }
+    if let Some(window) = app.get_window(STUDY_BROWSER_WINDOW) {
+        let _ = window.destroy();
+    }
+    if let Some(views) = app.try_state::<study_browser_view::ShellState>() {
+        if let Ok(mut slot) = views.0.lock() {
+            *slot = None;
+        }
+    }
+    if let Some(state) = app.try_state::<DesktopState>() {
+        stop_sidecars(&state);
+    }
+}
+
+/// Called by the frontend right before `plugin:updater|install` so the installer runs with
+/// no local sidecars or helper windows holding ports and files.
+#[tauri::command]
+fn prepare_for_update_install(app: AppHandle, webview: tauri::Webview) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("仅主窗口可以准备更新".into());
+    }
+    shutdown_for_update(&app);
+    Ok(())
 }
 
 fn summon_companion(app: &AppHandle) {
@@ -2193,6 +2254,7 @@ pub fn run() {
             read_dropped_file,
             save_workspace_file_as,
             updater_configured,
+            prepare_for_update_install,
             ice_desk_get_state,
             ice_desk_snapshot,
             ice_desk_publish,
@@ -2210,22 +2272,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
-            persist_panel_size_now(app_handle);
-            let state = app_handle.state::<DesktopState>();
-            if let Some(pet) = app_handle.get_webview_window(PET_WINDOW) {
-                if let Ok(position) = pet.outer_position() {
-                    let scale = pet.scale_factor().unwrap_or(1.0).max(0.5);
-                    if let Some(desk) = app_handle.try_state::<IceDeskState>() {
-                        if let Ok(mut prefs) = desk.prefs.lock() {
-                            prefs.pet_x = Some(position.x as f64 / scale);
-                            prefs.pet_y = Some(position.y as f64 / scale);
-                        }
-                        persist_ice_prefs(&desk);
-                    }
-                }
-            }
-            app_handle.state::<study_browser::Browser>().close();
-            stop_sidecars(&state);
+            shutdown_for_update(app_handle);
         }
     });
 }
@@ -2233,6 +2280,44 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_sidecars_kills_children_and_is_idempotent() {
+        #[cfg(windows)]
+        fn sleeper() -> Child {
+            Command::new("cmd")
+                .args(["/C", "ping", "-n", "30", "127.0.0.1"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn test child")
+        }
+        #[cfg(not(windows))]
+        fn sleeper() -> Child {
+            Command::new("sh")
+                .args(["-c", "sleep 30"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn test child")
+        }
+
+        let mut sidecars = Sidecars {
+            data_child: Some(sleeper()),
+            gateway_child: Some(sleeper()),
+            #[cfg(windows)]
+            _job: None,
+        };
+        let started = Instant::now();
+        stop_sidecars_locked(&mut sidecars);
+        stop_sidecars_locked(&mut sidecars);
+        assert!(sidecars.data_child.is_none());
+        assert!(sidecars.gateway_child.is_none());
+        // Waiting on the killed children must not block for the full sleep.
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn workspace_file_source_only_allows_files_inside_the_workspace() {

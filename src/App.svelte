@@ -291,6 +291,7 @@
   let updateProgressDone = $state(0);
   let updateProgressTotal = $state(0);
   let updateError = $state('');
+  let updateConfirmDialog = $state<HTMLDialogElement>();
   let updateConfirmResolve: (() => void) | null = null;
   let updateConfirmReject: ((err: Error) => void) | null = null;
   let autoUpdateCheckStarted = false;
@@ -387,9 +388,15 @@
       }
       const message = err instanceof Error ? err.message : String(err);
       updateStage = 'error';
-      updateError = isUpdateVerificationError(message)
-        ? '更新文件校验失败，已拒绝安装'
-        : '更新下载失败，请稍后重试';
+      if (message === 'update-prepare-failed') {
+        updateError = '未能停止本地服务，更新未开始，请重试';
+      } else if (message === 'update-install-failed') {
+        updateError = '更新安装失败，请重新打开 Learning OS 后重试';
+      } else if (isUpdateVerificationError(message)) {
+        updateError = '更新文件校验失败，已拒绝安装';
+      } else {
+        updateError = '更新下载失败，请稍后重试';
+      }
     }
   }
 
@@ -406,6 +413,18 @@
     updateConfirmReject = null;
     reject?.(new Error('update-cancelled'));
   }
+
+  // Show the confirmation modal as soon as download + signature verification succeed; it closes
+  // again once the user confirms (stage 'installing'), defers, or dismisses with Esc.
+  $effect(() => {
+    const dialog = updateConfirmDialog;
+    if (!dialog) return;
+    if (updateStage === 'confirm') {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  });
 
   // Startup check: 10 seconds after launch, only on the desktop app and only when enabled.
   $effect(() => {
@@ -2231,18 +2250,14 @@
                 {:else if updateStage === 'confirm'}
                   下载完成
                 {:else}
-                  正在安装并重启…
+                  正在安装并自动重启…
                 {/if}
               </span>
             </div>
           {/if}
 
           {#if updateStage === 'confirm'}
-            <p class="update-confirm-note">将关闭并安装，学习数据不受影响。</p>
-            <div class="update-actions">
-              <button type="button" class="btn btn-primary btn-sm" onclick={confirmDesktopInstall}><Icon name="rotate" size={16} />确认安装并重启</button>
-              <button type="button" class="btn btn-ghost btn-sm" onclick={cancelDesktopInstall}>取消</button>
-            </div>
+            <p class="update-confirm-note">下载完成，等待确认安装…</p>
           {:else if updateStage === 'installing'}
             <p class="update-confirm-note">正在安装并自动重启，请稍候…</p>
           {:else if updateStage === 'error'}
@@ -2271,6 +2286,33 @@
         </div>
       {/if}
     </div>
+
+    <dialog
+      bind:this={updateConfirmDialog}
+      class="update-confirm-dialog"
+      aria-label="确认安装更新"
+      oncancel={(event) => {
+        event.preventDefault();
+        cancelDesktopInstall();
+      }}
+      onclose={() => (document.activeElement as HTMLElement | null)?.blur()}
+    >
+      <div class="update-confirm-card lg" use:lazyLiquid={{ radius: 22 }}>
+        <div class="update-confirm-head">
+          <span class="update-prompt-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 20h14" />
+            </svg>
+          </span>
+          <strong class="update-confirm-title">安装 Learning OS {pendingUpdate.version}？</strong>
+        </div>
+        <p class="update-confirm-note">更新已下载并通过校验。确认后会关闭当前窗口，自动完成安装并重新打开 Learning OS，学习数据不受影响。</p>
+        <div class="update-confirm-actions">
+          <button type="button" class="btn btn-ghost btn-sm" onclick={cancelDesktopInstall}>稍后再说</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick={confirmDesktopInstall}><Icon name="rotate" size={16} />立即安装并重启</button>
+        </div>
+      </div>
+    </dialog>
   {/if}
 
   <dialog bind:this={moreDialog} class="more-sheet" aria-label="更多功能" tabindex="-1"
@@ -2808,6 +2850,49 @@
     font-size: 13px;
     line-height: 1.55;
     color: var(--danger);
+  }
+  .update-confirm-dialog {
+    margin: auto;
+    width: min(420px, calc(100vw - 32px));
+    max-width: none;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    overflow: visible;
+  }
+  .update-confirm-dialog:focus {
+    outline: none;
+  }
+  .update-confirm-dialog::backdrop {
+    background: #101e3466;
+  }
+  .update-confirm-card {
+    padding: 18px 20px;
+    border-radius: 22px;
+    --lg-tint: color-mix(in srgb, var(--glass-fill) 78%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .update-confirm-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .update-confirm-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .update-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
     .update-progress-track i.is-indeterminate {

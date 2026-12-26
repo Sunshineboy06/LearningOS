@@ -69,6 +69,10 @@ export async function checkDesktopUpdate(): Promise<DesktopUpdate | null> {
  * caller may return a Promise from that final call to wait for the user's confirmation
  * (「将关闭并安装，学习数据不受影响」) before installation starts. Throwing/rejecting from that
  * callback cancels the install.
+ *
+ * Once confirmed, local sidecars and helper processes are stopped first: on Windows the updater
+ * plugin launches the NSIS installer and exits through `std::process::exit(0)`, bypassing
+ * `RunEvent::Exit`. The installer then restarts the app by itself.
  */
 export function installDesktopUpdate(
   update: DesktopUpdate,
@@ -107,14 +111,32 @@ export async function installDesktopUpdate(
 
   if (total <= 0) total = done;
   await Promise.resolve(onProgress?.(total, total));
-  await live.install();
+
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('prepare_for_update_install');
+  } catch {
+    throw new Error('update-prepare-failed');
+  }
+
+  try {
+    await live.install();
+  } catch {
+    // Sidecars were already stopped for the installer; restart so local services come back.
+    await relaunchApp();
+    throw new Error('update-install-failed');
+  }
 
   // Windows install() exits the process after launching the installer (which restarts the app).
   // On other platforms install() returns, so relaunch explicitly.
+  await relaunchApp();
+}
+
+async function relaunchApp(): Promise<void> {
   try {
     const { relaunch } = await import('@tauri-apps/plugin-process');
     await relaunch();
   } catch {
-    // The app is already exiting on Windows; ignoring this keeps that path clean.
+    // The app may already be exiting; ignoring this keeps that path clean.
   }
 }
