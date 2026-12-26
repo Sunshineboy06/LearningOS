@@ -136,7 +136,9 @@ const FUNCTIONS = [
   // B-09 unified IceTask & recurring background tasks
   'listBackgroundTasks', 'scheduleBackgroundTask', 'cancelBackgroundTask', 'computeNextBackgroundRunAt',
   'formatBackgroundRecurrenceLabel', 'startIceBackgroundRunner', 'tickIceBackgroundTasks',
-  'listIceTasks', 'getIceTask', 'revalidateIceTask', 'cancelIceTask', 'dismissIceTask', 'onIceTasksChanged'
+  'listIceTasks', 'getIceTask', 'revalidateIceTask', 'cancelIceTask', 'dismissIceTask', 'onIceTasksChanged',
+  // Ice document format choice
+  'explicitDocumentFormats', 'recommendDocumentFormat'
 ] as const;
 
 describe('public contract', () => {
@@ -155,6 +157,10 @@ describe('public contract', () => {
   it('exports the single-file import limit', () => {
     expect(lib.MAX_IMPORT_BYTES).toBe(200 * 1024 * 1024);
     expect(lib.MAX_IMPORT_LABEL).toBe('200 MB');
+  });
+
+  it('exports the document output format options', () => {
+    expect(lib.DOCUMENT_OUTPUT_FORMATS).toEqual(['html', 'markdown', 'pdf']);
   });
 
   it('round-trips the sample article and a saved word', async () => {

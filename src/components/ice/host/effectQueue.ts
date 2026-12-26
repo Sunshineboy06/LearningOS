@@ -618,7 +618,17 @@ async function runAuthorization(
     return { ok: false, message };
   }
   const scope: 'once' | 'session' = decision.scope === 'session' ? 'session' : 'once';
-  return { ok: true, approved: true, scope, context: adapter.getContext() };
+  const choice =
+    typeof decision.choice === 'string' && /^[a-z][a-z0-9_-]{0,23}$/.test(decision.choice)
+      ? decision.choice
+      : undefined;
+  return {
+    ok: true,
+    approved: true,
+    scope,
+    ...(choice ? { choice } : {}),
+    context: adapter.getContext()
+  };
 }
 
 /** Execute one effect and return an honest receipt; never throws. */

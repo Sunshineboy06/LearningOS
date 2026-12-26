@@ -225,6 +225,16 @@ describe('IceDeskBridge reload recovery', () => {
     expect(lastSnapshot()?.activeTurn?.phase).toBe('error');
 
     mocks.handler?.({ type: 'retry', sessionId: session.id, turnId: 'turn-1' });
+    const approval = await waitFor(async () => lastSnapshot()?.pendingApproval);
+    expect(approval).toMatchObject({ capability: 'document.format', sessionId: session.id, turnId: 'turn-1' });
+    mocks.handler?.({
+      type: 'resolve_approval',
+      approvalId: approval.approvalId,
+      requestId: approval.requestId,
+      sessionId: approval.sessionId,
+      ...(approval.turnId ? { turnId: approval.turnId } : {}),
+      decision: { approved: true, scope: 'once', choice: 'html' }
+    });
     const finished = await waitFor(async () => {
       const rows = await listChatMessages(session.id);
       const row = rows.find((message) => message.role === 'assistant' && message.turnId === 'turn-1');
@@ -244,6 +254,7 @@ describe('IceDeskBridge reload recovery', () => {
     expect(JSON.stringify(requestMessages)).toContain('ice_resume_0');
     expect(JSON.stringify(requestMessages)).toContain('上一轮被中断前');
     expect(JSON.stringify(requestMessages)).toContain('已经生成了一部分回答');
+    expect(String(requestMessages?.[0]?.content)).toContain('输出格式：受控 HTML（.html）');
     expect(await db.metadata.get(`lo:v2:ice-resume:${session.id}`)).toBeUndefined();
     expect(lastSnapshot()?.activeTurn).toMatchObject({
       turnId: 'turn-1',

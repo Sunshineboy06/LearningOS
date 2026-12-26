@@ -340,6 +340,28 @@ describe('effect executor receipts', () => {
     ).toMatchObject({ ok: false, message: '已拒绝' });
   });
 
+  it('forwards a validated format choice from the authorization decision', async () => {
+    const adapter = makeAdapter();
+    adapter.requestAuthorization = async (request) => {
+      adapter.authRequests.push(request);
+      return { approved: true, scope: 'once', choice: 'pdf' };
+    };
+    const receipt = await executeIceEffect(
+      { type: 'request_authorization', target: 'document.format', params: { kind: 'document-format' } },
+      adapter
+    );
+    expect(receipt).toMatchObject({ ok: true, approved: true, scope: 'once', choice: 'pdf' });
+    expect(adapter.authRequests.at(-1)).toMatchObject({ capability: 'document.format' });
+
+    adapter.requestAuthorization = async () => ({ approved: true, scope: 'once', choice: 'bad choice!' });
+    const sanitized = await executeIceEffect(
+      { type: 'request_authorization', target: 'document.format' },
+      adapter
+    );
+    expect(sanitized).toMatchObject({ ok: true, approved: true, scope: 'once' });
+    expect(sanitized.choice).toBeUndefined();
+  });
+
   it('cancels before start, during navigation or during authorization without reporting success', async () => {
     const adapter = makeAdapter();
     const aborted = new AbortController();

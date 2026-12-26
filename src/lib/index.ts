@@ -1331,6 +1331,7 @@ export type {
 export { ICE_CAPABILITY_NAMES } from './ice/names';
 export {
   DOC_CLASS_GUIDE,
+  DOCUMENT_OUTPUT_FORMATS,
   KNOWLEDGE_PRINCIPLES,
   KNOWLEDGE_PRINCIPLES_COMPACT,
   MATH_DOCUMENT_PRINCIPLES,
@@ -1338,11 +1339,13 @@ export {
   chooseDocumentFormat,
   documentSkillFullPrompt,
   documentSkillPromptSummary,
+  explicitDocumentFormats,
   getDocumentSkill,
   listDocumentSkills,
-  matchDocumentSkill
+  matchDocumentSkill,
+  recommendDocumentFormat
 } from './ice/document-skills';
-export type { DocumentSkill, DocumentSkillId, DocumentFormat } from './ice/document-skills';
+export type { DocumentSkill, DocumentSkillId, DocumentFormat, DocumentOutputFormat, DocumentFormatRecommendation } from './ice/document-skills';
 export { DOC_CLASS_NAMES, sanitizeDocClasses } from './html-reader';
 export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler, getIceUiHandler } from './ice/context';
 export { IceRuntime } from './ice/runtime';

@@ -88,4 +88,50 @@ describe('Ice document skills', () => {
     expect(missing).toMatchObject({ ok: false, code: 'not_found' });
     expect(ui).not.toHaveBeenCalled();
   });
+
+  it('detects explicit output formats and ignores old-file or negated mentions', () => {
+    expect(lib.explicitDocumentFormats('生成一份 HTML 讲义')).toEqual(['html']);
+    expect(lib.explicitDocumentFormats('用 Markdown 写一份可以继续编辑的讲义')).toEqual(['markdown']);
+    expect(lib.explicitDocumentFormats('导出成 PDF')).toEqual(['pdf']);
+    expect(lib.explicitDocumentFormats('生成 HTML 和 PDF 两个版本')).toEqual(['html', 'pdf']);
+    expect(lib.explicitDocumentFormats('帮我生成一份复习总结.md')).toEqual(['markdown']);
+    expect(lib.explicitDocumentFormats('重新生成讲义，工作区有旧 PDF 就删掉')).toEqual([]);
+    expect(lib.explicitDocumentFormats('清理旧版 PDF 后生成讲义')).toEqual([]);
+    expect(lib.explicitDocumentFormats('不要 PDF，用 Markdown 写讲义')).toEqual(['markdown']);
+    expect(lib.explicitDocumentFormats('帮我生成一份完整讲义')).toEqual([]);
+  });
+
+  it('recommends the best output format from request cues with a reason', () => {
+    const handout = lib.getDocumentSkill('handout')!;
+    expect(lib.recommendDocumentFormat('帮我生成一份完整讲义', handout).format).toBe('html');
+    const html = lib.recommendDocumentFormat('生成一份包含公式和图示、排版精美的讲义', handout);
+    expect(html.format).toBe('html');
+    expect(html.reason).toContain('HTML');
+    const md = lib.recommendDocumentFormat('整理一份方便我继续修改的课堂笔记', handout);
+    expect(md.format).toBe('markdown');
+    expect(md.reason).toContain('Markdown');
+    expect(md.scores.markdown).toBeGreaterThan(md.scores.html);
+    const pdf = lib.recommendDocumentFormat('帮我生成一份要打印出来交给老师的复习提纲', handout);
+    expect(pdf.format).toBe('pdf');
+    expect(pdf.reason).toContain('PDF');
+    expect(pdf.scores.pdf).toBeGreaterThan(pdf.scores.html);
+    expect(lib.recommendDocumentFormat('把这份总结发给同学看', handout).format).toBe('pdf');
+  });
+
+  it('states a single confirmed format in the prompt summary and supports PDF and multi-format delivery rules', () => {
+    const handout = lib.getDocumentSkill('handout')!;
+    const html = lib.documentSkillPromptSummary(handout, 'html');
+    expect(html).toContain('输出格式：受控 HTML（.html）');
+    expect(html).toContain('只交付');
+    expect(html).not.toContain('files.export_pdf');
+    const pdf = lib.documentSkillPromptSummary(handout, 'pdf');
+    expect(pdf).toContain('输出格式：PDF（.pdf）');
+    expect(pdf).toContain('files.export_pdf');
+    expect(pdf).toContain('不要另外写');
+    expect(pdf).not.toContain('受控 HTML');
+    const both = lib.documentSkillPromptSummary(handout, ['html', 'pdf']);
+    expect(both).toContain('受控 HTML（.html） + PDF（.pdf）');
+    expect(both).toContain('lo-doc');
+    expect(both).toContain('files.export_pdf');
+  });
 });

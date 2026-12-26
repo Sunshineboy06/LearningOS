@@ -127,4 +127,50 @@ describe('IceAuthorizationCard', () => {
     expect(command?.textContent).toContain('npm install');
     expect(command?.classList.contains('is-mono')).toBe(true);
   });
+
+  it('asks for a document format with a highlighted recommendation and returns the chosen format', () => {
+    const decisions: IceAuthorizationDecision[] = [];
+    const request: IceAuthorizationRequest = {
+      capability: 'document.format',
+      title: '选择生成格式',
+      stepLabel: '选择生成格式',
+      params: {
+        kind: 'document-format',
+        skill: '讲义 / 学习资料',
+        recommended: 'pdf',
+        reason: '你提到需要打印，PDF 版式固定，适合提交或打印。'
+      }
+    };
+    const card = mountCard(request, (decision) => decisions.push(decision));
+
+    expect(card.querySelector('#ice-auth-title')?.textContent).toContain('选择生成格式');
+    expect(card.textContent).toContain('讲义 / 学习资料');
+    expect(card.textContent).toContain('你提到需要打印');
+    expect(card.textContent).not.toContain('document.format');
+    const options = Array.from(card.querySelectorAll<HTMLButtonElement>('[data-format-choice]'));
+    expect(options.map((item) => item.dataset.formatChoice)).toEqual(['html', 'markdown', 'pdf']);
+    const recommended = card.querySelector<HTMLButtonElement>('[data-format-choice="pdf"]')!;
+    expect(recommended.dataset.recommended).toBe('true');
+    expect(recommended.textContent).toContain('推荐');
+    expect(card.querySelector('[data-format-choice="html"]')?.textContent).not.toContain('推荐');
+
+    card.querySelector<HTMLButtonElement>('[data-format-choice="markdown"]')!.click();
+    expect(decisions).toEqual([{ approved: true, scope: 'once', choice: 'markdown' }]);
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    const second = mountCard(request, (decision) => decisions.push(decision));
+    second.querySelector<HTMLButtonElement>('[data-format-choice="pdf"]')!.click();
+    expect(decisions.at(-1)).toEqual({ approved: true, scope: 'once', choice: 'pdf' });
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    const third = mountCard(request, (decision) => decisions.push(decision));
+    button(third, '取消').click();
+    expect(decisions.at(-1)).toEqual({ approved: false, message: '已拒绝' });
+  });
 });

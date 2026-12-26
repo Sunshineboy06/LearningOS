@@ -441,9 +441,13 @@
         settled = true;
         cleanup();
         const approved = decision.approved === true;
+        const choice =
+          approved && typeof decision.choice === 'string' && /^[a-z][a-z0-9_-]{0,23}$/.test(decision.choice)
+            ? decision.choice
+            : undefined;
         resolve(
           approved
-            ? { ok: true, approved: true, scope: decision.scope }
+            ? { ok: true, approved: true, scope: decision.scope, ...(choice ? { choice } : {}) }
             : { ok: false, approved: false, message: decision.message ?? '已拒绝' }
         );
       }
@@ -849,7 +853,11 @@
 
   function validDecision(decision: IceDeskApprovalDecision): boolean {
     if (!decision || typeof decision !== 'object') return false;
-    if (decision.approved === true) return decision.scope === 'once' || decision.scope === 'session';
+    if (decision.approved === true) {
+      if (decision.scope !== 'once' && decision.scope !== 'session') return false;
+      if (decision.choice === undefined) return true;
+      return typeof decision.choice === 'string' && /^[a-z][a-z0-9_-]{0,23}$/.test(decision.choice);
+    }
     if (decision.approved === false) {
       return (
         decision.message === undefined ||

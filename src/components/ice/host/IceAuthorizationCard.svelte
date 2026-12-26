@@ -363,7 +363,51 @@
     };
   }
 
+  type FormatOptionId = 'html' | 'markdown' | 'pdf';
+
+  interface FormatOption {
+    id: FormatOptionId;
+    title: string;
+    ext: string;
+    description: string;
+  }
+
+  interface FormatChoiceView {
+    skill: string;
+    recommended: FormatOptionId;
+    reason: string;
+  }
+
+  const FORMAT_OPTIONS: readonly FormatOption[] = [
+    { id: 'html', title: 'HTML 文档', ext: '.html', description: '应用内直接预览，公式、图示与分节排版最清晰' },
+    { id: 'markdown', title: 'Markdown', ext: '.md', description: '纯文本，方便继续编辑、整理或同步到笔记软件' },
+    { id: 'pdf', title: 'PDF 文档', ext: '.pdf', description: '直接打印、提交或分享，版式固定' }
+  ];
+  const FORMAT_OPTION_IDS = new Set<string>(FORMAT_OPTIONS.map((option) => option.id));
+
+  function buildFormatChoice(request: IceAuthorizationRequest): FormatChoiceView | null {
+    if (request.capability !== 'document.format') return null;
+    const params = request.params ?? {};
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const recommended = text(params.recommended);
+    return {
+      skill: text(params.skill) || '学习文档',
+      recommended: FORMAT_OPTION_IDS.has(recommended) ? recommended as FormatOptionId : 'html',
+      reason: text(params.reason) || '根据你的请求，这个格式最适合当前文档。'
+    };
+  }
+
+  function formatLabel(id: FormatOptionId): string {
+    const option = FORMAT_OPTIONS.find((item) => item.id === id);
+    return option ? `${option.title}（${option.ext}）` : id;
+  }
+
   let view = $derived(buildAuthView(request, capabilityLabel));
+  let formatView = $derived(buildFormatChoice(request));
+
+  function chooseFormat(id: FormatOptionId) {
+    decide({ approved: true, scope: 'once', choice: id });
+  }
 
   onMount(() => {
     if (embedded) return;
@@ -421,7 +465,8 @@
   {/if}
   <div
     class="ice-auth-card"
-    class:is-danger={view.tone === 'danger'}
+    class:is-danger={!formatView && view.tone === 'danger'}
+    class:is-format={Boolean(formatView)}
     role="alertdialog"
     aria-modal={embedded ? undefined : 'true'}
     aria-labelledby="ice-auth-title"
@@ -431,117 +476,161 @@
     onkeydown={onKeydown}
   >
     <header class="auth-head">
-      <span class="auth-mark" class:is-danger={view.tone === 'danger'} aria-hidden="true">
-        <Icon name={view.icon} size={16} />
+      <span class="auth-mark" class:is-danger={!formatView && view.tone === 'danger'} aria-hidden="true">
+        <Icon name={formatView ? 'note' : view.icon} size={16} />
       </span>
       <div class="auth-head-text">
-        <strong id="ice-auth-title">{view.headline}</strong>
-        {#if view.subline}<span class="auth-sub">{view.subline}</span>{/if}
+        <strong id="ice-auth-title">{formatView ? '选择生成格式' : view.headline}</strong>
+        {#if formatView}
+          <span class="auth-sub">《{formatView.skill}》只生成你选择的这一种格式</span>
+        {:else if view.subline}
+          <span class="auth-sub">{view.subline}</span>
+        {/if}
       </div>
-      {#if view.badge}
+      {#if formatView}
+        <span class="auth-badge">生成前确认</span>
+      {:else if view.badge}
         <span class="auth-badge" class:is-danger={view.tone === 'danger'}>{view.badge}</span>
       {/if}
     </header>
 
-    {#if view.cells.length > 0}
-      <div class="auth-summary" data-auth-summary>
-        {#each view.cells as cell (cell.key)}
-          <div class="auth-cell" data-auth-key={cell.key}>
-            <span>{cell.label}</span>
-            <strong title={cell.value}>{cell.value}</strong>
-          </div>
-        {/each}
+    {#if formatView}
+      <div class="auth-format-reco" role="note">
+        <span class="auth-format-reco-label">推荐理由</span>
+        <p><strong>推荐 {formatLabel(formatView.recommended)}</strong>：{formatView.reason}</p>
       </div>
-    {/if}
-
-    {#if view.diff}
-      <div class="auth-diff" data-auth-key="diff">
-        <span class="auth-diff-label">改动摘要</span>
-        <p>{view.diff}</p>
-      </div>
-    {/if}
-
-    {#each view.previewBlocks as block (block.key)}
-      {@const info = previewInfo(block.text)}
-      {@const isOpen = Boolean(expanded[block.key])}
-      <section class="auth-preview" data-auth-key={block.key} aria-label={block.label}>
-        <header class="auth-preview-head">
-          <span>{block.label}</span>
-          {#if info.clipped}
-            <button
-              type="button"
-              class="auth-preview-toggle"
-              aria-expanded={isOpen}
-              onclick={() => toggleExpanded(block.key)}
-            >
-              {isOpen ? '收起' : '展开全部'}
-              <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={12} />
-            </button>
-          {:else}
-            <small>{info.totalLines} 行 · {info.totalChars.toLocaleString('zh-CN')} 字</small>
-          {/if}
-        </header>
-        <pre class="auth-preview-body">{isOpen ? info.normalized : info.clippedText}</pre>
-        {#if info.clipped && !isOpen}
-          <p class="auth-preview-foot">仅显示开头部分，共 {info.totalLines} 行 · {info.totalChars.toLocaleString('zh-CN')} 字</p>
-        {/if}
-      </section>
-    {/each}
-
-    {#if view.impact}
-      <div class="auth-impact" role="note">
-        <Icon name="alert" size={15} />
-        <span>{view.impact}</span>
-      </div>
-    {/if}
-
-    {#if view.rows.length > 0}
-      <div class="auth-extra" aria-label="更多操作详情">
-        {#each view.rows as row (row.key)}
-          <div class="auth-row" data-auth-key={row.key}>
-            <span class="auth-key">{row.label}</span>
-            {#if row.mono}
-              <pre class="auth-val is-mono">{row.value}</pre>
-            {:else}
-              <pre class="auth-val">{row.value}</pre>
+      <div class="auth-format-list" role="group" aria-label="选择生成格式">
+        {#each FORMAT_OPTIONS as option (option.id)}
+          {@const isRecommended = option.id === formatView.recommended}
+          <button
+            type="button"
+            class="auth-format-option"
+            class:is-recommended={isRecommended}
+            data-format-choice={option.id}
+            data-recommended={isRecommended ? 'true' : undefined}
+            disabled={busy}
+            onclick={() => chooseFormat(option.id)}
+          >
+            <span class="auth-format-main">
+              <span class="auth-format-title">{option.title}<small>（{option.ext}）</small></span>
+              <span class="auth-format-desc">{option.description}</span>
+            </span>
+            {#if isRecommended}
+              <span class="auth-format-badge">推荐</span>
             {/if}
-          </div>
+          </button>
         {/each}
       </div>
+      <p id="ice-auth-desc" class="auth-hint">点选一个格式后立即开始生成，只写入这一种格式；Esc 或取消不会生成任何文件。</p>
+      <footer class="auth-actions">
+        <div class="auth-reject">
+          <button type="button" class="auth-btn is-ghost" disabled={busy} onclick={deny}>
+            <Icon name="close" size={14} />取消
+          </button>
+          <kbd class="auth-kbd" aria-hidden="true">Esc</kbd>
+        </div>
+      </footer>
+    {:else}
+      {#if view.cells.length > 0}
+        <div class="auth-summary" data-auth-summary>
+          {#each view.cells as cell (cell.key)}
+            <div class="auth-cell" data-auth-key={cell.key}>
+              <span>{cell.label}</span>
+              <strong title={cell.value}>{cell.value}</strong>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if view.diff}
+        <div class="auth-diff" data-auth-key="diff">
+          <span class="auth-diff-label">改动摘要</span>
+          <p>{view.diff}</p>
+        </div>
+      {/if}
+
+      {#each view.previewBlocks as block (block.key)}
+        {@const info = previewInfo(block.text)}
+        {@const isOpen = Boolean(expanded[block.key])}
+        <section class="auth-preview" data-auth-key={block.key} aria-label={block.label}>
+          <header class="auth-preview-head">
+            <span>{block.label}</span>
+            {#if info.clipped}
+              <button
+                type="button"
+                class="auth-preview-toggle"
+                aria-expanded={isOpen}
+                onclick={() => toggleExpanded(block.key)}
+              >
+                {isOpen ? '收起' : '展开全部'}
+                <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={12} />
+              </button>
+            {:else}
+              <small>{info.totalLines} 行 · {info.totalChars.toLocaleString('zh-CN')} 字</small>
+            {/if}
+          </header>
+          <pre class="auth-preview-body">{isOpen ? info.normalized : info.clippedText}</pre>
+          {#if info.clipped && !isOpen}
+            <p class="auth-preview-foot">仅显示开头部分，共 {info.totalLines} 行 · {info.totalChars.toLocaleString('zh-CN')} 字</p>
+          {/if}
+        </section>
+      {/each}
+
+      {#if view.impact}
+        <div class="auth-impact" role="note">
+          <Icon name="alert" size={15} />
+          <span>{view.impact}</span>
+        </div>
+      {/if}
+
+      {#if view.rows.length > 0}
+        <div class="auth-extra" aria-label="更多操作详情">
+          {#each view.rows as row (row.key)}
+            <div class="auth-row" data-auth-key={row.key}>
+              <span class="auth-key">{row.label}</span>
+              {#if row.mono}
+                <pre class="auth-val is-mono">{row.value}</pre>
+              {:else}
+                <pre class="auth-val">{row.value}</pre>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if view.note}<p class="auth-note">{view.note}</p>{/if}
+
+      <p id="ice-auth-desc" class="auth-hint">{view.scopeHint}</p>
+
+      <footer class="auth-actions">
+        <div class="auth-reject">
+          <button type="button" class="auth-btn is-ghost" disabled={busy} onclick={deny}>
+            <Icon name="close" size={14} />拒绝
+          </button>
+          <kbd class="auth-kbd" aria-hidden="true">Esc</kbd>
+        </div>
+        <div class="auth-allow">
+          <button
+            type="button"
+            class="auth-btn is-secondary"
+            disabled={busy}
+            title="只执行当前这一步"
+            onclick={() => decide({ approved: true, scope: 'once' })}
+          >
+            <Icon name="check" size={14} />允许本次
+          </button>
+          <button
+            type="button"
+            class="auth-btn is-primary"
+            disabled={busy}
+            title="本次对话中，同类操作不再逐次询问"
+            onclick={() => decide({ approved: true, scope: 'session' })}
+          >
+            <Icon name="clock" size={14} />允许本次会话
+          </button>
+        </div>
+      </footer>
     {/if}
-
-    {#if view.note}<p class="auth-note">{view.note}</p>{/if}
-
-    <p id="ice-auth-desc" class="auth-hint">{view.scopeHint}</p>
-
-    <footer class="auth-actions">
-      <div class="auth-reject">
-        <button type="button" class="auth-btn is-ghost" disabled={busy} onclick={deny}>
-          <Icon name="close" size={14} />拒绝
-        </button>
-        <kbd class="auth-kbd" aria-hidden="true">Esc</kbd>
-      </div>
-      <div class="auth-allow">
-        <button
-          type="button"
-          class="auth-btn is-secondary"
-          disabled={busy}
-          title="只执行当前这一步"
-          onclick={() => decide({ approved: true, scope: 'once' })}
-        >
-          <Icon name="check" size={14} />允许本次
-        </button>
-        <button
-          type="button"
-          class="auth-btn is-primary"
-          disabled={busy}
-          title="本次对话中，同类操作不再逐次询问"
-          onclick={() => decide({ approved: true, scope: 'session' })}
-        >
-          <Icon name="clock" size={14} />允许本次会话
-        </button>
-      </div>
-    </footer>
   </div>
 </div>
 
@@ -603,6 +692,103 @@
     display: flex;
     align-items: flex-start;
     gap: 11px;
+  }
+  .auth-format-reco {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--primary-wash, #e6f0fe);
+  }
+  .auth-format-reco-label {
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.4;
+    color: var(--green-700, #1e57a8);
+  }
+  .auth-format-reco p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2, #46556b);
+  }
+  .auth-format-reco strong {
+    color: var(--ink, #1b2230);
+    font-weight: 650;
+  }
+  .auth-format-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .auth-format-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--rule, rgba(19, 57, 106, 0.14));
+    background: var(--surface-subtle, #ffffff);
+    color: var(--ink, #1b2230);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color var(--duration-fast, 180ms) ease,
+      background-color var(--duration-fast, 180ms) ease;
+  }
+  .auth-format-option:hover:not(:disabled) {
+    border-color: var(--green-700, #1e57a8);
+  }
+  .auth-format-option.is-recommended {
+    border-color: var(--green-700, #1e57a8);
+    background: color-mix(in srgb, var(--primary-wash, #e6f0fe) 55%, var(--surface-subtle, #ffffff));
+  }
+  .auth-format-option:focus-visible {
+    outline: 2px solid var(--green-700, #1e57a8);
+    outline-offset: 1px;
+  }
+  .auth-format-option:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .auth-format-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .auth-format-title {
+    font-size: 13.5px;
+    font-weight: 650;
+    line-height: 1.45;
+  }
+  .auth-format-title small {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3, #6a7a90);
+  }
+  .auth-format-desc {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-2, #46556b);
+  }
+  .auth-format-badge {
+    flex: none;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--btn-bg, #13396a);
+    color: var(--btn-fg, #ffffff);
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.65;
+    white-space: nowrap;
+  }
+  .is-embedded .auth-format-option {
+    padding: 9px 10px;
   }
   .auth-mark {
     flex: none;
@@ -923,7 +1109,8 @@
     padding: 0 9px;
   }
   @media (prefers-reduced-motion: reduce) {
-    .auth-btn {
+    .auth-btn,
+    .auth-format-option {
       transition: none;
     }
   }

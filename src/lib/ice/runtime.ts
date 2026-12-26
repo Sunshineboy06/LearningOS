@@ -113,16 +113,16 @@ export class IceRuntime {
   private pending: Native[] = [];
   private lastText = '';
   private enabled: Set<string>;
-  private blocked = new Set<string>();
+  private blocked = new Map<string, string>();
   constructor(private options: IceExecutionOptions = {}) {
     this.mode = options.mode ?? 'ice';
     this.enabled = new Set(defaultIceCapabilityNames(this.mode));
   }
 
-  /** Temporarily hides retrieval/read tools for turns whose evidence is already in context. */
-  blockCapabilities(names: Iterable<string>) {
+  /** Temporarily blocks tools for this turn; the optional reason is returned when the model still calls them. */
+  blockCapabilities(names: Iterable<string>, reason?: string) {
     for (const name of names) {
-      this.blocked.add(name);
+      this.blocked.set(name, reason ?? '');
       this.enabled.delete(name);
     }
   }
@@ -179,7 +179,7 @@ export class IceRuntime {
     try {
       this.options.signal?.throwIfAborted();
       result = this.blocked.has(call.name)
-        ? fail('denied', '本轮选区原文已提供，无需重复检索资料，请直接基于选中原文回答。')
+        ? fail('denied', this.blocked.get(call.name) || '本轮选区原文已提供，无需重复检索资料，请直接基于选中原文回答。')
         : validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute, onProgress);
     } catch {
       result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');

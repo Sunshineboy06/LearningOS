@@ -54,7 +54,9 @@ it('emits a preparing step when a tool name appears and throttles argument progr
   const events: lib.IceStreamEvent[] = [];
   const out = await lib.runIceTurn({
     content: '写讲义', context, sessionId: 'prep-progress', onEvent: e => events.push(e),
-    ui: async () => ({ ok: true, approved: false })
+    ui: async (effect) => effect.target === 'document.format'
+      ? { ok: true, approved: true, scope: 'once', choice: 'html' }
+      : { ok: true, approved: false }
   });
   expect(out.steps).toHaveLength(1);
   const prepIndex = events.findIndex(e => e.type === 'step' && e.step.status === 'running' && e.step.name === 'files.write' && Boolean(e.step.progress?.label));

@@ -2974,7 +2974,7 @@ export interface IceUiEffect {
   target?: string; params?: Record<string, unknown>; stepLabel?: string; waitFor?: 'route_ready' | 'target_visible' | 'none';
 }
 export interface IceUiReceipt {
-  ok: boolean; message?: string; context?: IcePageContext; visible?: boolean; approved?: boolean; scope?: 'once' | 'session';
+  ok: boolean; message?: string; context?: IcePageContext; visible?: boolean; approved?: boolean; scope?: 'once' | 'session'; choice?: string;
 }
 export type IceUiHandler = (effect: IceUiEffect, signal?: AbortSignal) => Promise<IceUiReceipt>;
 export interface IceToolError { ok: false; code: string; message: string; recoverable: boolean; suggestions: string[]; }
@@ -3076,7 +3076,7 @@ export type IceDeskSurface = 'page' | 'float';
 export type IceDeskTurnPhase = 'idle' | 'waiting' | 'streaming' | 'stopped' | 'done' | 'error';
 export type IceDeskMotion = 'idle' | 'listen' | 'think' | 'tool' | 'navigate' | 'talk' | 'done' | 'question' | 'celebrate';
 export type IceDeskApprovalDecision =
-  | { approved: true; scope: 'once' | 'session' }
+  | { approved: true; scope: 'once' | 'session'; choice?: string }
   | { approved: false; message?: string };
 export interface IceDeskApproval {
   /** Main-window-issued, single-use id for this card instance. */

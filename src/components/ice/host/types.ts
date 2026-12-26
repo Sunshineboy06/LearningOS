@@ -57,7 +57,7 @@ export interface IceOrbVisualProps {
 }
 
 export type IceAuthorizationDecision =
-  | { approved: true; scope: 'once' | 'session' }
+  | { approved: true; scope: 'once' | 'session'; choice?: string }
   | { approved: false; message?: string };
 
 /** Observable host step state (for tests / optional consumers). */

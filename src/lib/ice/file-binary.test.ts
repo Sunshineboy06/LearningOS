@@ -131,7 +131,7 @@ it('rejects a write that mixes the placeholder with new text so placeholder neve
     message('无法写入。')
   ];
   vi.stubGlobal('fetch', vi.fn(async () => replies.shift() ?? message('结束')));
-  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, approved: true, scope: 'session' as const }));
   const out = await lib.runIceTurn({
     content: '继续写讲义',
     context,
@@ -143,7 +143,7 @@ it('rejects a write that mixes the placeholder with new text so placeholder neve
   expect(failed && !failed.ok ? failed.code : '').toBe('invalid_input');
   expect(out.content).toContain('不能用省略内容写入');
   expect(await lib.readIceWorkspaceFile('混合.html')).toBeNull();
-  expect(ui).not.toHaveBeenCalled();
+  expect(ui.mock.calls.every(([effect]) => effect.target === 'document.format')).toBe(true);
 });
 
 it('stops repeating an identical failing tool call and lets the turn finish', async () => {
@@ -183,7 +183,7 @@ it('stops a delete loop even when the model tries different missing paths', asyn
     message('已跳过旧文件清理，讲义完成。')
   ];
   vi.stubGlobal('fetch', vi.fn(async () => replies.shift() ?? message('结束')));
-  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, approved: true, scope: 'session' as const }));
   const out = await lib.runIceTurn({
     content: '清理旧版 PDF 后生成讲义',
     context,
@@ -194,7 +194,7 @@ it('stops a delete loop even when the model tries different missing paths', asyn
   expect(out.content).toContain('讲义完成');
   expect(out.steps.map((step) => step.result && !step.result.ok ? step.result.code : 'ok'))
     .toEqual(['not_found', 'not_found', 'denied']);
-  expect(ui).not.toHaveBeenCalled();
+  expect(ui.mock.calls.every(([effect]) => effect.target === 'document.format')).toBe(true);
 });
 
 it('rejects a no-op patch without touching the file or asking for approval', async () => {

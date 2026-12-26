@@ -13,6 +13,13 @@ export type DocumentSkillId =
   | 'pack'
   | 'general';
 export type DocumentFormat = 'html' | 'markdown';
+export type DocumentOutputFormat = DocumentFormat | 'pdf';
+export const DOCUMENT_OUTPUT_FORMATS: readonly DocumentOutputFormat[] = ['html', 'markdown', 'pdf'];
+export interface DocumentFormatRecommendation {
+  format: DocumentOutputFormat;
+  reason: string;
+  scores: Record<DocumentOutputFormat, number>;
+}
 
 export interface DocumentSkill {
   id: DocumentSkillId;
@@ -61,7 +68,7 @@ export const MATH_DOCUMENT_PRINCIPLES =
   '【数学类文档额外原则】定义写清对象、范围与记号；定理写全条件与结论，证明前说明思路与关键依据；方法选择写明为什么用此方法、适用条件与限制；推导不跳步，必要时补充中间变形；几何/函数题用受控图示（lo-diagram / lo-scene3d）或文字、表格说明图形与关键量（不引用外部图片）；符号与上下标统一；区分充分/必要条件，检查边界与退化情形；完成后用特例、边界、量纲、数值代入或逆运算独立检验，并在解析中体现检验步骤；行内公式用 $...$，独立公式用 $$...$$。';
 
 export const DOCUMENT_WORKFLOW_GUIDE =
-  '【写作与交付流程】① 明确目的、读者、场景、范围与来源；② 列覆盖清单；③ 选文档类型 skill 与骨架；④ 分章写全正文（长文档分章节写入/追加，写完后可局部修补，不重写丢失已有内容）；⑤ 用 checklist 逐项自检：覆盖清单、来源标注、公式与答案可核对、无省略、无对话残留；⑥ 交付：默认受控 HTML（可导出 PDF），用户明确要 Markdown/可编辑时写完整 .md；⑦ 结尾报告字数、章节数、题数、是否含答案、来源标注情况与文件/PDF 入口。质量优先于速度，但不得用套话填充字数。';
+  '【写作与交付流程】① 明确目的、读者、场景、范围与来源；② 列覆盖清单；③ 选文档类型 skill 与骨架；④ 分章写全正文（长文档分章节写入/追加，写完后可局部修补，不重写丢失已有内容）；⑤ 用 checklist 逐项自检：覆盖清单、来源标注、公式与答案可核对、无省略、无对话残留；⑥ 交付：只生成用户明确要求或本轮确认的那一种格式（HTML 写 .html，Markdown 写 .md，PDF 用 files.export_pdf 直接生成 .pdf），不要额外另存其他格式；⑦ 结尾报告字数、章节数、题数、是否含答案、来源标注情况与生成的文件入口。质量优先于速度，但不得用套话填充字数。';
 
 function htmlDocTemplate(outline: string[], body: string, coverMeta = '课程 / 日期 / 适用对象'): string {
   const sections = outline
@@ -673,11 +680,145 @@ export function chooseDocumentFormat(request: string, skill: DocumentSkill): Doc
   return skill.defaultFormat;
 }
 
-export function documentSkillPromptSummary(skill: DocumentSkill, format: DocumentFormat = skill.defaultFormat): string {
+const FORMAT_LABELS: Record<DocumentOutputFormat, string> = {
+  html: '受控 HTML（.html）',
+  markdown: 'Markdown（.md）',
+  pdf: 'PDF（.pdf）'
+};
+
+const PDF_RULES = `${MD_RULES} PDF 交付方式：用 files.export_pdf 直接生成最终 .pdf（把同一份完整 Markdown 正文放在 markdown 参数，传 title 与 .pdf 的 outputPath），不要另外写 .md 或 .html 源稿。`;
+
+const HTML_FORMAT_TOKEN = /\bhtml\b|\.html?\b|网页版|网页格式|网页文件|网页形式|网页讲义|网页报告|网页文档|(?:做成|生成|导出|输出|写成|转成|转为|保存为?|要)\s*网页|受控\s*html/i;
+const MARKDOWN_FORMAT_TOKEN = /\bmarkdown\b|\bmd\b|\.md\b/i;
+const PDF_FORMAT_TOKEN = /\bpdf\b|\.pdf\b/i;
+const EDITABLE_MARKDOWN_HINT = /纯文本|源码|可编辑|方便(?:我|继续)?(?:改|编辑|修改)/i;
+const NEGATION_PREFIX = /(?:不要|不用|不需要|无需|别|删掉|删除|清理|清空|移除|去掉|弃用)/g;
+const OLD_FILE_PREFIX = /(?:旧版?|旧的?|原来?|之前|已有|历史)\s*$/;
+const POSITIVE_AFTER_NEGATION = /[要用写做转改]/;
+
+const EDIT_INTENT = /(?:可编辑|编辑|修改|继续改|改一改|二次整理|源码|纯文本|markdown|\bmd\b|笔记软件|typora|obsidian|notion|版本管理)/i;
+const PRINT_INTENT = /(?:打印|纸质|交作业|交给|上交|提交|发给|分享|传阅|装订|A4)/i;
+const HTML_INTENT = /(?:网页|预览|排版|精美|好看|美观|配色|交互|目录|分节|提示框|卡片)/;
+const CONTENT_RICH_INTENT = /(?:公式|数学|推导|证明|定理|定义|例题|习题|模拟|图示|图形|图表|流程图|示意图|几何|表格|对比|速查)/;
+
+function formatMentionActive(text: string, index: number, length: number): boolean {
+  const clauseBefore = text.slice(0, index).split(/[，。；！？,;!?\n]/).pop() ?? '';
+  const after = text.slice(index + length, index + length + 8);
+  if (/^\s*(?:删掉|删除|清理|移除|去掉|不要|不用|别)/.test(after)) return false;
+  if (OLD_FILE_PREFIX.test(clauseBefore)) return false;
+  let lastNegationEnd = -1;
+  for (const found of clauseBefore.matchAll(NEGATION_PREFIX)) {
+    lastNegationEnd = (found.index ?? 0) + found[0].length;
+  }
+  if (lastNegationEnd >= 0) {
+    const between = clauseBefore.slice(lastNegationEnd);
+    if (between.length <= 12 && !POSITIVE_AFTER_NEGATION.test(between)) return false;
+  }
+  return true;
+}
+
+function hasActiveFormatToken(text: string, pattern: RegExp): boolean {
+  const global = new RegExp(pattern.source, pattern.flags.replace('g', '') + 'g');
+  let match: RegExpExecArray | null;
+  while ((match = global.exec(text))) {
+    if (formatMentionActive(text, match.index, match[0].length)) return true;
+    if (!match[0].length) global.lastIndex++;
+  }
+  return false;
+}
+
+/** Formats the user explicitly asked to generate; old-file/delete/negative mentions are ignored. */
+export function explicitDocumentFormats(request: string): DocumentOutputFormat[] {
+  const text = request.trim();
+  if (!text) return [];
+  const strong: DocumentOutputFormat[] = [];
+  if (hasActiveFormatToken(text, HTML_FORMAT_TOKEN)) strong.push('html');
+  if (hasActiveFormatToken(text, MARKDOWN_FORMAT_TOKEN)) strong.push('markdown');
+  if (hasActiveFormatToken(text, PDF_FORMAT_TOKEN)) strong.push('pdf');
+  if (strong.length) return strong;
+  return hasActiveFormatToken(text, EDITABLE_MARKDOWN_HINT) ? ['markdown'] : [];
+}
+
+function recommendReason(format: DocumentOutputFormat, skill: DocumentSkill, text: string): string {
+  if (format === 'markdown') {
+    const detail = /源码|纯文本/.test(text) ? '需要用纯文本源码方式处理' : '需要继续编辑或整理';
+    return `你提到${detail}，Markdown 是纯文本，方便修改、同步到笔记软件或继续补充。`;
+  }
+  if (format === 'pdf') {
+    const detail = /打印|纸质|A4|装订/.test(text) ? '需要打印' : /交作业|交给|上交|提交/.test(text) ? '需要提交' : '需要分享或传阅';
+    return `你提到${detail}，《${skill.title}》用 PDF 版式固定，打开即可打印、提交或分享。`;
+  }
+  if (CONTENT_RICH_INTENT.test(text)) {
+    return '你的请求包含公式、图示或表格，HTML 在应用内可直接预览，公式、图示与分节排版最清晰。';
+  }
+  return `《${skill.title}》适合分节、提示框和清晰排版，HTML 在应用内可直接预览，阅读最方便，需要时还能再导出 PDF。`;
+}
+
+/** Suggests the best output format from the request cues (used by the confirmation dialog). */
+export function recommendDocumentFormat(request: string, skill?: DocumentSkill): DocumentFormatRecommendation {
+  const text = request.trim();
+  const fallbackSkill = skill ?? getDocumentSkill('general') ?? SKILLS[SKILLS.length - 1];
+  const scores: Record<DocumentOutputFormat, number> = { html: 1.2, markdown: 0.4, pdf: 0.3 };
+  if (EDIT_INTENT.test(text)) scores.markdown += 4;
+  if (PRINT_INTENT.test(text)) scores.pdf += 3.4;
+  if (HTML_INTENT.test(text)) scores.html += 1.5;
+  if (CONTENT_RICH_INTENT.test(text)) scores.html += 0.8;
+  let format: DocumentOutputFormat = 'html';
+  let best = scores.html;
+  for (const candidate of ['markdown', 'pdf'] as const) {
+    if (scores[candidate] > best) {
+      format = candidate;
+      best = scores[candidate];
+    }
+  }
+  return { format, reason: recommendReason(format, fallbackSkill, text), scores };
+}
+
+function normalizeOutputFormats(format: DocumentOutputFormat | readonly DocumentOutputFormat[]): DocumentOutputFormat[] {
+  const list = Array.isArray(format) ? format : [format as DocumentOutputFormat];
+  const picked = DOCUMENT_OUTPUT_FORMATS.filter((item) => list.includes(item));
+  return picked.length ? picked : ['html'];
+}
+
+function formatRules(format: DocumentOutputFormat): string {
+  if (format === 'html') return HTML_RULES;
+  if (format === 'markdown') return MD_RULES;
+  return PDF_RULES;
+}
+
+const sessionDocumentFormats = new Map<string, DocumentOutputFormat[]>();
+
+/** Remembers the confirmed format for the active turn so ice.read_skill serves matching templates. */
+export function setSessionDocumentFormats(sessionId: string | undefined, formats: readonly DocumentOutputFormat[] | undefined): void {
+  if (!sessionId) return;
+  if (!formats?.length) {
+    sessionDocumentFormats.delete(sessionId);
+    return;
+  }
+  if (sessionDocumentFormats.size >= 200 && !sessionDocumentFormats.has(sessionId)) {
+    const oldest = sessionDocumentFormats.keys().next().value;
+    if (oldest !== undefined) sessionDocumentFormats.delete(oldest);
+  }
+  sessionDocumentFormats.set(sessionId, normalizeOutputFormats(formats));
+}
+
+export function getSessionDocumentFormats(sessionId: string | undefined): DocumentOutputFormat[] | undefined {
+  if (!sessionId) return undefined;
+  const found = sessionDocumentFormats.get(sessionId);
+  return found ? [...found] : undefined;
+}
+
+export function documentSkillPromptSummary(skill: DocumentSkill, format: DocumentOutputFormat | readonly DocumentOutputFormat[] = skill.defaultFormat): string {
   const sections = skill.outline.map((item, i) => `${i + 1}. ${item}`).join('；');
+  const formats = normalizeOutputFormats(format);
+  const labels = formats.map((item) => FORMAT_LABELS[item]).join(' + ');
+  const delivery = formats.length === 1
+    ? `本轮只交付 ${labels} 这一种格式，不要另外写入或导出其他格式文件。`
+    : `本轮只交付 ${labels} 这几种格式，不要额外生成其他格式文件。`;
+  const rules = formats.map(formatRules).join(' ');
   return [
     `【文档技能】${skill.title}（id: ${skill.id}；完整规范与模板可用 ice.read_skill 查看）`,
-    `输出格式：${format === 'html' ? '受控 HTML（.html）' : 'Markdown（.md）'}。${format === 'html' ? HTML_RULES : MD_RULES}`,
+    `输出格式：${labels}。${delivery}${rules}`,
     `内容骨架：${sections}`,
     `各节要求：${skill.sectionGuide}`,
     KNOWLEDGE_PRINCIPLES_COMPACT,
@@ -686,13 +827,17 @@ export function documentSkillPromptSummary(skill: DocumentSkill, format: Documen
   ].join('\n');
 }
 
-export function documentSkillFullPrompt(skill: DocumentSkill, format: DocumentFormat = skill.defaultFormat): string {
+export function documentSkillFullPrompt(skill: DocumentSkill, format: DocumentOutputFormat | readonly DocumentOutputFormat[] = skill.defaultFormat): string {
+  const formats = normalizeOutputFormats(format);
+  const templates: string[] = [];
+  if (formats.includes('html')) templates.push(`【HTML 模板】\n${skill.htmlTemplate}`);
+  if (formats.some((item) => item !== 'html')) templates.push(`【Markdown 模板】\n${skill.markdownTemplate}`);
   return [
-    documentSkillPromptSummary(skill, format),
+    documentSkillPromptSummary(skill, formats),
     KNOWLEDGE_PRINCIPLES,
     MATH_DOCUMENT_PRINCIPLES,
     DOCUMENT_WORKFLOW_GUIDE,
     `【可用版式类】${DOC_CLASS_GUIDE}`,
-    format === 'html' ? `【HTML 模板】\n${skill.htmlTemplate}` : `【Markdown 模板】\n${skill.markdownTemplate}`
+    ...templates
   ].join('\n\n');
 }

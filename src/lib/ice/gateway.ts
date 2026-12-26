@@ -1,7 +1,7 @@
 import type { IceExecutionOptions, IceToolCall, IceToolResult, IceUiEffect, ExamPlan } from '../types';
 import { snapshot, getHandler, getIcePageContext, setIcePageContext } from './context';
 import { capability, fail, listIceCapabilities, navigation, searchIceCapabilities } from './manifest';
-import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, listDocumentSkills } from './document-skills';
+import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, getSessionDocumentFormats, listDocumentSkills } from './document-skills';
 import { IceRuntime, toolProgressFor } from './runtime';
 import { runBrowserCapability } from './browser';
 
@@ -56,9 +56,14 @@ export async function effectResult(effect: IceUiEffect, opts: IceExecutionOption
     setIcePageContext(receipt.context);
     opts.context = getIcePageContext();
   }
+  const choice =
+    auth && typeof receipt.choice === 'string' && /^[a-z][a-z0-9_-]{0,23}$/.test(receipt.choice)
+      ? receipt.choice
+      : undefined;
   return {
     ok: true, data: {
       ok: true, visible: receipt.visible, approved: receipt.approved, scope: receipt.scope,
+      ...(choice ? { choice } : {}),
       ...(receipt.context ? { context: snapshot(receipt.context) } : {})
     }, effects: [effect]
   };
@@ -119,7 +124,8 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
   if (name === 'ice.read_skill') {
     const skill = getDocumentSkill(typeof args.id === 'string' ? args.id : '');
     if (!skill) return fail('not_found', '没有这个文档技能，可调用的 id 见 ice.list_skills', ['id']);
-    return success({ ...skill, prompt: documentSkillFullPrompt(skill, chooseDocumentFormat('', skill)) });
+    const sessionFormats = getSessionDocumentFormats(opts.sessionId);
+    return success({ ...skill, prompt: documentSkillFullPrompt(skill, sessionFormats ?? chooseDocumentFormat('', skill)) });
   }
   if (name.startsWith('ui.')) {
     if (name === 'ui.toast') {
