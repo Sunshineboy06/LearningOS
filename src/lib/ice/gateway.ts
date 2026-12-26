@@ -164,7 +164,26 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
     return (await import('./files')).fileTool(name, args, progress ? { ...opts, onProgress: progress } : opts);
   }
   if (name === 'deps.install') return (await import('./deps')).dependencyTool(args, opts);
-  const sid = a.spaceId;
+  const resolveSpaceByName = async (rawName?: string): Promise<{ id: string; name: string } | undefined> => {
+    const clean = rawName?.trim();
+    if (!clean) return undefined;
+    const spaces = await lib.listSpaces();
+    return spaces.find((s) => s.name === clean)
+      ?? spaces.find((s) => s.name.includes(clean) || clean.includes(s.name));
+  };
+  let sid = a.spaceId;
+  if (target === 'space') {
+    const requestedId = typeof a.spaceId === 'string' ? a.spaceId.trim() : '';
+    const requestedName = typeof a.courseName === 'string' ? a.courseName.trim() : '';
+    if (!requestedId && !requestedName) return fail('invalid_input', '请指定课程（spaceId 或 courseName）', ['spaceId', 'courseName']);
+    let space: { id: string; name: string } | undefined = requestedId ? await lib.getSpace(requestedId) : undefined;
+    if (!space) space = await resolveSpaceByName(requestedName || requestedId);
+    if (!space && requestedId && requestedName) space = await resolveSpaceByName(requestedId);
+    if (!space) return missing();
+    a.spaceId = space.id;
+    delete a.courseName;
+    sid = a.spaceId;
+  }
   const restricted = opts.allowedSpaceIds !== undefined;
   const allowed = opts.allowedSpaceIds ?? [];
   if (restricted && !allowed.length && (name === 'exam.create_plan' || name === 'exam.update_plan' || name === 'courses.create')) return denied();
@@ -213,13 +232,6 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
   const note = a.noteId ? await lib.getNote(a.noteId) : undefined;
   if (a.noteId && !note) return missing();
   if (note && sid && note.spaceId !== sid) return denied();
-  const resolveSpaceByName = async (rawName?: string): Promise<{ id: string; name: string } | undefined> => {
-    const clean = rawName?.trim();
-    if (!clean) return undefined;
-    const spaces = await lib.listSpaces();
-    return spaces.find((s) => s.name === clean)
-      ?? spaces.find((s) => s.name.includes(clean) || clean.includes(s.name));
-  };
   const targetSpaceFor = async (): Promise<string | IceToolResult> => {
     let target = sid;
     if (!target && a.courseName?.trim()) {

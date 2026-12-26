@@ -7,7 +7,7 @@
   import IceUsageLine from '../chat/IceUsageLine.svelte';
   import IceSessionUsage from '../chat/IceSessionUsage.svelte';
   import IceStepTrail from '../chat/IceStepTrail.svelte';
-  import { formatUsageSeconds, summarizeIceConversation } from '../chat/iceUsage';
+  import { formatTokenCount, formatUsageSeconds, summarizeIceConversation } from '../chat/iceUsage';
   import ComposerTextarea from '../../chat/ComposerTextarea.svelte';
   import SafeMarkdown from '../../SafeMarkdown.svelte';
   import StreamingMarkdown from '../../chat/StreamingMarkdown.svelte';
@@ -142,6 +142,31 @@
       ? formatUsageSeconds(Math.max(0, usageNow - turn.startedAt))
       : ''
   );
+  let hasSessionUsage = $derived(
+    usageLive ||
+      Boolean(turn && turn.contextTokens !== undefined) ||
+      Boolean(
+        panelUsage &&
+          (panelUsage.totalTokens !== undefined ||
+            panelUsage.contextTokens !== undefined ||
+            panelUsage.outputTokensPerSec !== undefined)
+      )
+  );
+  let usageSummaryHint = $derived.by(() => {
+    if (usageLiveText) return '';
+    if (panelUsage?.totalTokens !== undefined) {
+      return `共 ${formatTokenCount(panelUsage.totalTokens)}`;
+    }
+    const ctxTokens = turn?.contextTokens ?? panelUsage?.contextTokens;
+    const ctxWindow = turn?.contextWindow ?? panelUsage?.contextWindow;
+    if (ctxTokens !== undefined && ctxWindow && ctxWindow > 0) {
+      return `上下文 ${Math.min(999, Math.round((ctxTokens / ctxWindow) * 100))}%`;
+    }
+    if (ctxTokens !== undefined) {
+      return `上下文 ${formatTokenCount(ctxTokens)}`;
+    }
+    return '';
+  });
 
   function replaceSnapshot(next: IceDeskSnapshot | null) {
     if (!next) return;
@@ -761,6 +786,7 @@
                     live={turnBusy && !turn?.turnMetrics}
                     startedAt={turn.startedAt}
                     timingOnly
+                    hideBreakdown={(turn.steps?.length ?? 0) > 0}
                   />
                 </div>
               {/if}
@@ -952,26 +978,31 @@
           </button>
         {/if}
       </div>
-      <div class="panel-session-usage" data-ice-session-usage-bar>
-        <details class="usage-fold" data-usage-fold>
-          <summary class="usage-fold-summary">
-            <span class="usage-fold-label">用量</span>
-            {#if usageLiveText}
-              <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
-            {/if}
-          </summary>
-          <div class="usage-fold-body">
-            <IceSessionUsage
-              usage={panelUsage}
-              liveContext={turn && turn.contextTokens !== undefined
-                ? { promptTokens: turn.contextTokens, contextWindow: turn.contextWindow }
-                : null}
-              live={turnBusy && !turn?.turnMetrics}
-              startedAt={turn?.startedAt}
-            />
-          </div>
-        </details>
-      </div>
+      {#if hasSessionUsage}
+        <div class="panel-session-usage" data-ice-session-usage-bar>
+          <details class="usage-fold" data-usage-fold>
+            <summary class="usage-fold-summary">
+              <span class="usage-fold-label">用量</span>
+              {#if usageLiveText}
+                <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
+              {:else if usageSummaryHint}
+                <span class="usage-fold-hint">{usageSummaryHint}</span>
+              {/if}
+              <span class="usage-fold-caret" aria-hidden="true"><Icon name="chevron-down" size={11} /></span>
+            </summary>
+            <div class="usage-fold-body">
+              <IceSessionUsage
+                usage={panelUsage}
+                liveContext={turn && turn.contextTokens !== undefined
+                  ? { promptTokens: turn.contextTokens, contextWindow: turn.contextWindow }
+                  : null}
+                live={turnBusy && !turn?.turnMetrics}
+                startedAt={turn?.startedAt}
+              />
+            </div>
+          </details>
+        </div>
+      {/if}
     </footer>
   </section>
   {#each RESIZE_HANDLES as handle (handle.direction)}
@@ -1801,6 +1832,9 @@
   .usage-fold-summary:focus-visible { outline: 2px solid var(--green-700, #1d6b4f); outline-offset: 1px; }
   .usage-fold[open] .usage-fold-summary { color: var(--ink-2, #475467); }
   .usage-fold-label { font-weight: 600; }
+  .usage-fold-hint { color: var(--ink-3, #667085); font-variant-numeric: tabular-nums; }
+  .usage-fold-caret { display: inline-flex; align-items: center; opacity: 0.65; transition: transform 140ms ease; }
+  .usage-fold[open] .usage-fold-caret { transform: rotate(180deg); }
   .usage-fold-live {
     display: inline-flex;
     align-items: center;

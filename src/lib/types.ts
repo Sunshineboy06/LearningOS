@@ -3154,3 +3154,165 @@ export type IceDeskIntent =
   | { type: 'stop'; sessionId: string; turnId: string }
   | { type: 'retry'; sessionId: string; turnId: string }
   | { type: 'resolve_approval'; approvalId: string; requestId: string; sessionId: string; turnId?: string; decision: IceDeskApprovalDecision };
+
+// ---------- unified IceTask & recurring background tasks (B-09) ----------
+
+export type IceBackgroundRecurrence = 'once' | 'daily' | 'weekly';
+export type IceBackgroundTaskStatus = 'scheduled' | 'running' | 'done' | 'failed' | 'cancelled';
+
+export interface IceBackgroundTaskProgress {
+  stepLabel: string;
+  completedSteps: number;
+  totalSteps?: number;
+  elapsedMs: number;
+  updatedAt: number;
+}
+
+export interface IceBackgroundTask {
+  id: string;
+  title: string;
+  prompt: string;
+  runAt: number;
+  createdAt: number;
+  updatedAt: number;
+  status: IceBackgroundTaskStatus;
+  recurrence?: IceBackgroundRecurrence;
+  /** Local weekday (0=Sun..6=Sat), used when recurrence === 'weekly'. */
+  weekday?: number;
+  startedAt?: number;
+  finishedAt?: number;
+  result?: string;
+  error?: string;
+  lastRunAt?: number;
+  lastStatus?: 'done' | 'failed';
+  lastResult?: string;
+  lastError?: string;
+  runCount?: number;
+  progress?: IceBackgroundTaskProgress;
+}
+
+export interface ScheduleBackgroundInput {
+  title?: string;
+  prompt: string;
+  runAt?: number;
+  delayMinutes?: number;
+  recurrence?: IceBackgroundRecurrence;
+  /** Local weekday (0=Sun..6=Sat), optional when recurrence === 'weekly'. */
+  weekday?: number;
+  now?: number;
+}
+
+export type IceTaskKind = 'background' | 'interrupted' | 'study' | 'coach';
+
+export type IceTaskSubkind =
+  | 'background_once'
+  | 'background_recurring'
+  | 'ice_checkpoint'
+  | 'diagnostic'
+  | 'mock_exam'
+  | 'lesson_draft'
+  | 'coach_draft'
+  | 'coach_speaking'
+  | 'coach_quiz'
+  | 'coach_session';
+
+export type IceTaskStatus =
+  | 'running'
+  | 'scheduled'
+  | 'paused'
+  | 'in_progress'
+  | 'done'
+  | 'failed'
+  | 'cancelled'
+  | 'invalid';
+
+export interface IceTaskProgress {
+  stepLabel: string;
+  completedSteps: number;
+  totalSteps?: number;
+  elapsedMs?: number;
+  updatedAt: number;
+}
+
+export interface IceTaskScope {
+  spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  articleId?: string;
+  sessionId?: string;
+  coachSessionId?: string;
+  coachTaskId?: string;
+  coachMaterialId?: string;
+  diagnosticId?: string;
+  mockExamId?: string;
+  turnId?: string;
+}
+
+export interface IceTask {
+  id: string;
+  kind: IceTaskKind;
+  subkind: IceTaskSubkind;
+  title: string;
+  summary?: string;
+  status: IceTaskStatus;
+  createdAt: number;
+  updatedAt: number;
+  scope?: IceTaskScope;
+  /** Safe read-only route target for resuming in UI (never replays writes). */
+  route?: string;
+  background?: {
+    taskId: string;
+    prompt: string;
+    runAt: number;
+    recurrence: IceBackgroundRecurrence;
+    weekday?: number;
+    startedAt?: number;
+    finishedAt?: number;
+    lastRunAt?: number;
+    lastStatus?: 'done' | 'failed';
+    lastResult?: string;
+    lastError?: string;
+    result?: string;
+    error?: string;
+    runCount: number;
+  };
+  progress?: IceTaskProgress;
+  interrupted?: {
+    sessionId: string;
+    turnId: string;
+    roundCount: number;
+    noteCount: number;
+    hasDraft: boolean;
+  };
+  coach?: {
+    sessionId: string;
+    taskId?: string;
+    materialId?: string | null;
+    mode: EnglishCoachMode;
+    draftChars?: number;
+    quizAnswered?: number;
+    quizTotal?: number;
+    speakingScore?: number;
+  };
+  cancellable?: boolean;
+  resumable?: boolean;
+}
+
+export interface IceTaskRevalidationResult {
+  ok: boolean;
+  taskId: string;
+  task?: IceTask;
+  route?: string;
+  coachResume?: {
+    sessionId: string;
+    taskId?: string;
+    materialId?: string;
+    mode: EnglishCoachMode;
+    title: string;
+  };
+  message?: string;
+  missingResources?: string[];
+  cleaned?: boolean;
+  /** Always false: resuming never auto-replays write operations. */
+  autoReplayedWrites: false;
+}

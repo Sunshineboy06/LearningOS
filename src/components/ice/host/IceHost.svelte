@@ -22,6 +22,7 @@
     listIceCapabilities,
     setIcePageContext,
     setIceUiHandler,
+    startIceBackgroundRunner,
     type IcePageContext,
     type IcePageControl,
     type IceUiEffect,
@@ -1026,15 +1027,9 @@
 
   $effect(() => {
     if (typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
-    let stop: (() => void) | undefined;
-    let cancelled = false;
-    void import('../../../lib/ice/background').then(({ startIceBackgroundRunner }) => {
-      if (cancelled) return;
-      stop = startIceBackgroundRunner();
-    }).catch(() => {});
+    const stop = startIceBackgroundRunner();
     return () => {
-      cancelled = true;
-      stop?.();
+      stop();
     };
   });
 
@@ -1077,6 +1072,10 @@
             allowImages={true}
             allowFiles={true}
             onClose={collapsePanel}
+            onOpenTasks={() => {
+              collapsePanel();
+              void onNavigate('/notifications?tab=tasks');
+            }}
             onGoSettings={() => void onNavigate('/settings?tab=ai')}
           />
         </div>

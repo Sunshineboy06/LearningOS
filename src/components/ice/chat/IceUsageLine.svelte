@@ -14,10 +14,12 @@
     startedAt?: number;
     /** Per-answer line: show only first-token latency and total duration. */
     timingOnly?: boolean;
+    /** Omit model/tool breakdown when an adjacent step trail already surfaces tool timing. */
+    hideBreakdown?: boolean;
     class?: string;
   }
 
-  let { metrics, context, live = false, startedAt, timingOnly = false, class: className = '' }: Props = $props();
+  let { metrics, context, live = false, startedAt, timingOnly = false, hideBreakdown = false, class: className = '' }: Props = $props();
 
   let now = $state(Date.now());
   $effect(() => {
@@ -55,7 +57,7 @@
           {#if view.totalText}
             <span class="usage-item usage-muted" data-usage-total>{view.totalText}</span>
           {/if}
-          {#if view.breakdownText}
+          {#if !hideBreakdown && view.breakdownText}
             <span class="usage-breakdown" data-usage-breakdown>
               <span class="usage-item" data-usage-model>{view.modelText}</span>
               <span class="usage-sep" aria-hidden="true">·</span>

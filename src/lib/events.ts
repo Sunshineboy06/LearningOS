@@ -36,3 +36,5 @@ export const notesChanged = createSignal();
 export const inquiriesChanged = createSignal();
 export const insightsChanged = createSignal();
 export const examplansChanged = createSignal();
+export const iceTasksChanged = createSignal();
+export const onIceTasksChangedSignal = iceTasksChanged.subscribe;

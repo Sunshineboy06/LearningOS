@@ -1,6 +1,7 @@
 import type { AiMessage } from '../ai';
 import { estimateTokensFromText } from '../ai-providers';
 import { db } from '../db';
+import { iceTasksChanged } from '../events';
 import { internalPrefix } from '../storage/api';
 import type { IceToolStep } from '../types';
 import { capability } from './manifest';
@@ -480,6 +481,7 @@ export async function saveIceResume(input: {
     createdAt: checkpoint.createdAt,
     ...(scope ? { scope } : {})
   });
+  iceTasksChanged.emit();
 }
 
 export async function readIceResume(sessionId: string, now = Date.now()): Promise<IceResumeCheckpoint | undefined> {
@@ -501,6 +503,7 @@ export async function clearIceResumeInTx(sessionId: string, turnId?: string): Pr
       // A malformed primary entry is left for normal expiry cleanup.
     }
     await unindexResume(sessionId, turnId);
+    iceTasksChanged.emit();
     return;
   }
   const rows = await db.metadata.toArray();
@@ -509,6 +512,7 @@ export async function clearIceResumeInTx(sessionId: string, turnId?: string): Pr
     .map((row) => row.key);
   if (keys.length) await db.metadata.bulkDelete(keys);
   await unindexResume(sessionId);
+  iceTasksChanged.emit();
 }
 
 /** All still-fresh interrupted Ice tasks, newest first, for cross-session recovery. */

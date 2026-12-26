@@ -1370,3 +1370,21 @@ export { dismissBookshelfItem, saveBookshelfItem, getBookshelfSettings, setBooks
 export { rejectIceMemoryCandidate, recordIceMemoryEvent, getIceMemoryState, exportIceMemoryData, clearIceMemoryData, consolidateIceMemory,
   confirmIceMemory, resolveIceMemoryConflict, undoIceMemoryBatch, iceMemoryContext, organizeMemoriesWithAi } from './ice/memory';
 export { createIceDirectoryBackend } from './ice/files';
+export {
+  listBackgroundTasks,
+  scheduleBackgroundTask,
+  cancelBackgroundTask,
+  computeNextBackgroundRunAt,
+  formatBackgroundRecurrenceLabel,
+  startIceBackgroundRunner,
+  tickIceBackgroundTasks
+} from './ice/background';
+export {
+  listIceTasks,
+  getIceTask,
+  revalidateIceTask,
+  cancelIceTask,
+  dismissIceTask,
+  onIceTasksChanged
+} from './ice/tasks';
+export type { ListIceTasksOptions } from './ice/tasks';

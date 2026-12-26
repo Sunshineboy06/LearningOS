@@ -132,7 +132,11 @@ const FUNCTIONS = [
   'takeGatewayReward', 'textSimilarity', 'toggleMemoryLock', 'toggleSpaceFavorite', 'tokenizeWeighted',
   'transcribeAudioBlob', 'translateBilingualStream', 'unreadNotificationCount', 'updateArticleMeta', 'updateCapture',
   'updateFlashcard', 'updateKnowledgePoint', 'updateRecallItem', 'updateSpace', 'updateStudyTask',
-  'validateLastLearningLocation', 'warmLocalSpeech', 'withdrawChatMessage'
+  'validateLastLearningLocation', 'warmLocalSpeech', 'withdrawChatMessage',
+  // B-09 unified IceTask & recurring background tasks
+  'listBackgroundTasks', 'scheduleBackgroundTask', 'cancelBackgroundTask', 'computeNextBackgroundRunAt',
+  'formatBackgroundRecurrenceLabel', 'startIceBackgroundRunner', 'tickIceBackgroundTasks',
+  'listIceTasks', 'getIceTask', 'revalidateIceTask', 'cancelIceTask', 'dismissIceTask', 'onIceTasksChanged'
 ] as const;
 
 describe('public contract', () => {

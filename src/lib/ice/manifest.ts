@@ -16,12 +16,13 @@ const fields: Record<string, Field> = {
   resolution: { type: 'string', enum: ['keep_existing', 'replace', 'merge', 'keep_both'] },
   sort: { type: 'string', enum: ['name', 'mtime', 'size'] },
   order: { type: 'string', enum: ['asc', 'desc'] },
+  recurrence: { type: 'string', enum: ['once', 'daily', 'weekly'] },
   rating: { type: 'integer', enum: ['1', '2', '3', '4'] },
   goals: { type: 'array', items: { type: 'string' } },
   types: { type: 'array', items: { type: 'string' } },
   entityType: { type: 'string', enum: ['article', 'space', 'flashcard', 'knowledge_point', 'study_task', 'question', 'wrong_question', 'exam', 'memory', 'lesson', 'note', 'exam_plan'] }
 };
-for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty', 'delayMinutes']) fields[k] = { type: 'integer' };
+for (const k of ['startBlock', 'endBlock', 'startParagraph', 'endParagraph', 'sentenceIndex', 'count', 'dailyLimit', 'offset', 'limit', 'startLine', 'endLine', 'page', 'difficulty', 'delayMinutes', 'weekday']) fields[k] = { type: 'integer' };
 for (const k of ['enabled', 'basedOnCurrentMaterial', 'listOnly', 'hintOnly', 'isFavorite', 'overwrite', 'open', 'saveToLibrary', 'regex', 'replaceAll', 'recursive', 'memorized', 'unreadOnly']) fields[k] = { type: 'boolean' };
 
 function register(name: Name, title: string, signature = '', write = false, effects: IceUiEffect['type'][] = [], returns = '结构化执行结果') {
@@ -43,6 +44,7 @@ function register(name: Name, title: string, signature = '', write = false, effe
     if (key === 'status' && name.startsWith('lessons.')) properties[key] = { type: 'string', enum: ['live', 'pending', 'organized'] };
     if (key === 'action' && name === 'browser.navigate') properties[key] = { type: 'string', enum: ['back', 'forward', 'reload'] };
     if (key === 'direction' && name === 'browser.scroll') properties[key] = { type: 'string', enum: ['up', 'down', 'top', 'bottom'] };
+    if (key === 'section' && name === 'nav.open_reading') properties[key] = { type: 'string', enum: ['daily', 'shelf', 'discover', 'import'] };
   }
   catalog.set(name, {
     name, title, description: title, group: name.split('.')[0] as IceCapability['group'],
@@ -55,14 +57,22 @@ register('ice.list_capabilities', '列出可用能力名称（只列名称，不
 register('ice.search_capabilities', '按关键词查找并加载能力（用 1-3 个短关键词，如 任务、错题、词书、回收站；加载后同一轮即可直接调用）', 'query');
 register('ice.list_skills', '列出内置文档技能（讲义/复习提纲/试卷/报告/通用文档），用于生成文档前选择骨架');
 register('ice.read_skill', '读取指定文档技能的内容骨架、格式与版式要求、模板和自检清单', 'id');
-const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?' };
+const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?', reading: 'section?' };
 const titles = ['今天', '课程', '课堂', '文章', '考试', '复习', '单词', '足迹', '英语 Coach', '设置分区', '搜索', '导入', '阅读'];
 export const navigation = new Map<string, string>();
 ICE_ROUTE_TARGETS.forEach((target, i) => {
   const name = ('nav.open_' + target + (target === 'settings' ? '_section' : '')) as Name;
-  register(name, '打开' + titles[i], routes[target], false, ['navigate'], '页面回执');
+  register(name, '打开' + titles[i], target === 'space' ? 'spaceId? courseName?' : routes[target], false, ['navigate'], '页面回执');
   navigation.set(name, target);
 });
+const openReadingCap = catalog.get('nav.open_reading');
+if (openReadingCap) {
+  openReadingCap.description = '打开阅读页面，可用 section 指定分区：daily（今日推送）、shelf（书架）、discover（发现）、import（导入）';
+}
+const openTodayCap = catalog.get('nav.open_today');
+if (openTodayCap) {
+  openTodayCap.description = '打开「今天」概览页（今日待办、到期复习与学习续接；若要打开今日阅读推送请调用 nav.open_reading 且 section="daily"）';
+}
 for (const [name, target] of [['review.open_review', 'review'], ['library.open_article', 'article'], ['english.open_coach', 'english_coach'], ['settings.open_section', 'settings']] as const) {
   register(name, '打开' + titles[ICE_ROUTE_TARGETS.indexOf(target)], routes[target], false, ['navigate']);
   navigation.set(name, target);
@@ -142,9 +152,9 @@ register('browser.fill', '填写内置学习浏览器页面上的输入框、文
 register('browser.navigate', '在内置学习浏览器中打开新网址，或执行后退/前进/刷新（打开新网址用 url，后退等用 action）', 'url? action?', true, [], '浏览回执');
 register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', false, [], '查找结果');
 register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', true, [], '滚动位置');
-register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（适合不需要界面点击或文件授权确认的查询、整理、写入笔记等；完成后写入通知中心，可用 background.list 查看结果）', 'title? prompt runAt? delayMinutes?', true, [], '后台任务记录');
-register('background.list', '列出已安排或已完成的 Ice 后台任务及结果摘要', '', false, [], '后台任务列表');
-register('background.cancel', '取消尚未执行或正在执行的后台任务', 'id', true, [], '后台任务记录');
+register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（支持单次 once 或周期 daily/weekly，每周可用 weekday 0-6 指定周日到周六；完成后写入通知中心，可用 background.list 查看进度与结果）', 'title? prompt runAt? delayMinutes? recurrence? weekday?', true, [], '后台任务记录');
+register('background.list', '列出已安排、运行中或已完成的 Ice 后台任务及周期/进度摘要', '', false, [], '后台任务列表');
+register('background.cancel', '取消尚未执行、正在执行或周期重复中的后台任务', 'id', true, [], '后台任务记录');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
 register('bookshelf.remove', '将指定推送移入回收站', 'articleId', true);
@@ -271,7 +281,7 @@ const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly stri
   { pattern: /记忆|记住|忘记|遗忘|偏好/, groups: ['memory'] },
   { pattern: /足迹|提问记录|我问过|之前问|历史问题|问题库/, groups: ['footprints'] },
   { pattern: /知识点|知识图谱|薄弱点|掌握度/, groups: ['knowledge'] },
-  { pattern: /推送|每日|周刊|外刊|资讯|书架|订阅/, groups: ['bookshelf'] },
+  { pattern: /推送|每日|周刊|外刊|资讯|书架|订阅/, groups: ['bookshelf'], names: ['nav.open_reading'] },
   { pattern: /设置|配置|主题|服务商|账号|登录|版本|升级|api|key/, groups: ['settings'] },
   { pattern: /打开|进入|跳到|跳转|前往|切到|切换到|回到|导航|定位到|页面|界面|首页/, groups: ['nav'] },
   { pattern: /高亮|滚动|点击|勾选|聚焦/, groups: ['ui'] },

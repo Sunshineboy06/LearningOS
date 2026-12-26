@@ -1,24 +1,24 @@
-import type { IceToolResult } from '../types';
+import type {
+  IceBackgroundRecurrence,
+  IceBackgroundTask,
+  IceBackgroundTaskProgress,
+  IceBackgroundTaskStatus,
+  IceStreamEvent,
+  IceToolResult,
+  ScheduleBackgroundInput
+} from '../types';
 import { db } from '../db';
-import { notificationsChanged } from '../events';
+import { iceTasksChanged, notificationsChanged } from '../events';
 import { internalPrefix } from '../storage/api';
 import { fail } from './manifest';
 
-export type IceBackgroundTaskStatus = 'scheduled' | 'running' | 'done' | 'failed' | 'cancelled';
-
-export interface IceBackgroundTask {
-  id: string;
-  title: string;
-  prompt: string;
-  runAt: number;
-  createdAt: number;
-  updatedAt: number;
-  status: IceBackgroundTaskStatus;
-  startedAt?: number;
-  finishedAt?: number;
-  result?: string;
-  error?: string;
-}
+export type {
+  IceBackgroundRecurrence,
+  IceBackgroundTask,
+  IceBackgroundTaskProgress,
+  IceBackgroundTaskStatus,
+  ScheduleBackgroundInput
+};
 
 const KEY = `${internalPrefix}ice-background-tasks`;
 const MAX_TASKS = 50;
@@ -29,13 +29,41 @@ const MAX_RUN_MS = 10 * 60_000;
 const TICK_MS = 30_000;
 const MAX_DELAY_MINUTES = 43_200;
 const MAX_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
+const PROGRESS_PERSIST_INTERVAL_MS = 800;
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 
 const ok = (data: unknown): IceToolResult => ({ ok: true, data });
 const runningControllers = new Map<string, AbortController>();
+const liveProgress = new Map<string, IceBackgroundTaskProgress>();
 let runnerTimer: ReturnType<typeof setInterval> | undefined;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function normalizeRecurrence(value: unknown): IceBackgroundRecurrence | undefined {
+  if (value === 'once' || value === 'daily' || value === 'weekly') return value;
+  return undefined;
+}
+
+function normalizeWeekday(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 6) return value;
+  return undefined;
+}
+
+function normalizeProgress(value: unknown): IceBackgroundTaskProgress | undefined {
+  const raw = asRecord(value);
+  if (!raw || typeof raw.stepLabel !== 'string' || typeof raw.completedSteps !== 'number'
+    || typeof raw.elapsedMs !== 'number' || typeof raw.updatedAt !== 'number') return undefined;
+  return {
+    stepLabel: raw.stepLabel.slice(0, 120),
+    completedSteps: Math.max(0, Math.floor(raw.completedSteps)),
+    ...(typeof raw.totalSteps === 'number' && Number.isFinite(raw.totalSteps) && raw.totalSteps > 0
+      ? { totalSteps: Math.floor(raw.totalSteps) }
+      : {}),
+    elapsedMs: Math.max(0, Math.floor(raw.elapsedMs)),
+    updatedAt: raw.updatedAt
+  };
 }
 
 function normalizeTask(value: unknown): IceBackgroundTask | undefined {
@@ -44,6 +72,10 @@ function normalizeTask(value: unknown): IceBackgroundTask | undefined {
     || typeof raw.runAt !== 'number' || typeof raw.createdAt !== 'number' || typeof raw.updatedAt !== 'number') return undefined;
   const status = raw.status;
   if (status !== 'scheduled' && status !== 'running' && status !== 'done' && status !== 'failed' && status !== 'cancelled') return undefined;
+  const recurrence = normalizeRecurrence(raw.recurrence);
+  const weekday = normalizeWeekday(raw.weekday);
+  const lastStatus = raw.lastStatus === 'done' || raw.lastStatus === 'failed' ? raw.lastStatus : undefined;
+  const progress = status === 'running' ? normalizeProgress(raw.progress) : undefined;
   return {
     id: raw.id,
     title: raw.title.slice(0, 80),
@@ -52,11 +84,83 @@ function normalizeTask(value: unknown): IceBackgroundTask | undefined {
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     status,
+    ...(recurrence ? { recurrence } : {}),
+    ...(weekday !== undefined ? { weekday } : {}),
     ...(typeof raw.startedAt === 'number' ? { startedAt: raw.startedAt } : {}),
     ...(typeof raw.finishedAt === 'number' ? { finishedAt: raw.finishedAt } : {}),
     ...(typeof raw.result === 'string' ? { result: raw.result.slice(0, MAX_RESULT_CHARS) } : {}),
-    ...(typeof raw.error === 'string' ? { error: raw.error.slice(0, 2000) } : {})
+    ...(typeof raw.error === 'string' ? { error: raw.error.slice(0, 2000) } : {}),
+    ...(typeof raw.lastRunAt === 'number' ? { lastRunAt: raw.lastRunAt } : {}),
+    ...(lastStatus ? { lastStatus } : {}),
+    ...(typeof raw.lastResult === 'string' ? { lastResult: raw.lastResult.slice(0, MAX_RESULT_CHARS) } : {}),
+    ...(typeof raw.lastError === 'string' ? { lastError: raw.lastError.slice(0, 2000) } : {}),
+    ...(typeof raw.runCount === 'number' && Number.isFinite(raw.runCount) && raw.runCount >= 0
+      ? { runCount: Math.floor(raw.runCount) }
+      : {}),
+    ...(progress ? { progress } : {})
   };
+}
+
+function isRecurring(recurrence?: IceBackgroundRecurrence): boolean {
+  return recurrence === 'daily' || recurrence === 'weekly';
+}
+
+function alignWeeklyRunAt(runAt: number, weekday: number, minTime: number): number {
+  const anchor = new Date(runAt);
+  const candidate = new Date(
+    anchor.getFullYear(),
+    anchor.getMonth(),
+    anchor.getDate(),
+    anchor.getHours(),
+    anchor.getMinutes(),
+    anchor.getSeconds(),
+    anchor.getMilliseconds()
+  );
+  const diff = (weekday - candidate.getDay() + 7) % 7;
+  if (diff > 0) candidate.setDate(candidate.getDate() + diff);
+  while (candidate.getTime() < minTime) {
+    candidate.setDate(candidate.getDate() + 7);
+  }
+  return candidate.getTime();
+}
+
+/**
+ * Deterministic next scheduled local timestamp for recurring background tasks.
+ * Preserves the task's local clock time across day/month/year/week boundaries
+ * and skips missed past slots without replaying overdue backlog.
+ */
+export function computeNextBackgroundRunAt(
+  task: Pick<IceBackgroundTask, 'runAt' | 'recurrence' | 'weekday'>,
+  referenceNow = Date.now()
+): number | undefined {
+  if (!isRecurring(task.recurrence)) return undefined;
+  const anchor = new Date(task.runAt);
+  const floorMs = Math.max(task.runAt, referenceNow);
+  const base = new Date(floorMs);
+  const candidate = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate(),
+    anchor.getHours(),
+    anchor.getMinutes(),
+    anchor.getSeconds(),
+    anchor.getMilliseconds()
+  );
+
+  if (task.recurrence === 'daily') {
+    while (candidate.getTime() <= floorMs) {
+      candidate.setDate(candidate.getDate() + 1);
+    }
+    return candidate.getTime();
+  }
+
+  const targetWeekday = normalizeWeekday(task.weekday) ?? anchor.getDay();
+  const diff = (targetWeekday - candidate.getDay() + 7) % 7;
+  if (diff > 0) candidate.setDate(candidate.getDate() + diff);
+  while (candidate.getTime() <= floorMs) {
+    candidate.setDate(candidate.getDate() + 7);
+  }
+  return candidate.getTime();
 }
 
 async function readTasks(): Promise<IceBackgroundTask[]> {
@@ -94,26 +198,42 @@ async function recoverInterruptedTasks(): Promise<void> {
     for (const task of tasks) {
       // A previous run may already have performed writes. Never replay it automatically.
       if (task.status !== 'running' || runningControllers.has(task.id)) continue;
-      task.status = 'failed';
-      task.updatedAt = task.finishedAt = now;
+      delete task.progress;
+      task.updatedAt = now;
+      task.finishedAt = now;
+      task.lastRunAt = now;
+      task.lastStatus = 'failed';
+      task.lastError = message;
       task.error = message;
-      interrupted.push(task);
+      task.runCount = (task.runCount ?? 0) + 1;
+      if (isRecurring(task.recurrence)) {
+        const nextRunAt = computeNextBackgroundRunAt(task, now);
+        if (nextRunAt !== undefined) {
+          task.status = 'scheduled';
+          task.runAt = nextRunAt;
+        } else {
+          task.status = 'failed';
+        }
+      } else {
+        task.status = 'failed';
+      }
+      interrupted.push({ ...task });
     }
     if (interrupted.length) await writeTasks(tasks);
   });
-  await Promise.all(interrupted.map(task => addTaskNotification(task, false, message)));
+  if (interrupted.length) {
+    iceTasksChanged.emit();
+    await Promise.all(interrupted.map(task => addTaskNotification(task, false, message)));
+  }
 }
 
 export async function listBackgroundTasks(): Promise<IceBackgroundTask[]> {
-  return readTasks();
-}
-
-export interface ScheduleBackgroundInput {
-  title?: string;
-  prompt: string;
-  runAt?: number;
-  delayMinutes?: number;
-  now?: number;
+  const tasks = await readTasks();
+  return tasks.map((task) => {
+    if (task.status !== 'running') return task;
+    const live = liveProgress.get(task.id);
+    return live ? { ...task, progress: { ...live } } : task;
+  });
 }
 
 export function parseBackgroundRunAt(raw: unknown): number | undefined {
@@ -128,6 +248,18 @@ export async function scheduleBackgroundTask(input: ScheduleBackgroundInput): Pr
   const prompt = input.prompt.trim();
   if (!prompt) throw new Error('后台任务内容不能为空');
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error('后台任务内容过长');
+  const recurrence: IceBackgroundRecurrence = input.recurrence ?? 'once';
+  if (recurrence !== 'once' && recurrence !== 'daily' && recurrence !== 'weekly') {
+    throw new Error('recurrence 仅支持 once、daily 或 weekly');
+  }
+  let weekday: number | undefined;
+  if (input.weekday !== undefined) {
+    if (!Number.isSafeInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) {
+      throw new Error('weekday 需为 0（周日）到 6（周六）的整数');
+    }
+    weekday = input.weekday;
+  }
+
   let runAt = input.runAt;
   if (runAt === undefined && input.delayMinutes !== undefined) {
     if (!Number.isSafeInteger(input.delayMinutes) || input.delayMinutes < 1 || input.delayMinutes > MAX_DELAY_MINUTES) {
@@ -136,6 +268,11 @@ export async function scheduleBackgroundTask(input: ScheduleBackgroundInput): Pr
     runAt = now + input.delayMinutes * 60_000;
   }
   if (runAt === undefined || !Number.isFinite(runAt)) throw new Error('请提供 runAt 或 delayMinutes');
+  if (recurrence === 'weekly') {
+    const resolvedWeekday = weekday ?? new Date(runAt).getDay();
+    weekday = resolvedWeekday;
+    runAt = alignWeeklyRunAt(runAt, resolvedWeekday, now - 60_000);
+  }
   if (runAt < now - 60_000) throw new Error('不能安排在过去的时间');
   if (runAt > now + MAX_AHEAD_MS) throw new Error('后台任务最多提前一年安排');
   const title = (input.title ?? '').trim().slice(0, 80) || prompt.slice(0, 30);
@@ -146,9 +283,13 @@ export async function scheduleBackgroundTask(input: ScheduleBackgroundInput): Pr
     runAt,
     createdAt: now,
     updatedAt: now,
-    status: 'scheduled'
+    status: 'scheduled',
+    recurrence,
+    ...(recurrence === 'weekly' && weekday !== undefined ? { weekday } : {}),
+    runCount: 0
   };
   await updateTasks((tasks) => [...tasks, task]);
+  iceTasksChanged.emit();
   return task;
 }
 
@@ -161,6 +302,7 @@ async function addTaskNotification(task: IceBackgroundTask, success: boolean, de
     level: success ? 'success' : 'warning',
     title: `${success ? '后台任务已完成' : '后台任务未完成'}：${task.title}`,
     message,
+    actionRoute: '#/notifications?tab=tasks',
     read: false,
     dismissed: false,
     dedupeKey: `background:${task.id}`,
@@ -176,12 +318,19 @@ async function runBackgroundTask(task: IceBackgroundTask): Promise<void> {
   try {
     await claimAndRunTask(task, controller);
   } finally {
+    liveProgress.delete(task.id);
     runningControllers.delete(task.id);
   }
 }
 
 async function claimAndRunTask(task: IceBackgroundTask, controller: AbortController): Promise<void> {
   const startedAt = Date.now();
+  const initialProgress: IceBackgroundTaskProgress = {
+    stepLabel: '正在准备执行…',
+    completedSteps: 0,
+    elapsedMs: 0,
+    updatedAt: startedAt
+  };
   let claimed = false;
   await updateTasks((tasks) => {
     const current = tasks.find((item) => item.id === task.id);
@@ -190,12 +339,87 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
     current.status = 'running';
     current.startedAt = startedAt;
     current.updatedAt = startedAt;
+    current.progress = initialProgress;
     delete current.error;
     delete current.result;
     delete current.finishedAt;
     return tasks;
   });
   if (!claimed) return;
+  liveProgress.set(task.id, initialProgress);
+  iceTasksChanged.emit();
+
+  const completedStepIds = new Set<string>();
+  let totalStepsSeen = 0;
+  const seenStepIds = new Set<string>();
+  let lastPersistAt = startedAt;
+  let persistQueued = false;
+
+  const persistProgressSoon = () => {
+    const now = Date.now();
+    if (persistQueued || now - lastPersistAt < PROGRESS_PERSIST_INTERVAL_MS) return;
+    persistQueued = true;
+    lastPersistAt = now;
+    void updateTasks((tasks) => {
+      const current = tasks.find((item) => item.id === task.id);
+      const snapshot = liveProgress.get(task.id);
+      if (!current || current.status !== 'running' || !snapshot) return tasks;
+      current.progress = { ...snapshot };
+      current.updatedAt = snapshot.updatedAt;
+      return tasks;
+    }).catch(() => {}).finally(() => {
+      persistQueued = false;
+    });
+  };
+
+  const updateProgress = (stepLabel: string, opts?: { totalSteps?: number }) => {
+    if (controller.signal.aborted) return;
+    const now = Date.now();
+    const prev = liveProgress.get(task.id);
+    const next: IceBackgroundTaskProgress = {
+      stepLabel: stepLabel.trim().slice(0, 120) || prev?.stepLabel || '正在执行…',
+      completedSteps: completedStepIds.size,
+      ...((opts?.totalSteps ?? totalStepsSeen) > 0 ? { totalSteps: opts?.totalSteps ?? totalStepsSeen } : {}),
+      elapsedMs: Math.max(0, now - startedAt),
+      updatedAt: now
+    };
+    liveProgress.set(task.id, next);
+    iceTasksChanged.emit();
+    persistProgressSoon();
+  };
+
+  const onIceEvent = (event: IceStreamEvent) => {
+    if (event.type === 'thinking') {
+      updateProgress('正在规划执行步骤…');
+      return;
+    }
+    if (event.type === 'step') {
+      if (event.step.id && !seenStepIds.has(event.step.id)) {
+        seenStepIds.add(event.step.id);
+        totalStepsSeen = seenStepIds.size;
+      }
+      if (event.step.status === 'done') {
+        if (event.step.id) completedStepIds.add(event.step.id);
+        updateProgress(`已完成：${event.step.title || event.step.name}`);
+      } else if (event.step.status === 'running') {
+        updateProgress(event.step.progress?.label || `正在执行：${event.step.title || event.step.name}`);
+      } else if (event.step.status === 'error') {
+        updateProgress(`步骤受阻：${event.step.title || event.step.name}`);
+      }
+      return;
+    }
+    if (event.type === 'step_progress') {
+      const ratio = event.progress.total && event.progress.current !== undefined
+        ? `（${event.progress.current}/${event.progress.total}）`
+        : '';
+      const baseLabel = event.progress.label || liveProgress.get(task.id)?.stepLabel || '正在执行…';
+      updateProgress(`${baseLabel}${ratio}`, { totalSteps: event.progress.total });
+      return;
+    }
+    if (event.type === 'delta' || event.type === 'replace') {
+      updateProgress('正在整理执行结果…');
+    }
+  };
 
   const { signal } = controller;
   const timeout = new Error('后台任务执行超时（10 分钟）');
@@ -213,7 +437,9 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
         content: task.prompt,
         context: { page: 'ice', route: '#/ice', title: 'Ice' },
         sessionId: task.id,
+        // Headless guard (B-03): background turns must never hijack foreground navigation or pop approval cards.
         ui: async () => ({ ok: false, approved: false }),
+        onEvent: onIceEvent,
         signal
       });
     });
@@ -224,15 +450,17 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
     errorText = error instanceof Error && error.message ? error.message : '后台任务执行失败';
   } finally {
     clearTimeout(timer);
+    liveProgress.delete(task.id);
   }
 
   const finishedAt = Date.now();
   const timedOut = signal.reason === timeout;
   if (timedOut) errorText = timeout.message;
-  let finished: IceBackgroundTask | undefined;
+  let finished: { task: IceBackgroundTask; success: boolean; detail: string } | undefined;
   await updateTasks((tasks) => {
     const current = tasks.find((item) => item.id === task.id);
     if (current?.status !== 'running') return tasks;
+    delete current.progress;
     if (signal.aborted && !timedOut) {
       current.status = 'cancelled';
       current.updatedAt = finishedAt;
@@ -240,21 +468,48 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
       return tasks;
     }
     const success = !errorText && Boolean(resultText);
-    current.status = success ? 'done' : 'failed';
+    const trimmedResult = success ? resultText.slice(0, MAX_RESULT_CHARS) : undefined;
+    const trimmedError = !success ? (errorText || '没有可显示的结果').slice(0, 2000) : undefined;
+
     current.updatedAt = finishedAt;
     current.finishedAt = finishedAt;
-    if (success) {
-      current.result = resultText.slice(0, MAX_RESULT_CHARS);
+    current.lastRunAt = finishedAt;
+    current.lastStatus = success ? 'done' : 'failed';
+    current.runCount = (current.runCount ?? 0) + 1;
+
+    if (success && trimmedResult !== undefined) {
+      current.result = trimmedResult;
+      current.lastResult = trimmedResult;
       delete current.error;
-    } else {
-      current.error = (errorText || '没有可显示的结果').slice(0, 2000);
+      delete current.lastError;
+    } else if (trimmedError !== undefined) {
+      current.error = trimmedError;
+      current.lastError = trimmedError;
       delete current.result;
     }
-    finished = { ...current };
+
+    if (isRecurring(current.recurrence)) {
+      const nextRunAt = computeNextBackgroundRunAt(current, finishedAt);
+      if (nextRunAt !== undefined) {
+        current.status = 'scheduled';
+        current.runAt = nextRunAt;
+      } else {
+        current.status = success ? 'done' : 'failed';
+      }
+    } else {
+      current.status = success ? 'done' : 'failed';
+    }
+
+    finished = {
+      task: { ...current },
+      success,
+      detail: trimmedResult ?? trimmedError ?? ''
+    };
     return tasks;
   });
+  iceTasksChanged.emit();
   if (finished) {
-    await addTaskNotification(finished, finished.status === 'done', finished.result ?? finished.error ?? '');
+    await addTaskNotification(finished.task, finished.success, finished.detail);
   }
 }
 
@@ -264,11 +519,12 @@ export async function tickIceBackgroundTasks(now = Date.now()): Promise<IceBackg
     .filter((task) => task.status === 'scheduled' && task.runAt <= now)
     .sort((a, b) => a.runAt - b.runAt);
   await Promise.all(due.map(runBackgroundTask));
-  return readTasks();
+  return listBackgroundTasks();
 }
 
 export async function cancelBackgroundTask(id: string): Promise<IceBackgroundTask | undefined> {
   runningControllers.get(id)?.abort();
+  liveProgress.delete(id);
   let updated: IceBackgroundTask | undefined;
   await updateTasks((tasks) => {
     const current = tasks.find((item) => item.id === id);
@@ -277,10 +533,12 @@ export async function cancelBackgroundTask(id: string): Promise<IceBackgroundTas
       current.status = 'cancelled';
       current.updatedAt = Date.now();
       current.finishedAt = current.updatedAt;
+      delete current.progress;
     }
     updated = { ...current };
     return tasks;
   });
+  if (updated) iceTasksChanged.emit();
   return updated;
 }
 
@@ -307,11 +565,40 @@ function formatTime(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function formatClock(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatBackgroundRecurrenceLabel(task: Pick<IceBackgroundTask, 'runAt' | 'recurrence' | 'weekday'>): string {
+  if (task.recurrence === 'daily') return `每天 ${formatClock(task.runAt)}`;
+  if (task.recurrence === 'weekly') {
+    const day = normalizeWeekday(task.weekday) ?? new Date(task.runAt).getDay();
+    return `每${WEEKDAY_NAMES[day]} ${formatClock(task.runAt)}`;
+  }
+  return '单次定时';
+}
+
 export async function runBackgroundCapability(name: string, args: Record<string, unknown>): Promise<IceToolResult> {
   if (name === 'background.schedule') {
     const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
     if (!prompt) return fail('invalid_input', '请提供要执行的任务内容', ['prompt']);
     if (prompt.length > MAX_PROMPT_CHARS) return fail('invalid_input', '任务内容过长', ['prompt']);
+    const recurrenceRaw = args.recurrence;
+    let recurrence: IceBackgroundRecurrence = 'once';
+    if (recurrenceRaw !== undefined) {
+      const normalized = normalizeRecurrence(recurrenceRaw);
+      if (!normalized) return fail('invalid_input', 'recurrence 仅支持 once、daily 或 weekly', ['recurrence']);
+      recurrence = normalized;
+    }
+    let weekday: number | undefined;
+    if (args.weekday !== undefined) {
+      const normalized = normalizeWeekday(args.weekday);
+      if (normalized === undefined) return fail('invalid_input', 'weekday 需为 0（周日）到 6（周六）的整数', ['weekday']);
+      weekday = normalized;
+    }
+
     let runAt: number | undefined;
     if (typeof args.runAt === 'string' && args.runAt.trim()) {
       runAt = parseBackgroundRunAt(args.runAt);
@@ -328,12 +615,22 @@ export async function runBackgroundCapability(name: string, args: Record<string,
       const task = await scheduleBackgroundTask({
         title: typeof args.title === 'string' ? args.title : undefined,
         prompt,
-        runAt
+        runAt,
+        recurrence,
+        weekday
       });
+      const freq = isRecurring(task.recurrence) ? `（${formatBackgroundRecurrenceLabel(task)}）` : '';
       return {
         ok: true,
-        data: { id: task.id, title: task.title, runAt: task.runAt, status: task.status },
-        summary: `已安排后台任务「${task.title}」，将在 ${formatTime(task.runAt)} 执行`
+        data: {
+          id: task.id,
+          title: task.title,
+          runAt: task.runAt,
+          status: task.status,
+          recurrence: task.recurrence ?? 'once',
+          ...(task.weekday !== undefined ? { weekday: task.weekday } : {})
+        },
+        summary: `已安排后台任务「${task.title}」${freq}，下次将在 ${formatTime(task.runAt)} 执行`
       };
     } catch (error) {
       return fail('invalid_input', error instanceof Error ? error.message : '无法安排后台任务');
@@ -346,10 +643,18 @@ export async function runBackgroundCapability(name: string, args: Record<string,
       title: task.title,
       status: task.status,
       runAt: task.runAt,
+      recurrence: task.recurrence ?? 'once',
+      ...(task.weekday !== undefined ? { weekday: task.weekday } : {}),
+      ...(task.runCount ? { runCount: task.runCount } : {}),
       ...(task.startedAt ? { startedAt: task.startedAt } : {}),
       ...(task.finishedAt ? { finishedAt: task.finishedAt } : {}),
+      ...(task.lastRunAt ? { lastRunAt: task.lastRunAt } : {}),
+      ...(task.lastStatus ? { lastStatus: task.lastStatus } : {}),
+      ...(task.progress ? { progress: task.progress } : {}),
       ...(task.result ? { result: task.result.slice(0, 1500) } : {}),
-      ...(task.error ? { error: task.error } : {})
+      ...(task.lastResult && !task.result ? { lastResult: task.lastResult.slice(0, 1500) } : {}),
+      ...(task.error ? { error: task.error } : {}),
+      ...(task.lastError && !task.error ? { lastError: task.lastError } : {})
     })));
   }
   if (name === 'background.cancel') {
@@ -357,10 +662,13 @@ export async function runBackgroundCapability(name: string, args: Record<string,
     if (!id) return fail('invalid_input', '请提供任务 id', ['id']);
     const task = await cancelBackgroundTask(id);
     if (!task) return fail('not_found', '找不到这个后台任务');
+    const isRec = isRecurring(task.recurrence);
     return {
       ok: true,
-      data: { id: task.id, title: task.title, status: task.status },
-      summary: task.status === 'cancelled' ? `已取消后台任务「${task.title}」` : `任务「${task.title}」已结束（${task.status}），无需取消`
+      data: { id: task.id, title: task.title, status: task.status, recurrence: task.recurrence ?? 'once' },
+      summary: task.status === 'cancelled'
+        ? (isRec ? `已停止周期后台任务「${task.title}」` : `已取消后台任务「${task.title}」`)
+        : `任务「${task.title}」已结束（${task.status}），无需取消`
     };
   }
   return fail('not_supported', '当前没有这个后台任务接口');

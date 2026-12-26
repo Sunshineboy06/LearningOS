@@ -244,6 +244,77 @@ describe('IcePanelWindow', () => {
     expect(live).toContain('已用时');
   });
 
+  it('hides the bottom usage fold when no token or context usage is available and avoids duplicate tool timing', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      usage: undefined,
+      activeTurn: {
+        ...mocks.snapshot!.activeTurn!,
+        phase: 'done',
+        assistantText: '已打开阅读今日推送。',
+        contextTokens: undefined,
+        steps: [
+          {
+            id: 's1',
+            name: 'nav.open_reading',
+            title: '打开阅读',
+            status: 'done',
+            durationMs: 12
+          },
+          {
+            id: 's2',
+            name: 'bookshelf.get_daily',
+            title: '今日阅读推送',
+            status: 'done',
+            durationMs: 15
+          }
+        ],
+        turnMetrics: {
+          firstOutputMs: 346,
+          totalMs: 1720,
+          generationMs: 1682,
+          modelCalls: 2,
+          toolCalls: 2,
+          succeededTools: 2,
+          failedTools: 0,
+          cancelledTools: 0,
+          usage: { known: false }
+        }
+      }
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    expect(document.querySelector('[data-ice-session-usage-bar]')).toBeNull();
+    const trail = document.querySelector('[data-ice-step-trail]')!;
+    expect(trail.textContent).toContain('工具耗时 27 ms');
+    const usageLine = document.querySelector('[data-ice-usage]')!;
+    expect(usageLine.textContent).toContain('首字 346 ms');
+    expect(usageLine.textContent).toContain('总耗时 1.72 s');
+    expect(usageLine.querySelector('[data-usage-breakdown]')).toBeNull();
+  });
+
+  it('shows a compact usage summary in the bottom fold when token usage is present', async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot!,
+      usage: {
+        turns: 1,
+        totalTokens: 1350,
+        contextTokens: 20_000,
+        contextWindow: 128_000
+      },
+      activeTurn: {
+        ...mocks.snapshot!.activeTurn!,
+        phase: 'done',
+        assistantText: '完成。'
+      }
+    };
+    app = mount(IcePanelWindow, { target: document.body });
+    await settle(40);
+    const bar = document.querySelector('[data-ice-session-usage-bar]')!;
+    expect(bar).not.toBeNull();
+    expect(bar.querySelector('summary')?.textContent).toContain('1.4k');
+  });
+
   it('renders stored messages when a history conversation is loaded', async () => {
     mocks.snapshot = {
       ...mocks.snapshot!,

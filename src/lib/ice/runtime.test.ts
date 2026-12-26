@@ -261,6 +261,19 @@ it('rejects URLs, unknown fields, unavailable operations and wrong route receipt
   expect(ui).not.toHaveBeenCalled();
   expect(await lib.executeIceTool({ name: 'nav.open_review', args: {} }, { ui })).toMatchObject({ code: 'effect_failed' });
 });
+it('opens a course when Ice passes its name instead of the course id', async () => {
+  const space = await lib.createSpace({ name: '数学分析（模拟）', category: 'math' });
+  const target: lib.IcePageContext = { page: 'space', title: space.name, route: `#/spaces/${space.id}`, spaceId: space.id };
+  const ui = vi.fn(async (_effect: lib.IceUiEffect) => ({ ok: true, visible: true, context: target }));
+  const byId = await lib.executeIceTool({ name: 'nav.open_space', args: { spaceId: space.name } }, { ui });
+  expect(byId.ok).toBe(true);
+  expect(ui.mock.calls[0][0]).toMatchObject({ type: 'navigate', target: 'space', params: { spaceId: space.id } });
+  const byName = await lib.executeIceTool({ name: 'nav.open_space', args: { courseName: space.name } }, { ui });
+  expect(byName.ok).toBe(true);
+  expect(ui.mock.calls[1][0]).toMatchObject({ type: 'navigate', target: 'space', params: { spaceId: space.id } });
+  expect(await lib.executeIceTool({ name: 'nav.open_space', args: {} }, { ui })).toMatchObject({ code: 'invalid_input' });
+  expect(await lib.executeIceTool({ name: 'nav.open_space', args: { spaceId: '不存在的课程' } }, { ui })).toMatchObject({ code: 'not_found' });
+});
 it('routes ui.click and ui.fill to declared page controls', async () => {
   const pageContext: lib.IcePageContext = {
     page: 'today',

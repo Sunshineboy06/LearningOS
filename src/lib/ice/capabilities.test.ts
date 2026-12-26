@@ -77,9 +77,43 @@ it('preloads vocab, trash, notification, search and stats tools from text or pag
     expect.arrayContaining(['notifications.list', 'notifications.mark_read'])
   );
   expect(autoEnableCapabilityNames('我的学习统计')).toEqual(expect.arrayContaining(['stats.summary']));
+  expect(autoEnableCapabilityNames('打开今日推送')).toEqual(
+    expect.arrayContaining(['nav.open_reading', 'bookshelf.get_daily'])
+  );
   expect(pageCapabilityNames('words')).toEqual(expect.arrayContaining(['vocab.today', 'vocab.add_book']));
   expect(pageCapabilityNames('review')).toContain('review.get_due');
   expect(pageCapabilityNames('coach')).toEqual([]);
+});
+
+it('exposes reading section parameter for nav.open_reading and routes daily push to reading?tab=daily', async () => {
+  const cap = capability('nav.open_reading');
+  expect(cap?.description).toContain('今日推送');
+  const properties = cap?.inputSchema.properties as Record<string, unknown> | undefined;
+  expect(properties?.section).toEqual({
+    type: 'string',
+    enum: ['daily', 'shelf', 'discover', 'import']
+  });
+  expect(cap?.inputSchema.required).toEqual([]);
+
+  const effects: lib.IceUiEffect[] = [];
+  const res = await lib.executeIceTool(
+    { name: 'nav.open_reading', args: { section: 'daily' } },
+    {
+      ui: async (effect) => {
+        effects.push(effect);
+        return { ok: true, visible: true, context: { page: 'reading', title: '阅读', route: '#/reading?tab=daily' } };
+      }
+    }
+  );
+  expect(res.ok).toBe(true);
+  expect(effects).toEqual([
+    expect.objectContaining({
+      type: 'navigate',
+      target: 'reading',
+      params: { section: 'daily' },
+      waitFor: 'route_ready'
+    })
+  ]);
 });
 
 it('preloads matching page tools without an extra tool set on general pages', async () => {

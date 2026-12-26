@@ -166,6 +166,7 @@
     /** Allow uploading documents/code/text into the Ice workspace. */
     allowFiles?: boolean;
     onGoSettings?: () => void;
+    onOpenTasks?: () => void;
     onClose?: () => void;
     tools?: Snippet;
     /** Embedded permission card or other trusted host affordance shown inside the conversation. */
@@ -194,6 +195,7 @@
     allowImages = false,
     allowFiles = false,
     onGoSettings,
+    onOpenTasks,
     onClose,
     tools,
     approval,
@@ -1853,6 +1855,16 @@
     });
   }
 
+  function openTasksView() {
+    if (onOpenTasks) {
+      onOpenTasks();
+      return;
+    }
+    if (typeof location !== 'undefined') {
+      location.hash = '#/notifications?tab=tasks';
+    }
+  }
+
 </script>
 
 <section class="companion" aria-label={displayTitle}>
@@ -1881,6 +1893,13 @@
       {#if messages.some((m) => m.role === 'assistant')}
         <button type="button" class="recall-entry" title="结束前做一至三题回忆（约三分钟，可以随时跳过）" onclick={openSessionRecall}>三分钟回忆</button>
       {/if}
+      <button
+        type="button"
+        class="recall-entry"
+        data-ice-open-tasks
+        title="查看定时计划与可继续的学习任务"
+        onclick={openTasksView}
+      ><Icon name="clock" size={11} />任务</button>
       <button
         type="button"
         class="recall-entry"
@@ -2103,7 +2122,11 @@
           {#if msg.status === 'cancelled'}<span class="status-tag is-cancelled">已停止，已保留已生成部分</span>{:else if msg.status === 'failed'}<span class="status-tag is-failed">生成中断</span>{/if}
           {#if msg.thinkingMode}<span class="mode-tag">{thinkingModeMeta(msg.thinkingMode).label}</span>{/if}
           {#if msg.turnMetrics}
-            <IceUsageLine metrics={msg.turnMetrics} timingOnly />
+            <IceUsageLine
+              metrics={msg.turnMetrics}
+              timingOnly
+              hideBreakdown={idx === lastAssistantIndex && iceSteps.length > 0}
+            />
           {/if}
           {@const transactional = isTransactionalAnswer(msg, priorUser?.content ?? '')}
           {@const showStudyActions = !transactional || Boolean(expandedStudyActions[msg.id])}

@@ -1737,4 +1737,14 @@ describe('CompanionPanel Ice experience', () => {
     expect(api.listChatMessages).toHaveBeenCalledWith('s2');
     expect(document.querySelector('.history-panel')).toBeNull();
   });
+
+  it('exposes a subtle 任务 button in the header that invokes onOpenTasks', async () => {
+    const onOpenTasks = vi.fn();
+    mountCompanion({ onOpenTasks });
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-open-tasks]')).not.toBeNull());
+    const btn = document.querySelector<HTMLButtonElement>('[data-ice-open-tasks]')!;
+    expect(btn.textContent).toContain('任务');
+    btn.click();
+    expect(onOpenTasks).toHaveBeenCalledOnce();
+  });
 });

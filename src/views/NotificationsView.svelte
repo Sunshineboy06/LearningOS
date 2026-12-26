@@ -18,7 +18,9 @@
       case 'exam_upcoming':
         return item.spaceId ? `#/spaces/${encodeURIComponent(item.spaceId)}` : '#/spaces';
       case 'budget_warning':
+        return '#/settings?tab=ai';
       case 'system':
+        if (item.dedupeKey?.startsWith('background:')) return '#/notifications?tab=tasks';
         return '#/settings?tab=ai';
       case 'backup_reminder':
         return '#/settings?tab=backup';
@@ -106,25 +108,30 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import {
     dismissNotification,
+    listIceTasks,
     listNotifications,
     markAllNotificationsRead,
     markNotificationRead,
+    onIceTasksChanged,
     onNotificationsChanged,
     refreshNotifications,
     type NotificationLevel,
     type NotificationType
   } from '../lib';
   import { formatRelativeTime } from '../components/format';
+  import IceTasksPane from '../components/ice/IceTasksPane.svelte';
   import Icon from '../components/Icon.svelte';
 
   interface Props {
+    initialTab?: 'alerts' | 'tasks';
     onNavigate: (hash: string) => void;
     onUpdated?: () => void;
   }
 
-  let { onNavigate, onUpdated }: Props = $props();
+  let { initialTab = 'alerts', onNavigate, onUpdated }: Props = $props();
 
   const TYPE_LABELS: Record<NotificationType, string> = {
     review_due: '复习到期',
@@ -152,12 +159,31 @@
     success: '完成'
   };
 
+  let section = $state<'alerts' | 'tasks'>(untrack(() => (initialTab === 'tasks' ? 'tasks' : 'alerts')));
+  let lastInitialTab = untrack(() => initialTab);
+  let activeTaskCount = $state(0);
   let items = $state<AppNotification[]>([]);
   let loading = $state(true);
   let refreshing = $state(false);
   let activeTab = $state<'all' | 'unread'>('all');
   let selectedType = $state<NotificationType | ''>('');
   let statusBanner = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  $effect(() => {
+    if (initialTab !== lastInitialTab) {
+      lastInitialTab = initialTab;
+      section = initialTab === 'tasks' ? 'tasks' : 'alerts';
+    }
+  });
+
+  async function refreshTaskCount() {
+    try {
+      const list = await listIceTasks({ includeCompleted: false });
+      activeTaskCount = list.length;
+    } catch {
+      activeTaskCount = 0;
+    }
+  }
 
   let unreadCount = $derived(items.filter((n) => !n.read).length);
 
@@ -218,14 +244,33 @@
     void loadList().then(() => {
       if (mounted) void runRefresh(true);
     });
+    void refreshTaskCount();
     const unsub = onNotificationsChanged(() => {
       void loadList();
+    });
+    const unsubTasks = onIceTasksChanged(() => {
+      void refreshTaskCount();
     });
     return () => {
       mounted = false;
       unsub();
+      unsubTasks();
     };
   });
+
+  function switchSection(next: 'alerts' | 'tasks') {
+    section = next;
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#/notifications')) {
+      const targetHash = next === 'tasks' ? '#/notifications?tab=tasks' : '#/notifications';
+      if (window.location.hash !== targetHash) {
+        try {
+          window.history.replaceState(window.history.state, '', targetHash);
+        } catch {
+          // Ignore history errors in restricted environments.
+        }
+      }
+    }
+  }
 
   function resolveRoute(item: AppNotification): string {
     return resolveNotificationRoute(item);
@@ -240,7 +285,11 @@
       case 'exam_upcoming':
         return '进入课程';
       case 'budget_warning':
+        return '前往 AI 设置';
       case 'system':
+        if (item.dedupeKey?.startsWith('background:') || item.actionRoute?.includes('tab=tasks')) {
+          return '查看任务结果';
+        }
         return '前往 AI 设置';
       case 'backup_reminder':
         return '前往备份设置';
@@ -291,41 +340,77 @@
   <header class="page-head" data-tour="notif-head">
     <div class="head-main">
       <h1 class="page-title">
-        消息提醒
-        {#if unreadCount > 0}
+        {section === 'tasks' ? '任务与计划' : '消息提醒'}
+        {#if section === 'alerts' && unreadCount > 0}
           <span class="unread-badge">{unreadCount} 未读</span>
         {/if}
       </h1>
       <p class="page-subtitle">
-        本地自动监测复习到期、计划任务截止、考试倒计时、AI 预算阈值与模型连续异常。
+        {section === 'tasks'
+          ? '统一查看 Ice 后台定时与周期计划，以及可继续的课程、备考、英语练习与中断任务。'
+          : '本地自动监测复习到期、计划任务截止、考试倒计时、AI 预算阈值与模型连续异常。'}
       </p>
     </div>
 
-    <div class="head-actions">
-      <button
-        type="button"
-        class="btn btn-sm"
-        disabled={refreshing}
-        onclick={() => void runRefresh(false)}
-      >
-        <span class:spin={refreshing} class="icon-wrap">
-          <Icon name="sync" size={14} />
-        </span>
-        <span>{refreshing ? '检测中…' : '重新检测'}</span>
-      </button>
+    {#if section === 'alerts'}
+      <div class="head-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          disabled={refreshing}
+          onclick={() => void runRefresh(false)}
+        >
+          <span class:spin={refreshing} class="icon-wrap">
+            <Icon name="sync" size={14} />
+          </span>
+          <span>{refreshing ? '检测中…' : '重新检测'}</span>
+        </button>
 
-      <button
-        type="button"
-        class="btn btn-sm btn-primary"
-        disabled={unreadCount === 0}
-        onclick={() => void handleMarkAllRead()}
-      >
-        <Icon name="check" size={14} />
-        <span>全部标为已读</span>
-      </button>
-    </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          disabled={unreadCount === 0}
+          onclick={() => void handleMarkAllRead()}
+        >
+          <Icon name="check" size={14} />
+          <span>全部标为已读</span>
+        </button>
+      </div>
+    {/if}
   </header>
 
+  <div class="section-switch" role="tablist" aria-label="通知中心分区" data-tour="notif-sections">
+    <button
+      type="button"
+      role="tab"
+      aria-selected={section === 'alerts'}
+      class="section-tab"
+      class:is-active={section === 'alerts'}
+      onclick={() => switchSection('alerts')}
+    >
+      <span>提醒</span>
+      {#if unreadCount > 0}
+        <span class="section-num">{unreadCount}</span>
+      {/if}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={section === 'tasks'}
+      class="section-tab"
+      class:is-active={section === 'tasks'}
+      onclick={() => switchSection('tasks')}
+    >
+      <span>任务</span>
+      {#if activeTaskCount > 0}
+        <span class="section-num">{activeTaskCount}</span>
+      {/if}
+    </button>
+  </div>
+
+  {#if section === 'tasks'}
+    <IceTasksPane {onNavigate} onCountChange={(n) => (activeTaskCount = n)} />
+  {:else}
   {#if statusBanner}
     <div
       class="alert status-banner"
@@ -482,6 +567,7 @@
       {/each}
     </ul>
   {/if}
+  {/if}
 </div>
 
 <style>
@@ -553,6 +639,51 @@
 
   .status-banner {
     margin-bottom: 16px;
+  }
+
+  .section-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 20px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--paper-2) 72%, transparent);
+    border: 1px solid color-mix(in srgb, var(--rule) 82%, transparent);
+  }
+
+  .section-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    transition:
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .section-tab:hover {
+    color: var(--ink);
+  }
+
+  .section-tab.is-active {
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+
+  .section-num {
+    font-size: 11.5px;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--paper) 85%, transparent);
+    color: var(--ink-3);
+    font-weight: 600;
   }
 
   .toolbar {
